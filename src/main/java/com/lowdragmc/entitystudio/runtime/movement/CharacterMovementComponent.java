@@ -466,8 +466,11 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
 
     /**
      * Which way the floor under the body faces, world space, one block long — zero while it is not on the ground.
-     * Every floor a body stands on is a block's top, so on the ground it is the body's up: the world's, or a wall's
-     * for a body turned onto one. Unreal's floor result's {@code ImpactNormal}.
+     * Slopes are not measured: on the ground it is always the body's up — the world's, or a wall's for a body turned
+     * onto one. Unreal's floor result's {@code ImpactNormal}.
+     *
+     * @implNote The legs record only a height ({@code CharacterMoveBlock.land}): a block's top is flat, and a rigid
+     * body's surface normal is not looked up.
      */
     @ScriptCallable(
             pure = true,

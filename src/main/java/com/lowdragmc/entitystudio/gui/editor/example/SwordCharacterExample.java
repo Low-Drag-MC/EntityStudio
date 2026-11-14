@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.CANCEL_WINDOW;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.CROUCHING;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_WINDOW;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION;

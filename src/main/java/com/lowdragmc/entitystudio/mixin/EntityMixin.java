@@ -14,7 +14,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -86,8 +88,8 @@ public abstract class EntityMixin implements IESEntity {
      *
      * <p>Bracketed this tightly so nothing is counted twice: vanilla's collision zeroing (the
      * {@code horizontalCollision} branch of {@code Entity.move}) runs before it and the block speed multiplier after
-     * it, and the solver models both, so folding either into a push would count it twice. Not covered:
-     * {@code Block.stepOn}, which runs between the two and writes {@code deltaMovement} too (a slime block's damping).
+     * it, and the solver models both, so folding either into a push would count it twice. {@code Block.stepOn}, which
+     * runs between the two, is not run here for the mover's own moves ({@link #entitystudio$stepOnOncePerFrame}).
      */
     @Unique
     private Vec3 entitystudio$beforeBlocksTouched;
@@ -320,6 +322,27 @@ public abstract class EntityMixin implements IESEntity {
             return;
         }
         EntityMovementTarget.landOn(entity, MovementUtils.WORLD_UP, () -> original.call(block, level, entity));
+    }
+
+    /**
+     * The block a driven body stands on is not stepped on inside the mover's own sweeps: the mover does it once at the
+     * end of each frame, with the body's velocity ({@code EntityMovementTarget.stepOnTheFloor}). A frame is several
+     * sweeps, and in each {@code deltaMovement} is that sweep's displacement (a floor probe straight down, a sub-step's
+     * share), so a slime block damped nothing and a magma block or turtle egg was stepped on once per sweep. Any other
+     * move of the body (a piston's) steps on it as vanilla does.
+     */
+    @WrapOperation(
+            method = "move",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/level/block/Block;stepOn(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/Entity;)V"))
+    private void entitystudio$stepOnOncePerFrame(
+            Block block, Level level, BlockPos pos, BlockState state, Entity entity, Operation<Void> original) {
+        if (!EntityMovementTarget.isSweeping(entity)) {
+            original.call(block, level, pos, state, entity);
+        }
     }
 
     /**

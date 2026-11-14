@@ -43,8 +43,7 @@ import org.jetbrains.annotations.Nullable;
  * decided by its tick against a pose, a body and a collision world, and a unit test would be testing stubs of
  * all three. What the debugger then says of a reading is {@code ColliderDebuggerTest}'s.
  *
- * <p>The ones that need a query skip without the natives, as {@code ColliderGameTest}'s do — except the first,
- * because "no backend" is itself a reason a reading has to give.
+ * <p>All of them need the natives and fail without them, as {@code ColliderGameTest}'s do.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ColliderDebugGameTest {
@@ -96,12 +95,12 @@ public final class ColliderDebugGameTest {
     }
 
     /**
-     * A hurt box as authored: its profile and type, on by its own switch, reporting nothing, in the world —
-     * or, on a machine with no collision backend (a supported state, doc 41 §3.4), out of it and saying so.
+     * A hurt box as authored: its profile and type, on by its own switch, reporting nothing, in the world.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aReadingNamesTheProfileAndSaysItIsOn(GameTestHelper helper) {
+        assertTrue(helper, "no collision world: MineBox3D did not load", CollisionWorld.isAvailable());
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         ColliderComponent collider = ColliderGameTest.mounted(helper, pig, c -> {});
@@ -119,11 +118,6 @@ public final class ColliderDebugGameTest {
         assertTrue(
                 helper, "a hurt box reports no overlaps, so notices none", !read.overlapEvents() && !read.noticing());
         assertEq(helper, "and has never begun one", -1, read.beganAgo());
-        if (!CollisionWorld.isAvailable()) {
-            assertEq(helper, "no backend here, and it says so", OutOfWorld.NO_BACKEND.why(), read.outOfWorld());
-            helper.succeed();
-            return;
-        }
         assertTrue(helper, "in the world: " + read.outOfWorld(), read.inWorld());
         assertTrue(helper, "as the component says", collider.isInWorld() && collider.outOfWorld() == null);
         helper.succeed();
@@ -146,9 +140,7 @@ public final class ColliderDebugGameTest {
         ColliderDebugSnapshot off = reading(blade);
         assertTrue(helper, "a blade's profile leaves it off", !off.on() && !off.switchedOn());
         assertTrue(helper, "and so out of the world", !off.inWorld());
-        if (CollisionWorld.isAvailable()) {
-            assertEq(helper, "because it is switched off", OutOfWorld.SWITCHED_OFF.why(), off.outOfWorld());
-        }
+        assertEq(helper, "because it is switched off", OutOfWorld.SWITCHED_OFF.why(), off.outOfWorld());
 
         CollisionLease lease = blade.lease();
         try {
@@ -163,9 +155,7 @@ public final class ColliderDebugGameTest {
                     "and still on its profile — borrowing writes nothing",
                     CollisionProfiles.ATTACK_VOLUME,
                     lit.profile());
-            if (CollisionWorld.isAvailable()) {
-                assertTrue(helper, "in the world while it is lit: " + lit.outOfWorld(), lit.inWorld());
-            }
+            assertTrue(helper, "in the world while it is lit: " + lit.outOfWorld(), lit.inWorld());
 
             blade.setCollisionEnabled(false);
             ColliderDebugSnapshot overruled = reading(blade);
@@ -192,7 +182,7 @@ public final class ColliderDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void whatAVolumeOverlapsAndIgnoresIsListed(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -243,7 +233,7 @@ public final class ColliderDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeOutOfTheWorldSaysWhy(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);

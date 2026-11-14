@@ -7,22 +7,26 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /**
- * <b>One time a sense perceived something, or lost it</b> — Unreal's {@code FAIStimulus}: which sense, where, how
- * strongly, how long ago, and whether it is perceived now.
+ * One time a sense perceived something, or lost it — Unreal's {@code FAIStimulus}: which sense, where, how strongly, how
+ * long ago, and whether it is perceived now.
  *
- * <p>A lost one has strength −1, and a stimulus of strength 0 or less counts as never having happened, as Unreal's
- * {@code GetAge} has it. A value: aging makes a new one ({@code AIPerceptionTypes.h:128-203}).
+ * <p>A lost one keeps the strength it was perceived with. A stimulus of strength 0 or less counts as never having
+ * happened, as Unreal's {@code GetAge} has it.
  *
- * @param sense              the sense, by id ({@link AISenses})
+ * @param sense              the sense, by id
  * @param age                seconds since it was sensed, in steps of the perception system's aging
- * @param expirationAge      the age it expires at — its sense's max age; {@link #NEVER_HAPPENED} for never
- * @param strength           how strongly: 1 for a sight, the loudness of a noise, the damage of a hit; −1 when failed
+ * @param expirationAge      the age it expires at — its sense's max age; the largest float for never
+ * @param strength           how strongly: 1 for a sight, the loudness of a noise, the damage of a hit
  * @param stimulusLocation   where the thing perceived was — seen at, the noise, where the damage came from
  * @param receiverLocation   where the one perceiving was — its eyes; for damage, where it was hit
  * @param tag                what kind of it, as its reporter said — a noise's tag, a game event's id
  * @param successfullySensed whether this is the sense perceiving it, rather than losing it
  * @param expired            whether it aged past {@code expirationAge}
  * @param onlyOnChange       whether its sense tells only when perceiving it changes — sight — rather than every time
+ * @implNote A sense reports a lost stimulus with strength −1 (Unreal's {@code SensingFailed} constructor), but such a
+ *           one is never stored: the listener marks the one it holds for that sense as no longer sensed, keeping its
+ *           strength, as Unreal's {@code ProcessStimuli} does, and that is what a script is told and reads; with none
+ *           held, nothing is stored. A value: aging makes a new one, where Unreal's {@code FAIStimulus} is aged in place.
  */
 @ScriptStruct
 @ScriptClass(category = "es_ai/es_perception")

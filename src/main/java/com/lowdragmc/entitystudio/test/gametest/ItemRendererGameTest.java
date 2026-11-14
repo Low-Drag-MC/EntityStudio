@@ -92,40 +92,47 @@ public final class ItemRendererGameTest {
     @PrefixGameTestTemplate(false)
     public static void containerSlotIndexesTheEntityInventory(GameTestHelper helper) {
         var player = helper.makeMockServerPlayerInLevel();
-        ItemStack backpack = new ItemStack(Items.GOLDEN_APPLE, 3);
-        ItemStack offhand = new ItemStack(Items.SHIELD);
-        player.getInventory().setItem(5, backpack);
-        player.getInventory().offhand.set(0, offhand);
+        try {
+            ItemStack backpack = new ItemStack(Items.GOLDEN_APPLE, 3);
+            ItemStack offhand = new ItemStack(Items.SHIELD);
+            player.getInventory().setItem(5, backpack);
+            player.getInventory().offhand.set(0, offhand);
 
-        assertTrue(
-                helper,
-                "slot 5 is the backpack stack",
-                ItemStack.matches(backpack, reading(EntityItemSlot.CONTAINER, 5).stackFor(player)));
-        assertTrue(
-                helper,
-                "slot 40 is the off hand",
-                ItemStack.matches(offhand, reading(EntityItemSlot.CONTAINER, 40).stackFor(player)));
-        assertTrue(
-                helper,
-                "and the off-hand equipment slot agrees with it",
-                ItemStack.matches(offhand, reading(EntityItemSlot.OFF_HAND, 0).stackFor(player)));
-        assertTrue(
-                helper,
-                "an empty slot is empty",
-                reading(EntityItemSlot.CONTAINER, 6).stackFor(player).isEmpty());
-        assertTrue(
-                helper,
-                "and an index nothing has is empty too",
-                reading(EntityItemSlot.CONTAINER, 999).stackFor(player).isEmpty());
-        // Clamped on the way in, not merely tolerated on the way out: both draw nothing, so the clamp is invisible from
-        // the picture, but it is what keeps a typo out of the saved prefab.
-        InventoryRendererComponent clamped = reading(EntityItemSlot.CONTAINER, -3);
-        assertEq(helper, "a negative index is clamped when it is set", 0, clamped.containerSlot());
-        assertTrue(helper, "and reads empty", clamped.stackFor(player).isEmpty());
-        assertTrue(
-                helper,
-                "the slot itself refuses a negative index",
-                EntityItemSlot.CONTAINER.from(player, -1).isEmpty());
+            assertTrue(
+                    helper,
+                    "slot 5 is the backpack stack",
+                    ItemStack.matches(
+                            backpack, reading(EntityItemSlot.CONTAINER, 5).stackFor(player)));
+            assertTrue(
+                    helper,
+                    "slot 40 is the off hand",
+                    ItemStack.matches(
+                            offhand, reading(EntityItemSlot.CONTAINER, 40).stackFor(player)));
+            assertTrue(
+                    helper,
+                    "and the off-hand equipment slot agrees with it",
+                    ItemStack.matches(
+                            offhand, reading(EntityItemSlot.OFF_HAND, 0).stackFor(player)));
+            assertTrue(
+                    helper,
+                    "an empty slot is empty",
+                    reading(EntityItemSlot.CONTAINER, 6).stackFor(player).isEmpty());
+            assertTrue(
+                    helper,
+                    "and an index nothing has is empty too",
+                    reading(EntityItemSlot.CONTAINER, 999).stackFor(player).isEmpty());
+            // Clamped on the way in, not merely tolerated on the way out: both draw nothing, so the clamp is invisible
+            // from the picture, but it is what keeps a typo out of the saved prefab.
+            InventoryRendererComponent clamped = reading(EntityItemSlot.CONTAINER, -3);
+            assertEq(helper, "a negative index is clamped when it is set", 0, clamped.containerSlot());
+            assertTrue(helper, "and reads empty", clamped.stackFor(player).isEmpty());
+            assertTrue(
+                    helper,
+                    "the slot itself refuses a negative index",
+                    EntityItemSlot.CONTAINER.from(player, -1).isEmpty());
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
         helper.succeed();
     }
 

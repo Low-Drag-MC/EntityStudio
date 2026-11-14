@@ -40,7 +40,7 @@ import javax.tools.Diagnostic;
 import javax.tools.StandardLocation;
 
 /**
- * <b>Writes each class's script member table</b> — the compile-time half of doc 47, and the counterpart
+ * Writes each class's script member table — the compile-time half of doc 47, and the counterpart
  * of Unreal's UHT: it reads {@code @ScriptCallable}, {@code @ScriptProperty} and {@code @ScriptStruct}, refuses
  * what a script could not use, and writes {@code <Owner>_ScriptMembers} next to the class, with a direct call per
  * member and the member's javadoc as text — and, as a resource, the lang keys that text is translated under with its
@@ -956,9 +956,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 }
                 if (property == null) {
                     // a record is made from every one of its components, and this one has no pin to be given by.
-                    // Unreal makes any Blueprint struct without a native Make (K2Node_MakeStruct.cpp:291, :326) and
-                    // leaves a member with no pin at the struct's default — only pinned members are assigned
-                    // (MakeStructHandler.cpp:145-166) — and a record has no default to leave it at
+                    // Unreal makes any Blueprint struct without a native Make (UK2Node_MakeStruct) and leaves a member
+                    // with no pin at the struct's default — only pinned members are assigned (FKCHandler_MakeStruct)
+                    // — and a record has no default to leave it at
                     makeable = false;
                 } else if (propertyName(property, mirror(property, PROPERTY)).equals(RESULT)
                         || !takeable(component.asType())) {
@@ -1261,7 +1261,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
          * Argument {@code index} of {@code call}, cast to its whole type when the table can write all of it — so javac
          * picks the overload the member is, where a raw cast would make {@code f(List<Integer>)} and an
          * {@code f(Iterable<String>)} beside it ambiguous — and to its erasure when it cannot, rather than write a table
-         * that does not compile. ⚠️ That erasure is itself raw: a type it cannot write whole (a private class among the
+         * that does not compile. That erasure is itself raw: a type it cannot write whole (a private class among the
          * type arguments, an {@code Outer<String>.Inner}) with such an overload beside the member still does not
          * compile — rename one of the two.
          */
@@ -1763,7 +1763,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     // ---- words ----
 
     /**
-     * A name in words — {@code setFXRate} → {@code Set FX Rate} — the English a lang manifest lists for a name. ⚠️ The
+     * A name in words — {@code setFXRate} → {@code Set FX Rate} — the English a lang manifest lists for a name. The
      * runtime's {@code MemberDocs.words} is what the node shows; the two split alike, and
      * {@code ScriptMemberProcessorTest} holds them together.
      */
@@ -1811,8 +1811,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     }
 
     /**
-     * A Java string literal, with everything outside printable ASCII escaped — the docs are full of dashes
-     * and ⚠️, and the file is written in whatever encoding the compiler was given.
+     * A Java string literal, with everything outside printable ASCII escaped — the docs are full of dashes and
+     * other non-ASCII characters, and the file is written in whatever encoding the compiler was given.
      */
     static String literal(String value) {
         StringBuilder out = new StringBuilder(value.length() + 2).append('"');

@@ -167,6 +167,7 @@ class CollisionSettingsTablesTest {
     @Test
     void aRedirectDroppedFromATableStopsRedirecting() {
         String source = "estest/redirects.es_collision_settings.nbt";
+        CollisionChannels.redirect("estest:java_said_old", CollisionChannels.ATTACK_ID);
         new CollisionSettings(
                         List.of(new CollisionSettings.ChannelDef(
                                 "estest:frost_new", CollisionChannels.Kind.OBJECT, ChannelResponse.OVERLAP)),
@@ -189,8 +190,8 @@ class CollisionSettingsTablesTest {
         assertEquals("estest:frost_old", CollisionChannels.canonical("estest:frost_old"));
         assertNotNull(CollisionProfiles.get("estest:ward_new"), "the row that stayed is still there");
         assertEquals(
-                CollisionChannels.VANILLA_AIM_ID,
-                CollisionChannels.canonical(CollisionChannels.LEGACY_VANILLA_HIT_ID),
+                CollisionChannels.ATTACK_ID,
+                CollisionChannels.canonical("estest:java_said_old"),
                 "Java's redirect is not the table's to take");
     }
 
@@ -237,6 +238,7 @@ class CollisionSettingsTablesTest {
     /** What Java defined is a table of the same shape — the library's built-in row. */
     @Test
     void theJavaTableHoldsTheShippedPresetsAndChannelsAndNoTables() {
+        CollisionChannels.redirect("estest:java_listed_old", CollisionChannels.ATTACK_ID);
         new CollisionSettings(
                         List.of(),
                         List.of(ward("estest:ward_not_java", ChannelResponse.BLOCK)),
@@ -253,8 +255,7 @@ class CollisionSettingsTablesTest {
         assertTrue(
                 channels.contains(CollisionChannels.ATTACK_ID) && channels.contains(CollisionChannels.VANILLA_AIM_ID));
         assertTrue(
-                java.channelRedirects().stream()
-                        .anyMatch(r -> r.from().equals(CollisionChannels.LEGACY_VANILLA_HIT_ID)),
+                java.channelRedirects().stream().anyMatch(r -> r.from().equals("estest:java_listed_old")),
                 "and Java's redirects");
         assertTrue(
                 java.profileRedirects().stream().noneMatch(r -> r.from().equals("estest:ward_not_java_old")),

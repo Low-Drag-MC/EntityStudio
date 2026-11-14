@@ -26,7 +26,7 @@ import java.util.List;
 public final class WaitInputReleaseTask implements AbilityTask {
 
     /**
-     * What {@link #onRelease} hands over — Unreal's {@code FInputReleaseDelegate}.
+     * What On Release hands over — Unreal's {@code FInputReleaseDelegate}.
      *
      * @param timeHeld seconds since the wait began, by this side's own clock
      */

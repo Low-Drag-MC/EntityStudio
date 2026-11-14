@@ -66,7 +66,7 @@ public final class ColliderPartGameTest {
     @PrefixGameTestTemplate(false)
     public static void anExposedColliderIsFoundByAnEntityScan(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -91,7 +91,7 @@ public final class ColliderPartGameTest {
     @PrefixGameTestTemplate(false)
     public static void hurtingThePartHurtsTheBody(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -118,7 +118,7 @@ public final class ColliderPartGameTest {
     @PrefixGameTestTemplate(false)
     public static void thePartIsSizedAtTheVolumesScale(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -146,7 +146,7 @@ public final class ColliderPartGameTest {
     @PrefixGameTestTemplate(false)
     public static void thePartIsNotSomethingAnyoneCanAimAt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -171,7 +171,7 @@ public final class ColliderPartGameTest {
     @PrefixGameTestTemplate(false)
     public static void thePartGoesWhenTheVolumeDoes(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -206,7 +206,7 @@ public final class ColliderPartGameTest {
     @PrefixGameTestTemplate(false)
     public static void thePartIsNeverABodyOfItsOwn(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -243,7 +243,7 @@ public final class ColliderPartGameTest {
     @PrefixGameTestTemplate(false)
     public static void anUntrackedHostTakesItsPartOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);

@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.ESVertexFormats;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
+import com.lowdragmc.entitystudio.client.render.MeshDrawCall;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
@@ -229,12 +231,19 @@ public final class ShaderPrograms {
         BUILT.put(lit.id(), new Built(PROGRAMS.get(lit.id()), slots));
     }
 
+    /**
+     * Deletes a shader's programs, on a resource reload or when its GLSL was registered again. GL hands their names to
+     * the next programs made, so a uniform location cached against one would answer for the wrong program: the caches
+     * keyed on a program name go with them.
+     */
     private static void close(Built built) {
         for (Object slot : built.slots()) {
             if (slot instanceof ShaderInstance instance) {
                 instance.close();
             }
         }
+        InstanceBatcher.invalidateProgramCache();
+        MeshDrawCall.invalidateProgramCache();
     }
 
     @Nullable

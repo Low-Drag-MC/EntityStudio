@@ -19,8 +19,8 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
     public static final String TYPE = "block_renderer";
 
     /**
-     * <b>The block state it draws</b>, which way it is turned included; none draws nothing, as air would. ⚠️ Set on the
-     * copy it is called on: nothing here replicates.
+     * The block state it draws, which way it is turned included; none draws nothing, as air would. Set on the copy it
+     * is called on: nothing here replicates.
      */
     // null until an author picks one, so a fresh component draws nothing; null rather than
     // Blocks.AIR.defaultBlockState() (see ESComponent's note on field initialisers)

@@ -176,7 +176,9 @@ public class MpOrientationScenario implements MPScenario {
          * After the fetches, not before: the checks below are written against the numbers fetched STRAFE_MS into the
          * strafe.
          */
-        s.client(EsMpStage.DRIVER, "hold it long enough to reach a steady speed", b -> b.settleMs(1200)
+        // a wait of its own, not a settle: a settle on the reading would come after it, and the server's line below
+        // would be read 1.2 s later than this end's
+        s.client(EsMpStage.DRIVER, "hold it long enough to reach a steady speed", b -> b.waitMs(1200)
                 .step(
                         "what a body with no collider settles at",
                         ctx -> ctx.log("CLIENT " + MoveDebug.terms(EsMpClient.ownMover(ctx)))));
@@ -292,8 +294,8 @@ public class MpOrientationScenario implements MPScenario {
                 return locked ? Math.abs(Math.abs(direction) - 90f) < 20f : Math.abs(direction) < 20f;
             });
 
-            b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
-            b.settleMs(300).screenshot(shot + "_watcher_sees_driver");
+            b.settleMs(300).step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
+            b.screenshot(shot + "_watcher_sees_driver");
         });
 
         // The same moment from the driver's own screen: what the person pressing the key sees beside what everybody

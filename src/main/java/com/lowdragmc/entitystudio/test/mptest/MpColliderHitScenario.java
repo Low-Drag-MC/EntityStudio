@@ -134,11 +134,12 @@ public class MpColliderHitScenario implements MPScenario {
                 .waitUntil(
                         "the victim is on this client",
                         ctx -> EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME) != null)
+                // the settle is the idle after the step it precedes: 600 ms between the look and the check
+                .settleMs(600)
                 .step("look at it", ctx -> {
                     var victim = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     EsMpClient.lookAtPoint(ctx, victim.getX(), victim.getY() + UP, victim.getZ());
                 })
-                .settleMs(600)
                 // The client-side assertion: without ProjectileUtilMixin the crosshair finds nothing out here, the
                 // victim's own box being eight blocks below.
                 .check("the crosshair resolves to the victim, through the volume", ctx -> {

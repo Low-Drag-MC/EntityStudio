@@ -15,8 +15,6 @@ public final class BlendSpaceCodec {
     public static CompoundTag write(BlendSpace space) {
         CompoundTag tag = new CompoundTag();
         tag.putString("name", space.name());
-        // no "previewSource": a file from before the editor sidecar carries one, and the editor
-        // reads it once for migration (PreviewSubjects.legacySourceOf); the runtime never did
         tag.put("axisX", writeAxis(space.axisX()));
         if (space.axisY() != null) {
             // absent = a 1D blend space; there is no separate dimension flag to fall out of sync
@@ -73,31 +71,21 @@ public final class BlendSpaceCodec {
         if (max <= min) {
             max = min + 1f;
         }
-        // an asset written before grid settings existed reads as the same defaults a new axis gets
-        int divisions = tag.contains("gridDivisions") ? tag.getInt("gridDivisions") : 4;
-        boolean snap = !tag.contains("snapToGrid") || tag.getBoolean("snapToGrid");
         return new BlendSpace.Axis(
-                tag.getString("name"), min, max, divisions, snap, tag.getBoolean("wrapInput"), readSmoothing(tag));
+                tag.getString("name"),
+                min,
+                max,
+                tag.getInt("gridDivisions"),
+                tag.getBoolean("snapToGrid"),
+                tag.getBoolean("wrapInput"),
+                readSmoothing(tag));
     }
 
-    /**
-     * A file without {@code smoothingType} is from before smoothing had a type, and its number meant something else:
-     * the time constant of an exponential approach, where Unreal's Smoothing Time is that constant times e
-     * ({@code FFIRFilterTimeBased::UpdateAndGetFilteredData} divides by e). So an old 0.15 reads as an Exponential of
-     * 0.15·e ≈ 0.41, the same response in Unreal's units, rather than 0.15 s of Unreal's default spring, which would
-     * make every existing blend space nearly three times snappier. An old 0 was no smoothing and stays none.
-     */
     private static BlendSpace.Smoothing readSmoothing(CompoundTag tag) {
-        float time = tag.getFloat("smoothing");
-        if (!tag.contains("smoothingType", Tag.TAG_STRING)) {
-            return time > 0f
-                    ? BlendSpace.Smoothing.of(time * (float) Math.E, BlendSpace.SmoothingType.EXPONENTIAL)
-                    : BlendSpace.Smoothing.NONE;
-        }
         return new BlendSpace.Smoothing(
-                time,
+                tag.getFloat("smoothing"),
                 BlendSpace.SmoothingType.parse(tag.getString("smoothingType"), BlendSpace.Smoothing.NONE.type()),
-                tag.contains("dampingRatio") ? tag.getFloat("dampingRatio") : BlendSpace.Smoothing.NONE.dampingRatio(),
+                tag.getFloat("dampingRatio"),
                 tag.getFloat("maxSpeed"));
     }
 }

@@ -107,10 +107,10 @@ public class MpAttackReportScenario implements MPScenario {
                 .waitUntil("the driver's tree reached this copy", ctx -> blueprintOn(ctx) != null)
                 .step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME)));
 
-        // the blade out first, as the character's own scenario does
-        s.client(EsMpStage.DRIVER, "the driver draws the blade", b -> b.step(
-                        "presses R", ctx -> EsMpClient.hold(ctx, SwordInputExample.DRAW_KEY))
-                .settleMs(150)
+        // the blade out first, as the character's own scenario does; a settle is the idle after the step it precedes,
+        // so each key below is down for 150 ms
+        s.client(EsMpStage.DRIVER, "the driver draws the blade", b -> b.settleMs(150)
+                .step("presses R", ctx -> EsMpClient.hold(ctx, SwordInputExample.DRAW_KEY))
                 .step("lets go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil(
@@ -168,13 +168,12 @@ public class MpAttackReportScenario implements MPScenario {
                                                 ctx.mc().player.getBoundingBox().inflate(16))
                                         .isEmpty()));
 
-        s.allClients("the driver clicks; each copy's damage window does what its side does", b -> b.step(
-                        "the driver clicks", ctx -> {
-                            if (isDriver(ctx)) {
-                                EsMpClient.hold(ctx, SwordInputExample.ATTACK_KEY);
-                            }
-                        })
-                .settleMs(150)
+        s.allClients("the driver clicks; each copy's damage window does what its side does", b -> b.settleMs(150)
+                .step("the driver clicks", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.hold(ctx, SwordInputExample.ATTACK_KEY);
+                    }
+                })
                 .step("and lets go", ctx -> {
                     if (isDriver(ctx)) {
                         EsMpClient.release(ctx);

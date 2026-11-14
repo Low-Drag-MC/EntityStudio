@@ -133,11 +133,12 @@ public class MpSteeredDodgeScenario implements MPScenario {
          * too: turning while walking already changes the facing every tick, so a control that walked straight could
          * not tell "steering a roll desynchronises the ends" from "steering does".
          */
+        // a settle is the idle after the step it precedes: up to speed before the server starts counting
         s.client(EsMpStage.DRIVER, "walk and turn, with no roll anywhere near it", b -> {
-            b.step("hands off", EsMpClient::release)
-                    .settleMs(250)
-                    .step("hold W", EsMpClient::holdForward)
-                    .settleMs(400);
+            b.settleMs(250)
+                    .step("hands off", EsMpClient::release)
+                    .settleMs(400)
+                    .step("hold W", EsMpClient::holdForward);
         });
         s.server("count a swept walk", sc -> {
             MoveDebug.reset();
@@ -232,15 +233,16 @@ public class MpSteeredDodgeScenario implements MPScenario {
      */
     private static void rollAndSteer(MPScenarioBuilder s, String what) {
         s.client(EsMpStage.DRIVER, what, b -> {
-            b.step("hands off", ctx -> {
+            // the holds as in MpDodgeScenario.rollOnce: 250 ms with nothing down, a 700 ms walk, then V for 120 ms
+            b.settleMs(250)
+                    .step("hands off", ctx -> {
                         ctx.put(SAID_NO_ROLL, false);
                         EsMpClient.release(ctx);
                     })
-                    .settleMs(250)
-                    .step("hold W", EsMpClient::holdForward)
                     .settleMs(WALK_BEFORE_ROLL_MS)
-                    .step("tap V, still walking", ctx -> EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
+                    .step("hold W", EsMpClient::holdForward)
                     .settleMs(120)
+                    .step("tap V, still walking", ctx -> EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
                     .step("let go of V, keep walking", EsMpClient::holdForward)
                     .timeoutMs(20_000)
                     .waitUntil("the roll has started", MpSteeredDodgeScenario::rollingAndSaying);

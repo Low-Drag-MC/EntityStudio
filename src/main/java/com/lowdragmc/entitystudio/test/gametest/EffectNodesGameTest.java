@@ -951,23 +951,23 @@ public class EffectNodesGameTest {
     /**
      * Armour above the damage blocks it — and must not turn the hit into healing.
      *
-     * <p>The healing half needs a hurt victim: at full health the max-health clamp swallows a heal,
-     * and a formula that adds six would pass. This victim starts at full health, so only the block is
-     * pinned here; the healing half is {@code ExecutionsTest.armourAboveTheDamageBlocksItRatherThanHealing}, which
-     * starts its victim hurt for that reason.
+     * <p>The victim starts hurt: at full health the max-health clamp swallows a heal, and a formula
+     * that adds six would pass.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void armourOverTheDamageBlocksTheHitInTheWorldToo(GameTestHelper helper) {
         Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
         Fixture victim = victim(helper);
+        var body = (LivingEntity) victim.pig;
+        body.setHealth(10f);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 9f);
         ticks(attacker.pig, 2);
-        float before = ((LivingEntity) victim.pig).getHealth();
+        assertEq(helper, "the pig starts hurt, with room to be healed", 10f, body.getHealth(), EPS);
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the pig is no better and no worse", before, ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(helper, "the pig is no better and no worse", 10f, body.getHealth(), EPS);
         helper.succeed();
     }
 

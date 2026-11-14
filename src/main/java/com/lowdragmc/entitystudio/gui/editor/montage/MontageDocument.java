@@ -191,8 +191,6 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
     private PreviewSubject previewSubject = PreviewSubject.NONE;
     private String previewSkeletonRef = "";
     private String previewSlot = "";
-    /** What a pre-subject file recorded under {@code previewMesh}; read for migration, never written. */
-    private String legacyPreviewMeshRef = "";
 
     @Nullable
     private Montage cachedAsset;
@@ -407,11 +405,6 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
 
     public PreviewSubject previewSubject() {
         return previewSubject;
-    }
-
-    /** The bare mesh a file from before the subject existed named, or {@code ""} — see {@code PreviewSubjects.forLegacyMesh}. */
-    public String legacyPreviewMeshRef() {
-        return legacyPreviewMeshRef;
     }
 
     public void setPreviewSubject(@Nullable PreviewSubject subject) {
@@ -900,9 +893,6 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
 
     private void applyEditorSegment(@Nullable CompoundTag tag) {
         previewSubject = PreviewSubject.read(tag);
-        // a pre-subject file's bare mesh: kept for whoever opens the tab to turn into the source it
-        // came from (that takes the library), never written back
-        legacyPreviewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
         previewSlot = tag == null ? "" : tag.getString("previewSlot");
         touch();

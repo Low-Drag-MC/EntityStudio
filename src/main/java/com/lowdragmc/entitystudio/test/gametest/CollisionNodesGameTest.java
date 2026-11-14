@@ -53,7 +53,7 @@ import org.joml.Vector3f;
  * a graph on a body, ticking, asking its own attack volume what it is touching and getting a real
  * answer back — with nothing between the node and the volume typed twice.
  *
- * <p>Skips when the natives are absent, like every other query test.
+ * <p>Fails when the natives are absent, like every other query test.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionNodesGameTest {
@@ -298,7 +298,7 @@ public final class CollisionNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptAsksItsOwnVolumeWhatItTouches(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Running running = running(helper, true);
@@ -384,7 +384,7 @@ public final class CollisionNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theOverlapUsesThisTicksBladeAndNotLastTicks(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Running running = running(helper, true);
@@ -415,7 +415,7 @@ public final class CollisionNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void withNothingInRangeBothAnswerNo(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Running running = running(helper, false);
@@ -445,7 +445,7 @@ public final class CollisionNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void sphereOverlapActorsNamesEachEntityOnceAndEachVolumeOnce(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionProfiles.bootstrap();

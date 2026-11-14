@@ -315,9 +315,6 @@ public final class CollisionChannels {
      */
     public static final String VANILLA_AIM_ID = "es:vanilla_aim";
 
-    /** The name {@link #VANILLA_AIM_ID} had before it was a trace channel — redirected. */
-    public static final String LEGACY_VANILLA_HIT_ID = "es:vanilla_hit";
-
     /**
      * Registers the shipped channels, on both dists, before anything can name one. Bits decided by which ids are
      * present are only portable if both ends registered the same ids: a channel registered lazily would shift every
@@ -334,8 +331,5 @@ public final class CollisionChannels {
         register(PHYSICS_BODY_ID, Kind.OBJECT, ChannelResponse.BLOCK);
         register(VISIBILITY_ID, Kind.TRACE, ChannelResponse.IGNORE);
         register(VANILLA_AIM_ID, Kind.TRACE, ChannelResponse.OVERLAP);
-        if (canonical(LEGACY_VANILLA_HIT_ID).equals(LEGACY_VANILLA_HIT_ID)) {
-            redirect(LEGACY_VANILLA_HIT_ID, VANILLA_AIM_ID);
-        }
     }
 }

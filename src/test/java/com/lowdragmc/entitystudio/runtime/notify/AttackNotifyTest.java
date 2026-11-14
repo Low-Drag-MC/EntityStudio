@@ -19,7 +19,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
@@ -27,9 +26,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@link AttackNotify} as an asset: registered under its id, every setting round-trips through the
- * clip codec — the nested volume and rules by the persisted walk, the actions by their own codec — a
- * window saved before doc 41 opens as what it meant, and the name is what the timeline shows and
- * renames.
+ * clip codec — the nested volume and rules by the persisted walk, the actions by their own codec — and
+ * the name is what the timeline shows and renames.
  */
 class AttackNotifyTest {
 
@@ -74,106 +72,6 @@ class AttackNotifyTest {
         assertTrue(notify.actions().save().isEmpty(), "a hit that only its listeners answer");
         assertFalse(notify.actions().whenBlocked, "a blocked blow does nothing but tell both sides");
         assertEquals("", notify.label(), "unnamed: the bar shows the type");
-    }
-
-    /**
-     * A window saved before doc 41 said "target channel, and whether plain bodies count"; it opens as
-     * the object types that meant, so a hurt-boxes-only window stays one.
-     */
-    @Test
-    void aWindowSavedWithATargetChannelOpensAsTheObjectTypesItMeant() {
-        assertEquals(
-                List.of(CollisionChannels.HURT_ID),
-                legacy(CollisionChannels.HURT_ID, false),
-                "plain bodies off: the target's type alone");
-        assertTrue(
-                legacy(CollisionChannels.HURT_ID, true).isEmpty(),
-                "the usual target with plain bodies on: whoever answers the attack, which is the default");
-        assertEquals(
-                List.of(CollisionChannels.TRIGGER_ID, CollisionChannels.BODY_ID),
-                legacy(CollisionChannels.TRIGGER_ID, true),
-                "an unusual target keeps the bodies it used to hit");
-    }
-
-    private static List<String> legacy(String targetChannel, boolean hitPlainBodies) {
-        CompoundTag tag = new AttackNotify("Old").save();
-        CompoundTag rules = tag.getCompound("rules");
-        rules.remove("onlyObjectTypes");
-        rules.putString("targetChannel", targetChannel);
-        rules.putBoolean("hitPlainBodies", hitPlainBodies);
-        tag.put("rules", rules);
-        AttackNotify read = new AttackNotify();
-        read.load(tag);
-        return read.onlyObjectTypes();
-    }
-
-    /**
-     * A window saved before doc 41 carried one effect and a payload of string rows. The effect is
-     * the first of the effects now, and a row whose value is a number is a Set By Caller under a tag of
-     * its own name — which is what the effect's executions were reading it as. A row that is not a
-     * number had only ever been read by a graph, which reads Set By Caller now, so it goes.
-     */
-    @Test
-    void aWindowSavedWithAPayloadOpensWithItsNumbersAsSetByCaller() {
-        CompoundTag tag = new AttackNotify("Old").save();
-        tag.putString("effect", "estest:strike");
-        ListTag payload = new ListTag();
-        payload.add(row("damage", " 12 "));
-        payload.add(row("effect", "minecraft:slowness"));
-        payload.add(row("", "5"));
-        payload.add(row("launch", "2.5"));
-        tag.put("payload", payload);
-
-        AttackNotify read = new AttackNotify();
-        read.load(tag);
-
-        assertEquals(List.of(AssetRef.of("estest:strike")), read.actions().effects, "the effect is the first effect");
-        assertEquals(12f, read.actions().setByCallerMagnitude(DAMAGE, -1f), 1e-6f, "a number is a Set By Caller");
-        assertEquals(2.5f, read.actions().setByCallerMagnitude(GameplayTag.of("launch"), -1f), 1e-6f);
-        assertEquals(2, read.actions().setByCaller.size(), "a word and a blank key are not numbers anyone reads");
-    }
-
-    private static CompoundTag row(String key, String value) {
-        CompoundTag row = new CompoundTag();
-        row.putString("key", key);
-        row.putString("value", value);
-        return row;
-    }
-
-    /** And a window saved since carries its actions and nothing is migrated over them. */
-    @Test
-    void aWindowWithActionsIgnoresAStalePayload() {
-        AttackNotify notify = new AttackNotify("New");
-        notify.actions().setByCaller(DAMAGE, 3f);
-        CompoundTag tag = notify.save();
-        ListTag payload = new ListTag();
-        payload.add(row("damage", "99"));
-        tag.put("payload", payload);
-
-        AttackNotify read = new AttackNotify();
-        read.load(tag);
-
-        assertEquals(3f, read.actions().setByCallerMagnitude(DAMAGE, -1f), 1e-6f);
-    }
-
-    /**
-     * {@code volumes} was {@code colliders} until doc 41 named it, and LDLib2 reads an enum name it
-     * does not know back as null — a window that would then swing nothing and say nothing.
-     */
-    @Test
-    void aWindowSavedInCollidersModeOpensInVolumesMode() {
-        AttackNotify notify = new AttackNotify("Old");
-        notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
-        CompoundTag tag = notify.save();
-        CompoundTag volume = tag.getCompound("volume");
-        assertEquals("shape", volume.getString("mode"), "the mode is saved where this test rewrites it");
-        volume.putString("mode", "colliders");
-        tag.put("volume", volume);
-
-        AttackNotify read = new AttackNotify();
-        read.load(tag);
-
-        assertEquals(AttackNotify.SourceMode.VOLUMES, read.sourceMode());
     }
 
     @Test

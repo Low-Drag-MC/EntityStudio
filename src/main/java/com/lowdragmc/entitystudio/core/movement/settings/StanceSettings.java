@@ -56,7 +56,7 @@ public class StanceSettings implements MovementSettings {
     /**
      * Multiplier applied while prone.
      *
-     * <p>A number of its own rather than "crouching, but more so": vanilla has no prone, a crawl
+     * @implNote A number of its own rather than "crouching, but more so": vanilla has no prone, a crawl
      * that reads as a crawl needs it distinctly below the crouch, and a number is the honest way to
      * say how far below.
      */

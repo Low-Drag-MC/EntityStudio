@@ -106,7 +106,9 @@ public class MpWarpScenario implements MPScenario {
                         EsMpClient.hold(ctx, SwordInputExample.DRAW_KEY);
                     }
                 })
+                // a settle is the idle after the step it precedes, so the hold has a step of its own to hang off
                 .settleMs(150)
+                .step("holds it", ctx -> {})
                 .step("and lets go", ctx -> {
                     if (isDriver(ctx)) {
                         EsMpClient.release(ctx);

@@ -9,7 +9,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Objects;
 
 /**
- * A spring and damper as an author writes one (doc 56 §17.2): a frequency and a damping ratio, which move any mass alike —
+ * A spring and damper as an author writes one: a frequency and a damping ratio, which move any mass alike —
  * how fast it springs back and how many times it swings before it stops — or, in physical mode, a stiffness and a damper
  * in physical units, which heavier bodies follow more slowly (UE's acceleration mode off).
  */

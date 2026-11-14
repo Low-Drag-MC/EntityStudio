@@ -20,8 +20,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -65,10 +67,20 @@ class CustomVarTypeTest {
             new float[] {1f, 2f, 3f, 4f},
             0xFF00FFFF);
 
+    /** The registry is global: what it held before, put back after, so this class's functions reach no other. */
+    private List<NativeFunction> before = List.of();
+
     @BeforeEach
     void registerFunctions() {
+        before = List.copyOf(NativeFunctions.all());
         NativeFunctions.clear();
         NativeMath.registerAll();
+    }
+
+    @AfterEach
+    void restoreFunctions() {
+        NativeFunctions.clear();
+        before.forEach(NativeFunctions::register);
     }
 
     /**

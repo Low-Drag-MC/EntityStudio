@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.Map;
 import java.util.UUID;
@@ -43,7 +44,7 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
 
     /** Double-click-to-edit: decode the document, open the two-pane editor, wire save-back. */
     protected void openForEdit(ResourceProviderContainer<CompoundTag> container, IResourcePath path) {
-        if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
+        if (bringOpenToFront(path)) {
             return; // already open; do not stack a second editor on the same asset
         }
         var payload = resourceProvider.getResource(path);
@@ -60,8 +61,13 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
         var view = new AbilityEditorView(document, saved -> {
             var opened = OPENED_VIEWS.get(uuid);
             var realPath = opened == null ? pathCache.get() : opened.getA();
-            resourceProvider.addResource(realPath, saved);
+            if (!resourceProvider.addResource(realPath, saved)) {
+                Dialog.showNotification("es.input.save.failed", "es.input.save.write_error", null)
+                        .show(editor);
+                return false;
+            }
             container.reloadSpecificResource(realPath);
+            return true;
         });
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPENED_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
@@ -80,6 +86,30 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
         if (hostContainer != null) {
             hostContainer.selectView(view);
         }
+    }
+
+    /**
+     * Brings an already-open editor for this path forward. A view whose container is gone is dropped rather than
+     * raised: the {@code REMOVED} listener keeps the map in step when a tab closes, but not when a whole editor window
+     * goes away, and a stale entry would make every later open of that asset raise nothing.
+     */
+    private static boolean bringOpenToFront(IResourcePath path) {
+        var entries = OPENED_VIEWS.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            if (!entry.getValue().getA().equals(path)) {
+                continue;
+            }
+            AbilityEditorView open = entry.getValue().getB();
+            var host = open.getViewContainer();
+            if (host == null) {
+                entries.remove();
+                return false;
+            }
+            host.selectView(open);
+            return true;
+        }
+        return false;
     }
 
     /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */

@@ -98,9 +98,11 @@ class ResponseTableTest {
     /** A row written under an old channel name lands on the channel it now means. */
     @Test
     void aRowUnderARedirectedNameIsTheNewChannel() {
-        ResponseTable table = ResponseTable.fromRules(
-                List.of(new ChannelRule(CollisionChannels.LEGACY_VANILLA_HIT_ID, ChannelResponse.IGNORE)));
-        assertEquals(ChannelResponse.IGNORE, table.get(CollisionChannels.VANILLA_AIM_ID));
+        CollisionChannels.register("estest:row_redirect_new", CollisionChannels.Kind.OBJECT, ChannelResponse.BLOCK);
+        CollisionChannels.redirect("estest:row_redirect_old", "estest:row_redirect_new");
+        ResponseTable table =
+                ResponseTable.fromRules(List.of(new ChannelRule("estest:row_redirect_old", ChannelResponse.IGNORE)));
+        assertEquals(ChannelResponse.IGNORE, table.get("estest:row_redirect_new"));
     }
 
     /**

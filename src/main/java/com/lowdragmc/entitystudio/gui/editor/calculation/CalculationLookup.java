@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.calculation;
 
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
+import com.lowdragmc.entitystudio.core.effects.Executions;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import net.minecraft.nbt.CompoundTag;
@@ -28,21 +30,15 @@ public final class CalculationLookup {
      * for a reference that names nothing yet — an effect may be written before its formula is.
      */
     public static CalculationSettings settingsOf(String ref) {
-        if (ref == null || ref.isEmpty()) {
+        // resolved as the runtime resolves it (Executions.run, then the library through AssetLookup.findByRef), or
+        // the rows would obey a different formula from the one that runs
+        if (ref == null || ref.isEmpty() || Executions.has(ref)) {
             return CalculationSettings.NONE;
         }
-        // by serialized path or display name, in one pass: the first entry matching either wins
-        for (var entry : CalculationResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
-            if (entry.path().getPathWithType().equalsIgnoreCase(ref)
-                    || entry.getResourceName().equalsIgnoreCase(ref)) {
-                CompoundTag payload =
-                        CalculationResource.INSTANCE.getResourceInstance().getResource(entry.path());
-                return payload == null
-                        ? CalculationSettings.NONE
-                        : CalculationCodec.read(ref, payload).settings();
-            }
-        }
-        return CalculationSettings.NONE;
+        CompoundTag payload = AssetLookup.findByRef(CalculationResource.INSTANCE, ref);
+        return payload == null
+                ? CalculationSettings.NONE
+                : CalculationCodec.read(ref, payload).settings();
     }
 
     /**

@@ -93,7 +93,7 @@ public final class NavigationLibrary {
     // ---- where things are ----
 
     /**
-     * <b>The place nearest {@code point} a body can stand</b> — Unreal's {@code Project Point to Navigation}: within
+     * The place nearest {@code point} a body can stand — Unreal's {@code Project Point to Navigation}: within
      * {@code queryExtent} of it, the body's middle on the ground there. Not found, the point given back as zero, as
      * Unreal's projection that finds nothing gives back.
      *
@@ -127,15 +127,16 @@ public final class NavigationLibrary {
     }
 
     /**
-     * <b>A random place a body can walk to from {@code origin}</b>, within {@code radius} blocks across — Unreal's
-     * {@code Get Random Reachable Point in Radius}. Not found, {@code origin} is given back. A call rather than a pure
-     * node, as Unreal's is not (doc 50 §5.11 deviation 5): read twice, a pure one is asked twice, and its place and its
-     * yes need not agree.
+     * A random place a body can walk to from {@code origin}, at most {@code radius} blocks from it (measured flat for a
+     * body on the ground) — Unreal's {@code Get Random Reachable Point in Radius}. Not found, {@code origin} is given
+     * back. A call rather than a pure node, unlike Unreal's: read twice, a pure one is asked twice, and its place and
+     * its yes need not agree.
      *
      * @param origin      where to walk from
-     * @param radius      how far across, blocks
+     * @param radius      how far from origin, blocks
      * @param filterClass which ground counts; blank for the default filter
      * @param querier     whose size and abilities; unwired, a humanoid's
+     * @implNote Unreal's is {@code BlueprintPure}; made a call here (doc 50 §5.11 deviation 5).
      */
     @ScriptCallable(keywords = {"random", "wander", "reachable"})
     @ScriptPin(split = true)
@@ -157,8 +158,8 @@ public final class NavigationLibrary {
     }
 
     /**
-     * <b>A random place on the ground within {@code radius} blocks of {@code origin}</b>, reachable from it or not —
-     * Unreal's {@code Get Random Location in Navigable Radius}. Not found, {@code origin} is given back.
+     * A random place on the ground within {@code radius} blocks of {@code origin}, reachable from it or not — Unreal's
+     * {@code Get Random Location in Navigable Radius}. Not found, {@code origin} is given back.
      *
      * @param origin      the middle of where to pick
      * @param radius      how far across, blocks
@@ -187,7 +188,7 @@ public final class NavigationLibrary {
     // ---- paths ----
 
     /**
-     * <b>How long the way from {@code pathStart} to {@code pathEnd} is</b>, blocks — Unreal's {@code Get Path Length}:
+     * How long the way from {@code pathStart} to {@code pathEnd} is, blocks — Unreal's {@code Get Path Length}:
      * Success for a way all the way; Fail with the length of as near as it gets for one that stops short; Error with
      * nothing to ask.
      *
@@ -214,8 +215,8 @@ public final class NavigationLibrary {
     }
 
     /**
-     * <b>What the way from {@code pathStart} to {@code pathEnd} costs</b> — the time to walk it in ticks, times what the
-     * ground and the moves on it cost — Unreal's {@code Get Path Cost}, answered as {@link #getPathLength} is.
+     * What the way from {@code pathStart} to {@code pathEnd} costs — the time to walk it in ticks, times what the ground
+     * and the moves on it cost — Unreal's {@code Get Path Cost}, answered as {@link #getPathLength} is.
      *
      * @param pathStart   where from
      * @param pathEnd     where to
@@ -240,9 +241,9 @@ public final class NavigationLibrary {
     }
 
     /**
-     * <b>A path from {@code pathStart} to {@code pathEnd}, found now</b> — Unreal's
-     * {@code Find Path to Location Synchronously}. Found again when the ground under it changes (see
-     * {@link NavigationPath}); not valid, rather than none, when there is no way; none on a client.
+     * A path from {@code pathStart} to {@code pathEnd}, found now — Unreal's {@code Find Path to Location Synchronously}.
+     * Found again when the ground under it changes (see {@link NavigationPath}); not valid, rather than none, when there
+     * is no way; none on a client.
      *
      * @param pathStart          where from
      * @param pathEnd            where to
@@ -266,7 +267,7 @@ public final class NavigationLibrary {
     }
 
     /**
-     * <b>A path from {@code pathStart} to a body, found now</b> — Unreal's {@code Find Path to Actor Synchronously}:
+     * A path from {@code pathStart} to a body, found now — Unreal's {@code Find Path to Actor Synchronously}:
      * found again, as well, whenever the body has gone more than {@code tetherDistance} blocks from where it ended. None
      * without a body, or on a client.
      *
@@ -300,7 +301,7 @@ public final class NavigationLibrary {
     }
 
     /**
-     * <b>Whether a body walks straight from {@code rayStart} to {@code rayEnd}</b> along the ground — Unreal's
+     * Whether a body walks straight from {@code rayStart} to {@code rayEnd} along the ground — Unreal's
      * {@code Navigation Raycast}: Hit when something stops it, with where; not, with the end. With no navigation here,
      * hit where it starts, as Unreal's.
      *
@@ -343,8 +344,8 @@ public final class NavigationLibrary {
     }
 
     /**
-     * {@link #isNavigationBeingBuilt} — Unreal's {@code Is Navigation Being Built Or Locked}: nothing here holds a build
-     * back, so the two are one.
+     * Whether navigation here is being built, the same as Is Navigation Being Built — Unreal's
+     * {@code Is Navigation Being Built Or Locked}: nothing here holds a build back, so the two are one.
      */
     @ScriptCallable(pure = true)
     public static boolean isNavigationBeingBuiltOrLocked(ScriptContext run) {
@@ -352,11 +353,10 @@ public final class NavigationLibrary {
     }
 
     /**
-     * <b>Has navigation built round {@code invoker}</b>, wherever it goes in its level, within
-     * {@code tileGenerationRadius} blocks, and kept within {@code tileRemovalRadius} — Unreal's
-     * {@code Register Navigation Invoker}: a player, a spawner, anything that is not an AI following a path (those
-     * build round themselves). In the body's own level, as Unreal's asks the body's world
-     * ({@code NavigationSystem.cpp:5792-5808}). Again for the same body, its radii change. Gone from that level —
+     * Has navigation built round {@code invoker}, wherever it goes in its level, within {@code tileGenerationRadius}
+     * blocks, and kept within {@code tileRemovalRadius} — Unreal's {@code Register Navigation Invoker}: a player, a
+     * spawner, anything that is not an AI following a path (those build round themselves). In the body's own level, as
+     * Unreal's asks the body's world. Again for the same body, its radii change. Gone from that level —
      * removed, or through a portal — the body is forgotten there: registered again where it went, if it is to be (a
      * player's own tree is built again there, and its scripts begin again).
      *

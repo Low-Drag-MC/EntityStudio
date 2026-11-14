@@ -109,10 +109,9 @@ public final class PerformTargetingAction implements ScriptTask {
     }
 
     /**
-     * Runs a targeting preset now and hands over what it found — Unreal's {@code ExecuteTargetingRequest}
-     * ({@code TargetingSubsystem.h:131-133}), whose completion is told before it returns; here what it found is what
-     * it returns. For a script that holds no task — a montage notify's — where Perform Targeting Async Action could
-     * not wait on anything.
+     * Runs a targeting preset now and hands over what it found — Unreal's {@code ExecuteTargetingRequest}, whose
+     * completion is told before it returns; here what it found is what it returns. For a script that holds no task —
+     * a montage notify's — where Perform Targeting Async Action could not wait on anything.
      *
      * @param context         the run
      * @param sourceActor     the body to search from; unwired, the script's own

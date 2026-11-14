@@ -204,16 +204,6 @@ public final class CharacterExample {
      * one-second stand-in was over before the watcher saw it.
      */
     static final float MIN_ATTACK_SECONDS = 3f;
-    /**
-     * The notify state during which a montage may be cut short by something else: the recovery of a swing, the tail
-     * of a dodge. The answer to "the recovery is too long and I have to wait before I can do anything". Nothing here
-     * decides what may cut in; a script reads the window ({@code Is Montage Window Open}) and decides.
-     *
-     * <p>Nothing uses this constant at present: the sword character marks its cancel windows with its own gameplay
-     * tag ({@code SwordCharacterExample.CANCEL_WINDOW}, {@code state.cancelable}), whose field shadows the static
-     * import of this one.
-     */
-    public static final String CANCEL_WINDOW = "CancelWindow";
 
     /** Suffix of the dodge montage's asset and name, and its four section names. */
     public static final String DODGE = "Dodge";

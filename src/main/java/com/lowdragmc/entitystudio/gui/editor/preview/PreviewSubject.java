@@ -24,9 +24,7 @@ import org.jetbrains.annotations.Nullable;
  * override re-binds the subject's bones by name to another.
  *
  * <p>Stored under the asset's editor-only segment as {@code previewKind}/{@code previewRef}, or in
- * the library's editor sidecar for an asset that cannot be written ({@link EditorMeta}). A file
- * from before this record existed carried a bare Source Model reference ({@code previewSource}),
- * which {@link #legacySource} reads.
+ * the library's editor sidecar for an asset that cannot be written ({@link EditorMeta}).
  */
 public record PreviewSubject(Kind kind, String ref) {
 
@@ -55,11 +53,6 @@ public record PreviewSubject(Kind kind, String ref) {
 
     public static PreviewSubject prefab(@Nullable String prefabId) {
         return new PreviewSubject(Kind.PREFAB, prefabId);
-    }
-
-    /** A pre-record file's bare Source Model reference; empty reads as {@link #NONE}. */
-    public static PreviewSubject legacySource(@Nullable String previewSource) {
-        return source(previewSource);
     }
 
     public boolean isEmpty() {

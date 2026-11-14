@@ -201,6 +201,15 @@ class MontagePlayerTest {
         assertEquals("Default", player.currentSection(montage));
         assertTrue(player.isPlaying(montage));
         assertTrue(player.isPlaying(null));
+
+        // blending out: playing to nobody, as Unreal's Montage_IsPlaying counts only active instances, named or not;
+        // still there to Is Any Montage Playing (Unreal's MontageInstances.Num() > 0)
+        player.stop(0.5f, montage);
+        player.advance(0.1f);
+        assertTrue(instance.isPlaying(), "the instance itself still advances while it blends out");
+        assertFalse(player.isPlaying(montage));
+        assertFalse(player.isPlaying(null));
+        assertTrue(player.hasInstanceOf(null));
     }
 
     /**

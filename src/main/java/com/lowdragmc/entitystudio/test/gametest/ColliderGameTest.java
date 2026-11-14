@@ -39,9 +39,9 @@ import org.jetbrains.annotations.Nullable;
  * at the native filter. Every one of those is a seam a unit test would have to stub, and a stub is
  * what would be tested.
  *
- * <p>The ones that need a query skip rather than fail when the natives are absent — there
- * is no linux-arm64 build upstream, so "no backend" is a supported state of this project (see
- * {@link CollisionBackendGameTest}). The mask arithmetic below needs no natives and always runs.
+ * <p>The ones that need a query fail when the natives are absent (see {@link CollisionBackendGameTest});
+ * what the mod does at runtime with no backend is {@link #withNoBackendABodyOfOursIsStillItsBox}. The mask
+ * arithmetic below needs no natives.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ColliderGameTest {
@@ -150,7 +150,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMountedColliderIsFoundWhereItsObjectIs(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -184,7 +184,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aColliderThatIsSwitchedOffIsNotFound(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -215,7 +215,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSwitchedOffColliderStaysOffAcrossTicks(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -252,7 +252,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void theVolumeIsPlacedPreciselyFarFromSpawn(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -297,7 +297,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void theVolumeFollowsTheBody(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -332,7 +332,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void theResponseTableDecidesWhoFindsIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();
@@ -375,7 +375,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBoneWithNoPoseIsNotInTheWorld(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -438,7 +438,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aQueryBeforeTheColliderTicksStillSeesThisTicksPlace(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -472,7 +472,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void despawningTakesTheVolumeWithIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -611,7 +611,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeThatIsOffFindsNothing(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -645,7 +645,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void theShapesOwnRotationIsComposed(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -754,7 +754,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeReportsWhatWalksInAndOutExactlyOnce(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -794,7 +794,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void switchingAVolumeOffEndsWhatWasInsideIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -835,7 +835,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void whatAVolumeIsOverlappingCanBeAsked(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -877,7 +877,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeReportsNothingUntilItIsAskedTo(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -924,7 +924,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeThatLosesItsPoseEndsWhatWasInsideIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -1016,7 +1016,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWorldMadeAgainTakesItsVolumesIn(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();
@@ -1068,7 +1068,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDisabledColliderAskedAQuestionStaysOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -1108,7 +1108,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aProfileSetDuringABorrowWinsOverIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -1157,7 +1157,7 @@ public final class ColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aFrameNeverMovesTheVolumeInTheWorld(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);

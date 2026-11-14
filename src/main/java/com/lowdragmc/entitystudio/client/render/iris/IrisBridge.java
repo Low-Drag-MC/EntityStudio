@@ -68,6 +68,15 @@ public interface IrisBridge {
     }
 
     /**
+     * Moves every time Iris deletes its pipelines and every program they compiled: a pack switch, an option change,
+     * a reload. GL hands the deleted programs' names out again, so anything keyed on a program name is stale once
+     * this changes.
+     */
+    default int pipelineGeneration() {
+        return 0;
+    }
+
+    /**
      * The pack's own program for drawing an entity, which our geometry is then drawn with.
      *
      * <p>The point of the compatibility layer. Iris exposes the same seam to Immersive Engineering

@@ -13,8 +13,9 @@ import net.minecraft.network.codec.StreamCodec;
  *
  * @param eyeX   the eyes, as the reading was taken
  * @param dirX   which way they look, a unit vector
- * @param senses         its senses, in its list's order
- * @param known          what it knows of each body, at most {@link #MAX_KNOWN}
+ * @param senses         its senses, in its list's order; the first {@link #MAX_SENSES} are sent
+ * @param known          what it knows of each body, at most {@link #MAX_KNOWN}; the first {@link #MAX_SENSES} stimuli
+ *                       of each are sent
  * @param levelListeners how many perceptions its level has listening
  * @param levelTickNanos what a tick of its level's perception takes, all of them together, on average
  * @param levelSenses    each sense its level has made, as the sense describes itself — Unreal's PerceptionSystem
@@ -33,6 +34,8 @@ public record PerceptionDebugSnapshot(
         long levelTickNanos,
         List<String> levelSenses) {
 
+    /** How many senses a reading carries at most, and so how many stimuli of one body. */
+    public static final int MAX_SENSES = 16;
     /** How many bodies a reading carries at most. */
     public static final int MAX_KNOWN = 16;
     /** How many of its level's senses a reading describes at most. */
@@ -71,20 +74,26 @@ public record PerceptionDebugSnapshot(
     private static void write(ByteBuf buf, PerceptionDebugSnapshot snapshot) {
         buf.writeDouble(snapshot.eyeX).writeDouble(snapshot.eyeY).writeDouble(snapshot.eyeZ);
         buf.writeFloat(snapshot.dirX).writeFloat(snapshot.dirY).writeFloat(snapshot.dirZ);
-        ByteBufCodecs.VAR_INT.encode(buf, snapshot.senses.size());
-        for (Sense sense : snapshot.senses) {
+        int senseCount = Math.min(snapshot.senses.size(), MAX_SENSES);
+        ByteBufCodecs.VAR_INT.encode(buf, senseCount);
+        for (int i = 0; i < senseCount; i++) {
+            Sense sense = snapshot.senses.get(i);
             ByteBufCodecs.STRING_UTF8.encode(buf, sense.id);
             buf.writeBoolean(sense.enabled);
             buf.writeFloat(sense.radius).writeFloat(sense.loseRadius).writeFloat(sense.halfAngle);
             buf.writeInt(sense.color);
         }
-        ByteBufCodecs.VAR_INT.encode(buf, snapshot.known.size());
-        for (Known known : snapshot.known) {
+        int knownCount = Math.min(snapshot.known.size(), MAX_KNOWN);
+        ByteBufCodecs.VAR_INT.encode(buf, knownCount);
+        for (int i = 0; i < knownCount; i++) {
+            Known known = snapshot.known.get(i);
             ByteBufCodecs.VAR_INT.encode(buf, known.entityId);
             ByteBufCodecs.STRING_UTF8.encode(buf, known.name);
             buf.writeBoolean(known.hostile).writeBoolean(known.friendly);
-            ByteBufCodecs.VAR_INT.encode(buf, known.stimuli.size());
-            for (Stimulus stimulus : known.stimuli) {
+            int stimulusCount = Math.min(known.stimuli.size(), MAX_SENSES);
+            ByteBufCodecs.VAR_INT.encode(buf, stimulusCount);
+            for (int j = 0; j < stimulusCount; j++) {
+                Stimulus stimulus = known.stimuli.get(j);
                 ByteBufCodecs.STRING_UTF8.encode(buf, stimulus.sense);
                 buf.writeBoolean(stimulus.sensed).writeBoolean(stimulus.expired);
                 buf.writeFloat(stimulus.age).writeFloat(stimulus.strength);
@@ -97,12 +106,19 @@ public record PerceptionDebugSnapshot(
         int lines = Math.min(snapshot.levelSenses.size(), MAX_LEVEL_SENSES);
         ByteBufCodecs.VAR_INT.encode(buf, lines);
         for (int i = 0; i < lines; i++) {
-            String line = snapshot.levelSenses.get(i);
-            ByteBufCodecs.stringUtf8(MAX_LINE)
-                    .encode(buf, line.length() > MAX_LINE ? line.substring(0, MAX_LINE) : line);
+            ByteBufCodecs.stringUtf8(MAX_LINE).encode(buf, clip(snapshot.levelSenses.get(i)));
         }
     }
 
+    /** At most {@link #MAX_LINE} chars, one fewer where the cut would split a surrogate pair. */
+    static String clip(String line) {
+        if (line.length() <= MAX_LINE) {
+            return line;
+        }
+        return line.substring(0, Character.isHighSurrogate(line.charAt(MAX_LINE - 1)) ? MAX_LINE - 1 : MAX_LINE);
+    }
+
+    /** Each count is checked against its cap before anything is allocated: the bytes come from the other side. */
     private static PerceptionDebugSnapshot read(ByteBuf buf) {
         double eyeX = buf.readDouble();
         double eyeY = buf.readDouble();
@@ -110,7 +126,7 @@ public record PerceptionDebugSnapshot(
         float dirX = buf.readFloat();
         float dirY = buf.readFloat();
         float dirZ = buf.readFloat();
-        int senseCount = ByteBufCodecs.VAR_INT.decode(buf);
+        int senseCount = ByteBufCodecs.readCount(buf, MAX_SENSES);
         List<Sense> senses = new ArrayList<>(senseCount);
         for (int i = 0; i < senseCount; i++) {
             senses.add(new Sense(
@@ -121,14 +137,14 @@ public record PerceptionDebugSnapshot(
                     buf.readFloat(),
                     buf.readInt()));
         }
-        int knownCount = ByteBufCodecs.VAR_INT.decode(buf);
+        int knownCount = ByteBufCodecs.readCount(buf, MAX_KNOWN);
         List<Known> known = new ArrayList<>(knownCount);
         for (int i = 0; i < knownCount; i++) {
             int entityId = ByteBufCodecs.VAR_INT.decode(buf);
             String name = ByteBufCodecs.STRING_UTF8.decode(buf);
             boolean hostile = buf.readBoolean();
             boolean friendly = buf.readBoolean();
-            int stimulusCount = ByteBufCodecs.VAR_INT.decode(buf);
+            int stimulusCount = ByteBufCodecs.readCount(buf, MAX_SENSES);
             List<Stimulus> stimuli = new ArrayList<>(stimulusCount);
             for (int j = 0; j < stimulusCount; j++) {
                 stimuli.add(new Stimulus(
@@ -146,7 +162,7 @@ public record PerceptionDebugSnapshot(
         }
         int levelListeners = ByteBufCodecs.VAR_INT.decode(buf);
         long levelTickNanos = ByteBufCodecs.VAR_LONG.decode(buf);
-        int lines = Math.min(ByteBufCodecs.VAR_INT.decode(buf), MAX_LEVEL_SENSES);
+        int lines = ByteBufCodecs.readCount(buf, MAX_LEVEL_SENSES);
         List<String> levelSenses = new ArrayList<>(lines);
         for (int i = 0; i < lines; i++) {
             levelSenses.add(ByteBufCodecs.stringUtf8(MAX_LINE).decode(buf));

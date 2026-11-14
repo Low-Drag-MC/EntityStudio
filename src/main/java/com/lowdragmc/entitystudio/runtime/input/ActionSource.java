@@ -28,12 +28,12 @@ public interface ActionSource {
 
     /**
      * Which perspective the person at this machine is looking through — first person, over the shoulder, facing the
-     * body, or none where there is no camera: a server, a fixture. For the one handler with two behaviours — "left
+     * body, or none where there is no camera, as on a server. For the one handler with two behaviours — "left
      * click: a light attack in third person, and nothing of ours in first"; wire it into Switch on View Perspective.
      * Inside an input handler it is the perspective the action fired in. To gate a whole binding on the perspective,
      * filter its input context instead: no node needed.
      *
-     * <p>⚠️ This machine's camera, as there is one keyboard: never branch on it to decide anything a server also has
+     * <p>This machine's camera, as there is one keyboard: never branch on it to decide anything a server also has
      * to agree with.
      */
     @ScriptCallable(name = "getViewPerspective", pure = true, category = "es_input")

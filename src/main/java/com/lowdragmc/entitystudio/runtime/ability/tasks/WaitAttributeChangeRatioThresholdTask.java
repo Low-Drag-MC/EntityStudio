@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask {
 
     /**
-     * What {@link #onChange} hands over — Unreal's {@code FWaitAttributeChangeRatioThresholdDelegate}.
+     * What On Change hands over — Unreal's {@code FWaitAttributeChangeRatioThresholdDelegate}.
      *
      * @param matchesComparison whether the ratio passes the test
      * @param currentRatio      the numerator over the denominator; 0 when the denominator is 0

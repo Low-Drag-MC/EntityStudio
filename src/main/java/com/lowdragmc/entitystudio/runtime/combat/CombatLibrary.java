@@ -88,21 +88,23 @@ public final class CombatLibrary {
     // ---- damage ----
 
     /**
-     * Hurts something, with an attacker — Unreal's {@code ApplyDamage}, through {@link EsDamage#apply}. The attacker is
-     * what makes it damage: the death message, the aggro, the kill credit and vanilla's knockback direction all come
-     * from it.
+     * Hurts something, with an attacker — Unreal's {@code ApplyDamage}. The attacker is what makes it damage: the death
+     * message, the aggro, the kill credit and vanilla's knockback direction all come from it.
      *
-     * <p>⚠️ That is the difference from KilaGraph's {@code mc_damage_entity}, which uses
-     * {@code damageSources().generic()}: <b>no attacker</b> — so no "X was slain by Y", no aggro, no player statistic or
-     * advancement, no enchantment hooks, and vanilla's knockback has no direction to point in.
+     * <p>That is the difference from the Damage Entity node, which deals generic damage with no attacker: no "X was slain
+     * by Y", no aggro, no player statistic or advancement, no enchantment hooks, and vanilla's knockback has no direction
+     * to point in.
      *
-     * <p>⚠️⚠️ <b>Unwired, it is about the other side of the hit being answered, seen from this body</b>: in {@code On Hit}
-     * the body the swing struck, in {@code On Take Hit} the one who swung — so thorns and a riposte are one node with
-     * nothing wired, and never this body hurting itself. Damage to the body that hit struck is <b>point damage with that
-     * hit</b>, so the victim hears which part and which window; a riposte is a new blow and carries none.
+     * <p>Unwired, Damaged Actor is the other side of the hit being answered, seen from this body: in {@code On Hit} the
+     * body the swing struck, in {@code On Take Hit} the one who swung — so thorns and a riposte are one node with nothing
+     * wired, and it never hurts this body itself. Damage dealt to the body the hit struck is point damage carrying that
+     * hit, so the victim hears which part and which window; a riposte is a new blow and carries none.
      *
      * <p>Minecraft's invulnerability window is ten ticks and will swallow the second hit of any combo faster than half a
-     * second: off is vanilla's feel, on is what a hit-per-frame flurry needs.
+     * second: Bypass Cooldown off is vanilla's feel, on is what a hit-per-frame flurry needs.
+     *
+     * <p>Server only: health is the server's, and on a client it does nothing (an ability's client run leaves it to its
+     * server run).
      *
      * @param damagedActor    who to hurt; unwired, the other side of the hit this run is answering
      * @param baseDamage      the author's raw number: Minecraft's armour and enchantments apply to it, unlike an
@@ -111,8 +113,9 @@ public final class CombatLibrary {
      * @param damageCauser    what did it — a thrown axe; unwired, the instigator
      * @param damageType      a registered damage type id ({@code minecraft:magic}); empty picks player, mob or generic
      *                        from the instigator
-     * @param knockback       a push <b>on top of</b> the damage's own: taking damage already pushes about 0.4 away from
-     *                        the attacker in vanilla, unless the damage type is tagged {@code minecraft:no_knockback}
+     * @param knockback       a push on top of the damage's own, given only when some damage got through: taking damage
+     *                        already pushes about 0.4 away from the attacker in vanilla, unless the damage type is
+     *                        tagged {@code minecraft:no_knockback}
      * @param bypassCooldown  ignore Minecraft's ten-tick invulnerability window
      * @param hitAllies       hurt the instigator's teammates too; off, a teammate takes nothing unless the team lets its
      *                        members hurt each other, or this is the body an attack told to strike allies struck
@@ -171,8 +174,9 @@ public final class CombatLibrary {
     }
 
     /**
-     * Hurts something at a point — Unreal's {@code ApplyPointDamage}, through {@link EsDamage#applyPoint}: the victim's
-     * {@code On Point Damage} reads where, which part and from which way. The hit is usually a trace's blocking hit.
+     * Hurts something at a point — Unreal's {@code ApplyPointDamage}: the victim's {@code On Point Damage} reads where,
+     * which part and from which way. The hit is usually a trace's blocking hit; with no Hit Info it deals nothing (use
+     * Apply Damage). Server only.
      *
      * @param damagedActor     who to hurt; unwired, whoever the hit met
      * @param baseDamage       the raw number
@@ -219,12 +223,11 @@ public final class CombatLibrary {
      * the radius (or full everywhere); a wall on the prevention channel shelters what stands behind it.
      *
      * <p>Every body and every volume in the radius is a candidate; each is struck only if a line from the centre to its
-     * middle meets nothing else first, and each victim takes the damage of its nearest part
-     * ({@link EsDamage#applyRadialWithFalloff} has the rules). Server only.
+     * middle meets nothing else first, and each victim takes the damage of its nearest part. Server only.
      *
      * @param baseDamage              at the epicentre
      * @param origin                  the epicentre — Unreal's Origin; left at zero, the middle of this body, or where a
-     *                                tree put in the level by itself stands
+     *                                prefab put in the level by itself stands
      * @param damageRadius            how far it reaches, in blocks
      * @param damageType              a registered damage type id — {@code minecraft:explosion}; empty picks from the
      *                                instigator
@@ -350,9 +353,10 @@ public final class CombatLibrary {
 
     /**
      * Everything the volume is touching right now becomes a hit — an explosion's area, a stomp on landing, a shockwave:
-     * one sweep of the whole pipeline, put together by {@link Attacks} exactly as a window is. The volumes, the types,
-     * the exclusions, the ledger, the wall check, the events and the actions are the window's; what it does not have is
-     * a window over time — it asks once, and a script that wants a window calls it from {@code Tick} under one name.
+     * one sweep of the whole pipeline, put together exactly as an attack window is. The volumes, the types, the
+     * exclusions, the ledger, the wall check, the events and the actions are the window's; what it does not have is a
+     * window over time — it asks once, and each call starts a fresh ledger, so called from {@code Tick} it hits whoever
+     * is still inside again every tick.
      *
      * <p>The difference from Component Overlap Actors is what comes out: that one answers what is there and stops, this
      * one produces real hits, so {@code On Hit}, Apply Damage and everything downstream work exactly as they do for a
@@ -360,7 +364,7 @@ public final class CombatLibrary {
      *
      * @param collider             the volume to attack with; unwired, every collider on this prefab on the source channel
      * @param sourceChannel        the object type of the volumes to swing, and what the swing asks as — whoever answers it
-     *                             is hit
+     *                             is hit; with Collider wired, that collider's own type instead
      * @param window               what the hits are called, so {@code On Hit} can filter them; empty is Attack Overlap
      * @param maxHits              stop after this many; 0 is no limit
      * @param hitSelf              whether this body may be hit
@@ -372,7 +376,7 @@ public final class CombatLibrary {
      * @param effect               the effect each hit applies, as a window's
      * @param setByCaller          the tag of a Set By Caller row the hits carry
      * @param setByCallerMagnitude that row's number
-     * @param attackTags           the attack's own tags — what Has Attack Tag reads
+     * @param attackTags           the attack's own tags — what Hit Has Attack Tag reads
      * @param eventToInstigator    a gameplay event sent to this body for each hit
      * @param eventToTarget        a gameplay event sent to each body hit
      * @param whenBlocked          whether the effect and events run for a hit a shield stopped — a guard break
@@ -421,13 +425,16 @@ public final class CombatLibrary {
     }
 
     /**
-     * The same, swept between two points — a thrust, a projectile's step, a dash through a crowd. Everything on the
-     * segment is met, in order, and the first volume that blocks the attack channel ends it.
+     * The same, swept between two points — a thrust, a projectile's step, a dash through a crowd. Each volume, at its own
+     * shape and turn, is carried from From to To; what it meets is met in order, and the first thing that blocks the
+     * attack channel ends it — a volume such as a raised shield, met by the whole shape, or a block or a physics body,
+     * met only by the sweep's middle line.
      *
      * @param collider             the volume to attack with; unwired, every collider on this prefab on the source channel
      * @param from                 where it starts, in the level
      * @param to                   where it ends, in the level
-     * @param sourceChannel        the object type of the volumes to swing, and what the swing asks as
+     * @param sourceChannel        the object type of the volumes to swing, and what the swing asks as; with Collider
+     *                             wired, that collider's own type instead
      * @param window               what the hits are called; empty is Attack Sweep
      * @param maxHits              stop after this many; 0 is no limit
      * @param hitSelf              whether this body may be hit
@@ -562,8 +569,8 @@ public final class CombatLibrary {
      * where a vanilla arrow or a vanilla player's swing met the victim. Break Hit Result reads the part, the point, the
      * normal.
      *
-     * <p>⚠️ Nothing for a mob's melee, a fall, a creeper — Unreal makes a hit up there (the victim's centre, from the
-     * instigator); this does not, because a made-up hit names a part nobody struck. Not Null tells.
+     * <p>Nothing for a mob's melee, a fall, a creeper. Unlike Unreal's, which makes a hit up there (the victim's centre,
+     * from the instigator): a made-up hit would name a part nobody struck. Not Null tells.
      *
      * @param damageSource the damage; unwired, the one this run is answering
      * @param victim       whose hit; unwired, the victim of the damage this run is answering, else this body
@@ -590,15 +597,15 @@ public final class CombatLibrary {
 
     /**
      * Where a damage came from, seen from the body it arrives at — the angle between the way the body faces and the way
-     * to the damage's source ({@link EsDamage#angleFrom}): a hit reaction's direction.
+     * to the damage's source, measured flat: a hit reaction's direction.
      *
      * <p>The source is where Minecraft says the damage came from: its own position when it has one (an explosion's
      * centre), else where the thing that did it stands — the zombie, the arrow. A fall, starving or the void come from
      * nowhere (Is Damage Direction Known).
      *
-     * <p>⚠️ Measured from the <b>body's</b> facing, which a mover writes every tick — not the head's, which is what
-     * Minecraft's own shield asks. A character whose camera looks one way while its body holds its guard another is
-     * guarded where the body is. So are the other questions about a damage's direction here.
+     * <p>Measured from the body's facing, which a mover writes every tick — not the head's, which is what Minecraft's own
+     * shield asks. A character whose camera looks one way while its body holds its guard another is guarded where the
+     * body is. So are the other questions about a damage's direction here.
      *
      * @param damageSource the damage; unwired, the one this run is answering
      * @param victim       whose facing; unwired, the victim of the damage this run is answering, else this body
@@ -644,10 +651,9 @@ public final class CombatLibrary {
     }
 
     /**
-     * Whether a guard that covers every side would take a damage: known, and nothing about it gets past a guard
-     * ({@link EsDamage#bypassesGuard}) — not a damage type tagged {@code minecraft:bypasses_shield} (magic, starving, a
-     * falling anvil…), not an arrow that pierces. Minecraft's shield rule without its facing; Is Damage Blockable is this,
-     * in front.
+     * Whether a guard that covers every side would take a damage: known, and nothing about it gets past a guard — not a
+     * damage type tagged {@code minecraft:bypasses_shield} (magic, starving, a falling anvil…), not an arrow that
+     * pierces. Minecraft's shield rule without its facing; Is Damage Blockable is this, in front.
      *
      * @param damageSource the damage; unwired, the one this run is answering
      * @param victim       whose; unwired, the victim of the damage this run is answering, else this body
@@ -662,8 +668,8 @@ public final class CombatLibrary {
     }
 
     /**
-     * Whether a guard held up in front would take a damage ({@link EsDamage#isGuardable}): Minecraft's shield rule, with
-     * the width of the guard a pin — in front, and guardable. What a block is decided by.
+     * Whether a guard held up in front would take a damage: Minecraft's shield rule, with the width of the guard a pin —
+     * in front, and guardable. What a block is decided by.
      *
      * @param damageSource the damage; unwired, the one this run is answering
      * @param victim       whose facing; unwired, the victim of the damage this run is answering, else this body
@@ -708,17 +714,18 @@ public final class CombatLibrary {
     // ---- pushes and sides ----
 
     /**
-     * Knocks a body back — Minecraft's own knockback ({@link EsDamage#knockBack}), the push a hit gives, away from
-     * {@code from} along the ground: what a raised shield does to whoever struck it. The body's knockback resistance and
-     * its ability system's dial apply, as to any other push; a body a mover drives is pushed the same way, the mover
+     * Knocks a body back — Minecraft's own knockback, the push a hit gives, away from From along the ground: a guard
+     * pushing back whoever struck it, say. The body's knockback resistance and its ability system's
+     * {@code es:vanilla_knockback} apply, as to any other push; a body a mover drives is pushed the same way, the mover
      * taking the push up as a move of its own.
      *
-     * <p>⚠️ The server's, as damage is: a push on a client would be undone by the next position the server sends.
+     * <p>Server only, as damage is: a push on a client would be undone by the next position the server sends.
      *
      * @param actor    who to push. Wire an On Damage Incoming's Causer to push back what struck: the zombie for its
      *                 swing, the arrow — which is not living and is not pushed — for an arrow
      * @param strength Minecraft's units: a hit's own push is 0.4, a raised shield's 0.5
-     * @param from     what it is pushed away from; unwired, this body — or where a tree put in the level by itself stands
+     * @param from     what it is pushed away from; unwired, this body — or where a prefab put in the level by itself
+     *                 stands
      * @return false for a body that is not living, on a client, or for a strength of nothing
      */
     @ScriptCallable(keywords = {"push", "knockback"})
@@ -744,10 +751,13 @@ public final class CombatLibrary {
     }
 
     /**
-     * Whether two bodies are on the same side, by the rule an attack's Hit Allies leaves out by
-     * ({@link AttackExclusion#allied}): the same scoreboard team, a tamed animal and its owner, or two our teams make
-     * friends (Get Team Attitude Towards) — asked both ways round, because Minecraft's own answer is not symmetric. What
-     * an aura that helps only friends filters the bodies in it with (doc 41 §15 #12). Two bodies on no team are not.
+     * Whether two bodies are on the same side: the same scoreboard team, a tamed animal and its owner, or two bodies
+     * whose teams (Set Team) are friendly (Get Team Attitude Towards) — asked both ways round, because Minecraft's own
+     * answer is not symmetric.
+     * What an aura that helps only friends filters the bodies in it with. Two bodies on no team are not.
+     *
+     * <p>An attack with Hit Allies off leaves these out — but still strikes friends by our teams when the attacker's team
+     * lets its members hurt each other (Can Cause Damage).
      *
      * @param actor one of them
      * @param other the other

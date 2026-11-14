@@ -352,9 +352,7 @@ public class NavMoverComponent extends InputProducerComponent {
         stopMovementKeepPathing();
     }
 
-    /**
-     * <b>Stops the body, and the move it was making</b> — Unreal's {@code Stop Active Movement}: the move ends Aborted.
-     */
+    /** Stops the body, and the move it was making — Unreal's {@code Stop Active Movement}: the move ends Aborted. */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"stop", "halt"})
@@ -362,7 +360,7 @@ public class NavMoverComponent extends InputProducerComponent {
         stopMovementImmediately();
     }
 
-    /** <b>Stops the body and leaves its move alone</b> — Unreal's {@code Stop Movement Keep Pathing}: it walks on. */
+    /** Stops the body and leaves its move alone — Unreal's {@code Stop Movement Keep Pathing}: it walks on. */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"stop", "halt"})
@@ -380,18 +378,19 @@ public class NavMoverComponent extends InputProducerComponent {
     // ---- steering from a script: Unreal's nav movement interface ----
 
     /**
-     * <b>Moves the body at {@code moveVelocity}, this tick</b>, blocks a second, world space — Unreal's
+     * Moves the body at {@code moveVelocity}, this tick, blocks a second, world space — Unreal's
      * {@code Request Direct Move}, what its path following asks each tick; over what path following asks here this tick.
      * One tick: a script that steers asks every tick. The server's, where AI runs.
      *
-     * <p>As Unreal's Mover takes it ({@code NavMoverComponent.cpp:218-243}): next to nothing is no request at all;
-     * falling, it is held to the mode's full speed; on the ground, laid flat, as fast. Laid flat to nothing — straight
-     * up or down, on the ground — it is no request here; Unreal's writes the zero, erasing a velocity asked for earlier
-     * in its frame, and its body brakes (doc 50 §5.11 deviation 12). Force Max Speed is Unreal's pin, and its Mover does
-     * nothing with it: nor does this.
+     * <p>As Unreal's Mover takes it: next to nothing is no request at all; falling, it is held to the mode's full speed;
+     * on the ground, laid flat, as fast. Unlike Unreal's, straight up or down on the ground is no request, rather than a
+     * stop. Force Max Speed is Unreal's pin, and its Mover does nothing with it: nor does this.
      *
      * @param moveVelocity  which way and how fast
      * @param forceMaxSpeed taken no notice of, as Unreal's Mover takes none
+     * @implNote Follows {@code UNavMoverComponent::RequestDirectMove}. Laid flat to nothing, Unreal's still writes the
+     *           zero, erasing a velocity asked for earlier in its frame, and its body brakes; here it is no request
+     *           (doc 50 §5.11 deviation 12).
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -415,11 +414,11 @@ public class NavMoverComponent extends InputProducerComponent {
     }
 
     /**
-     * <b>Pushes the body, this tick</b> — Unreal's {@code Request Path Move}: which way, at the mode's full speed. As
-     * Unreal's Mover takes it ({@code NavMoverComponent.cpp:245-259}): on the ground or falling, laid flat first; then
-     * only its way counts, not its length. A move intent, not a velocity: taken only when nothing asks for a velocity
-     * this tick — no Request Direct Move, and path following neither steering nor stopping the body — as Unreal's
-     * Mover takes its intent only when its velocity is zero; nothing at all, no push. One tick, as Request Direct Move.
+     * Pushes the body, this tick — Unreal's {@code Request Path Move}: which way, at the mode's full speed. As Unreal's
+     * Mover takes it: on the ground or falling, laid flat first; then only its way counts, not its length. A move
+     * intent, not a velocity: taken only when nothing asks for a velocity this tick — no Request Direct Move, and path
+     * following neither steering nor stopping the body — as Unreal's Mover takes its intent only when its velocity is
+     * zero; nothing at all, no push. One tick, as Request Direct Move.
      *
      * @param moveInput the push, world space
      */

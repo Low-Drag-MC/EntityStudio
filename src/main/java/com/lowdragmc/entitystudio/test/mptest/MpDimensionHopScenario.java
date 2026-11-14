@@ -49,22 +49,26 @@ public class MpDimensionHopScenario implements MPScenario {
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
         // Walking, not standing: a copy with nothing to ask for sends nothing, and three seconds of standing numbered
-        // four requests, too few for a session starting over to trip on
+        // four requests, too few for a session starting over to trip on. Each settle is the idle after the step it
+        // precedes: W held five seconds, then half a second for the last requests to be run before the segment ends.
         s.client(
                 EsMpStage.DRIVER, "the driver predicts, and walks its requests well past zero", b -> b.timeoutMs(20_000)
                         .waitUntil("and this copy is the one predicting", ctx -> {
                             MovementComponent mover = EsMpClient.ownMover(ctx);
                             return mover != null && mover.role() == MovementRole.AUTONOMOUS;
                         })
-                        .step("hold W", EsMpClient::holdForward)
                         .settleMs(5000)
-                        .step("let go", EsMpClient::release)
-                        .settleMs(500));
+                        .step("hold W", EsMpClient::holdForward)
+                        .settleMs(500)
+                        .step("let go", EsMpClient::release));
 
         s.server("to the nether, on its roof, and remember how far the requests had got", sc -> {
             ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
             int seq = prediction == null ? -1 : prediction.lastAppliedSeq();
-            sc.log("the server had run the driver's requests up to " + seq);
+            double walked = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;
+            sc.log("the server had run the driver's requests up to " + seq + " and walked it " + walked);
+            // the walk first: it is what the requests are meant to come from, so the count below is the walk's
+            sc.check("the server walked the driver before the hop", walked > 10.0);
             sc.check("the requests had run up", seq > 60);
             sc.put(SEQ_BEFORE, seq);
             ServerLevel nether = sc.server().getLevel(Level.NETHER);
@@ -75,15 +79,15 @@ public class MpDimensionHopScenario implements MPScenario {
         s.serverSettle(20);
 
         s.client(EsMpStage.DRIVER, "back, the new player predicts again and walks", b -> b.timeoutMs(20_000)
+                .settleMs(1000)
                 .waitUntil("the character on the new player, predicting", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
                 })
-                .settleMs(1000)
-                .step("hold W", EsMpClient::holdForward)
                 .settleMs(1500)
-                .step("let go", EsMpClient::release)
-                .settleMs(1000));
+                .step("hold W", EsMpClient::holdForward)
+                .settleMs(1000)
+                .step("let go", EsMpClient::release));
 
         s.server("the server walked it: its requests were run, not taken for ones it had already run", sc -> {
             double went = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;

@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitAttributeChangeThresholdTask implements AbilityTask {
 
     /**
-     * What {@link #onChange} hands over — Unreal's {@code FWaitAttributeChangeThresholdDelegate}.
+     * What On Change hands over — Unreal's {@code FWaitAttributeChangeThresholdDelegate}.
      *
      * @param matchesComparison whether the value passes the test
      * @param currentValue      the attribute's current value

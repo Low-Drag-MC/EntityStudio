@@ -244,10 +244,21 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /** The Details rows for exactly one selected point. */
     protected abstract void inspectOne(ClipTimelineContext ctx, ClipTrack track, T point, ConfiguratorGroup group);
 
-    /** Element id prefix and history/menu keys, so the two lanes stay individually addressable. */
+    /**
+     * What this kind of lane's elements are called, between the timeline's {@code idPrefix} and the track's key (see
+     * {@link #laneId(ClipTimelineContext, ClipTrack)}), so each lane stays individually addressable.
+     */
     protected abstract String laneId();
 
     protected abstract String headerId();
+
+    protected final String laneId(ClipTimelineContext ctx, ClipTrack track) {
+        return ctx.idPrefix() + "_" + laneId() + "_" + safeKey(track);
+    }
+
+    protected final String headerId(ClipTimelineContext ctx, ClipTrack track) {
+        return ctx.idPrefix() + "_" + headerId() + "_" + safeKey(track);
+    }
 
     protected abstract String addKey();
 
@@ -269,7 +280,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        return labelHeader(headerId(), "es-clip-track-notify", track.displayName(), ColorPattern.LIGHT_GRAY.color);
+        return labelHeader(
+                headerId(ctx, track), "es-clip-track-notify", track.displayName(), ColorPattern.LIGHT_GRAY.color);
     }
 
     // ---- lane ----------------------------------------------------------------------------------
@@ -283,7 +295,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         PointUIState<T> st = (PointUIState<T>) state;
         // the marquee is not drawn here but by the host (ClipTimelineContext.setMarquee)
-        UIElement lane = laneShell(ctx, track, laneId(), (graphics, x, y, w, h) -> {});
+        UIElement lane = laneShell(ctx, track, laneId(ctx, track), (graphics, x, y, w, h) -> {});
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onLaneMouseDown(ctx, track, st, e));
         lane.addEventListener(UIEvents.DOUBLE_CLICK, e -> onLaneDoubleClick(ctx, track, st, e));
         lane.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {

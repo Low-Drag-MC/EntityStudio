@@ -31,7 +31,8 @@ import org.lwjgl.system.MemoryUtil;
  *
  * <p>The vertex array is keyed on the program. Attribute locations are assigned at link, and Iris relinks whenever the
  * pack, its options or the dimension change, so an array is only valid for the program it was built against. Rebuilt
- * rather than re-pointed, because a stale location is not detectable at the draw.
+ * rather than re-pointed, because a stale location is not detectable at the draw. For the same reason the arrays are
+ * dropped when Iris deletes its programs ({@link IrisMeshCache#get}): GL reuses the names.
  */
 public final class IrisMeshData implements AutoCloseable {
 
@@ -264,6 +265,13 @@ public final class IrisMeshData implements AutoCloseable {
     /** One described vertex array, and where that program put each attribute. */
     private record Bound(int array, Locations locations) {}
 
+    /** Deletes the vertex arrays built for programs that no longer exist; the extra stream stays. */
+    void forgetPrograms() {
+        RenderSystem.assertOnRenderThread();
+        bound.values().forEach(entry -> GlStateManager._glDeleteVertexArrays(entry.array()));
+        bound.clear();
+    }
+
     /**
      * Vanilla's own {@code setupBufferState} for the attributes we share with it: it decides that a COLOR is
      * normalised and a non-float UV is an integer attribute, decisions that are invisible when wrong (as in
@@ -302,7 +310,6 @@ public final class IrisMeshData implements AutoCloseable {
         RenderSystem.assertOnRenderThread();
         closed = true;
         GlStateManager._glDeleteBuffers(extraBuffer);
-        bound.values().forEach(entry -> GlStateManager._glDeleteVertexArrays(entry.array()));
-        bound.clear();
+        forgetPrograms();
     }
 }

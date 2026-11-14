@@ -29,8 +29,8 @@ public final class TeleportEffect extends InstantMoveEffect {
     public boolean useActorRotation = true;
 
     /**
-     * Which way to face afterwards, degrees, when Use Actor Rotation is off. ⚠️ A yaw where Unreal's
-     * {@code TargetRotation} is a whole rotator: a body here turns about its up only.
+     * Which way to face afterwards, degrees, when Use Actor Rotation is off. Unlike Unreal's Target Rotation, which
+     * is a whole rotator, this is a yaw only: the body turns about its up and keeps its pitch and roll.
      */
     @ScriptProperty
     public float targetYaw;

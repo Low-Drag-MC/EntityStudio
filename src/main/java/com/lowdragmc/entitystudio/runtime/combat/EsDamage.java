@@ -670,8 +670,8 @@ public final class EsDamage {
     /**
      * Minecraft's own knockback — the push taking a hit gives ({@code LivingEntity.knockback}), away from {@code from}
      * along the ground, with the body's knockback resistance and its ability system's dial on it as for any other.
-     * What a raised shield does to whoever struck it ({@code LivingEntity.blockedByShield}: {@code 0.5}); a hit's own
-     * is {@code 0.4}.
+     * A hit's own is {@code 0.4}; a raised shield's is {@code 0.5}, and vanilla gives it to the shield's holder, pushed
+     * away from the striker ({@code LivingEntity.blockedByShield}).
      *
      * <p>And the client is told at once, as a hit's push is ({@code markHurt}): a push nobody sends reaches a player's
      * own client only when something else moves them.

@@ -125,16 +125,6 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
     }
 
     /**
-     * Whether the rows on screen describe the document as it is right now. Worth being able to ask: these rows read
-     * their suppliers once, so a panel showing the wrong number looks exactly like one showing the right one.
-     */
-    public boolean isUpToDate() {
-        return !rebuildPending
-                && drawnVersion == state.document.version()
-                && Objects.equals(drawnSignature, signature());
-    }
-
-    /**
      * The playhead is deliberately not part of it: the handle's values are pulled from the rig every tick (see the
      * tick listener), so the rows follow scrubbing on their own, and the frame in here would rebuild them many times a
      * second during playback, destroying whichever field was being typed into.

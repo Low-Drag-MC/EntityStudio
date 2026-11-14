@@ -254,15 +254,15 @@ public class ESAnimGraphView extends GraphView {
     /** The double-click fallback for the same operation: spawn the getter mid-canvas. */
     public void createGetterAtCenter(VariableDeclarationModelBase variable) {
         Graph graph = getGraph();
-        if (isReadOnly() || !(graph instanceof AnimGraph || graph instanceof TransitionRuleGraph)) {
+        boolean eventGraph = graph instanceof EsEventGraph;
+        if (isReadOnly() || !(eventGraph || graph instanceof AnimGraph || graph instanceof TransitionRuleGraph)) {
             return;
         }
         var center = new Vector2f(
                 graphView.getContentX() + graphView.getContentWidth() / 2f,
                 graphView.getContentY() + graphView.getContentHeight() / 2f);
         var position = snapPosition(getContentViewContainer().worldToLocalLayoutOffset(center));
-        // never an Event Graph: the guard above already narrowed this to a pose graph or a rule
-        AbpVariableNodes.create(graph.graphModel, variable, position, false);
+        AbpVariableNodes.create(graph.graphModel, variable, position, eventGraph);
     }
 
     private void addStateMachine(Vector2f position) {

@@ -295,9 +295,13 @@ class AnimContextTest {
      */
     @Test
     void theSameTableWritesTheSameBytes() {
+        // replicated, or both write an empty block and match whatever the order
+        Set<String> all = Set.of("zzz", "aaa", "mmm");
         AnimContext one = new AnimContext();
+        one.setReplicated(all);
         one.setFloat("zzz", 1f).setFloat("aaa", 2f).setBool("mmm", true);
         AnimContext two = new AnimContext();
+        two.setReplicated(all);
         two.setBool("mmm", true).setFloat("aaa", 2f).setFloat("zzz", 1f);
 
         var first = new ESStateBytes();
@@ -306,5 +310,11 @@ class AnimContextTest {
         two.write(second);
         Assertions.assertArrayEquals(
                 first.toByteArray(), second.toByteArray(), "written in a different order, encoded the same");
+
+        AnimContext back = new AnimContext();
+        back.read(ESStateBytes.reading(first.toByteArray()));
+        assertEquals(1f, back.getFloat("zzz", 0f), "and the block holds the values, not nothing");
+        assertEquals(2f, back.getFloat("aaa", 0f));
+        assertEquals(true, back.getBool("mmm", false));
     }
 }

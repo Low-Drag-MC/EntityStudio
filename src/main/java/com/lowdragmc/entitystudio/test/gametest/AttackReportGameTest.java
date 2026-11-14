@@ -297,7 +297,7 @@ public final class AttackReportGameTest {
 
     private static boolean skip(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return true;
         }
         CollisionChannels.bootstrap();

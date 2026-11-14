@@ -131,8 +131,9 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     }
 
     /**
-     * Plays a montage and waits for it — Unreal's {@code PlayMontageAndWait}; sped up as it is made by the cheats' global
-     * ability scale ({@code :109}).
+     * Plays a montage and waits for it — Unreal's {@code PlayMontageAndWait}. It becomes the montage this ability is
+     * playing, which Montage Jump To Section, Montage Set Next Section Name and Montage Stop act on. The rate is
+     * multiplied by the testing scale set with {@code /es ability globalscale} (1 by default).
      *
      * @param owningAbility               the ability it plays in
      * @param taskInstanceName            a name to end or cancel it by

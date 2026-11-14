@@ -1279,12 +1279,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /**
      * Relinks which section plays after another — Unreal's {@code Montage_SetNextSection}: a combo's next swing queued
-     * while this one plays. An empty next section unlinks; one that names no section of the montage is refused, as
-     * Unreal checks both ends.
+     * while this one plays. An empty next section unlinks; one that names no section of the montage is refused and the
+     * link is kept, where Unreal's unlinks.
      *
      * @param sectionNameToChange the section whose next one changes
      * @param nextSection         what plays after it
      * @param montage             which; empty for the one playing
+     * @implNote Unreal's {@code SetNextSectionID} checks only the section being changed; an unknown next name becomes
+     * {@code INDEX_NONE} there, an unlink. Refused here because a typo would silently cut a combo chain.
      */
     @ScriptCallable(category = "es_montage")
     public void montageSetNextSection(
@@ -1317,7 +1319,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Whether a montage is on at all, blending out included — Unreal's {@code Montage_IsActive}.
+     * Whether a montage is on and not blending out, paused or not — Unreal's {@code Montage_IsActive}.
      *
      * @param montage which; empty for any
      */
@@ -1346,8 +1348,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The speed a montage is playing at, 0 when it is not playing — Unreal's {@code Montage_GetPlayRate}, and what
-     * tells "stopped" from "frozen at rate 0".
+     * The speed a montage is playing at, 0 when it is not playing — Unreal's {@code Montage_GetPlayRate}. A montage
+     * frozen at rate 0 answers 0 as well; Montage Is Playing tells the two apart.
      *
      * @param montage which; empty for the one playing
      */
@@ -1394,10 +1396,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return which.valid() ? montages.currentSection(which.montage()) : "";
     }
 
-    /** Whether any montage is playing — Unreal's {@code IsAnyMontagePlaying}. */
+    /**
+     * Whether any montage is on at all, paused or blending out included — Unreal's {@code IsAnyMontagePlaying}. Montage
+     * Is Playing with no montage named leaves those two out.
+     */
     @ScriptCallable(category = "es_montage", pure = true)
     public boolean isAnyMontagePlaying() {
-        return montages.isPlaying(null);
+        return montages.hasInstanceOf(null);
     }
 
     /**
@@ -1405,11 +1410,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * interrupting a montage part-way is made of: the author marks the stretch that may be cut short — a heavy swing's
      * recovery, a roll's tail — and a key pressed there asks this before the next action starts.
      *
-     * <p>⚠️ Unreal has no such window and neither does GAS, where an ability holds a blocking tag until it may be
-     * cancelled; the window is ours, and asked of every montage on the body rather than of one play. Closed by the
-     * montage itself on every path it leaves the window by — its end, a jump, a stop, an interruption.
+     * <p>Asked of every montage on the body rather than of one play. Closed by the montage itself on every path it
+     * leaves the window by — its end, a jump, a stop, an interruption.
      *
      * @param window the notify's name, as On Montage Notify Begin's filter spells it
+     * @implNote Unreal has no such window and neither does GAS, where an ability holds a blocking tag until it may be
+     * cancelled; the window is ours.
      */
     @ScriptCallable(category = "es_montage", pure = true, keywords = "montage in window")
     public boolean isMontageWindowOpen(String window) {
@@ -1439,12 +1445,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return new Selection(montage, true);
     }
 
-    /** Whether {@code section} is a section of the montage being steered, or of the one playing when none is named. */
+    /**
+     * Whether {@code section} is a section of the montage being steered, or, when none is named, of the one the player
+     * steers then: the first active instance, not one blending out.
+     */
     private boolean namesASection(@Nullable Montage montage, String section) {
         Montage subject = montage;
         if (subject == null) {
-            List<MontageInstance> playing = montages.instances();
-            subject = playing.isEmpty() ? null : playing.get(0).montage();
+            for (MontageInstance instance : montages.instances()) {
+                if (instance.isActive()) {
+                    subject = instance.montage();
+                    break;
+                }
+            }
         }
         return subject != null && subject.isValidSectionName(section);
     }

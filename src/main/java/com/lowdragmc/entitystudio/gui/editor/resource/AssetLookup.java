@@ -23,9 +23,9 @@ public final class AssetLookup {
 
     /**
      * Resolves an asset reference. The canonical form is a serialized {@link IResourcePath} ({@code "type(path)"}):
-     * direct provider lookup, no duplicate-name ambiguity. A reference that doesn't parse as a path is treated as a
-     * legacy display-name reference (saves from before path references, and {@code PrefabBuilder.materialRef} when the
-     * cache file is missing) and falls back to an entry scan.
+     * direct provider lookup, no duplicate-name ambiguity. A reference that doesn't parse as a path is a name, found by
+     * an entry scan: a built-in's ({@code MaterialData.PLAYER} is referenced as {@code es_player}), and
+     * {@code PrefabBuilder.materialRef}'s when the cache file is missing.
      */
     @Nullable
     public static <T> T findByRef(Resource<T> resource, @Nullable String ref) {
@@ -56,7 +56,7 @@ public final class AssetLookup {
 
     /**
      * Where a reference points: its path, found without reading the asset or anything else in the library. The path
-     * form is its own answer, a legacy name is the first entry listed under it, as {@link #findByRef} resolves them.
+     * form is its own answer, a name is the first entry listed under it, as {@link #findByRef} resolves them.
      *
      * <p>Use this, not {@code ResourceInstance.findResourcePath(value)}, which answers where a value lives by reading
      * every entry until one is the same object. With the providers reading lazily that is the whole library off disk,
@@ -95,7 +95,7 @@ public final class AssetLookup {
     }
 
     /**
-     * Human-readable name of a reference: path form → its resource name; legacy names as-is.
+     * Human-readable name of a reference: path form → its resource name; a name as-is.
      *
      * <p>The cache writes derived assets as {@code <name>.es_animation.nbt}, and a file path only strips the last
      * extension, so the raw resource name still trails an {@code .es_<type>} marker that says nothing the surrounding
@@ -168,13 +168,6 @@ public final class AssetLookup {
     public static <T> List<ResourceInstance.ResourceEntry<T>> listResourceEntries(Resource<T> resource) {
         refresh(resource);
         return resource.getResourceInstance().listAllResourceEntries();
-    }
-
-    /** @deprecated legacy name-only lookup; use {@link #findByRef} (accepts both forms). */
-    @Deprecated
-    @Nullable
-    public static <T> T findByName(Resource<T> resource, @Nullable String name) {
-        return findByRef(resource, name);
     }
 
     /** All display names of the resource's assets (refreshed first): dropdown candidates. */

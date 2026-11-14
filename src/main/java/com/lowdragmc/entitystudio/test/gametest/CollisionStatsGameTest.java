@@ -43,7 +43,7 @@ public final class CollisionStatsGameTest {
     @PrefixGameTestTemplate(false)
     public static void theCensusCountsVolumesByState(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();
@@ -94,7 +94,7 @@ public final class CollisionStatsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBegunOverlapIsCountedAndMarked(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();

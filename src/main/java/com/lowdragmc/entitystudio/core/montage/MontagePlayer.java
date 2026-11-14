@@ -560,11 +560,14 @@ public final class MontagePlayer {
         return instance == null ? 0f : instance.position();
     }
 
-    /** {@code Montage_IsPlaying}: for null, whether any instance is. */
+    /**
+     * {@code Montage_IsPlaying}: for null, whether any instance is active and playing, so one blending out is not
+     * counted, named or not.
+     */
     public boolean isPlaying(@Nullable Montage montage) {
         if (montage == null) {
             for (MontageInstance instance : instances) {
-                if (instance.isPlaying()) {
+                if (instance.isActive() && instance.isPlaying()) {
                     return true;
                 }
             }
@@ -651,7 +654,10 @@ public final class MontagePlayer {
         return null;
     }
 
-    /** Every instance still around, terminated ones excluded. */
+    /**
+     * Every instance not yet let go. One that terminated stays until the end of the next {@link #advance} (or
+     * {@link #terminateAll}), so the listeners that advance calls see it too; {@link MontageInstance#isValid} tells.
+     */
     public List<MontageInstance> instances() {
         return instances;
     }

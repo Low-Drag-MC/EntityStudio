@@ -28,7 +28,7 @@ import java.util.List;
 public final class WaitInputPressTask implements AbilityTask {
 
     /**
-     * What {@link #onPress} hands over — Unreal's {@code FInputPressDelegate}.
+     * What On Press hands over — Unreal's {@code FInputPressDelegate}.
      *
      * @param timeWaited how long it waited, in seconds, by this side's own clock
      */

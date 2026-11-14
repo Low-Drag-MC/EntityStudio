@@ -85,12 +85,12 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
 
     @Override
     protected String laneId() {
-        return "es_montage_lane_section";
+        return "lane_section";
     }
 
     @Override
     protected String headerId() {
-        return "es_montage_section_header";
+        return "section_header";
     }
 
     @Override

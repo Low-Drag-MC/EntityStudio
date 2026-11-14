@@ -29,7 +29,11 @@ public final class ChangeModeEffect extends InstantMoveEffect {
     /** The {@link WarnOnce} key for a mode a body was asked into and does not have — this effect's and {@link ApplyVelocityEffect}'s. */
     public static final String UNREGISTERED_MODE = "movement-mode-unregistered";
 
-    /** The mode to enter. Blank does nothing. */
+    /**
+     * The mode to enter. Blank does nothing, and so does a mode the body does not have. A request, not a lock: the
+     * transition rules still run afterwards and may move the body on, so a body sent to falling while it stands on
+     * the ground goes back to walking.
+     */
     @ScriptProperty(name = "desiredModeName", kind = "movement_mode")
     public String modeId = "";
 

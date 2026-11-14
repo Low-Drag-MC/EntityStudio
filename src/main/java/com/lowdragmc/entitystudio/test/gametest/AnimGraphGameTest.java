@@ -1167,9 +1167,8 @@ public final class AnimGraphGameTest {
      * A blueprint saved before the variables moved still opens with its variables (design doc 39 §6.1). The old asset
      * carried a {@code variables} list of {@code {name, type, default}}; nothing writes it now, so this migration is
      * all that keeps older blueprints' variables, and it is one way: the next save writes declarations and the list is
-     * gone. {@code "VECTOR"} and {@code "movement"} are the two spellings a plain lookup does not resolve — an enum
-     * constant name from before types had ids, and our name for a type now derived from {@code MovementView}. Dropping
-     * them would take a variable off the table and leave every node reading it dangling.
+     * gone. {@code "VECTOR"} is a spelling a plain lookup does not resolve — an enum constant name from before types
+     * had ids. Dropping it would take a variable off the table and leave every node reading it dangling.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1183,13 +1182,10 @@ public final class AnimGraphGameTest {
         facing.putFloat("default1", 0f);
         facing.putFloat("default2", 1f);
         old.add(facing);
-        CompoundTag mover = variableTag("Mover", "movement", 0f);
-        mover.putInt("width", 0); // a reference: no slot, and it must stay so
-        old.add(mover);
         stored.put(AnimationBlueprint.VARIABLES_TAG, old);
 
         AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
-        assertEq(helper, "every variable was migrated", 4, loaded.variables().size());
+        assertEq(helper, "every variable was migrated", 3, loaded.variables().size());
         assertEq(helper, "Alpha kept its type", VarType.FLOAT, AnimationBlueprint.typeOf(loaded.variable("Alpha")));
         assertEq(
                 helper,
@@ -1213,10 +1209,6 @@ public final class AnimGraphGameTest {
                 1f,
                 EsVariableDefaults.read(loaded.variable("Facing"), VarType.VECTOR)[2],
                 EPS);
-        assertTrue(
-                helper,
-                "and the mover is still a reference, taking no float slot",
-                AnimationBlueprint.typeOf(loaded.variable("Mover")).isReference());
 
         // one way: the next save has declarations and no list
         CompoundTag resaved = AnimationBlueprintResource.INSTANCE.serializeBlueprint(loaded);
@@ -1224,7 +1216,7 @@ public final class AnimGraphGameTest {
         assertEq(
                 helper,
                 "and re-reading does not duplicate them",
-                4,
+                3,
                 AnimationBlueprintResource.INSTANCE
                         .deserializeBlueprint(resaved)
                         .variables()

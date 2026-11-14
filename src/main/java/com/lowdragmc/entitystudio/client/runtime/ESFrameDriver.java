@@ -18,6 +18,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
@@ -117,8 +118,13 @@ public final class ESFrameDriver {
      */
     private static final List<ESComponent> WORKERS = new ArrayList<>();
 
-    @SubscribeEvent
-    public static void onRenderFrame(RenderFrameEvent.Pre event) {
+    /**
+     * Opens the frame: closes the previous one and measures how long this one is. Ahead of everything else on the
+     * event, because the input evaluation ({@code ESClientInput}, at HIGH) times its triggers by this length and has
+     * to run before {@link #onRenderFrame} advances the trees that read what it wrote.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onFrameStart(RenderFrameEvent.Pre event) {
         // First, before the early return and before the list is touched. Post normally clears up
         // after the previous frame, but events can be missed — a level unloading mid-render is
         // enough — and clearing a list workers are still reading goes wrong quietly, so the wait
@@ -133,6 +139,14 @@ public final class ESFrameDriver {
         finishFrame(minecraft.level);
         frame++;
         lastDeltaSeconds = measurePassSeconds();
+    }
+
+    @SubscribeEvent
+    public static void onRenderFrame(RenderFrameEvent.Pre event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null) {
+            return;
+        }
         long started = StudioProfiler.begin();
         long now = System.nanoTime();
         boolean parallel = ESAnimParallel.enabled();

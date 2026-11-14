@@ -47,9 +47,9 @@ public final class ExecutionOutput {
     }
 
     /**
-     * Whether this execution's {@linkplain ConditionalEffect conditional effects} should follow — true by default, as
-     * Unreal's: an execution that ran without objecting succeeded. A calculation that decided the hit was fully blocked
-     * turns it off.
+     * Whether this execution's {@linkplain ConditionalEffect conditional effects} should follow — true by default, unlike
+     * Unreal's (see {@link #setTriggerConditionalEffectsFromScript}). A calculation that decided the hit was fully
+     * blocked turns it off.
      */
     public ExecutionOutput setTriggerConditionalEffects(boolean trigger) {
         this.triggerConditionalEffects = trigger;
@@ -93,6 +93,7 @@ public final class ExecutionOutput {
      * The formula's answer — Unreal's {@code AddOutputModifier}. Almost always onto {@code es:damage} rather than
      * {@code es:health}: the meta attribute is what lets "how much damage" and "what damage does to this body" be two
      * decisions, and what carries the number out to Minecraft's health bar. Called several times, the amounts add up.
+     * One on an attribute the target does not have does nothing.
      *
      * @param attribute the attribute, {@code es:damage} style
      * @param op        how it combines
@@ -108,10 +109,13 @@ public final class ExecutionOutput {
 
     /**
      * Whether the effect row's "and also apply these" happens — Unreal's {@code MarkConditionalGameplayEffectsToTrigger}.
-     * ⚠️⚠️ What a blocked hit has to turn off: armour at or above the damage produces nothing, and "and also set them
-     * on fire" off a hit that did nothing is the bug that makes players say the armour is not working.
+     * Unlike Unreal's, they happen unless the formula turns them off. Turn them off for a fully blocked hit: when armour
+     * is at or above the damage, "and also set them on fire" off a hit that did nothing makes the armour look broken.
      *
      * @param shouldTrigger whether they follow
+     * @implNote Unreal's {@code FGameplayEffectCustomExecutionOutput} starts with {@code bTriggerConditionalGameplayEffects}
+     *           false, so an Unreal execution must call {@code MarkConditionalGameplayEffectsToTrigger} for them to
+     *           apply; only a row with no calculation applies them unconditionally. Ours starts true.
      */
     @ScriptCallable(name = "setTriggerConditionalEffects")
     public void setTriggerConditionalEffectsFromScript(@ScriptPin(defaultValue = "true") boolean shouldTrigger) {
@@ -121,7 +125,7 @@ public final class ExecutionOutput {
     /**
      * Stops the engine multiplying this formula's answer by the stack count — Unreal's
      * {@code MarkStackCountHandledManually}. Right to leave alone for almost everything — three stacks of a poison hurt
-     * three times as much — and wrong for anything with a curve, where the formula reads the stacks off its entry and
+     * three times as much — and wrong for anything with a curve, where the formula reads Stacks off Event Calculate and
      * decides for itself.
      */
     @ScriptCallable(name = "markStackCountHandledManually")

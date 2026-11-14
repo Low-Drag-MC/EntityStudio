@@ -17,10 +17,26 @@ import net.minecraft.network.chat.Component;
 public class AbilityGraphEditorView extends GraphEditorView {
 
     private final AbilityDocument document;
+    /** Set by the save callback during {@link #notifySaved} when the write did not reach the library. */
+    private boolean saveFailed;
 
     public AbilityGraphEditorView(AbilityDocument document) {
         super(ScriptGraphView::new);
         this.document = document;
+    }
+
+    void saveFailed() {
+        saveFailed = true;
+    }
+
+    /** A failed write leaves the tab dirty: {@code GraphEditorView} clears it after the callback whatever happened. */
+    @Override
+    public void notifySaved() {
+        saveFailed = false;
+        super.notifySaved();
+        if (saveFailed) {
+            markAsDirty();
+        }
     }
 
     @Override

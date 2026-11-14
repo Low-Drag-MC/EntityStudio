@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -103,29 +102,6 @@ class AssetNamesTest {
     void caseIsNotChanged() {
         assertEquals("Merlin", AssetNames.fileSafe("Merlin"));
         assertEquals("SKIN_A", AssetNames.fileSafe("SKIN_A"));
-    }
-
-    /**
-     * Asking for a file goes through the rule that wrote it, first. The fault: {@code ESTextureCache} reduced the name to
-     * lowercase ASCII before it looked, so a texture called {@code 大黑蜘蛛} was searched for as {@code ____} while the
-     * importer had written {@code 大黑蜘蛛.png}. Every model with a non-ASCII texture name rendered untextured, which reads
-     * as a material or shader problem and sent the search nowhere near a file name. The older forms stay in the list — a
-     * cache on disk from before is still a cache — but they come after.
-     */
-    @Test
-    void theCurrentNameIsAskedForFirstAndTheOldOnesStillWork() {
-        assertEquals("大黑蜘蛛", AssetNames.fileCandidates("大黑蜘蛛").getFirst());
-        assertTrue(
-                AssetNames.fileCandidates("大黑蜘蛛").contains("____"),
-                "a cache written by the old ASCII rule must still be found");
-
-        assertEquals("Merlin", AssetNames.fileCandidates("Merlin").getFirst());
-        assertTrue(
-                AssetNames.fileCandidates("Merlin").contains("merlin"),
-                "and the lowercased one it used to be written as");
-
-        assertEquals(
-                List.of("skin_a"), AssetNames.fileCandidates("skin_a"), "a name the rules agree on is asked for once");
     }
 
     /**

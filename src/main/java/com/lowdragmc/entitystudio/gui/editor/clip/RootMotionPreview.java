@@ -30,36 +30,79 @@ public final class RootMotionPreview {
      * Where the preview's root sits at this instant — the whole of what {@link Process} means, as a function, so it
      * can be checked without a viewport.
      *
-     * <p>Both times are raw playback time, not the normalized playhead. {@code RootMotionTrack.deltaBetween} counts
-     * laps with {@code floor(cur/duration) - floor(prev/duration)}, so it needs the monotonic clock the component keeps
+     * <p>Both times are raw playback time, not the normalized playhead. {@code RootMotionTrack} counts laps with
+     * {@code floor(cur/duration) - floor(prev/duration)}, so it needs the monotonic clock the component keeps
      * ({@code AnimationComponent.getTime}); given the wrapped playhead, every lap boundary reads as a jump backwards
      * across the whole clip, a full lap sums to exactly zero, and the character walks on the spot in the one mode whose
      * purpose is that it does not. Takes the {@link Clip} rather than the three things it needs from it, so nobody can
      * pass a mismatched trio.
      *
-     * @param accumulated {@link Process#LOOP}'s running total, advanced in place. The other two modes zero it, so
-     *                    switching to LOOP starts walking from where the mesh already is instead of jumping to
-     *                    wherever a stale total had reached.
-     * @param dest        receives the offset to put on the root object
+     * <p>What it answers is the body's placement less what the pose already shows: the preview's player puts the
+     * lifted height and heading back on the root joint ({@code AnimationComponent.applyPose}, {@link
+     * RootMotionTrack#riseAt} and {@link RootMotionTrack#turnAt}), so the root object carrying them as well would rise
+     * twice as high and turn twice as far.
+     *
+     * @param accumulated {@link Process#LOOP}'s running total, the body's own placement, advanced in place. The other
+     *                    two modes zero it, so switching to LOOP starts walking from where the mesh already is instead
+     *                    of jumping to wherever a stale total had reached.
+     * @param dest        receives the placement to put on the root object
      */
-    public static Vector3f offset(
-            Process mode, @Nullable Clip clip, float prevRawTime, float rawTime, Vector3f accumulated, Vector3f dest) {
+    public static Placement place(
+            Process mode,
+            @Nullable Clip clip,
+            float prevRawTime,
+            float rawTime,
+            Placement accumulated,
+            Placement dest) {
         RootMotionTrack motion = clip == null ? null : clip.rootMotion();
         if (mode == Process.IGNORE || motion == null) {
-            accumulated.set(0f);
-            return dest.set(0f);
+            accumulated.clear();
+            return dest.clear();
         }
+        float t = clip.normalizeTime(rawTime);
         if (mode == Process.LOOP_AND_RESET) {
-            accumulated.set(0f);
+            accumulated.clear();
             // Relative to the curve's own start, not absolute: the importer pins the travel curve at the root joint's
             // first key, which for a rig authored away from the origin is not zero, and the absolute value would drop
-            // the preview that far off the grid on frame one.
+            // the preview that far off the grid on frame one. Within one lap the clip's space is the path a body
+            // starting at heading 0 walks, turn included.
             Vector3f start = motion.samplePosition(0f, new Vector3f());
-            return motion.samplePosition(clip.normalizeTime(rawTime), dest).sub(start);
+            motion.samplePosition(t, dest.position).sub(start);
+            dest.yaw = motion.turnAt(t);
+        } else {
+            // LOOP: per-frame steps as a body takes them (SequencePlayerNode), each in the heading reached so far. The
+            // clip-space delta would leave every lap after the first unturned: a clip turning 90 degrees a lap would
+            // walk a straight line here and a square in the game.
+            Vector3f step = motion.localDeltaBetween(prevRawTime, rawTime, clip.loop(), new Vector3f());
+            accumulated.position.add(step.rotateY(accumulated.yaw));
+            accumulated.yaw = RootMotionTrack.wrapAngle(
+                    accumulated.yaw + motion.deltaYawBetween(prevRawTime, rawTime, clip.loop()));
+            dest.set(accumulated);
         }
-        // LOOP: per-frame deltas (see Process.LOOP)
-        accumulated.add(motion.deltaBetween(prevRawTime, rawTime, clip.loop(), new Vector3f()));
-        return dest.set(accumulated);
+        // a locked clip's player holds the root at the first frame instead (Clip.forceRootLock)
+        if (!clip.forceRootLock()) {
+            dest.position.y -= motion.riseAt(t);
+            dest.yaw = RootMotionTrack.wrapAngle(dest.yaw - motion.turnAt(t));
+        }
+        return dest;
+    }
+
+    /** An offset and a heading about +Y (radians, {@link RootMotionTrack#yawOf}'s sense). */
+    public static final class Placement {
+        public final Vector3f position = new Vector3f();
+        public float yaw;
+
+        public Placement clear() {
+            position.set(0f);
+            yaw = 0f;
+            return this;
+        }
+
+        public Placement set(Placement other) {
+            position.set(other.position);
+            yaw = other.yaw;
+            return this;
+        }
     }
 
     /**
@@ -77,8 +120,9 @@ public final class RootMotionPreview {
         LOOP_AND_RESET("es.clip.root_motion.process.loop_reset"),
         /**
          * "Loop": consume it continually, so laps accumulate and the character walks away. Driven from per-frame
-         * deltas ({@code RootMotionTrack.deltaBetween}) rather than the absolute curve, which makes a wrapping frame
-         * contribute a whole lap instead of teleporting back to the start.
+         * deltas ({@code RootMotionTrack.localDeltaBetween} and {@code deltaYawBetween}, what the runtime applies)
+         * rather than the absolute curve, which makes a wrapping frame contribute a whole lap instead of teleporting
+         * back to the start.
          */
         LOOP("es.clip.root_motion.process.loop");
 

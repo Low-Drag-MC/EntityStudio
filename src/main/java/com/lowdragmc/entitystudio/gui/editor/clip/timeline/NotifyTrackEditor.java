@@ -165,12 +165,12 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
 
     @Override
     protected String laneId() {
-        return "es_clip_lane_notify";
+        return "lane_notify";
     }
 
     @Override
     protected String headerId() {
-        return "es_clip_notify_header";
+        return "notify_header";
     }
 
     @Override
@@ -384,7 +384,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         int lane = laneOf(track);
         UIElement row = new UIElement();
-        row.setId(headerId() + "_" + lane);
+        row.setId(headerId(ctx, track));
         row.addClass("es-clip-track-notify");
         row.layout(l -> {
             l.flex(1);

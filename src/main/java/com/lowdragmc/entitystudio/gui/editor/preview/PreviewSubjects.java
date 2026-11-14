@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -106,13 +105,9 @@ public final class PreviewSubjects {
         return recorded.isEmpty() ? sourceWithGeometry(cacheUuidOf(path)) : recorded;
     }
 
-    /**
-     * For a skeleton asset: the sidecar's record, a pre-sidecar file's own {@code previewSource},
-     * else where the rig lives and whose bones it has.
-     */
+    /** For a skeleton asset: the sidecar's record, else where the rig lives and whose bones it has. */
     public static PreviewSubject inferForSkeleton(@Nullable IResourcePath assetPath, @Nullable Skeleton skeleton) {
-        PreviewSubject recorded = recordedOrLegacy(assetPath);
-        return resolves(recorded) ? recorded : infer(assetPath, null, skeleton, "");
+        return infer(assetPath, null, skeleton, "");
     }
 
     /**
@@ -135,11 +130,11 @@ public final class PreviewSubjects {
     }
 
     /**
-     * For an asset made of clips — a blend space: the sidecar's record, a pre-sidecar file's own
-     * {@code previewSource}, else what the first sample clip that resolves would preview on.
+     * For an asset made of clips — a blend space: the sidecar's record, else what the first sample clip that resolves
+     * would preview on.
      */
     public static PreviewSubject inferForSamples(@Nullable IResourcePath assetPath, List<String> clipRefs) {
-        PreviewSubject recorded = recordedOrLegacy(assetPath);
+        PreviewSubject recorded = EditorMeta.previewSubject(assetPath);
         if (resolves(recorded)) {
             return recorded;
         }
@@ -157,39 +152,6 @@ public final class PreviewSubjects {
         return PreviewSubject.NONE;
     }
 
-    /**
-     * What the sidecar recorded for an asset — or, once, what its file recorded under the old {@code previewSource}
-     * key, moved into the sidecar on sight: the codecs no longer write the key, so the next save would have dropped the
-     * author's choice.
-     */
-    public static PreviewSubject recordedOrLegacy(@Nullable IResourcePath assetPath) {
-        PreviewSubject recorded = EditorMeta.previewSubject(assetPath);
-        if (!recorded.isEmpty()) {
-            return recorded;
-        }
-        PreviewSubject legacy = legacySourceOf(assetPath);
-        if (!legacy.isEmpty()) {
-            EditorMeta.setPreview(assetPath, legacy, "");
-        }
-        return legacy;
-    }
-
-    /** The {@code previewSource} a skeleton or blend space file wrote before the sidecar existed, or {@link PreviewSubject#NONE}. */
-    public static PreviewSubject legacySourceOf(@Nullable IResourcePath assetPath) {
-        if (!(assetPath instanceof FilePath filePath) || !filePath.file.isFile()) {
-            return PreviewSubject.NONE;
-        }
-        try {
-            CompoundTag wrapper = NbtIo.read(filePath.file.toPath());
-            if (wrapper == null || !wrapper.contains("data", Tag.TAG_COMPOUND)) {
-                return PreviewSubject.NONE;
-            }
-            return PreviewSubject.legacySource(wrapper.getCompound("data").getString("previewSource"));
-        } catch (Exception e) {
-            return PreviewSubject.NONE; // an unreadable file is simply not a record
-        }
-    }
-
     /** What to call a subject on screen: the source's display name, the prefab's id, or {@code ""}. */
     public static String displayName(PreviewSubject subject) {
         return switch (subject.kind()) {
@@ -197,17 +159,6 @@ public final class PreviewSubjects {
             case SOURCE_MODEL -> AssetLookup.displayName(subject.ref());
             case PREFAB -> subject.ref();
         };
-    }
-
-    /**
-     * The subject a file that recorded a bare mesh reference (the clip and montage editors' first shape) meant: the
-     * source that mesh was imported from, whole.
-     */
-    public static PreviewSubject forLegacyMesh(@Nullable String meshRef) {
-        if (meshRef == null || meshRef.isEmpty()) {
-            return PreviewSubject.NONE;
-        }
-        return sourceWithGeometry(cacheUuidOf(IResourcePath.parse(meshRef)));
     }
 
     /**

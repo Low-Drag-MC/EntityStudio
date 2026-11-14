@@ -5,9 +5,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 
 /**
- * <b>How a run stands with the other side</b> — Unreal's {@code FGameplayAbilityActivationInfo}
- * ({@code GameplayAbilitySpec.h:114-161}), as a graph reads it off the ability's {@code CurrentActivationInfo}: only its
- * activation mode is a graph's to read ({@code :133-134}), as only it is Unreal's Blueprint's.
+ * How an ability's run stands with the other side of the network — Unreal's {@code FGameplayAbilityActivationInfo}, as
+ * a graph reads it off the ability's Current Activation Info. Only its activation mode can be read, as in Unreal's
+ * Blueprints.
  *
  * @param activationMode the server's run, a client's the server started, one predicted and not yet answered, confirmed,
  *                       or refused

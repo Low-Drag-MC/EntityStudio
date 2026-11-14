@@ -167,9 +167,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * Sets how far this renderer is deformed towards a named morph target — Unreal's
      * {@code SetMorphTarget}.
      *
-     * <p>⚠️ The name is not checked against the mesh. The mesh may not have resolved yet (the
-     * component is written before its asset arrives), and a name that belongs to a mesh this
-     * renderer is about to be pointed at is an ordinary thing for a script to set.
+     * <p>The name is not checked against the mesh: a weight for a name the mesh lacks is kept, and takes effect once
+     * this renderer draws a mesh that has it.
      *
      * <p>From a script it reaches every renderer of the target — a character whose head and body are two
      * meshes takes one call. It overrides an animation curve of the same name, as Unreal's does.
@@ -181,6 +180,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @implNote A weight of zero is removed rather than stored, unless asked to be kept: the renderer walks the map to
      * decide whether to take the morph path at all, and a table of zeroes would keep an entity on the per-entity buffer
      * path for ever after one expression had faded out.
+     *
+     * <p>The name is not checked because the mesh may not have resolved yet (the component is written before its asset
+     * arrives), and a name that belongs to a mesh this renderer is about to be pointed at is an ordinary thing for a
+     * script to set.
      */
     @ScriptCallable(name = "setMorphWeight", each = true, category = "es_morph")
     public void setMorphWeight(String morph, float weight, @ScriptPin(defaultValue = "true") boolean removeZeroWeight) {
@@ -254,7 +257,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     /**
      * The weight Set Morph Weight left on a named morph target — Unreal's {@code GetMorphTarget}, which reads only
-     * what was set, never an animation curve ({@code SkeletalMeshComponent.cpp:4042-4054}). Asked of the whole body
+     * what was set, never an animation curve. Asked of the whole body
      * the way Set Morph Weight reaches it: the first renderer at or below that has one set for the name answers.
      *
      * @param body  a renderer, or an object whose renderers to ask
@@ -509,7 +512,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * <b>Every scalar parameter of that name, on every material this renderer draws with</b> — Unreal's
+     * Every scalar parameter of that name, on every material this renderer draws with — Unreal's
      * {@code SetScalarParameterValueOnMaterials}: this renderer's alone, the material assets untouched. A
      * material whose shader has no float parameter of the name is left as it is.
      *
@@ -565,10 +568,9 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
-     * Every texture parameter of that name, on every material this renderer draws with — the texture
+     * Sets every texture parameter of that name, on every material this renderer draws with, to the texture
      * named the way an author can type it: {@code namespace:path.png} for a texture a resource pack
-     * supplies, or the name of a texture an import wrote. The script face of
-     * {@link #setTextureParameterValueOnMaterials(String, TextureBinding)}.
+     * supplies, or the name of a texture an import wrote.
      *
      * @param parameterName the parameter's name in the shader
      * @param texture       {@code minecraft:textures/block/stone.png}, or an imported texture's name
@@ -617,7 +619,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     // ------------------------------------------------------------------ overlays (doc 48 §5.5)
 
     /**
-     * The first overlay — Unreal's {@code GetOverlayMaterial} ({@code MeshComponent.h:52}), for a list.
+     * The first overlay that is set — Unreal's {@code GetOverlayMaterial}, which has only one; Get Overlay Materials
+     * gives the whole list.
      *
      * @param getMaterialSlot read the slot's own overlays rather than this renderer's
      * @param slotIndex       which slot, when {@code getMaterialSlot}
@@ -646,8 +649,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     /**
      * Sets the overlay to that one material, or clears the overlays for an empty one — Unreal's
-     * {@code SetOverlayMaterial} ({@code MeshComponent.h:56}). Like Unreal's at runtime, a change on this
-     * renderer only: not sent to the other side.
+     * {@code SetOverlayMaterial}. Like Unreal's at runtime, a change on this renderer only: not sent to the other
+     * side.
      *
      * @param newOverlayMaterial the material, or empty for none
      * @param setMaterialSlot    set one slot's overlays rather than this renderer's
@@ -669,7 +672,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * kept and draws nothing — it is the row an author has added and not filled in yet.
      *
      * <p>A slot this renderer's mesh does not have is ignored, as Unreal grows its per-slot list only up to
-     * the mesh's material count ({@code MeshComponent.cpp:359-397}).
+     * the mesh's material count.
      *
      * @param newOverlayMaterials the materials, in the order they are drawn
      * @param setMaterialSlot     set one slot's overlays rather than this renderer's
@@ -702,7 +705,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     /**
      * Sets how far from the camera overlays are still drawn — Unreal's
-     * {@code SetOverlayMaterialMaxDrawDistance} ({@code MeshComponent.h:64}).
+     * {@code SetOverlayMaterialMaxDrawDistance}.
      *
      * @param maxDrawDistance blocks from the camera, 0 for always
      */

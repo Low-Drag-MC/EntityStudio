@@ -178,9 +178,9 @@ public class MpGroundAoeScenario implements MPScenario {
                         ctx -> EsMpClient.localPrefabs() == 0
                                 && EsMpClient.reticleOf(ctx, EsMpStage.DRIVER_NAME) == null));
 
-        s.client(EsMpStage.DRIVER, "the driver puts it down", b -> b.step(
-                        "left click", ctx -> EsMpClient.hold(ctx, GroundReticle.CONFIRM_KEY))
-                .settleMs(120)
+        // the click down for 120 ms: a settle is the wait after the step it comes before
+        s.client(EsMpStage.DRIVER, "the driver puts it down", b -> b.settleMs(120)
+                .step("left click", ctx -> EsMpClient.hold(ctx, GroundReticle.CONFIRM_KEY))
                 .step("let go", EsMpClient::release)
                 .timeoutMs(5_000)
                 .waitUntil(

@@ -284,8 +284,8 @@ public class BossBarComponent extends ESComponent {
     }
 
     /**
-     * Takes back what {@link #addPlayer} gave {@code player}: the bar goes from their screen unless its audience still
-     * holds them.
+     * Takes back what {@link #addPlayer Add Player} gave {@code player}: the bar goes from their screen unless its
+     * audience still holds them.
      *
      * @param player who
      */

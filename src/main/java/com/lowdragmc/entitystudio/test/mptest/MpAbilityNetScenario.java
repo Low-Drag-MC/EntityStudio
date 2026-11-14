@@ -252,7 +252,12 @@ public class MpAbilityNetScenario implements MPScenario {
                     && run.activationKey().isLocalClientKey()
                     && run.mode() == AbilityActivation.ActivationMode.AUTHORITY;
         });
-        s.server("remember the server's ends", sc -> ENDS.set(0));
+        // both counters, here rather than relying on a fresh JVM: the server's own cancel below counts into the same
+        // statics, so a second run in one process would start this check with a cancel already on it
+        s.server("clear the server's ends", sc -> {
+            ENDS.set(0);
+            CANCELLED_ENDS.set(0);
+        });
         s.client(EsMpStage.DRIVER, "the owner ends it", b -> b.step(
                         "end",
                         ctx -> ownSystem(ctx).activation(handle(ctx, PREDICTED)).end(false))

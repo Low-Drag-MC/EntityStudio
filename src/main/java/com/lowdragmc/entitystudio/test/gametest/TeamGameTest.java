@@ -252,16 +252,20 @@ public final class TeamGameTest {
     @PrefixGameTestTemplate(false)
     public static void tamedAnimalsAndIllagersAnswerByOurTeams(GameTestHelper helper) {
         var owner = helper.makeMockServerPlayerInLevel();
-        Wolf wolf = helper.spawnWithNoFreeWill(EntityType.WOLF, new BlockPos(1, 2, 1));
-        wolf.tame(owner);
-        Pig mate = pig(helper, new BlockPos(3, 2, 1));
-        Pig stranger = pig(helper, new BlockPos(5, 2, 1));
-        Teams.setTeam(wolf, team("pack"));
-        Teams.setTeam(mate, team("pack"));
-        Teams.setTeam(stranger, team("pack_other"));
-        assertTrue(helper, "still its owner's, who is on no team", wolf.isAlliedTo(owner));
-        assertTrue(helper, "⭐ a teammate of its own is an ally", wolf.isAlliedTo(mate));
-        assertTrue(helper, "another team's is not", !wolf.isAlliedTo(stranger));
+        try {
+            Wolf wolf = helper.spawnWithNoFreeWill(EntityType.WOLF, new BlockPos(1, 2, 1));
+            wolf.tame(owner);
+            Pig mate = pig(helper, new BlockPos(3, 2, 1));
+            Pig stranger = pig(helper, new BlockPos(5, 2, 1));
+            Teams.setTeam(wolf, team("pack"));
+            Teams.setTeam(mate, team("pack"));
+            Teams.setTeam(stranger, team("pack_other"));
+            assertTrue(helper, "still its owner's, who is on no team", wolf.isAlliedTo(owner));
+            assertTrue(helper, "⭐ a teammate of its own is an ally", wolf.isAlliedTo(mate));
+            assertTrue(helper, "another team's is not", !wolf.isAlliedTo(stranger));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(owner);
+        }
 
         Vindicator one = helper.spawnWithNoFreeWill(EntityType.VINDICATOR, new BlockPos(1, 2, 3));
         Vindicator two = helper.spawnWithNoFreeWill(EntityType.VINDICATOR, new BlockPos(3, 2, 3));
@@ -463,7 +467,7 @@ public final class TeamGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBlastLeavesTeammatesOutUnlessToldNot(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);

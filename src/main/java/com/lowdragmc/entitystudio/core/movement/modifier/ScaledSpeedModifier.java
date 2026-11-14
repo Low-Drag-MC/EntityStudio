@@ -39,7 +39,10 @@ public final class ScaledSpeedModifier extends MovementModifier {
     @ScriptProperty
     public float accelerationScale = 1f;
 
-    /** Multiplies how high the body jumps. */
+    /**
+     * Multiplies the speed the body jumps with (Jump Upwards Speed). The height goes roughly with the square of it,
+     * so 0.5 jumps less than half as high.
+     */
     @ScriptProperty
     public float jumpScale = 1f;
 

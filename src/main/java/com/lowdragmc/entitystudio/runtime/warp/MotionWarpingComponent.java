@@ -202,7 +202,7 @@ public class MotionWarpingComponent extends ESComponent {
 
     /**
      * Removes every warp target on the body and their switch-off conditions — Unreal's {@code RemoveAllWarpTargets}.
-     * A condition attached to a name no target has yet stays, as there ({@code MotionWarpingComponent.cpp:832-839}).
+     * A condition attached to a name no target has yet stays, as there.
      *
      * @return how many targets there were
      */
@@ -220,8 +220,7 @@ public class MotionWarpingComponent extends ESComponent {
 
     /**
      * The warp target of this name as it stands — Unreal's {@code FindWarpTarget}, with execution pins as Unreal's
-     * has ({@code MotionWarpingComponent.h:158-159}): read its place, facing and whether it follows off the target
-     * itself; nothing when there is none.
+     * has: read its place, facing and whether it follows off the target itself; nothing when there is none.
      *
      * @param name the warp target's name
      * @return the target, or nothing

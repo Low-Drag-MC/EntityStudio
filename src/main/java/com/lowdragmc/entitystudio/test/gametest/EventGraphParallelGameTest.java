@@ -106,9 +106,10 @@ public final class EventGraphParallelGameTest {
             pool.shutdownNow();
         }
 
+        // the crowd shares one prepared graph, and a lookup that missed it marks it breached, which turns this false
         assertTrue(
                 helper,
-                "and no lookup ever missed the sealed node set",
+                "and still sealed afterwards: no lookup missed the sealed node set",
                 parallel.get(0).eventGraphsReadyForWorker());
         helper.succeed();
     }

@@ -79,8 +79,7 @@ import org.joml.Vector3f;
  * lands on is asserted on purpose (see {@link #aSwingHitsTheBodyOnceNamesThePartAndSeesThisTicksPose}), so the
  * fixture must not leave it near a boundary.
  *
- * <p>Skips when the natives are absent, like every query test — see
- * {@link CollisionBackendGameTest}.
+ * <p>Fails when the natives are absent, like every query test — see {@link CollisionBackendGameTest}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AttackWindowGameTest {
@@ -334,7 +333,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSwingHitsTheBodyOnceNamesThePartAndSeesThisTicksPose(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         // What the author put in the window's actions, so that the one link between "typed in the
@@ -420,7 +419,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aFastBladeIsSweptThroughTheBodyItCrosses(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = jumpScene(helper, notify -> {});
@@ -438,7 +437,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aFastBladeWithSweepOffTunnelsStraightPast(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = jumpScene(helper, notify -> notify.rules().sweep = false);
@@ -466,7 +465,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aReHitIntervalHitsTheSameBodyAgainAsTheBladeTravelsThroughIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> notify.rules().reHitSeconds = 0.05f);
@@ -510,7 +509,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void theSwingerIsLeftOutUnlessHitSelfAndThenIsHitTheMomentTheWindowOpens(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> notify.rules().hitSelf = true);
@@ -537,7 +536,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void byDefaultTheSwingerNeverHitsItself(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> notify.rules().reHitSeconds = 0.05f);
@@ -559,7 +558,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void maxHitsEndsTheWindowAfterThatMany(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> {
@@ -583,7 +582,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBlockingPartIsAHitThatSaysItBlocked(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> {});
@@ -614,7 +613,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWindowSwingsOnlyTheVolumesUnderTheObjectItNames(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scoped = scene(helper, notify -> notify.setSourceUnder("Hand"));
@@ -658,7 +657,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void anOpenWindowIsListedWithItsVolumeAndGoesWhenItCloses(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> {});
@@ -718,7 +717,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aShapeOnABoneHitsTheSameAsAColliderThere(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> {
@@ -786,7 +785,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aShapeIsAVolumeInTheWorldWhileItsWindowIsOpen(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();
@@ -878,7 +877,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBladeDoesNotCutThroughAWall(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = throughAWall(helper, true, notify -> {});
@@ -897,7 +896,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void theSameBladeInTheOpenReachesTheChest(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = throughAWall(helper, false, notify -> {});
@@ -917,7 +916,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void withLineOfSightOffTheBladeGoesThroughTheWall(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = throughAWall(helper, true, notify -> notify.rules().lineOfSight = false);
@@ -933,7 +932,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aShapeOnAnUnknownBoneHitsNothing(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> {
@@ -960,7 +959,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aColliderOnAJointTheServerDoesNotPoseIsNotSwung(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper, notify -> notify.rules().hitSelf = true);
@@ -984,7 +983,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSourceOfJavasOwnSwingsAsAVolumeDoes(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -1168,7 +1167,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBladeSwungRoundTheShoulderMeetsTheBodyHalfWayRound(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         assertEq(helper, "the body on the arc is met once", 1, halfWayRound(helper, true));
@@ -1183,7 +1182,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void sweptStraightTheSameSwingPassesTheBodyBy(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         assertEq(helper, "the body on the arc is not met", 0, halfWayRound(helper, false));
@@ -1198,7 +1197,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aShapeSwungRoundTheShoulderMeetsTheBodyHalfWayRound(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         assertEq(helper, "the body on the arc is met once", 1, halfWayRound(helper, true, true));
@@ -1210,7 +1209,7 @@ public final class AttackWindowGameTest {
     @PrefixGameTestTemplate(false)
     public static void aShapeSweptStraightPassesTheBodyBy(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         assertEq(helper, "the body on the arc is not met", 0, halfWayRound(helper, false, true));

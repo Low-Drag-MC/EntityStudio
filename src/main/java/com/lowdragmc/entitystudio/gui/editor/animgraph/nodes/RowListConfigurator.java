@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * A list of settings rows: Unreal's {@code TArray<FSomeStruct>} property, as the Inspector shows it. Rows you add,
@@ -128,11 +127,5 @@ public final class RowListConfigurator<T> extends ArrayConfiguratorGroup<T> {
                     get.get());
         }
         return editor.setTips(configurable.tips());
-    }
-
-    /** Whether a rig is known — the bone fields draw plain when it is not. */
-    @Nullable
-    static Skeleton rigOrNull(Supplier<Skeleton> rig) {
-        return rig == null ? null : rig.get();
     }
 }

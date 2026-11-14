@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
@@ -132,13 +131,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         ClipDocument document = fromDisk != null ? fromDisk : ClipDocument.fromAsset(clip);
         ClipEditorState state = new ClipEditorState(document, isWritable(path));
         // IfUnset, and quietly: a clip that recorded a preview subject keeps it, and one that did not is not marked
-        // unsaved for a guess it never asked for. A file from before the subject existed named a bare mesh, and the
-        // source that mesh came out of is what its author was looking at; otherwise the inference chain.
-        PreviewSubject subject = PreviewSubjects.forLegacyMesh(document.legacyPreviewMeshRef());
-        if (subject.isEmpty()) {
-            subject = PreviewSubjects.infer(path, clip, null, "");
-        }
-        state.setPreviewIfUnset(subject, EditorMeta.previewSkeleton(path));
+        // unsaved for a guess it never asked for
+        state.setPreviewIfUnset(PreviewSubjects.infer(path, clip, null, ""), EditorMeta.previewSkeleton(path));
         if (!isWritable(path)) {
             // an import product cannot carry the choice in its own file (the next import rewrites it); the library
             // sidecar does, so reopening finds what was picked instead of re-guessing
@@ -265,13 +259,12 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     }
 
     /**
-     * The copy itself, without the dialog: the extension rule, the cache refusal and the write. Public so a test can
-     * drive the decision that matters without driving a tree widget; it is the same method a click ends up in.
+     * The copy itself, without the dialog: the extension rule, the cache refusal and the write.
      *
      * @return where the copy landed, or null when it was refused or could not be written.
      */
     @Nullable
-    public static IResourcePath copyTo(Clip clip, File target) {
+    private static IResourcePath copyTo(Clip clip, File target) {
         File file = ClipFiles.withExtension(target);
         if (ClipFiles.isInsideCache(file) || !ClipFiles.write(file, clip)) {
             return null;

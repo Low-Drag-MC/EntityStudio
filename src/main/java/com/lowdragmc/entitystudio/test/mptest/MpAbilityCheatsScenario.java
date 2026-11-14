@@ -113,8 +113,9 @@ public class MpAbilityCheatsScenario implements MPScenario {
                         COMMITS.incrementAndGet();
                     });
                 })
-                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
+                // each settle is the idle after the step it precedes: J down for 120 ms
                 .settleMs(120)
+                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .step("let go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil("the bolt committed", ctx -> COMMITS.get() == 1)
@@ -144,8 +145,8 @@ public class MpAbilityCheatsScenario implements MPScenario {
                     ctx.log("why not: " + why);
                     return own.hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG)) && why == null;
                 })
-                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .settleMs(120)
+                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .step("let go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil("the bolt committed again", ctx -> COMMITS.get() == 2)
@@ -154,8 +155,8 @@ public class MpAbilityCheatsScenario implements MPScenario {
                     return "PREDICTING".equals(commitMode);
                 })
                 .timeoutMs(10_000)
-                .waitUntil("the server's acknowledgement", ctx -> own(ctx).isAcknowledged(commitKey))
                 .settleMs(200)
+                .waitUntil("the server's acknowledgement", ctx -> own(ctx).isAcknowledged(commitKey))
                 .check("⭐ and the server took it: two casts paid, in the server's copy", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     ctx.log("mana " + own.attribute(GasExample.MANA) + " (base "

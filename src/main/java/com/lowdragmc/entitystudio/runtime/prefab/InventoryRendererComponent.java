@@ -28,8 +28,8 @@ public class InventoryRendererComponent extends ItemRendererBase {
     public static final String TYPE = "inventory_renderer";
 
     /**
-     * <b>Which of the wearer's slots it draws</b> — a hand, an armour slot, or one of its container's. ⚠️ A client knows
-     * only the equipment slots of an entity that is not its own player.
+     * Which of the wearer's slots it draws — a hand, an armour slot, or one of its container's. A client knows only
+     * the equipment slots of an entity that is not its own player.
      */
     @Configurable(name = "entitystudio.renderer.item_slot", tips = "entitystudio.renderer.item_slot.tips")
     @ScriptProperty(getter = "slot", setter = "setSlot", category = "es_rendering")

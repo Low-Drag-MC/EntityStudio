@@ -63,7 +63,7 @@ public class FlightSettings implements MovementSettings {
     public float drag = 1.8f;
 
     /**
-     * The same for the vertical, per second — <b>separate, because vanilla's are.</b>
+     * The same for the vertical, per second — separate, because vanilla's are.
      *
      * <p>8 is the 0.6-per-tick retention {@code Player.travel} applies to the vertical and nothing
      * else. Sharing one number would either make rising sluggish or make level flight twitchy; the

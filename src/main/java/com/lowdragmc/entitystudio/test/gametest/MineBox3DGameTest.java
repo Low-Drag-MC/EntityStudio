@@ -42,7 +42,7 @@ public final class MineBox3DGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeIsASensorInTheLevelsPhysics(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();
@@ -109,7 +109,7 @@ public final class MineBox3DGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeSleepsWhereverItIsMovedAndIsMetThere(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();

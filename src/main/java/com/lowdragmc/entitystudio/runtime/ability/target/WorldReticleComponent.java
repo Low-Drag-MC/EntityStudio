@@ -56,8 +56,8 @@ public class WorldReticleComponent extends ESComponent {
     private boolean faceOwnerFlat = true;
 
     /**
-     * Sits on the body being aimed at rather than where the aim landed — Unreal's {@code bSnapToTargetedActor},
-     * which the target actors that aim at bodies read.
+     * Sits on the body being aimed at rather than where the aim landed — Unreal's {@code bSnapToTargetedActor}. Only
+     * the Single Line Trace Target Actor reads it, as in Unreal.
      */
     @ScriptProperty(getter = "snapToTargetedActor", setter = "setSnapToTargetedActor")
     @Configurable(
@@ -230,8 +230,8 @@ public class WorldReticleComponent extends ESComponent {
 
     /**
      * Turns the reticle towards the caster — Unreal's {@code FaceTowardSource} — or towards the target actor when it
-     * has no caster. A reticle already does it every frame the way Face Owner Flat says; this is for a script that
-     * wants it the other way.
+     * has no caster. A reticle already does this every frame the way Face Owner Flat says, so a turn made here the
+     * other way lasts only until the next frame: to change how it faces, set Face Owner Flat.
      *
      * @param faceIn2D about the up axis only
      */

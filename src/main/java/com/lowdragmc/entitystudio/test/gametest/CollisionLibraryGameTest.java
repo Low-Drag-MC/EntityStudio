@@ -60,11 +60,8 @@ public final class CollisionLibraryGameTest {
             Pig marked,
             ScriptContext run) {}
 
-    @Nullable
     private static Scene scene(GameTestHelper helper) {
-        if (!CollisionWorld.isAvailable()) {
-            return null;
-        }
+        assertTrue(helper, "no collision world: MineBox3D did not load", CollisionWorld.isAvailable());
         CollisionProfiles.bootstrap();
         buildFloor(helper);
         Pig near = pig(helper, new BlockPos(4, 2, 4));
@@ -107,10 +104,6 @@ public final class CollisionLibraryGameTest {
     @PrefixGameTestTemplate(false)
     public static void theSphereOverlapsFindWhatTheirFamilyAsksFor(GameTestHelper helper) {
         Scene s = scene(helper);
-        if (s == null) {
-            helper.succeed();
-            return;
-        }
         OverlapResults bodies = sphere(s, CollisionChannels.BODY_ID, null, true);
         assertTrue(
                 helper,
@@ -209,10 +202,6 @@ public final class CollisionLibraryGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBoxAndACapsuleAreTheSizeAndTurnTheirPinsSay(GameTestHelper helper) {
         Scene s = scene(helper);
-        if (s == null) {
-            helper.succeed();
-            return;
-        }
         Vector3f longX = new Vector3f(2.5f, 0.5f, 0.3f);
         assertTrue(
                 helper,
@@ -373,10 +362,6 @@ public final class CollisionLibraryGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeAsksForTheObjectTypesListed(GameTestHelper helper) {
         Scene s = scene(helper);
-        if (s == null) {
-            helper.succeed();
-            return;
-        }
         OverlapResults bodies =
                 s.blade().componentOverlapActors(CollisionChannels.BODY_ID, null, true, DrawDebugTrace.NONE, 0, 0, 0f);
         assertTrue(
@@ -405,10 +390,6 @@ public final class CollisionLibraryGameTest {
     @PrefixGameTestTemplate(false)
     public static void everyTraceShapeMeetsWhatItsFamilyAsksFor(GameTestHelper helper) {
         Scene s = scene(helper);
-        if (s == null) {
-            helper.succeed();
-            return;
-        }
         Vector3f from =
                 new Vector3f((float) s.marked().getX(), (float) s.marked().getY() + 5f, (float)
                         s.marked().getZ());

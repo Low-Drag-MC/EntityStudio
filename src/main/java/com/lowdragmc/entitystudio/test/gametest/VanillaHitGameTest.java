@@ -84,7 +84,7 @@ public final class VanillaHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void vanillaAimingFindsAColliderOutsideTheBodyBox(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper);
@@ -112,7 +112,7 @@ public final class VanillaHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aThrownProjectileFindsItToo(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper);
@@ -135,7 +135,7 @@ public final class VanillaHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeMayOptOutOfVanillaAiming(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper);
@@ -166,7 +166,7 @@ public final class VanillaHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void theBodysBoxIsAimedAtOnlyWhenNoVolumeAnswers(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper);
@@ -201,7 +201,7 @@ public final class VanillaHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCollidersReachIsTheServersReachToo(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Scene scene = scene(helper);
@@ -235,7 +235,7 @@ public final class VanillaHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeInsideANestedPrefabIsWithinReachToo(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();

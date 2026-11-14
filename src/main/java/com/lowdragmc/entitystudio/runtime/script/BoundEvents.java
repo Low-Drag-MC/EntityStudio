@@ -182,11 +182,10 @@ public final class BoundEvents {
      * names the event and the dispatcher where this takes the handle, as Clear Timer by Handle does. Nothing for a
      * binding already let go.
      *
-     * <p>⚠️ Every one, whatever another's unsubscribe throws — the first throw goes to the caller once all are let go
-     * (from a graph: said once, and the count reads 0, though the others did end).
-     *
      * @param binding what Bind Event handed back
      * @return how many listenings ended
+     * @implNote Every one, whatever another's unsubscribe throws — the first throw goes to the caller once all are let go
+     * (from a graph: said once, and the count reads 0, though the others did end).
      */
     @ScriptCallable(name = "unbindEvent")
     public int unbind(Handle binding) {
@@ -217,13 +216,12 @@ public final class BoundEvents {
      * Every binding this graph made to an event, off again — Unreal's {@code Unbind all Events from}. The event is a
      * pin, where Unreal's node is made for one dispatcher: nothing here depends on which it is before it runs.
      *
-     * <p>⚠️ On every source, whatever another's unsubscribe throws — the first throw goes to the caller once all are let
-     * go (from a graph: said once, and the count reads 0, though the others did end).
-     *
      * @param event  the event
      * @param source the object, or component, the event is on; unwired, this script's object
      * @param entity for an event on an entity, the entity; unwired, the one the source rides
      * @return how many listenings ended
+     * @implNote On every source, whatever another's unsubscribe throws — the first throw goes to the caller once all are
+     * let go (from a graph: said once, and the count reads 0, though the others did end).
      */
     @ScriptCallable
     public int unbindAllEvents(

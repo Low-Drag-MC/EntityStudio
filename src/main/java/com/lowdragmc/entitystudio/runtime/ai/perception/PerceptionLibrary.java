@@ -38,9 +38,9 @@ public final class PerceptionLibrary {
     private PerceptionLibrary() {}
 
     /**
-     * <b>Makes a noise</b> — Unreal's {@code ReportNoiseEvent}: heard by every listener with hearing whose range times
-     * the loudness — and the max range times the loudness, when it has one — reaches it; its maker the source. A noise
-     * nobody made is not heard.
+     * Makes a noise — Unreal's {@code ReportNoiseEvent}: heard by every listener with hearing whose range times the
+     * loudness — and the max range times the loudness, when it has one — reaches it; its maker the source. A noise nobody
+     * made is not heard.
      *
      * @param noiseLocation where the noise is made
      * @param loudness      how loud: heard as far as a listener's hearing range times this
@@ -82,9 +82,9 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>{@code noiseMaker} makes a noise</b> — Unreal's {@code AActor::MakeNoise}: where it stands unless a place is
-     * given (a zero vector is none), its instigator the one given — or, as Unreal's falls back to the actor's own
-     * instigator, a projectile's owner, or else the maker itself.
+     * {@code noiseMaker} makes a noise — Unreal's {@code AActor::MakeNoise}: where it stands unless a place is given (a
+     * zero vector is none), its instigator the one given — or, as Unreal's falls back to the actor's own instigator, a
+     * projectile's owner, or else the maker itself.
      *
      * @param noiseMaker      the body the noise comes from
      * @param loudness        how loud: heard as far as a listener's hearing range times this
@@ -118,7 +118,7 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>Reports a hurt</b> — Unreal's {@code ReportDamageEvent}: {@code damagedActor}'s perception perceives
+     * Reports a hurt — Unreal's {@code ReportDamageEvent}: {@code damagedActor}'s perception perceives
      * {@code instigator}, whatever the distance, strength the damage. A place left as the zero vector is none: where it
      * came from falls back on where it landed, and that on the hurt body. A hurt nobody did is not perceived.
      *
@@ -164,7 +164,7 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>Reports a touch</b> — Unreal's {@code ReportTouchEvent}: {@code touchReceiver}'s perception perceives
+     * Reports a touch — Unreal's {@code ReportTouchEvent}: {@code touchReceiver}'s perception perceives
      * {@code otherActor} there, at strength 1, unless its touch config leaves that kind of body out.
      *
      * @param touchReceiver the body touched, whose perception perceives it
@@ -193,8 +193,8 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>Tells {@code broadcaster}'s team about {@code enemy}</b> — Unreal's {@code FAITeamStimulusEvent}, which Unreal
-     * reports from C++ alone: every listener with the team sense on the broadcaster's team, within {@code eventRange} of
+     * Tells {@code broadcaster}'s team about {@code enemy} — Unreal's {@code FAITeamStimulusEvent}, which Unreal reports
+     * from C++ alone: every listener with the team sense on the broadcaster's team, within {@code eventRange} of
      * where it stands now, perceives the enemy at {@code lastKnownLocation}, the news as old as {@code informationAge}.
      *
      * @param broadcaster       who tells — its team is who hears
@@ -239,7 +239,7 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>Asks where {@code predictedActor} will be</b> — Unreal's {@code RequestPawnPredictionEvent}: {@code requestor}'s
+     * Asks where {@code predictedActor} will be — Unreal's {@code RequestPawnPredictionEvent}: {@code requestor}'s
      * perception is told, as a prediction stimulus, where the body will be in {@code predictionTime} seconds — where it
      * is now plus its velocity times that.
      *
@@ -272,7 +272,7 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>Reports something to a sense written as a graph</b> — Unreal's {@code ReportPerceptionEvent}: the sense's next
+     * Reports something to a sense written as a graph — Unreal's {@code ReportPerceptionEvent}: the sense's next
      * {@code On Update} is handed it, and is asked for at once. Dropped when the level has no such sense — nobody has it
      * to be told.
      *
@@ -317,8 +317,8 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>Makes {@code targetActor} a source of {@code sense}</b> — Unreal's {@code RegisterPerceptionStimuliSource}: from
-     * the next tick. False when the sense is not one anybody declared.
+     * Makes {@code targetActor} a source of {@code sense} — Unreal's {@code RegisterPerceptionStimuliSource}: from the
+     * next tick. False for a sense asset, or for an id that is no sense.
      *
      * @param sense       the sense it is to be perceived by
      * @param targetActor the body
@@ -339,7 +339,7 @@ public final class PerceptionLibrary {
     }
 
     /**
-     * <b>Which sense a stimulus is of</b> — Unreal's {@code GetSenseClassForStimulus}: its id.
+     * Which sense a stimulus is of — Unreal's {@code GetSenseClassForStimulus}: its id.
      *
      * @param stimulus the stimulus
      */

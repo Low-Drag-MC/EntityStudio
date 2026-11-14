@@ -9,7 +9,8 @@ import java.util.List;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>What a finished search found</b> — what the two {@code Perform Targeting} tasks hand over, where Unreal's hand the
+ * What a finished search found — what Perform Targeting Async Action, Perform Filtering Async Action, Perform Targeting
+ * Request and Perform Filtering Request hand over and Execute Targeting Request returns, where Unreal's hand the
  * request's handle to read it from ({@code FTargetingRequestHandle}).
  *
  * @param targets    the bodies, in the preset's order

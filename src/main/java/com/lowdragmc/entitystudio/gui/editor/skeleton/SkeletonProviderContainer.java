@@ -72,7 +72,8 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
 
     // No duplicateResource override. One was tried when duplicateResource was LDLib2's copy factory, and refusing it
     // made Copy do nothing. In the LDLib2 on the classpath now the factory is detachedCopy and duplicateResource is
-    // the in-place copy, which the canCopy above also allows.
+    // the in-place copy, which the canCopy above also allows. Only the asset browser's Duplicate calls it, through a
+    // headless container, so routing a cache rig to Copy's dialog showed nothing at all.
 
     /** Opens a rig in an editor tab, or brings the one that is already open to the front. */
     public void openForEdit(IResourcePath path) {

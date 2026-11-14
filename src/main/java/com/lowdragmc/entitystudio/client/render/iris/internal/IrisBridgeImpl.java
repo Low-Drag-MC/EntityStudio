@@ -81,6 +81,15 @@ public final class IrisBridgeImpl implements IrisBridge {
     }
 
     /**
+     * The counter {@code PipelineManager#destroyPipeline} bumps, the one place Iris deletes its programs. Pipelines
+     * kept per dimension are not deleted on a dimension change, so that does not move it.
+     */
+    @Override
+    public int pipelineGeneration() {
+        return Iris.getPipelineManager().getVersionCounterForSodiumShaderReload();
+    }
+
+    /**
      * What Iris's own {@code ShaderAccess} does to hand Immersive Engineering a program for its VBO. The entity keys
      * of the {@link ShaderKey}-keyed {@code ShaderMap} are all compiled against {@code IrisVertexFormats.ENTITY}, the
      * format {@code IrisMeshData} arranges our meshes in.

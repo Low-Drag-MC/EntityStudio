@@ -40,8 +40,9 @@ public final class AbilitySystemLibrary {
     private AbilitySystemLibrary() {}
 
     /**
-     * A body's Ability System component — Unreal's {@code GetAbilitySystemComponent}: the one on its prefabs, the
-     * control tree's first. Nothing for a body carrying none, a vanilla zombie's.
+     * A body's Ability System component — Unreal's {@code GetAbilitySystemComponent}: the one on the prefabs it wears,
+     * the one on the prefab that moves the body when several have one. Nothing for a body carrying none, a vanilla
+     * zombie's.
      *
      * @param actor the body
      */
@@ -66,10 +67,10 @@ public final class AbilitySystemLibrary {
             @ScriptProperty @Nullable AbilityActivation ability, @ScriptProperty boolean isInstance) {}
 
     /**
-     * A grant's ability — Unreal's {@code GetGameplayAbilityFromSpecHandle} ({@code AbilitySystemBlueprintLibrary.cpp:1490-1523}):
-     * an Instanced Per Actor grant's one instance, with Is Instance true; otherwise what stands for its class — Unreal's
-     * class default object, here the instance the grant keeps for questions, which never runs — with Is Instance false.
-     * Nothing, said once, for no ability system or a grant it has not got.
+     * A grant's ability — Unreal's {@code GetGameplayAbilityFromSpecHandle}: an Instanced Per Actor grant's one
+     * instance, with Is Instance true; otherwise what stands for its class — Unreal's class default object, here the
+     * instance the grant keeps for questions, which never runs — with Is Instance false. Nothing, with a warning logged
+     * once, for no ability system or a grant it has not got.
      *
      * @param abilitySystem     whose grant
      * @param abilitySpecHandle the grant — the handle Give Ability handed back
@@ -97,11 +98,10 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether an ability is running — Unreal's {@code IsGameplayAbilityActive}, "Is Active"
-     * ({@code AbilitySystemBlueprintLibrary.cpp:1525-1539}): from its start through its own end — its On End, and who
-     * hears it end, still see it active, as Unreal's {@code IsActive} does ({@code GameplayAbility.cpp:210-226, 819-849}).
-     * Unwired, the ability whose graph asks. What stands for an ability's class — Get Gameplay Ability From Spec Handle's
-     * with Is Instance false — never runs: asking it is said once and answered no, as Unreal's is.
+     * Whether an ability is running — Unreal's {@code IsGameplayAbilityActive}, "Is Active": from its start through its
+     * own end — its On End, and who hears it end, still see it active, as Unreal's {@code IsActive} does. Unwired, the
+     * ability whose graph asks. What stands for an ability's class — Get Gameplay Ability From Spec Handle's with Is
+     * Instance false — never runs: asking it logs a warning once and answers no, as Unreal's does.
      *
      * @param gameplayAbility the ability
      */
@@ -123,8 +123,8 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * Whether a body has been given any ability carrying an asset tag — Unreal's {@code HasAnyAbilitiesWithAssetTag}
-     * ({@code AbilitySystemBlueprintLibrary.cpp:1589-1601}): of the abilities' own asset tags, the tag or one under it.
+     * Whether a body has been given any ability carrying an asset tag — Unreal's {@code HasAnyAbilitiesWithAssetTag}:
+     * of the abilities' own asset tags, the tag or one under it.
      *
      * @param abilitySystemComponent whose grants
      * @param assetTag               the tag
@@ -150,13 +150,13 @@ public final class AbilitySystemLibrary {
      * server-run one on the server — and a Wait Gameplay Event hears it on the copy it was sent to.
      *
      * <p>An instigator the payload leaves empty is this body, and an empty target is the body told — a payload left
-     * unwired, both. Ours: Unreal passes the payload on as it is ({@code AbilitySystemBlueprintLibrary.cpp:82-99}), so a
-     * Make Gameplay Event Data that set only a magnitude reaches the ability with nobody in it.
+     * unwired, both. Unreal's passes the payload on as it is: there, a Make Gameplay Event Data that set only a
+     * magnitude reaches the ability with nobody in it.
      *
      * @param actor    who to tell
      * @param eventTag what happened
      * @param payload  everything to carry — Make Gameplay Event Data; the tag is this call's, or its own when the call's
-     *                 is left empty (ours: Unreal sends under the call's tag whatever the payload's is)
+     *                 is left empty (unlike Unreal's, which sends under the call's tag whatever the payload's is)
      */
     @ScriptCallable(category = "es_effects")
     public static void sendGameplayEventToActor(
@@ -416,7 +416,7 @@ public final class AbilitySystemLibrary {
     /**
      * Target data naming one body — Unreal's {@code AbilityTargetDataFromActor}.
      *
-     * <p>⚠️ It has no origin, where Unreal's has the world's centre as one: an effect reading the origin of Unreal's
+     * <p>Unlike Unreal's, it has no origin: Unreal's has the world's centre as one, so an effect reading its origin
      * would push away from the level's zero.
      *
      * @param actor the body
@@ -841,9 +841,9 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The same under a plain name rather than a tag — Unreal's {@code AssignSetByCallerMagnitude}, which "the tag version
-     * should normally be used" over: an effect made in the editor asks by tag, so only a magnitude built in Java by name
-     * ({@code EffectMagnitude.setByCallerName}) or a formula asking by name reads this.
+     * The number a Set By Caller magnitude in the effect reads under a plain name rather than a tag — Unreal's
+     * {@code AssignSetByCallerMagnitude}, which "the tag version should normally be used" over: an effect made in the
+     * editor asks by tag, so only Java code that asks by name — a magnitude or a formula written in Java — reads this.
      *
      * @param specHandle the spec, as Make Outgoing Spec made it
      * @param dataName   the name the effect reads it under

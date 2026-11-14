@@ -184,10 +184,14 @@ public class MpAresChainScenario implements MPScenario {
         s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, MOUNT));
     }
 
-    /** One press and release on the driver: well inside the tap's window, so a tap and never a hold. */
+    /**
+     * One press and release on the driver: 60 ms down, well inside the tap's window
+     * ({@code AresWitherQueenInput.HOLD_SECONDS}), so a tap and never a hold. The settle is the idle after the step it
+     * precedes, so it hangs off the press.
+     */
     private static void tap(MPScenarioBuilder s, String what, String key) {
-        s.client(EsMpStage.DRIVER, what, b -> b.step("press", ctx -> EsMpClient.hold(ctx, key))
-                .settleMs(60)
+        s.client(EsMpStage.DRIVER, what, b -> b.settleMs(60)
+                .step("press", ctx -> EsMpClient.hold(ctx, key))
                 .step("let go", EsMpClient::release));
     }
 

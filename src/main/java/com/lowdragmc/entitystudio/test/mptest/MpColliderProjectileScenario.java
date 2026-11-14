@@ -198,13 +198,14 @@ public class MpColliderProjectileScenario implements MPScenario {
                 .waitUntil(
                         "the victim is on this client",
                         ctx -> EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME) != null)
+                // the settle is the idle after the step it precedes: 600 ms between the look and the throw
+                .settleMs(600)
                 .step("look at it", ctx -> {
                     Vec3 at = EsMpClient.colliderPosition(ctx, EsMpStage.DRIVER_NAME);
                     if (at != null) {
                         EsMpClient.lookAtPoint(ctx, at.x, at.y, at.z);
                     }
                 })
-                .settleMs(600)
                 .step(
                         "throw",
                         ctx -> ctx.log("threw at "

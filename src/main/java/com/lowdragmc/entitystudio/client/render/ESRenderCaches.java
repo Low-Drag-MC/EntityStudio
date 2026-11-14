@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
+import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.gui.editor.physics.BodyLines;
 import com.mojang.blaze3d.systems.RenderSystem;
 
@@ -53,5 +54,7 @@ public final class ESRenderCaches {
         BodyLines.releaseAll();
         ColliderOutlines.releaseAll();
         NavDebugRenderer.releaseAll();
+        // the last body drawn, which holds on to the level it was in
+        MoverVisualOffset.forget();
     }
 }

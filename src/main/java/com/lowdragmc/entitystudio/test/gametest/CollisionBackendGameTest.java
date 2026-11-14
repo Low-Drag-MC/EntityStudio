@@ -31,9 +31,9 @@ import org.joml.Vector3d;
  * own ({@link MineBox3DBackend#over}), with nothing else in it; a level's own is
  * {@link MineBox3DGameTest}'s.
  *
- * <p>Every one of these skips rather than fails when the natives are absent: "no backend"
- * is a supported state of this project, and a test suite that went red on it would be reporting the
- * platform, not a defect.
+ * <p>Every one of these fails when the natives are absent. "No backend" is a state the mod
+ * supports at runtime, but this project's test runs always have MineBox3D, so a run without it is a
+ * broken setup, and a test that passed there would be reporting a check it never made.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionBackendGameTest {
@@ -85,10 +85,10 @@ public final class CollisionBackendGameTest {
         return ray(world, -5, y, z, 10, 0, 0, ANY, target);
     }
 
-    /** {@code test} on a query world over a physics world of its own; skipped where the natives are absent. */
+    /** {@code test} on a query world over a physics world of its own. */
     private static void inWorld(GameTestHelper helper, Consumer<CollisionBackend.World> test) {
         if (!new MineBox3DBackend().isAvailable()) {
-            helper.succeed(); // see the class note: no natives is a supported state
+            helper.fail("MineBox3D's natives did not load");
             return;
         }
         try (PhysicsWorld physics = PhysicsWorld.create(new WorldDef());
@@ -323,7 +323,7 @@ public final class CollisionBackendGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWorldMayBeClosedWithBodiesStillOpen(GameTestHelper helper) {
         if (!new MineBox3DBackend().isAvailable()) {
-            helper.succeed();
+            helper.fail("MineBox3D's natives did not load");
             return;
         }
         try (PhysicsWorld physics = PhysicsWorld.create(new WorldDef())) {

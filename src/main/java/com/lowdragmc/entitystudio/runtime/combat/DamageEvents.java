@@ -145,8 +145,8 @@ public final class DamageEvents {
         }
 
         /**
-         * What is about to arrive, with every Set Damage so far — the event's own Amount is what was offered before
-         * any of them.
+         * What is about to arrive, with every Set Damage so far — this graph's own included. The event's Amount pin
+         * keeps the number this graph's run started with.
          */
         @ScriptCallable(name = "getDamage", pure = true)
         public float amount() {
@@ -168,7 +168,7 @@ public final class DamageEvents {
         /**
          * Changes the damage being offered: a headshot doubling the blow, a guard halving it.
          *
-         * <p>⚠️ Not a second armour: this body's own formula and Minecraft's mitigations still work on the new number,
+         * <p>Not a second armour: this body's own formula and Minecraft's mitigations still work on the new number,
          * after this. Never below zero — a negative blow would heal.
          *
          * @param amount what arrives instead. Read the entry's Amount to scale it
@@ -186,9 +186,9 @@ public final class DamageEvents {
         /**
          * Refuses the damage being offered outright — Minecraft's own event is cancelled.
          *
-         * <p>⚠️ A function rather than a second exec pin on the entry, because refusing is a <i>decision the graph
-         * reaches</i> — after a tag check, a stamina check, a parry window — and an entry pin would have to be wired
-         * before any of that could be asked.
+         * @implNote A function rather than a second exec pin on the entry, because refusing is a decision the graph
+         * reaches — after a tag check, a stamina check, a parry window — and an entry pin would have to be wired before
+         * any of that could be asked.
          */
         @ScriptCallable(name = "cancelDamage")
         public void cancel() {

@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackReports;
 import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
@@ -75,8 +74,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
      *
      * <p>The serialized names are what is written to disk, not decoration: LDLib2 keys a {@code StringRepresentable}
      * enum's persisted value off {@code getSerializedName()}
-     * ({@code syncdata.accessor.direct.EnumAccessor.getEnumName}) and reads a name it does not know back as null.
-     * {@code volumes} was {@code colliders} until doc 41 renamed it, which {@link AttackNotify#load} maps back. The
+     * ({@code syncdata.accessor.direct.EnumAccessor.getEnumName}) and reads a name it does not know back as null. The
      * same words are what the dropdown row reads: the configurator's accessor resolves a label the same way and never
      * looks at the lang file.
      */
@@ -309,64 +307,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        if (volume.mode == null) {
-            volume.mode = SourceMode.VOLUMES; // "colliders", before doc 41 named it
-        }
         actions = new AttackActions();
-        if (tag == null) {
-            return;
-        }
-        if (tag.contains("actions", Tag.TAG_COMPOUND)) {
+        if (tag != null && tag.contains("actions", Tag.TAG_COMPOUND)) {
             actions.load(tag.getCompound("actions"));
-        } else {
-            migratePayload(tag);
-        }
-        migrateTargets(tag.getCompound("rules"));
-    }
-
-    /**
-     * A window saved before doc 41 carried one effect and a payload of string rows. The effect is the
-     * first of the effects now; every row whose value is a number is a Set By Caller under a tag of the
-     * row's own name — which is what the effect's executions were reading it as — and a row that is not
-     * a number had only ever been read by a graph, which reads Set By Caller now, so it is dropped.
-     */
-    private void migratePayload(CompoundTag tag) {
-        String effect = tag.getString("effect");
-        if (!effect.isEmpty()) {
-            actions.effect(effect);
-        }
-        for (Tag row : tag.getList("payload", Tag.TAG_COMPOUND)) {
-            CompoundTag entry = (CompoundTag) row;
-            GameplayTag key = GameplayTag.tryOf(entry.getString("key"));
-            if (key == null || key.isNone()) {
-                continue;
-            }
-            try {
-                actions.setByCaller(
-                        key, Float.parseFloat(entry.getString("value").trim()));
-            } catch (NumberFormatException ignored) {
-                // not a number: nothing but a graph ever read it
-            }
-        }
-    }
-
-    /**
-     * A window saved before doc 41 named a target channel and whether plain bodies count; the same
-     * answer now is a list of object types — the target's type alone when plain bodies were off, and
-     * nothing (whoever answers the attack) when they were on and the target was the usual hurt box.
-     */
-    private void migrateTargets(@Nullable CompoundTag old) {
-        if (old == null
-                || old.contains("onlyObjectTypes")
-                || !old.contains("targetChannel") && !old.contains("hitPlainBodies")) {
-            return;
-        }
-        String target = old.contains("targetChannel") ? old.getString("targetChannel") : CollisionChannels.HURT_ID;
-        boolean plainBodies = !old.contains("hitPlainBodies") || old.getBoolean("hitPlainBodies");
-        if (!plainBodies) {
-            setOnlyObjectTypes(target);
-        } else if (!CollisionChannels.HURT_ID.equals(CollisionChannels.canonical(target))) {
-            setOnlyObjectTypes(target, CollisionChannels.BODY_ID);
         }
     }
 

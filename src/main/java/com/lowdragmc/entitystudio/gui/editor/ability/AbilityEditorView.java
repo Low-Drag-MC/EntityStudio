@@ -15,7 +15,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
@@ -53,7 +53,8 @@ public class AbilityEditorView extends View {
     @Nullable
     private IResourcePath assetPath;
 
-    public AbilityEditorView(AbilityDocument document, Consumer<CompoundTag> onSaved) {
+    /** @param save writes the payload back; false when it did not reach the library, which leaves the tab dirty */
+    public AbilityEditorView(AbilityDocument document, Predicate<CompoundTag> save) {
         super(VIEW_NAME, Icons.NODE);
         this.document = document;
         this.graphEditor = new AbilityGraphEditorView(document);
@@ -91,7 +92,11 @@ public class AbilityEditorView extends View {
 
         // any edit in the Details pane dirties the document's one Save button
         document.setOnChanged(graphEditor::markAsDirty);
-        graphEditor.loadGraph(document.graph(), onSaved);
+        graphEditor.loadGraph(document.graph(), payload -> {
+            if (!save.test(payload)) {
+                graphEditor.saveFailed();
+            }
+        });
         // The Details pane always inspects the ability itself, never a selection. On ADDED rather
         // than in the constructor, as the ABP does, so a re-docked pane gets its contents back.
         addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> {}));
@@ -130,6 +135,9 @@ public class AbilityEditorView extends View {
                         save -> {
                             if (save) {
                                 graphEditor.notifySaved();
+                                if (graphEditor.isDirty()) {
+                                    return; // the write failed and said so; closing would lose the edits
+                                }
                             }
                             graphEditor.clear();
                             removeSelf();

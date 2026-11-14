@@ -819,27 +819,30 @@ public final class AbilityStateTasksGameTest {
         Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 2, 3));
         AbilitySystemComponent driven = mountSystem(boat);
         ServerPlayer driver = helper.makeMockServerPlayerInLevel();
-        assertTrue(helper, "the player got aboard", driven != null && driver.startRiding(boat, true));
-        // the server's own, so the server starts it on a body a player steers
-        AbilityDef serverIdle = GameplayAbilities.define(
-                "estest:state_tasks_server_idle",
-                AbilitySettings.NONE.withNet(
-                        AbilitySettings.NONE.net().withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)),
-                () -> started -> {});
-        int handle = driven.grantAbility(serverIdle, 1);
-        assertTrue(helper, "the server runs it on the player's body", driven.tryActivateAbility(handle));
-        AbilityActivation serverRun = driven.activation(handle);
-        assertTrue(helper, "not locally controlled there", !driven.isLocallyControlled());
-        GameplayAbilityTargetActor notHere = putUp(helper, boat);
-        VisualizeTargetingTask elsewhere =
-                VisualizeTargetingTask.visualizeTargetingUsingActor(serverRun, notHere, "elsewhere", -1f);
-        serverRun.beginTask(elsewhere);
-        assertTrue(
-                helper,
-                "⭐ not where it should be up: taken down at once, the task waiting on",
-                notHere.isDestroyed() && serverRun.hasTask(elsewhere));
-        serverRun.end(false);
-        driver.discard();
+        try {
+            assertTrue(helper, "the player got aboard", driven != null && driver.startRiding(boat, true));
+            // the server's own, so the server starts it on a body a player steers
+            AbilityDef serverIdle = GameplayAbilities.define(
+                    "estest:state_tasks_server_idle",
+                    AbilitySettings.NONE.withNet(
+                            AbilitySettings.NONE.net().withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)),
+                    () -> started -> {});
+            int handle = driven.grantAbility(serverIdle, 1);
+            assertTrue(helper, "the server runs it on the player's body", driven.tryActivateAbility(handle));
+            AbilityActivation serverRun = driven.activation(handle);
+            assertTrue(helper, "not locally controlled there", !driven.isLocallyControlled());
+            GameplayAbilityTargetActor notHere = putUp(helper, boat);
+            VisualizeTargetingTask elsewhere =
+                    VisualizeTargetingTask.visualizeTargetingUsingActor(serverRun, notHere, "elsewhere", -1f);
+            serverRun.beginTask(elsewhere);
+            assertTrue(
+                    helper,
+                    "⭐ not where it should be up: taken down at once, the task waiting on",
+                    notHere.isDestroyed() && serverRun.hasTask(elsewhere));
+            serverRun.end(false);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(driver);
+        }
         boat.discard();
         pig.discard();
         helper.succeed();

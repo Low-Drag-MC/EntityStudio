@@ -221,7 +221,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVanillaArrowInTheHeadIsDoubled(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -285,7 +285,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAttacksHitOnATeammateHurtsOnlyWhenItStrikesAllies(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -353,7 +353,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void ourBladeInTheHeadIsDoubled(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -385,7 +385,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVanillaArrowIsAHitOnThePartItStruck(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -417,7 +417,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPlayersSwingIsAHitOnThePartTheyLookedAt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -475,7 +475,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVanillaArrowFromATeammateIsNoHit(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -512,7 +512,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVanillaArrowIntoAPlainBodyIsPointDamage(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -549,7 +549,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPlayersSwingNamesThePartTheyLookedAt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -590,7 +590,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void ourBladeThroughApplyDamageInTheHeadIsDoubled(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -650,7 +650,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void anEffectsDamageCarriesOnlyTheHitThatStruckItsVictim(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -698,7 +698,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void theHitRidesTheSourceThroughMinecraftsOwnEvents(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -756,7 +756,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void pointAndRadialDamageAreToldBeforeAnyDamage(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -838,7 +838,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBlastFallsOffAsUnrealsDoes(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -902,7 +902,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBlastMeasuresEachVictimByItsNearestPart(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -943,7 +943,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWallSheltersWhatStandsBehindIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -1058,7 +1058,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aThrownThingNeverMeetsWhatItStartsIn(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -1088,7 +1088,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void theCrosshairLooksPastTheRidersMount(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -1122,7 +1122,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSwingReachesAVolumeByItsShape(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -1157,7 +1157,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void thornsLandNowhereTheSwingerLooked(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -1412,7 +1412,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAttackThatFailsToOpenGivesItsLeasesBack(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -1526,7 +1526,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCarriedVolumeStaysWhereItsOwnerPutsIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -1584,7 +1584,7 @@ public final class DamageGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSweepStartingInAShieldStopsThere(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);

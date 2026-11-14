@@ -62,12 +62,13 @@ public final class CollisionLibrary {
      * Whoever a line between two points meets, asking a channel — Unreal's Line Trace By Channel, single and multi in
      * one.
      *
-     * <p>⚠️ Hit is "something blocked", not "something was met": an attack overlaps a hurt box, so a trace by the
-     * attack channel straight through a body says no and still lists the body in Hits. Trace For Objects when every hit
-     * should count — every one of those blocks.
+     * <p>Hit is "something blocked", not "something was met": an attack overlaps a hurt box, so a trace by the
+     * attack channel straight through a body says no and still lists the body in Hits. Use Line Trace For Objects when
+     * every hit should count — every one of its hits blocks.
      *
-     * <p>⚠️ Precise first: an entity with a live volume the trace meets is met by its volumes and never by its box. The
-     * box answers only when no volume does — a vanilla mob, or a rig the server is not posing.
+     * <p>Precise first: an entity with a live volume this trace does not ignore is met only by its volumes, never by
+     * its box, so a trace that passes between its volumes misses it. The box answers only for an entity with no such
+     * volume — a vanilla mob, or a rig the server is not posing.
      *
      * @param start           where it starts, in the level
      * @param end             where it ends, in the level
@@ -114,10 +115,10 @@ public final class CollisionLibrary {
 
     /**
      * Whoever a line between two points meets, of some object types — Unreal's Line Trace For Objects, single and
-     * multi in one. Every hit blocks, so the first one met is the answer.
+     * multi in one. Every hit blocks, so the first one met is the answer, and Hits lists everything along the line.
      *
-     * <p>⚠️ Precise first: an entity with a live volume the trace meets is met by its volumes and never by its box. The
-     * box answers only when no volume does — a vanilla mob, or a rig the server is not posing.
+     * <p>Unlike the By Channel and By Profile traces, an entity's box is met as well as its volumes, whenever its
+     * object type is one of those listed.
      *
      * @param start          where it starts, in the level
      * @param end            where it ends, in the level
@@ -164,10 +165,11 @@ public final class CollisionLibrary {
      * Whoever a line between two points meets, asked as a profile — Unreal's Line Trace By Profile, single and multi in
      * one.
      *
-     * <p>⚠️ Hit is "something blocked", not "something was met" — see Line Trace By Channel.
+     * <p>Hit is "something blocked", not "something was met" — see Line Trace By Channel.
      *
-     * <p>⚠️ Precise first: an entity with a live volume the trace meets is met by its volumes and never by its box. The
-     * box answers only when no volume does — a vanilla mob, or a rig the server is not posing.
+     * <p>Precise first: an entity with a live volume this trace does not ignore is met only by its volumes, never by
+     * its box, so a trace that passes between its volumes misses it. The box answers only for an entity with no such
+     * volume — a vanilla mob, or a rig the server is not posing.
      *
      * @param start           where it starts, in the level
      * @param end             where it ends, in the level
@@ -217,8 +219,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a sphere travelling between two points meets, asking a channel — Unreal's Sphere Trace By Channel.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole sphere.
      *
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
@@ -268,8 +269,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a sphere travelling between two points meets, of some object types — Unreal's Sphere Trace For Objects.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole sphere.
      *
      * @param start          where its centre starts, in the level
      * @param end            where its centre ends, in the level
@@ -317,8 +317,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a sphere travelling between two points meets, asked as a profile — Unreal's Sphere Trace By Profile.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole sphere.
      *
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
@@ -370,8 +369,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a box travelling between two points meets, asking a channel — Unreal's Box Trace By Channel.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
@@ -423,8 +421,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a box travelling between two points meets, of some object types — Unreal's Box Trace For Objects.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
      * @param start          where its centre starts, in the level
      * @param end            where its centre ends, in the level
@@ -474,8 +471,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a box travelling between two points meets, asked as a profile — Unreal's Box Trace By Profile.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
@@ -529,8 +525,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a capsule travelling between two points meets, asking a channel — Unreal's Capsule Trace By Channel.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
@@ -584,8 +579,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a capsule travelling between two points meets, of some object types — Unreal's Capsule Trace For Objects.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
      * @param start          where its centre starts, in the level
      * @param end            where its centre ends, in the level
@@ -637,8 +631,7 @@ public final class CollisionLibrary {
     /**
      * Whoever a capsule travelling between two points meets, asked as a profile — Unreal's Capsule Trace By Profile.
      *
-     * <p>⚠️ Blocks are met along the centre line only: a shape brushing a wall with its side is not stopped by it.
-     * Volumes and bodies are met by the whole shape.
+     * <p>Blocks, volumes and entities' boxes are all met by the whole shape.
      *
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
@@ -694,7 +687,7 @@ public final class CollisionLibrary {
     /**
      * Every entity in a sphere, of some object types — Unreal's Sphere Overlap Actors.
      *
-     * <p>⚠️ A radius has no facing in it: an attack that should only hit what is in front wants the character's own
+     * <p>A radius has no facing in it: an attack that should only hit what is in front wants the character's own
      * attack volume, through Attack Overlap, which is directional because the blade is.
      *
      * @param around         what the sphere sits on while Sphere Pos is left at zero; unwired, this script's own object
@@ -744,7 +737,7 @@ public final class CollisionLibrary {
     /**
      * Every entity in a sphere that does not ignore a channel — Sphere Overlap Actors, asking a channel.
      *
-     * <p>⚠️ A radius has no facing in it: an attack that should only hit what is in front wants the character's own
+     * <p>A radius has no facing in it: an attack that should only hit what is in front wants the character's own
      * attack volume, through Attack Overlap, which is directional because the blade is.
      *
      * @param around          what the sphere sits on while Sphere Pos is left at zero; unwired, this script's own
@@ -797,7 +790,7 @@ public final class CollisionLibrary {
     /**
      * Every entity in a sphere, asked as a profile — Sphere Overlap Actors, asking as a profile.
      *
-     * <p>⚠️ A radius has no facing in it: an attack that should only hit what is in front wants the character's own
+     * <p>A radius has no facing in it: an attack that should only hit what is in front wants the character's own
      * attack volume, through Attack Overlap, which is directional because the blade is.
      *
      * @param around          what the sphere sits on while Sphere Pos is left at zero; unwired, this script's own

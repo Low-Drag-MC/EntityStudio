@@ -32,7 +32,8 @@ public final class Spline {
      *
      * <p>Unreal's default density is 0.5 per centimetre — a point every two centimetres. A
      * block is a hundred of those, so this is the same resolution in our units. It is a straight
-     * accuracy-for-cost trade: the solver's distance walk cannot land between two table points.
+     * accuracy-for-cost trade: between two table points the solver's distance walk interpolates along the chord, not
+     * the curve.
      */
     public static final float POINTS_PER_BLOCK = 50f;
 

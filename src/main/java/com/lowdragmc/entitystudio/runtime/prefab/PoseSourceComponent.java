@@ -123,8 +123,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * Whether an entity walking into its bodies in the level may step up onto them — Unreal's skinned mesh's
-     * {@code CanCharacterStepUpOn}, its owner's answer as there ({@code SkinnedMeshComponent.cpp}): a character's ragdoll
-     * goes by its body shape, which says no.
+     * {@code CanCharacterStepUpOn}, its owner's answer by default as there: a character's ragdoll goes by its body
+     * shape, which says no unless set otherwise.
      */
     @Configurable(
             name = "entitystudio.animation.can_character_step_up_on",
@@ -1114,7 +1114,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
     }
 
-    /** Whether any body is awake — moving, or able to — Unreal's {@code IsAnyRigidBodyAwake}. */
+    /** Whether any simulating body is awake — moving, or able to — Unreal's {@code IsAnyRigidBodyAwake}. */
     @ScriptCallable(category = "es_physics")
     public boolean isAnyRigidBodyAwake() {
         return physics.isAnyRigidBodyAwake();

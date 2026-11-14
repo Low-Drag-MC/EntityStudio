@@ -12,15 +12,15 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One thing an overlap found</b> — Unreal's {@code FOverlapResult} (doc 41 §5.2).
+ * One thing an overlap found — Unreal's {@code FOverlapResult}.
  *
  * @param entity      the entity; null for a block or a rigid body
  * @param volume      its volume; null when the entity was found as its own box, or for a block or a rigid body
  * @param blockPos    the block; null otherwise
  * @param objectType  the object channel of what was found
  * @param blocking    whether the two sides agreed on {@code BLOCK} rather than {@code OVERLAP}
- * @param physicsBody the rigid body of the level's physics found — a crate; null otherwise (doc 56 §19)
- * @implNote From a script (doc 47) it is taken apart by one Break node; there is no Make.
+ * @param physicsBody the rigid body of the level's physics found — a crate; null otherwise
+ * @implNote From a script (doc 47) it is taken apart by one Break node; there is no Make. Rigid bodies: doc 56 §19.
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision", threadSafe = true)

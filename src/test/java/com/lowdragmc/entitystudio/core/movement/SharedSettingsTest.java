@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.ClimbingSettings;
@@ -23,6 +24,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +38,7 @@ import org.junit.jupiter.api.Test;
  */
 class SharedSettingsTest {
 
-    /** Every field of every shipped bundle, with values nothing would produce by accident. */
+    /** The shipped bundles, with values nothing would produce by accident in the fields set here. */
     private static SharedSettings distinctive() {
         SharedSettings settings = SharedSettings.defaults();
         CharacterMovementSettings character = settings.characterMovement();
@@ -292,27 +294,39 @@ class SharedSettingsTest {
      * <p>Read off the classes rather than listed here, because a list is the thing being checked. A field-by-field
      * copy is the shape that lost {@code angularIsRootMotion} in the layered move group — added later, never added to
      * the copy, and nothing failed until a rollback produced a body that turned when the original had not.
+     *
+     * <p>The source is filled by reflection too, not from {@link #distinctive()}: a field that fixture does not set
+     * keeps its default on both sides, and a copy that dropped it would compare equal.
      */
     @Test
     void copyFromCarriesEveryFieldOfEveryBundle() throws IllegalAccessException {
-        SharedSettings source = distinctive();
+        SharedSettings source = SharedSettings.defaults();
+        SharedSettings defaults = SharedSettings.defaults();
+        int n = 0;
+        for (MovementSettings bundle : source.all()) {
+            for (Field field : instanceFields(bundle.getClass())) {
+                setDistinct(bundle, field, ++n);
+            }
+        }
+        // the filling itself, checked: a value that happened to equal its default would prove nothing
+        for (MovementSettings bundle : source.all()) {
+            MovementSettings fresh = sameType(defaults, bundle);
+            for (Field field : instanceFields(bundle.getClass())) {
+                assertFalse(
+                        field.get(bundle).equals(field.get(fresh)),
+                        bundle.type().id() + "." + field.getName() + " was not given a value of its own");
+            }
+        }
         SharedSettings copy = SharedSettings.defaults();
         copy.copyFrom(source);
 
         List<String> dropped = new ArrayList<>();
         for (MovementSettings bundle : source.all()) {
-            MovementSettings mine = copy.all().stream()
-                    .filter(other -> other.type() == bundle.type())
-                    .findFirst()
-                    .orElse(null);
+            MovementSettings mine = sameType(copy, bundle);
             assertTrue(
                     mine != null,
                     "the copy is missing the whole of " + bundle.type().id());
-            for (Field field : bundle.getClass().getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                field.setAccessible(true);
+            for (Field field : instanceFields(bundle.getClass())) {
                 if (!field.get(bundle).equals(field.get(mine))) {
                     dropped.add(bundle.type().id() + "." + field.getName() + " (" + field.get(bundle) + " -> "
                             + field.get(mine) + ")");
@@ -320,6 +334,56 @@ class SharedSettingsTest {
             }
         }
         assertTrue(dropped.isEmpty(), "copyFrom does not carry: " + dropped);
+    }
+
+    /** Every instance field of {@code type} and of its ancestors, made accessible. */
+    private static List<Field> instanceFields(Class<?> type) {
+        List<Field> fields = new ArrayList<>();
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                    continue;
+                }
+                field.setAccessible(true);
+                fields.add(field);
+            }
+        }
+        return fields;
+    }
+
+    /**
+     * Gives {@code field} a value unlike its default and unlike every other field's ({@code n} is one per field). A
+     * field of a type not handled here fails the test, so a new kind of field cannot slip past unchecked.
+     */
+    private static void setDistinct(Object bundle, Field field, int n) throws IllegalAccessException {
+        Class<?> type = field.getType();
+        if (type == float.class) {
+            field.setFloat(bundle, 1000.5f + n);
+        } else if (type == double.class) {
+            field.setDouble(bundle, 10_000_000.5 + n);
+        } else if (type == int.class) {
+            field.setInt(bundle, 1000 + n);
+        } else if (type == boolean.class) {
+            field.setBoolean(bundle, !field.getBoolean(bundle));
+        } else if (type == String.class) {
+            field.set(bundle, "test:field_" + n);
+        } else if (type == Vector3f.class) {
+            ((Vector3f) field.get(bundle)).set(n + 0.25f, n + 0.5f, n + 0.75f);
+        } else if (type.isEnum() && type.getEnumConstants().length > 1) {
+            Object[] constants = type.getEnumConstants();
+            field.set(bundle, field.get(bundle) == constants[0] ? constants[1] : constants[0]);
+        } else {
+            fail("no distinct value for " + field.getDeclaringClass().getSimpleName() + "." + field.getName() + " ("
+                    + type.getName() + "); add a case here");
+        }
+    }
+
+    @Nullable
+    private static MovementSettings sameType(SharedSettings in, MovementSettings like) {
+        return in.all().stream()
+                .filter(other -> other.type() == like.type())
+                .findFirst()
+                .orElse(null);
     }
 
     /**

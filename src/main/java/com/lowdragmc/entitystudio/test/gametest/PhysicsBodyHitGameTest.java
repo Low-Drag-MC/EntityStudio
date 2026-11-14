@@ -155,7 +155,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSwingStopsAtACrateAndCountsItAsTheHit(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionProfiles.bootstrap();
@@ -220,7 +220,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCrateHidesWhatIsBehindItButNotFromMinecraftsAim(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionProfiles.bootstrap();
@@ -269,7 +269,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void anImpulseAtAPointPushesACrateAndTurnsIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 6, 3.5));
@@ -307,7 +307,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCrateTheBladeGrazesIsStruckAndStopsNothing(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionProfiles.bootstrap();
@@ -345,7 +345,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDeckIsNoCrate(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionProfiles.bootstrap();
@@ -384,7 +384,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBladeStartingInsideACrateFacesItAway(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionProfiles.bootstrap();
@@ -417,7 +417,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void pushesLeaveAKinematicBodyBeButItsVelocityMayBeSet(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 6, 3.5));
@@ -456,7 +456,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aCrateBetweenTheBladeAndAReportedPointIsFound(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionProfiles.bootstrap();
@@ -490,7 +490,7 @@ public final class PhysicsBodyHitGameTest {
     @PrefixGameTestTemplate(false)
     public static void aHitOnASyncedCrateIsReadBackAsTheCrate(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Vec3 at = helper.absoluteVec(new Vec3(3.5, 6, 3.5));

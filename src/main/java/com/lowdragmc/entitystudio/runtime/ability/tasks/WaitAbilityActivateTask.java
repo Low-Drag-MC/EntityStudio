@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitAbilityActivateTask implements AbilityTask {
 
     /**
-     * What {@link #onActivate} hands over — Unreal's {@code FWaitAbilityActivateDelegate}.
+     * What On Activate hands over — Unreal's {@code FWaitAbilityActivateDelegate}.
      *
      * @param activatedAbility the run that started
      */

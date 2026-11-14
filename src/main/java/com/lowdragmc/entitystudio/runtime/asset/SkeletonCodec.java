@@ -44,8 +44,6 @@ public final class SkeletonCodec {
             joints.add(jointTag);
         }
         tag.put("joints", joints);
-        // no "previewSource": a file from before the editor sidecar carries one, and the editor
-        // reads it once for migration (PreviewSubjects.legacySourceOf); the runtime never did
         writeProfiles(skeleton, tag);
         return tag;
     }

@@ -36,7 +36,7 @@ import org.joml.Quaternionf;
 public final class SpawnActorTask implements AbilityTask {
 
     /**
-     * What {@link #success} and {@link #didNotSpawn} hand over — Unreal's {@code FSpawnActorDelegate}.
+     * What Success and Did Not Spawn hand over — Unreal's {@code FSpawnActorDelegate}.
      *
      * @param spawnedActor the spawned prefab's root; nothing when it did not spawn
      */
@@ -48,7 +48,7 @@ public final class SpawnActorTask implements AbilityTask {
     @ScriptDelegate
     public final MulticastDelegate<Spawned> success = new MulticastDelegate<>();
 
-    /** It did not — not the server, or the ability no longer broadcasting, or nothing to spawn. */
+    /** It did not — not on the server, no class picked, or the class could not be spawned. */
     @ScriptDelegate
     public final MulticastDelegate<Spawned> didNotSpawn = new MulticastDelegate<>();
 
@@ -68,7 +68,8 @@ public final class SpawnActorTask implements AbilityTask {
     }
 
     /**
-     * Spawns a prefab where the target data says — Unreal's {@code SpawnActor}.
+     * Spawns a prefab where the target data says — Unreal's {@code SpawnActor}. Only on the server; once the ability
+     * has ended, it spawns nothing and says neither result.
      *
      * @param owningAbility the ability it runs in
      * @param targetData    where — its first entry

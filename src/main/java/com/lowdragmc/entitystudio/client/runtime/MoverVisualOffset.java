@@ -50,11 +50,9 @@ public final class MoverVisualOffset {
     }
 
     /**
-     * Drops the cached entry.
-     *
-     * <p>For tests, and for one real reason: the slot holds a strong reference to whatever was drawn last, so a level
-     * that unloads keeps one entity alive until the next frame draws something else. One entity for one frame is not a
-     * leak worth machinery, but it is worth a way to say so. Nothing calls it at present.
+     * Drops the cached entry, with the render caches ({@code ESRenderCaches}). The slot holds a strong reference to
+     * whatever was drawn last, and so to its level: after logging out nothing is drawn again until the next world, and
+     * the world left behind would stay in memory until then.
      */
     public static void forget() {
         lastEntity = null;

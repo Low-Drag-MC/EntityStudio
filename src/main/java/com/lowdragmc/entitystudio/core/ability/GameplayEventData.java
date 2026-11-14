@@ -11,13 +11,11 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a gameplay event carries</b> — Unreal's {@code FGameplayEventData} (doc 33 §27,
- * {@code GameplayAbilityTypes.h:214–268}), every field of it.
+ * What a gameplay event carries — Unreal's {@code FGameplayEventData}, with every one of its fields.
  *
- * <p>An event is the ability system's own message bus: something happened, it is named by a tag,
- * and whoever cares was registered against that tag rather than against whoever sent it. Unreal
- * ships it because the alternative — the code that lands a hit knowing which abilities want to hear
- * about a hit — is the coupling that makes abilities stop being assets.
+ * <p>An event is the ability system's message: something happened, it is named by a tag, and whoever
+ * listens for that tag hears it. The sender does not need to know who listens — the code that lands a
+ * hit does not know which abilities react to a hit.
  *
  * @param tag             what happened
  * @param instigator      whoever caused it, or null

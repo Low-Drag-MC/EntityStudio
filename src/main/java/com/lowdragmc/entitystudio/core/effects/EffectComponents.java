@@ -497,7 +497,7 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>What to show a player</b> — Unreal's {@code UGameplayEffectUIData} component, and its
+     * What to show a player — Unreal's {@code UGameplayEffectUIData} component, and its
      * {@code UGameplayEffectUIData_TextOnly}'s description.
      *
      * <p>Carried rather than acted on, as Unreal's is: a HUD asks what is on a body and reads these off — Get Gameplay

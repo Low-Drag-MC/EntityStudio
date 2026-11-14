@@ -95,26 +95,22 @@ public final class ESTextureCache {
      * <p>Through the same naming rule the importer wrote with. A material stores the texture's name as it was in the
      * model file; the file on disk is that name made filesystem-safe. Asking for the raw name worked only where the two
      * coincide, which for an uppercase name is "on Windows but not on Linux" and for a non-ASCII one is nowhere.
-     *
-     * <p>The raw name and the ASCII form this used to write are still tried, for caches written before either fix.
-     * {@code AssetNames.fileCandidates} is that whole order in one place, so the two sides cannot drift apart.
      */
     @Nullable
     private static File findTexture(String textureName) {
         if (IResourcePath.parse(textureName) instanceof FilePath path) {
             return path.file.isFile() ? path.file : null;
         }
+        String stem = AssetNames.fileSafe(textureName);
+        if (stem.isEmpty()) return null;
         File cacheRoot = new File(LDLib2.getAssetsDir(), "entitystudio/cache");
         File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
         if (uuidDirs == null) return null;
-        var stems = AssetNames.fileCandidates(textureName);
         for (File uuidDir : uuidDirs) {
             File texturesDir = new File(uuidDir, "textures");
-            for (String stem : stems) {
-                for (String candidate : new String[] {stem, stem + ".png", stem + ".jpg"}) {
-                    File file = new File(texturesDir, candidate);
-                    if (file.isFile()) return file;
-                }
+            for (String candidate : new String[] {stem, stem + ".png", stem + ".jpg"}) {
+                File file = new File(texturesDir, candidate);
+                if (file.isFile()) return file;
             }
         }
         return null;

@@ -141,11 +141,14 @@ class ArchitectureGuardTest {
                 .toURI());
         Path packageDir = classesRoot.resolve("com/lowdragmc/entitystudio").resolve(subPackage);
         List<String> violations = new ArrayList<>();
-        if (!Files.isDirectory(packageDir)) {
-            return violations; // package not built yet -> nothing to check
-        }
+        // a scan that finds nothing passes every rule, so finding nothing fails: the classes on a jar rather than in a
+        // directory, or a package that moved
+        assertTrue(Files.isDirectory(packageDir), "no compiled classes at " + packageDir);
         try (Stream<Path> files = Files.walk(packageDir)) {
-            for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+            List<Path> classes =
+                    files.filter(p -> p.toString().endsWith(".class")).toList();
+            assertTrue(!classes.isEmpty(), "no .class files under " + packageDir);
+            for (Path file : classes) {
                 String content = new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
                 for (String exempt : allowed) {
                     content = content.replace(exempt, "");

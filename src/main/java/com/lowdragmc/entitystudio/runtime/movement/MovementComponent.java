@@ -1018,7 +1018,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- what the body stands on (doc 58) ----
 
     /**
-     * <b>What the body stands on and is carried by</b> — Unreal's {@code GetMovementBase}: a boat, a lift, a rigid
+     * What the body stands on and is carried by — Unreal's {@code GetMovementBase}: a boat, a lift, a rigid
      * body's deck, a shulker. None on the ground and in the air. A body that jumped off a deck has none until it
      * lands, as in Unreal, even though it is still measured against the deck so the two ends agree where it is. The
      * Based Movement functions ask about it.
@@ -1033,7 +1033,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /**
      * Which part of its base the body stands on — Unreal's {@code GetMovementBaseBoneName}. -1 for the whole of it, and
-     * with no base; no kind of base has parts yet.
+     * with no base. The parts are the rigid bodies of an entity's prefab other than its root object's, which counts as
+     * the whole; the number tells them apart and means nothing more.
+     *
+     * @implNote The mount's index and the body's index in that tree ({@code MineBox3DBodyKind.childBodyIndex}).
      */
     @ScriptCallable(pure = true, threadSafe = true)
     public int getMovementBasePart() {
@@ -1153,7 +1156,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * How far the body is tipped nose-up or down, degrees, <b>positive nose-down</b> — Minecraft's, the opposite of
+     * How far the body is tipped nose-up or down, degrees, positive nose-down — Minecraft's, the opposite of
      * Unreal's {@code GetActorRotation().Pitch}.
      */
     @ScriptCallable(pure = true, threadSafe = true, keywords = "actor rotation")
@@ -1173,13 +1176,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * is positive turning right, Minecraft's yaw growing; a body turning on the spot is one whose speed is nothing and
      * whose yaw rate is not.
      *
-     * <p>⚠️ Three rates of the three angles, ours, rather than Unreal's world-space axis — for a body that stays upright
-     * the yaw rate is the same number either way; a graph written from Unreal's reads the yaw at {@code .Y}, not
-     * {@code .Z} (which is the roll here).
+     * <p>Unlike Unreal's world-space axis, these are the rates of the three angles: a graph written from Unreal's reads
+     * the yaw at {@code .Y}, not {@code .Z} (which is the roll here). For a body that stays upright the yaw rate is the
+     * same number either way.
      *
-     * <p>On a client's copy of a body somebody else moves, between two of the server's frames as it is drawn — the
-     * last frame's rate to this one's — as Unreal's interpolated sync state is ({@code MoverDataModelTypes.cpp:342});
-     * read as the frame's alone, a turn's rate stepped at each tick under a body drawn turning smoothly.
+     * <p>On a client's copy of a body somebody else moves, it is blended between two of the server's frames as the
+     * body is drawn — the last frame's rate to this one's — as Unreal's interpolated sync state is, so the rate does not
+     * step at each tick under a body drawn turning smoothly.
      */
     @ScriptCallable(
             pure = true,
@@ -1198,7 +1201,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * Where the body is being told to look, yaw, degrees — the facing itself until anything steers it, so an aim
      * offset worked out from the two is zero on a body nobody aims: Unreal's {@code GetBaseAimRotation().Yaw}, which
-     * is the controller's rotation when there is one and the actor's otherwise ({@code Pawn.cpp:1005-1018}).
+     * is the controller's rotation when there is one and the actor's otherwise.
      */
     @ScriptCallable(
             pure = true,
@@ -1209,7 +1212,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Where the body is being told to look, pitch, degrees, <b>positive down</b> — Minecraft's, the opposite of
+     * Where the body is being told to look, pitch, degrees, positive down — Minecraft's, the opposite of
      * Unreal's {@code GetBaseAimRotation().Pitch}; the body's own pitch until anything steers it.
      */
     @ScriptCallable(
@@ -1667,8 +1670,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Overrides this body's gravity</b>, or goes back to the world's — Unreal's {@code SetGravityOverride}
-     * ({@code MoverComponent.h:430-431}). Up follows gravity unless it is overridden too.
+     * Overrides this body's gravity, or goes back to the world's — Unreal's {@code SetGravityOverride}. Up follows
+     * gravity unless it is overridden too.
      *
      * <p>It takes hold on this copy's next tick — Unreal's at once, because its gravity is not simulation state and
      * ours is — and on this copy only: a body another machine simulates refuses it. Not in answer to a hit this end
@@ -1687,9 +1690,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Overrides which way is up for this body</b>, or goes back to the up gravity implies —
-     * Unreal's {@code SetUpDirectionOverride} ({@code MoverComponent.h:444-445}), the same way as
-     * Set Gravity Override: on this copy, from its next tick.
+     * Overrides which way is up for this body, or goes back to the up gravity implies —
+     * Unreal's {@code SetUpDirectionOverride}, the same way as Set Gravity Override: on this copy, from its next
+     * tick.
      *
      * @param overrideUpDirection true to use Up Direction, false to go back to the up gravity implies
      * @param upDirection         which way is up; its length does not matter
@@ -1792,17 +1795,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Changes the terms this body moves under, for a while</b> — Unreal's {@code QueueMovementModifier}, the third of
+     * Changes the terms this body moves under, for a while — Unreal's {@code QueueMovementModifier}, the third of
      * Mover's channels. A layered move proposes motion and an instant effect writes state once; this scales, caps or
      * gates the numbers the movement mode is about to use, for as long as it lasts. A slow written as a layered move
      * fights the mode instead of scaling it; one written as an instant effect lasts a tick.
      *
-     * <p>The kind is picked on the node, searched, and its own settings are the pins — its {@code @ScriptProperty} fields
-     * ({@code KindExpansion}), so a kind somebody registers is reachable with no function written for it.
+     * <p>The kind is picked on the node, searched, and its own settings are the pins, so a kind another mod registers
+     * is reachable too.
      *
-     * <p>⚠️ The server's call, which is stricter than Unreal's (any end may queue one there): it decides who is slowed,
+     * <p>The server's call, which is stricter than Unreal's (any end may queue one there): it decides who is slowed,
      * and a client's own would be removed by the next correction. A client's run skips it; a body on a client — one a
      * prefab spawned on that client steers — is refused, and said once.
+     *
+     * @implNote The pins are the kind's {@code @ScriptProperty} fields ({@code KindExpansion}).
      *
      * @param movementModifier the kind and its settings
      * @param duration         seconds; negative lasts until something cancels it, zero applies for exactly one tick
@@ -1842,15 +1847,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Runs a layered move on a body</b> — Unreal's {@code Queue Layered Move}: a movement graph somebody drew, carrying
+     * Runs a layered move on a body — Unreal's {@code Queue Layered Move}: a movement graph somebody drew, carrying
      * its own mix mode, priority, duration and finish velocity, or one of Unreal's shipped moves; the parameters it
      * declares are the pins.
      *
-     * <p>⚠️ On a body with no mover of its own too: a vanilla pig is lent one for the length of the move and has it taken
-     * away afterwards ({@link TemporaryMovers}). That is what lets a knock-up hang on anything — vanilla's {@code aiStep}
-     * subtracts gravity every tick with no seam to suspend it.
+     * <p>It works on a body with no mover of its own too: a vanilla pig is lent one for the length of the move and has
+     * it taken away afterwards. That is what lets a knock-up hang on anything, which vanilla's own movement, pulling the
+     * body down every tick, cannot do.
      *
-     * <p>⚠️ The server's, which is stricter than Unreal's (any end may queue one there): a move a predicting client
+     * <p>The server's call, which is stricter than Unreal's (any end may queue one there): a move a predicting client
      * started on its own is a guess the server never made, and the next correction is right to remove it. A client's run
      * skips it; a body on a client — one a prefab spawned on that client steers — is refused, and said once. Queueing a
      * move that will do nothing is not free either — the body is ours for its duration, its AI and vanilla's knockback
@@ -1859,10 +1864,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * @param run          the run
      * @param body         who to move; unwired, the body the hit this run answers struck, else the script's own
      * @param move         the move, and what its parameters carry
-     * @param gameplayTags the tags the move gives the body while it runs — what Cancel Features With Tag ends it by. Ours:
-     *                     Unreal's Blueprint move has none, so a move a script queued could never be cancelled by one
-     *                     ({@code LayeredMove.gameplayTags})
+     * @param gameplayTags the tags the move gives the body while it runs — what Cancel Features With Tag ends it by.
+     *                     Unreal's Blueprint move has none, so there a move a script queued could never be cancelled by
+     *                     one
      * @return whether it started: false on a body nothing can drive, on a client, or for a move this side cannot make
+     * @implNote The lent mover is {@link TemporaryMovers}'s; vanilla's {@code aiStep} subtracts gravity every tick with no
+     * seam to suspend it. The tags are {@code LayeredMove.gameplayTags}.
      */
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
@@ -2005,8 +2012,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Puts this body in a movement mode on its next tick</b> — Unreal's {@code QueueNextMode}
-     * ({@code MoverComponent.h:413-414}). What a montage that rises is played in, as in Unreal: flying before it
+     * Puts this body in a movement mode on its next tick — Unreal's {@code QueueNextMode}. What a montage that rises
+     * is played in, as in Unreal: flying before it
      * starts, falling after it ends. A mode entered this way is the game's decision, so flight entered by it stays
      * without creative permission until something asks for another.
      *
@@ -2030,8 +2037,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Writes this body's state once, on its next tick</b> — Unreal's {@code Queue Instant Movement Effect}
-     * ({@code MoverComponent.h:376-377}), the second of Mover's channels: a teleport, a jump impulse, a velocity — the
+     * Writes this body's state once, on its next tick — Unreal's {@code Queue Instant Movement Effect}, the second
+     * of Mover's channels: a teleport, a jump impulse, a velocity — the
      * answer to "where is Add Impulse", which Mover has none of either, since an impulse has to ride a channel that
      * replays or the owner predicting it and the server are corrected every time — a mode, gravity, up, a sprint, or a
      * kind another mod registers. The kind is picked on the node, searched, and its settings are the pins.
@@ -2060,9 +2067,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Writes this body's state once, a few frames from now</b> — Unreal's {@code Schedule Instant Movement Effect}
-     * ({@code MoverComponent.h:386-387}): far enough ahead (Event Scheduling Min Delay) that two ends whose own scripts
-     * schedule the same effect run it on the same frame. On this copy only, as Queue Instant Movement Effect is.
+     * Writes this body's state once, a few frames from now — Unreal's {@code Schedule Instant Movement Effect}: far
+     * enough ahead (Event Scheduling Min Delay) that two ends whose own scripts schedule the same effect run it on the
+     * same frame. On this copy only, as Queue Instant Movement Effect is.
      *
      * @param run                   the run
      * @param instantMovementEffect the kind and its settings
@@ -2077,10 +2084,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Writes this body's state once, on the same frame on the server and on the client driving it</b> — Unreal's
-     * {@code Schedule Instant Movement Effect (Authority)} ({@code ChaosMoverBlueprintLibrary.h:102-114}): a knockback,
-     * a launch pad, a teleport the server decided on, without correcting the client predicting the body. The cost is
-     * the delay, which an anticipation animation hides.
+     * Writes this body's state once, on the same frame on the server and on the client driving it — Unreal's
+     * {@code Schedule Instant Movement Effect (Authority)}: a knockback, a launch pad, a teleport the server decided
+     * on, without correcting the client predicting the body. The cost is the delay, which an anticipation animation
+     * hides.
      *
      * @param instantMovementEffect the kind and its settings
      * @return whether it was scheduled — false with no kind picked and when the queue is full
@@ -3294,7 +3301,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * re-run, since a watcher only has to resynchronise once.
      *
      * <p>Clears the blackboard, winds the rollback blackboard back, then, when this mover is on a prefab tree, tells
-     * every component on it — Unreal's {@code OnPostSimulationRollback} broadcast.
+     * every component on it, from the tree's root down — Unreal's {@code OnPostSimulationRollback} broadcast. From the
+     * root, not from the mover's own object: what watched the body (an animation component on the root while the mover
+     * sits on a child) is anywhere on the tree.
      *
      * <p>Not {@link #onSimulationRollback()}, which this class inherits from {@link ESComponent} and leaves a no-op:
      * that one means "you watched a mover that got corrected", this one "you are the mover, announce it". One name
@@ -3314,7 +3323,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         activateMode(newPendingFrame);
         env.rollbackBlackboard.endRollback();
         if (owner() != null) {
-            owner().rollbackSubtree();
+            owner().root().rollbackSubtree();
         }
     }
 
@@ -4194,8 +4203,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * A shove the body's own move met, handed over by {@code EntityMixin} where vanilla writes it inside
      * {@code Entity.move}, the one place it can be told apart: what the blocks it stands in do
-     * ({@code checkInsideBlocks}) and what the block it lands on does ({@code EntityMovementTarget.landOn}). The same
-     * channel as {@link #absorbExternalPush}, an additive one-tick layered move, for the same reason.
+     * ({@code checkInsideBlocks}), what the block it lands on does ({@code EntityMovementTarget.landOn}) and what the
+     * block it stands on does, once a frame ({@code EntityMovementTarget.stepOnTheFloor}). The same channel as
+     * {@link #absorbExternalPush}, an additive one-tick layered move, for the same reason.
      *
      * <p>Taken by every copy that simulates, the steering client included: it is met during the frame's own move, so
      * the same frame meets it on both ends and again on a replay. Everything written between ticks is the server's
@@ -5258,9 +5268,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- gameplay tags: Unreal's UMoverComponent tag API ----
 
     /**
-     * <b>Every tag the body holds</b> — Unreal's {@code GetGameplayTags}: what its mode, its running
-     * modifiers and layered moves and its stance give it (see {@link StateTags}), and the ones added
-     * from outside. A new container, the caller's to keep.
+     * Every tag the body holds — Unreal's {@code GetGameplayTags}: what its mode, its running
+     * modifiers and layered moves and its stance give it, and the ones added from outside. A new
+     * container, the caller's to keep.
+     *
+     * @implNote The simulation's are collected by {@link StateTags}.
      */
     @ScriptCallable(pure = true)
     public GameplayTagContainer getGameplayTags() {
@@ -5293,7 +5305,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Gives the body a tag from outside the simulation</b> — Unreal's {@code AddGameplayTag}: a loose tag, held
+     * Gives the body a tag from outside the simulation — Unreal's {@code AddGameplayTag}: a loose tag, held
      * until Remove Gameplay Tag takes it off, which every question about the body's tags counts.
      *
      * <p>Unreal's, down to what it does not do: this copy's alone — not sent to anyone, not rolled back, not saved,
@@ -5362,7 +5374,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * <b>Ends every layered move and modifier carrying a tag</b> — Unreal's {@code CancelFeaturesWithTag}, and what
+     * Ends every layered move and modifier carrying a tag — Unreal's {@code CancelFeaturesWithTag}, and what
      * a cleanse is: the thing that removes a debuff is usually not the thing that applied it, and every slow that
      * wants to be clearable says so by being tagged. A queued one never starts, a running one ends the way any end
      * does. Never the mode.
@@ -5735,7 +5747,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /** What the pre-simulation hooks queued, applied this tick after everything queued before it. */
     private final InstantEffectQueue preSimulationEffects = new InstantEffectQueue();
 
+    /**
+     * What the block the body landed on this frame left of its velocity along its up, blocks per tick, in the body's
+     * frame ({@code EntityMovementTarget.landOn}); NaN when it landed on nothing this frame.
+     */
+    private float landedAlongUp = Float.NaN;
+
+    private final Vector3f steppingVelocity = new Vector3f();
+
+    /** A landing during this frame's move, with what the block left along the body's up — see {@link #landedAlongUp}. */
+    void noteLanding(float alongUpPerTick) {
+        landedAlongUp = alongUpPerTick;
+    }
+
     private void solveFrame(MoveInput input, MoveExecutor executor) {
+        landedAlongUp = Float.NaN;
         turnRequestWithBase(input);
         takeWarpTargets(input);
         // as Unreal's state machine does at the top of a tick, enter the mode the state names when it is not the one
@@ -5783,6 +5809,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         // the world is the authority on where the body ended up (the state tracked it through every sweep): the state
         // about to be published, perhaps as a correction, is exactly the entity's position, not a sum of sweeps
         syncLocationFromWorld();
+        if (executor instanceof EntityMovementTarget looks) {
+            // once a frame, with the frame's velocity, where vanilla does it once a tick inside Entity.move
+            Vector3f moving = steppingVelocity.set(state.velocity);
+            if (!Float.isNaN(landedAlongUp)) {
+                // vanilla steps on the floor after the landing has had its say, with what the block made of the fall
+                // (a slime block's bounce, which spares the walk its damping); here the mode stopped the fall and the
+                // bounce comes as a push next frame, so the step is shown it instead
+                moving.fma(landedAlongUp * 20f - moving.dot(env.up), env.up); // per tick → per second
+            }
+            looks.stepOnTheFloor(moving, env.up);
+        }
         if (executor instanceof PhysicsMovementTarget physical) {
             // the frame's end drives the body (doc 61)
             physical.drive(state, isGroundedMode(state.modeId));
@@ -6274,7 +6311,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Where a prediction leaves the body — what {@link #predictMovement} hands over.
+     * Where a prediction leaves the body — what Predict Movement hands over.
      *
      * @param offset   where the body will be, relative to where it is now — add the body's location for a point
      * @param velocity how fast it will be going, in the level
@@ -6290,14 +6327,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             @ScriptProperty boolean grounded) {}
 
     /**
-     * <b>Where this body is heading, if nothing changes</b> — Unreal's {@code GetPredictedTrajectory}, read at its end:
+     * Where this body is heading, if nothing changes — Unreal's {@code GetPredictedTrajectory}, read at its end:
      * the real movement run forward on a copy, every mode, layered move, transition rule and modifier honoured because
      * they are the same objects. An AI asking whether it is about to walk off a ledge, a camera leading the body, an
      * animation starting a stop before the body stops.
      *
-     * <p>⚠️ An offset, not a place: a world position is the number a float is worst at. ⚠️⚠️ A prediction cannot see
-     * walls, cannot see the world change, and assumes the same input is held the whole way — read the mode rather than
-     * assume a walking body is still walking at the end of it.
+     * <p>It hands back an offset, not a place: a world position is the number a float is worst at. A prediction cannot
+     * see walls, cannot see the world change, and assumes the same input is held the whole way — read the mode rather
+     * than assume a walking body is still walking at the end of it.
      *
      * @param seconds how far ahead, in seconds
      * @param samples how many steps to get there — fewer is not just cheaper but different, since acceleration and

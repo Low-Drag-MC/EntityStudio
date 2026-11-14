@@ -119,8 +119,9 @@ public final class WaitGameplayEffectAppliedToTargetTask extends WaitGameplayEff
     }
 
     /**
-     * The same, each filter a tag query rather than requirements — Unreal's
-     * {@code WaitGameplayEffectAppliedToTarget_Query}. An empty query asks nothing.
+     * Waits until this body applies an effect to a body that passes the filter, in an application whose tags match
+     * every tag query given — Unreal's {@code WaitGameplayEffectAppliedToTarget_Query}. An empty query asks nothing.
+     * On Applied fires for each, until the ability ends, or once with Trigger Once.
      *
      * @param owningAbility          the ability it waits in
      * @param targetFilter           which bodies count, by the body it was applied to; none wired, every one

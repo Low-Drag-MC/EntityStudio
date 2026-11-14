@@ -14,10 +14,9 @@ import org.joml.Vector3f;
  * and a block's collision box (doc 41 §5.3).
  *
  * <p>Overlaps are exact for all three shapes: a sphere by its closest point, a capsule by the exact distance from its
- * segment to the box, a box by the separating axis test. Sweeps are conservative: the box is grown by the shape's
- * bounding radius and the centre's path is clipped against it — biased towards hitting, by at most the difference
- * between the shape and its bounding sphere plus the box's corners. A path that starts inside the grown box has no
- * entry to clip, and is walked with the exact test instead ({@link #sweep}).
+ * segment to the box, a box by the separating axis test. A sweep clips the centre's path against the box grown by the
+ * shape's bounding radius, before which nothing can touch, and walks the stretch inside it with the exact test, sampled
+ * and then halved to the first touch ({@link #sweep}): a graze shorter than one sample's step is missed.
  */
 public final class Narrowphase {
 
@@ -54,32 +53,44 @@ public final class Narrowphase {
             return Optional.empty();
         }
         AABB grown = shape == null ? box : box.inflate(shape.boundingRadius());
+        double enters = 0.0;
         if (!grown.contains(from)) {
-            return grown.clip(from, to).map(point -> Math.min(1.0, from.distanceTo(point) / length));
+            Optional<Vec3> entry = grown.clip(from, to);
+            if (entry.isEmpty()) {
+                return Optional.empty();
+            }
+            enters = Math.min(1.0, from.distanceTo(entry.get()) / length);
+            if (shape == null) {
+                return Optional.of(enters);
+            }
+            // No contact comes before the grown box is entered, but a box or a capsule is not its bounding sphere: met
+            // there, a box half a block across stopped about 0.37 short of a wall it hit face on
+            if (overlapsAt(shape, rotation, from, to, enters, box)) {
+                return Optional.of(enters);
+            }
         }
-        // Beside the box without touching it — inside the grown box, which is not the shape: the clip above has no
-        // entry to find. This used to answer "started inside", so a capsule setting off half a block from a pig
-        // dropped the pig as an initial overlap, and one moving away hit it at zero. Instead: the first moment the
-        // shape itself touches, up to where its path leaves the grown box.
+        // Beside the box without touching it — inside the grown box, which is not the shape — there is no entry to
+        // clip; answered "started inside", a capsule setting off half a block from a pig dropped the pig as an initial
+        // overlap. Either way: the first moment the shape itself touches, up to where its path leaves the grown box.
         double leaves = grown.clip(to, from)
                 .map(point -> 1.0 - to.distanceTo(point) / length)
                 .orElse(1.0);
-        return firstContact(shape, rotation, from, to, Math.max(0.0, Math.min(1.0, leaves)), box);
+        return firstContact(shape, rotation, from, to, enters, Math.max(enters, Math.min(1.0, leaves)), box);
     }
 
-    /** Samples a path that starts beside the box this many times before halving towards the first touch. */
+    /** Samples the stretch of a path inside the grown box this many times before halving towards the first touch. */
     private static final int CONTACT_SAMPLES = 32;
 
     /**
-     * The first time in {@code (0, until]} the shape overlaps the box, or empty. The times it overlaps are one
+     * The first time in {@code (since, until]} the shape overlaps the box, or empty. The times it overlaps are one
      * interval — both are convex — so the first sample inside it is followed by halving back to its start; one
      * shorter than a sample's step is a graze, and missed.
      */
     private static Optional<Double> firstContact(
-            EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, double until, AABB box) {
-        double before = 0.0;
+            EsShape shape, Quaternionf rotation, Vec3 from, Vec3 to, double since, double until, AABB box) {
+        double before = since;
         for (int i = 1; i <= CONTACT_SAMPLES; i++) {
-            double t = until * i / CONTACT_SAMPLES;
+            double t = since + (until - since) * i / CONTACT_SAMPLES;
             if (overlapsAt(shape, rotation, from, to, t, box)) {
                 double hit = t;
                 for (int k = 0; k < 24; k++) {

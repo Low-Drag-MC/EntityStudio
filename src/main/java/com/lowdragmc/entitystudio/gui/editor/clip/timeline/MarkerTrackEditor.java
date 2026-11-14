@@ -68,12 +68,12 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
 
     @Override
     protected String laneId() {
-        return "es_clip_lane_sync_marker";
+        return "lane_sync_marker";
     }
 
     @Override
     protected String headerId() {
-        return "es_clip_sync_marker_header";
+        return "sync_marker_header";
     }
 
     @Override

@@ -153,7 +153,7 @@ public class AnimationComponent extends PoseSourceComponent {
     /**
      * Stops the clip and rewinds it to the start, cutting every open notify state short.
      *
-     * <p>⚠️ Unreal's {@code Stop} leaves the position where it was — that is Pause here.
+     * <p>Unreal's {@code Stop} leaves the position where it was — that is Pause here.
      */
     @ScriptCallable(category = "es_animation_playback")
     public void stop() {
@@ -176,9 +176,9 @@ public class AnimationComponent extends PoseSourceComponent {
 
     /**
      * Jumps the playhead, in seconds, and poses the body there at once, playing or not — Unreal's {@code SetPosition}
-     * on a skeletal mesh ({@code AnimSingleNodeInstance.cpp:396}).
+     * on a skeletal mesh.
      *
-     * <p>⚠️ With Fire Notifies the notifies it jumps over fire now, as Unreal's do — going forward only: a jump back
+     * <p>With Fire Notifies the notifies it jumps over fire at once, as Unreal's do — going forward only: a jump back
      * fires none, where Unreal's plays the stretch backwards.
      *
      * @param inPos        where to, in seconds; below zero is the start
@@ -243,8 +243,8 @@ public class AnimationComponent extends PoseSourceComponent {
 
     /**
      * Puts a clip on, stopped at its start, at a speed of 1 — Unreal's {@code SetAnimation} on a skeletal mesh, which
-     * resets the time and the play rate and stops playing ({@code SkeletalMeshComponent.cpp:4291-4304},
-     * {@code AnimSingleNodeInstanceProxy.cpp:213-217}) — the same clip again as well: that is how one is started over.
+     * resets the time and the play rate and stops playing — the same clip again as well: that is how one is started
+     * over.
      *
      * @param newAnimToPlay the clip; none takes it off
      */

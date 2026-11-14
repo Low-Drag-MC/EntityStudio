@@ -1,9 +1,7 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -65,21 +63,6 @@ class SkeletonPoseTest {
         Vector3f childOrigin = modelPose.matrix(1).transformPosition(new Vector3f());
         assertEquals(2f, childOrigin.x, EPS); // x scaled by parent
         assertEquals(1f, childOrigin.y, EPS);
-    }
-
-    @Test
-    void boneMaskSubtreeSelection() {
-        // Root -> Spine -> Head, Root -> Leg; Spine subtree = {Spine, Head}
-        Skeleton skeleton = new Skeleton(
-                new Joint[] {new Joint("Root", -1), new Joint("Spine", 0), new Joint("Head", 1), new Joint("Leg", 0)},
-                new LocalPose(4));
-        BoneMask mask = BoneMask.empty(4);
-        mask.set(3); // unrelated joint already set
-        mask.setWithChildren(skeleton, 1);
-        assertTrue(mask.test(1));
-        assertTrue(mask.test(2));
-        assertTrue(mask.test(3)); // untouched
-        assertFalse(mask.test(0)); // parent not included
     }
 
     @Test

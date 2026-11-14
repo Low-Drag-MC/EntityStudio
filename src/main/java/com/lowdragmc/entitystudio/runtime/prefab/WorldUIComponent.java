@@ -62,32 +62,30 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     private AssetRef template = AssetRef.EMPTY;
 
     /**
-     * The UI's canvas, in interface pixels — Unreal's {@code DrawSize}.
+     * The width of the UI's canvas, in interface pixels — Unreal's {@code DrawSize}.
      *
-     * <p>⚠️ Not a size in blocks. This is how large the UI thinks it is while it lays itself out;
-     * {@link #pixelsPerBlock} turns that into a size in the world. Raising it at the same
-     * {@code pixelsPerBlock} gives layout more room and makes the panel <b>bigger</b> — not sharper:
-     * the picture is this times the player's GUI scale, so its texels per block are
-     * {@code pixelsPerBlock × guiScale} whatever this is. (This said "sharper" until the question of
-     * what decides the resolution was actually asked.)
+     * <p>Not a size in blocks: this is how large the UI thinks it is while it lays itself out, and Pixels Per Block
+     * turns that into a size in the world. Raising it at the same Pixels Per Block gives layout more room and makes
+     * the panel bigger, not sharper: the picture is this times the player's GUI scale, so its texels per block are
+     * Pixels Per Block × GUI scale whatever this is.
      */
     @Configurable(name = "es.ui.draw_width", tips = "es.ui.draw_size.tips")
     @ConfigNumber(range = {1, 1024})
     @ScriptProperty(readOnly = true, getter = "drawWidth")
     private int drawWidth = 64;
 
-    /** The canvas's height, in interface pixels — the other half of {@link #drawWidth}. */
+    /** The canvas's height, in interface pixels — the other half of Draw Width. */
     @Configurable(name = "es.ui.draw_height", tips = "es.ui.draw_size.tips")
     @ConfigNumber(range = {1, 1024})
     @ScriptProperty(readOnly = true, getter = "drawHeight")
     private int drawHeight = 16;
 
     /**
-     * Size the canvas to what the interface measures, rather than to the two fields above —
+     * Size the canvas to what the interface measures, rather than to Draw Width and Draw Height —
      * Unreal's {@code bDrawAtDesiredSize}, re-measured on every draw as Unreal does, so a plate
      * whose width is the name's width grows with a longer name.
      *
-     * <p>⚠️ Needs a root that has a size of its own — content-sized or fixed. One sized in percent
+     * <p>Needs a root that has a size of its own — content-sized or fixed. One sized in percent
      * of the canvas measures as the canvas, and nothing changes.
      */
     @Configurable(name = "es.ui.draw_at_desired_size", tips = "es.ui.draw_at_desired_size.tips")
@@ -97,10 +95,11 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     /**
      * Where the object's origin sits on the canvas, {@code 0..1} — Unreal's {@code Pivot}.
      *
-     * <p>⚠️ An <b>alignment</b>, not an offset: {@code (0.5, 1)} puts the bottom edge centre on the
-     * origin, which is what something floating above a head wants. Unreal's default is
-     * {@code (0.5, 0.5)} and so is this one, so that a UI first dropped on an object straddles it
-     * rather than vanishing to one side.
+     * <p>An alignment, not an offset: {@code (0.5, 1)} puts the bottom edge centre on the origin, which is what
+     * something floating above a head wants. The default is {@code (0.5, 0.5)}, as Unreal's.
+     *
+     * @implNote Unreal's default kept so that a UI first dropped on an object straddles it rather than vanishing to
+     *     one side.
      */
     @Configurable(name = "es.ui.pivot_x", tips = "es.ui.pivot.tips")
     @ConfigNumber(
@@ -109,7 +108,7 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     @ScriptProperty(readOnly = true, getter = "pivotX")
     private float pivotX = 0.5f;
 
-    /** Where the object's origin sits on the canvas, top to bottom, {@code 0..1} — the other half of {@link #pivotX}. */
+    /** Where the object's origin sits on the canvas, top to bottom, {@code 0..1} — the other half of Pivot X. */
     @Configurable(name = "es.ui.pivot_y", tips = "es.ui.pivot.tips")
     @ConfigNumber(
             range = {0, 1},
@@ -118,16 +117,15 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     private float pivotY = 0.5f;
 
     /**
-     * How many interface pixels span one block — the scale between the canvas and the world.
+     * How many interface pixels span one block — the scale between the canvas and the world: the panel is Draw Width
+     * / Pixels Per Block blocks wide, before the object's own scale. Unreal has no such number: there Draw Size
+     * already is a size in the world.
      *
-     * <p>⚠️ <b>Unreal needs no such number</b>: there one unit is one centimetre, so {@code DrawSize}
-     * already is a size in the world. Here the two spaces are unrelated and something has to bridge
-     * them.
+     * <p>The default, 40, is vanilla's: a name tag is drawn at one pixel to a fortieth of a block, so a UI authored at
+     * this value matches the size of the text floating over a player. It also sets how sharp the panel is: the
+     * picture has Pixels Per Block × GUI scale texels to a block.
      *
-     * <p>The default is vanilla's: a name tag is drawn at {@code poseStack.scale(0.025F, -0.025F, 0.025F)}, which
-     * is one pixel to a fortieth of a block. A UI authored at this value therefore matches the size
-     * of the text floating over a player, which is the one reference point every Minecraft player
-     * already has.
+     * @implNote Vanilla's name tag scale is {@code poseStack.scale(0.025F, -0.025F, 0.025F)}.
      */
     @Configurable(name = "es.ui.pixels_per_block", tips = "es.ui.pixels_per_block.tips")
     @ConfigNumber(
@@ -136,18 +134,19 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     @ScriptProperty(getter = "pixelsPerBlock", setter = "setPixelsPerBlock")
     private float pixelsPerBlock = 40f;
 
-    /** Which way it faces — see {@link WorldUIFacing}. */
+    /**
+     * Which way it faces. Billboard, the default, squares up to the camera, pitch included, as vanilla's name tags;
+     * Billboard (Y Axis Only) turns about the vertical only, so the UI stays upright; Component uses the object's own
+     * transform, as Unreal's widget component always does.
+     */
     @Configurable(name = "es.ui.facing", tips = "es.ui.facing.tips")
     @ScriptProperty(getter = "facing", setter = "setFacing")
     private WorldUIFacing facing = WorldUIFacing.BILLBOARD;
 
     /**
-     * Whether a wall in front of it hides it.
-     *
-     * <p>⚠️ <b>Beyond Unreal</b>, where a world-space widget is a mesh and is always occluded.
-     * Vanilla offers both for name tags — the see-through variant is what makes a marker useful
-     * through terrain — and a health bar that disappears behind a fence post is a worse default
-     * than one that does not.
+     * Whether a wall in front of it hides it. Off draws it through terrain, the way a name tag shows through a hill —
+     * what makes a marker useful behind walls. Unreal's world-space widget is always hidden by what is in front of
+     * it.
      */
     @Configurable(name = "es.ui.depth_test", tips = "es.ui.depth_test.tips")
     @ScriptProperty(getter = "depthTest", setter = "setDepthTest")
@@ -159,10 +158,11 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     private boolean twoSided = true;
 
     /**
-     * Seconds between redraws of the off-screen target; {@code 0} redraws every frame.
+     * Seconds between redraws of the picture; {@code 0} redraws every frame — Unreal's {@code RedrawTime}.
      *
-     * <p>Unreal's {@code RedrawTime}, and the main way either engine makes a crowd of world UIs
-     * affordable: drawing the quad is cheap, laying the interface out again is not.
+     * <p>Only the picture: the interface keeps ticking whatever this is, so each redraw shows it as it is now. Drawing
+     * the quad is cheap, rendering the interface into its picture is not — raise this for anything that does not
+     * change every frame.
      */
     @Configurable(name = "es.ui.redraw_interval", tips = "es.ui.redraw_interval.tips")
     @ConfigNumber(
@@ -171,7 +171,12 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     @ScriptProperty(name = "redrawTime", getter = "redrawInterval", setter = "setRedrawInterval")
     private float redrawInterval = 0f;
 
-    /** When it may redraw at all — see {@link WorldUITickMode}. Unreal's {@code TickMode}. */
+    /**
+     * Whether the interface runs — ticks its elements, bindings and animations — and may redraw on its own: Unreal's
+     * {@code TickMode}. Automatic, the default, runs only while something draws it; Enabled always runs, though its
+     * picture still waits until something looks; Disabled never runs and keeps its last picture, redrawn only by
+     * Request Render Update.
+     */
     @Configurable(name = "es.ui.tick_mode", tips = "es.ui.tick_mode.tips")
     @ScriptProperty(getter = "tickMode", setter = "setTickMode")
     private WorldUITickMode tickMode = WorldUITickMode.AUTOMATIC;
@@ -179,15 +184,20 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     /**
      * Redraws only when something asks — Unreal's {@code bManuallyRedraw}.
      *
-     * <p>The ask is {@link #requestRenderUpdate()}. Stronger than a long {@link #redrawInterval}: a
-     * readout that changes twice a minute costs nothing in between rather than a little. The
-     * interface keeps ticking meanwhile, so what it shows when asked is current.
+     * <p>The ask is Request Render Update. Stronger than a long Redraw Time: a readout that changes twice a minute
+     * costs nothing in between rather than a little. The interface keeps ticking meanwhile, so what it shows when
+     * asked is current.
      */
     @Configurable(name = "es.ui.manually_redraw", tips = "es.ui.manually_redraw.tips")
     @ScriptProperty(getter = "manuallyRedraw", setter = "setManuallyRedraw")
     private boolean manuallyRedraw = false;
 
-    /** How its pixels meet the world — see {@link WorldUIBlendMode}. Unreal's {@code BlendMode}. */
+    /**
+     * How its pixels meet the world — Unreal's {@code BlendMode}. Transparent, the default, blends by alpha for soft
+     * edges; where two world UIs overlap, which shows over the other depends on draw order. Masked is a hard cut-out:
+     * half-transparent parts come out solid, and it never needs sorting. Opaque draws every pixel of the canvas, the
+     * Background Color at full strength wherever the interface drew nothing.
+     */
     @Configurable(name = "es.ui.blend_mode", tips = "es.ui.blend_mode.tips")
     @ScriptProperty(getter = "blendMode", setter = "setBlendMode")
     private WorldUIBlendMode blendMode = WorldUIBlendMode.TRANSPARENT;
@@ -214,7 +224,9 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
      * world UI fades in or out without every element having to know about it.
      *
      * <p>Kept in floats, as Unreal's {@code FLinearColor} is, so a script fading it a little each tick reads back what
-     * it wrote. ⚠️ Past 1 draws as 1: it is the quad's vertex colour, where Unreal's goes through a material.
+     * it wrote. Unlike Unreal's, a value past 1 draws as 1.
+     *
+     * @implNote Clamped because it is the quad's vertex colour, where Unreal's goes through a material.
      */
     @Configurable(name = "es.ui.tint", tips = "es.ui.tint.tips")
     @ScriptProperty(getter = "tintColorAndOpacity", setter = "setTintColorAndOpacity")
@@ -223,8 +235,9 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     /**
      * What the canvas is cleared to before the interface draws — Unreal's {@code BackgroundColor}.
      *
-     * <p>⚠️ Fully transparent by default, unlike a UI on a screen. Anything else puts a rectangle
-     * of that colour behind the whole interface, including the parts it deliberately left empty.
+     * <p>Fully transparent by default, unlike a UI on a screen. Anything else puts a rectangle
+     * of that colour behind the whole interface, including the parts it deliberately left empty. Blend Mode overrides
+     * its alpha: Masked never shows it, Opaque always does, at full strength.
      */
     @Configurable(name = "es.ui.background", tips = "es.ui.background.tips")
     @DefaultValue(numberValue = {0, 0, 0, 0, 1})
@@ -422,16 +435,16 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     }
 
     /**
-     * Unreal's {@code SetCylinderArcAngle}, in degrees, clamped to 1–180.
+     * Unreal's {@code SetCylinderArcAngle}, in degrees, clamped to 1–180, where Unreal's setter takes the number as it
+     * is.
      *
-     * <p>⚠️ Stricter than Unreal, whose setter takes the number as it is ({@code WidgetComponent.h:371-374}) and
-     * whose 1–180 is the editor's field only ({@code :639}): a cylinder outside it cannot be drawn here.
-     *
-     * <p>⚠️ Only on a cylinder: the angle is the cylinder's own setting, so nothing is kept for later on any
-     * other shape — where Unreal's component remembers it.
+     * <p>Only on a cylinder: the angle is the cylinder's own setting, so on any other shape nothing is kept for later —
+     * where Unreal's component remembers it.
      *
      * @param degrees the arc, 1–180
      * @return false when the shape is not a cylinder
+     * @implNote Clamped because a cylinder outside 1–180 cannot be drawn here; Unreal's 1–180 is the editor field's
+     *     clamp only.
      */
     @ScriptCallable
     public boolean setCylinderArcAngle(float degrees) {
@@ -462,11 +475,11 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
 
     /**
      * Asks for one redraw — Unreal's {@code RequestRenderUpdate}, the {@code bManuallyRedraw} companion; its
-     * {@code RequestRedraw} is the deprecated name of the same ({@code WidgetComponent.h:258-263}).
+     * {@code RequestRedraw} is the deprecated name of the same.
      *
      * <p>Answered by the client; on a server it is a no-op, because there is nothing to redraw.
-     * Costs a counter, so calling it when nothing changed is merely wasteful rather than wrong. One request brings a
-     * {@code DISABLED} interface up to date before it is drawn.
+     * Costs a counter, so calling it when nothing changed is merely wasteful rather than wrong. One request brings an
+     * interface whose Tick Mode is Disabled up to date before it is drawn.
      */
     @ScriptCallable
     public void requestRenderUpdate() {
@@ -481,7 +494,7 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     // ---- the live interface — Unreal's Blueprint-callable half of UWidgetComponent
 
     /**
-     * <b>The live interface this component shows</b> — Unreal's {@code GetUserWidgetObject}.
+     * The live interface this component shows — Unreal's {@code GetUserWidgetObject}.
      *
      * <p>What a script or a mod reaches into to change what the interface says: find an element,
      * set its text, bind it to something — from a script, its Root (MUI Info) into the UI nodes, Select By Id,
@@ -505,23 +518,24 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     }
 
     /**
-     * <b>Shows an interface built elsewhere</b> in place of the one the component's reference names —
+     * Shows an interface built elsewhere in place of the one the component's reference names —
      * Unreal's {@code SetWidget}. The reference itself is left alone, as Unreal leaves
      * {@code WidgetClass}.
      *
      * <p>It is this side's alone and lasts as long as the component runs: nothing saves or sends it,
      * as nothing saves or sends an Unreal widget. Setting another replaces it.
      *
-     * <p>⚠️ <b>{@code null} goes back to the reference</b>, where Unreal's {@code SetWidget(nullptr)}
-     * shows nothing at all. Unreal's author gets the class's widget back with {@code CreateWidget};
-     * there is no such way here to build what a reference names, so without this the only road back
-     * would be re-pointing the reference. A World UI that should show nothing is switched off.
+     * <p>Unwired goes back to the interface the reference names, where Unreal's {@code SetWidget(nullptr)} shows
+     * nothing at all. A World UI that should show nothing is switched off.
      *
-     * <p>⚠️ A {@code UI} belongs to one interface: hand the same one to two components and they fight
+     * <p>A {@code UI} belongs to one interface: hand the same one to two components and they fight
      * over one element tree, as one Unreal widget cannot be on two components either.
      *
      * @param widget the interface to show — Load UI Xml, Parse UI Xml, Make UI; unwired, the component's own again
      * @return false on a server, and on a component that is not running
+     * @implNote Null goes back to the reference because Unreal's author gets the class's widget back with
+     *     {@code CreateWidget}; there is no such way here to build what a reference names, so without this the only
+     *     road back would be re-pointing the reference.
      */
     @ScriptCallable
     public boolean setWidget(@Nullable UI widget) {
@@ -533,8 +547,8 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
      * Whether the interface was drawn on the last frame. The frustum, Max Draw Distance and the entity being
      * tracked at all are in the answer, so a script can skip work nobody would see. Always false on a server.
      *
-     * <p>⚠️ Named for Unreal's {@code IsWidgetVisible}, which asks less: whether the component and its widget are
-     * set visible ({@code WidgetComponent.cpp:1074-1090}), not whether anything drew them.
+     * <p>Named for Unreal's {@code IsWidgetVisible}, which asks less: whether the component and its widget are set
+     * visible, not whether anything drew them.
      */
     @ScriptCallable(pure = true)
     public boolean isWidgetVisible() {

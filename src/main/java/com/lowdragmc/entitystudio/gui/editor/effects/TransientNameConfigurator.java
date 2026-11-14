@@ -30,15 +30,15 @@ public final class TransientNameConfigurator {
     /** What a list row reads. */
     public static Component describe(String formulaRef, String value) {
         if (value.isEmpty()) {
-            return Component.literal("<none>");
+            return Component.translatable("es.effect.scoped_transient_name.none");
         }
         for (GameplayTag declared :
                 CalculationLookup.settingsOf(formulaRef).transientNames().explicit()) {
             if (declared.toString().equalsIgnoreCase(value)) {
-                return Component.literal(value + "  — the formula reads this");
+                return Component.translatable("es.effect.scoped_transient_name.read", value);
             }
         }
-        return Component.literal(value + "  — ⚠ the formula does not read this");
+        return Component.translatable("es.effect.scoped_transient_name.unread", value);
     }
 
     private record Search(Supplier<String> formula) implements SearchComponentConfigurator.ISearchConfigurator<String> {

@@ -72,7 +72,7 @@ import org.joml.Vector3f;
  * <p>The target is <b>an ordinary pig</b>, with no prefab and no volume of ours on it: almost
  * everything a character fights is a vanilla entity.
  *
- * <p>Skips when the natives are absent, like every query test.
+ * <p>Fails when the natives are absent, like every query test.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CombatNodesGameTest {
@@ -411,7 +411,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theBodyThatBlockedIsToldItBlocked(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper);
@@ -516,7 +516,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void eachSideOfAHitIsToldBodyFirstThenVolume(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper);
@@ -582,7 +582,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDefenderAnsweringWithApplyDamageHurtsWhoeverHitIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper);
@@ -640,7 +640,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptTurnsAWindowsHitIntoRealDamageWithAnAttacker(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper);
@@ -702,7 +702,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBladeDisarmedDuringABorrowStaysDarkUntilTheNextWindow(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper);
@@ -750,7 +750,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptCanSweepTheAttackBetweenTwoPointsItChose(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         sweepBetweenTwoPoints(helper);
@@ -885,7 +885,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyThatDeclaresVolumesIsNotHitThroughItsBoxInstead(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper, notify -> {}, volume -> {
@@ -915,7 +915,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyWhoseHurtBoxesAreOutOfTheWorldIsCutOnItsBox(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper, notify -> {}, volume -> {
@@ -971,7 +971,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aWindowLimitedToHurtVolumesPassesAPlainPigBy(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper, notify -> notify.setOnlyObjectTypes(CollisionChannels.HURT_ID));
@@ -1000,7 +1000,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aReHitWindowKeepsLandingBecauseTheCooldownIsBypassed(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         // One point of damage per hit, not five: re-hits at five would kill the pig, and the test would
@@ -1037,7 +1037,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aTeammateIsLeftOutUnlessTheWindowSaysOtherwise(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper);
@@ -1065,7 +1065,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aTeammateIsHitWhenTheWindowAllowsIt(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper, notify -> notify.rules().hitAllies = true);
@@ -1092,7 +1092,7 @@ public final class CombatNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptRunsTheWholePipelineWithNoNotifyAnywhere(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         Fight fight = fight(helper);

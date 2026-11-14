@@ -527,6 +527,46 @@ public final class VanillaMovementGameTest {
     }
 
     /**
+     * A driven body that lands on slime keeps its speed across, as in vanilla: the block is stepped on after the
+     * landing, with the bounce it made of the fall, and a bounce spares the body the slime's damping. Shown a stopped
+     * fall instead, every landing on slime took 60% off.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodyLandingOnSlimeKeepsItsSpeedAcross(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        // wide enough to land on whichever way the test area is turned, and clear of the barriers at x, z = ±1
+        for (int x = 3; x <= 7; x++) {
+            for (int z = 3; z <= 7; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.SLIME_BLOCK);
+            }
+        }
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(5, 4, 5));
+        pig.goalSelector.removeAllGoals(goal -> true);
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        // moving across all the way down (with no input the air brakes it), then left alone from the landing on
+        boolean landed = false;
+        for (int i = 0; i < 40 && !landed; i++) {
+            mover.state().velocity.x = 2f;
+            ESGameTestHelpers.tick(pig);
+            landed = pig.onGround();
+        }
+        assertTrue(helper, "it landed on the slime", landed);
+        float landing = mover.horizontalSpeed();
+        // the frame after the landing takes what the slime did: the bounce, and no damping with it. That frame starts
+        // on
+        // the ground with no input, so the walk brakes it by about half anyway; the damping on top took it to nothing
+        ESGameTestHelpers.tick(pig);
+        float after = mover.horizontalSpeed();
+        assertTrue(helper, "moving across as it landed: " + landing, landing > 1.5f);
+        assertTrue(
+                helper,
+                "and still moving across off the bounce: " + after + " against " + landing,
+                after > landing * 0.3f);
+        helper.succeed();
+    }
+
+    /**
      * A driven body's vanilla limbs swing while it walks — {@code walkAnimation}, which every
      * vanilla renderer draws the legs from. Real ticks, in the order the level runs them: the stride
      * is measured from where the entity was at the start of the tick, and the mover moves it after
@@ -554,6 +594,50 @@ public final class VanillaMovementGameTest {
             pig.calculateEntityAnimation(false);
             assertEq(helper, "vanilla does not step them a second time", position, pig.walkAnimation.position(), 0f);
         });
+    }
+
+    /**
+     * A driven body walks slower over slime, as any entity does: {@code SlimeBlock.stepOn} damps the walk. Slower only,
+     * not by vanilla's amount ({@code EntityMovementTarget.standOn}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodyWalksSlowerOverSlime(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        for (int x = -1; x <= 8; x++) {
+            helper.setBlock(new BlockPos(x, 1, 4), Blocks.SLIME_BLOCK);
+        }
+        Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig slowed = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 4));
+        CharacterMovementComponent plainMover = MoverPrefabs.give(plain);
+        CharacterMovementComponent slowedMover = MoverPrefabs.give(slowed);
+
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            plainMover.addInputVector(1f, 0f, 0f);
+            slowedMover.addInputVector(1f, 0f, 0f);
+            ESGameTestHelpers.tick(plain);
+            ESGameTestHelpers.tick(slowed);
+        }
+
+        float plainSpeed = plainMover.horizontalSpeed();
+        float slowedSpeed = slowedMover.horizontalSpeed();
+        assertEq(
+                helper,
+                "the control walks at its authored speed",
+                plainMover.settings().characterMovement().maxSpeed,
+                plainSpeed,
+                0.1f);
+        assertTrue(
+                helper,
+                "the slowed one stands on the slime",
+                slowed.onGround()
+                        && slowed.level().getBlockState(slowed.getOnPosLegacy()).is(Blocks.SLIME_BLOCK));
+        assertTrue(
+                helper,
+                "over slime it walks slower: " + slowedSpeed + " against " + plainSpeed,
+                slowedSpeed < plainSpeed * 0.8f);
+        assertTrue(helper, "but it does walk: " + slowedSpeed, slowedSpeed > 0.3f);
+        helper.succeed();
     }
 
     /**

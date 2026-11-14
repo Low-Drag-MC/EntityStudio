@@ -333,32 +333,6 @@ class ClipDocumentTest {
     }
 
     /**
-     * A clip saved before the subject existed recorded a bare mesh. The document keeps that as what
-     * it is — a legacy reference for whoever opens the tab to trace back to the source it was
-     * imported from, which takes the library — invents no subject from it, keeps the skeleton
-     * beside it, and does not carry the old key forward.
-     */
-    @Test
-    void aClipThatRecordedABareMeshKeepsItForMigrationAndDropsTheKey() {
-        ClipDocument doc = ClipDocument.fromAsset(walk());
-        CompoundTag file = doc.toFileTag();
-        CompoundTag editor = file.getCompound("esEditor");
-        editor.putString("previewMesh", "file:mesh/amy.es_mesh");
-        editor.putString("previewSkeleton", "file:skeleton/amy.es_skeleton");
-        file.put("esEditor", editor);
-
-        ClipDocument reopened = ClipDocument.fromFileTag(file);
-
-        assertEquals(PreviewSubject.NONE, reopened.previewSubject());
-        assertEquals("file:mesh/amy.es_mesh", reopened.legacyPreviewMeshRef());
-        assertEquals("file:skeleton/amy.es_skeleton", reopened.previewSkeletonRef());
-        assertFalse(
-                reopened.toFileTag().getCompound("esEditor").contains("previewMesh"),
-                "the old key is not carried forward once the file is written again");
-        assertEquals("", ClipDocument.fromFileTag(reopened.toFileTag()).legacyPreviewMeshRef());
-    }
-
-    /**
      * Choosing a preview subject is an edit; the inference that fills one in when a tab opens is not. The "unsaved from
      * the moment it opened" bug happened twice here, both times something running by itself on arrival moving the
      * version, so Save cleared a flag that came straight back. Inference is a guess offered on arrival.

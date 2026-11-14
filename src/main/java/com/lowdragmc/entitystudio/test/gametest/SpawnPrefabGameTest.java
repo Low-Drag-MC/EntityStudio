@@ -468,7 +468,7 @@ public final class SpawnPrefabGameTest {
             if (kept != null) {
                 kept.discard();
             }
-            player.discard();
+            helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
     }

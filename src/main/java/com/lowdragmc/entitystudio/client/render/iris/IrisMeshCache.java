@@ -18,9 +18,21 @@ public final class IrisMeshCache {
 
     private static final Map<Mesh, IrisMeshData> MESHES = new IdentityHashMap<>();
 
+    /** The {@link IrisCompat#pipelineGeneration} the resident vertex arrays were built under. */
+    private static int pipelineGeneration;
+
     private IrisMeshCache() {}
 
     public static IrisMeshData get(Mesh mesh, MeshRenderData data) {
+        // Polled, because Iris's API has no reload callback. The arrays are keyed on program names, which GL gives
+        // out again once Iris deletes its programs; keeping them would bind a deleted program's attribute locations
+        // for whichever new program got its name, and leak the arrays when none does.
+        int generation = IrisCompat.pipelineGeneration();
+        if (generation != pipelineGeneration) {
+            pipelineGeneration = generation;
+            MESHES.values().forEach(IrisMeshData::forgetPrograms);
+            IrisProgramAttributes.reset();
+        }
         return MESHES.computeIfAbsent(mesh, key -> new IrisMeshData(key, data));
     }
 

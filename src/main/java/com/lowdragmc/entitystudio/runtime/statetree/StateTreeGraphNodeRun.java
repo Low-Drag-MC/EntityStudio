@@ -391,12 +391,13 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     // =====================================================================================================================
 
     /**
-     * <b>StateTree Send Event</b> — Unreal's {@code SendEvent} ({@code StateTreeNodeBlueprintBase.cpp:91-97}): through the
-     * weak context, for the tree's next tick; said when the tree is not there to take it.
+     * StateTree Send Event — Unreal's {@code SendEvent}: to the tree this node runs in, for the tree's next tick; said in
+     * the log when the tree is not there to take it.
      *
      * @param tag     what the event is — what the tree's transitions and states wait for
      * @param payload what it carries, which a binding can read; nothing for none
      * @param origin  who sent it, for the debugger; blank for none
+     * @implNote Through the weak execution context, as Unreal's {@code UStateTreeNodeBlueprintBase::SendEvent}.
      */
     @ScriptCallable(name = "stateTreeSendEvent")
     public void sendEvent(GameplayTag tag, @Nullable Object payload, String origin) {
@@ -408,8 +409,8 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     }
 
     /**
-     * <b>StateTree Request Transition</b> — Unreal's {@code RequestTransition} ({@code :99-105}): always for the next
-     * transition pass, never there and then; said when the node is no longer where it was asked from.
+     * StateTree Request Transition — Unreal's {@code RequestTransition}: always for the next transition pass, never there
+     * and then; said in the log when the node is no longer where it was asked from.
      *
      * @param targetState where to go — a State Link the tree's Details set on the node
      * @param priority    how it ranks against the tree's own transitions that pass
@@ -529,11 +530,13 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         }
 
         /**
-         * <b>Finish Task</b> — Unreal's {@code FinishTask} ({@code StateTreeTaskBlueprintBase.cpp:107-115}): inside Enter
-         * State or Tick it is what they return; anywhere else — after a wait, in a timer, in Exit State or State Completed —
-         * it goes through the weak context and is seen at the tree's next tick, silently nothing once the task has left.
+         * Finish Task — Unreal's {@code FinishTask}: inside Enter State or Tick it is what they return; anywhere else —
+         * after a wait, in a timer, in Exit State or State Completed — it is seen at the tree's next tick, silently
+         * nothing once the task has left.
          *
          * @param succeeded whether the task succeeded; off, it failed
+         * @implNote Outside Enter State and Tick it goes through the weak execution context, as Unreal's
+         *           {@code UStateTreeTaskBlueprintBase::FinishTask}.
          */
         @ScriptCallable
         public void finishTask(@ScriptPin(defaultValue = "true") boolean succeeded) {

@@ -94,8 +94,8 @@ public final class EventGraphVariables {
                         instance.getParam(slot + 1),
                         instance.getParam(slot + 2),
                         instance.getParam(slot + 3));
-            // a width nothing here has a Java shape for still has slots, and they are still the graph's; handing the
-            // store a null would let a Get read one as "no value"
+            // a wider type has no Java shape: its pins are EsTypeHandles.WideValue, which nothing instantiates, so no
+            // value could reach a reader through the store. Null, which is also that type's default (defaultFor).
             default -> null;
         };
     }

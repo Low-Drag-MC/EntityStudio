@@ -53,10 +53,10 @@ public class CameraComponent extends ESComponent {
     // replicates nothing either.
 
     /**
-     * <b>The field of view this camera renders at</b>, in degrees; <b>0 leaves the player's own
-     * setting alone</b>. Unreal's {@code UCameraComponent.FieldOfView}.
+     * The field of view this camera renders at, in degrees; 0 leaves the player's own
+     * setting alone. Unreal's {@code UCameraComponent.FieldOfView}.
      *
-     * <p>⚠️ Zero is "no opinion" rather than a value: FOV is a slider the player owns. While set it
+     * <p>Zero is "no opinion" rather than a value: FOV is a slider the player owns. While set it
      * also overrides vanilla's own FOV effects — the sprint widening, the pull-in underwater —
      * because it replaces the number those produced.
      */
@@ -70,9 +70,10 @@ public class CameraComponent extends ESComponent {
     public float fov = 0f;
 
     /**
-     * <b>How far the view is rolled</b>, in degrees, on top of wherever the lens points. Positive tips
-     * the horizon clockwise. A banking vehicle, a hit reaction: a tilt of the shot rather than where
-     * it is aimed, and Minecraft never rolls its own camera, so it shows at once.
+     * How far the view is rolled, in degrees, on top of wherever the lens points. Positive leans the
+     * view the way a head leans to the right, so the horizon tips counterclockwise. A banking vehicle,
+     * a hit reaction: a tilt of the shot rather than where it is aimed, and Minecraft never rolls its
+     * own camera, so it shows at once.
      */
     @Configurable(name = "es.camera.roll", tips = "es.camera.roll.tip")
     @ConfigNumber(
@@ -82,13 +83,16 @@ public class CameraComponent extends ESComponent {
     public float roll = 0f;
 
     /**
-     * <b>How far up and down the view may be aimed</b>, in degrees. Unreal's
-     * {@code APlayerCameraManager.ViewPitchMin} / {@code ViewPitchMax}, which are the view's limits
-     * and live here because this is the camera the view is had through.
+     * How far up the view may be aimed, in degrees; with Pitch Max, the view's pitch limits. Unreal's
+     * {@code APlayerCameraManager.ViewPitchMin} / {@code ViewPitchMax}, but in Minecraft's pitch, where
+     * negative is up: -90 is straight up.
      *
-     * <p>Defaults are Minecraft's own ±90. ⚠️ Narrower works; wider does not — {@code Entity.turn}
-     * clamps to ±90 itself, after we have had our say. ⚠️ Applied to the <b>result</b>, not to the
-     * increment ({@link #allowedPitchDelta}).
+     * <p>Defaults are Minecraft's own ±90. Narrower works; wider does not, as Minecraft clamps the
+     * view to ±90 itself.
+     *
+     * @implNote On the camera rather than a camera manager because this is the camera the view is had
+     *           through. Applied to the resulting angle, not to the increment ({@link #allowedPitchDelta}),
+     *           after which {@code Entity.turn} clamps to ±90 itself.
      */
     @Configurable(name = "es.camera.pitch_min", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(
@@ -98,8 +102,9 @@ public class CameraComponent extends ESComponent {
     public float pitchMin = -90f;
 
     /**
-     * <b>How far down the view may be aimed</b>, in degrees — Unreal's {@code APlayerCameraManager.ViewPitchMax}; the
-     * other half of {@link #pitchMin}. Minecraft's own is 90, and wider does not work.
+     * How far down the view may be aimed, in degrees — Unreal's {@code APlayerCameraManager.ViewPitchMax}, but in
+     * Minecraft's pitch, where positive is down; the other half of Pitch Min. Minecraft's own is 90, and wider does not
+     * work.
      */
     @Configurable(name = "es.camera.pitch_max", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(
@@ -109,22 +114,23 @@ public class CameraComponent extends ESComponent {
     public float pitchMax = 90f;
 
     /**
-     * <b>Whether a camera with no arm looks where the player is looking.</b> Unreal's
+     * Whether a camera with no arm looks where the player is looking. Unreal's
      * {@code UCameraComponent.bUsePawnControlRotation}, which its first-person template turns on.
      * Off, it looks down this object's −Z: a fixed shot.
      *
-     * <p>⚠️ <b>Only for a camera with no arm.</b> On an arm the arm follows the view and the lens turns
-     * with its end — Unreal's third-person template switches its camera's own flag off for exactly
-     * that ({@code TP_ThirdPersonCharacter.cpp:47}), because on it would throw away the lens's own
-     * rotation, which is the reason for hanging a camera off an arm at all. Here it is simply not
-     * consulted there.
+     * <p>Only for a camera with no arm. On a spring arm the arm follows the view and the lens turns
+     * with its end, and this is not consulted.
+     *
+     * @implNote Unreal's third-person template switches its camera's own flag off for exactly that
+     *           (the {@code ATP_ThirdPersonCharacter} constructor), because on it would throw away the
+     *           lens's own rotation, which is the reason for hanging a camera off an arm at all.
      */
     @Configurable(name = "es.camera.follow_view", tips = "es.camera.follow_view.tip")
     @ScriptProperty(keywords = "use pawn control rotation")
     public boolean followViewRotation = true;
 
     /**
-     * <b>How much of Minecraft's hurt tilt this view shows</b> as the body is struck — by anything, a mob's blow or a
+     * How much of Minecraft's hurt tilt this view shows as the body is struck — by anything, a mob's blow or a
      * fall as much as an ability's — on top of the player's own Damage Tilt option. 1 is Minecraft's, 0 none, above 1
      * harder.
      */

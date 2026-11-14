@@ -79,8 +79,6 @@ public final class ClipDocument extends KeyedDocument
     private PreviewSubject previewSubject = PreviewSubject.NONE;
 
     private String previewSkeletonRef = "";
-    /** What a pre-subject file recorded under {@code previewMesh}; read for migration, never written. */
-    private String legacyPreviewMeshRef = "";
     /**
      * The rig the additive layer is baked against, when one is known. Only needed for a correction on a joint the
      * base animation does not animate, whose base transform is the bind pose; Unreal has the same dependency, its
@@ -652,11 +650,6 @@ public final class ClipDocument extends KeyedDocument
         return previewSubject;
     }
 
-    /** The bare mesh a file from before the subject existed named, or {@code ""} — see {@code PreviewSubjects.forLegacyMesh}. */
-    public String legacyPreviewMeshRef() {
-        return legacyPreviewMeshRef;
-    }
-
     public void setPreviewSubject(@Nullable PreviewSubject subject) {
         PreviewSubject next = subject == null ? PreviewSubject.NONE : subject;
         if (next.equals(previewSubject)) return;
@@ -999,8 +992,8 @@ public final class ClipDocument extends KeyedDocument
         for (AdditiveChannel channel : additive) {
             CompoundTag entry = new CompoundTag();
             entry.putString("joint", channel.jointName);
-            entry.putByte("path", (byte) channel.path.ordinal());
-            entry.putByte("interp", (byte) channel.interp.ordinal());
+            entry.putString("path", channel.path.name());
+            entry.putString("interp", channel.interp.name());
             float[][] packed = packKeys(channel, false);
             entry.putIntArray("times", FloatPacking.pack(packed[0]));
             entry.putIntArray("values", FloatPacking.pack(packed[1]));
@@ -1019,19 +1012,20 @@ public final class ClipDocument extends KeyedDocument
     public void applyEditorSegment(@Nullable CompoundTag tag) {
         additive.clear();
         previewSubject = PreviewSubject.read(tag);
-        // a file from before the subject existed recorded a bare mesh. Kept for whoever opens the
-        // tab to turn into the source it came from — that takes the library, which a document
-        // does not have — and never written back.
-        legacyPreviewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
         if (tag != null) {
             ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
                 CompoundTag entry = list.getCompound(i);
+                AdditivePath path = named(AdditivePath.class, entry.getString("path"));
+                if (path == null) {
+                    // dropped rather than guessed: a correction put on the wrong part of the transform would be baked
+                    // into the clip on the next save
+                    continue;
+                }
+                Interpolation interp = named(Interpolation.class, entry.getString("interp"));
                 AdditiveChannel channel = new AdditiveChannel(
-                        entry.getString("joint"),
-                        AdditivePath.values()[entry.getByte("path")],
-                        Interpolation.values()[entry.getByte("interp")]);
+                        entry.getString("joint"), path, interp == null ? Interpolation.LINEAR : interp);
                 unpackKeys(
                         channel,
                         FloatPacking.unpack(entry.getIntArray("times")),
@@ -1040,6 +1034,15 @@ public final class ClipDocument extends KeyedDocument
             }
         }
         touch();
+    }
+
+    @Nullable
+    private static <E extends Enum<E>> E named(Class<E> type, String name) {
+        try {
+            return Enum.valueOf(type, name);
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
     }
 
     /**

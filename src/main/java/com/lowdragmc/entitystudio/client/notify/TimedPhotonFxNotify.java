@@ -239,11 +239,6 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         return tag;
     }
 
-    /**
-     * Also reads the boolean {@code attached} of a clip saved before it became a number: the key was renamed
-     * ({@code attached} → {@code attach}), and without this every such notify would come back attached, re-attaching
-     * effects an author had deliberately let go of.
-     */
     @Override
     public void load(@Nullable CompoundTag tag) {
         super.load(tag);
@@ -257,8 +252,6 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
                     .parse(NbtOps.INSTANCE, tag.get("attach"))
                     .result()
                     .orElse(null);
-        } else if (tag.contains("attached")) {
-            setAttached(tag.getBoolean("attached"));
         }
         if (tag.contains("drives")) {
             drives = List.copyOf(FxDrive.loadAll(tag.getList("drives", Tag.TAG_COMPOUND)));

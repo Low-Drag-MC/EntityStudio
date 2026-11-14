@@ -96,6 +96,48 @@ public final class PhysicsVanillaEffectsGameTest {
         });
     }
 
+    /** It walks slower over slime, as the default backend's body does: the block it stands on damps its walk. */
+    @GameTest(template = "empty", batch = "es_physics_slime_walk", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void itWalksSlowerOverSlime(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 6, 12);
+        for (int z = 0; z < 12; z++) {
+            helper.setBlock(new BlockPos(1, 1, z), Blocks.SLIME_BLOCK);
+        }
+        Entity slowed = body(helper, ESEntities.STUDIO_ENTITY.get(), 1.5, 2.0, 1.5, true);
+        Entity plain = body(helper, ESEntities.STUDIO_ENTITY.get(), 4.5, 2.0, 1.5, true);
+        Entity[] both = {slowed, plain};
+        boolean[] walking = new boolean[1];
+        double[] from = new double[2];
+        helper.onEachTick(() -> {
+            if (walking[0]) {
+                for (Entity body : both) {
+                    mover(body).addInputVector(0f, 0f, 1f);
+                }
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(slowed) && standing(plain), "both down"))
+                .thenExecute(() -> walking[0] = true)
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    from[0] = slowed.getZ();
+                    from[1] = plain.getZ();
+                })
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    double slowedWent = slowed.getZ() - from[0];
+                    double plainWent = plain.getZ() - from[1];
+                    helper.assertTrue(mover(slowed).movesInThePhysics(), "in the physics all along");
+                    helper.assertTrue(plainWent > 1.0, "the control walked: " + plainWent);
+                    helper.assertTrue(
+                            slowedWent < plainWent * 0.8, "slower over slime: " + slowedWent + " against " + plainWent);
+                    helper.assertTrue(slowedWent > 0.1, "but it walked: " + slowedWent);
+                    plain.discard();
+                    finish(helper, slowed, 6, 12);
+                });
+    }
+
     /** It presses a pressure plate it walks over: the blocks it goes through are touched. */
     @GameTest(template = "empty", batch = "es_physics_plate", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)

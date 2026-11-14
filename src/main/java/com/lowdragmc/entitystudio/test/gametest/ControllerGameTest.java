@@ -33,13 +33,16 @@ public final class ControllerGameTest {
      *
      * <p>A type a dedicated server does not know loads as an inert placeholder (data kept, behaviour
      * gone): a controller registered on the client alone would open fine in the editor and do nothing
-     * on a server. This runs on the server, so getting an answer here is the assertion.
+     * on a server. This runs on the server, so making one here is the assertion. Through
+     * {@link ESComponents#create}, not {@code of}: {@code of} answers an unregistered id too.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theControllerIsATypeBothSidesKnow(GameTestHelper helper) {
-        var type = ESComponents.of(ControllerComponent.TYPE);
-        assertTrue(helper, "the controller type is registered on the side this runs on", type != null);
+        assertTrue(
+                helper,
+                "the controller type is registered on the side this runs on",
+                ESComponents.create(ControllerComponent.TYPE) instanceof ControllerComponent);
         assertTrue(
                 helper,
                 "and Player Input brings one, so a fresh prefab can turn its camera",

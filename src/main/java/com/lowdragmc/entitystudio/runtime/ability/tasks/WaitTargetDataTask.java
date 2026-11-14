@@ -76,7 +76,7 @@ public final class WaitTargetDataTask implements AbilityTask {
     }
 
     /**
-     * What both delegates hand over — Unreal's {@code FWaitTargetDataDelegate}.
+     * What Valid Data and Cancelled hand over — Unreal's {@code FWaitTargetDataDelegate}.
      *
      * @param data who and where the player picked; empty for a cancel nobody aimed
      */
@@ -125,7 +125,8 @@ public final class WaitTargetDataTask implements AbilityTask {
 
     /**
      * Puts up a target actor of a class and waits for what it hands back — Unreal's {@code WaitTargetData}: a prefab
-     * with one at its root, on every copy that should have one, its spawn parameters set before it is in play.
+     * with one at its root, its spawn parameters set before it is in play. It is put up on the copy that steers the
+     * body, and on the server too when the class has Should Produce Target Data On Server.
      *
      * @param owningAbility    the ability it waits in
      * @param taskInstanceName a name to confirm, end or cancel it by — Confirm Task By Instance Name
@@ -143,8 +144,8 @@ public final class WaitTargetDataTask implements AbilityTask {
     }
 
     /**
-     * The same wait with an actor spawned beforehand — Unreal's {@code WaitTargetDataUsingActor}: taken down again on a
-     * copy that should not have one up.
+     * Waits for what a target actor spawned beforehand hands back — Unreal's {@code WaitTargetDataUsingActor}. The
+     * actor is taken down on a copy that does not steer the body, unless it has Should Produce Target Data On Server.
      *
      * @param owningAbility    the ability it waits in
      * @param taskInstanceName a name to confirm, end or cancel it by — Confirm Task By Instance Name

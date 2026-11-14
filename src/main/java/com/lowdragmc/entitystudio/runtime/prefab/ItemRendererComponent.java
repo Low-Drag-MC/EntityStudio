@@ -17,7 +17,7 @@ public class ItemRendererComponent extends ItemRendererBase {
     public static final String TYPE = "item_renderer";
 
     /**
-     * <b>The item it draws</b>, with its data components — damage, enchantments, a custom name: a glowing sword and a
+     * The item it draws, with its data components — damage, enchantments, a custom name: a glowing sword and a
      * plain one are different pictures. Empty draws nothing. A script reads and writes a copy, so a graph holding it
      * can change it without changing what is drawn.
      */

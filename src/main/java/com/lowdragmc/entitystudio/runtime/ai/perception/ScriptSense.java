@@ -184,8 +184,8 @@ public final class ScriptSense extends AISense {
     // ---- what its graph does ----
 
     /**
-     * <b>The bodies of its listeners</b> — Unreal's {@code GetAllListenerActors}: every body with a perception that has
-     * this sense in its configs.
+     * The bodies of its listeners — Unreal's {@code GetAllListenerActors}: every body whose perception had this sense on
+     * when it started listening.
      */
     @ScriptCallable(pure = true)
     public List<Entity> getAllListenerActors() {
@@ -199,16 +199,16 @@ public final class ScriptSense extends AISense {
         return bodies;
     }
 
-    /** <b>Its listeners</b> — Unreal's {@code GetAllListenerComponents}. */
+    /** Its listeners — Unreal's {@code GetAllListenerComponents}. */
     @ScriptCallable(pure = true)
     public List<AIPerceptionComponent> getAllListenerComponents() {
         return List.copyOf(listenerContainer);
     }
 
     /**
-     * <b>Tells {@code listener} it perceived {@code source}</b> with this sense — or lost it — as a built-in sense tells
-     * one; Unreal's Blueprint sense has no way to, which leaves it nothing to sense with (doc 50 §6.3). Only a listener
-     * with this sense on hears it.
+     * Tells {@code listener} it perceived {@code source} with this sense — or lost it — as a built-in sense tells one;
+     * Unreal's Blueprint sense has no way to, which leaves it nothing to sense with. Only a listener with this sense on
+     * hears it.
      *
      * @param listener           the perception told
      * @param source             what it perceived

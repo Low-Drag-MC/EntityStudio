@@ -202,7 +202,7 @@ public final class MeshDrawCall {
         GL20.glUniform4fv(paletteLocation, paletteBuffer);
     }
 
-    /** Forgets the cached {@code Palette} location: GL recycles program names (see {@code ESShaders}). */
+    /** Forgets the cached {@code Palette} location: GL recycles program names (see {@code ShaderPrograms.close}). */
     public static void invalidateProgramCache() {
         paletteProgram = -1;
         paletteLocation = -1;

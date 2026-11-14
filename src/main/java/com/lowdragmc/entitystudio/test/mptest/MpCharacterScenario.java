@@ -250,10 +250,11 @@ public class MpCharacterScenario implements MPScenario {
                     ctx -> ctx.log(
                             "the driver is " + EsMpClient.distanceTo(ctx, EsMpStage.DRIVER_NAME) + " blocks away"));
             b.timeoutMs(10_000)
+                    .settleMs(300)
                     .waitUntil(
                             "and this client has actually drawn it",
                             ctx -> EsMpClient.drawnRecently(ctx, EsMpStage.DRIVER_NAME, 1_000));
-            b.settleMs(300).screenshot("40_character_as_the_watcher_sees_it");
+            b.screenshot("40_character_as_the_watcher_sees_it");
         });
 
         s.client(EsMpStage.DRIVER, "the driver stops", b -> b.step("release", EsMpClient::release));

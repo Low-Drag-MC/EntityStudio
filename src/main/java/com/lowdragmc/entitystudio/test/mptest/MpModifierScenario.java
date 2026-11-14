@@ -59,11 +59,13 @@ public class MpModifierScenario implements MPScenario {
         s.client(EsMpStage.DRIVER, "the driver takes the controls and stands still", b -> b.timeoutMs(20_000)
                 .waitUntil("the mount arrives", ctx -> EsMpClient.ownMover(ctx) != null)
                 .timeoutMs(15_000)
+                // a settle is the idle after the step it precedes: hung off the block's last step, it holds the next
+                // segment, where trailing it would run after the block was announced and the server would not wait
+                .settleMs(500)
                 .waitUntil("and this copy is the one predicting", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
-                })
-                .settleMs(500));
+                }));
 
         // On the server and nowhere else, and on a body standing still: the client cannot guess it, and no position
         // will ever disagree about it
@@ -83,8 +85,8 @@ public class MpModifierScenario implements MPScenario {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     ctx.put(CORRECTIONS, mover == null ? -1 : mover.correctionsApplied());
                 })
-                .step("hold W", EsMpClient::holdForward)
-                .settleMs(1_500));
+                .settleMs(1_500)
+                .step("hold W", EsMpClient::holdForward));
 
         // A watcher's copy of the driver holds the slow's tag. Nothing sends tags: they are worked out on each copy
         // from the state that travels, so this is the modifier's tags crossing the wire inside it, and the mode's

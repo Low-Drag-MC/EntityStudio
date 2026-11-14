@@ -20,11 +20,10 @@ public abstract class ItemRendererBase extends ESComponent implements BoundedRen
     /**
      * Which of the item model's authored transforms to apply first.
      *
-     * <p>⚠️ {@code none} by default, which is the identity — unit size, centred here, the model's own
-     * facing. That makes this object's transform the whole of where the item ends up, which is the
-     * tool an author has; every other value folds in a rotation and a scale Minecraft chose for a
-     * context this is not. {@code thirdperson_righthand} is the one worth knowing about: it is what
-     * a held item looks like in the world.
+     * <p>{@code none} by default, which is the identity — unit size, centred here, the model's own facing — so this
+     * object's transform alone decides where the item ends up. Every other value folds in a rotation and a scale
+     * Minecraft chose for that context. {@code thirdperson_righthand} is the one worth knowing about: it is what a
+     * held item looks like in the world.
      */
     @Configurable(name = "entitystudio.renderer.display_context", tips = "entitystudio.renderer.display_context.tips")
     @ScriptProperty(getter = "displayContext", setter = "setDisplayContext", category = "es_rendering")

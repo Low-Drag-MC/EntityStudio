@@ -282,7 +282,10 @@ public final class MontageInstance {
         return !terminated;
     }
 
-    /** {@code IsPlaying}: valid and advancing. Paused and blending-out instances say no. */
+    /**
+     * {@code IsPlaying}: valid and advancing. A paused instance says no; one blending out still says yes until it ends
+     * (the player's queries add {@link #isActive} to leave it out).
+     */
     public boolean isPlaying() {
         return !terminated && playing;
     }

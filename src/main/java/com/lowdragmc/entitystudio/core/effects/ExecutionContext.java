@@ -236,13 +236,15 @@ public final class ExecutionContext {
     }
 
     /**
-     * A number the ability that applied this effect worked out itself, or {@code fallback} — Unreal's
-     * {@code GetSetByCallerMagnitude}. With a fallback, as "the caller said nothing" is ordinary rather than an error:
-     * the shipped damage formula falls back to the attacker's attack power, and an incoming vanilla hit arrives under
-     * the tag {@code damage}.
+     * A number the ability that applied this effect worked out itself, or Default If Not Found — Unreal's
+     * {@code GetSetByCallerMagnitude}. An unset one is not an error: the built-in damage formula falls back to the
+     * attacker's attack power when nothing is set under the tag {@code damage}, and an incoming vanilla hit arrives
+     * under that same tag.
      *
      * @param dataTag           what the caller set it under
      * @param defaultIfNotFound what an unset one reads
+     * @implNote No warning when the tag is unset, unlike Unreal's {@code WarnIfNotFound} default: a formula that falls
+     *           back is the ordinary case here.
      */
     @ScriptCallable(name = "getSetByCallerMagnitude", pure = true)
     public float setByCaller(GameplayTag dataTag, float defaultIfNotFound) {
@@ -270,8 +272,8 @@ public final class ExecutionContext {
 
     /**
      * Where the effect being calculated came from — Unreal's {@code ExecutionParams.GetOwningSpec().GetContext()}.
-     * Break Effect Context reads the hit off it — which part, which point, which way — so a headshot is a branch in
-     * the formula.
+     * Effect Context Get Hit Result reads the hit off it — which part, which point, which way — so a headshot is a
+     * branch in the formula.
      */
     @ScriptCallable(pure = true)
     public EffectContext getEffectContext() {
@@ -282,12 +284,16 @@ public final class ExecutionContext {
      * One number off one of the two bodies — Unreal's {@code AttemptCalculateCapturedAttributeMagnitude}, with this
      * execution's scoped modifiers folded in.
      *
-     * <p>⚠️⚠️ Which side is the whole question: a formula that read armour off the attacker is right by accident on any
-     * single body and wrong in every fight.
+     * <p>Pick the side with care: armour read off the attacker instead of the target looks right while both bodies
+     * have the same armour, and is wrong in a real fight.
+     *
+     * <p>Once the calculation lists any Relevant Attributes To Capture in its Details, an attribute and side not on
+     * that list reads 0 and logs a warning. With an empty list every attribute can be read — unlike Unreal, where an
+     * empty list reads nothing.
      *
      * @param attribute   the attribute, {@code es:armor} style
      * @param side        the attacker (SOURCE) or whoever is being hit (TARGET)
-     * @param calculation the current value (MAGNITUDE), the base, or the buffs alone (BONUS_MAGNITUDE)
+     * @param calculation the current value (MAGNITUDE), the base (BASE_VALUE), or the buffs alone (BONUS_MAGNITUDE)
      * @param snapshot    as it was when the effect was made rather than now — a hit is as strong as the swing that
      *                    threw it. Only means anything on the source side: a target is read live
      */
@@ -312,7 +318,7 @@ public final class ExecutionContext {
      * captured for it: a calculation has no body, and the ability system's Has Matching Gameplay Tag would ask none.
      *
      * @param side which set: the attacker's (SOURCE), whoever is being hit (TARGET), or the tags the effect's row
-     *             carries (PASSED_IN)
+     *             carries (PASSED_IN) — empty unless the calculation turns on Requires Passed In Tags in its Details
      * @param tag  the tag
      */
     @ScriptCallable(pure = true)

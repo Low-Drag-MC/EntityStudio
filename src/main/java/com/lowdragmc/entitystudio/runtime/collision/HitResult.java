@@ -19,12 +19,11 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>One thing a trace, a sweep or an overlap met</b> — Unreal's {@code FHitResult} (doc 41 §5.2).
+ * One thing a trace, a sweep or an overlap met — Unreal's {@code FHitResult}.
  *
- * <p>Four kinds of thing can be met, and this one type says which: a <b>volume</b>
- * ({@link #volume()} set — a part of a body), a <b>body</b> (an entity met as its own box:
- * {@link #entity()} set, {@link #volume()} null), a <b>block</b> ({@link #blockPos()} set,
- * {@link #entity()} null) or a <b>rigid body</b> of the level's physics ({@link #physicsBody()} set, no entity).
+ * <p>Four kinds of thing can be met, and this one type says which: a volume (Component set — a part of a body), a
+ * body (an entity met as its own box: Actor set, Component none), a block (Block Pos set, Actor none) or a rigid body
+ * of the level's physics (Physics Body set, no Actor).
  *
  * @param entity           the entity met; null for a block or a rigid body
  * @param volume           the volume met; null for a body, a block or a rigid body
@@ -45,11 +44,11 @@ import org.joml.Vector3f;
  * @param blocking         whether this one stops the query (Unreal's {@code bBlockingHit})
  * @param startPenetrating whether the shape started inside it
  * @param myVolume         the volume that asked, for a query made with a volume's own shape
- * @param physicsBody      the rigid body met — a crate — {@code es:physics_body}; null otherwise (doc 56 §19)
- * @implNote From a script (doc 47) it is taken apart by one Break node, Unreal's {@code BreakHitResult}: the
- * components a pin can carry as themselves, and the rest — the places, which are doubles here — as the methods
- * below them. It is made by {@link #make}, Unreal's {@code MakeHitResult}, rather than by its constructor: the face
- * and the object type are read off what was met there.
+ * @param physicsBody      the rigid body met — a crate, of object type {@code es:physics_body}; null otherwise
+ * @implNote Rigid bodies: doc 56 §19. From a script (doc 47) it is taken apart by one Break node, Unreal's
+ * {@code BreakHitResult}: the components a pin can carry as themselves, and the rest — the places, which are doubles
+ * here — as the methods below them. It is made by {@link #make}, Unreal's {@code MakeHitResult}, rather than by its
+ * constructor: the face and the object type are read off what was met there.
  */
 @ScriptStruct
 @ScriptClass(category = "es_collision", threadSafe = true)
@@ -205,12 +204,10 @@ public record HitResult(
     }
 
     /**
-     * <b>A hit put together by a script</b> — Unreal's {@code MakeHitResult}, the struct's own Make
-     * ({@code GameplayStatics.h:1101}): for what takes a hit when nothing was struck. A volume given without an actor
-     * was met on its body, as a query's hit on it is — Unreal's handle takes the component's owner then
-     * ({@code ActorInstanceHandle.cpp:82-94}). The object type is read off what was met, as a query's is — the
-     * volume's, the body's profile's, the world's for a block — and a block's face off the impact normal. The volume
-     * that asked is none.
+     * A hit put together by a script — Unreal's {@code MakeHitResult}, the struct's own Make: for what takes a hit
+     * when nothing was struck. A volume given without an actor was met on its body, as a query's hit on it is, and
+     * its entity is the Actor. The object type is read off what was met, as a query's is — the volume's, the body's
+     * profile's, the world's for a block — and a block's face off the impact normal.
      *
      * @param blocking         whether it stops the query — Unreal's Blocking Hit
      * @param startPenetrating whether the shape started inside it — Unreal's Initial Overlap
@@ -226,6 +223,8 @@ public record HitResult(
      * @param traceStart       where the query started
      * @param traceEnd         where it was going
      * @param physicsBody      the rigid body met; none otherwise
+     * @implNote Unreal's is {@code UGameplayStatics::MakeHitResult}; given no actor, its {@code FActorInstanceHandle}
+     * takes the component's owner. The volume that asked is none.
      */
     @ScriptCallable(name = "makeHitResult", pure = true)
     public static HitResult make(

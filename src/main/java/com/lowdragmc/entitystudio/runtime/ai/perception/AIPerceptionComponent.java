@@ -469,10 +469,10 @@ public class AIPerceptionComponent extends ESComponent {
     // ---- Unreal's Blueprint face ----
 
     /**
-     * <b>Takes its senses on again, and has its affiliation decided again</b> — Unreal's
-     * {@code RequestStimuliListenerUpdate}: what sight checks whom against is decided when the two first meet, and this
-     * is how a changed team reaches it — and whoever has met it. Not listening — it had no config when it started — it
-     * starts now, as Unreal's {@code UpdateListener} takes a new listener on.
+     * Takes its senses on again, and has its affiliation decided again — Unreal's {@code RequestStimuliListenerUpdate}:
+     * what sight checks whom against is decided when the two first meet, and this is how a changed team reaches it — and
+     * whoever has met it. Not listening — it had no config when it started — it starts now, as Unreal's
+     * {@code UpdateListener} takes a new listener on.
      */
     @ScriptCallable(name = "requestStimuliListenerUpdate", side = ScriptSide.AUTHORITY_ONLY)
     public void requestStimuliListenerUpdate() {
@@ -484,7 +484,7 @@ public class AIPerceptionComponent extends ESComponent {
         }
     }
 
-    /** <b>Forgets every body</b> — Unreal's {@code ForgetAll}: each told as forgotten. */
+    /** Forgets every body — Unreal's {@code ForgetAll}: each told as forgotten. */
     @ScriptCallable(name = "forgetAll", side = ScriptSide.AUTHORITY_ONLY)
     public void forgetAll() {
         if (perceptualData.isEmpty()) {
@@ -505,14 +505,14 @@ public class AIPerceptionComponent extends ESComponent {
         }
     }
 
-    /** <b>The hostile bodies it perceives or remembers</b> — Unreal's {@code GetPerceivedHostileActors}. */
+    /** The hostile bodies it perceives or remembers — Unreal's {@code GetPerceivedHostileActors}. */
     @ScriptCallable(name = "getPerceivedHostileActors", pure = true)
     public List<Entity> getPerceivedHostileActors() {
         return filtered(info -> info.hostile && info.hasAnyKnownStimulus());
     }
 
     /**
-     * <b>The same, by one sense</b> — Unreal's {@code GetPerceivedHostileActorsBySense}.
+     * The hostile bodies one sense perceives or remembers — Unreal's {@code GetPerceivedHostileActorsBySense}.
      *
      * @param sense the sense that perceives or remembers them
      */
@@ -522,8 +522,8 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>The bodies it perceives now</b> — Unreal's {@code GetCurrentlyPerceivedActors}: by {@code sense}, or by any
-     * when it is blank.
+     * The bodies it perceives now — Unreal's {@code GetCurrentlyPerceivedActors}: by {@code sense}, or by any when it is
+     * blank.
      *
      * @param sense the sense that perceives them; blank for any
      */
@@ -534,8 +534,8 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>The bodies it perceives now or remembers</b> — Unreal's {@code GetKnownPerceivedActors}: by {@code sense}, or
-     * by any when it is blank.
+     * The bodies it perceives now or remembers — Unreal's {@code GetKnownPerceivedActors}: by {@code sense}, or by any
+     * when it is blank.
      *
      * @param sense the sense that perceives or remembers them; blank for any
      */
@@ -546,8 +546,8 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>What it knows of {@code actor}</b> — Unreal's {@code GetActorsPerception}: the last stimulus of each sense
-     * that perceived it, and whether it was hostile or friendly; a body it knows nothing of has no target and no
+     * What it knows of {@code actor} — Unreal's {@code GetActorsPerception}: the last stimulus of each sense that
+     * perceived it, and whether it was hostile or friendly; a body it knows nothing of has no target and no
      * stimuli (Unreal's answers false).
      *
      * @param actor the body asked about
@@ -568,8 +568,8 @@ public class AIPerceptionComponent extends ESComponent {
     public record PerceivedLocation(@ScriptProperty Vector3f location, @ScriptProperty boolean known) {}
 
     /**
-     * <b>Where {@code actor} was last perceived</b> — Unreal's {@code GetActorLocation} of its perception, C++ only there:
-     * the youngest stimulus, a sensed one before one that was not, and the dominant sense's before all while it senses
+     * Where {@code actor} was last perceived — Unreal's {@code GetActorLocation} of its perception, C++ only there: the
+     * youngest stimulus, a sensed one before one that was not, and the dominant sense's before all while it senses
      * the body.
      *
      * @param actor the body asked about
@@ -588,7 +588,7 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>Turns {@code sense} on or off</b> — Unreal's {@code SetSenseEnabled}: only a sense it has a config of.
+     * Turns {@code sense} on or off — Unreal's {@code SetSenseEnabled}: only a sense it has a config of.
      *
      * @param sense  the sense
      * @param enable on, or off
@@ -607,7 +607,7 @@ public class AIPerceptionComponent extends ESComponent {
     }
 
     /**
-     * <b>Whether it has {@code sense} on</b> — Unreal's {@code IsSenseEnabled}: false for a sense it has no config of.
+     * Whether it has {@code sense} on — Unreal's {@code IsSenseEnabled}: false for a sense it has no config of.
      *
      * @param sense the sense
      */
@@ -616,14 +616,14 @@ public class AIPerceptionComponent extends ESComponent {
         return senseConfig(sense) != null && enabled.contains(sense);
     }
 
-    /** <b>The dominant sense</b>, blank for none — Unreal's {@code GetDominantSense} (C++ there). */
+    /** The dominant sense, blank for none — Unreal's {@code GetDominantSense} (C++ there). */
     @ScriptCallable(name = "getDominantSense", pure = true)
     public String getDominantSense() {
         return dominantSense.id();
     }
 
     /**
-     * <b>Sets the dominant sense</b> — Unreal's {@code SetDominantSense}: everything it knows takes it at once.
+     * Sets the dominant sense — Unreal's {@code SetDominantSense}: everything it knows takes it at once.
      *
      * @param sense the sense whose last place of a body is taken over the others'; blank for none
      */

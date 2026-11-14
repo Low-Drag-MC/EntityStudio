@@ -9,8 +9,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Something reported to a sense written as a graph</b> — Unreal's {@code UAISenseEvent}, which a game subclasses for
- * what its sense needs to know and hands to {@code ReportPerceptionEvent}. Unreal's subclass is the game's own type;
+ * Something reported to a sense written as a graph — Unreal's {@code UAISenseEvent}, which a game subclasses for what
+ * its sense needs to know and hands to {@code ReportPerceptionEvent}. Unreal's subclass is the game's own type;
  * here it is one shape for every such sense — who, about whom, where, how strongly, and a tag to tell kinds apart —
  * read in its {@code On Update}.
  *

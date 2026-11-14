@@ -216,7 +216,7 @@ public final class ScriptContext {
      * Unreal's {@code Self}: the object the script runs on — the one its component sits on. What every target pin
      * means when left unwired; wire this when the same object is wanted explicitly.
      *
-     * @return the object, or nothing off a tree
+     * @return the object, or nothing when no prefab is behind the run
      */
     @Nullable
     @ScriptCallable(name = "getOwner", pure = true)
@@ -240,7 +240,8 @@ public final class ScriptContext {
      * The Minecraft entity this script's prefab is mounted on — Unreal's {@code GetOwner}. Feed it to the entity,
      * action and world nodes: position, health, damage, sounds, particles.
      *
-     * @return the entity, or nothing where there is none: a document in the editor, a prefab placed in a world
+     * @return the entity, or nothing where there is none: a document in the editor, a prefab put in the level by itself
+     *         (a client's reticle)
      */
     @Nullable
     @ScriptCallable(name = "getHostEntity", pure = true)
@@ -268,12 +269,13 @@ public final class ScriptContext {
      * Which copy this is — Unreal's {@code GetLocalRole}: {@code AUTHORITY} on the server, or in a world without one;
      * {@code AUTONOMOUS} on the client steering this entity; {@code SIMULATED} on a client watching it.
      *
-     * <p>A tree with no entity under it is nobody's copy — a document, a test's stub, or one put in the level by
-     * itself on either side — and answers {@code AUTHORITY}: every actor Unreal spawns starts as its own authority
-     * ({@code SetRole(ROLE_Authority)}, {@code Actor.cpp:286}), and only one a connection sent has its roles
-     * swapped.
+     * <p>A prefab with no entity under it is nobody's copy — a document in the editor, or one put in the level by itself
+     * on either side, such as a client's reticle — and answers {@code AUTHORITY}, as an actor Unreal spawns on one
+     * machine does.
      *
      * @return the role
+     * @implNote Every actor Unreal spawns starts as its own authority ({@code SetRole(ROLE_Authority)} in
+     * {@code AActor::InitializeDefaults}); only one a connection sent has its roles swapped.
      */
     @ScriptCallable(name = "getNetRole", pure = true)
     public NetRole role() {
@@ -345,7 +347,7 @@ public final class ScriptContext {
      * says above every context of lower priority, until Remove Mapping Context takes it away. An ability that aims
      * adds one in which the mouse buttons confirm and cancel.
      *
-     * <p>⚠️ On the machine whose player steers this body and nowhere else — on a server, or another player's copy, it
+     * <p>On the machine whose player steers this body and nowhere else — on a server, or another player's copy, it
      * does nothing, as Unreal's local player subsystem is only there. Counted: a context added twice is removed twice;
      * leaving the world takes every one away.
      *

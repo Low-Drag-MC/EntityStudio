@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -37,7 +39,10 @@ public class GroupTrackEditor extends ClipTrackEditor {
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         UIElement row = labelHeader(
-                "es.clip.timeline.groupHeader", "es-clip-track-group", track.displayName(), ColorPattern.WHITE.color);
+                ctx.idPrefix() + "_group_header_" + safeKey(track),
+                "es-clip-track-group",
+                track.displayName(),
+                ColorPattern.WHITE.color);
         if (track instanceof ClipTrack.Group group && group.onAdd() != null && ctx.writable()) {
             Button add = new Button();
             add.setText("+")
@@ -56,7 +61,7 @@ public class GroupTrackEditor extends ClipTrackEditor {
     @Override
     public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         UIElement lane = new UIElement();
-        lane.setId("es.clip.timeline.groupLane");
+        lane.setId(ctx.idPrefix() + "_group_lane_" + safeKey(track));
         lane.addClass("es-clip-lane-group");
         lane.layout(l -> {
             l.widthPercent(100);

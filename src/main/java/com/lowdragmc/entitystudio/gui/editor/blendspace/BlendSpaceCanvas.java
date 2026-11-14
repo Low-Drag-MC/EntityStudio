@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -357,11 +358,7 @@ public class BlendSpaceCanvas extends UIElement {
         drawRulers(graphics);
         // the hint has to state the gestures that actually exist: plain dragging sets the preview point, Ctrl only
         // lets it be set over a sample
-        text(
-                graphics,
-                "Drag: preview point  |  Drag a sample: move it  |  Ctrl: scrub over a sample",
-                getContentX() + 3,
-                getContentY() + 3);
+        text(graphics, I18n.get("es.blendspace.canvas_hint"), getContentX() + 3, getContentY() + 3);
     }
 
     /** Interior division lines only — the border is drawn on top, as one closed loop. */

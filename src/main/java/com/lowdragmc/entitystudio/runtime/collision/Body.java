@@ -74,7 +74,7 @@ public final class Body {
 
     /**
      * Whether the entity takes part in collision — Unreal's {@code GetActorEnableCollision}. Its own switch,
-     * which Set Actor Enable Collision writes.
+     * which Set Actor Enable Collision writes; always false for a spectator, whatever the switch says.
      */
     @ScriptCallable(name = "getActorEnableCollision", pure = true)
     public boolean isCollisionEnabled() {
@@ -109,11 +109,10 @@ public final class Body {
      * the pairs it is in end on the spot, as a volume's own switch ends its pairs. Its own volumes keep
      * their own switches.
      *
-     * <p>⚠️ Unreal ends them at each side's next overlap update instead; ours are ended at once for the same
-     * reason Set Actor Enable Collision ends them.
-     *
-     * @implNote Unreal's: {@code UPrimitiveComponent::SetGenerateOverlapEvents}, which only clears the skip flag
-     * ({@code OnGenerateOverlapEventsChanged}).
+     * @implNote Unreal ends the pairs at each side's next overlap update instead
+     * ({@code UPrimitiveComponent::SetGenerateOverlapEvents} only clears the skip flag, in
+     * {@code OnGenerateOverlapEventsChanged}); ours end at once, as Set Actor Enable Collision's do, so whatever an
+     * end overlap is meant to undo does not run a tick longer.
      */
     @ScriptCallable(name = "getBodyGenerateOverlapEvents", pure = true)
     public boolean isGeneratingOverlapEvents() {

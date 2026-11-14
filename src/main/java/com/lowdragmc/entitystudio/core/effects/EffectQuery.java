@@ -57,12 +57,15 @@ public record EffectQuery(
     }
 
     /**
-     * Makes one — the struct Unreal's Blueprints make ({@code Make GameplayEffectQuery}). A part left unset asks nothing.
+     * Makes a query that picks active effects — Unreal's {@code Make GameplayEffectQuery}. Every part that is set must
+     * match; a part left unset asks nothing, so a query with nothing set matches every effect.
      *
      * @param owningTagQuery          asked of the effect's asset tags and the tags it grants
      * @param effectTagQuery          asked of its asset tags
-     * @param sourceSpecTagQuery      asked of what its application said about itself
-     * @param sourceAggregateTagQuery asked of the applier's tags and those together
+     * @param sourceSpecTagQuery      asked of the tags the application carries: the effect's asset tags, those added
+     *                                when it was applied, and those passed on by an effect that applied it
+     * @param sourceAggregateTagQuery asked of the applier's tags, taken when the effect was applied, together with the
+     *                                tags the application carries
      * @param modifyingAttribute      only an effect with a modifier on this attribute
      * @param effectSource            only an effect whose context names this source object
      * @param effectDefinition        only an effect of this definition

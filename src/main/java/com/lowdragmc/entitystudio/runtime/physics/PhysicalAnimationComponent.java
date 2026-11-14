@@ -199,7 +199,8 @@ public class PhysicalAnimationComponent extends ESComponent {
 
     /**
      * The pose source whose bodies it pulls from now on, what it pulled let go — Unreal's {@code SetSkeletalMeshComponent};
-     * none goes back to the nearest at or above this one's object.
+     * none goes back to the nearest at or above this one's object. As in Unreal, the settings applied so far are
+     * forgotten too: apply them again afterwards.
      *
      * @param inSkeletalMeshComponent the pose source
      */

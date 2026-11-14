@@ -1160,7 +1160,10 @@ public final class AresMoves {
     // Her guard is the vitals' stamina, twenty: a blocked blow costs its damage, from any side, and an empty guard
     // blocks nothing, so every blow lands and staggers her until it has come back.
 
-    /** How hard a blocked blow's striker is pushed back — a raised shield's push ({@code LivingEntity.blockedByShield}). */
+    /**
+     * How hard a blocked blow's striker is pushed back: the strength of a raised shield's push
+     * ({@code LivingEntity.blockedByShield}), which vanilla gives the shield's holder instead.
+     */
     public static final float BLOCK_PUSH = 0.5f;
     /** How hard a parried one's is: twice the shield's. */
     public static final float PARRY_PUSH = 1.0f;

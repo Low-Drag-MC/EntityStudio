@@ -101,9 +101,11 @@ public class MpGravityScenario implements MPScenario {
         });
         s.serverWaitUntil("the server's copy is on the wall", sc -> onTheWall(EsMpStage.driverMover(sc)));
 
+        // A second after the flip, not the frame of it: a correction comes back a round trip later. The settle is the
+        // idle after the step it precedes, so it hangs off the wait.
         s.client(EsMpStage.DRIVER, "the driver flipped with it", b -> b.timeoutMs(10_000)
-                .waitUntil("its own copy is on the wall", ctx -> onTheWall(EsMpClient.ownMover(ctx)))
                 .settleMs(1000)
+                .waitUntil("its own copy is on the wall", ctx -> onTheWall(EsMpClient.ownMover(ctx)))
                 .check("on the same frame as the server — nothing was corrected", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     int before = ctx.get(CORRECTIONS);
@@ -122,8 +124,8 @@ public class MpGravityScenario implements MPScenario {
                         driver == null ? null : IESEntity.of(driver).esBodyFrame();
                 return frame != null && onTheWall(frame);
             });
-            b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
-            b.settleMs(600).screenshot("50_gravity_the_watcher_sees_the_driver_on_the_wall");
+            b.settleMs(600).step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
+            b.screenshot("50_gravity_the_watcher_sees_the_driver_on_the_wall");
         });
 
         s.server("schedule the way back, on the server only", sc -> {
@@ -134,8 +136,8 @@ public class MpGravityScenario implements MPScenario {
         s.serverWaitUntil("the server's copy is upright", sc -> upright(EsMpStage.driverMover(sc)));
 
         s.client(EsMpStage.DRIVER, "the driver came back with it", b -> b.timeoutMs(10_000)
-                .waitUntil("its own copy is upright", ctx -> upright(EsMpClient.ownMover(ctx)))
                 .settleMs(1000)
+                .waitUntil("its own copy is upright", ctx -> upright(EsMpClient.ownMover(ctx)))
                 .check("and still nothing was corrected", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     int before = ctx.get(CORRECTIONS);

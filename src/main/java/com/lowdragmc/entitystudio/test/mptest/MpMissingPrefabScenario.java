@@ -127,8 +127,8 @@ public class MpMissingPrefabScenario implements MPScenario {
                 ctx.attach("bodyAngleErrorDegrees", String.valueOf(Math.abs(off)));
             });
 
-            b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
-            b.settleMs(300).screenshot("30_watcher_without_the_prefab");
+            b.settleMs(300).step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
+            b.screenshot("30_watcher_without_the_prefab");
         });
 
         s.client(EsMpStage.DRIVER, "the driver lets go", b -> b.step("release", EsMpClient::release));

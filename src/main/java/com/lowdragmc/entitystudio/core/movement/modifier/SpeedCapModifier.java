@@ -29,9 +29,11 @@ public final class SpeedCapModifier extends MovementModifier {
             MovementModifiers.register("es:speed_cap", SpeedCapModifier::new);
 
     /**
-     * Blocks per second the body may not exceed while this runs. Vanilla's walk is 4.317. A cap above the body's own
-     * top speed does nothing — this only ever lowers. Two caps give the lower of the two; two Scaled Speed modifiers
-     * would multiply instead.
+     * The top speed the body is held to while this runs, blocks per second: its walk, swim and fly speeds and how
+     * fast it climbs a ladder. Vanilla's walk is 4.317. The cap is on the base speed: a sprint's Sprint Multiplier, the
+     * block underfoot and effects such as Swiftness still scale it, so a sprinting body goes faster than the cap. A cap
+     * above the body's own top speed does nothing — this only ever lowers. Two caps give the lower of the two; two
+     * Scaled Speed modifiers would multiply instead.
      */
     @ScriptProperty
     public float maxSpeed = 4.317f;

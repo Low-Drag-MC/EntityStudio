@@ -39,8 +39,9 @@ public final class WaitDelayTask implements AbilityTask {
     }
 
     /**
-     * Waits a while — Unreal's {@code WaitDelay}; shortened as it is made by the cheats' global ability scale
-     * ({@code :17-24}).
+     * Waits a while — Unreal's {@code WaitDelay}. Unlike the script's Delay, reaching it again while it waits starts a
+     * second wait beside the first. The time is divided by the testing scale set with {@code /es ability globalscale}
+     * (1 by default).
      *
      * @param owningAbility the ability it waits in
      * @param time          how long, in seconds; none at all is the next tick

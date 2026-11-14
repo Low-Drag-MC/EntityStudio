@@ -188,7 +188,6 @@ public final class AnimGraphIRCodec {
                 wires,
                 variables,
                 nested,
-                // absent on graphs written before root motion existed — those get the default
                 RootMotionMode.parse(tag.getString("rootMotionMode")),
                 layers);
     }
@@ -287,16 +286,10 @@ public final class AnimGraphIRCodec {
      */
     private static VarType readType(CompoundTag varTag) {
         if (varTag.contains("typeId")) {
-            String id = varTag.getString("typeId");
-            if (id.equals("movement")) {
-                // the mover type's old name of ours; it is derived from MovementView now, and an asset baked
-                // before that still says the old spelling
-                return EsVarTypes.MOVEMENT;
-            }
             // resolved, not looked up in a registry: the width and the lane are derived from the TypeHandle the id
             // names, and a type this side cannot resolve keeps the recorded width, so the parameter block stays laid
             // out as the graph was compiled against. Degrading to Float would shift every later variable's slot.
-            return EsVarTypes.recorded(id, recordedWidth(varTag));
+            return EsVarTypes.recorded(varTag.getString("typeId"), recordedWidth(varTag));
         }
         return switch (varTag.getByte("type")) {
             case 1 -> VarType.INT;

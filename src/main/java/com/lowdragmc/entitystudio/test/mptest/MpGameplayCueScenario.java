@@ -212,13 +212,16 @@ public class MpGameplayCueScenario implements MPScenario {
             sc.check("the flash lands", system.applyEffectToSelf(flash()));
         });
         // Each client reads its whole log and never clears it mid-way: the clients' steps run one after the other, and
-        // by the second one's turn the glow may already have moved on
+        // by the second one's turn the glow may already have moved on.
+        //
+        // Every "once" below is read a while after the first arrived, so a second has had time to: the settle is the
+        // idle after the step it precedes, so it hangs off the wait, not the check.
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
             s.client(client, "plays the glow going on and the flash once", b -> b.timeoutMs(10_000)
+                    .settleMs(300)
                     .waitUntil(
                             "both arrived",
                             ctx -> peek(GLOW).size() >= 2 && !peek(FLASH).isEmpty())
-                    .settleMs(300)
                     .check("the glow went on in front of it", ctx -> {
                         ctx.log("glow " + peek(GLOW) + ", flash " + peek(FLASH));
                         return peek(GLOW).subList(0, 2).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE"));
@@ -231,8 +234,8 @@ public class MpGameplayCueScenario implements MPScenario {
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
             s.client(client, "plays it again, and then it runs out", b -> b.timeoutMs(
                             (long) (GLOW_SECONDS * 1000) + 10_000)
-                    .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
                     .settleMs(300)
+                    .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
                     .check("on, on again as it landed again, and off once", ctx -> {
                         ctx.log("glow " + peek(GLOW));
                         return take(GLOW)
@@ -252,19 +255,19 @@ public class MpGameplayCueScenario implements MPScenario {
         // ---- 2: the bolt, predicted ----
         s.client(EsMpStage.DRIVER, "the driver casts the bolt", b -> b.timeoutMs(10_000)
                 .waitUntil("its own copy has the bolt", ctx -> driver(ctx) != null && arcane(driver(ctx)) != null)
-                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .settleMs(120)
+                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .step("let go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil(
                         "the spend and the cooldown played",
                         ctx -> !peek(CAST).isEmpty() && peek(COOLING).size() >= 2)
                 .timeoutMs(10_000)
+                .settleMs(1_000)
                 .waitUntil(
                         "the server's answer is in: nothing predicted is left",
                         ctx -> driver(ctx).active().stream().noneMatch(effect -> effect.isPredicted())
                                 && driver(ctx).hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG)))
-                .settleMs(1_000)
                 .check("⭐ the spend played once, as predicted — the server's did not play it again", ctx -> {
                     ctx.log("cast " + peek(CAST) + ", cooling " + peek(COOLING));
                     return peek(CAST).equals(List.of("EXECUTED (predicted)"));
@@ -273,10 +276,10 @@ public class MpGameplayCueScenario implements MPScenario {
                         "⭐ the cooldown went on once, as predicted, and letting the prediction go took nothing off",
                         ctx -> peek(COOLING).equals(List.of("ON_ACTIVE (predicted)", "WHILE_ACTIVE (predicted)"))));
         s.client(EsMpStage.WATCHER, "the watcher plays each once, from the server", b -> b.timeoutMs(10_000)
+                .settleMs(500)
                 .waitUntil(
                         "both arrived",
                         ctx -> !peek(CAST).isEmpty() && peek(COOLING).size() >= 2)
-                .settleMs(500)
                 .check("the spend once", ctx -> {
                     ctx.log("cast " + peek(CAST) + ", cooling " + peek(COOLING));
                     return peek(CAST).equals(List.of("EXECUTED"));
@@ -293,8 +296,8 @@ public class MpGameplayCueScenario implements MPScenario {
                     : List.of("ON_ACTIVE", "WHILE_ACTIVE", "REMOVED");
             s.client(client, "the cooldown comes off once", b -> b.timeoutMs(
                             (long) (GasExample.ARCANE_COOLDOWN_SECONDS * 1000) + 10_000)
-                    .waitUntil("it ran out", ctx -> peek(COOLING).size() >= 3)
                     .settleMs(300)
+                    .waitUntil("it ran out", ctx -> peek(COOLING).size() >= 3)
                     .check("off, once", ctx -> {
                         ctx.log("cooling " + peek(COOLING));
                         return peek(COOLING).equals(expected);
@@ -313,8 +316,8 @@ public class MpGameplayCueScenario implements MPScenario {
         });
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
             s.client(client, "plays the aura going on", b -> b.timeoutMs(10_000)
-                    .waitUntil("it arrived", ctx -> peek(AURA).size() >= 2)
                     .settleMs(300)
+                    .waitUntil("it arrived", ctx -> peek(AURA).size() >= 2)
                     // the multicast's On Active and the list's While Active cross separately, in either order
                     .check("on, once each way", ctx -> {
                         ctx.log("aura " + peek(AURA));
@@ -325,8 +328,8 @@ public class MpGameplayCueScenario implements MPScenario {
         s.server("the aura taken off", sc -> serverSystem(sc).removeGameplayCue(AURA));
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
             s.client(client, "plays it coming off", b -> b.timeoutMs(10_000)
-                    .waitUntil("it came off", ctx -> peek(AURA).contains("REMOVED"))
                     .settleMs(300)
+                    .waitUntil("it came off", ctx -> peek(AURA).contains("REMOVED"))
                     .check("off, once", ctx -> {
                         ctx.log("aura " + peek(AURA));
                         return take(AURA).size() == 3;
@@ -353,8 +356,8 @@ public class MpGameplayCueScenario implements MPScenario {
                 EsMpStage.WATCHER,
                 "⭐ the watcher, sent no effect, plays its cue from the minimal list",
                 b -> b.timeoutMs((long) (GLOW_SECONDS * 1000) + 10_000)
-                        .waitUntil("it went on and ran out", ctx -> peek(GLOW).contains("REMOVED"))
                         .settleMs(300)
+                        .waitUntil("it went on and ran out", ctx -> peek(GLOW).contains("REMOVED"))
                         .check("sent no effect", ctx -> driver(ctx).active().isEmpty())
                         .check("on once each way, off once", ctx -> {
                             ctx.log("glow " + peek(GLOW));
@@ -365,8 +368,8 @@ public class MpGameplayCueScenario implements MPScenario {
                         }));
         s.client(EsMpStage.DRIVER, "the driver plays it from the effect it is sent, once", b -> b.timeoutMs(
                         (long) (GLOW_SECONDS * 1000) + 10_000)
-                .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
                 .settleMs(300)
+                .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
                 .check("on, off, and not again from the minimal list", ctx -> {
                     ctx.log("glow " + peek(GLOW));
                     return take(GLOW).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "REMOVED"));

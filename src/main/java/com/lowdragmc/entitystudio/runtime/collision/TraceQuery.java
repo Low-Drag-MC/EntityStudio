@@ -484,8 +484,7 @@ public final class TraceQuery extends CollisionQuery<TraceQuery> {
 
     /**
      * Blocks against the travelling shape — Unreal's sweep against static geometry: what the shape starts inside, then
-     * the first block its path runs into, by {@link Narrowphase} against each block's collision boxes. Exact where it
-     * starts, conservative on the way (a capsule or a box meets a corner up to its bounding sphere early), as a sweep
+     * the first block its path runs into, by {@link Narrowphase} against each block's collision boxes, as a sweep
      * against a body is. It used to be the centre's path alone (doc 41 §16.1 #7): a sphere dropped onto the floor
      * stopped half under the ground, and one setting off beside a wall never met it.
      *

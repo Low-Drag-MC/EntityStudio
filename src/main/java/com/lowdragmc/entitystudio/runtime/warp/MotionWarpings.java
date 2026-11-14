@@ -208,11 +208,11 @@ public final class MotionWarpings {
 
     /**
      * Where a montage's root motion takes a body between two of its times — Unreal's
-     * {@code ExtractRootMotionFromAnimation} ({@code MotionWarpingComponent.h:69-70}), the translation of it: in the
-     * animation's own space where Start Time has the root heading (forward −Z, up +Y, right +X), in blocks. "Where would
-     * this attack land", asked before a warp target is looked for there. As Unreal's, read whether or not the clips
-     * have Enable Root Motion on, and backwards for a range that runs backwards. Zero for a montage that cannot be
-     * found or carries no root motion.
+     * {@code ExtractRootMotionFromAnimation}, the translation of it: in the animation's own space where Start Time has
+     * the root heading (forward −Z, up +Y, right +X), in blocks as the animation was imported, the prefab's own scale
+     * not applied. "Where would this attack land", asked before a warp target is looked for there. As Unreal's, read
+     * whether or not the clips have Enable Root Motion on, and backwards for a range that runs backwards. Zero for a
+     * montage that cannot be found or carries no root motion.
      *
      * @param animation the montage
      * @param startTime from, track seconds
@@ -253,8 +253,10 @@ public final class MotionWarpings {
     }
 
     /**
-     * Every Motion Warping window of a montage — Unreal's {@code GetMotionWarpingWindowsFromAnimation}
-     * ({@code MotionWarpingComponent.h:76-77}).
+     * Every Motion Warping window of a montage — Unreal's {@code GetMotionWarpingWindowsFromAnimation}. Unlike
+     * Unreal's, it lists the windows on the montage's clips as well as its own, as the warp itself uses both.
+     *
+     * @implNote Unreal's reads the montage's own notifies only; see {@code MotionWarpingUtilities}.
      *
      * @param animation the montage
      */
@@ -269,8 +271,8 @@ public final class MotionWarpings {
 
     /**
      * The Motion Warping windows of a montage that warp toward one target — Unreal's
-     * {@code GetMotionWarpingWindowsForWarpTargetFromAnimation} ({@code MotionWarpingComponent.h:80-81}): the stretch
-     * a target set now would bend, and so where to measure "where would it land" to. No name finds none.
+     * {@code GetMotionWarpingWindowsForWarpTargetFromAnimation}: the stretch a target set now would bend, and so where
+     * to measure "where would it land" to. No name finds none.
      *
      * @param animation      the montage
      * @param warpTargetName the target

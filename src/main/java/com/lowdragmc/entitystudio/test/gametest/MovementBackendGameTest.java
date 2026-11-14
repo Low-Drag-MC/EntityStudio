@@ -758,6 +758,43 @@ public final class MovementBackendGameTest {
         helper.succeed();
     }
 
+    /**
+     * The whole tree is told, not only the mover's own object and what is under it: a watcher on the root (where an
+     * animation component usually sits) hears a correction of a mover on a child object.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWatcherAboveTheMoverIsToldOfARollback(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        WalkingMover mover = new WalkingMover();
+        mover.setTarget(new EntityMovementTarget(entity));
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+        ESObject root = new ESObject("root");
+        ESObject legs = new ESObject("legs");
+        root.addChild(legs);
+        legs.addComponent(mover);
+        VelocityWatcher above = new VelocityWatcher(mover);
+        root.addComponent(above);
+        VelocityWatcher beside = new VelocityWatcher(mover);
+        legs.addComponent(beside);
+
+        for (int i = 0; i < WARMUP; i++) {
+            mover.addInputVector(0f, 0f, 1f);
+            mover.tickMovement();
+        }
+        int mark = backend.latestTick();
+        for (int i = 0; i < AFTER; i++) {
+            mover.tickMovement();
+        }
+        assertTrue(helper, "rolled back", backend.replayFrom(mover, entity, mark));
+
+        assertTrue(helper, "the watcher on the mover's own object was told", !Float.isNaN(beside.sawVelocityZ));
+        assertTrue(helper, "and so was the one on the root above it", !Float.isNaN(above.sawVelocityZ));
+        helper.succeed();
+    }
+
     /** A mover that only walks. */
     private static final class WalkingMover extends MovementComponent {
 

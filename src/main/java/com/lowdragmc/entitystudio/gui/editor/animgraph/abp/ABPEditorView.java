@@ -93,6 +93,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
     private final SplittableWindow graphWindow;
     /** One editor per animation layer, created the first time that layer is opened. */
     private final Map<AbpLayer, AbpGraphEditorView> layerEditors = new IdentityHashMap<>();
+    /** See {@link #activeGraphEditor()}. */
+    @Nullable
+    private AbpGraphEditorView lastClickedGraph;
     /** The whole-document save handler, shared by every tab. */
     private final Consumer<CompoundTag> onSaved;
     /** The panes this editor owns, for the drag guard below. */
@@ -155,6 +158,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
         dock(graphWindow, graphEditor);
         eventGraphEditor.setDynamicName(eventGraphEditor::tabName);
         dock(graphWindow, eventGraphEditor);
+        trackClicks(graphEditor);
+        trackClicks(eventGraphEditor);
         this.graphContainer = graphWindow.getViewContainer();
         this.graphWindow = graphWindow;
         addChild(rootWindow);
@@ -229,7 +234,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
 
     /** Polled on the tick rather than pushed: the graph framework owns selection, and this is one read. */
     private String selectedChainBone() {
-        if (!(graphEditor.getCurrentView() instanceof ESAnimGraphView view)) {
+        if (!(activeGraphEditor().getCurrentView() instanceof ESAnimGraphView view)) {
             return "";
         }
         for (var model : view.getSelected()) {
@@ -285,9 +290,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
 
     /**
      * Unsaved edits are the user's to keep: the graph editor's own save-before-close prompt is unreachable here (its
-     * tab here cannot be closed), so it is mirrored on the blueprint tab. {@code clear()} matters: an embedded editor
-     * registers itself with the global {@code SubgraphRegistry} on load and only drops that registration there (the
-     * Main and layer editors are cleared below; the Event Graph's is not).
+     * tab here cannot be closed), so it is mirrored on the blueprint tab. The global {@code SubgraphRegistry}
+     * registration each tab makes on load is dropped by {@code GraphEditorView.onRemoved} when this view is removed,
+     * for every tab: one in the back is still a child, only hidden.
      */
     @Override
     protected void onClose() {
@@ -327,7 +332,6 @@ public class ABPEditorView extends View implements AnimDebugSource {
         return false;
     }
 
-    /** Every embedded editor registered itself with the global SubgraphRegistry on load. */
     private void clearGraphEditors() {
         graphEditor.clear();
         for (AbpGraphEditorView view : layerEditors.values()) {
@@ -381,11 +385,15 @@ public class ABPEditorView extends View implements AnimDebugSource {
             // Closable and re-openable by double-clicking the outliner row, as in Unreal: layer tabs are
             // the ones an author accumulates.
             view.setCanRemove(true);
+            trackClicks(view);
             AbpGraphEditorView closing = view;
             view.addEventListener(UIEvents.REMOVED, e -> {
                 // so re-opening builds a fresh view rather than one no longer in any container
                 if (layerEditors.get(layer) == closing) {
                     layerEditors.remove(layer);
+                }
+                if (lastClickedGraph == closing) {
+                    lastClickedGraph = null;
                 }
                 panes.remove(closing);
                 DocumentPanes.release(closing);
@@ -422,7 +430,44 @@ public class ABPEditorView extends View implements AnimDebugSource {
      * hook never fires for them, and an "unknown variable" error would linger after the variable was added.
      */
     public void revalidate() {
+        // every tab, not the one in front: a renamed variable is read by all of them, and a tab in the back would
+        // come forward still showing the old error
         graphEditor.getCurrentView().refreshGraphLogger();
+        eventGraphEditor.getCurrentView().refreshGraphLogger();
+        for (AbpGraphEditorView view : layerEditors.values()) {
+            view.getCurrentView().refreshGraphLogger();
+        }
+    }
+
+    /**
+     * The graph tab the author is working in: the last one clicked if it is still in front of its window, else the
+     * first in front. Tabs can be split side by side, so being in front alone can name more than one.
+     */
+    private AbpGraphEditorView activeGraphEditor() {
+        if (lastClickedGraph != null && isInFront(lastClickedGraph)) {
+            return lastClickedGraph;
+        }
+        if (isInFront(graphEditor)) {
+            return graphEditor;
+        }
+        if (isInFront(eventGraphEditor)) {
+            return eventGraphEditor;
+        }
+        for (AbpGraphEditorView view : layerEditors.values()) {
+            if (isInFront(view)) {
+                return view;
+            }
+        }
+        return graphEditor;
+    }
+
+    private static boolean isInFront(View view) {
+        ViewContainer container = view.getViewContainer();
+        return container != null && container.isViewSelected(view);
+    }
+
+    private void trackClicks(AbpGraphEditorView view) {
+        view.addEventListener(UIEvents.MOUSE_DOWN, e -> lastClickedGraph = view, true);
     }
 
     /**
@@ -776,11 +821,11 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Fallback for "variable → getter node": drops one in the middle of the Main Anim Graph tab's current level. The
-     * primary route is dragging the row onto a canvas ({@code ESAnimGraphView.onGraphViewDragPerform}).
+     * Fallback for "variable → getter node": drops one in the middle of the current level of the graph tab in front.
+     * The primary route is dragging the row onto a canvas ({@code ESAnimGraphView.onGraphViewDragPerform}).
      */
     public void createGetterAtViewCenter(VariableDeclarationModelBase variable) {
-        if (graphEditor.getCurrentView() instanceof ESAnimGraphView view) {
+        if (activeGraphEditor().getCurrentView() instanceof ESAnimGraphView view) {
             view.createGetterAtCenter(variable);
         }
     }

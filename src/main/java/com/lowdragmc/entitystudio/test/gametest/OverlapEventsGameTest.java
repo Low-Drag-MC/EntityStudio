@@ -175,7 +175,7 @@ public final class OverlapEventsGameTest {
 
     private static boolean unavailable(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return true;
         }
         return false;

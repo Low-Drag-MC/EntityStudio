@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * <p>The failure this feature exists to fix was silence: import lifts a clip's horizontal travel into a
  * {@link RootMotionTrack}, the editor previewed with a component that never consumed one, and a clip walking across a
  * room looked the same as one walking on the spot. A mode that quietly resolves to "don't move" would put it back with
- * nothing in the viewport looking wrong — as the first {@code offset} did, handed the normalized playhead instead of
+ * nothing in the viewport looking wrong — as the first version did, handed the normalized playhead instead of
  * raw time, so every lap boundary contributed minus a whole lap ({@link #loopKeepsGoingOverManyLaps} caught it
  * summing to exactly zero).
  */
@@ -44,17 +44,44 @@ class RootMotionPreviewTest {
         return new Clip("walk", 1f, loop, new Track[] {pose}, Clip.NO_NOTIFIES, motion);
     }
 
-    private static Vector3f offsetAt(RootMotionPreview.Process mode, float prevRaw, float raw, Vector3f accumulated) {
-        return RootMotionPreview.offset(mode, clip(true), prevRaw, raw, accumulated, new Vector3f());
+    /**
+     * A one-second looping clip that walks 4 forward (+Z) while turning a quarter to the left, and rises 1 on the way:
+     * four laps of it are a square back to where it started.
+     */
+    private static Clip turningClip() {
+        Track pose = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, 0f, 0f, 0f, 0f
+        });
+        float half = (float) Math.sin(Math.PI / 4);
+        RootMotionTrack motion = new RootMotionTrack(
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 0f, 1f, 4f
+                }),
+                new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 1f, 0f, half, 0f, half
+                }),
+                1f);
+        return new Clip("turn", 1f, true, new Track[] {pose}, Clip.NO_NOTIFIES, motion);
+    }
+
+    private static Vector3f offsetAt(
+            RootMotionPreview.Process mode, float prevRaw, float raw, RootMotionPreview.Placement accumulated) {
+        return RootMotionPreview.place(mode, clip(true), prevRaw, raw, accumulated, new RootMotionPreview.Placement())
+                .position;
     }
 
     @Test
     void ignoreLeavesThePreviewAtTheOrigin() {
-        Vector3f accumulated = new Vector3f(3f, 0f, 0f); // whatever LOOP had reached
+        var accumulated = new RootMotionPreview.Placement();
+        accumulated.position.x = 3f; // whatever LOOP had reached
         Vector3f offset = offsetAt(RootMotionPreview.Process.IGNORE, 0f, 0.5f, accumulated);
 
         assertEquals(0f, offset.x, EPS, "the mesh plays on the spot");
-        assertEquals(0f, accumulated.x, EPS, "and the running total is dropped, so switching to Loop walks from here");
+        assertEquals(
+                0f,
+                accumulated.position.x,
+                EPS,
+                "and the running total is dropped, so switching to Loop walks from here");
     }
 
     @Test
@@ -71,8 +98,14 @@ class RootMotionPreviewTest {
                 Clip.NO_NOTIFIES,
                 null);
 
-        Vector3f offset = RootMotionPreview.offset(
-                RootMotionPreview.Process.LOOP, plain, 0f, 0.5f, new Vector3f(), new Vector3f());
+        Vector3f offset = RootMotionPreview.place(
+                        RootMotionPreview.Process.LOOP,
+                        plain,
+                        0f,
+                        0.5f,
+                        new RootMotionPreview.Placement(),
+                        new RootMotionPreview.Placement())
+                .position;
 
         assertEquals(0f, offset.x, EPS, "an unextracted clip has no second half to consume");
     }
@@ -80,7 +113,8 @@ class RootMotionPreviewTest {
     /** Half a second of a 4-unit second is 2 units — measured from the curve's start, not from 0. */
     @Test
     void loopAndResetIsThePositionAtThePlayhead() {
-        Vector3f offset = offsetAt(RootMotionPreview.Process.LOOP_AND_RESET, 0f, 0.5f, new Vector3f());
+        Vector3f offset =
+                offsetAt(RootMotionPreview.Process.LOOP_AND_RESET, 0f, 0.5f, new RootMotionPreview.Placement());
 
         assertEquals(2f, offset.x, EPS, "2, not 12 — the curve starts at x=10");
     }
@@ -92,7 +126,7 @@ class RootMotionPreviewTest {
      */
     @Test
     void loopAndResetRetracesTheSamePathEveryLap() {
-        Vector3f accumulated = new Vector3f();
+        var accumulated = new RootMotionPreview.Placement();
         float firstLap = offsetAt(RootMotionPreview.Process.LOOP_AND_RESET, 0f, 0.25f, accumulated).x;
         float secondLap = offsetAt(RootMotionPreview.Process.LOOP_AND_RESET, 1f, 1.25f, accumulated).x;
         float fifthLap = offsetAt(RootMotionPreview.Process.LOOP_AND_RESET, 4f, 4.25f, accumulated).x;
@@ -112,7 +146,7 @@ class RootMotionPreviewTest {
      */
     @Test
     void loopAccumulatesAcrossLapsInsteadOfSnappingBack() {
-        Vector3f accumulated = new Vector3f();
+        var accumulated = new RootMotionPreview.Placement();
         assertEquals(3.6f, offsetAt(RootMotionPreview.Process.LOOP, 0f, 0.9f, accumulated).x, EPS);
 
         float afterWrap = offsetAt(RootMotionPreview.Process.LOOP, 0.9f, 1.1f, accumulated).x;
@@ -125,36 +159,90 @@ class RootMotionPreviewTest {
     /** Several laps keep adding, which is what "the character walks away" means. */
     @Test
     void loopKeepsGoingOverManyLaps() {
-        Vector3f accumulated = new Vector3f();
+        var accumulated = new RootMotionPreview.Placement();
         for (int step = 0; step < 20; step++) { // 20 quarter-seconds = 5 laps of raw time
             offsetAt(RootMotionPreview.Process.LOOP, step * 0.25f, (step + 1) * 0.25f, accumulated);
         }
-        assertEquals(20f, accumulated.x, 1e-3f, "five laps of four units");
+        assertEquals(20f, accumulated.position.x, 1e-3f, "five laps of four units");
     }
 
     /** A non-looping clip runs out rather than lapping, so Loop stops where the curve stops. */
     @Test
     void loopOnAClipThatDoesNotLoopStopsAtTheEnd() {
-        Vector3f accumulated = new Vector3f();
-        RootMotionPreview.offset(RootMotionPreview.Process.LOOP, clip(false), 0f, 3f, accumulated, new Vector3f());
+        var accumulated = new RootMotionPreview.Placement();
+        RootMotionPreview.place(
+                RootMotionPreview.Process.LOOP, clip(false), 0f, 3f, accumulated, new RootMotionPreview.Placement());
 
-        assertEquals(4f, accumulated.x, EPS, "one clip's worth of travel and no more");
+        assertEquals(4f, accumulated.position.x, EPS, "one clip's worth of travel and no more");
     }
 
     /** Switching out of Loop drops the total, so coming back does not jump to a stale position. */
     @Test
     void leavingLoopDropsWhatItHadWalked() {
-        Vector3f accumulated = new Vector3f();
+        var accumulated = new RootMotionPreview.Placement();
         offsetAt(RootMotionPreview.Process.LOOP, 0f, 0.5f, accumulated);
-        assertEquals(2f, accumulated.x, EPS);
+        assertEquals(2f, accumulated.position.x, EPS);
 
         offsetAt(RootMotionPreview.Process.LOOP_AND_RESET, 0.5f, 0.5f, accumulated);
 
-        assertEquals(0f, accumulated.x, EPS, "Reset cleared it too, not just Ignore");
+        assertEquals(0f, accumulated.position.x, EPS, "Reset cleared it too, not just Ignore");
         assertEquals(
                 1f,
                 offsetAt(RootMotionPreview.Process.LOOP, 0.5f, 0.75f, accumulated).x,
                 EPS,
                 "so Loop resumes from the mesh's current place, one quarter-second on");
+    }
+
+    /**
+     * Loop walks a turning clip the way a body does (each step in the heading reached so far): four quarter turns are
+     * a square, back at the start. Summed in the clip's space instead, every lap goes the same way, four laps 16 ahead.
+     */
+    @Test
+    void loopTurnsEachLapByTheTurnsBeforeIt() {
+        Clip clip = turningClip();
+        var accumulated = new RootMotionPreview.Placement();
+        var placed = new RootMotionPreview.Placement();
+        for (int step = 0; step < 8; step++) { // two laps
+            RootMotionPreview.place(
+                    RootMotionPreview.Process.LOOP, clip, step * 0.25f, (step + 1) * 0.25f, accumulated, placed);
+        }
+        assertEquals(4f, accumulated.position.x, 1e-3f, "the second lap went sideways, a quarter turn on");
+        assertEquals(4f, accumulated.position.z, 1e-3f, "after the first went straight ahead");
+
+        for (int step = 8; step < 16; step++) { // two more
+            RootMotionPreview.place(
+                    RootMotionPreview.Process.LOOP, clip, step * 0.25f, (step + 1) * 0.25f, accumulated, placed);
+        }
+        assertEquals(0f, accumulated.position.x, 1e-3f, "four quarter turns close the square");
+        assertEquals(0f, accumulated.position.z, 1e-3f, "four quarter turns close the square");
+    }
+
+    /**
+     * The preview's player already puts the lifted height and heading back on the root joint, so the root object
+     * carries only the rest: within a lap nothing, after laps the rise and turn of the laps before. Carrying it all
+     * would rise twice as high and turn twice as far.
+     */
+    @Test
+    void theRootCarriesOnlyWhatThePoseDoesNotShow() {
+        Clip clip = turningClip();
+        var halfway = RootMotionPreview.place(
+                RootMotionPreview.Process.LOOP_AND_RESET,
+                clip,
+                0f,
+                0.5f,
+                new RootMotionPreview.Placement(),
+                new RootMotionPreview.Placement());
+        assertEquals(2f, halfway.position.z, 1e-3f, "the travel is the root's");
+        assertEquals(0f, halfway.position.y, 1e-3f, "the rise is the pose's");
+        assertEquals(0f, halfway.yaw, 1e-3f, "and so is the turn");
+
+        var accumulated = new RootMotionPreview.Placement();
+        var placed = new RootMotionPreview.Placement();
+        for (int step = 0; step < 5; step++) { // a lap and a quarter
+            RootMotionPreview.place(
+                    RootMotionPreview.Process.LOOP, clip, step * 0.25f, (step + 1) * 0.25f, accumulated, placed);
+        }
+        assertEquals((float) (Math.PI / 2), placed.yaw, 1e-3f, "the root holds the finished lap's quarter turn");
+        assertEquals(1f, placed.position.y, 1e-3f, "and the finished lap's rise, not the quarter the pose shows");
     }
 }

@@ -74,14 +74,15 @@ public class MpRigidCrateScenario implements MPScenario {
         });
         sameOnEachClient(s, "landed");
         // the copy made once: made again every tick (a body remade on the server whenever it was asked), it was a new
-        // copy on every client every tick, and what a push predicted against was gone the next
-        s.allClients("the copy of it stays the same body", b -> b.step(
+        // copy on every client every tick, and what a push predicted against was gone the next. The settle is the idle
+        // after the step it precedes, so it hangs off the note.
+        s.allClients("the copy of it stays the same body", b -> b.settleMs(1000)
+                .step(
                         "note it",
                         ctx -> ctx.put(
                                 COPY,
                                 rigidBody(ctx.mc().level.getEntity(ctx.<Integer>get(ID + ".landed")))
                                         .currentBody()))
-                .settleMs(1000)
                 .check(
                         "the same body a second later",
                         ctx -> ctx.get(COPY)

@@ -144,8 +144,8 @@ public final class ActorLibrary {
      * the way to the other levelled first, so a target on a ledge above is still straight ahead. 1 straight ahead, 0
      * square to one side, -1 straight behind.
      *
-     * <p>⚠️ As Unreal's: the way the actor faces is <b>not</b> levelled, only the way to the other — a body tipped nose
-     * down answers less than 1 for what is straight ahead of it.
+     * <p>As Unreal's, the way the actor faces is not levelled, only the way to the other: a body tipped nose down answers
+     * less than 1 for what is straight ahead of it.
      *
      * @param actor      whose facing; unwired, this script's own body
      * @param otherActor the one it is facing or not

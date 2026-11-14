@@ -159,7 +159,7 @@ public final class EventEntriesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theBodyThatWalkedInRunsItsOwnActorOverlap(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -267,7 +267,7 @@ public final class EventEntriesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPoisonCloudTellsAPigOnceEachWayAndBitesItEverySecond(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -342,7 +342,7 @@ public final class EventEntriesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptThatStartsInsideATriggerIsToldItIsInside(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);
@@ -384,7 +384,7 @@ public final class EventEntriesGameTest {
     @PrefixGameTestTemplate(false)
     public static void anOverlapEndedDuringBeginPlayIsHeardNeitherWay(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         overlapEndedDuringBeginPlay(helper);
@@ -434,7 +434,7 @@ public final class EventEntriesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theTreeChangingShapeDoesNotTellAnOpenOverlapAgain(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         buildFloor(helper);

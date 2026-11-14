@@ -151,8 +151,9 @@ public class MpGasPredictScenario implements MPScenario {
                                 }
                             });
                 })
-                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
+                // each settle is the idle after the step it precedes: J down for 120 ms
                 .settleMs(120)
+                .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .step("let go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil("the bolt committed", ctx -> COMMITS.get() == 1)
@@ -162,11 +163,11 @@ public class MpGasPredictScenario implements MPScenario {
                     return "PREDICTING".equals(commitMode) && manaTick == commitTick && coolingTick == commitTick;
                 })
                 .timeoutMs(10_000)
+                .settleMs(200)
                 .waitUntil("the server's acknowledgement arrives — watching the mana every frame", ctx -> {
                     lowestMana = Math.min(lowestMana, own(ctx).attribute(GasExample.MANA));
                     return own(ctx).isAcknowledged(commitKey);
                 })
-                .settleMs(200)
                 // Per frame, which is what a bar draws. Within the one state read that brings the answer the base
                 // arrives before the acknowledgement (last, as Unreal's), so a listener may hear the cost twice for
                 // that instant: Unreal's predicted and replicated copies coexist until the key catches up too
@@ -188,10 +189,10 @@ public class MpGasPredictScenario implements MPScenario {
                 .timeoutMs(10_000)
                 .waitUntil("the bolt has finished, still cooling down", ctx -> !arcane(own(ctx))
                         .isActive())
-                .step("press J again, while it cools down", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .settleMs(120)
-                .step("let go", EsMpClient::release)
+                .step("press J again, while it cools down", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .settleMs(300)
+                .step("let go", EsMpClient::release)
                 .check("refused right here, for the cooldown, with nothing spent", ctx -> {
                     AbilitySystemComponent own = own(ctx);
                     AbilitySpec spec = arcane(own);

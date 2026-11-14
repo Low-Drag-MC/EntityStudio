@@ -62,8 +62,9 @@ public class MpWallWalkScenario implements MPScenario {
         s.server("stand the driver, the watcher to the south, and a wall two blocks east", sc -> {
             EsMpStage.stand(sc, 0, -6, 0f);
             Map<BlockPos, BlockState> saved = new LinkedHashMap<>();
+            // long enough along +z for the walk below, a second and a half (about six and a half blocks), to end on it
             for (int y = 0; y <= 6; y++) {
-                for (int z = -3; z <= 7; z++) {
+                for (int z = -3; z <= 12; z++) {
                     BlockPos at = BlockPos.containing(WALL_X, EsMpStage.Y + y, EsMpStage.Z + z);
                     saved.put(at, sc.server().overworld().getBlockState(at));
                     sc.server().overworld().setBlock(at, Blocks.STONE.defaultBlockState(), 3);
@@ -98,19 +99,21 @@ public class MpWallWalkScenario implements MPScenario {
                                 .scheduleInstantEffectAsAuthority(
                                         SetGravityEffect.of(MoveEnv.VANILLA_GRAVITY, 0f, 0f))));
 
+        // each settle is the idle after the step it precedes: half a second on the wall, W for a second and a half,
+        // then a second to come to a stop before anything is read
         s.client(EsMpStage.DRIVER, "the driver lands on the wall and walks along it", b -> b.timeoutMs(10_000)
+                .settleMs(500)
                 .waitUntil("standing on the wall", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return onTheWall(mover) && MovementModes.WALKING.equals(mover.state().modeId);
                 })
-                .settleMs(500)
+                .settleMs(1500)
                 .step("hold W", ctx -> {
                     ctx.put(START_Z, ctx.mc().player.getZ());
                     EsMpClient.holdForward(ctx);
                 })
-                .settleMs(1500)
-                .step("let go", EsMpClient::release)
                 .settleMs(1000)
+                .step("let go", EsMpClient::release)
                 .check("it walked along the wall", ctx -> {
                     double went = ctx.mc().player.getZ() - ctx.<Double>get(START_Z);
                     ctx.log("went " + went + " along +z, feet at x "
@@ -138,8 +141,8 @@ public class MpWallWalkScenario implements MPScenario {
                         driver == null ? null : IESEntity.of(driver).esBodyFrame();
                 return onTheWall(frame);
             });
-            b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
-            b.settleMs(600).screenshot("60_wall_walk_the_watcher_sees_the_driver_on_the_wall");
+            b.settleMs(600).step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
+            b.screenshot("60_wall_walk_the_watcher_sees_the_driver_on_the_wall");
         });
 
         s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release)

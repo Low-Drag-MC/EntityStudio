@@ -71,19 +71,16 @@ class ComponentTickTest {
         public void deserialize(CompoundTag tag) {}
     }
 
-    /** A component that does not override {@code updateTick}, which is the whole of "this kind does not tick". */
+    /**
+     * A component that does not override {@code updateTick}, which is the whole of "this kind does not tick". It has
+     * no hook to count its own calls in, so whether it ran is read off {@link PrefabInstance#updateTick}'s count.
+     */
     static final class Silent extends ESComponent {
         static final String TYPE = "es_test_silent";
-
-        int given;
 
         @Override
         public String type() {
             return TYPE;
-        }
-
-        int count() {
-            return given;
         }
     }
 
@@ -121,14 +118,12 @@ class ComponentTickTest {
     void aClassThatDoesNotOverrideTheHookIsNotTicked() {
         ESComponents.register(ESComponentType.of(Silent.TYPE, Silent::new));
         ESObject root = new ESObject("root");
-        Silent silent = root.addComponent(new Silent());
+        root.addComponent(new Silent());
         Ticker ordinary = root.addComponent(new Ticker());
         PrefabInstance tree = adopt(root);
 
-        tree.updateTick();
-        tree.updateTick();
-
-        assertEquals(0, silent.count(), "not in the list — not merely skipped in it");
+        assertEquals(1, tree.updateTick(), "one call a tick, the neighbour's: the silent one is not run");
+        assertEquals(1, tree.updateTick());
         assertEquals(2, ordinary.count(), "and its neighbour is unaffected");
     }
 
@@ -141,12 +136,10 @@ class ComponentTickTest {
     void anUnregisteredKindTicksIfItsClassOverridesTheHook() {
         ESObject root = new ESObject("root");
         Ticker ticker = root.addComponent(new Ticker("es_test_nobody_declared_this"));
-        Silent silent = root.addComponent(new Silent());
+        root.addComponent(new Silent());
 
-        adopt(root).updateTick();
-
+        assertEquals(1, adopt(root).updateTick(), "only the ticker ran: one not overriding the hook is not run");
         assertEquals(1, ticker.count());
-        assertEquals(0, silent.count(), "and one that does not override it still does not");
     }
 
     /**

@@ -3,13 +3,9 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.skeleton.Joint;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
-import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -170,60 +166,6 @@ public final class PreviewSidecarGameTest {
             assertTrue(helper, "and it is gone", !EditorMeta.has(later));
         } finally {
             drop(gone, kept, forgotten);
-        }
-        helper.succeed();
-    }
-
-    /**
-     * A skeleton or blend space file from before the sidecar carried {@code previewSource} in its
-     * asset tag. The codecs no longer write the key, so the first open moves the value into the
-     * sidecar — otherwise the next save would have dropped the author's choice on the floor.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void anOldFilesPreviewSourceIsMovedIntoTheSidecarOnce(GameTestHelper helper) {
-        File dir = new File(LDLib2.getAssetsDir(), "entitystudio/gametest_sidecar");
-        assertTrue(helper, "the scratch folder exists", dir.isDirectory() || dir.mkdirs());
-        FilePath rig = new FilePath(new File(dir, "old_rig.es_skeleton.nbt"));
-        try {
-            Skeleton skeleton = new Skeleton(new Joint[] {new Joint("root", -1)}, new LocalPose(1));
-            CompoundTag data = SkeletonCodec.write(skeleton);
-            data.putString("previewSource", "models/fox.es_source"); // what the old codec wrote
-            CompoundTag wrapper = new CompoundTag();
-            wrapper.putString("type", "es_skeleton");
-            wrapper.put("data", data);
-            NbtIo.write(wrapper, rig.file.toPath());
-
-            assertEq(
-                    helper,
-                    "the old key is read as a Source Model subject",
-                    PreviewSubject.source("models/fox.es_source"),
-                    PreviewSubjects.legacySourceOf(rig));
-            assertTrue(helper, "nothing in the sidecar yet", !EditorMeta.has(rig));
-            assertEq(
-                    helper,
-                    "recordedOrLegacy answers with it",
-                    PreviewSubject.source("models/fox.es_source"),
-                    PreviewSubjects.recordedOrLegacy(rig));
-            assertEq(
-                    helper,
-                    "and moved it into the sidecar",
-                    PreviewSubject.source("models/fox.es_source"),
-                    EditorMeta.previewSubject(rig));
-
-            // a save through today's codec drops the key from the file; the sidecar still knows
-            wrapper.put("data", SkeletonCodec.write(skeleton));
-            NbtIo.write(wrapper, rig.file.toPath());
-            assertEq(helper, "the file no longer says", PreviewSubject.NONE, PreviewSubjects.legacySourceOf(rig));
-            assertEq(
-                    helper,
-                    "the sidecar still does",
-                    PreviewSubject.source("models/fox.es_source"),
-                    PreviewSubjects.recordedOrLegacy(rig));
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        } finally {
-            drop(rig);
         }
         helper.succeed();
     }

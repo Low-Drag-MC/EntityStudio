@@ -83,7 +83,7 @@ public final class ProjectileColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSnowballHitsAColliderOnAMovingBody(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -144,7 +144,7 @@ public final class ProjectileColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aColliderDoesNotStealAHitVanillaMetSooner(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -201,7 +201,7 @@ public final class ProjectileColliderGameTest {
     @PrefixGameTestTemplate(false)
     public static void aVolumeThatOptsOutIsNotHitByAProjectile(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ESGameTestHelpers.buildFloor(helper);

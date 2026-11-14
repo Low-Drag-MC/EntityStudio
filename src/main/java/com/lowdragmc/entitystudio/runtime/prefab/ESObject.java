@@ -128,7 +128,7 @@ public class ESObject implements ESTarget, Destroyable {
         this.name = name;
     }
 
-    /** What this object is called — the Hierarchy's row, and what Get ESObject finds it by. */
+    /** What this object is called — the Hierarchy's row, and what Find Object finds it by. */
     @ScriptCallable(name = "getObjectName", pure = true)
     public String name() {
         return name;
@@ -188,7 +188,7 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * <b>Whether this object is actually running</b> — Unity's {@code activeInHierarchy}: switched on here and at
+     * Whether this object is actually running — Unity's {@code activeInHierarchy}: switched on here and at
      * every parent, and part of a live tree.
      *
      * @implNote {@link #isEnabledInTree()} and in a tree somebody owns. The ownership half makes it safe to act on: a
@@ -253,8 +253,7 @@ public class ESObject implements ESTarget, Destroyable {
      * <p>glTF carries no unit convention (the Khronos Fox is about 79 units tall, a Mixamo rig ~1). It used to hold the
      * model's own units, which the renderer divided by to fit a prefab to its host; the import now bakes the fitted
      * scale into the asset, and {@code PrefabBuilder} measures the result and records it here. Read by
-     * {@link PrefabInstance#hostScale} ({@code ESMountFlags.FIT_HOST}) and by {@code PrefabFile}'s migration of files
-     * still in model units.
+     * {@link PrefabInstance#hostScale} ({@code ESMountFlags.FIT_HOST}).
      */
     public float unitHeight() {
         return unitHeight;
@@ -423,8 +422,8 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * The top of this object's tree. ⚠️ The <b>tree's</b> root, which a nested prefab's contents are part of — a
-     * sword mounted under a hand answers the character's root, not the sword's.
+     * The top of this object's tree. The tree's root, which a nested prefab's contents are part of — a sword nested
+     * under a hand answers the character's root, not the sword's.
      */
     @ScriptCallable(name = "getRoot", pure = true)
     public ESObject root() {
@@ -436,8 +435,8 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * The objects directly under this one, in Hierarchy order — <b>not</b> the whole subtree; Get ESObjects with an
-     * empty name gives that.
+     * The objects directly under this one, in Hierarchy order — not the whole subtree; Find Objects with an empty
+     * name gives that.
      *
      * @implNote A read-only view of the live list; a script's pin gets a copy.
      */
@@ -449,7 +448,7 @@ public class ESObject implements ESTarget, Destroyable {
     // ---- across to the entity ----
 
     /**
-     * The entity this object's prefab is mounted on — for <b>any</b> object, not only a script's own. Feed it to the
+     * The entity this object's prefab is mounted on — for any object, not only a script's own. Feed it to the
      * entity and world nodes: damage it, teleport it, ask where it is looking.
      *
      * @return the entity, or nothing for a tree on no entity — a document, a prefab placed in a world
@@ -496,14 +495,13 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Puts a prefab into the world — Unreal's {@code Spawn Actor from Class} ({@code K2Node_SpawnActorFromClass}): the
-     * class picked on the node, its spawn parameters the pins under it, set before its {@code Begin Play}, which runs
-     * before the node goes on.
+     * Puts a prefab into the world — Unreal's {@code Spawn Actor from Class}: the class picked on the node, its spawn
+     * parameters the pins under it, set before its {@code Begin Play}, which runs before the node goes on.
      *
-     * <p>⚠️ On the machine that runs it. On the server it stands on a body of its own ({@link StudioEntities}), which every
-     * player near it is told about — Unreal's actor that replicates — unless {@code serverOnly} keeps it there. On a
-     * client it goes into that client's level alone ({@link LocalPrefabs}), as Unreal's spawn on a client does. A script
-     * runs on the server and on every client that has its body, so gate the spawn on the side that should make it.
+     * <p>It spawns on the machine that runs it. On the server it stands on a body of its own, which every player near
+     * it is told about — Unreal's actor that replicates — unless Server Only keeps it there. On a client it goes into
+     * that client's level alone, as Unreal's spawn on a client does. A script runs on the server and on every client
+     * that has its body, so gate the spawn on the side that should make it.
      *
      * @param context     the run
      * @param prefabClass the prefab, and what to set on it first
@@ -575,11 +573,10 @@ public class ESObject implements ESTarget, Destroyable {
 
     /**
      * Takes the prefab this object is in out of the world — Unreal's {@code DestroyActor}: its body with it, when it
-     * is a body's own ({@link StudioEntities}); the mount it is worn as, when some other entity wears it; the tree,
-     * when it stands by itself.
+     * is a body's own; the mount it is worn as, when some other entity wears it; the tree, when it stands by itself.
      *
-     * <p>⚠️ A body and a mount are the server's to take away, as a replicated actor is its authority's: on a client
-     * this says so and does nothing.
+     * <p>A body and a mount are the server's to take away, as a replicated actor is its authority's: on a client this
+     * logs a warning and does nothing.
      */
     @ScriptCallable(keywords = "destroy actor")
     public void destroyPrefab() {

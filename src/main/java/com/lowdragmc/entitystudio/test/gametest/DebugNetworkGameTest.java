@@ -90,6 +90,7 @@ public final class DebugNetworkGameTest {
         } finally {
             ops.remove(profile);
             DebugNetwork.forget(id);
+            helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
     }

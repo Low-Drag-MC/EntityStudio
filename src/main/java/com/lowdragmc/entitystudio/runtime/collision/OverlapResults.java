@@ -7,7 +7,7 @@ import java.util.List;
 import net.minecraft.world.entity.Entity;
 
 /**
- * <b>What an overlap found</b> — Unreal's {@code OutActors} and the {@code bool} its overlaps answer, with a row per
+ * What an overlap found — Unreal's {@code OutActors} and the {@code bool} its overlaps answer, with a row per
  * volume beside them.
  *
  * @param actors  every entity found, each once

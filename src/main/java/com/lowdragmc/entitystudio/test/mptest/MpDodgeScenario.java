@@ -113,10 +113,10 @@ public class MpDodgeScenario implements MPScenario {
                 .step("out of its own way", EsMpClient::firstPerson)
                 .step("face them", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
                 .timeoutMs(25_000)
+                .settleMs(400)
                 .waitUntil(
                         "a tree for the driver reaches this client",
                         ctx -> EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, MOUNT))
-                .settleMs(400)
                 .screenshot("90_before_the_roll"));
 
         s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b
@@ -136,10 +136,11 @@ public class MpDodgeScenario implements MPScenario {
          * nothing of the kind). Plain walking is the control, and it has to be the same walk (same prefab, key and
          * client) or it is not one.
          */
-        s.client(EsMpStage.DRIVER, "just walk for a moment", b -> b.step("hands off", EsMpClient::release)
-                .settleMs(250)
-                .step("hold W", EsMpClient::holdForward)
-                .settleMs(400));
+        // up to speed before the count starts: the 400 ms hang off the hold so they pass before the segment ends
+        s.client(EsMpStage.DRIVER, "just walk for a moment", b -> b.settleMs(250)
+                .step("hands off", EsMpClient::release)
+                .settleMs(400)
+                .step("hold W", EsMpClient::holdForward));
         s.server("count a plain walk, with no montage anywhere near it", sc -> {
             MoveDebug.reset();
             MoveDebug.logCorrections = true;
@@ -260,15 +261,17 @@ public class MpDodgeScenario implements MPScenario {
                 // happened. A person doing this twice lets go in between; so does this.
                 // false, not null: the context is backed by a map that will not hold one, and clearing the latch
                 // with null threw an NPE whose only trace was "step 'hands off' ERROR - null".
+                // Each settleMs is the idle after the step it precedes, so it is how long that step's keys stay as
+                // they are: 250 ms with nothing down, a 700 ms walk, then V for 120 ms.
+                .settleMs(250)
                 .step("hands off", ctx -> {
                     ctx.put(SAID_NO_ROLL, false);
                     EsMpClient.release(ctx);
                 })
-                .settleMs(250)
-                .step("hold W", EsMpClient::holdForward)
                 .settleMs(WALK_BEFORE_ROLL_MS)
-                .step("tap V, still walking", ctx -> EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
+                .step("hold W", EsMpClient::holdForward)
                 .settleMs(120)
+                .step("tap V, still walking", ctx -> EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY))
                 .step("let go of V, keep walking", EsMpClient::holdForward)
                 .timeoutMs(20_000)
                 .waitUntil("the roll has started", MpDodgeScenario::rollingAndSaying)

@@ -142,7 +142,7 @@ public final class CollisionDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMultiTraceMarksEveryHitAnOverlapInTheHitColour(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         int way = 0xFF101010;

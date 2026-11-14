@@ -31,11 +31,6 @@ public final class ESShaders {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         ESVertexFormats.init();
-        // GL recycles program names, so a new program can be handed an old one's id and a uniform
-        // location cached against it would answer for the wrong program. This is the only moment that
-        // can happen, so it is the only place that has to invalidate.
-        InstanceBatcher.invalidateProgramCache();
-        MeshDrawCall.invalidateProgramCache();
         // Ask, and so log, what this context can do: the first point on the render thread where the
         // answer is knowable and about to matter. Which tier a client lands in is otherwise
         // invisible: every tier draws the same picture.

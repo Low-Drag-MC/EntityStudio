@@ -161,9 +161,13 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     private boolean controlRotationFromPawn = true;
 
     /**
-     * Its body's team, a gameplay tag ({@code team.ares}), none for no team — Unreal's {@code AAIController::TeamID},
-     * which is a number there (doc 52 §4.19.21). The same team is friendly and another hostile, unless a team settings
-     * table or a mod's solver says otherwise. Set in the Inspector here, where Unreal's is set in C++.
+     * Its body's team, a gameplay tag ({@code team.something}), none for no team — Unreal's
+     * {@code AAIController::TeamID}, which is a number there. The same team is friendly and another hostile, unless Set
+     * Team Attitude, a team settings table or a mod's solver says otherwise. Set in the Inspector here, where Unreal's is
+     * set in C++.
+     *
+     * @implNote A tag rather than Unreal's number: readable, picked from the declared tags, and extendable by another
+     *           mod's tag table (doc 52 §4.19.21).
      */
     @Configurable(name = "es.ai_controller.team", tips = "es.ai_controller.team.tips")
     @ScriptProperty(getter = "getTeam", setter = "setTeam")
@@ -338,9 +342,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Moves the body to {@code goal}</b>, wherever it goes — Unreal's {@code Move To Actor}, its pins with
-     * {@link MoveRequest}'s defaults (one set whichever way a move is asked for, doc 50 §5.5 deviation 3). A move under
-     * way ends {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}. Move Completed says how this one ends.
+     * Moves the body to {@code goal}, wherever it goes — Unreal's {@code Move To Actor}. Unlike Unreal's, Can Strafe is
+     * off by default: every way of asking for a move has the same defaults. A move under way ends
+     * {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}. Move Completed says how this one ends.
      *
      * @param goal             the body to go to
      * @param acceptanceRadius how near is near enough, blocks; −1 for a tenth of this body's radius
@@ -350,6 +354,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      * @param filterClass      which ground it crosses and what that costs; blank for this controller's default
      * @param allowPartialPath set off toward a goal it cannot reach, to as near as it gets
      * @return whether a move was made, and its id — what Move Completed names it by
+     * @implNote The pin defaults are {@link MoveRequest}'s, one set for every way in (doc 50 §5.5 deviation 3): Unreal's
+     *           {@code MoveToActor}, {@code MoveToLocation}, AI MoveTo node and request struct each have their own.
      */
     @ScriptCallable(
             name = "moveToActor",
@@ -389,9 +395,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Moves the body to {@code dest}</b> — Unreal's {@code Move To Location}, its pins with {@link MoveRequest}'s
-     * defaults: so the place is put on the ground first unless told not to, where Unreal's alone of its ways in does not
-     * (doc 50 §5.5 deviation 3). A move under way ends {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}.
+     * Moves the body to {@code dest} — Unreal's {@code Move To Location}. Unlike Unreal's, Project Destination To
+     * Navigation is on and Can Strafe off by default: every way of asking for a move has the same defaults. A move under
+     * way ends {@code ABORTED | NEW_REQUEST | FORCED_SCRIPT}.
      *
      * @param dest                           where to go
      * @param acceptanceRadius               how near is near enough, blocks; −1 for a tenth of this body's radius
@@ -403,6 +409,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      *                                       default
      * @param allowPartialPath               set off toward a place it cannot reach, to as near as it gets
      * @return whether a move was made, and its id — what Move Completed names it by
+     * @implNote The pin defaults are {@link MoveRequest}'s, one set for every way in (doc 50 §5.5 deviation 3).
      */
     @ScriptCallable(
             name = "moveToLocation",
@@ -433,7 +440,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Stops moving</b> — Unreal's {@code StopMovement}: the move ends {@code ABORTED | MOVEMENT_STOP | FORCED_SCRIPT},
+     * Stops moving — Unreal's {@code StopMovement}: the move ends {@code ABORTED | MOVEMENT_STOP | FORCED_SCRIPT},
      * and the body stops.
      */
     @ScriptCallable(
@@ -539,8 +546,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Asks where {@code predictedActor} will be</b> — Unreal's {@code RequestControllerPredictionEvent}: its perception
-     * is told, as a prediction stimulus, where the body will be in {@code predictionTime} seconds.
+     * Asks where {@code predictedActor} will be — Unreal's {@code RequestControllerPredictionEvent}: its perception is
+     * told, as a prediction stimulus, where the body will be in {@code predictionTime} seconds.
      *
      * @param predictedActor the body foreseen
      * @param predictionTime how far ahead, seconds
@@ -565,11 +572,11 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     public void actorsPerceptionUpdated(List<Entity> updatedActors) {}
 
     /**
-     * <b>Whether nothing blocks its eyes from {@code other}</b> — Unreal's {@code AAIController::LineOfSightTo}
-     * ({@code AIController.cpp:313-400}): from {@code viewPoint} — its body's eyes when that is the zero vector — to the
-     * middle of {@code other}; failing that, for a living body within 80 blocks, to the top of it (Unreal's head, the
-     * capsule's top). Unreal's extra looks at the four sides are off by default ({@code bSkipExtraLOSChecks}), and are
-     * not made here; {@code alternateChecks} changes nothing for that reason.
+     * Whether nothing blocks its eyes from {@code other} — Unreal's {@code AAIController::LineOfSightTo}: from
+     * {@code viewPoint} — its body's eyes when that is the zero vector — to the middle of {@code other}; failing that, for
+     * a living body within 80 blocks, to the top of it (Unreal's head, the capsule's top). Unreal's extra looks at the
+     * four sides are off by default ({@code bSkipExtraLOSChecks}), and are not made here; {@code alternateChecks} changes
+     * nothing for that reason.
      *
      * @param other           the body looked at
      * @param viewPoint       where it looks from; the zero vector for its body's eyes
@@ -729,7 +736,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Looks at {@code newFocus}</b> — Unreal's {@code SetFocus}, at the gameplay priority as Unreal's Blueprint one
+     * Looks at {@code newFocus} — Unreal's {@code SetFocus}, at the gameplay priority as Unreal's Blueprint one
      * is: above the move's own focus; none clears it.
      *
      * @param newFocus what to look at
@@ -750,7 +757,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
     }
 
     /**
-     * <b>Looks at {@code fp}</b> — Unreal's {@code SetFocalPoint}, at the gameplay priority as Unreal's Blueprint one is.
+     * Looks at {@code fp} — Unreal's {@code SetFocalPoint}, at the gameplay priority as Unreal's Blueprint one is.
      *
      * @param fp where to look
      */

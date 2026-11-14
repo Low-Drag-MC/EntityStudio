@@ -65,33 +65,6 @@ class BlendSpaceCodecTest {
         assertEquals(-90f, back.sample(2).y(), EPS);
     }
 
-    /**
-     * A file from before smoothing had a type stored the time constant of an exponential. Read as
-     * Unreal's Smoothing Time it would be e times snappier; it is converted instead, so the blend
-     * space that was saved responds exactly as it did.
-     */
-    @Test
-    void anOldSmoothingIsReadAsTheExponentialItWas() {
-        CompoundTag tag = BlendSpaceCodec.write(BlendSpace.empty("Old"));
-        CompoundTag axis = tag.getCompound("axisX");
-        axis.remove("smoothingType");
-        axis.remove("dampingRatio");
-        axis.remove("maxSpeed");
-        axis.remove("wrapInput");
-        axis.putFloat("smoothing", 0.15f);
-
-        BlendSpace.Axis read = BlendSpaceCodec.read(tag).axisX();
-        assertEquals(BlendSpace.SmoothingType.EXPONENTIAL, read.smoothing().type());
-        assertEquals(0.15f * (float) Math.E, read.smoothing().time(), 1e-5f);
-        assertFalse(read.wrapInput(), "nothing wrapped before there was a way to say so");
-
-        axis.putFloat("smoothing", 0f);
-        assertEquals(
-                BlendSpace.Smoothing.NONE,
-                BlendSpaceCodec.read(tag).axisX().smoothing(),
-                "and no smoothing stays none");
-    }
-
     /** A type this build does not know — a newer file — falls back to Unreal's default rather than failing. */
     @Test
     void anUnknownSmoothingTypeReadsAsTheDefault() {
@@ -120,34 +93,6 @@ class BlendSpaceCodecTest {
         assertNull(back.axisY());
         assertFalse(back.isTwoDimensional());
         assertEquals(1, back.sampleCount());
-    }
-
-    /**
-     * The preview model left the asset for the editor's sidecar. The codec writes no trace of it,
-     * and a file from before — which carries one — still opens; the editor reads that key once for
-     * migration ({@code PreviewSubjects.legacySourceOf}), not this codec.
-     */
-    @Test
-    void thePreviewModelIsNoLongerPartOfTheAssetAndAnOldFileStillOpens() {
-        CompoundTag written = BlendSpaceCodec.write(BlendSpace.empty("Fresh"));
-        assertFalse(written.contains("previewSource"), "nothing editor-only is written");
-
-        CompoundTag old = BlendSpaceCodec.write(BlendSpace.empty("Old"));
-        old.putString("previewSource", "models/amy.es_source");
-        BlendSpace back = BlendSpaceCodec.read(old);
-        assertEquals("Old", back.name());
-        assertFalse(BlendSpaceCodec.write(back).contains("previewSource"), "and it is not carried forward");
-    }
-
-    @Test
-    void gridSettingsDefaultForAssetsWrittenBeforeThemExisted() {
-        CompoundTag tag = BlendSpaceCodec.write(BlendSpace.empty("Old"));
-        tag.getCompound("axisX").remove("gridDivisions");
-        tag.getCompound("axisX").remove("snapToGrid");
-
-        BlendSpace.Axis axis = BlendSpaceCodec.read(tag).axisX();
-        assertEquals(4, axis.gridDivisions());
-        assertTrue(axis.snapToGrid());
     }
 
     @Test

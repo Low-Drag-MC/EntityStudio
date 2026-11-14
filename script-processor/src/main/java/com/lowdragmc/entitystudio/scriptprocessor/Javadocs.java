@@ -7,8 +7,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * <b>A javadoc comment as the text a script author reads</b> — what Unreal's UHT does to a header comment
- * before it becomes a node's tooltip ({@code Parsers/UhtParsingScope.cs:260} {@code FormatCommentForToolTip}):
+ * A javadoc comment as the text a script author reads — what Unreal's UHT does to a header comment before it
+ * becomes a node's tooltip ({@code UhtParsingScope.FormatCommentForToolTip}):
  * the body, each {@code @param}, and {@code @return}, with the markup taken out.
  *
  * <p>Inline tags become their text ({@code {@code x}} is {@code x}, {@code {@link A#b}} is {@code A.b} or its
@@ -16,7 +16,7 @@ import java.util.Map;
  * whitespace inside a paragraph collapses to one space. Paragraphs are separated by a blank line. Any other block
  * tag — {@code @implNote} for what only a Java reader needs — is left out.
  *
- * <p>⚠️ Inline tags are lifted out <b>before</b> the HTML is stripped and put back after, because what they
+ * <p>Inline tags are lifted out before the HTML is stripped and put back after, because what they
  * hold is code — {@code {@code List<Entity>}} — and a tag stripper would eat the {@code <Entity>}.
  */
 final class Javadocs {

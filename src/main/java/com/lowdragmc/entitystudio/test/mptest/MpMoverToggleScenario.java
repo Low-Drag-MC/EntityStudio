@@ -49,21 +49,25 @@ public class MpMoverToggleScenario implements MPScenario {
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverMover(sc) != null);
 
+        // each settle is the idle after the step it precedes: W held five seconds, as es_mp_dimension_hop's
         s.client(
                 EsMpStage.DRIVER, "the driver predicts, and walks its requests well past zero", b -> b.timeoutMs(20_000)
                         .waitUntil("and this copy is the one predicting", ctx -> {
                             MovementComponent mover = EsMpClient.ownMover(ctx);
                             return mover != null && mover.role() == MovementRole.AUTONOMOUS;
                         })
-                        .step("hold W", EsMpClient::holdForward)
                         .settleMs(5000)
-                        .step("let go", EsMpClient::release)
-                        .settleMs(500));
+                        .step("hold W", EsMpClient::holdForward)
+                        .settleMs(500)
+                        .step("let go", EsMpClient::release));
 
         s.server("switch the mover off, and remember how far the requests had got", sc -> {
             ServerPrediction prediction = EsMpStage.driverMover(sc).peekPrediction();
             int seq = prediction == null ? -1 : prediction.lastAppliedSeq();
-            sc.log("the server had run the driver's requests up to " + seq);
+            double walked = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;
+            sc.log("the server had run the driver's requests up to " + seq + " and walked it " + walked);
+            // the walk first: it is what the requests are meant to come from, so the count below is the walk's
+            sc.check("the server walked the driver before the switch", walked > 10.0);
             sc.check("the requests had run up", seq > 60);
             sc.put(SEQ_BEFORE, seq);
             MovementComponent mover = EsMpStage.driverMover(sc);
@@ -88,14 +92,14 @@ public class MpMoverToggleScenario implements MPScenario {
         s.client(EsMpStage.DRIVER, "back on, the driver predicts again and walks", b -> b.step(
                         "on", ctx -> ctx.<MovementComponent>get(CLIENT_MOVER).setEnabled(true))
                 .timeoutMs(5_000)
+                .settleMs(1000)
                 .waitUntil(
                         "predicting again",
                         ctx -> ctx.<MovementComponent>get(CLIENT_MOVER).role() == MovementRole.AUTONOMOUS)
-                .settleMs(1000)
-                .step("hold W", EsMpClient::holdForward)
                 .settleMs(1500)
-                .step("let go", EsMpClient::release)
-                .settleMs(1000));
+                .step("hold W", EsMpClient::holdForward)
+                .settleMs(1000)
+                .step("let go", EsMpClient::release));
 
         s.server("the server walked it: its requests were run, not taken for ones it had already run", sc -> {
             double went = sc.player(EsMpStage.DRIVER).getZ() - EsMpStage.Z;

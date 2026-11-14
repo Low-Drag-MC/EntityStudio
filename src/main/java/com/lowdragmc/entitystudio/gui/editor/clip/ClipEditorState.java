@@ -61,7 +61,7 @@ public final class ClipEditorState extends TimelineState {
      */
     // Loop and Reset by default, not Ignore. Persona asks for LoopAndReset from the start
     // (UDebugSkelMeshComponent's RequestedProcessRootMotionMode) and only falls back to Ignore while the asset has no
-    // root motion, which RootMotionPreview.offset does on its own by moving nothing when the clip has no travel
+    // root motion, which RootMotionPreview.place does on its own by moving nothing when the clip has no travel
     // curve. Opening a clip that crosses a room and seeing it walk on the spot was the complaint.
     private RootMotionPreview.Process rootMotionProcess = RootMotionPreview.Process.LOOP_AND_RESET;
 

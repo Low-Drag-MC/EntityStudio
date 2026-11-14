@@ -6,16 +6,19 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How an active effect came off</b> — Unreal's {@code FGameplayEffectRemovalInfo}, what every removal tells whoever
+ * How an active effect came off — Unreal's {@code FGameplayEffectRemovalInfo}, what every removal tells whoever
  * was listening for it.
  *
  * @param prematureRemoval   whether something took it off before it ran out — a cure, a dispel, a removal by handle;
- *                           false when its clock ran out. ⚠️ On a client's copy it is always false, as Unreal's
- *                           effectively is: the copy is taken off when the authority's is, and never learns why
+ *                           false when its clock ran out. On a client it is always false for an effect the server
+ *                           applied: the client's copy comes off when the server's does, and never learns why
  * @param predictionRejected whether it was a client's prediction the server refused
  * @param stackCount         how many stacks it had when it came off
  * @param effectContext      where it came from
  * @param activeEffect       the effect itself, for Java — Unreal's {@code ActiveEffect}, which no Blueprint sees
+ * @implNote The always-false {@code prematureRemoval} on a client copy is what Unreal does in practice: its client
+ *           copy ({@code FActiveGameplayEffect::PreReplicatedRemove}) only reports a premature removal when it holds a
+ *           duration timer, and a copy received from the server never does.
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)

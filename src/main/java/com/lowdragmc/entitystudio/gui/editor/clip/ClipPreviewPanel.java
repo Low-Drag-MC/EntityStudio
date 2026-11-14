@@ -43,6 +43,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -81,7 +82,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     private static final int TRAJECTORY_COLOR = 0xFFFFC24A;
     private static final int TRAJECTORY_HEAD_COLOR = 0xFFFFFFFF;
     /** Where {@link RootMotionPreview.Process#LOOP} has walked to; reset by the other two modes. */
-    private final Vector3f rootMotionAccumulated = new Vector3f();
+    private final RootMotionPreview.Placement rootMotionAccumulated = new RootMotionPreview.Placement();
+
+    private final RootMotionPreview.Placement rootMotionPlacement = new RootMotionPreview.Placement();
 
     private float rootMotionPrevTime;
     /** The tree's owner — held so it can be freed; see {@link #rebuild}. */
@@ -377,16 +380,17 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
             return;
         }
         // getTime(), not state.playhead(): the playhead is normalized for the ruler, and lap counting needs the raw
-        // monotonic clock (see RootMotionPreview.offset)
+        // monotonic clock (see RootMotionPreview.place)
         float raw = current.getTime();
-        root.transform()
-                .localPosition(RootMotionPreview.offset(
-                        state.rootMotionProcess(),
-                        state.document.toAsset(),
-                        rootMotionPrevTime,
-                        raw,
-                        rootMotionAccumulated,
-                        new Vector3f()));
+        RootMotionPreview.Placement placement = RootMotionPreview.place(
+                state.rootMotionProcess(),
+                state.document.toAsset(),
+                rootMotionPrevTime,
+                raw,
+                rootMotionAccumulated,
+                rootMotionPlacement);
+        root.transform().localPosition(placement.position);
+        root.transform().localRotation(new Quaternionf().rotationY(placement.yaw));
         rootMotionPrevTime = raw;
     }
 

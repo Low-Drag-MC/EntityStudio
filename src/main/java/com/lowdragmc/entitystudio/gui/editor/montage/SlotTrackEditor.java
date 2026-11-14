@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
@@ -120,7 +122,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         UIElement row = new UIElement();
-        row.setId("es_montage_slot_header");
+        row.setId(ctx.idPrefix() + "_slot_header_" + safeKey(track));
         row.addClass("es-clip-track-notify");
         row.layout(l -> {
             l.flex(1);
@@ -148,7 +150,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
         UIElement lane = laneShell(
                 ctx,
                 track,
-                "es_montage_lane_slot",
+                ctx.idPrefix() + "_lane_slot_" + safeKey(track),
                 (graphics, x, y, w, h) -> drawSegments(ctx, graphics, track, st, x, y, w, h));
         lane.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> onHoverTooltips(ctx, track, lane, e));
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onMouseDown(ctx, track, st, e));

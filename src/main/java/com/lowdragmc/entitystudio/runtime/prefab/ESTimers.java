@@ -277,8 +277,7 @@ public final class ESTimers {
 
     /**
      * Seconds until it next fires — Unreal's {@code Get Timer Remaining Time by Handle}, and its answers where there
-     * is none: 0 for a handle never set, -1 for a timer that is gone ({@code KismetSystemLibrary.cpp:1131-1143}, the
-     * timer manager's -1 behind it).
+     * is none: 0 for a handle never set, -1 for a timer that is gone.
      *
      * @param handle what {@code Set Timer by Event} handed back
      */
@@ -293,7 +292,7 @@ public final class ESTimers {
 
     /**
      * Seconds since it was set or last fired — Unreal's {@code Get Timer Elapsed Time by Handle}: 0 for a handle
-     * never set, -1 for a timer that is gone ({@code KismetSystemLibrary.cpp:1086-1098}, {@code TimerManager.cpp:949}).
+     * never set, -1 for a timer that is gone.
      *
      * @param handle what {@code Set Timer by Event} handed back
      */
@@ -319,8 +318,8 @@ public final class ESTimers {
 
     /**
      * Seconds this clock has ticked — the tree's age in game time, Unreal's
-     * {@code GetGameTimeSinceCreation}. Zero in the editor, where nothing ticks, and from zero again when the
-     * prefab is instantiated again. The world's time of day is the blueprint library's level node.
+     * {@code GetGameTimeSinceCreation}. It starts from zero each time the prefab is instantiated, and counts in the
+     * prefab editor too, which ticks its document. The world's own clock is the World Time node.
      */
     @ScriptCallable(name = "getTimeSinceCreation", pure = true)
     public float now() {

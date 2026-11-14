@@ -118,18 +118,19 @@ public class MpRigidDeckScenario implements MPScenario {
                 .step(
                         "note the corrections",
                         ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
-                .step("press space", EsMpClient::holdJump)
+                // each settle is the idle after the step it precedes: space down for 100 ms, and 300 ms on the deck
+                // before the count is read
                 .settleMs(100)
+                .step("press space", EsMpClient::holdJump)
                 .step("let go", EsMpClient::release)
-                .settleMs(300)
                 .timeoutMs(5_000)
+                .settleMs(300)
                 .waitUntil("down on the deck again", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover instanceof CharacterMovementComponent character
                             && character.isGrounded()
                             && onDeck(mover);
                 })
-                .settleMs(300)
                 .check("and the server never corrected the jump", ctx -> {
                     int cost = EsMpClient.ownMover(ctx).correctionsApplied() - ctx.<Integer>get(CORRECTIONS);
                     ctx.log("a jump on the moving deck cost " + cost + " correction(s)");

@@ -151,12 +151,14 @@ public class MpBasedBoatScenario implements MPScenario {
                 .step(
                         "note the corrections",
                         ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
-                .step("press space", EsMpClient::holdJump)
+                // each settle is the idle after the step it precedes: space down for 100 ms, and 300 ms on the deck
+                // before the count is read
                 .settleMs(100)
+                .step("press space", EsMpClient::holdJump)
                 .step("let go", EsMpClient::release)
-                .settleMs(300)
                 // waited for, not a fixed time after: under a full sweep's load a second is not twenty ticks
                 .timeoutMs(5_000)
+                .settleMs(300)
                 .waitUntil("down on the boat again", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     boolean standing = mover instanceof CharacterMovementComponent character && character.isGrounded();
@@ -164,7 +166,6 @@ public class MpBasedBoatScenario implements MPScenario {
                             && mover.state().isCarriedByBase()
                             && mover.state().movementBaseKey() == ctx.<Integer>get(BOAT_ID);
                 })
-                .settleMs(300)
                 .check("and the server never corrected the jump", ctx -> {
                     int cost = EsMpClient.ownMover(ctx).correctionsApplied() - ctx.<Integer>get(CORRECTIONS);
                     ctx.log("a jump on the moving boat cost " + cost + " correction(s)");

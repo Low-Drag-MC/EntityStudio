@@ -184,14 +184,19 @@ class LangCoverageTest {
     /**
      * Every source file of the mod, walked from the working directory rather than the compiled classes: what is
      * checked is a string in an annotation, whatever the annotation's retention.
+     *
+     * <p>Run from anywhere else it finds nothing, and both tests would pass having read no code, so that fails.
      */
     private static List<Path> sources() throws IOException, URISyntaxException {
         Path root = Path.of("src/main/java/com/lowdragmc/entitystudio");
-        if (!Files.isDirectory(root)) {
-            return List.of();
-        }
+        assertTrue(
+                Files.isDirectory(root),
+                "no sources under " + root.toAbsolutePath() + ": run from the project directory");
         try (Stream<Path> files = Files.walk(root)) {
-            return files.filter(path -> path.toString().endsWith(".java")).toList();
+            List<Path> found =
+                    files.filter(path -> path.toString().endsWith(".java")).toList();
+            assertFalse(found.isEmpty(), "no .java files under " + root.toAbsolutePath());
+            return found;
         }
     }
 }

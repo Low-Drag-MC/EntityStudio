@@ -918,7 +918,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Lets go of every one of the tags once — Unreal's {@code RemoveLooseGameplayTags}: as one change, whoever listens
-     * told once all of them are off ({@code AbilitySystemComponent.cpp:830-872}).
+     * told once all of them are off.
      *
      * @param gameplayTags    the tags
      * @param shouldReplicate they were added as the server's
@@ -1682,20 +1682,20 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Sets its attributes' bases to what their level curves give at {@code level} — Unreal's
-     * {@code InitAttributeSetDefaults} ({@code AttributeSet.cpp:674-720}, {@code FAttributeSetInitterDiscreteLevels}): a
-     * level gained, or with {@code initialInit} a body starting over — respawned, say — as it started. An attribute with
-     * no curve is left as it is, as Unreal leaves one its tables do not name, and so is one whose curve does not reach
-     * {@code level} (said once); one that is set only at first ({@link AttributeDef#initialOnly}) is left as it is too
-     * unless {@code initialInit} — Unreal's {@code ShouldInitProperty}. Each base is brought under its ceiling, and a
-     * ceiling raised lets it rise. A level below one sets nothing and says so, as Unreal's skips a level its tables have
-     * not got ({@code :691-696}). The server's: its clients are sent the numbers.
-     *
-     * <p>⚠️ A node of ours: Unreal's is reached from C++ alone, through the ability system globals' initter.
+     * Sets the body's attribute bases to what their level curves give at a level — Unreal's
+     * {@code InitAttributeSetDefaults}: on a level gained, or, with Initial Init, as a body starts over (respawned,
+     * say). An attribute with no level curve is left as it is, and so is one whose curve does not reach the level (a
+     * warning is logged once). One marked Initial Only is set only with Initial Init — Unreal's
+     * {@code ShouldInitProperty}. Each base is kept under its ceiling attribute, and ceilings are set first, so a
+     * raised ceiling lets what is under it rise. A level below one sets nothing and logs a warning. Server only:
+     * clients are sent the numbers.
      *
      * @param level       the level, one at the least
      * @param initialInit whether to set what is set only at first as well — Unreal's {@code bInitialInit}, as a body
      *                    starts: health refilled
+     * @implNote A node of ours: Unreal's is reached from C++ alone, through the ability system globals' initter
+     *           ({@code FAttributeSetInitterDiscreteLevels}). An attribute with no curve is left as Unreal leaves one
+     *           its tables do not name; a level below one is skipped as Unreal skips a level its tables have not got.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public void initAttributeSetDefaults(int level, boolean initialInit) {
@@ -2358,8 +2358,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Runs the ability of a grant, if it may run — Unreal's {@code TryActivateAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1604–1683}), by the handle Give Ability handed back.
+     * Runs the ability of a grant, if it may run — Unreal's {@code TryActivateAbility}, by the handle Give Ability
+     * handed back.
      *
      * @param handle                the grant
      * @param allowRemoteActivation whether an ability that runs on the other side may be sent there;
@@ -2433,24 +2433,23 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>Every granted ability whose asset tags carry all of {@code tags}, tried</b> — Unreal's
-     * {@code TryActivateAbilitiesByTag} ({@code AbilitySystemComponent_Abilities.cpp:1562-1584}).
+     * Tries to start every granted ability whose asset tags carry all of the given tags — Unreal's
+     * {@code TryActivateAbilitiesByTag}.
      *
-     * <p>Named by what the abilities <i>are</i> rather than which one: {@code ability.attack} starts whichever
-     * attack this body has that may start now. Only those whose tag requirements hold are tried — Unreal's
-     * default, which is what lets two abilities under one tag choose between themselves by their requirements
-     * — and each is then tried as by name ({@link #tryActivateAbility}), so its cooldown, its cost and its
-     * execution policy still have their say.
-     *
-     * <p>⚠️ Every one of them, whatever one throws as it starts — what the first threw goes to the caller once all are
-     * tried, what the others threw kept under it. ⚠️ Then there is no answer: those that started run on, but the caller
-     * has the throw instead of whether any did, and a script calling it reads false (its call is dropped and said).
-     * Unreal's Blueprint error stays in its ability and the node answers whether any started ({@code :1576-1583}).
+     * <p>Named by what the abilities are rather than which one: {@code ability.attack} starts whichever attack this
+     * body has that may start now. Only those whose tag requirements hold are tried — Unreal's default, which is what
+     * lets two abilities under one tag choose between themselves by their requirements — and each is then tried as Try
+     * Activate Ability tries it, so its cooldown, its cost and its execution policy still have their say.
      *
      * @param gameplayTagContainer  the tags every one of them carries
      * @param allowRemoteActivation whether one that runs on the other side may be sent there — Unreal's
      *                              {@code bAllowRemoteActivation}
      * @return whether any of them started, or was sent to where it runs
+     * @implNote Every one of them is tried whatever one throws as it starts — what the first threw goes to the caller
+     *           once all are tried, what the others threw kept under it. Then there is no answer: those that started
+     *           run on, but the caller has the throw instead of whether any did, and a script calling it reads false
+     *           (its call is dropped and logged). Unreal's Blueprint error stays in its ability and the node answers
+     *           whether any started.
      */
     @ScriptCallable(keywords = "activate ability by tag")
     public boolean tryActivateAbilitiesByTag(
@@ -2472,19 +2471,19 @@ public class AbilitySystemComponent extends ESComponent
     // ---- combo graphs (doc 57 §11): ours, Unreal's Gameplay Ability System has none ----
 
     /**
-     * <b>Try Activate Combo At</b> — the combo of the first granted ability whose asset tags carry all of
-     * {@code abilityTags} and whose graph has a move named {@code move} goes to it now: started there when it is not going,
-     * or sent on to it when it is. What an AI's brain uses: it picks a move, not a key. A player's press is a gameplay
-     * event, as ever. A move no such graph has, or one on cooldown, is refused before anything starts.
+     * Makes a combo go to a named move now: starts it at that move when it is not going, or jumps the running combo to
+     * it. The combo is that of the first granted ability whose asset tags carry all of {@code abilityTags} and whose
+     * combo graph has a move named {@code move}. What an AI's brain uses: it picks a move, not a key. A player's press
+     * is a gameplay event, as ever. A move no such graph has, or one on cooldown, is refused before anything starts.
      *
-     * <p>Started as a trigger starts its ability — Unreal's {@code TriggerAbilityFromGameplayEvent}, on the side with the
-     * network authority to, its gates having their say — with the move on the activation's event ({@link
-     * com.lowdragmc.entitystudio.core.combo.ComboStart}): a start that waits for a window keeps it, as one sent to the
-     * other side does. ⚠️ A player's combo going is not sent on, on either side — its client predicts it, and the other
-     * side would never hear of the jump ({@code ComboRun.goTo}).
+     * <p>A combo not going is started as a trigger starts its ability — Unreal's
+     * {@code TriggerAbilityFromGameplayEvent}: only on the side with the network authority to, and its activation
+     * checks still have their say. The move goes with the start, so a start that waits for a window, or is sent to the
+     * other side, still begins at it. A running combo that a player's client predicts cannot be jumped, on either side
+     * — the other side would never hear of the jump — and the node answers false.
      *
      * @param abilityTags the asset tags the combo's ability carries — all of them; none for any combo of the body's, the
-     *                    one whose graph has the move (as {@link #getComboMove} reads any)
+     *                    one whose graph has the move (as Get Combo Move reads any)
      * @param move        the move's name in its combo graph
      * @return whether the combo started at the move, or went on to it
      */
@@ -2520,7 +2519,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>The move playing</b> in the combo of the first granted ability whose asset tags carry all of {@code abilityTags}
+     * The move playing in the combo of the first granted ability whose asset tags carry all of {@code abilityTags}
      * — empty when no combo of theirs is going.
      *
      * @param abilityTags the asset tags the combo's ability carries — all of them; none for any combo
@@ -2735,7 +2734,8 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Runs a granted ability, if it may run — Unreal's {@code TryActivateAbilityByClass}. Refused when the body has not
      * been granted it, by its gates (tags, cost, cooldown), and — for one instanced per actor — when it is already
-     * running; one instanced per execution runs again beside the first. Where it runs is its
+     * running, unless it has Retrigger Instanced Ability, which ends that run and starts again; one instanced per
+     * execution runs again beside the first. Where it runs is its
      * execution policy: asked on the server for a player's body, a locally predicted ability is handed to that
      * player's client.
      *
@@ -2801,7 +2801,8 @@ public class AbilitySystemComponent extends ESComponent
      * Grants an ability at a level, answering to an input — Unreal's {@code GiveAbility}. The owner's client is told.
      *
      * @param abilityClass the ability
-     * @param level        what it is granted at — the number every scalable magnitude it applies reads
+     * @param level        what it is granted at — the level its cost and cooldown are applied at and Get Ability Level
+     *                     reads; an effect its graph applies takes the level its own node is given
      * @param inputID      the input it answers to (Press Input ID); -1 for none
      * @return the grant's handle — what Clear Ability takes; 0 when nothing was granted
      */
@@ -2977,13 +2978,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of the grants whose abilities carry the tags as asset tags — Unreal's {@code FindAllAbilitiesWithTags}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1091-1137}): with Exact Match, every one of them; without, any of
-     * them. Either way a tag is matched by itself and by the tags under it — an ability that is
-     * {@code ability.attack.heavy} has {@code ability.attack}. No tags at all: every grant with Exact Match, none
-     * without.
+     * The handles of the grants whose abilities carry the tags as asset tags — Unreal's
+     * {@code FindAllAbilitiesWithTags}: with Exact Match, every one of them; without, any of them. Either way a tag is
+     * matched by itself and by the tags under it — an ability that is {@code ability.attack.heavy} has
+     * {@code ability.attack}. No tags at all: every grant with Exact Match, none without.
      *
-     * <p>⚠️ Exact Match is Unreal's name for "all of them", not a tag-for-tag match.
+     * <p>Exact Match is Unreal's name for "all of them", not a tag-for-tag match.
      *
      * @param tags       the tags
      * @param exactMatch every one of the tags, rather than any of them
@@ -3003,8 +3003,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of the grants whose abilities' asset tags match a query — Unreal's {@code FindAllAbilitiesMatchingQuery}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1140-1167}). An empty query matches nothing.
+     * The handles of the grants whose abilities' asset tags match a query — Unreal's
+     * {@code FindAllAbilitiesMatchingQuery}. An empty query matches nothing.
      *
      * @param query the query
      */
@@ -3268,10 +3268,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether any of {@code tags}, each with the tags above it, is blocked — Unreal's {@code AreAbilityTagsBlocked}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1448-1452}): "expand the passed in tags to get parents, not the blocked
-     * tags". A block on {@code ability.attack} stops an ability that is {@code ability.attack.heavy}; one on
-     * {@code ability.attack.heavy} does not stop one that is only {@code ability.attack}.
+     * Whether any of {@code tags}, each with the tags above it, is blocked — Unreal's {@code AreAbilityTagsBlocked}:
+     * "expand the passed in tags to get parents, not the blocked tags". A block on {@code ability.attack} stops an
+     * ability that is {@code ability.attack.heavy}; one on {@code ability.attack.heavy} does not stop one that is only
+     * {@code ability.attack}.
      *
      * @param tags an ability's asset tags, or any tags to ask about
      */
@@ -4339,8 +4339,7 @@ public class AbilitySystemComponent extends ESComponent
     private boolean userAbilityActivationInhibited;
 
     /**
-     * Whether the player may not start abilities right now — Unreal's {@code GetUserAbilityActivationInhibited}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2530-2533}).
+     * Whether the player may not start abilities right now — Unreal's {@code GetUserAbilityActivationInhibited}.
      */
     @ScriptCallable(pure = true)
     public boolean getUserAbilityActivationInhibited() {
@@ -4348,14 +4347,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Stops the player starting abilities, or lets them again — Unreal's {@code SetUserAbilityActivationInhibited}
-     * ({@code AbilitySystemComponent_Abilities.cpp:2535-2547}): "from an input perspective", a menu pulled up. Every start
-     * on this copy is refused while it holds — by name, by tag, by input, by an event — and nothing else is: a press told
-     * to a running ability, a commit, the server starting one for this player (each side keeps its own, and it is never
-     * sent). Not for a silence or a stun: those are effects.
+     * Stops the player starting abilities, or lets them again — Unreal's {@code SetUserAbilityActivationInhibited}:
+     * "from an input perspective", a menu pulled up. Every start on this copy is refused while it holds — by name, by
+     * tag, by input, by an event — and nothing else is: a press told to a running ability, a commit, the server starting
+     * one for this player (each side keeps its own, and it is never sent). Not for a silence or a stun: those are
+     * effects.
      *
-     * <p>⚠️ Only on the copy that is steered here — Unreal's {@code IsLocallyControlled}; anywhere else it does nothing.
-     * Not counted: set twice and cleared once, it is clear — said once when set while already set.
+     * <p>It works only on the copy that is steered here — Unreal's {@code IsLocallyControlled}; anywhere else it does
+     * nothing. It is not counted: set twice and cleared once, it is clear (setting it while already set logs a warning
+     * once).
      *
      * @param newInhibit whether to stop the player starting abilities
      */
@@ -7384,8 +7384,8 @@ public class AbilitySystemComponent extends ESComponent
      * Puts an effect on this body, from this body, at a level — Unreal's {@code ApplyGameplayEffectToSelf}. The effect
      * is named by its library reference and read through this body's library.
      *
-     * <p>⚠️ Applying is the authority's, as an attribute is the server's answer: on a client it goes on only as a
-     * prediction, inside an ability's prediction window, and otherwise does nothing and says so once.
+     * <p>Applying is the server's, as attributes are the server's: on a client the effect goes on only as a prediction,
+     * inside an ability's prediction window; anywhere else nothing happens and a warning is logged once.
      *
      * @param gameplayEffectClass the effect
      * @param level               the effect's level — what every scalable magnitude in it reads
@@ -7408,8 +7408,8 @@ public class AbilitySystemComponent extends ESComponent
      * Unwired, the target is the body the hit this run answers struck — what an On Hit is about; with no hit and no
      * target nothing is applied, as Unreal's does nothing without one.
      *
-     * <p>⚠️ Applying is the authority's — see Apply Gameplay Effect To Self. A body with no Ability System component
-     * takes nothing, and that is said once.
+     * <p>Applying is the server's — see Apply Gameplay Effect To Self. A body with no Ability System component takes
+     * nothing, and a warning is logged once (Apply Gameplay Effect To Targets reaches such a body).
      *
      * @param gameplayEffectClass the effect
      * @param targetEntity        who receives it
@@ -7434,13 +7434,14 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Puts one effect on every body in a list, from this body — what an area attack is made of: wire an overlap's, a
      * trace's or a sweep's bodies straight in. Each body gets its own context. A body with no Ability System component
-     * takes it too, as a single hit reaches one. Unreal applies to a list through target data: Ability Target Data From
-     * Actor Array, then an ability's Apply Gameplay Effect To Target.
+     * takes it too, as an attack window's hit effect reaches one; Apply Gameplay Effect To Target, by contrast, applies
+     * nothing to such a body. Unreal applies to a list through target data: Ability Target Data From Actor Array, then
+     * an ability's Apply Gameplay Effect To Target.
      *
-     * <p>⚠️ Every body in the list, this one too, as Unreal's: the overlap and trace functions leave it out with Ignore
-     * Self, and a list that names it on purpose means it. The server's — or the owning client's inside an ability's
-     * prediction window, which predicts it as Unreal's {@code ApplyGameplayEffectSpecToTarget} does; anywhere else a
-     * client applies nothing.
+     * <p>Every body in the list takes it, this one too, as in Unreal: the overlap and trace functions leave it out with
+     * Ignore Self, and a list that names it on purpose means it. The server's — or the owning client's inside an
+     * ability's prediction window, which predicts it as Unreal's {@code ApplyGameplayEffectSpecToTarget} does; anywhere
+     * else a client applies nothing.
      *
      * @param gameplayEffectClass the effect
      * @param targets             the bodies
@@ -7540,9 +7541,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param handle         the active effect
      * @param stacksToRemove how many of its stacks; -1, or as many as it has, for the whole effect — fewer only take the
      *                       count down, which is no removal: nothing that comes with one, its "removed" included, is set
-     *                       off ({@code GameplayEffect.cpp:4834-4840})
+     *                       off
      * @return whether there was such an effect to take stacks off — true for a count taken down too, as Unreal's
-     *         ({@code GameplayEffect.cpp:4751-4754})
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public boolean removeActiveGameplayEffect(int handle, @ScriptPin(defaultValue = "-1") int stacksToRemove) {
@@ -7561,7 +7561,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Takes off every active effect of one definition — and with an instigator, only the ones it applied — Unreal's
-     * {@code RemoveActiveGameplayEffectBySourceEffect} ({@code AbilitySystemComponent.cpp:1292-1318}).
+     * {@code RemoveActiveGameplayEffectBySourceEffect}.
      *
      * @param gameplayEffect                   the effect
      * @param instigatorAbilitySystemComponent only what this body applied; unwired, whoever applied it
@@ -7607,8 +7607,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect whose asset tags hold any of these — Unreal's {@code RemoveActiveEffectsWithTags}
-     * ({@code :1796-1803}).
+     * Takes off every active effect whose asset tags hold any of these — Unreal's
+     * {@code RemoveActiveEffectsWithTags}.
      *
      * @param tags any of these
      * @return how many came off
@@ -7619,8 +7619,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect whose application said any of these about itself — Unreal's
-     * {@code RemoveActiveEffectsWithSourceTags} ({@code :1805-1812}).
+     * Takes off every active effect whose source spec tags hold any of these — Unreal's
+     * {@code RemoveActiveEffectsWithSourceTags}. Those are the tags its application carries: its effect's asset tags,
+     * those added when it was applied, and those passed on to it — an ability's own apply nodes pass on the ability's
+     * asset tags.
      *
      * @param tags any of these
      * @return how many came off
@@ -7632,7 +7634,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Takes off every active effect whose asset or granted tags hold any of these — Unreal's
-     * {@code RemoveActiveEffectsWithAppliedTags} ({@code :1814-1821}).
+     * {@code RemoveActiveEffectsWithAppliedTags}.
      *
      * @param tags any of these
      * @return how many came off
@@ -7643,8 +7645,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The same as {@link #removeActiveEffectsWithAppliedTags}, as Unreal's {@code RemoveActiveEffectsWithGrantedTags} is
-     * ({@code :1823-1830} asks the same query).
+     * Takes off every active effect whose asset or granted tags hold any of these — the same as Remove Active Effects
+     * With Applied Tags, as Unreal's {@code RemoveActiveEffectsWithGrantedTags} asks the same query.
      *
      * @param tags any of these
      * @return how many came off
@@ -7717,11 +7719,13 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Sets an active effect's level — Unreal's {@code SetActiveGameplayEffectLevel}: its modifiers worked out again at
-     * it. ⚠️ Its clock is left as it was, where Unreal's reports one worked out at the new level and still ends on the
-     * old (doc 33 §38.2).
+     * it. Its clock is left as it was: how long it lasts and how often it ticks do not change.
      *
      * @param activeHandle the active effect
      * @param newLevel     its level from now on
+     * @implNote Unreal's {@code FGameplayEffectSpec::SetLevel} works the duration and period out again into the spec
+     *           while the timers set at application keep running on the old ones, so what it reports and when it ends
+     *           disagree; ours keeps both as they were.
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
     public void setActiveGameplayEffectLevel(int activeHandle, int newLevel) {
@@ -7768,8 +7772,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * What one stack of an active effect's first modifier on {@code attribute} is worth — Unreal's
-     * {@code GetGameplayEffectMagnitude} ({@code GameplayEffect.cpp:3833-3857}), whatever the modifier's tag requirements:
-     * -1 when it has no such modifier or there is no such effect. A client's copy gives what it was sent.
+     * {@code GetGameplayEffectMagnitude}, whatever the modifier's tag requirements: -1 when it has no such modifier or
+     * there is no such effect. A client's copy gives what it was sent.
      *
      * @param handle    the active effect
      * @param attribute the attribute its modifier is on
@@ -9479,10 +9483,10 @@ public class AbilitySystemComponent extends ESComponent
      * Confirms every target actor the body's abilities have up, each one that allows a confirm now — Unreal's
      * {@code TargetConfirm}. Not the player's confirm, which only what listens for it hears.
      *
-     * <p>⚠️ Every one, whatever another throws — its making of the data, a confirm of its own — as Unreal walks them all
-     * ({@code AbilitySystemComponent_Abilities.cpp:2984-3021}); one still up after it threw stays listed, so a later
-     * Target Cancel reaches it, and the first throw goes to the caller once all are through. One whose asking whether it
-     * may confirm throws is taken as a no and said once, as when its player confirms.
+     * @implNote Every one, whatever another throws — its making of the data, a confirm of its own — as Unreal's
+     *           {@code TargetConfirm} walks them all; one still up after it threw stays listed, so a later Target
+     *           Cancel reaches it, and the first throw goes to the caller once all are through. One whose asking whether
+     *           it may confirm throws is taken as a no and logged once, as when its player confirms.
      */
     @ScriptCallable
     public void targetConfirm() {
@@ -9512,10 +9516,12 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Cancels every target actor the body's abilities have up — Unreal's {@code TargetCancel}: every one, whatever
-     * another's cancel throws — a cancel of its own, the going of what else its prefab holds — as Target Confirm does;
-     * one still up after it threw stays listed, so a later Target Cancel reaches it, and the first throw goes to the
-     * caller once all are through. (What listens for its cancel, and its own end of play, are said where they throw.)
+     * Cancels every target actor the body's abilities have up — Unreal's {@code TargetCancel}.
+     *
+     * @implNote Every one, whatever another's cancel throws — a cancel of its own, the going of what else its prefab
+     *           holds — as Target Confirm does; one still up after it threw stays listed, so a later Target Cancel
+     *           reaches it, and the first throw goes to the caller once all are through. (What listens for its cancel,
+     *           and its own end of play, are logged where they throw.)
      */
     @ScriptCallable
     public void targetCancel() {

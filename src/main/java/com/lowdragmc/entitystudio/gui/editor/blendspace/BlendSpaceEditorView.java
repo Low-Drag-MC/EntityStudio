@@ -558,7 +558,9 @@ public class BlendSpaceEditorView extends View {
     private ConfiguratorGroup sampleGroup(BlendSpaceDocument.Sample sample, int index) {
         String label = AssetLookup.displayName(sample.clipRef);
         ConfiguratorGroup group = new ConfiguratorGroup("es.blendspace.sample", false);
-        group.setLabel(Component.literal((label.isEmpty() ? "<clip>" : label) + " (" + index + ")"));
+        Component clip =
+                label.isEmpty() ? Component.translatable("es.blendspace.sample.no_clip") : Component.literal(label);
+        group.setLabel(Component.empty().append(clip).append(" (" + index + ")"));
         group.setCollapse(sample != selectedSample);
         group.addConfigurator(new AssetRefConfigurator<>(
                 "es.node.option.clip",

@@ -9,24 +9,25 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Objects;
 
 /**
- * How one body is pulled toward the animation in one physical animation profile — UE's {@code FPhysicalAnimationData},
- * its strengths written as springs (doc 56 §17.2). A spring of no frequency or stiffness pulls nothing.
+ * How one body is pulled toward the animation in one physical animation profile — Unreal's
+ * {@code FPhysicalAnimationData}, its strengths written as springs. A spring of no frequency (in Physical mode, no
+ * stiffness and no damping) pulls nothing.
  */
 @ScriptStruct
 @ScriptClass(category = "es_physics", threadSafe = true)
 public final class PhysicalAnimationSettings {
 
     /**
-     * Pulls the orientation only, relative to the body above it — UE's local simulation; off, the position too, in the
-     * world.
+     * Pulls the orientation only, relative to the body above it — Unreal's local simulation; off, the position too, in
+     * the world.
      */
     @Configurable(name = "es.physics.animation.local", tips = "es.physics.animation.local.tips")
     @ScriptProperty(name = "isLocalSimulation", readOnly = true)
     public boolean local = true;
-    /** How hard it turns toward the animation — UE's orientation and angular velocity strengths. */
+    /** How hard it turns toward the animation — Unreal's orientation and angular velocity strengths. */
     @ScriptProperty(readOnly = true)
     public final SpringSetting orientation = new SpringSetting();
-    /** How hard it moves toward the animation, in the world only — UE's position and velocity strengths. */
+    /** How hard it moves toward the animation, in the world only — Unreal's position and velocity strengths. */
     @ScriptProperty(readOnly = true)
     public final SpringSetting position = new SpringSetting();
     /** The most force the position pull uses, N; 0 for no limit. */
@@ -45,8 +46,8 @@ public final class PhysicalAnimationSettings {
     public float maxAngularForce;
 
     /**
-     * How a body is pulled toward the animation, for a script to hand on — UE's Make of {@code FPhysicalAnimationData},
-     * its strengths written as the asset writes them: springs.
+     * How a body is pulled toward the animation, for a script to hand on — Unreal's Make of
+     * {@code FPhysicalAnimationData}, its strengths written as the asset writes them: springs.
      *
      * @param isLocalSimulation pull the orientation only, relative to the body above it; off, the position too, in the
      *                          world

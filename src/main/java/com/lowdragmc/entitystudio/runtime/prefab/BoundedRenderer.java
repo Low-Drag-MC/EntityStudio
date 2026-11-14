@@ -15,9 +15,8 @@ public interface BoundedRenderer {
     BoundsSettings boundsSettings();
 
     /**
-     * Grows its bounds about their middle by {@code newBoundsScale} — Unreal's {@code SetBoundsScale}
-     * ({@code PrimitiveComponent.h:1558}), for a part animated past what it would be culled by. Less than 0, or no
-     * number, changes nothing.
+     * Grows its bounds about their middle by {@code newBoundsScale} — Unreal's {@code SetBoundsScale}, for a part
+     * animated past what it would be culled by. Less than 0, or not a finite number, changes nothing.
      *
      * @param newBoundsScale how many times as big; 1 leaves them as they are
      */
@@ -30,9 +29,8 @@ public interface BoundedRenderer {
     }
 
     /**
-     * Blocks from the camera past which it is not drawn, 0 for none — Unreal's {@code SetCullDistance}
-     * ({@code PrimitiveComponent.h:3022}). Less than 0, or no number, changes nothing, as Unreal's
-     * ({@code PrimitiveComponent.cpp:2463}).
+     * Blocks from the camera past which it is not drawn, 0 for none — Unreal's {@code SetCullDistance}. Less than 0,
+     * or no number, changes nothing, as Unreal's.
      *
      * @param newCullDistance blocks from the camera, 0 for none
      */

@@ -38,7 +38,6 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputC
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
@@ -152,7 +151,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
@@ -270,8 +268,6 @@ public final class AresWitherQueenExample {
     public static final String PREFAB = "ares_wither_queen/ares_wither_queen";
     /** The folder of the library every other asset of hers is in — see {@link ResourceFolders}. */
     public static final String FOLDER = "ares_wither_queen";
-    /** Where an earlier version of this example put the prefab, taken away when it is installed again. */
-    static final String OLD_PREFAB = "ares_wither_queen";
     /** What every other asset's name starts with. */
     public static final String PREFIX = "AresWitherQueen";
 
@@ -645,13 +641,7 @@ public final class AresWitherQueenExample {
     public static final Build WORN = new Build(SOURCE, null, PREFIX, PREFAB, FOLDER, 1f, true);
 
     public static Installed install() {
-        Installed installed = install(WORN);
-        // the prefab an earlier version left at the top of prefabs/, so the library does not list her twice
-        File old = PrefabLoader.fileFor(PrefabLoader.defaultId(OLD_PREFAB));
-        if (old.isFile() && !old.delete()) {
-            EntityStudio.LOGGER.warn("[studio] could not remove the old {}", old);
-        }
-        return installed;
+        return install(WORN);
     }
 
     /**

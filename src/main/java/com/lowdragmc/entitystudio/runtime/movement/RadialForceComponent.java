@@ -64,7 +64,7 @@ public class RadialForceComponent extends ESComponent {
     private float radius = 2f;
 
     /**
-     * <b>How near the middle nothing is pushed</b>, in blocks. Ours: a pull that kept pulling at the middle
+     * How near the middle nothing is pushed, in blocks. Not in Unreal: a pull that kept pulling at the middle
      * carries everything through it and back, round and round — so a vortex has a still eye.
      */
     @Configurable(name = "es.radial_force.inner_radius", tips = "es.radial_force.inner_radius.tips")
@@ -78,7 +78,7 @@ public class RadialForceComponent extends ESComponent {
     private Falloff falloff = Falloff.CONSTANT;
 
     /**
-     * The force while active, in blocks per second <b>per second</b>, away from the middle; below zero pulls
+     * The force while active, in blocks per second per second, away from the middle; below zero pulls
      * toward it — Unreal's {@code ForceStrength}.
      */
     @Configurable(name = "es.radial_force.force_strength", tips = "es.radial_force.force_strength.tips")
@@ -96,9 +96,11 @@ public class RadialForceComponent extends ESComponent {
     private boolean ignoreOwningActor = true;
 
     /**
-     * Leaves alone the one its prefab was spawned for — the spawn's {@code Instigator}
-     * ({@link PrefabInstance#instigator()}). Ours: Unreal's component reads only its own actor, and every
-     * "pull everything but me" written on it filters the caster out by hand.
+     * Leaves alone the one its prefab was spawned for — the spawn's Instigator. Not in Unreal, whose component
+     * skips only its own actor.
+     *
+     * @implNote {@link PrefabInstance#instigator()}. Every "pull everything but me" written on Unreal's component
+     * filters the caster out by hand.
      */
     @Configurable(name = "es.radial_force.ignore_instigator", tips = "es.radial_force.ignore_instigator.tips")
     @ScriptProperty(getter = "ignoresInstigator", setter = "setIgnoreInstigator")
@@ -106,7 +108,8 @@ public class RadialForceComponent extends ESComponent {
 
     /**
      * Reaches what is not alive too — a dropped item, an arrow in flight. Unreal's {@code ObjectTypesToAffect}
-     * narrowed to the one question a Minecraft entity answers: off, living bodies only.
+     * narrowed to the one question a Minecraft entity answers: off, living bodies only. Simulating rigid bodies are
+     * pushed either way.
      */
     @Configurable(name = "es.radial_force.affects_non_living", tips = "es.radial_force.affects_non_living.tips")
     @ScriptProperty(getter = "affectsNonLiving", setter = "setAffectsNonLiving")
@@ -201,7 +204,7 @@ public class RadialForceComponent extends ESComponent {
     }
 
     /**
-     * <b>One shove, now</b>, on everything in range — Unreal's {@code FireImpulse}: Impulse Strength away from the
+     * One shove, now, on everything in range — Unreal's {@code FireImpulse}: Impulse Strength away from the
      * middle (toward it, below zero), as a change of velocity.
      *
      * @return the bodies it reached; none on a client

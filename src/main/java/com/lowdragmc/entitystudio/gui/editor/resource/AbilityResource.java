@@ -77,9 +77,10 @@ public class AbilityResource extends Resource<CompoundTag> {
         return value;
     }
 
+    /** Copies, so a duplicate is not the original's instance; see {@code AnimationBlueprintResource}'s. */
     @Override
     public CompoundTag deserializeResource(Tag nbt, HolderLookup.Provider provider) {
-        return nbt instanceof CompoundTag tag ? tag : new CompoundTag();
+        return nbt instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
     }
 
     @Override

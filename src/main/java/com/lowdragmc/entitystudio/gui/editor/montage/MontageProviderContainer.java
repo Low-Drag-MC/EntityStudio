@@ -76,8 +76,7 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         // get — quietly, without dirtying the tab. Only then: one that records its rig has nothing to
         // guess, and the guess is not free
         if (document.previewSubject().isEmpty()) {
-            PreviewSubject subject = PreviewSubjects.forLegacyMesh(document.legacyPreviewMeshRef());
-            state.setPreviewIfUnset(subject.isEmpty() ? inferredSubject(document) : subject, "");
+            state.setPreviewIfUnset(inferredSubject(document), "");
         }
 
         UUID uuid = UUID.randomUUID();

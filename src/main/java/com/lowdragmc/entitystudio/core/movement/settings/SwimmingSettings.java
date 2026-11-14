@@ -53,16 +53,14 @@ public class SwimmingSettings implements MovementSettings {
     /**
      * How hard the fluid resists motion, per second.
      *
-     * <p><b>Proportional to speed, which is the whole point of a fluid.</b> Swimming used to move
-     * the velocity toward its target at a fixed number of blocks per second squared, so the water
-     * took just as long to shed thirty-five blocks a second as to shed two: an entity that fell
-     * twenty blocks into an ocean carried its fall for a full 1.8 seconds and thirty-one blocks of
-     * descent, straight through the water column. Every test entered the water at rest, so nothing
-     * caught it.
+     * <p>Proportional to speed, as a fluid's is: a body that hits the water fast is slowed hard, one
+     * that enters slowly hardly at all. 4 per second is vanilla's water, a factor of 0.8 retained per
+     * tick. The speeds above are what a swimmer settles at, so they still mean the speeds they say.
      *
-     * <p>4 per second is vanilla's water: a factor of 0.8 retained per tick. It is applied as
-     * {@code v * (1 - k·dt) + target * k·dt}, whose steady state is exactly the target — so the
-     * numbers above still mean the speeds they say, and nothing oscillates around them.
+     * @implNote Applied as {@code v * (1 - k·dt) + target * k·dt}, whose steady state is exactly the target,
+     * so nothing oscillates around it. A fixed approach in blocks per second squared would take as long to
+     * shed thirty-five blocks a second as two: a body that fell twenty blocks into an ocean would carry its
+     * fall thirty-one blocks down through the water.
      */
     @Configurable(name = "es.movement.water_drag", tips = "es.movement.water_drag.tips")
     @ConfigNumber(
@@ -83,7 +81,7 @@ public class SwimmingSettings implements MovementSettings {
      * How deep the fluid has to be before the body swims in it, blocks — Unreal's
      * {@code SwimmingStartImmersionDepth}.
      *
-     * <p>Here rather than on the transition that reads it, because it is the same quantity the mode
+     * @implNote Here rather than on the transition that reads it, because it is the same quantity the mode
      * is about: "deep enough to swim" and "how I swim" are one feature, and an author who raises one
      * expects to find the other beside it.
      */
@@ -95,15 +93,18 @@ public class SwimmingSettings implements MovementSettings {
     public float startImmersionDepth = 0.6f;
 
     /**
-     * <b>How fast a swimmer climbs out onto a bank</b>, blocks per second up — vanilla's 0.3 a tick
-     * ({@code LivingEntity.travel}), Unreal's character's {@code OutofWaterZ}; zero, it never does.
+     * How fast a swimmer climbs out onto a bank, blocks per second up — vanilla's 0.3 a tick,
+     * Unreal's character's {@code OutofWaterZ}; zero, it never does.
      *
      * <p>A swimmer pushed against something, with room for it 0.6 higher and out of the water there, is given
      * this upward speed — every tick it is still pushed against it, so it climbs the bank's face while in the water
      * and then carries on up out of it, onto a bank level with the water (its top the water block's top). Not one a
-     * block higher, which vanilla's swimmer cannot climb either. Unreal's Mover has no such thing; neither did this
-     * mover, and a body that went into a pond could not get out (doc 50 §4.10 ②). The number is vanilla's; the climb
-     * comes out a little lower than vanilla's (see {@code SwimmingMode.climbOut}).
+     * block higher, which vanilla's swimmer cannot climb either. The number is vanilla's; the climb comes out a
+     * little lower than vanilla's.
+     *
+     * @implNote Vanilla's is in {@code LivingEntity.travel}; ours is {@code SwimmingMode.climbOut}, which says why
+     * the climb is lower. Unreal's Mover has no such thing; without it a body that went into a pond could not get
+     * out.
      */
     @Configurable(name = "es.movement.out_of_water_speed", tips = "es.movement.out_of_water_speed.tips")
     @ConfigNumber(

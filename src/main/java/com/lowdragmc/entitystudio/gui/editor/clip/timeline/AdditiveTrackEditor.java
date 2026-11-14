@@ -103,7 +103,7 @@ public final class AdditiveTrackEditor {
         @Override
         public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
             return labelHeader(
-                    "es_clip_additive_header_" + safeKey(track),
+                    ctx.idPrefix() + "_additive_header_" + safeKey(track),
                     "es-clip-track-additive",
                     track.displayName(),
                     ColorPattern.LIGHT_GRAY.color);
@@ -128,7 +128,7 @@ public final class AdditiveTrackEditor {
                 remove.noText()
                         .buttonStyle(style -> style.baseTexture(Icons.REMOVE_FILE))
                         .setOnClick(e -> removeJoint(ctx, track))
-                        .setId("es_clip_additive_remove_" + safeKey(track))
+                        .setId(ctx.idPrefix() + "_additive_remove_" + safeKey(track))
                         .layout(l -> {
                             l.width(9);
                             l.height(9);
@@ -204,7 +204,7 @@ public final class AdditiveTrackEditor {
         @Override
         public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
             return labelHeader(
-                    "es_clip_additive_axis_" + safeKey(track),
+                    ctx.idPrefix() + "_additive_axis_" + safeKey(track),
                     "es-clip-track-additive-axis",
                     track.displayName(),
                     ColorPattern.GRAY.color);

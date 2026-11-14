@@ -176,7 +176,8 @@ public final class ESClientInput {
      * evaluations, and every timed trigger measured in twentieths of a second.
      *
      * <p>The frame length is {@code ESFrameDriver}'s, not a second measurement: two answers to "how long was this
-     * frame" would let a pose and a trigger disagree about the same frame.
+     * frame" would let a pose and a trigger disagree about the same frame. It measures at HIGHEST
+     * ({@code ESFrameDriver.onFrameStart}), so this frame's length is the one read here.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
@@ -301,6 +302,8 @@ public final class ESClientInput {
         // Including the mouse: the frame that drops the player skips the read that clears it, so whatever it held
         // would be waiting for the first frame of the next world.
         ClientMouse.clear();
+        // and the camera's last angles, which no frame without a player reaches (onRenderFrame returns first)
+        ClientLookDelta.reset();
         predicting = null;
         predictingController = null;
     }

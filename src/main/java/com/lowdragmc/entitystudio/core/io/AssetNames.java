@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.io;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -33,27 +31,8 @@ public final class AssetNames {
 
     private AssetNames() {}
 
-    /**
-     * The file-name stems an asset of this name may be on disk under, best first. {@link #fileSafe} writes the file
-     * and this asks for it back, so the two cannot drift apart. The later entries find caches written before that
-     * rule: the raw name, and the lowercasing ASCII allowlist this class used to be.
-     *
-     * <p>The current rule must be asked first, and the caller must not apply the old one before asking: a texture
-     * called {@code 大黑蜘蛛} once became {@code ____} before the lookup started while the file on disk was
-     * {@code 大黑蜘蛛.png}, and the model rendered untextured, which reads as a broken material or shader, not a name.
-     */
-    public static List<String> fileCandidates(String name) {
-        List<String> stems = new ArrayList<>(3);
-        for (String candidate : new String[] {fileSafe(name), name, legacyAscii(name)}) {
-            if (!candidate.isEmpty() && !stems.contains(candidate)) {
-                stems.add(candidate);
-            }
-        }
-        return stems;
-    }
-
-    /** The allowlist this class used to be: finds caches written by it, and reduces a name for {@link #asciiPath}. */
-    private static String legacyAscii(String name) {
+    /** Lowercase ASCII, everything else {@code _}: what a {@code ResourceLocation} path segment takes. */
+    private static String lowerAscii(String name) {
         return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
     }
 
@@ -66,7 +45,7 @@ public final class AssetNames {
      * something unique (the file's path) into the segment keeps them apart.
      */
     public static String asciiPath(String fileName, String qualifier) {
-        return Integer.toHexString(qualifier.hashCode()) + "_" + legacyAscii(fileName);
+        return Integer.toHexString(qualifier.hashCode()) + "_" + lowerAscii(fileName);
     }
 
     /**

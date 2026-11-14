@@ -46,14 +46,16 @@ public class MpInputLockScenario implements MPScenario {
                 sc -> EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control"));
         s.serverWaitUntil("the server has one", sc -> EsMpStage.driverController(sc) != null);
 
+        // A settle is the idle after the step it precedes. Hung off the last step of a block it holds the next segment;
+        // left trailing, it runs after the segment is announced, and the other processes do not wait for it.
         s.client(EsMpStage.DRIVER, "the driver takes the controls and stands still", b -> b.timeoutMs(20_000)
                 .waitUntil("the mount arrives", ctx -> EsMpClient.ownController(ctx) != null)
                 .timeoutMs(15_000)
+                .settleMs(500)
                 .waitUntil("and this copy is the one predicting", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
-                })
-                .settleMs(500));
+                }));
 
         // one lock at a time, so each call is seen to send its own: the walk's alone first
         s.server("lock the driver's walk, from the server", sc -> {
@@ -65,12 +67,13 @@ public class MpInputLockScenario implements MPScenario {
                     !controller.isMoveInputIgnored() && !controller.isLookInputIgnored());
         });
 
+        // half a second after the walk's arrived, for a view's lock sent with it to have arrived too
         s.client(EsMpStage.DRIVER, "the driver's own copy holds the walk's, and only that", b -> b.timeoutMs(5_000)
+                .settleMs(500)
                 .waitUntil("the walk is locked on this machine", ctx -> {
                     ControllerComponent controller = EsMpClient.ownController(ctx);
                     return controller != null && controller.isMoveInputIgnored();
                 })
-                .settleMs(500)
                 .check("the view is not", ctx -> !EsMpClient.ownController(ctx).isLookInputIgnored()));
 
         s.server("and the view's", sc -> {
@@ -86,8 +89,8 @@ public class MpInputLockScenario implements MPScenario {
                     ControllerComponent controller = EsMpClient.ownController(ctx);
                     return controller != null && controller.isMoveInputIgnored() && controller.isLookInputIgnored();
                 })
-                .step("hold W", EsMpClient::holdForward)
                 .settleMs(1_000)
+                .step("hold W", EsMpClient::holdForward)
                 // the stillness below is the lock's only if the walk was asked for
                 .check("W is held, as the actions read it", EsMpClient::forwardHeld)
                 .check("standing still", ctx -> {
@@ -117,8 +120,8 @@ public class MpInputLockScenario implements MPScenario {
                     ControllerComponent controller = EsMpClient.ownController(ctx);
                     return controller != null && !controller.isMoveInputIgnored() && !controller.isLookInputIgnored();
                 })
-                .step("hold W", EsMpClient::holdForward)
                 .settleMs(1_000)
+                .step("hold W", EsMpClient::holdForward)
                 .check("walking", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     double speed = mover == null ? Double.NaN : mover.horizontalSpeed();

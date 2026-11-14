@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
 
     /**
-     * What {@link #changed} hands over — Unreal's {@code FAsyncWaitAttributeChangedDelegate}.
+     * What the Changed output hands over — Unreal's {@code FAsyncWaitAttributeChangedDelegate}.
      *
      * @param attribute the attribute that moved
      * @param newValue  its current value now

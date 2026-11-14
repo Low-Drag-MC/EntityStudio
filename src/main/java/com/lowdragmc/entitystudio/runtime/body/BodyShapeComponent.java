@@ -87,8 +87,9 @@ public class BodyShapeComponent extends ESComponent {
      * Whether Step Height replaces the body's own step height — vanilla's Step Height attribute.
      *
      * <p>Off by default so that adding this component changes nothing a body was already doing; a
-     * pig keeps stepping up its own 0.6 until somebody says otherwise. A flag beside the number
-     * rather than a sentinel value, because every height is a legal one.
+     * pig keeps stepping up its own 0.6 until somebody says otherwise.
+     *
+     * @implNote A flag beside the number rather than a sentinel value, because every height is a legal one.
      */
     @Configurable(name = "es.body.override_step_height", tips = "es.body.override_step_height.tips")
     @ScriptProperty(setter = "setOverrideStepHeight")
@@ -114,18 +115,21 @@ public class BodyShapeComponent extends ESComponent {
     protected ProfileName collisionProfile = ProfileName.of(CollisionProfiles.BODY);
 
     /**
-     * <b>Whether the box meets the level's rigid bodies</b> — crates, ragdolls: it pushes them, and they stop, carry and
-     * push it; off, the two pass through each other. Unreal's capsule with its physics collision on, and off as a game turns
-     * it when the character's ragdoll takes over. Queries are the profile's, not this. On the side it is set on.
+     * Whether the box meets the level's rigid bodies, such as crates: they stop, carry and push it, and it pushes them
+     * unless its mover's Rigid Bodies setting is Walls (the default); off, the two pass through each other. Unreal's
+     * capsule with its physics collision on, and off as a game turns it when the character's ragdoll takes over. Traces
+     * and overlaps follow the collision profile, not this. Set from a script, it changes only the side the script runs
+     * on.
      */
     @Configurable(name = "es.body.physics_collision", tips = "es.body.physics_collision.tips")
     @ScriptProperty(getter = "isPhysicsCollisionEnabled", setter = "setPhysicsCollisionEnabled")
     protected boolean physicsCollision = true;
 
     /**
-     * Whether another body may step up onto a part of this one — Unreal's capsule's {@code CanCharacterStepUpOn}, no for a
-     * character ({@code Character.cpp}), which its pawn answers for every part of it ({@code APawn::CanBeBaseForCharacter}):
-     * its colliders' and rigid bodies' shapes, its ragdoll. Yes or the owner's: each part as it says.
+     * Whether another body may step up onto any part of this one — its colliders' and rigid bodies' shapes, its
+     * ragdoll. Unreal's {@code CanCharacterStepUpOn} on a character's capsule, which the pawn answers for every part of
+     * it ({@code APawn::CanBeBaseForCharacter}); No by default, as on Unreal's character. No: no part can be stepped
+     * onto. Yes or Owner: each part goes by its own setting.
      */
     @Configurable(name = "es.body.can_character_step_up_on", tips = "es.body.can_character_step_up_on.tips")
     @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
@@ -328,8 +332,8 @@ public class BodyShapeComponent extends ESComponent {
 
     /**
      * Resizes one of the body's boxes — Unreal's {@code SetCapsuleSize}. The body wears it at once if it is the one it
-     * is in, with no look for room, as Unreal's does not look: grown under a ceiling, it is in the ceiling until it
-     * moves. A mover asks for room when it changes box, and holds a smaller one while the bigger has none. A tag with
+     * is in, with no look for room, as Unreal's does not look: grown under a ceiling, it can end up in the
+     * ceiling. A mover asks for room when it changes box, and holds a smaller one while the bigger has none. A tag with
      * no row of its own changes nothing: rows are added in the Inspector.
      *
      * <p>Every copy works its box out for itself, so set it on every copy — from Begin Play or an event every copy

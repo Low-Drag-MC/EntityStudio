@@ -109,13 +109,17 @@ public class MpJumpScenario implements MPScenario {
         });
 
         s.client(EsMpStage.DRIVER, what, b -> {
-            b.step("press space", EsMpClient::holdJump).settleMs(100).step("let go", EsMpClient::release);
+            // each settle is the idle after the step it precedes: space down for 100 ms
+            b.settleMs(100).step("press space", EsMpClient::holdJump);
             if (twice) {
-                // part way up the first, still rising: the second has somewhere to go from
+                // part way up the first, still rising: the second has somewhere to go from, 150 ms after letting go
                 b.settleMs(150)
-                        .step("press again, in the air", EsMpClient::holdJump)
+                        .step("let go", EsMpClient::release)
                         .settleMs(100)
+                        .step("press again, in the air", EsMpClient::holdJump)
                         .step("let go again", EsMpClient::release);
+            } else {
+                b.step("let go", EsMpClient::release);
             }
             b.timeoutMs(10_000).waitUntil("up and back down", ctx -> {
                 Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);

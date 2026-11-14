@@ -11,7 +11,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A pose kept to come back to</b> — Unreal's {@code FPoseSnapshot}: every joint's transform relative to its parent, by
+ * A pose kept to come back to — Unreal's {@code FPoseSnapshot}: every joint's transform relative to its parent, by
  * the joint's name, as the pose was drawn when it was taken — what a body getting up from a ragdoll blends out of, through
  * the Pose Snapshot node. Named joints, so a snapshot fits another rig with the same bone names (UE's per-bone matching).
  * Never changed once taken.

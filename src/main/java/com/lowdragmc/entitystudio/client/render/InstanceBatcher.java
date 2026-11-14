@@ -383,7 +383,7 @@ public final class InstanceBatcher {
         }
     }
 
-    /** Forgets the cached uniform locations: GL recycles program names (see {@code ESShaders}). */
+    /** Forgets the cached uniform locations: GL recycles program names (see {@code ShaderPrograms.close}). */
     public static void invalidateProgramCache() {
         boundProgram = -1;
         strideLocation = -1;

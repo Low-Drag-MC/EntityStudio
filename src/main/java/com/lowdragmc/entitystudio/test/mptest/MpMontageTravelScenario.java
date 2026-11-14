@@ -68,12 +68,12 @@ public class MpMontageTravelScenario implements MPScenario {
 
         s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
                 // First person: this client wears no tree, so third person only puts its own player model between the
-                // camera and the body.
+                // camera and the body. The settle is the idle after the step it precedes, so it hangs off the turn.
+                .settleMs(500)
                 .step("out of its own way, facing them", ctx -> {
                     EsMpClient.firstPerson(ctx);
                     EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
                 })
-                .settleMs(500)
                 .screenshot("70_before_the_attack"));
 
         s.client(EsMpStage.DRIVER, "the driver attacks", b -> b.timeoutMs(25_000)
@@ -109,8 +109,8 @@ public class MpMontageTravelScenario implements MPScenario {
             });
             // The evenness is logged, not asserted, as in the arc scenario: a frame-rate-derived number is not a
             // threshold anything can hold to. It is for reading in a run with windows, against the knock-up's figures.
-            b.check("and it is still being drawn", ctx -> !ctx.<List<Double>>get(DRAWN)
-                    .isEmpty());
+            // Drawn by the renderer, not merely sampled: every position above is equally true of a body nobody draws.
+            b.check("and it is still being drawn", ctx -> EsMpClient.drawnRecently(ctx, EsMpStage.DRIVER_NAME, 1_000));
         });
         // Begin Play plays before the owner's requests are flowing, so the server carries this travel itself and the
         // driver claims none: nothing to bear out, and nothing may be refused

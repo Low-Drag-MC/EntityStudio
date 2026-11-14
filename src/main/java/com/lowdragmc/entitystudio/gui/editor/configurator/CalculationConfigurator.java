@@ -36,12 +36,12 @@ public class CalculationConfigurator extends SearchComponentConfigurator<String>
     /** What a list row reads: the name and where it comes from. */
     public static Component describe(String id) {
         if (id.isEmpty()) {
-            return Component.literal("<none>  — this row only applies its conditional effects");
+            return Component.translatable("es.calculation.describe.none");
         }
         if (Executions.has(id)) {
-            return Component.literal(id + "  — built in");
+            return Component.translatable("es.calculation.describe.built_in", id);
         }
-        return Component.literal(id + "  — es_calculation");
+        return Component.translatable("es.calculation.describe.asset", id);
     }
 
     /** Every formula on offer: the registered ones first, then the authored ones. */

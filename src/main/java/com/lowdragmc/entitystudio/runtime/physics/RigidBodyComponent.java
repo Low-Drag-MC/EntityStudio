@@ -1105,7 +1105,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Pushes it away from a point, harder the nearer — Unreal's {@code AddRadialImpulse}: nothing past the radius.
+     * Pushes it away from a point — Unreal's {@code AddRadialImpulse}: nothing past the radius, and with a Linear
+     * falloff harder the nearer.
      *
      * @param origin    where from, in the level
      * @param radius    how far it reaches, blocks

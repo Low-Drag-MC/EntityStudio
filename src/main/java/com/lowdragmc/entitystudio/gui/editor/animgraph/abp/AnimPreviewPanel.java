@@ -115,9 +115,6 @@ public class AnimPreviewPanel extends UIElement {
     @Nullable
     private Consumer<AnimationBlueprintComponent> onDriverBuilt;
 
-    @Nullable
-    private BiConsumer<PoseStack, MultiBufferSource> overlay;
-
     public AnimPreviewPanel(AnimationBlueprint blueprint) {
         this(blueprint, true);
     }
@@ -574,7 +571,6 @@ public class AnimPreviewPanel extends UIElement {
      * top of the body rather than under it.
      */
     public AnimPreviewPanel setOverlayRenderer(@Nullable BiConsumer<PoseStack, MultiBufferSource> overlay) {
-        this.overlay = overlay;
         if (adapter != null) {
             adapter.setOverlay(overlay);
         }

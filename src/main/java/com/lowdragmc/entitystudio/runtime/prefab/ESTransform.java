@@ -148,11 +148,12 @@ public final class ESTransform implements ITransform, IConfigurable {
     /**
      * Scales this object within its parent — the Inspector's Scale row.
      *
-     * <p>⚠️ Local only: there is no world scale to write. Get World Scale answers Unity's <i>lossy</i> scale, the
-     * product of every parent's, which "set it to 2" could only honour by dividing that product out — and which
-     * stops meaning what it meant the moment the object is re-parented. Unity refuses the same write.
+     * <p>Local only: there is no Set World Scale. Get World Scale is the product of every parent's scale, which can be
+     * read but not written, as Unity's lossy scale.
      *
      * @param scale the three factors
+     * @implNote No world write because "set it to 2" could only be honoured by dividing the parents' product out, and
+     *     the result stops meaning what it meant the moment the object is re-parented. Unity refuses the same write.
      */
     @Override
     @ConfigSetter(field = "localScale")
@@ -210,8 +211,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     /**
      * Where this object is in the level, in blocks — what a particle or a raycast wants.
      *
-     * <p>⚠️ Only as fresh as the last frame that drew the entity: a bone's matrix comes from the pose the animation
-     * computed. On a server there is no pose, so a driven bone answers its bind position.
+     * <p>A bone's place comes from the pose the animation last computed, so it is only as fresh as the last frame that
+     * drew the entity. A server computes no pose unless the Animation Blueprint component's Server Pose Evaluation is
+     * While a Montage Plays and a montage is playing; otherwise a bone there answers its reference pose.
      */
     @ScriptCallable(
             name = "getWorldPosition",
@@ -233,8 +235,8 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Every parent's scale multiplied together, the import scale the prefab's host carries included — Unity's
-     * {@code lossyScale}, Unreal's {@code GetWorldScale3D}. Read only: see Set Local Scale.
+     * Every parent's scale multiplied together — Unity's {@code lossyScale}, Unreal's {@code GetWorldScale3D}. A
+     * prefab mounted to fit its body's height includes the scale that fits it. Read only: see Set Local Scale.
      */
     @ScriptCallable(name = "getWorldScale", pure = true)
     public Vector3f levelScale() {
@@ -268,8 +270,8 @@ public final class ESTransform implements ITransform, IConfigurable {
      * answers in, and is undone through the entity and every parent, so "put the sword tip here" works on a body
      * that has turned.
      *
-     * <p>⚠️ A bone an animation is driving cannot be moved, and says so rather than appearing to work: the next
-     * pose would overwrite it. Same rule as the editor's gizmo.
+     * <p>A bone an animation is driving cannot be moved, and says so rather than appearing to work: the next pose
+     * would overwrite it. Same rule as the editor's gizmo.
      *
      * @param position where, in the level
      * @return whether it was written — false on a driven bone

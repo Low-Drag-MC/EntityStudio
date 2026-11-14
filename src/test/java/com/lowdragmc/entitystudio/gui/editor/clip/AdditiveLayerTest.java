@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -479,6 +481,29 @@ class AdditiveLayerTest {
         doc.restore(snapshot);
         assertEquals(6f, scaleAt(doc.toAsset(), "bone", 0f).x, EPS, "restored, not doubled");
         assertEquals(1, doc.additiveChannels().size());
+    }
+
+    /**
+     * The editor segment says which part of the transform a correction is and how it interpolates by name, so
+     * reordering either enum cannot move a saved correction onto another part. An entry naming no part is dropped, not
+     * guessed: a correction on the wrong part would be baked into the clip on the next save.
+     */
+    @Test
+    void theEditorSegmentNamesWhatEachCorrectionIs() {
+        ClipDocument doc =
+                document(track("bone", TrackPath.SCALE, new float[] {0f, 1f}, new float[] {2f, 2f, 2f, 2f, 2f, 2f}));
+        var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.ROTATION);
+        key(doc, channel, 0f, 0f, 10f, 0f);
+
+        CompoundTag entry =
+                doc.editorSegment().getList("additive", Tag.TAG_COMPOUND).getCompound(0);
+        assertEquals("ROTATION", entry.getString("path"));
+        assertEquals("LINEAR", entry.getString("interp"));
+
+        CompoundTag unnamed = doc.editorSegment();
+        unnamed.getList("additive", Tag.TAG_COMPOUND).getCompound(0).putString("path", "");
+        doc.applyEditorSegment(unnamed);
+        assertTrue(doc.additiveChannels().isEmpty(), "dropped, not put on a guessed part of the transform");
     }
 
     /** Removing the correction has to give the original animation back, exactly. */

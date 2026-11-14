@@ -47,8 +47,8 @@ import org.joml.Vector2f;
  * file in the Assets tab.
  *
  * <p>The stored value is a serialized {@link com.lowdragmc.lowdraglib2.editor.resource.IResourcePath}
- * ({@code "type(path)"}), safe against duplicate names and resolved through {@code AssetLookup.findByRef}. A legacy
- * display-name value still resolves there (by scanning names) and is shown as-is.
+ * ({@code "type(path)"}), safe against duplicate names and resolved through {@code AssetLookup.findByRef}. A name (a
+ * built-in's, such as {@code es_player}) resolves there by scanning names and is shown as-is.
  *
  * @param <T> the asset value type of the backing {@link Resource}
  */

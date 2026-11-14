@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitGameplayEventTask implements AbilityTask {
 
     /**
-     * What {@link #eventReceived} hands over — Unreal's {@code FWaitGameplayEventDelegate}.
+     * What Event Received hands over — Unreal's {@code FWaitGameplayEventDelegate}.
      *
      * @param payload everything the event carried — {@code Break Gameplay Event Data} reads it
      */

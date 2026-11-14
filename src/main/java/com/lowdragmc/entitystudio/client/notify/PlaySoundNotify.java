@@ -72,6 +72,9 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify implements At
     @Configurable(name = "es.notify.bone", tips = "es.notify.bone.tips")
     private BoneName bone = BoneName.EMPTY;
 
+    // On where Unreal's is off (UAnimNotify_PlaySound's constructor). The game's camera stays the sound listener
+    // while the editor is open (Minecraft.runTick), not the preview's, so with this off a preview sound plays around
+    // the preview scene's origin, out of earshot of a player standing anywhere else.
     @Configurable(name = "es.notify.preview_2d", tips = "es.notify.preview_2d.tips")
     private boolean previewIgnoreAttenuation = true;
 

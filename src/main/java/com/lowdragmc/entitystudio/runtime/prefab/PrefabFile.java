@@ -35,8 +35,7 @@ public record PrefabFile(File file) {
      * <p>4: asset references are paths, and components name the objects they drive (a skinned renderer its
      * {@code bones[]}, an animation its rig), both baked at import.
      *
-     * <p>An older tree still loads: its name references resolve while nothing collides, and unbound bones show as
-     * unbound in the inspector with a warning.
+     * <p>An older tree is read as it is, not converted.
      */
     public static final int VERSION = 8;
 
@@ -138,72 +137,6 @@ public record PrefabFile(File file) {
             EntityStudio.LOGGER.error("A prefab is version {} but this build understands {}", version, VERSION);
             return null;
         }
-        ESObject root = new PrefabBaker(templates).read(tag.getCompound(ROOT_KEY));
-        if (root != null && version < 7) {
-            intoBlocks(root);
-        }
-        return root;
-    }
-
-    /**
-     * Versions before 7: a tree whose distances are not in blocks. Converts either of two wrong shapes into the right
-     * one, where every distance is in blocks and no transform carries a scale nobody asked for (the import bakes the
-     * model's scale into skeleton, vertices and clips, where Unreal's {@code ImportUniformScale} goes).
-     *
-     * <ul>
-     *   <li>The rig root carries a scale: every position below the rig, and every distance a component authored there,
-     *       is multiplied by it, and the root goes back to 1.
-     *   <li>Nothing is scaled and {@code unitHeight} is in the exporter's units (the renderer divided at draw time):
-     *       the whole tree is scaled by {@code AUTHORED_HEIGHT / unitHeight}.
-     * </ul>
-     *
-     * <p>On read rather than by rewriting the library once: the same file is read by a client that may never open the
-     * editor, and a migration run in only one place would make the size depend on who is looking.
-     */
-    private static void intoBlocks(ESObject root) {
-        // whichever shape: one build put the factor on the prefab root's transform, and a scale left there would
-        // multiply whatever the branches below do
-        root.transform().localScale().set(1f, 1f, 1f);
-        ESObject rig = rigRootOf(root);
-        float onRig = rig == null ? 1f : rig.transform().localScale().x();
-        if (rig != null && Math.abs(onRig - 1f) > 1.0E-4f) {
-            rig.transform().localScale().set(1f, 1f, 1f);
-            // below the rig only: the root joint's translation was already scaled by the import (the one joint the
-            // old bake reached), and so is anything above it, in the model root's space
-            for (ESObject child : rig.childObjects()) {
-                scaleDistances(child, onRig);
-            }
-            return;
-        }
-        float unit = root.unitHeight();
-        if (unit <= 1.0E-4f || Math.abs(unit - ESObject.AUTHORED_HEIGHT) < 1.0E-4f) {
-            return; // never measured, or already in blocks
-        }
-        scaleDistances(root, ESObject.AUTHORED_HEIGHT / unit);
-        root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
-    }
-
-    /** Multiplies every position and every authored distance in a subtree — not rotations, not scales. */
-    private static void scaleDistances(ESObject from, float factor) {
-        from.forEachInSubtree(object -> {
-            object.transform().localPosition().mul(factor);
-            for (ESComponent component : object.components()) {
-                component.scaleAuthoredOffsets(factor);
-            }
-        });
-    }
-
-    /** The object the rig hangs from, as the prefab itself recorded it. */
-    @Nullable
-    private static ESObject rigRootOf(ESObject root) {
-        ESObject[] found = new ESObject[1];
-        root.forEachInSubtree(object -> {
-            for (ESComponent component : object.components()) {
-                if (found[0] == null && component instanceof PoseSourceComponent source) {
-                    found[0] = source.rootBone().resolve(root);
-                }
-            }
-        });
-        return found[0];
+        return new PrefabBaker(templates).read(tag.getCompound(ROOT_KEY));
     }
 }

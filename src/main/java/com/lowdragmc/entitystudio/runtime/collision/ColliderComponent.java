@@ -396,8 +396,8 @@ public class ColliderComponent extends ESComponent {
     // ---- the three values ----
 
     /**
-     * The profile this volume follows, or {@link CollisionProfiles#CUSTOM} once anything on it was edited, by hand
-     * or by a script — Unreal's {@code GetCollisionProfileName}.
+     * The profile this volume follows, or {@code custom} once anything on it was edited, by hand or by a script —
+     * Unreal's {@code GetCollisionProfileName}.
      */
     @ScriptCallable(name = "getCollisionProfileName", pure = true)
     public String profile() {
@@ -408,11 +408,11 @@ public class ColliderComponent extends ESComponent {
      * Puts this volume on a profile — Unreal's {@code SetCollisionProfileName}: its switch, type and
      * table become the profile's, and the switch is written like Set Collision Enabled's, so it
      * wins over an open lease. A profile nothing registered changes no value and makes the volume
-     * Custom, as there — kept as a name, it would read back as a preset that applied nothing. A blank
-     * name is no profile at all, and changes nothing.
+     * Custom, as there. A blank name is no profile at all, and changes nothing.
      *
      * @param profile the profile's id — {@code es:hurt_box}, say
      * @implNote Unreal's unregistered profile: {@code LoadProfileData} → {@code InvalidateCollisionProfileName}.
+     * Custom rather than keeping the unknown name: kept, it would read back as a preset that applied nothing.
      */
     @ScriptCallable(name = "setCollisionProfileName")
     public void setProfile(@ScriptPin(kind = "collision_profile") String profile) {
@@ -565,7 +565,7 @@ public class ColliderComponent extends ESComponent {
     // ---- the switch, and borrowing it ----
 
     /**
-     * <b>What this volume takes part in right now</b> — Unreal's {@code GetCollisionEnabled}: the switch, found by
+     * What this volume takes part in right now — Unreal's {@code GetCollisionEnabled}: the switch, found by
      * queries too while leases are open, unless somebody wrote the switch while they were. See Borrow Collision.
      */
     @ScriptCallable(name = "getCollisionEnabled", pure = true)
@@ -596,17 +596,19 @@ public class ColliderComponent extends ESComponent {
      * it wins over any open lease from now on. A change makes the volume Custom, as in Unreal; borrowing (Borrow
      * Collision) does not, because it writes nothing.
      *
-     * <p>⚠️ Off is immediate — out of the world, every overlap ended — because an attack already sweeping this tick
-     * must not still find it. On waits for the next placement, which is the only thing that knows where the volume is.
+     * <p>Off is immediate: the volume leaves the world and every overlap it is in ends, so an attack already sweeping
+     * this tick no longer finds it. On waits for the volume's next placement.
      *
      * <p>Physics on and no rigid body over it, it is a solid that follows its object: what it blocks bumps into it and
      * is pushed, and an entity it blocks walks into it as a wall — never its own.
      *
-     * <p>⚠️⚠️ Do not gate it on authority: the switch is not replicated — Unreal's is not either — because what flips
-     * it (a notify, an ability, a script) already runs on every copy of the entity. Behind Switch Has Authority the two
-     * sides disagree, and it shows as a client drawing hits the server refuses, which reads as lag rather than as a bug.
+     * <p>Do not put it behind Switch Has Authority: the switch is not replicated, as Unreal's is not, because what
+     * flips it (a notify, an ability, a script) already runs on every copy of the entity. Set on one side only, the two
+     * sides disagree, which shows as a client drawing hits the server refuses and reads as lag rather than as a bug.
      *
      * @param enabled queries, the physics, both, or neither
+     * @implNote On waits for the next placement because the placement is the only thing that knows where the volume
+     * is.
      */
     @ScriptCallable
     public void setCollisionEnabled(CollisionEnabled enabled) {
@@ -630,7 +632,7 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>Borrows the switch</b>: while any lease is open the volume is on; the last one
+     * Borrows the switch: while any lease is open the volume is on; the last one
      * closed leaves the switch as it was — or as somebody wrote it meanwhile. What an attack window
      * does to the blades it swings, so two windows swinging one blade cannot switch each other off.
      * Keep the lease and return it: a lease never returned is a volume left on.
@@ -737,8 +739,9 @@ public class ColliderComponent extends ESComponent {
      * volumes. Read off the set the volume keeps, so it agrees with its overlap events; empty unless the
      * volume reports overlaps.
      *
-     * <p>⚠️ Not a query: answering a volume that reports nothing with a fresh sweep would make this mean two
-     * things. {@code Component Overlap Actors} is the one that asks the world.
+     * <p>Not a query: Component Overlap Actors is the one that asks the world.
+     *
+     * @implNote A volume that reports nothing is not answered with a fresh sweep: that would make this mean two things.
      */
     @ScriptCallable(name = "getOverlappingActors", pure = true)
     public List<Entity> overlapping() {
@@ -771,12 +774,12 @@ public class ColliderComponent extends ESComponent {
      * {@code ComponentOverlapActors}. The shape is authored once, as a collider following its bone, and never typed in
      * again here.
      *
-     * <p>⚠️ Object Types empty asks as this volume — its own type and its own table — which is what Unreal does with an
+     * <p>Object Types empty asks as this volume — its own type and its own table — which is what Unreal does with an
      * empty list too. Listed, it finds whoever is one of those types.
      *
-     * <p>⚠️ A volume that is off finds nothing, as a component with no collision has nothing to ask with in Unreal. A
-     * blade is off outside its attack windows: switch it on, or ask with a trigger, to know what is near it. This volume
-     * itself is always left out.
+     * <p>A volume that is off, or out of the world (on a bone with no pose this tick), finds nothing. A blade is off
+     * outside its attack windows: switch it on, or ask with a trigger, to know what is near it. This volume itself is
+     * always left out.
      *
      * @param objectTypes    the object types it finds; none to ask as this volume
      * @param actorsToIgnore entities left out entirely
@@ -787,7 +790,8 @@ public class ColliderComponent extends ESComponent {
      * @param drawTime       how long a Draw Time drawing stays, seconds
      * @implNote An empty list in Unreal ({@code ComponentOverlapComponents}) hands an invalid object filter to
      * {@code ComponentOverlapMulti}, which then asks as the component. Ours: the volume's current place rather than a
-     * transform pin, and Ignore Self.
+     * transform pin, and Ignore Self. A component created with No Collision has no physics state in Unreal
+     * ({@code ShouldCreatePhysicsState}), and {@code FBodyInstance::OverlapMulti} then finds nothing.
      */
     @ScriptCallable(keywords = {"area", "overlap"})
     @ScriptPin(split = true)
@@ -818,7 +822,8 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * Whether one body is inside this volume right now — Unreal's {@code IsOverlappingActor}.
+     * Whether this volume is overlapping an entity right now, by its body or by any of its volumes — Unreal's
+     * {@code IsOverlappingActor}. Like Get Overlapping Actors, false unless the volume reports overlaps.
      *
      * @param other who to ask about
      */
@@ -854,22 +859,20 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>Leaves {@code entity} out of this volume's own queries</b> — its overlaps and the sweeps it
+     * Leaves an entity out of this volume's own queries — its overlaps and the sweeps it
      * makes as an attack's source: Unreal's {@code IgnoreActorWhenMoving}, which does the same for
-     * the component's overlaps. A pair already open with it ends. Not saved: who to ignore is a
-     * decision of the running game, as it is there.
+     * the component's overlaps. A pair already open with it ends now, and no pair opens while either side ignores
+     * the other. Not saved: who to ignore is a decision of the running game, as it is there.
      *
-     * <p>⚠️ Two differences from Unreal, both on purpose: the pair ends now, where Unreal
-     * leaves it until this component next updates its overlaps; and a pair is refused when <i>either</i> side
-     * ignores the other, where Unreal asks only the side updating — so there a pair one side ignores ends on
-     * that side's update and begins again on the other's.
-     *
-     * <p>⚠️ On a script node Should Ignore starts ticked, where Unreal's starts clear — a node called Ignore is
-     * placed to ignore.
+     * <p>Unlike Unreal's node, Should Ignore starts ticked.
      *
      * @param actor        the body to leave out, or see again
      * @param shouldIgnore false takes it back
-     * @implNote The two differences: doc 41 §16.1.
+     * @implNote Two differences from Unreal, both on purpose (doc 41 §16.1): the pair ends now, where Unreal leaves it
+     * until this component next updates its overlaps; and a pair is refused when either side ignores the other, where
+     * Unreal asks only the side updating ({@code UpdateOverlapsImpl} with this component's
+     * {@code InitSweepCollisionParams}) — so there a pair one side ignores ends on that side's update and begins again
+     * on the other's. Should Ignore starts ticked because a node called Ignore is placed to ignore.
      */
     @ScriptCallable(name = "ignoreActorWhenMoving")
     public void ignoreWhenOverlapping(Entity actor, @ScriptPin(defaultValue = "true") boolean shouldIgnore) {
@@ -905,7 +908,7 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * <b>Leaves one other volume out of this volume's own queries</b> — Unreal's {@code IgnoreComponentWhenMoving}:
+     * Leaves one other volume out of this volume's own queries — Unreal's {@code IgnoreComponentWhenMoving}:
      * as Ignore Actor When Moving, for one part of a body rather than all of it. A pair already open
      * with it ends. Not saved. Should Ignore starts ticked on a script node, as Ignore Actor When Moving's does.
      *
@@ -1174,12 +1177,6 @@ public class ColliderComponent extends ESComponent {
         return rotation;
     }
 
-    /** The offset only: the shape's own numbers were already in blocks. */
-    @Override
-    public void scaleAuthoredOffsets(float factor) {
-        offset.mul(factor);
-    }
-
     public void setExposePartEntity(boolean expose) {
         this.exposePartEntity = expose;
     }
@@ -1187,33 +1184,13 @@ public class ColliderComponent extends ESComponent {
     // ---- loading ----
 
     /**
-     * Reads the values back, and then: a volume on a profile takes the profile's current values (a changed profile
-     * changes every volume on it — Unreal's {@code FixupData} → {@code LoadProfileData}); a file from before profiles
-     * keeps its old table, with its old default as the table's fallback, and is Custom, as Unreal's {@code FixupData}
-     * marks data saved before profiles existed rather than guessing which profile it meant.
+     * Reads the values back, and then a volume on a profile takes the profile's current values: a changed profile
+     * changes every volume on it — Unreal's {@code FixupData} → {@code LoadProfileData}.
      */
     @Override
     public void deserialize(CompoundTag tag) {
         super.deserialize(tag);
         table = null;
-        if (!tag.contains("profile")) {
-            ChannelResponse fallback = ChannelResponse.OVERLAP;
-            if (tag.contains("defaultResponse")) {
-                try {
-                    fallback = ChannelResponse.valueOf(
-                            tag.getString("defaultResponse").toUpperCase(Locale.ROOT));
-                } catch (IllegalArgumentException ignored) {
-                    // an unknown name reads as the old default, as ChannelRule does for a row
-                }
-            }
-            ResponseTable migrated = ResponseTable.all(fallback);
-            for (ChannelRule rule : ResponseTable.fromRules(responses).rules()) {
-                migrated = migrated.with(rule.channel, rule.response);
-            }
-            applyValues(collisionEnabled, objectType(), migrated, false);
-            becomeCustom();
-            return;
-        }
         // a profile not registered keeps its name here, unlike setProfile and unlike Unreal's load: a file names a
         // profile from a settings table that may simply not be loaded, and Custom would lose the link on save
         CollisionProfile values = CollisionProfiles.get(profile.id());

@@ -159,19 +159,16 @@ class CollisionChannelsTest {
 
     /**
      * A redirected name is the channel it points at — the same bit, the same default — so an
-     * asset that still says {@code es:vanilla_hit} is found by vanilla's aiming.
+     * asset that still names a renamed channel is found as the new one.
      */
     @Test
-    void theOldVanillaNameIsRedirected() {
-        CollisionChannels.bootstrap();
-        assertEquals(
-                CollisionChannels.VANILLA_AIM_ID, CollisionChannels.canonical(CollisionChannels.LEGACY_VANILLA_HIT_ID));
-        assertEquals(
-                CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID),
-                CollisionChannels.bit(CollisionChannels.LEGACY_VANILLA_HIT_ID));
-        assertFalse(
-                CollisionChannels.ids().contains(CollisionChannels.LEGACY_VANILLA_HIT_ID),
-                "a redirect claims no bit of its own");
+    void aRedirectedNameIsTheChannelItPointsAt() {
+        CollisionChannels.register("estest:redirected_new", CollisionChannels.Kind.OBJECT, ChannelResponse.BLOCK);
+        CollisionChannels.redirect("estest:redirected_old", "estest:redirected_new");
+        assertEquals("estest:redirected_new", CollisionChannels.canonical("estest:redirected_old"));
+        assertEquals(CollisionChannels.bit("estest:redirected_new"), CollisionChannels.bit("estest:redirected_old"));
+        assertEquals(ChannelResponse.BLOCK, CollisionChannels.defaultResponse("estest:redirected_old"));
+        assertFalse(CollisionChannels.ids().contains("estest:redirected_old"), "a redirect claims no bit of its own");
     }
 
     /** A new registration moves the version, which is what a cached mask checks. */

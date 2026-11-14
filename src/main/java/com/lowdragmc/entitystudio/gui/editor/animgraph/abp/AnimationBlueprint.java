@@ -613,8 +613,7 @@ public class AnimationBlueprint {
      * <p>The legacy spellings are checked first, by name, and that order is load-bearing: documents written while types
      * were an enum stored the constant name, and {@code TypeHandle} answers every name ({@code "BOOL"} resolves to
      * {@code TypeHandles$Unknown}). Resolving first turned a bool into a reference variable of an unknown type, which
-     * takes no float slot, so every node reading it went quiet. {@code "movement"} is the mover type's old registered
-     * name; it is derived from {@code MovementView} now.
+     * takes no float slot, so every node reading it went quiet.
      */
     private static VarType parseType(String raw, int width) {
         return switch (raw) {
@@ -622,7 +621,6 @@ public class AnimationBlueprint {
             case "INT" -> VarType.INT;
             case "BOOL" -> VarType.BOOL;
             case "VECTOR", "vector" -> VarType.VECTOR;
-            case "movement" -> EsVarTypes.MOVEMENT;
             default -> EsVarTypes.recorded(raw, width);
         };
     }

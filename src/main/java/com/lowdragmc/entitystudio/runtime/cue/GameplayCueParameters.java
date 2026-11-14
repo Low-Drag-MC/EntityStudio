@@ -21,27 +21,27 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * <b>What a cue is told</b> — Unreal's {@code FGameplayCueParameters} ({@code GameplayEffectTypes.h:839-952}), the part
- * of it a notify here reads. A struct a script makes and breaks, for the {@code …With Params} functions.
+ * What a cue is told — Unreal's {@code FGameplayCueParameters}, the part of it a notify here reads. A struct a script
+ * makes and breaks, for the cue functions that take parameters (Execute GameplayCueWithParams On Owner and the like).
  *
- * @param normalizedMagnitude the effect's level put through the cue's range ({@link EffectCue#normalizeLevel}) —
- *                            {@code 0..1}, how big to play it
+ * @param normalizedMagnitude the effect's level placed in the cue's Min Level to Max Level range — {@code 0..1}, how
+ *                            big to play it
  * @param rawMagnitude        what the effect did to the cue's magnitude attribute, or {@code 0}
- * @param effectContext       where it came from — who, what, where it landed; a notify plays at the hit when there
- *                            is one
+ * @param effectContext       where it came from — who, what, where it landed; a notify plays at the hit when it was a
+ *                            blocking one
  * @param location            where to play it, when somebody said — zero for "at the target"
  * @param normal              which way the surface there faces
  * @param gameplayEffectLevel the effect's level
  * @param abilityLevel        the level of the ability that played it
  * @param targetAttachComponent the object of the body's tree it plays on instead of the body — a montage's cue plays
- *                            on the object the montage animates, as Unreal's sets its mesh
- *                            ({@code AnimNotify_GameplayCue.cpp:55}); none for the body. Crosses the wire as
- *                            {@code NetObjects} names it — any mount's, on an entity; on none, an object of the
- *                            body's own tree. ⚠️ Played on only when it is of the body's own tree
- *                            ({@code CueSpawnContext})
+ *                            on the object the montage animates, as Unreal's plays on its mesh; none for the body. An
+ *                            object outside the body's own tree is ignored, and the cue plays on the body
  * @param matchedTagName      the tag the notify that plays it answers — the cue's own, or the nearest parent with one;
  *                            filled in as it is played
  * @param originalTag         the cue's own tag; filled in as it is played
+ * @implNote {@code targetAttachComponent} crosses the wire as {@code NetObjects} names it — any mount's, on an entity;
+ *           on none, an object of the body's own tree — and is played on only when it is of the body's own tree
+ *           ({@code CueSpawnContext.anchor}).
  */
 @ScriptStruct
 @ScriptClass(category = "es_gameplay_cue", threadSafe = true)

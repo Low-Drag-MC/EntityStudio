@@ -95,8 +95,9 @@ public final class BasedMovementLibrary {
     /**
      * Whether a physics engine moves a base — Unreal's {@code IsBaseSimulatingPhysics}: a MineBox3D dynamic body.
      *
-     * <p>⚠️ On a client, a rigid body is a kinematic copy of the server's, so this is false there. Only the server's
-     * answer describes the body itself.
+     * <p>On a client it gives the server's answer: true for the copy of a body the server simulates.
+     *
+     * @implNote A replica answers {@code SyncedBodies.isDynamicOnServer} ({@code MineBox3DBodyKind}).
      *
      * @param movementBase the base; unwired or gone, false
      */
@@ -263,7 +264,7 @@ public final class BasedMovementLibrary {
      * A rotation on a base, in the world — Unreal's {@code TransformBasedRotatorToWorld}: facing the base's bow on a
      * boat that has turned is facing where the bow points now.
      *
-     * <p>⚠️ The body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param movementBase the base
      * @param localRotator x pitch, y yaw, z roll, degrees, against the base
@@ -282,7 +283,7 @@ public final class BasedMovementLibrary {
     /**
      * A world rotation, against a base — Unreal's {@code TransformWorldRotatorToBased}.
      *
-     * <p>⚠️ The body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param movementBase      the base
      * @param worldSpaceRotator x pitch, y yaw, z roll, degrees, in the world
@@ -355,7 +356,7 @@ public final class BasedMovementLibrary {
      * A rotation in a frame, in the world — Unreal's {@code TransformRotatorToWorld}: the frame's rotation, then
      * this one.
      *
-     * <p>⚠️ The body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param baseQuat     the frame's rotation
      * @param localRotator x pitch, y yaw, z roll, degrees, in the frame
@@ -368,7 +369,7 @@ public final class BasedMovementLibrary {
     /**
      * A world rotation, in a frame — Unreal's {@code TransformRotatorToLocal}.
      *
-     * <p>⚠️ The body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
      *
      * @param baseQuat          the frame's rotation
      * @param worldSpaceRotator x pitch, y yaw, z roll, degrees, in the world

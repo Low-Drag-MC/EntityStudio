@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitMovementModeChangeTask implements AbilityTask {
 
     /**
-     * What {@link #onChange} hands over — Unreal's {@code FMovementModeChangedDelegate} parameter.
+     * What On Change hands over — Unreal's {@code FMovementModeChangedDelegate} parameter.
      *
      * @param newMovementMode the mode it changed to
      */

@@ -1569,8 +1569,4 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             default -> "w";
         };
     }
-
-    static String safeKey(ClipTrack track) {
-        return track.key().replace(':', '_').replace(' ', '_').replace('.', '_');
-    }
 }

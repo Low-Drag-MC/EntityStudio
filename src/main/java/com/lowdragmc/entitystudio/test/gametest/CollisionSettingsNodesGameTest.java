@@ -320,7 +320,7 @@ public final class CollisionSettingsNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theSettingsNodesWriteWhatTheirJavaWrites(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         settingsNodesWriteWhatTheirJavaWrites(helper);
@@ -372,7 +372,7 @@ public final class CollisionSettingsNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theActorNodesAnswerForTheWholeBody(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         actorNodesAnswerForTheWholeBody(helper);
@@ -409,7 +409,7 @@ public final class CollisionSettingsNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void ignoreActorWhenMovingEndsThePairAndKeepsItOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         ignoreActorWhenMovingEndsThePair(helper);
@@ -439,7 +439,7 @@ public final class CollisionSettingsNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void theMoveIgnoreAndComponentNodesAnswer(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         moveIgnoreAndComponentNodesAnswer(helper);
@@ -506,7 +506,7 @@ public final class CollisionSettingsNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void isAlliedIsMinecraftsAnswer(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         isAlliedIsMinecrafts(helper);
@@ -535,7 +535,7 @@ public final class CollisionSettingsNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void setActorEnableCollisionTakesTheBodyOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         setActorEnableCollisionTakesTheBody(helper);

@@ -23,17 +23,26 @@ public final class ClientLookDelta {
 
     private ClientLookDelta() {}
 
-    /** Once per rendered frame, before the input evaluation that reads it. */
+    /** Once per rendered frame with a player, before the input evaluation that reads it. */
     public static void tick() {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null) {
-            seeded = false;
-            yaw = 0f;
-            pitch = 0f;
-            return;
+        if (player != null) {
+            measure(player.getYRot(), player.getXRot());
         }
-        float nowYaw = player.getYRot();
-        float nowPitch = player.getXRot();
+    }
+
+    /**
+     * Leaving a world. The next world's first frame then measures from its own angles, not from where the last
+     * world's player was looking.
+     */
+    public static void reset() {
+        seeded = false;
+        yaw = 0f;
+        pitch = 0f;
+    }
+
+    /** {@link #tick}'s arithmetic, for the player's current angles. */
+    static void measure(float nowYaw, float nowPitch) {
         if (!seeded) {
             // the first measurement reports zero, not the whole difference between nothing and wherever the player
             // is looking — one enormous look input as a world loads

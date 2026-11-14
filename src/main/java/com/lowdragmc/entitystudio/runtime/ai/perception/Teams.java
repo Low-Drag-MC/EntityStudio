@@ -346,9 +346,8 @@ public final class Teams {
     }
 
     /**
-     * <b>Puts {@code actor} on {@code team}</b> — Unreal's {@code SetGenericTeamId}: on its AI controller when it has
-     * one; any other entity — a vanilla mob it summoned, a player — keeps it on itself, through a save. None takes it off
-     * teams.
+     * Puts {@code actor} on {@code team} — Unreal's {@code SetGenericTeamId}: on its AI controller when it has one; any
+     * other entity — a vanilla mob it summoned, a player — keeps it on itself, through a save. None takes it off teams.
      *
      * @param actor whose; unwired, this script's own body
      * @param team  the team's tag; none for no team
@@ -402,12 +401,14 @@ public final class Teams {
     }
 
     /**
-     * <b>Whether {@code instigator} may hurt {@code damagedActor}</b> — Lyra's {@code CanCauseDamage}: yes unless our
-     * teams make them friends ({@link #friendsByTeam}) and the instigator's team keeps friendly fire off. Every damage
-     * arriving is asked this ({@code TeamDamageGate}); an attack's sweep leaves out who it may not hurt.
+     * Whether {@code instigator} may hurt {@code damagedActor} — Lyra's {@code CanCauseDamage}: yes, unless both are on
+     * a team, the instigator takes the other as friendly, and the instigator's team keeps friendly fire off. Damage
+     * reaching a living body is checked this way, unless the blow says Hit Allies; an attack's sweep leaves out who it may
+     * not hurt.
      *
      * @param instigator   who would be responsible; unwired, this script's own body
      * @param damagedActor who would be hurt — Lyra's Target
+     * @implNote The check on arriving damage is {@code TeamDamageGate}; the friendship test is {@link #friendsByTeam}.
      */
     @ScriptCallable(
             pure = true,
@@ -418,8 +419,8 @@ public final class Teams {
     }
 
     /**
-     * <b>Sets how {@code from} takes {@code towards} while the server runs</b> — over the tables, until the server stops
-     * or {@link #clearTeamOverrides}. What is to hold from the start belongs in a team settings table.
+     * Sets how {@code from} takes {@code towards} while the server runs — over the tables, until the server stops or
+     * {@link #clearTeamOverrides}. What is to hold from the start belongs in a team settings table.
      *
      * @param from     whose view
      * @param towards  of which team
@@ -446,8 +447,8 @@ public final class Teams {
     }
 
     /**
-     * <b>Whether {@code team}'s members may hurt each other, while the server runs</b> — over its table's Friendly Fire,
-     * until the server stops or {@link #clearTeamOverrides}. A single blow that is to hurt allies says so itself
+     * Whether {@code team}'s members may hurt each other, while the server runs — over its table's Friendly Fire, until
+     * the server stops or {@link #clearTeamOverrides}. A single blow that is to hurt allies says so itself
      * instead (an attack's or a damage node's Hit Allies).
      *
      * @param team         the team; none has no members to hurt each other

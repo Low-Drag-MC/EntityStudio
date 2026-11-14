@@ -304,7 +304,7 @@ public final class SpiderExample {
         // (WALK_SPEED), so at that speed the ratio is 1 and nothing is warped; above it the clip has run out of sample
         // to interpolate towards and its play rate stops rising, so the excess would show as the planted feet sliding.
         // The node's clamp keeps it in [1, 2]: never narrower than authored (a standing spider would pull its feet in
-        // under itself), never wider than the legs can reach.
+        // under itself). At MAX_SPEED the ratio is 1, so in ordinary driving only a sprint widens the stride.
         NodeModel stride = addNode(event, DivideNode.class, new Vector2f(-460, 40));
         wire(event, speed, MemberNodes.RESULT, stride, "a");
         setInputConstant(stride, "b", WALK_SPEED);
@@ -393,7 +393,8 @@ public final class SpiderExample {
         // never narrower than authored: SPEED is 0 while it stands, and a ratio of 0 would pull the feet in under the
         // body — a spider standing on a pinhead
         setOption(warp, "strideScaleModifier/clampMin", 1f);
-        // and never wider than the legs reach
+        // and never wider than twice authored: a sprint at MAX_SPEED asks for 1.3, so this is reached only by a body
+        // driven faster still (a Speed effect, a raised max speed, as SpiderScenario's second run does)
         setOption(warp, "strideScaleModifier/clampMax", 2f);
         StringBuilder feet = new StringBuilder();
         for (Leg leg : legs()) {

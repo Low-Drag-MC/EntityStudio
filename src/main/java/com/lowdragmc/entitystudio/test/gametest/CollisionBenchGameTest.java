@@ -48,7 +48,7 @@ public final class CollisionBenchGameTest {
     @PrefixGameTestTemplate(false)
     public static void reportsWhatTheQueriesCost(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
-            helper.succeed();
+            helper.fail("no collision world: MineBox3D did not load");
             return;
         }
         CollisionChannels.bootstrap();

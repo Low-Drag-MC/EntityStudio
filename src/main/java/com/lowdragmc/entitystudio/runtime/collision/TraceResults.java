@@ -7,10 +7,11 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a trace met</b> — Unreal's {@code OutHits}, its {@code OutHit} and the {@code bool} its traces answer, all
+ * What a trace met — Unreal's {@code OutHits}, its {@code OutHit} and the {@code bool} its traces answer, all
  * three from one query, so a trace node is a single trace and a multi trace at once.
  *
- * @param hits        everything met, nearest first, up to and including the first thing that blocked
+ * @param hits        everything met, nearest first, up to and including the first thing that blocked; for a For
+ *                    Objects trace, everything along the way
  * @param blockingHit the first thing that blocked, or none
  * @param hit         whether anything blocked — not whether anything was met: an attack overlaps a hurt box, so a
  *                    trace by the attack channel straight through a body says no and still lists the body in Hits

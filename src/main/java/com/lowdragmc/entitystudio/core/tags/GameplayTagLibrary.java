@@ -110,7 +110,7 @@ public final class GameplayTagLibrary {
 
     /**
      * The tag one level up — {@code ability.attack} of {@code ability.attack.heavy}; the empty tag for a root. Not in
-     * Unreal's library; its C++ {@code FGameplayTag::RequestDirectParent} ({@code GameplayTagContainer.h:147}).
+     * Unreal's library; its C++ {@code FGameplayTag::RequestDirectParent}.
      *
      * @param gameplayTag the tag
      */

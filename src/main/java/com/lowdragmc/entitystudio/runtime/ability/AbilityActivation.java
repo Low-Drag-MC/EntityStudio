@@ -340,14 +340,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Lets a cancel reach this ability, or not — Unreal's {@code SetCanBeCanceled} ({@code GameplayAbility.cpp:702-714}):
-     * the part of a swing past the point of no return. While it may not be cancelled, every cancel passes it by — by tag,
-     * by another ability, its own Cancel Ability — and End Ability still ends it.
-     *
-     * <p>Who listens on the ability system ({@code AbilitySystemComponent.onAbilityCanBeCanceledChanged}) is told when it
-     * changes.
+     * Sets whether a cancel can reach this ability — Unreal's {@code SetCanBeCanceled}. Use it for the part of a swing
+     * past the point of no return. While it cannot be cancelled, every cancel passes it by — by tag, by another
+     * ability, its own Cancel Ability — and End Ability still ends it.
      *
      * @param canBeCanceled whether a cancel may end it
+     * @implNote Java listeners on the ability system ({@code AbilitySystemComponent.onAbilityCanBeCanceledChanged}) are
+     * told when it changes.
      */
     @ScriptCallable
     public void setCanBeCanceled(boolean canBeCanceled) {
@@ -370,15 +369,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Stops blocking what its Block Abilities With Tag names, or blocks it again — Unreal's
-     * {@code SetShouldBlockOtherAbilities} ({@code GameplayAbility.cpp:727-739}): only while it runs (its {@code On End}
-     * included), and it cancels nothing. What a combo's recovery window is made of: the next swing may start once this
-     * one stops blocking it.
-     *
-     * <p>⚠️ What it takes off is what it counted. Unreal counts by the flag, so one turned off by something told of its
-     * start, before its blocks go on, takes off one that was never put on, puts its own on, and leaves them on for good
-     * as it ends no longer blocking; this one does not put them on at all.
+     * {@code SetShouldBlockOtherAbilities}. Only while it runs (its Event On End Ability included), and it cancels
+     * nothing.
+     * This is how a combo's recovery window is made: the next swing may start once this one stops blocking it.
      *
      * @param shouldBlockAbilities whether it blocks
+     * @implNote What it takes off is what it counted. Unreal counts by the flag, so one turned off by something told of
+     * its start, before its blocks go on, takes off one that was never put on, puts its own on, and leaves them on for
+     * good as it ends no longer blocking; this one does not put them on at all.
      */
     @ScriptCallable
     public void setShouldBlockOtherAbilities(boolean shouldBlockAbilities) {
@@ -1102,12 +1100,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>Set Combo Move Turn</b> — ours (doc 57 §11.4): whether the body may turn while the montage of the combo move now
-     * starting carries it, for its play — what an aim found something for locks. Heard only from {@code On Combo Move
-     * Starting}; the move's own setting otherwise.
+     * Sets whether the body may turn while the montage of the combo move now starting carries it, for that one play —
+     * for example, locked when an aim found a target. Heard only from {@code On Combo Move Starting}; otherwise the
+     * move's own setting is used.
      *
      * @param turn whether the body may turn under the play: locked, the mover's own rule, or allowed
      * @return whether it was heard
+     * @implNote Ours (doc 57 §11.4): Unreal has no combo graph.
      */
     @ScriptCallable(keywords = {"combo", "turn", "root motion"})
     public boolean setComboMoveTurn(RootMotionTurn turn) {
@@ -1250,9 +1249,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public final MulticastDelegate<String> onGameplayAbilityStateEnded = new MulticastDelegate<>();
 
     /**
-     * Ends a state this ability is in, or every one — Unreal's {@code EndAbilityState}
-     * ({@code GameplayAbility.cpp:1688-1696}): its Start Ability State tasks hear it, the one of that name or all of
-     * them, and say {@code On State Ended}.
+     * Ends a state this ability is in, or every one — Unreal's {@code EndAbilityState}: its Start Ability State tasks
+     * hear it, the one of that name or all of them, and say {@code On State Ended}.
      *
      * @param optionalStateNameToEnd the state; none for every state
      */
@@ -1386,8 +1384,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     /**
      * Spends the cost and starts the cooldown — Unreal's {@code CommitAbility}. The gates were checked before the
      * graph began; this is where they are paid, so an ability may look around first and decide not to happen, for
-     * free. False when the body can no longer pay — it spent its stamina on something else meanwhile — and then
-     * nothing is applied, and the ability is expected to end itself.
+     * free. They are checked again here: false when it is cooling down or the body can no longer pay (it spent its
+     * stamina on something else meanwhile), and then nothing is applied, and the ability is expected to end itself.
      *
      * @return whether it went through
      */
@@ -1400,8 +1398,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * Spends the cost alone, the cooldown left for later or never — Unreal's {@code CommitAbilityCost}: what "the mana
      * goes when the blow lands" is made of. False when the body can no longer pay, and then nothing was spent.
      *
-     * @param broadcastCommitEvent tell the body's committed listeners — ⚠️ before the check, as Unreal does, so they hear
-     *                             it even when the body could not pay
+     * @param broadcastCommitEvent tell the body's commit listeners (Wait For New Ability Commit) — before the check, as
+     *                             Unreal does, so they hear it even when the body could not pay
      * @return whether it went through
      */
     @ScriptCallable
@@ -1424,8 +1422,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Whether the body could pay the cost now — Unreal's {@code CheckAbilityCost}: always, while the cheats ignore costs
-     * ({@code GameplayAbility.cpp:1446-1450}).
+     * Whether the body could pay the cost now — Unreal's {@code CheckAbilityCost}. Always true while costs are ignored
+     * with {@code /es ability ignorecosts}.
      */
     @ScriptCallable
     public boolean checkAbilityCost() {
@@ -1433,8 +1431,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Whether the ability is off cooldown — true when it is not cooling down: Unreal's {@code CheckAbilityCooldown}; always,
-     * while the cheats ignore cooldowns ({@code :1440-1444}).
+     * Whether the ability is off cooldown — Unreal's {@code CheckAbilityCooldown}. Always true while cooldowns are
+     * ignored with {@code /es ability ignorecooldowns}.
      */
     @ScriptCallable
     public boolean checkAbilityCooldown() {
@@ -1551,8 +1549,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * Each body gets its own context carrying its own entry — its hit, its origin — so a hit event's target data wired
      * straight in gives the calculation the part that body was struck in. The context names this ability and its level.
      *
-     * <p>⚠️ Nobody is left out on purpose — not the caster either, as in Unreal: Filter Target Data with No Self does
-     * that. The server's — or the owning client's inside the ability's prediction window, which predicts it as Unreal's
+     * <p>Nobody is left out, not even the caster, as in Unreal: use Filter Target Data with No Self for that. Applied
+     * on the server, or predicted by the owning client inside the ability's prediction window, as Unreal's
      * {@code ApplyGameplayEffectSpecToTarget} does.
      *
      * @param targetData          who
@@ -1793,8 +1791,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The same with the parameters given — Unreal's {@code Execute GameplayCueWithParams On Owner}, which sets the
-     * ability's level on them.
+     * Plays a cue's execution on the body this ability runs on, with the parameters given — Unreal's
+     * {@code Execute GameplayCueWithParams On Owner}, which sets the ability's level on them.
      *
      * @param gameplayCueTag        the cue
      * @param gameplayCueParameters what it is told — Make Gameplay Cue Parameters
@@ -1829,7 +1827,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The same with the parameters given — Unreal's {@code Add GameplayCueWithParams To Owner}.
+     * Puts a cue on the body this ability runs on until it is taken off, with the parameters given — Unreal's
+     * {@code Add GameplayCueWithParams To Owner}.
      *
      * @param gameplayCueTag        the cue
      * @param gameplayCueParameters what it is told — Make Gameplay Cue Parameters
@@ -1879,13 +1878,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Tells this ability's own Ability System component that something happened — Unreal's {@code SendGameplayEvent},
-     * which hands it to the ability's ASC rather than finding one on the body ({@code GameplayAbility.cpp:173-188}):
-     * what an ability triggers the next one of its body's by.
+     * which hands it to the ability's ASC rather than finding one on the body. This is how an ability triggers the next
+     * one of its body's.
      *
      * @param eventTag what happened
-     * @param payload  everything to carry — Make Gameplay Event Data; an instigator or a target it leaves empty, or all
-     *                 of it unwired, is this body, and its own tag is sent when the call's is left empty (ours: Unreal
-     *                 passes it on as it is, under the call's tag)
+     * @param payload  everything to carry — Make Gameplay Event Data. Unlike Unreal's, an instigator or a target it
+     *                 leaves empty (or all of it, unwired) is this body, and its own tag is sent when Event Tag is
+     *                 empty
      */
     @ScriptCallable
     public void sendGameplayEvent(ScriptContext context, GameplayTag eventTag, @Nullable GameplayEventData payload) {
@@ -1906,9 +1905,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The ability gives up — Unreal's {@code K2_CancelAbility} ({@code GameplayAbility.cpp:451-455}): its end, with On End
-     * Ability's Was Cancelled set — unless Set Can Be Canceled made it uncancellable, which this cancel honours too: then
-     * nothing happens.
+     * The ability gives up — Unreal's {@code K2_CancelAbility}: its end, with Event On End Ability's Was Cancelled
+     * set — unless Set Can Be Canceled made it uncancellable, which this cancel honours too: then nothing happens.
      */
     @ScriptCallable
     public void cancelAbility() {
@@ -1979,15 +1977,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     private MontageInstance currentMontagePlay;
 
     /**
-     * The montage this ability is playing — Unreal's {@code GetCurrentMontage} ({@code GameplayAbility.cpp:1515-1520}):
-     * what its last Play Montage And Wait played, emptied once the body lets this ability go as the one its montage
-     * belongs to — its run ending, or its montage blending out as Play Montage And Wait says. Empty for none.
+     * The montage this ability is playing — Unreal's {@code GetCurrentMontage}: what its last Play Montage And Wait
+     * played, emptied once the body lets this ability go as the one its montage belongs to — its run ending, or its
+     * montage blending out as Play Montage And Wait says. Empty for none.
      *
-     * <p>⚠️ Not emptied when another ability's montage cuts this one off. Unreal's Play Montage And Wait hears that cut
-     * at once — unless the other ability started from an anim notify — while this ability is still the one animating,
-     * and empties it; ours hears it at the montages' next advance, when the other ability is already the one animating
-     * (doc 33 §35.33). Nor, as Unreal's, by an end while another ability's montage is the body's: it then still names
-     * what this one last played.
+     * <p>Unlike Unreal's, it is not emptied when another ability's montage cuts this one off; and, as in Unreal, this
+     * ability ending after that does not empty it either: it still names what this one last played.
+     *
+     * @implNote Unreal's Play Montage And Wait hears that cut at once — unless the other ability started from an anim
+     * notify — while this ability is still the one animating, and empties it; ours hears it at the montages' next
+     * advance, when the other ability is already the one animating (doc 33 §35.33).
      */
     @ScriptCallable(pure = true)
     @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID)
@@ -2020,13 +2019,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Jumps the montage this ability is playing to a section — Unreal's {@code MontageJumpToSection}
-     * ({@code GameplayAbility.cpp:1470-1481}): only while it is the ability whose montage the body is playing, and
-     * nothing at all otherwise. Done here and asked of the server; a client steering the body plays on from the section
-     * at once, and the server's older word does not pull it back.
+     * Jumps the montage this ability is playing to a section — Unreal's {@code MontageJumpToSection}: only while it is
+     * the ability whose montage the body is playing, and nothing at all otherwise. Done here and asked of the server; a
+     * client steering the body plays on from the section at once, and the server's older word does not pull it back.
      *
-     * <p>⚠️ An ability that runs on both sides jumps on both, and the server then jumps again when the client's request
-     * arrives — Unreal's own way. The second jump starts the section over: what opens at its start opens twice. Jump on
+     * <p>An ability that runs on both sides jumps on both, and the server then jumps again when the client's request
+     * arrives, as in Unreal. The second jump starts the section over, so what opens at its start opens twice: jump on
      * one side only where that matters.
      *
      * @param sectionName the section
@@ -2040,13 +2038,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Relinks which section plays after another in the montage this ability is playing — Unreal's
-     * {@code MontageSetNextSectionName} ({@code GameplayAbility.cpp:1483-1492}): only while it is the ability whose montage
-     * the body is playing. A combo's next swing, queued while this one plays. A next section the montage has not got
-     * unlinks.
+     * {@code MontageSetNextSectionName}: only while it is the ability whose montage the body is playing. Use it to
+     * queue a combo's next swing while this one plays. A next section the montage has not got unlinks.
      *
-     * <p>⚠️ An ability that runs on both sides relinks on both; if the server has already gone into the section relinked
-     * when the client's request arrives, it is moved back to where the client was and plays that stretch again —
-     * Unreal's own way.
+     * <p>An ability that runs on both sides relinks on both; if the server has already gone into the section relinked
+     * when the client's request arrives, it is moved back to where the client was and plays that stretch again, as in
+     * Unreal.
      *
      * @param fromSectionName the section whose next one changes
      * @param toSectionName   what plays after it
@@ -2059,8 +2056,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Stops the montage this ability is playing — Unreal's {@code MontageStop} ({@code GameplayAbility.cpp:1494-1504}):
-     * only while it is the ability whose montage the body is playing, and only on this side.
+     * Stops the montage this ability is playing — Unreal's {@code MontageStop}: only while it is the ability whose
+     * montage the body is playing. Nothing is asked of the other side: a client's stop stays on that client; a server's
+     * reaches the other copies of the body, but not a play the owning client predicted itself.
      *
      * @param overrideBlendOutTime how long its blend-out takes, in seconds; below zero, the montage's own
      */
@@ -2074,10 +2072,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     // ---- the rest of Unreal's ability surface (doc 33 §35.35) ----
 
     /**
-     * What this ability acts through — Unreal's {@code GetActorInfo} ({@code GameplayAbility.h:149-150}): the body and
-     * the parts of it an ability reaches for, each found as it is asked. Its controller only while a player steers it, as
-     * Unreal's {@code PlayerController} is the pawn's controller only when that is a player's
-     * ({@code GameplayAbilityTypes.cpp:35-52}).
+     * What this ability acts through — Unreal's {@code GetActorInfo}: the body and the parts of it an ability reaches
+     * for, each found as it is asked. Its controller only while a player steers it, as Unreal's
+     * {@code PlayerController} is the pawn's controller only when that is a player's.
      */
     @ScriptCallable(pure = true)
     public GameplayAbilityActorInfo getActorInfo() {
@@ -2096,8 +2093,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The body's skinned mesh — Unreal's {@code GetOwningComponentFromActorInfo} ({@code GameplayAbility.h:161-162}),
-     * which is its first skeletal mesh component; null for a body with none.
+     * The body's skinned mesh — Unreal's {@code GetOwningComponentFromActorInfo}, which is its first skeletal mesh
+     * component; null for a body with none.
      */
     @Nullable
     @ScriptCallable(pure = true, displayName = "Get Skeletal Mesh Component From Actor Info")
@@ -2118,9 +2115,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The context of the effect that granted this ability — Unreal's {@code GetGrantedByEffectContext}
-     * ({@code GameplayAbility.cpp:1849-1861}): who put the effect on, from where, with what; an empty context for an
-     * ability no effect granted, or whose effect has gone.
+     * The context of the effect that granted this ability — Unreal's {@code GetGrantedByEffectContext}: who put the
+     * effect on, from where, with what; an empty context for an ability no effect granted, or whose effect has gone.
      */
     @ScriptCallable(pure = true)
     public EffectContext getGrantedByEffectContext() {
@@ -2129,8 +2125,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * What this ability's grant came from — Unreal's {@code GetCurrentSourceObject} ({@code GameplayAbility.cpp:1897-1905}):
-     * a weapon, a pickup, what the effect that granted it came from; nothing for a grant given from nothing, or gone.
+     * What this ability's grant came from — Unreal's {@code GetCurrentSourceObject}: a weapon, a pickup, what the
+     * effect that granted it came from; nothing for a grant given from nothing, or gone.
      */
     @Nullable
     @ScriptCallable(pure = true)
@@ -2140,9 +2136,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * What a grant came from — Unreal's {@code GetSourceObject_BP}, "Get Source Object Non Instanced"
-     * ({@code GameplayAbility.cpp:1875-1895}): asked of the ability system the actor info names; nothing for a grant it
-     * has not got, or actor info with none.
+     * What a grant came from — Unreal's {@code GetSourceObject_BP}, "Get Source Object Non Instanced": asked of the
+     * ability system the actor info names; nothing for a grant it has not got, or actor info with none.
      *
      * @param handle    the grant
      * @param actorInfo whose — Get Actor Info for this body's
@@ -2157,9 +2152,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * A context of this ability's own, with what the target data says written on it — Unreal's
-     * {@code GetContextFromOwner} ({@code GameplayAbility.cpp:1789-1803}): the ability's own context — this body as
-     * instigator and causer, this ability and its level, what its grant came from — then each entry's bodies, its hit (the
-     * first only) and its origin.
+     * {@code GetContextFromOwner}: the ability's own context — this body as instigator and causer, this ability and its
+     * level, what its grant came from — then each entry's bodies, its hit (the first only) and its origin.
      *
      * @param optionalTargetData what to write on it; nothing for none
      */
@@ -2182,19 +2176,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return system.isLocallyControlled();
     }
 
-    /**
-     * How this run stands with the other side — Unreal's {@code CurrentActivationInfo}, which a Blueprint reads
-     * ({@code GameplayAbility.h:706-707}).
-     */
+    /** How this run stands with the other side — Unreal's {@code CurrentActivationInfo}. */
     @ScriptProperty
     public GameplayAbilityActivationInfo currentActivationInfo() {
         return new GameplayAbilityActivationInfo(mode);
     }
 
     /**
-     * The level of a grant — Unreal's {@code GetAbilityLevel_BP}, "Get Ability Level Non Instanced"
-     * ({@code GameplayAbility.cpp:1816-1835}): the grant's level on the ability system the actor info names; 1, said
-     * once, for a grant it has not got, or actor info with no ability system — an unwired pin.
+     * The level of a grant — Unreal's {@code GetAbilityLevel_BP}, "Get Ability Level Non Instanced": the grant's level
+     * on the ability system the actor info names; 1, with a warning in the log, for a grant it has not got, or actor
+     * info with no ability system — an unwired pin.
      *
      * @param handle    the grant
      * @param actorInfo whose — Get Actor Info for this body's
@@ -2214,9 +2205,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Takes away the effect that granted this ability — Unreal's {@code RemoveGrantedByEffect}
-     * ({@code GameplayAbility.cpp:1863-1873}); the ability goes with it as the effect's grant says: at once, once this run
-     * ends, or not at all. The server's, as every removal is; nothing for an ability no effect granted.
+     * Takes away the effect that granted this ability — Unreal's {@code RemoveGrantedByEffect}; the ability goes with
+     * it as the effect's grant says: at once, once this run ends, or not at all. The server's, as every removal is;
+     * nothing for an ability no effect granted.
      */
     @ScriptCallable
     public void removeGrantedByEffect() {
@@ -2230,9 +2221,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Puts a spec on every body the target data names — Unreal's {@code K2_ApplyGameplayEffectSpecToTarget}
-     * ({@code GameplayAbility.cpp:2126-2154}): a copy for each entry, its context given the entry's bodies' hit and origin,
-     * put on each of its bodies. The server's — or the owning client's inside the ability's prediction window.
+     * Puts a spec on every body the target data names — Unreal's {@code K2_ApplyGameplayEffectSpecToTarget}: a copy for
+     * each body, its context given the hit and origin of the entry that names it. The server's — or the owning client's
+     * inside the ability's prediction window.
      *
      * @param effectSpecHandle the spec
      * @param targetData       who
@@ -2249,8 +2240,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Where this body is, as a targeting location — Unreal's {@code MakeTargetLocationInfoFromOwnerActor}
-     * ({@code GameplayAbility.cpp:1522-1529}): its own place, turned as it faces, wherever it goes next.
+     * Where this body is, as a targeting location — Unreal's {@code MakeTargetLocationInfoFromOwnerActor}: its own
+     * place, turned as it faces, wherever it goes next.
      */
     @ScriptCallable(pure = true)
     public TargetingLocation makeTargetLocationInfoFromOwnerActor() {
@@ -2260,12 +2251,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Where a socket of this body's skinned mesh is, as a targeting location — Unreal's
-     * {@code MakeTargetLocationInfoFromOwnerSkeletalMeshComponent} ({@code GameplayAbility.cpp:1531-1539}): the object of
-     * that name in the mesh's rig — a bone, or what hangs under one: a hand, a muzzle — read wherever it is when asked;
-     * or the mesh itself when its rig has none of that name, as Unreal's socket transform falls back to the component's.
-     * ⚠️ Unreal's also names the ability ({@code SourceAbility}), which nothing of Unreal's reads; ours does not.
+     * {@code MakeTargetLocationInfoFromOwnerSkeletalMeshComponent}: the object of that name in the mesh's rig — a bone,
+     * or what hangs under one: a hand, a muzzle — read wherever it is when asked; or the mesh itself when its rig has
+     * none of that name, as Unreal's socket transform falls back to the component's.
      *
      * @param socketName a bone of the mesh's rig or an object under one, by name, or by path from the rig's root
+     * @implNote Unreal's also names the ability ({@code SourceAbility}), which nothing of Unreal's reads; ours does
+     * not.
      */
     @ScriptCallable(pure = true)
     public TargetingLocation makeTargetLocationInfoFromOwnerSkeletalMeshComponent(String socketName) {
@@ -2279,16 +2271,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     // ---- tasks by name ----
 
     /**
-     * Confirms every task of this run named {@code instanceName} — Unreal's {@code ConfirmTaskByInstanceName}
-     * ({@code GameplayAbility.cpp:1591-1611}). What that means is the task's: a {@code Wait Target Data} hands back its
-     * data. Now, not next tick.
-     *
-     * <p>⚠️ Every one, whatever another's confirm throws, and each ended when asked whatever its own confirm threw — as
-     * Unreal's {@code ExternalConfirm(bEndTask)} always ends it ({@code GameplayTask.cpp:185-195}). The first throw goes
-     * to the caller once all are through; what an end throws is said once.
+     * Confirms every task of this run named Instance Name — Unreal's {@code ConfirmTaskByInstanceName}. What that
+     * means is the task's: a {@code Wait Target Data} hands back its data. Now, not next tick.
      *
      * @param instanceName the name its factory was given
      * @param endTask      end it as well
+     * @implNote Every one, whatever another's confirm throws, and each ended when asked whatever its own confirm
+     * threw — as Unreal's {@code ExternalConfirm(bEndTask)} always ends it. The first throw goes to the caller once all
+     * are through; what an end throws is said once.
      */
     @ScriptCallable
     public void confirmTaskByInstanceName(String instanceName, boolean endTask) {
@@ -2310,10 +2300,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Ends every task of this run named {@code instanceName} — not cancels — on the next tick: Unreal's
-     * {@code EndTaskByInstanceName}, delayed "to avoid race condition" ({@code GameplayAbility.cpp:1674-1679}).
+     * Ends every task of this run named Instance Name on the next tick, without cancelling it — Unreal's
+     * {@code EndTaskByInstanceName}.
      *
      * @param instanceName the name its factory was given
+     * @implNote Delayed as Unreal's is, "to avoid race condition".
      */
     @ScriptCallable
     public void endTaskByInstanceName(String instanceName) {
@@ -2322,9 +2313,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Cancels every task of this run named {@code instanceName} on the next tick — Unreal's
-     * {@code CancelTaskByInstanceName} ({@code GameplayAbility.cpp:1681-1686}): a {@code Wait Target Data} says
-     * {@code Cancelled}.
+     * Cancels every task of this run named Instance Name on the next tick — Unreal's {@code CancelTaskByInstanceName}:
+     * a {@code Wait Target Data} says {@code Cancelled}.
      *
      * @param instanceName the name its factory was given
      */
@@ -2419,8 +2409,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The level the ability was granted at — Unreal's {@code GetAbilityLevel}: the number every scalable magnitude an
-     * effect it applies reads.
+     * The level the ability was granted at — Unreal's {@code GetAbilityLevel}. Its cost and cooldown are applied at
+     * this level; an effect the graph applies uses the level on its own apply node (1 by default), so wire this in
+     * there to scale the effect with the ability.
      */
     @ScriptCallable(name = "getAbilityLevel", pure = true)
     public int abilityLevel() {
@@ -2431,7 +2422,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * The event that started this ability, when one did — what Unreal hands its {@code ActivateAbilityFromEvent}. A tag
      * trigger fills one in too: the tag that crossed zero, with its new count as the magnitude.
      *
-     * @return the event; nothing when the ability was activated by name
+     * @return the event; nothing when it was started another way, such as an input press or Try Activate Ability
      */
     @Nullable
     @ScriptCallable(pure = true)

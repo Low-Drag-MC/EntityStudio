@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public final class WaitAbilityCommitTask implements AbilityTask {
 
     /**
-     * What {@link #onCommit} hands over — Unreal's {@code FWaitAbilityCommitDelegate}.
+     * What On Commit hands over — Unreal's {@code FWaitAbilityCommitDelegate}.
      *
      * @param activatedAbility the run that committed
      */

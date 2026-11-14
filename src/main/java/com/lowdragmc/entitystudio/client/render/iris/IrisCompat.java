@@ -89,6 +89,11 @@ public final class IrisCompat {
         return BRIDGE.irisVersion();
     }
 
+    /** See {@link IrisBridge#pipelineGeneration}. */
+    public static int pipelineGeneration() {
+        return BRIDGE.pipelineGeneration();
+    }
+
     @Nullable
     public static ShaderInstance entityShader(boolean translucent) {
         return BRIDGE.entityShader(translucent);

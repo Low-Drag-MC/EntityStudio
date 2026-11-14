@@ -90,8 +90,6 @@ public final class PrefabBuilder {
                 } else {
                     renderer = meshObject.addComponent(new MeshRendererComponent());
                     renderer.setMeshName(meshRef);
-                    // No rig scale here, unlike the skinned branch: the importer bakes a static mesh's scale into its
-                    // vertices (where Unreal and Unity put it), so multiplying again would apply it twice.
                     height = Math.max(height, measureHeight(imported));
                 }
                 ListTag slotNames = meshMaterials.getList(meshName, Tag.TAG_STRING);
@@ -244,30 +242,10 @@ public final class PrefabBuilder {
             }
             renderer.setBones(meshBones);
         }
-        return measureHeight(mesh) * rigScale(skeleton);
-    }
-
-    /**
-     * The rig's root joint's bind scale (its Y), or 1, multiplied into the height measured from the mesh's own
-     * vertices. Written for when the import put its scale on the root joint's bind scale, so a skinned mesh's vertices
-     * were raw and its height had to go through it. Since {@code GltfImporter} format 6 the import scale is in the
-     * joints' translations and the vertices instead, and the root's bind scale is the file's own. The height recorded
-     * is what everything reading a prefab's size goes by ({@code ESMountFlags.FIT_HOST}, {@code PrefabFile}'s
-     * migration).
-     */
-    private static float rigScale(@Nullable Skeleton skeleton) {
-        if (skeleton == null || skeleton.jointCount() == 0) {
-            return 1f;
-        }
-        LocalPose bind = new LocalPose(skeleton.jointCount());
-        skeleton.copyBindPoseTo(bind);
-        Vector3f scale = new Vector3f();
-        for (int i = 0; i < skeleton.jointCount(); i++) {
-            if (skeleton.joint(i).parent() < 0) {
-                return bind.getScale(i, scale).y;
-            }
-        }
-        return 1f;
+        // The vertices alone, not scaled by the root joint's bind scale: that scale is the file's own (a Mixamo
+        // armature carries 0.01) and the inverse binds cancel it along with the rest of each joint's bind matrix, so
+        // the stored vertices are the size the model draws. GltfImporter.fittedScale fits the same measure.
+        return measureHeight(mesh);
     }
 
     /** The material slots the import manifest recorded for a mesh, or none when it has no manifest. */

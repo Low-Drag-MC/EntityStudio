@@ -117,9 +117,9 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
      * {@code /es mount} does, from a script: the prefab's tree rides the entity, drawn and ticked with it. Unreal has no
      * one function for it; its nearest is spawning an actor and attaching it, and a mount is both at once.
      *
-     * <p>⚠️ The server's: a mount is sent to every player who sees the entity, and one put on from a client would be
-     * overwritten by the next word from the server. The same prefab under an id it is already worn as changes nothing —
-     * its tree is kept, and whatever it is counting goes on; another prefab under that id replaces it.
+     * <p>Server only: a mount is sent to every player who sees the entity, so on a client this puts nothing on. The same
+     * prefab under an id it is already worn as keeps its tree, and whatever it is counting goes on, only taking the new
+     * Control, Hide Host Render and Fit Host; another prefab under that id replaces it.
      *
      * @param wearer         who wears it
      * @param mountId        which mount: one entity wears one prefab under each id. Destroy Prefab on the prefab takes

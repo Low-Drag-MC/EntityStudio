@@ -81,7 +81,13 @@ public final class EntityMovementTarget implements IMovementTarget {
         // deltaMovement is set as well as passed: vanilla reads it during and after the move (fall distance, block
         // collision side effects, the client's own smoothing), so a stale one lands and sounds wrong while moving right
         entity.setDeltaMovement(delta.x, delta.y, delta.z);
-        entity.move(MoverType.SELF, new Vec3(delta.x, delta.y, delta.z));
+        Entity outer = SWEEPING.get();
+        SWEEPING.set(entity);
+        try {
+            entity.move(MoverType.SELF, new Vec3(delta.x, delta.y, delta.z));
+        } finally {
+            SWEEPING.set(outer);
+        }
 
         out.moved.set((float) (entity.getX() - beforeX), (float) (entity.getY() - beforeY), (float)
                 (entity.getZ() - beforeZ));
@@ -100,11 +106,12 @@ public final class EntityMovementTarget implements IMovementTarget {
      *
      * <p>Also what {@code Entity.move} does besides colliding, against the body's up (doc 43 R9.5): the slowdown a
      * cobweb or a berry bush leaves for the next move, per axis of the body's frame; fall distance counted along -up
-     * and spent on landing ({@code checkFallDamage} → {@code fallOn}); the block under the feet along -up stepped on;
-     * every block the body is in given its touch ({@code checkInsideBlocks}: honey, bubble columns, pressure plates,
+     * and spent on landing ({@code checkFallDamage} → {@code fallOn}); every block the body is in given its touch
+     * ({@code checkInsideBlocks}: honey, bubble columns, pressure plates,
      * portals); the block it lands on turning its fall round along its up ({@link #landOn}); footsteps and their
      * vibrations, measured across its up ({@link #stepSounds}); a long move through water or a web forgiving the fall so
-     * far; and the fire checks that close a move.
+     * far; and the fire checks that close a move. The block under the feet is stepped on once a frame, not here
+     * ({@link #stepOnTheFloor}).
      */
     @Override
     public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
@@ -149,7 +156,38 @@ public final class EntityMovementTarget implements IMovementTarget {
         out.verticalCollision = result.verticalCollision;
         out.onGround = result.onGround;
 
-        touchWhatItStandsIn(vanilla, up, result, asked);
+        touchWhatItStandsIn(vanilla, up, result, asked, false);
+    }
+
+    /**
+     * The block under the feet has its say once a frame, as the frame ends: {@code Block.stepOn}, which
+     * {@code Entity.move} runs after every move that ends on the ground, here with the body's velocity in
+     * {@code deltaMovement}, per tick as vanilla's is. The frame's sweeps step on nothing ({@code EntityMixin}): in each
+     * of them {@code deltaMovement} is that sweep's displacement (a floor probe straight down, a sub-step's share), so a
+     * slime block damped nothing and a magma block hurt once per sweep.
+     *
+     * <p>What the block changed reaches the mover as a push ({@link #standOn}), and {@code deltaMovement} is put back:
+     * the push is the mover's to apply.
+     *
+     * @param velocity the body's velocity as the frame ended, blocks per second, world space
+     * @param up the body's up
+     */
+    void stepOnTheFloor(Vector3fc velocity, Vector3fc up) {
+        if (entity.noPhysics || entity.isRemoved() || !entity.onGround()) {
+            return;
+        }
+        // getOnPosLegacy follows a turned body's down (EntityMixin)
+        BlockPos under = entity.getOnPosLegacy();
+        BlockState state = entity.level().getBlockState(under);
+        Vec3 left = entity.getDeltaMovement();
+        entity.setDeltaMovement(velocity.x() * TICK_SECONDS, velocity.y() * TICK_SECONDS, velocity.z() * TICK_SECONDS);
+        standOn(entity, up, () -> state.getBlock().stepOn(entity.level(), under, state, entity));
+        entity.setDeltaMovement(left);
+    }
+
+    /** Whether {@code entity}'s move under way on this thread is one of its mover's sweeps. */
+    public static boolean isSweeping(Entity entity) {
+        return SWEEPING.get() == entity;
     }
 
     /**
@@ -363,7 +401,8 @@ public final class EntityMovementTarget implements IMovementTarget {
                 (EntityInvoker) entity,
                 MovementUtils.WORLD_UP,
                 result,
-                new Vector3f((float) result.mx, (float) result.my, (float) result.mz));
+                new Vector3f((float) result.mx, (float) result.my, (float) result.mz),
+                true);
     }
 
     /**
@@ -371,8 +410,12 @@ public final class EntityMovementTarget implements IMovementTarget {
      * landed on and the block stood on, the footsteps, the blocks the body is in, the fire checks.
      *
      * @param asked what the move asked for, once a web had its say: vanilla's {@code pos}
+     * @param stepOn whether to step on the block stood on: the physics' move, one a frame with the body's velocity in
+     *     {@code deltaMovement}; not a sweep of the mover's, whose frame steps on it once at its end
+     *     ({@link #stepOnTheFloor})
      */
-    private void touchWhatItStandsIn(EntityInvoker vanilla, Vector3fc up, OrientedMover.Result result, Vector3f asked) {
+    private void touchWhatItStandsIn(
+            EntityInvoker vanilla, Vector3fc up, OrientedMover.Result result, Vector3f asked, boolean stepOn) {
         // the block a fifth of a block under the feet along -up: vanilla's getOnPosLegacy, turned
         BlockPos under = BlockPos.containing(
                 entity.getX() - up.x() * 0.2, entity.getY() - up.y() * 0.2, entity.getZ() - up.z() * 0.2);
@@ -385,8 +428,8 @@ public final class EntityMovementTarget implements IMovementTarget {
         if (result.verticalCollision) {
             landOn(entity, up, () -> state.getBlock().updateEntityAfterFallOn(entity.level(), entity));
         }
-        if (result.onGround) {
-            state.getBlock().stepOn(entity.level(), under, state, entity);
+        if (stepOn && result.onGround) {
+            standOn(entity, up, () -> state.getBlock().stepOn(entity.level(), under, state, entity));
         }
         stepSounds(vanilla, up, result, under, state, asked);
         vanilla.entitystudio$tryCheckInsideBlocks();
@@ -487,6 +530,24 @@ public final class EntityMovementTarget implements IMovementTarget {
      * @param rule the block's rule, which reads and writes the entity's {@code deltaMovement}
      */
     public static void landOn(Entity entity, Vector3fc up, Runnable rule) {
+        handTheBlocksRuleToTheMover(entity, up, rule, true);
+    }
+
+    /**
+     * The block a body stands on has its say ({@code Block.stepOn}): a slime block damps the walk, a mod's block may
+     * push. The same channel as {@link #landOn}, but nothing is stopped here, so all the block changed is the push.
+     *
+     * <p>Vanilla's damping is a factor on each tick's velocity. As a push it comes off the next frame's velocity, which
+     * the walk then accelerates back from, so how much slower a driven body ends up depends on its acceleration: not
+     * vanilla's number, taken as good enough.
+     *
+     * @param rule the block's rule, which reads and writes the entity's {@code deltaMovement}
+     */
+    static void standOn(Entity entity, Vector3fc up, Runnable rule) {
+        handTheBlocksRuleToTheMover(entity, up, rule, false);
+    }
+
+    private static void handTheBlocksRuleToTheMover(Entity entity, Vector3fc up, Runnable rule, boolean landing) {
         boolean turned = !MovementUtils.isWorldUp(up);
         Vector3f v = new Vector3f();
         if (turned) {
@@ -497,8 +558,9 @@ public final class EntityMovementTarget implements IMovementTarget {
         Vec3 before = entity.getDeltaMovement();
         rule.run();
         Vec3 after = entity.getDeltaMovement();
-        // an ordinary landing keeps what is across and stops what is along
-        Vector3f push = new Vector3f((float) (after.x - before.x), (float) after.y, (float) (after.z - before.z));
+        // an ordinary landing keeps what is across and stops what is along; standing stops nothing
+        double along = landing ? after.y : after.y - before.y;
+        Vector3f push = new Vector3f((float) (after.x - before.x), (float) along, (float) (after.z - before.z));
         if (turned) {
             MovementUtils.localToWorld(up, push);
             MovementUtils.localToWorld(up, v.set(after.x, after.y, after.z));
@@ -506,6 +568,9 @@ public final class EntityMovementTarget implements IMovementTarget {
         }
         MovementComponent mover = DrivenEntities.drivingMover(entity);
         if (mover != null) {
+            if (landing) {
+                mover.noteLanding((float) after.y);
+            }
             mover.absorbWorldPush(new Vec3(push.x, push.y, push.z));
         }
     }
@@ -600,6 +665,11 @@ public final class EntityMovementTarget implements IMovementTarget {
         shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
                 obstacles.add(minX - x0, minY - y0, minZ - z0, maxX - x0, maxY - y0, maxZ - z0));
     }
+
+    /** The entity whose sweep's {@code Entity.move} is under way on this thread ({@link #isSweeping}). */
+    private static final ThreadLocal<Entity> SWEEPING = new ThreadLocal<>();
+
+    private static final float TICK_SECONDS = 1 / 20f;
 
     /** Per thread: a server and a client in one process move entities on two. */
     private static final ThreadLocal<BoxList> OBSTACLES = ThreadLocal.withInitial(BoxList::new);

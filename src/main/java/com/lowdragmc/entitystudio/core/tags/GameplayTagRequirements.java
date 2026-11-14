@@ -9,10 +9,10 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>"All of these, none of those, and this"</b> — Unreal's {@code FGameplayTagRequirements}: the gate an effect puts on
+ * "All of these, none of those, and this" — Unreal's {@code FGameplayTagRequirements}: the gate an effect puts on
  * the target it is applied to, that an effect keeps checking while it lasts, that an ability puts on its owner.
  *
- * <p>Met by tags that hold every one of Require Tags, none of Ignore Tags, and — <b>only when a query is written</b> —
+ * <p>Met by tags that hold every one of Require Tags, none of Ignore Tags, and — only when a query is written —
  * match Tag Query. Every part empty means every set of tags passes, which is what an unconfigured requirement should
  * mean.
  *

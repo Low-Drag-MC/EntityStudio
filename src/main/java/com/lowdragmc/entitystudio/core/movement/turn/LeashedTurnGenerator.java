@@ -77,7 +77,8 @@ public class LeashedTurnGenerator extends TurnGenerator {
         out.y = MovementUtils.turnToward(state.yaw, targetYaw, headingRate, dt);
 
         // only when somebody is looking: without a controller the request's yaw is the body's own facing standing
-        // in for one (see MoveFlags.LOOK), and leashing a body to itself is a clamp that can never fire
+        // in for one (see MoveFlags.LOOK), and leashed to that a body turns no further in a step than the leash: at 0,
+        // not at all
         if ((input.flags & MoveFlags.LOOK) == 0) {
             return out;
         }

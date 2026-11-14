@@ -336,9 +336,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code StartLogic}: starts the tree — anew, if it runs already. Callable on every machine, as Unreal's
-     * ({@code BrainComponent.h:142-151}): a copy that does not run here (a client's, unless the tree runs on clients too)
-     * does nothing.
+     * Unreal's {@code StartLogic}: starts the tree — anew, if it runs already. Callable on every machine, as Unreal's: a
+     * copy that does not run here (a client's, unless the tree runs on clients too) does nothing.
      */
     @Override
     @ScriptCallable
@@ -667,8 +666,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     /**
      * Unreal's AddLinkedStateTreeOverrides, with a State Tree asset: the Linked Asset states with this tag run that tree, at
      * its own parameters, instead of their own asset — the tag's row replaced where it is. Refused, said, for a tree that
-     * cannot be found or is not of this component's kind. (Unreal's node fed by Make State Tree Reference,
-     * {@code StateTreeFunctionLibrary.cpp:20-25}.)
+     * cannot be found or is not of this component's kind. (Unreal's node fed by Make State Tree Reference.)
      *
      * @param stateTag  the tag of the Linked Asset states that run it
      * @param stateTree the tree they run instead of their own
@@ -688,7 +686,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
 
     /**
      * Unreal's RemoveLinkedStateTreeOverrides: the Linked Asset states with this tag run their own asset again — the tag's
-     * row taken off. ({@code StateTreeComponent.cpp:562-565}.)
+     * row taken off.
      *
      * @param stateTag the tag whose row goes
      */

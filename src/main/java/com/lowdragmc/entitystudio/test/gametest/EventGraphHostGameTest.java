@@ -150,7 +150,9 @@ public final class EventGraphHostGameTest {
                 1f,
                 read(instance, "Initialized"),
                 0f);
-        assertEq(helper, "and once", 1f, read(instance, "Initialized"), 0f);
+        component.advance(1f / 60f);
+        component.advance(1f / 60f);
+        assertEq(helper, "and not again on the frames after", 1f, read(instance, "Initialized"), 0f);
 
         graph.beginPlay(instance);
         assertEq(helper, "Begin Play waits", 0f, read(instance, "Waited"), 0f);
@@ -558,8 +560,8 @@ public final class EventGraphHostGameTest {
     }
 
     /**
-     * Initialize Animation → Initialized = 1; Begin Play → Delay(0.1) → Waited = 1 → Call "Ping"; Ping → Pinged = 1;
-     * Post Evaluate → Evaluated = 1.
+     * Initialize Animation → Initialized = Initialized + 1; Begin Play → Delay(0.1) → Waited = 1 → Call "Ping";
+     * Ping → Pinged = 1; Post Evaluate → Evaluated = 1.
      */
     private static AnimationBlueprint hostBlueprint() {
         AnimGraph main = new AnimGraph(true);
@@ -577,7 +579,16 @@ public final class EventGraphHostGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel initialize = addNode(event, EsEventNodes.InitializeAnimation.class, new Vector2f(0, 0));
-        set(event, initialize, "next", "Initialized", 300, 0);
+        // counted, not set: a second run would leave a 1 that reads the same as the first
+        NodeModel runs = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(150, 100));
+        setOption(runs, "var", "Initialized");
+        NodeModel plusOne = addNode(event, AddNode.class, new Vector2f(300, 100));
+        wire(event, runs, "out", plusOne, PortIds.in(1));
+        setInputConstant(plusOne, PortIds.in(2), 1f);
+        NodeModel setRuns = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(450, 0));
+        setOption(setRuns, "var", "Initialized");
+        wire(event, plusOne, "out", setRuns, "value");
+        wire(event, initialize, "next", setRuns, "trigger");
 
         NodeModel begin = addNode(event, EsScriptNodes.BeginPlay.class, new Vector2f(0, 200));
         NodeModel delay = GraphAuthoring.addFunction(event, FlowControlLibrary.class, "delay", new Vector2f(300, 200));

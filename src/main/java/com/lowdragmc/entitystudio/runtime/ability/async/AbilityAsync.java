@@ -71,7 +71,7 @@ public abstract class AbilityAsync implements ScriptTask {
         }
     }
 
-    /** Ends the action — Unreal's {@code Cancel}, which on these is {@link #endAction} ({@code AbilityAsync.cpp:9-13}). */
+    /** Ends the action — Unreal's {@code Cancel}, which on these actions is the same as End Action. */
     @ScriptCallable(name = "cancel", keywords = "stop waiting")
     public final void cancelAction() {
         endAction();

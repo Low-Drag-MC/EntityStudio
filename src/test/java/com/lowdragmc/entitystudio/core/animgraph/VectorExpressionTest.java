@@ -21,8 +21,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -49,10 +51,20 @@ class VectorExpressionTest {
 
     private static final float EPS = 1e-4f;
 
+    /** The registry is global: what it held before, put back after, so this class's functions reach no other. */
+    private List<NativeFunction> before = List.of();
+
     @BeforeEach
     void registerFunctions() {
+        before = List.copyOf(NativeFunctions.all());
         NativeFunctions.clear();
         NativeMath.registerAll();
+    }
+
+    @AfterEach
+    void restoreFunctions() {
+        NativeFunctions.clear();
+        before.forEach(NativeFunctions::register);
     }
 
     /**
