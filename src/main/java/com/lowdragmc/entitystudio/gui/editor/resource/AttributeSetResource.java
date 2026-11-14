@@ -18,17 +18,15 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The attribute set asset — {@code .es_attribute_set.nbt} files.
+ * The attribute set asset ({@code .es_attribute_set.nbt} files).
  *
- * <p>The second of the two routes doc 33 §8 Q2 settled on. Java's
- * ({@link AttributeSets#define}) is for the sets the framework itself reasons about — an execution
- * that deals damage has to know which attribute health <i>is</i>. This one is for a game's own
- * numbers, and is the answer to the loudest complaint about Unreal's version, where an attribute is
- * a C++ member and adding one to a shipped game is a code change.
+ * <p>The second of the two routes doc 33 §8 Q2 settled on. Java's ({@link AttributeSets#define}) is for the sets the
+ * framework itself reasons about (an execution that deals damage has to know which attribute health is). This one is
+ * for a game's own numbers, and answers the loudest complaint about Unreal's version, where an attribute is a C++
+ * member and adding one to a shipped game is a code change.
  *
- * <p>⚠️⚠️ <b>Read = registered.</b> Both ways a set enters the library come through here, and both
- * declare it — so a set saved in this session is grantable without a restart, exactly as a tag table
- * is ({@code TagTableResource} says the same thing at more length, and for the same reason).
+ * <p>Read = registered: both ways a set enters the library come through here, and both declare it, so a set saved in
+ * this session is grantable without a restart, as a tag table is ({@code TagTableResource} says why).
  */
 public class AttributeSetResource extends Resource<AttributeSetDocument> {
 
@@ -47,12 +45,10 @@ public class AttributeSetResource extends Resource<AttributeSetDocument> {
     }
 
     /**
-     * <b>The sets registered in Java, offered as built-ins</b> — {@code es:vitals}, {@code es:combat},
-     * {@code es:vanilla} and whatever a mod adds.
-     *
-     * <p>⚠️⚠️ These are the three sitting in an Ability System's field <b>by default</b>, so before
-     * this the one field an author is most likely to open first could not offer the values already
-     * in it. See {@code EffectResource.buildBuiltin}.
+     * The sets registered in Java, offered as built-ins: {@code es:vitals}, {@code es:combat}, {@code es:vanilla} and
+     * whatever a mod adds. These three sit in an Ability System's field by default, so without this the field an
+     * author is most likely to open first could not offer the values already in it. See
+     * {@code EffectResource.buildBuiltin}.
      */
     @Override
     public void buildBuiltin(ResourceInstance<AttributeSetDocument> instance) {

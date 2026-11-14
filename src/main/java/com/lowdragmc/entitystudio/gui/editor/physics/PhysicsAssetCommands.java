@@ -38,8 +38,8 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the physics asset editor can be told to do</b> — UE's commands with UE's keys: shapes added (Ctrl+1/2/3),
- * duplicated (Ctrl+D) and deleted (Delete), bodies deleted with their joints mended, physics types for bodies and all below,
+ * What the physics asset editor can be told to do — UE's commands with UE's keys: shapes added (Ctrl+1/2/3), duplicated
+ * (Ctrl+D) and deleted (Delete), bodies deleted with their joints mended, physics types for bodies and all below,
  * selecting all / simulated / kinematic bodies (Ctrl+A/J/K), hiding, showing and isolating (H, G), a body's properties
  * copied and pasted (Ctrl+C/V), joints made and edited (Ctrl+Y, Ctrl+P, Q, 1–4), collision between bodies ([ / ]), the
  * Profiles tab's commands. One place for the keys, the menus, the panes and a test to reach them by.
@@ -203,8 +203,8 @@ public final class PhysicsAssetCommands {
     }
 
     /**
-     * UE's Paste Properties onto every selected body: everything the copied one had, its shapes too ({@code
-     * CopyBodyPropertiesFrom}) — each keeping its own bone, and its shapes counted as edited by hand.
+     * UE's Paste Properties onto every selected body: everything the copied one had, its shapes too
+     * ({@code CopyBodyPropertiesFrom}) — each keeping its own bone, and its shapes counted as edited by hand.
      */
     public boolean pasteProperties() {
         PhysicsBody copied = clipboardBody();
@@ -216,8 +216,8 @@ public final class PhysicsAssetCommands {
             for (String bone : bones) {
                 PhysicsBody body = state.asset().body(bone);
                 if (body != null) {
-                    // where it came from and what of it is the author's stay its own; what the paste changed is the
-                    // author's
+                    // where it came from and what of it is the author's stay its own;
+                    // what the paste changed is the author's
                     PhysicsBody before = body.copy();
                     body.set(copied);
                     body.bone = bone;
@@ -276,8 +276,8 @@ public final class PhysicsAssetCommands {
     // ------------------------------------------------------------------ constraints
 
     /**
-     * UE's Constrain Selected Bodies (Ctrl+Y, {@code PhysicsAssetEditor.cpp:3456-3473}): every selected body is joined to the
-     * one selected last, a new joint each; the new joints are selected.
+     * UE's Constrain Selected Bodies (Ctrl+Y, {@code OnConstrainChildBodiesToParentBody}): every selected body is joined
+     * to the one selected last, a new joint each; the new joints are selected.
      */
     public boolean makeConstraints() {
         List<String> bodies = new ArrayList<>(state.selectedBodies());
@@ -502,7 +502,7 @@ public final class PhysicsAssetCommands {
         if (!state.writable) {
             return false;
         }
-        // ⚠️ the current one is set inside the step: the step's end drops a current profile the asset does not have
+        // the current one is set inside the step: the step's end drops a current profile the asset does not have
         edit(
                 "es.physics.edit.new_profile",
                 () -> state.setConstraintProfile(ProfileEdits.newConstraintProfile(state.asset())));
@@ -740,8 +740,8 @@ public final class PhysicsAssetCommands {
     }
 
     /**
-     * UE's Toggle Selection Type (Ctrl+T, {@code PhysicsAssetEditorSharedData.cpp:1273-1323}): selected constraints become
-     * their child bodies, selected bodies the constraints they hang by.
+     * UE's Toggle Selection Type (Ctrl+T, {@code ToggleSelectionType}): selected constraints become their child bodies,
+     * selected bodies the constraints they hang by.
      */
     public void toggleSelectionType() {
         List<String> joints = state.selectedConstraints();
@@ -841,7 +841,7 @@ public final class PhysicsAssetCommands {
         return fits;
     }
 
-    // ------------------------------------------------------------------ left and right (doc 56 §17.14, 2e-3)
+    // ------------------------------------------------------------------ left and right (doc 56 §17.14.3)
 
     @Nullable
     private Mirror.Opposites opposites;
@@ -1055,8 +1055,7 @@ public final class PhysicsAssetCommands {
      * both: one made a start comes out of what is left out.
      */
     public void setChainBones(String id, List<String> wantedRoots, List<String> wantedExcluded) {
-        // ⚠️ copied first: a caller changing one list hands the chain's own other list back, and clearing it to refill
-        // it
+        // copied first: a caller changing one list hands the chain's own other list back, and clearing it to refill it
         // from itself emptied it
         List<String> roots = List.copyOf(wantedRoots), excluded = List.copyOf(wantedExcluded);
         PhysicsChain chain = state.asset().chain(id);

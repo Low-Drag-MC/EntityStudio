@@ -15,18 +15,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The Input Action asset — Unreal's {@code UInputAction}, as a browsable library resource.
+ * The Input Action asset: Unreal's {@code UInputAction}, as a browsable library resource.
  *
- * <p>One asset = one thing the game can be asked to do. "Jump", "Move", "Prone". <b>It names no
- * key</b>; that is {@link InputContextResource}'s job, and keeping them apart is what lets the same
- * action mean the same thing while bound to different keys in different situations.
+ * <p>One asset = one thing the game can be asked to do ("Jump", "Move", "Prone"). It names no key; that is
+ * {@link InputContextResource}'s job, and keeping them apart lets the same action mean the same thing while bound to
+ * different keys in different situations.
  *
- * <p>⚠️ <b>{@code Resource<InputActionDef>}, not {@code Resource<CompoundTag>}.</b> It was the tag
- * for one reason: the definition lived in {@code core}, which may not name Minecraft, so it could
- * not be the type of anything the library stores. Everything downstream paid for that — the runtime
- * decoded a tag on every lookup, the built-ins were kept encoded, and the inspector had to be
- * hand-written because the definition could not implement {@code IConfigurable}. The definition is
- * now the asset, and this class is the two lines that put it on disk.
+ * <p>{@code Resource<InputActionDef>}, not {@code Resource<CompoundTag>}. It was the tag while the definition lived in
+ * {@code core}, which may not name Minecraft, and everything downstream paid for that: the runtime decoded a tag on
+ * every lookup, the built-ins were kept encoded, and the inspector was hand-written because the definition could not
+ * implement {@code IConfigurable}. The definition is now the asset, and this class only puts it on disk.
  */
 public class InputActionResource extends Resource<InputActionDef> {
 
@@ -44,7 +42,7 @@ public class InputActionResource extends Resource<InputActionDef> {
         return "es_input_action";
     }
 
-    /** Double-click puts the definition's own fields in the Inspector — see {@link InputAssetContainer}. */
+    /** Double-click puts the definition's own fields in the Inspector ({@link InputAssetContainer}). */
     @Override
     public ResourceProviderContainer<InputActionDef> createResourceProviderContainer(
             IResourceProvider<InputActionDef> provider) {
@@ -57,12 +55,9 @@ public class InputActionResource extends Resource<InputActionDef> {
     }
 
     /**
-     * The actions every character already has, offered as built-ins.
-     *
-     * <p>⚠️ <b>Not written into the project's folder, which is what the first version did.</b> A
-     * built-in exists whether or not any code has run, cannot be deleted out from under a prefab
-     * that names it, and resolves on a client that has never opened the editor — see
-     * {@link BuiltinInputs}.
+     * The actions every character already has, offered as built-ins. Not written into the project's folder, as the
+     * first version did: a built-in exists whether or not any code has run, cannot be deleted out from under a prefab
+     * that names it, and resolves on a client that has never opened the editor ({@link BuiltinInputs}).
      */
     @Override
     public void buildBuiltin(BuiltinResourceProvider<InputActionDef> provider) {

@@ -12,17 +12,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The Animation Blueprint row: the asset library <b>plus</b> the blueprints registered in Java.
+ * The Animation Blueprint row: the asset library plus the blueprints registered in Java.
  *
- * <h2>⚠️ Why the built-ins are not simply listed as library entries</h2>
- * A {@link BuiltInBlueprints} entry is a Java object. It has no file, and no {@code CompoundTag}
- * value for {@code AssetRefConfigurator} to map back to a path — so putting one in the library
- * would mean inventing an asset for it, and a synthetic blueprint in an author's file list is
- * precisely what {@code BuiltInPrefabs} explains this kind of registry exists to avoid. They are a
- * second <i>source of choices</i> for this one field instead, which is all they ever were.
- *
- * <p>With none registered the row behaves exactly as before — one click, the library dialog — so
- * the menu appears only where it has something to say.
+ * <p>The built-ins are not listed as library entries: a {@link BuiltInBlueprints} entry is a Java object with no file
+ * and no {@code CompoundTag} value to map back to a path, so listing it would mean inventing an asset, and a synthetic
+ * one in an author's file list is what this kind of registry exists to avoid ({@code BuiltInPrefabs}). They are a
+ * second source of choices for this field instead. With none registered a click opens the library dialog, as before.
  */
 public class BlueprintRefConfigurator extends AssetRefConfigurator<CompoundTag> {
 

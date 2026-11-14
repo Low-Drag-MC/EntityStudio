@@ -14,17 +14,14 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Makes a {@link ChannelName} field render as a dropdown of the <b>registered</b> collision
- * channels — the companion of {@link BoneNameAccessor}, and the reason {@code ChannelName} is a type
- * rather than a {@code String} (see there for the report).
+ * Makes a {@link ChannelName} field render as a dropdown of the registered collision channels — the companion of
+ * {@link BoneNameAccessor}, and the reason {@code ChannelName} is a type rather than a {@code String}.
  *
- * <p>⚠️ Built at draw time, not once: channels are a registry a third party adds to, so the list is
- * whatever is registered when the row appears.
+ * <p>Built at draw time, not once: channels are a registry a third party adds to.
  *
- * <p>⚠️⚠️ A value nothing registered is <b>kept as a candidate of its own</b> rather than dropped.
- * Without that the selector would have no entry matching the field and would write its first entry
- * back the moment the row was drawn — an editor silently retyping an asset's channel because the mod
- * that defined it is not installed. It is shown, it can be chosen again, and it stays in the file.
+ * <p>A value nothing registered is kept as a candidate of its own. Otherwise the selector would have no entry matching
+ * the field and would write its first entry back the moment the row was drawn, silently retyping an asset's channel
+ * because the mod that defined it is not installed.
  */
 @LDLRegisterClient(name = "es_channel_name", registry = "ldlib2:configurator_accessor")
 public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
@@ -34,12 +31,10 @@ public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
     }
 
     /**
-     * ⚠️ <b>Never {@link ChannelName#EMPTY}.</b> An unregistered name's bit is 0
-     * ({@code CollisionChannels.bit}), and a volume on channel 0 matches nothing and is matched by
-     * nothing — it is a volume that does not exist, and it looks exactly like one that does. This is
-     * asked when something needs a value and has none, so the answer has to be a real channel; the one
-     * the framework itself names is the least surprising, and "can be hit" is at least <i>visible</i>
-     * when it is wrong, where a dead volume never is.
+     * Never {@link ChannelName#EMPTY}: an unregistered name's bit is 0 ({@code CollisionChannels.bit}), and a volume on
+     * channel 0 matches nothing and is matched by nothing, yet looks exactly like one that works. So a real channel,
+     * the one the framework itself names: "can be hit" is at least visible when it is wrong, where a dead volume never
+     * is.
      */
     @Override
     public ChannelName defaultValue(@Nullable Field field, @Nullable Class<?> type) {
@@ -57,12 +52,9 @@ public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
         ChannelName current = supplier.get();
         String id = current == null ? "" : current.id();
         List<String> candidates = new ArrayList<>(CollisionChannels.ids());
-        // ⚠️⚠️ An empty channel is offered as a row of its own for exactly as long as the field holds
-        // one, for the same reason an unregistered name is: the selector must have an entry matching the
-        // field. The earlier version answered with the first registered channel instead, so the row read
-        // "es:attack" over a field that was EMPTY — the class's own warning inverted. A dead volume that
-        // the Inspector describes as a live one is the worst of the three states, because the author's
-        // next move is to go looking at the sweep.
+        // an empty or unregistered value is offered as a row of its own while the field holds it: the selector must
+        // have an entry matching the field. Showing the first registered channel instead described a dead (EMPTY)
+        // volume as a live one, which sends the author looking at the sweep
         if (!candidates.contains(id)) {
             candidates.add(id);
         }

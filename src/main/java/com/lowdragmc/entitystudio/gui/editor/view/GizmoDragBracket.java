@@ -6,18 +6,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The begin and end a gizmo drag never had.</b>
+ * The begin and end a gizmo drag does not have.
  *
- * <p>LDLib2's transform gizmo writes its target many times a frame for as long as the mouse is
- * down and says nothing at either end. Whoever wants "that drag was one thing" — one undo step,
- * one snapshot before and one after — has to bracket it from outside, and the viewport's own
- * mouse down and up are the bracket: listened for in the capture phase so nothing in between can
- * swallow them, exactly as {@code ClipRecorder} does for a bone. This is that pair, reusable by
- * every viewport that hands the gizmo a timeline's handle.
+ * <p>LDLib2's transform gizmo writes its target many times a frame while the mouse is down and says nothing at either
+ * end, so "that drag was one thing" (one undo step, a snapshot before and after) has to be bracketed from outside: by
+ * the viewport's own mouse down and up, listened for in the capture phase so nothing in between can swallow them, as
+ * {@code ClipRecorder} does for a bone. Reusable by every viewport that hands the gizmo a timeline's handle.
  *
- * <p>A press that moves nothing still opens and closes a bracket; whoever listens compares before
- * with after and records nothing. A release the viewport never saw (the cursor left it) is closed
- * by the next press, or by the target changing.
+ * <p>A press that moves nothing still opens and closes a bracket; the listener compares before with after and records
+ * nothing. A release the viewport never saw (the cursor left it) is closed by the next press, or by the target
+ * changing.
  */
 public final class GizmoDragBracket {
 

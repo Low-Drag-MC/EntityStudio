@@ -65,10 +65,10 @@ public final class ESRenderTypes extends RenderType {
     }
 
     /**
-     * What the viewport's gizmos are drawn with: x-ray lines, heavier than a hairline.
+     * What the viewport's gizmos are drawn with: x-ray lines, a little heavier than a rig's bones.
      *
-     * <p>A third width rather than either of the others. LDLib2's {@code noDepthLines} is a one-pixel hairline for a
-     * rig's bones, where a hundred of them any thicker would be a solid mass; a collider outline is two or three
+     * <p>A third width rather than either of the others. LDLib2's {@code noDepthLines} (3px) is for a rig's bones,
+     * where a hundred of them any thicker would be a solid mass; a collider outline is two or three
      * circles and has to be legible against a textured model at a distance. The selected bone's 6 is too heavy for a
      * shape made of arcs.
      */

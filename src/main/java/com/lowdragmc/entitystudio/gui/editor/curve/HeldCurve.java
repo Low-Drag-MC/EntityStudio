@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A curve a row edits that is not an object of its own where it is kept</b> (doc 53) — kept as text in an animation graph
+ * A curve a row edits that is not an object of its own where it is kept (doc 53) — kept as text in an animation graph
  * node's option ({@link #ofText}), or in a record shared by everything holding it, a montage's blend ({@link #ofCopy}). A curve
  * row ({@link CurveFieldConfigurator}) edits one object in place, frame after frame; this gives it that object — read once,
  * edited in place, written back as what is kept — and a new one only when what is kept changed under it (an undo).
@@ -63,10 +63,9 @@ public final class HeldCurve {
                     // before keeping it: what keeping it sets off may read this again
                     self[0].seen = stored;
                     keep.accept(stored);
-                    // ⚠️ A host that keeps nothing when nothing changed — a montage's blend — still holds the equal
-                    // curve it
-                    // had: that is what this wrote. Taken for another, the next read gave a new working curve, and the
-                    // curve editor window, still on the old one, went on editing a curve nobody kept.
+                    // A host that keeps nothing when nothing changed — a montage's blend — still holds the equal curve
+                    // it had: that is what this wrote. Taken for another, the next read gave a new working curve, and
+                    // the curve editor window, still on the old one, went on editing a curve nobody kept.
                     RichCurve now = kept.get();
                     if (now != stored && stored.equals(now)) {
                         self[0].seen = now;

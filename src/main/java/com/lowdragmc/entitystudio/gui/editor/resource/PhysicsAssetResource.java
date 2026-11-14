@@ -18,8 +18,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>Physics assets</b> (doc 56 §17.2) — rigid bodies on a skeleton's bones and the joints between them, as a library
- * resource: {@code +} makes an empty one, a double-click opens the physics asset editor ({@link PhysicsAssetContainer}).
+ * Physics assets (doc 56 §17.2): rigid bodies on a skeleton's bones and the joints between them, as a library
+ * resource. {@code +} makes an empty one, a double-click opens the physics asset editor
+ * ({@link PhysicsAssetContainer}).
  */
 public class PhysicsAssetResource extends Resource<PhysicsAsset> {
 

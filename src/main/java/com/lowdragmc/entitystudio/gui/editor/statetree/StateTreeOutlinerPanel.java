@@ -37,7 +37,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The Outliner tab</b> — Unreal's {@code SStateTreeOutliner} over {@code SCompactTreeView} ({@code ue-editor-tabs.md} §2):
+ * The Outliner tab — Unreal's {@code SStateTreeOutliner} over {@code SCompactTreeView} ({@code ue-editor-tabs.md} §2):
  * the states as a compact tree — the selection behaviour's icon in the state's colour, the name, a linked state's target, the
  * description as the tooltip, a switched-off state greyed — under a search box that keeps the states whose name holds any of
  * its words with their subtrees and the states above them, all open, the typed text lit. The selection is the document's,
@@ -55,8 +55,8 @@ final class StateTreeOutlinerPanel extends UIElement {
     private static final IGuiTexture LINKED_OUT = new ColorBorderTexture(1, 0xFF00FF00);
     /**
      * A state active in the run the debugger shows: Unreal's yellow ring, and lit within — a pixel, a pixel in from the row's
-     * top and bottom, as Unreal's debugger tree pads its rings ({@code SCompactTreeDebuggerView.cpp:139-142}): the active
-     * states are a parent and its children one under another, and rings to the row's edges ran into one block.
+     * top and bottom, as Unreal's compact debugger tree pads its rings: the active states are a parent and its children one
+     * under another, and rings to the row's edges ran into one block.
      */
     private static final IGuiTexture ACTIVE = (graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
         DrawerHelper.drawSolidRect(graphics, x, y + 1, width, height - 2, 0x33FFFF00);
@@ -67,8 +67,7 @@ final class StateTreeOutlinerPanel extends UIElement {
 
     private static final int DEBUG_ROW_HEIGHT = 13;
     /**
-     * The folded states, per asset path, for as long as the game runs — Unreal's static collapsed ids per asset
-     * ({@code SCompactTreeView.cpp:246-266, 408-431}).
+     * The folded states, per asset path, for as long as the game runs — Unreal's static collapsed ids per asset.
      */
     private static final Map<String, Set<UUID>> FOLDED = new HashMap<>();
 
@@ -189,7 +188,6 @@ final class StateTreeOutlinerPanel extends UIElement {
         host.document().onSelectionChanged(() -> showSelection(true));
         host.document().onReloaded(this::rebuild);
         // Unreal refreshes on every change of the states — the search run again on what they are now
-        // (SStateTreeOutliner.cpp:185-243, SCompactTreeView.cpp:66-79)
         host.document().onChanged(() -> {
             if (!shape().equals(builtShape)
                     || !Objects.equals(
@@ -302,7 +300,7 @@ final class StateTreeOutlinerPanel extends UIElement {
     }
 
     /**
-     * Unreal's Shift+click on a row's arrow: the whole subtree folded or opened ({@code SExpanderArrow.cpp:161-170}).
+     * Unreal's Shift+click on a row's arrow ({@code SExpanderArrow}): the whole subtree folded or opened.
      * {@code container} is the tree's line for the row — its arrow, then the row.
      */
     private void shiftClickFolds(StateTreeStateNode node, UIElement container) {
@@ -310,9 +308,8 @@ final class StateTreeOutlinerPanel extends UIElement {
             return;
         }
         UIElement arrow = container.getChildren().getFirst();
-        // the arrow's own press then turns the row itself (a target's bubble listeners run whatever its capture ones
-        // do);
-        // everything under it follows on the next tick — a row opens only under a row that is shown
+        // the arrow's own press then turns the row itself (a target's bubble listeners run whatever its capture
+        // ones do); everything under it follows on the next tick — a row opens only under a row that is shown
         arrow.addEventListener(
                 UIEvents.MOUSE_DOWN,
                 e -> {
@@ -348,9 +345,8 @@ final class StateTreeOutlinerPanel extends UIElement {
     // ------------------------------------------------------------------ selection
 
     /**
-     * The document's selection on the rows a search shows — Unreal's {@code SetSelection}
-     * ({@code SCompactTreeView.cpp:81-109}), scrolled to when it is one state. {@code reveal}: the states above it opened, as
-     * in the States view (ours, doc 52 §3.9).
+     * The document's selection on the rows a search shows — Unreal's {@code SetSelection}, scrolled to when it is one
+     * state. {@code reveal}: the states above it opened, as in the States view (ours, doc 52 §3.9).
      */
     private void showSelection(boolean reveal) {
         List<StateTreeStateNode> nodes = new ArrayList<>();
@@ -401,7 +397,7 @@ final class StateTreeOutlinerPanel extends UIElement {
         event.stopPropagation();
     }
 
-    /** Unreal's Outliner menu ({@code SStateTreeOutliner.cpp:310-360}). */
+    /** Unreal's Outliner menu. */
     private void openMenu(UIEvent event) {
         Editor editor = host.getEditor();
         if (editor == null) {
@@ -471,7 +467,7 @@ final class StateTreeOutlinerPanel extends UIElement {
     }
 
     /**
-     * Select All — every row shown ({@code SListView.h:704-716}) — and Copy, Cut, Paste (as siblings) and Duplicate through the
+     * Select All — every row shown, as Unreal's list does — and Copy, Cut, Paste (as siblings) and Duplicate through the
      * editor's commands, as States takes them, while focused here.
      */
     @Nullable
@@ -520,7 +516,7 @@ final class StateTreeOutlinerPanel extends UIElement {
 
     // ------------------------------------------------------------------ one row
 
-    /** One state's row — Unreal's {@code SCompactTreeView} row ({@code SCompactTreeView.cpp:152-182}). */
+    /** One state's row — Unreal's {@code SCompactTreeView} row. */
     private final class Row extends UIElement {
         private final UUID id;
         private int builtVersion = Integer.MIN_VALUE;
@@ -530,8 +526,7 @@ final class StateTreeOutlinerPanel extends UIElement {
             this.id = id;
             setId("es_st_outliner_row_" + id);
             // the selection's links: yellow into it, green out of it — into wins; while a run is shown, its active
-            // states
-            // over both, as Unreal's compact debugger tree rings them (SCompactTreeView.cpp:141-182)
+            // states over both, as Unreal's compact debugger tree rings them
             StateTreeDebugSource debug = host.debugSource();
             layout(l -> {
                 l.flexDirection(FlexDirection.ROW);

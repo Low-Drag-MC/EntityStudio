@@ -17,7 +17,7 @@ import net.minecraft.util.Tuple;
 
 /**
  * Resource panel behaviour for damage formulas — the calculation counterpart of the ability's
- * container, and for the same reason: a calculation is a <b>document</b> (a graph and the class
+ * container, and for the same reason: a calculation is a document (a graph and the class
  * defaults around it), so double-clicking one opens {@link CalculationEditorView} rather than
  * LDLib2's stock graph editor.
  */

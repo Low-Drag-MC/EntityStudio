@@ -25,19 +25,18 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A {@link PreviewSubject} as a tree in a viewport</b> — the one way every animation editor
- * builds what it previews on (design doc 26 §A.3.5), where there used to be one per panel.
+ * A {@link PreviewSubject} as a tree in a viewport: the one way every animation editor builds what it previews on
+ * (design doc 26 §A.3.5).
  *
- * <p>Whatever the subject, the result has the same shape: a root the viewport owns, a model under
- * it with bones and renderers, and <b>one pose source</b> — the import's single-clip component on a
- * Source Model, the character's own blueprint component on a Prefab. The editor then
- * {@linkplain #takeOver takes that component's place} with the one it wants to drive the rig — a
- * live clip, a montage slot graph, the blueprint under edit — and takes its bones with it, so the
+ * <p>Whatever the subject, the result has the same shape: a root the viewport owns, a model under it with bones and
+ * renderers, and one pose source — the import's single-clip component on a Source Model, the character's own blueprint
+ * component on a Prefab. The editor then {@linkplain #takeOver takes that component's place} with the one it wants to
+ * drive the rig — a live clip, a montage slot graph, the blueprint under edit — and takes its bones with it, so the
  * driver never has to work out by name what the import already wrote down.
  *
- * <p>A Prefab subject is <b>stripped to its rig</b>: renderers and pose sources stay, everything
- * else goes — scripts, movement, input, cameras. A preview is a body to look at, not a character to
- * run; Unreal's preview actor likewise carries the mesh component and nothing of the pawn.
+ * <p>A Prefab subject is stripped to its rig: renderers and pose sources stay, everything else goes — scripts,
+ * movement, input, cameras. A preview is a body to look at, not a character to run; Unreal's preview actor likewise
+ * carries the mesh component and nothing of the pawn.
  */
 public final class PreviewRig {
 
@@ -54,6 +53,7 @@ public final class PreviewRig {
      * @param modelRoot   the subject's own root under it
      * @param poseSource  the component the subject came with, if any — what {@link #takeOver} replaces
      * @param skeletonRef the rig the preview poses: the override when one was given, else the subject's own
+     * @param subjectSkeletonRef the subject's own rig, {@code ""} for none
      */
     public record Built(
             PrefabInstance tree,
@@ -104,12 +104,11 @@ public final class PreviewRig {
         PoseSourceComponent poseSource = sources.isEmpty() ? null : sources.get(0);
         String own = skeletonRefOf(poseSource);
         if (own.isEmpty()) {
-            // ⚠️⚠️⚠️ A subject that came with no pose source at all. PrefabBuilder writes an
-            // AnimationComponent only for a source that imported CLIPS, and the rig went with it, so a
-            // model imported with Import Animations off arrived here with geometry and no skeleton
-            // reference — and everything downstream then quietly did nothing: no skeleton on the
-            // driver, no compiled graph, no AnimGraphInstance, and every gizmo that asks the graph a
-            // question drew nothing. The rig was in the import the whole time.
+            // A subject with no pose source: PrefabBuilder writes an AnimationComponent only for a source that
+            // imported clips, and the skeleton reference goes with it, so a model imported with Import Animations off
+            // arrives with geometry and no skeleton reference. The rig is still in the import, and without it
+            // everything downstream quietly does nothing: no skeleton on the driver, no compiled graph, no
+            // AnimGraphInstance, no gizmo that asks the graph.
             own = skeletonRefOf(subject);
         }
         return new Built(tree, root, modelRoot, poseSource, override.isEmpty() ? own : override, own);
@@ -161,11 +160,9 @@ public final class PreviewRig {
     /**
      * Puts a clip component in the subject's pose source's place, with its bones.
      *
-     * <p>The bones array is <b>copied positionally</b> and, when the preview's skeleton is not the
-     * subject's own, re-derived by name: an override that names another rig — another joint order,
-     * another character — would otherwise drive every bone from the wrong index and produce a
-     * silently scrambled preview. The blueprint preview learned that one; the montage preview
-     * copied the array and never had the guard.
+     * <p>The bones array is copied positionally and, when the preview's skeleton is not the subject's own, re-derived
+     * by name: an override that names another rig — another joint order, another character — would otherwise drive
+     * every bone from the wrong index and silently scramble the preview.
      */
     public static AnimationComponent takeOver(Built built, AnimationComponent driver) {
         return takeOver(built, driver, driver::setSkeletonRef, driver::rebindByName);
@@ -187,8 +184,8 @@ public final class PreviewRig {
         }
         host.addComponent(driver);
         if (original == null) {
-            // ⚠️ Nothing to take the rig OVER from — see the note in build(). After addComponent,
-            // because binding a bone needs the component to know its owner.
+            // nothing to take the rig over from (see build()); after addComponent, because binding a bone needs the
+            // component to know its owner
             bindByName(driver, built);
         }
         if (original != null
@@ -202,7 +199,7 @@ public final class PreviewRig {
     /**
      * The rig a subject brings, without building it: the Source Model's imported skeleton, or the
      * first pose source in the Prefab's template. {@code ""} for nothing, or a subject that does not
-     * resolve. ⚠️ A source's answer is a directory listing — cache the result, as {@code AbpRig} does.
+     * resolve. A source's answer is a directory listing: cache the result, as {@code AbpRig} does.
      */
     public static String skeletonRefOf(PreviewSubject subject) {
         switch (subject.kind()) {

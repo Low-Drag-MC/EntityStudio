@@ -15,30 +15,20 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a collider looks like in the viewport</b> — the outline of the volume, where it actually
- * is, in the shape it actually is.
+ * What a collider looks like in the viewport: the outline of the volume, where it actually is, in the shape it
+ * actually is. A collider's whole content is a shape and it draws nothing by itself; without this an author finds out
+ * whether a radius was right by leaving the editor and swinging a sword. Unity and Unreal both draw collision
+ * primitives as wireframes for this reason.
  *
- * <p>The one component whose whole content is a shape and which draws nothing by itself. Without
- * this an author types numbers into a radius field and finds out whether they were right by leaving
- * the editor and swinging a sword. Unity and Unreal both draw collision primitives as wireframes in
- * the viewport for exactly this reason.
+ * <p>Selection puts a volume on screen, and the Gizmos menu's Show All asks for the rest ({@link ComponentGizmos}
+ * owns both switches). This used to draw every volume always, since placing a head, a torso and a tail against each
+ * other needs them all at once; the rest of the time a rig with a volume per bone was a ball of lines. Both are a
+ * switch now, and the rest-of-the-time one is the default. The colour says which one is selected.
  *
- * <h2>The selected one, or all of them on request</h2>
- *
- * <p>Selection is what puts a volume on screen, and the Gizmos menu's <i>Show All</i> is how an
- * author asks for the rest — see {@link ComponentGizmos}, which owns both switches. ⚠️ This used to
- * draw every volume unconditionally, on the reasoning that placing a head, a torso and a tail
- * relative to each other needs them all at once. That is true while you are doing it and wrong the
- * rest of the time: a rig with a volume per bone became a ball of lines with the model somewhere
- * inside it. Both readings are now a switch, and the one that is true "the rest of the time" is the
- * default. The colour still says which one is selected.
- *
- * <p>Drawn in the owner object's space, with the collider's own offset and rotation composed in —
- * the same two fields the runtime composes, so what is drawn is what is queried rather than an
- * approximation of it. It is drawn <b>through</b> the model rather than behind it, which is the
- * depth-test-free pass {@code PrefabSceneAdapter.drawGizmos} exists for: a volume is inside a body
- * by definition, so an outline that lost to the mesh's depth buffer was invisible exactly when it
- * mattered.
+ * <p>Drawn in the owner object's space with the collider's own offset and rotation composed in, the two fields the
+ * runtime composes, so what is drawn is what is queried rather than an approximation. It is drawn through the model,
+ * in the depth-test-free pass {@code PrefabSceneAdapter.drawGizmos} exists for: a volume is inside a body by
+ * definition, so an outline that lost to the mesh's depth buffer was invisible exactly when it mattered.
  */
 public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
 
@@ -56,11 +46,10 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
     }
 
     /**
-     * A box that contains the whole volume, so a click on it selects the object.
-     *
-     * <p>The bounding box rather than the outline: a wireframe is a few thin lines and would be
-     * unclickable, and what an author aims at is the volume it encloses. ({@link CameraGizmo} picks
-     * the other way about its frustum: that volume is not the camera, and is metres across.)
+     * A box that contains the whole volume, so a click on it selects the object. The bounding box rather than the
+     * outline: a wireframe is a few thin lines, and what an author aims at is the volume it encloses.
+     * ({@link CameraGizmo} picks the other way about its frustum: that volume is not the camera, and is metres
+     * across.)
      */
     @Override
     public VoxelShape pickShape(ColliderComponent collider) {
@@ -72,19 +61,17 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
     // ---- the outlines ----
 
     /**
-     * The collider's outline, turned and offset as the runtime composes it.
-     *
-     * <p>The geometry itself is {@link ShapeOutline}'s — one builder for the four places that draw a
-     * volume, because the pictures have to be the same picture. This is the part that is the
-     * <b>collider's</b>: its own rotation, its own offset, and the pair type this buffer wants.
+     * The collider's outline, turned and offset as the runtime composes it. The geometry is {@link ShapeOutline}'s,
+     * one builder for the four places that draw a volume, because the pictures have to be the same picture; this
+     * adds the collider's own rotation and offset, and the pair type this buffer wants.
      */
     static List<Pair<Vector3f, Vector3f>> edges(ColliderComponent collider, ESObject owner) {
         Quaternionf turn = turnOf(collider);
-        // ⚠️ The shape the volume is BUILT as, not the authored one pushed through the object's scale.
-        // The drawing is in the object's space and so goes through its scale; a box stretched that way
-        // is the box the runtime builds, but a sphere became an ellipsoid and a capsule a flattened
-        // one, which no volume is (EsShape.scaled(Vector3fc, …)). So: the built shape, with the
-        // object's per-axis scale divided back out for the matrix to put in again.
+        // The shape the volume is built as, not the authored one pushed through the object's scale. The drawing is
+        // in the object's space and so goes through its scale: a box stretched that way is the box the runtime
+        // builds, but a sphere became an ellipsoid and a capsule a flattened one, which no volume is
+        // (EsShape.scaled(Vector3fc, …)). So: the built shape, with the object's per-axis scale divided back out for
+        // the matrix to put in again.
         Vector3f scale = ColliderComponent.axisScales(
                 new Matrix4f(owner.transform().localToWorld()).rotate(turn), new Vector3f());
         EsShape built = collider.shape().scaled(scale, new EsShape());

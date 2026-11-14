@@ -15,18 +15,15 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a point-reaching chain solver did</b>: the chain it moved, and a cross where the effector
- * was — Unreal draws the same two things from {@code FAnimNode_Fabrik::ConditionalDebugDraw} and
- * {@code FAnimNode_CCDIK::DebugLines}.
+ * What a point-reaching chain solver did: the chain it moved, and a cross where the effector was. Unreal draws the
+ * same two things from {@code FAnimNode_Fabrik::ConditionalDebugDraw} and {@code FAnimNode_CCDIK::DebugLines}.
  *
- * <p>One class for FABRIK and CCDIK, in different colours. They answer the same three questions
- * ({@link SolvedChain}) and were previously two files identical but for a colour constant — the
- * kind of pair where a fix lands in one and not the other.
+ * <p>One class for FABRIK and CCDIK, in different colours: they answer the same three questions ({@link SolvedChain}),
+ * and two files identical but for a colour are where a fix lands in one and not the other.
  *
- * <p>Worth drawing at all because a chain solver's failures look alike from outside: a chain that
- * did not reach, one that reached with the wrong bones (the root named too far up), and one that
- * never ran produce the same "my tail is not doing anything". The line says which bones the node
- * owns; the cross says what it was aiming at.
+ * <p>Worth drawing because a chain solver's failures look alike from outside: a chain that did not reach, one that
+ * reached with the wrong bones (the root named too far up), and one that never ran all read as "my tail is not doing
+ * anything". The line says which bones the node owns; the cross what it was aiming at.
  */
 public class ChainSolverGizmo<N extends AnimNode> implements IComponentGizmo<AnimationBlueprintComponent> {
 
@@ -64,9 +61,8 @@ public class ChainSolverGizmo<N extends AnimNode> implements IComponentGizmo<Ani
         List<Pair<Vector3f, Vector3f>> effector = new ArrayList<>();
         for (N node : nodes) {
             SolvedChain bound = boundOf.apply(node, instance);
-            // ⚠️ hasEvaluated, not boneCount: the bone count is set at bind time and never cleared,
-            // so gating on it alone kept drawing the last solved chain for as long as the node was
-            // switched off — a debug view showing a pose that is not in the pose.
+            // hasEvaluated, not boneCount alone: the bone count is set at bind time and never cleared, so gating on it
+            // kept drawing the last solved chain for as long as the node was switched off
             if (bound == null || !bound.hasEvaluated() || bound.boneCount() < 2) {
                 continue;
             }

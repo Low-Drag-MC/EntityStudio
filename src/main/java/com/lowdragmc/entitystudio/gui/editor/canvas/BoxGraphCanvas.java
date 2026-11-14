@@ -22,16 +22,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>Boxes joined by arrows, Unreal's state machine graph</b> — the canvas the animation blueprint's state machines and
- * the combo graphs are both drawn on, built on the low-level {@link GraphView} transform canvas: pan, wheel zoom, grid and
- * scissor clipping come from the base. Boxes are real {@link BoxElement}s (styled, absolute-positioned in the contentRoot);
- * only the arrows are custom-drawn here, in {@code drawBackgroundAdditional} — which runs before children render, so they
- * sit under the boxes.
+ * Boxes joined by arrows, Unreal's state machine graph — the canvas the animation blueprint's state machines and the
+ * combo graphs are both drawn on, built on the low-level {@link GraphView} transform canvas: pan, wheel zoom, grid and
+ * scissor clipping come from the base. Boxes are real {@link BoxElement}s (styled, absolute-positioned in the
+ * contentRoot); only the arrows are custom-drawn here, in {@code drawBackgroundAdditional}, which runs before children
+ * render, so they sit under the boxes.
  *
- * <p><b>Arrows.</b> Every pair of boxes shares ONE line, however many arrows run between them, and each arrow is a small
- * round marker placed beside that line — pointing the way it travels, with the two directions on opposite sides (exactly
- * Unreal's state machine graph). The markers are the handles: click selects, double-click is the subclass's, right-click
- * opens its menu. One line per arrow became unreadable as soon as a pair had more than one.
+ * <p>Every pair of boxes shares one line, however many arrows run between them, and each arrow is a small round marker
+ * beside that line, pointing the way it travels, the two directions on opposite sides (as Unreal's state machine graph
+ * does). The markers are the handles: click selects, double-click is the subclass's, right-click opens its menu. One
+ * line per arrow became unreadable as soon as a pair had more than one.
  *
  * <p>What a box and an arrow stand for, what selecting one shows and what an edit does are the subclass's: a state
  * machine's states and wires, a combo graph's moves and links.
@@ -270,8 +270,9 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     }
 
     /**
-     * Frames every box — Unreal's Zoom to Fit, which never zooms in past 1:1 (it looks only at the levels up to the
-     * default one, {@code SNodePanel.cpp:1841-1856}): a graph of only its Entry pill is not blown up to fill the canvas.
+     * Frames every box — Unreal's Zoom to Fit, which never zooms in past 1:1 ({@code SNodePanel::ZoomToLocation}
+     * looks only at the zoom levels up to the default one): a graph of only its Entry pill is not blown up to fill the
+     * canvas.
      * Read off the model, in world units, so it holds however the canvas is panned.
      */
     protected void frameAll() {
@@ -335,9 +336,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
             return;
         }
         showNode(node);
-        // set AFTER showing: a subclass handing an inspector a new configurable may run the PREVIOUS one's close, which
-        // is
-        // what drops the old selection (dropSelection)
+        // set after showing: a subclass handing an inspector a new configurable may run the previous one's close,
+        // which drops the old selection (dropSelection)
         selectedNode = node;
         selectedLink = null;
     }
@@ -529,7 +529,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
 
     /**
      * Arrows with markers grouped by the unordered pair of boxes they join, keyed so both directions land in the same
-     * bucket. This grouping IS the feature: one line per pair, a marker per arrow.
+     * bucket: one line per pair, a marker per arrow.
      */
     protected Map<String, List<L>> linkPairs() {
         Map<String, List<L>> pairs = new LinkedHashMap<>();
@@ -661,24 +661,23 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
 
     /**
      * One shared line for the pair, an arrowhead per travelled direction, a marker per arrow — and, while a crossfade
-     * along it runs, Unreal's active-transition highlight ({@code SGraphNodeAnimTransition.cpp:366-417}) with a dot at how
-     * far it has got.
+     * along it runs, Unreal's active-transition highlight ({@code SGraphNodeAnimTransition::StaticGetTransitionColor},
+     * {@code IsTransitionActive}) with a dot at how far it has got.
      */
     private void drawPair(GuiGraphics graphics, List<L> pair) {
         Vector2f[] line = pairLine(pair.getFirst());
         if (line == null) {
             return;
         }
-        // ⚠️ The LINE only dims when every arrow on it is off, because the line belongs to the pair rather than to an
-        // arrow: with one of three disabled, the pair is still a way through, and the marker that is off says so
-        // itself.
+        // the line dims only when every arrow on it is off: it belongs to the pair, which with one of three disabled
+        // is still a way through, and the marker that is off says so itself
         boolean allDisabled = true;
         for (L link : pair) {
             allDisabled &= isLinkDisabled(link);
         }
         int lineColor = allDisabled ? DISABLED_COLOR : ARROW_COLOR;
-        // The shared line stays neutral even when one of its arrows is selected: the pair is not the selection, one
-        // marker on it is, and the marker's ring already says which.
+        // the shared line stays neutral when one of its arrows is selected: the selection is one marker on it, whose
+        // ring already says which
         drawLine(graphics, line[0].x, line[0].y, line[1].x, line[1].y, lineColor);
         // an arrowhead per travelled direction, so the line reads as directional on its own; line[0] is on the first
         // arrow's SOURCE box, so "forward" points at line[1]
@@ -690,9 +689,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         if (forwardCount < pair.size()) {
             drawArrowHead(graphics, line[0], new Vector2f(dir).negate(), lineColor);
         }
-        // over the neutral line, under the markers: a crossfade in flight is the line lit along its direction, with a
-        // dot
-        // at how far it has got
+        // over the neutral line, under the markers: a crossfade in flight is the line lit along its direction, with
+        // a dot at how far it has got
         for (L link : pair) {
             float alpha = linkProgress(link);
             if (alpha < 0f) {
@@ -770,9 +768,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     /** The arrow's handle: a round chip carrying a small arrow that shows which way it goes — and its label beside it. */
     private void drawMarker(GuiGraphics graphics, Marker<L> marker) {
         boolean selected = idOfLink(marker.link()).equals(selectedLink);
-        // ⚠️ An arrow that is off is drawn greyed out for the same reason Unreal greys a disabled transition: the
-        // switch
-        // is three groups down the details panel, and the graph is where you are looking.
+        // an arrow that is off is greyed out, as Unreal greys a disabled transition: the switch is three groups down
+        // the details panel, and the graph is where the author is looking
         boolean off = isLinkDisabled(marker.link());
         float radius = MARKER_RADIUS * getScale();
         float cx = viewX(marker.position().x);
@@ -833,7 +830,7 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         pose.pushPose();
         pose.translate(x, y, 0);
         pose.scale(scale, scale, 1f);
-        // ⚠️ the marker textures leave their colour in the shader: untinted, or the text comes out grey
+        // the marker textures leave their colour in the shader: untinted, or the text comes out grey
         RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
         // shadowed, as the boxes' titles are: it sits on the dark grid, not on a plate
         graphics.drawString(font, text, 0, 0, color, true);
@@ -852,10 +849,9 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     }
 
     /**
-     * One stroke, drawn as a rotated rounded rect — an SDF capsule rather than a quad strip. Quad-strip lines are
-     * hard-edged and visibly stair-stepped on the diagonals a graph like this is made of; the signed-distance shader
-     * anti-aliases the edge and rounds the caps, so strokes join cleanly and the arrowheads stop looking like two glued
-     * rectangles.
+     * One stroke, drawn as a rotated rounded rect: an SDF capsule rather than a quad strip, which is hard-edged and
+     * stair-stepped on the diagonals a graph like this is made of. The signed-distance shader anti-aliases the edge and
+     * rounds the caps, so strokes join cleanly and arrowheads do not look like two glued rectangles.
      */
     private void drawLine(
             GuiGraphics graphics,

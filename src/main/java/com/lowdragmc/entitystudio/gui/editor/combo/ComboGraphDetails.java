@@ -33,7 +33,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>What the combo graph tab's Details pane shows</b> (doc 57 §11.3): the selected move's fields, or the selected way on's.
+ * What the combo graph tab's Details pane shows (doc 57 §11.3): the selected move's fields, or the selected way on's.
  * Every row writes straight into the tab's graph and then records the edit ({@link ComboGraphEditorView#commit}).
  */
 final class ComboGraphDetails {
@@ -45,9 +45,9 @@ final class ComboGraphDetails {
         return IConfigurable.create(father -> {
             ConfiguratorGroup group = new ConfiguratorGroup("es.combo.move", false);
             group.setId("es_combo_move_details");
-            // ⚠️ not re-read from the move as it is typed: the move keeps the name stripped, and a field put back to
-            // that
-            // on every keystroke eats the space before the next word, and snaps a cleared field back to the old name
+            // not re-read from the move as it is typed: the move keeps the name stripped, and a field put back
+            // to that on every keystroke eats the space before the next word, and snaps a cleared field back to
+            // the old name
             StringConfigurator name = new StringConfigurator(
                     "es.combo.move.name",
                     move::name,
@@ -146,7 +146,7 @@ final class ComboGraphDetails {
             effects.setCanAdd(true);
             effects.setCanRemove(true);
             effects.setCanReorder(true);
-            // ⚠️ written back: the list re-reads its source every frame, so an add or pick not written here is undone
+            // written back: the list re-reads its source every frame, so an add or pick not written here is undone
             effects.setOnUpdate(edit(host, "es.combo.undo.edit", list -> move.setStartEffects(new ArrayList<>(list))));
             costs.addConfigurators(cooldown, effects);
 
@@ -263,7 +263,7 @@ final class ComboGraphDetails {
                 immediate.setTips("es.combo.link.immediate.tips");
                 group.addConfigurator(immediate);
             }
-            // ⚠️ the row writes into the requirements' own two containers in place and hands the same one back: only
+            // the row writes into the requirements' own two containers in place and hands the same one back: only
             // the edit is left to record
             group.addConfigurators(
                     GameplayTagContainerConfigurator.of(

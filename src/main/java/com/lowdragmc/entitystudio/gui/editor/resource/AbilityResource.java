@@ -17,24 +17,20 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The gameplay ability asset — {@code .es_ability.nbt} files.
+ * The gameplay ability asset ({@code .es_ability.nbt} files).
  *
- * <p><b>Deliberately a plain {@link Resource} over {@code CompoundTag}, NOT a {@code GraphResource}</b>
- * — the same choice the Animation Blueprint makes, and now for the same reason. An ability is a
- * <b>document</b>: a graph <i>and</i> the class defaults around it (tags, cost, cooldown). The stock
- * graph editor can only show the graph, so double-clicking one opens {@link AbilityEditorView}'s two
- * panes instead ({@link AbilityResourceProviderContainer}).
+ * <p>Deliberately a plain {@link Resource} over {@code CompoundTag}, not a {@code GraphResource}, as the Animation
+ * Blueprint is: an ability is a document, a graph and the class defaults around it (tags, cost, cooldown). The stock
+ * graph editor can only show the graph, so double-clicking one opens {@code AbilityEditorView}'s two panes
+ * ({@link AbilityResourceProviderContainer}). The class defaults as options on the {@code Activate Ability} node, as
+ * one early version had them, put an asset's properties on a node an author can delete, and somewhere Unreal does
+ * not: its are class defaults, shown in a Details panel beside the graph.
  *
- * <p>⚠️ It <i>was</i> a {@code GraphResource} for one commit, with the class defaults as options on
- * the {@code Activate Ability} node. That put an asset's properties on a node an author can delete,
- * and put them somewhere Unreal does not: its are class defaults, shown in a Details panel beside
- * the graph.
+ * <p>Keeping the stored value a raw tag also keeps the library lazy: decoding every ability's node graph on each
+ * resource refresh would be slow and pointless.
  *
- * <p>Keeping the stored value a raw tag also keeps the library lazy — decoding every ability's node
- * graph on each resource refresh would be both slow and pointless.
- *
- * <p>⚠️ As with an effect, the ability's <b>id is the file's name</b>: renaming the asset renames
- * the ability and nothing inside has to be kept in agreement.
+ * <p>As with an effect, the ability's id is the file's name: renaming the asset renames the ability and nothing
+ * inside has to be kept in agreement.
  */
 public class AbilityResource extends Resource<CompoundTag> {
 
@@ -53,15 +49,13 @@ public class AbilityResource extends Resource<CompoundTag> {
     }
 
     /**
-     * <b>The abilities registered in Java, offered as built-ins</b> — {@code GameplayAbilities}.
+     * The abilities registered in Java ({@code GameplayAbilities}), offered as built-ins. See
+     * {@code EffectResource.buildBuiltin}: the two routes belong in one library so that the fields naming them can be
+     * the ordinary resource row.
      *
-     * <p>See {@code EffectResource.buildBuiltin}: the two routes belong in one library so that the
-     * fields naming them can be the ordinary resource row.
-     *
-     * <p>⚠️ An ability written in Java <b>has no graph</b> — its body is a {@code GameplayAbility}
-     * class — so what lands here is its settings and nothing else. That is what an author needs to
-     * see: the tags it owns, the tags it blocks, what it costs. Opening one shows an empty canvas,
-     * which is the truth about it.
+     * <p>An ability written in Java has no graph (its body is a {@code GameplayAbility} class), so what lands here is
+     * its settings and nothing else: the tags it owns, the tags it blocks, what it costs. Opening one shows an empty
+     * canvas, which is the truth about it.
      */
     @Override
     public void buildBuiltin(ResourceInstance<CompoundTag> instance) {

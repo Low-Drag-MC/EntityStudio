@@ -13,8 +13,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>Physical materials</b> — a surface and a density for physics bodies (UE's {@code UPhysicalMaterial}). Its few
- * numbers open in an Inspector tab, as the collision and team settings do.
+ * Physical materials: a surface and a density for physics bodies (UE's {@code UPhysicalMaterial}). Its few numbers
+ * open in an Inspector tab, as the collision and team settings do.
  */
 public class PhysicalMaterialResource extends Resource<PhysicalMaterial> {
 

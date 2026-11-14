@@ -22,7 +22,7 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A state tree node graph's editor</b> — Unreal's Blueprint editor on a StateTree task, condition, evaluator or
+ * A state tree node graph's editor — Unreal's Blueprint editor on a StateTree task, condition, evaluator or
  * consideration, in two panes (doc 52 §4.5):
  *
  * <pre>
@@ -104,7 +104,7 @@ public class StateTreeGraphNodeEditorView extends View {
         }
     }
 
-    /** ⚠️ Closing a clean one asks nothing — {@code View.onClose()} would ask whatever. */
+    /** Closing a clean one asks nothing; {@code View.onClose()} would ask unconditionally. */
     @Override
     protected void onClose() {
         if (!graphEditor.isDirty()) {

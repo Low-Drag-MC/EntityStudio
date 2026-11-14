@@ -6,11 +6,9 @@ import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 
 /**
- * A configurator row that is just an action button.
- *
- * <p>LDLib2 has no such configurator — every built-in one edits a value — but a details pane needs
- * verbs as well as fields ("delete this sample"), and burying those in a canvas context menu makes
- * them undiscoverable from the pane that lists the thing.
+ * A configurator row that is just an action button. LDLib2 has none (every built-in one edits a value), but a details
+ * pane needs verbs as well as fields ("delete this sample"), and a canvas context menu hides them from the pane that
+ * lists the thing.
  */
 public class ButtonConfigurator extends Configurator {
 
@@ -24,19 +22,15 @@ public class ButtonConfigurator extends Configurator {
      */
     public ButtonConfigurator(String name, String buttonText, Consumer<Button> onClick) {
         super(name);
-        // ⚠️ No height and no minWidth. `Button` already sets height 14, padding 2 and
-        // `adaptiveWidth` on its text, so a bare one is "14 tall, as wide as its label" — the 12 here
-        // squashed it and the 46 forced it wider than the row when the pane was narrow, which is how
-        // its text ended up outside it. maxWidthPercent is the only thing worth saying: a label
-        // longer than the row has to be clipped rather than drawn past it.
+        // no height and no minWidth: Button already sets height 14, padding 2 and adaptiveWidth on its text. A
+        // height of 12 squashed it and a minWidth of 46 forced it wider than a narrow row, its text outside it. Only
+        // maxWidthPercent, so a label longer than the row is clipped rather than drawn past it
         Button button = new Button();
         button.setText(buttonText)
                 .setOnClick(event -> onClick.accept(button))
                 .layout(layout -> layout.maxWidthPercent(100));
-        // ⚠️ The clipping belongs to the TEXT, not to the button. Hiding the button's own overflow
-        // makes the button responsible for cutting off something it does not own, and a button is a
-        // background, a border and a hover state that all want to be drawn whole. Giving the label
-        // the button's content width and letting IT clip keeps the button exactly what it was.
+        // the text clips, not the button: the button's background, border and hover state must be drawn whole, so
+        // the label gets the button's content width and hides its own overflow
         button.text.layout(layout -> layout.widthPercent(100));
         button.text.setOverflowVisible(false);
         addInlineChild(button);

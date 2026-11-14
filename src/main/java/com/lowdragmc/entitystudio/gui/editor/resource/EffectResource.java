@@ -18,16 +18,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The gameplay effect asset — {@code .es_effect.nbt} files.
+ * The gameplay effect asset ({@code .es_effect.nbt} files).
  *
- * <p>An effect is the noun the gameplay layer is built out of: damage is one, a poison is one, a
- * cooldown is one, the cost of an ability is one. Making it an asset rather than a class is the
- * point — doc 33 §4.3 — because the alternative is Unreal's, where adding a new kind of damage to a
+ * <p>An effect is the noun the gameplay layer is built out of: damage, a poison, a cooldown, the cost of an ability.
+ * Making it an asset rather than a class is the point (doc 33 §4.3): in Unreal, adding a new kind of damage to a
  * shipped game is a code change.
  *
- * <p>⚠️ The effect's <b>id is the file's name</b>, not a field inside it. Renaming the asset renames
- * the effect, and nothing in the payload has to be kept in agreement with it — the same rule clips
- * and montages follow.
+ * <p>The effect's id is the file's name, not a field inside it. Renaming the asset renames the effect, and nothing in
+ * the payload has to be kept in agreement with it, the rule clips and montages follow.
  */
 public class EffectResource extends Resource<EffectDocument> {
 
@@ -46,17 +44,14 @@ public class EffectResource extends Resource<EffectDocument> {
     }
 
     /**
-     * <b>The effects registered in Java, offered as built-ins</b> — {@code GameplayEffects}.
+     * The effects registered in Java ({@code GameplayEffects}), offered as built-ins. Without them the browser could
+     * show only the authored ones, and a field naming an effect had to be a search box instead of the resource row
+     * every other asset kind gets, losing the icon, the drag from the Resources panel and the double-click to open.
+     * The two routes belong in one library, the shape {@code InputActionResource} already had.
      *
-     * <p>⚠️⚠️ Without this the browser can only show the authored ones, and a field that names an
-     * effect had to be a search box instead of the resource row every other asset kind gets: an
-     * author lost the icon, the drag from the Resources panel and the double-click to open, for the
-     * sake of being able to reach the registered half. The two routes belong in one library, which
-     * is the shape {@code InputActionResource} already had.
-     *
-     * <p>⚠️ Not written into the project's folder: a built-in exists whether or not any code has
-     * run, cannot be deleted out from under a prefab that names it, and resolves on a dedicated
-     * server that has no browser at all — see {@code GameplayAssets}.
+     * <p>Not written into the project's folder: a built-in exists whether or not any code has run, cannot be deleted
+     * out from under a prefab that names it, and resolves on a dedicated server that has no browser at all (see
+     * {@code GameplayAssets}).
      */
     @Override
     public void buildBuiltin(ResourceInstance<EffectDocument> instance) {
@@ -82,7 +77,7 @@ public class EffectResource extends Resource<EffectDocument> {
 
     @Override
     public Tag serializeResource(EffectDocument value, HolderLookup.Provider provider) {
-        // the id is the file's, so anything will do here — the codec does not write it
+        // the id is the file's, so anything will do here: the codec does not write it
         return EffectCodec.write(value.toDef(""));
     }
 

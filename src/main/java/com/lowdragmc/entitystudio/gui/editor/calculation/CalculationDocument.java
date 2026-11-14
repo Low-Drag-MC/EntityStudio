@@ -26,17 +26,15 @@ import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * <b>An {@code es_calculation}'s class defaults, while an author is editing them</b> — Unreal's
- * Details panel on a Gameplay Effect Execution Calculation Blueprint (doc 33 §24).
+ * An {@code es_calculation}'s class defaults, while an author is editing them — Unreal's Details panel on a Gameplay
+ * Effect Execution Calculation Blueprint (doc 33 §24).
  *
- * <p>⚠️⚠️⚠️ <b>This is the same correction M4's ability needed, made in the same milestone.</b> The
- * calculation shipped as a bare {@code GraphResource}: double-click, get a graph, and the four
- * {@code EditDefaultsOnly} properties Unreal shows beside it had nowhere to be. The user asked
- * whether it was complete; it was not, and this is the half that was missing.
+ * <p>The calculation first shipped as a bare {@code GraphResource}, a graph with nowhere for the four
+ * {@code EditDefaultsOnly} properties Unreal shows beside it (the same correction the ability needed). The user asked
+ * whether it was complete; this is the half that was missing.
  *
- * <p>The mutable twin of {@link CalculationSettings}, the way {@code AbilityDocument} is the mutable
- * twin of {@code AbilitySettings}: rows edit these fields in place and {@link #toSettings()} is what
- * the runtime gets.
+ * <p>The mutable twin of {@link CalculationSettings}, as {@code AbilityDocument} is of {@code AbilitySettings}: rows
+ * edit these fields in place and {@link #toSettings()} is what the runtime gets.
  */
 public class CalculationDocument implements IConfigurable {
 
@@ -63,11 +61,9 @@ public class CalculationDocument implements IConfigurable {
     }
 
     /**
-     * ⚠️ A new calculation starts holding its entry, unlike a script.
-     *
-     * <p>A script answers whichever events its author chooses and so has no obvious first node; a
-     * calculation has exactly one way in and is useless without it — and "the formula answered
-     * nothing" is a silence that costs a debugging session.
+     * A new calculation starts holding its entry, unlike a script: a script answers whichever events its author
+     * chooses, but a calculation has exactly one way in and is useless without it, and "the formula answered nothing"
+     * is a silence that costs a debugging session.
      */
     private static EsCalculationGraph freshGraph() {
         EsCalculationGraph graph = new EsCalculationGraph();
@@ -90,7 +86,7 @@ public class CalculationDocument implements IConfigurable {
         requiresPassedInTags = settings.requiresPassedInTags();
         invalidScoped.clear();
         invalidScoped.addAll(settings.invalidScopedModifiers());
-        // ⚠️ set(), not assignment — the row holds a reference to this container, as in AbilityDocument
+        // set(), not assignment: the row holds a reference to this container, as in AbilityDocument
         transientNames.set(settings.transientNames());
     }
 
@@ -125,8 +121,8 @@ public class CalculationDocument implements IConfigurable {
         ConfiguratorGroup attributes = new ConfiguratorGroup("es.calculation.group.attributes", false);
         attributes.setTips("es.calculation.group.attributes.tips");
         attributes.addConfigurators(captureRows("es.calculation.capture", "es.calculation.capture.tips", capture));
-        // ⚠️ Passed-in tags are OFF by default, which is Unreal's default too: a formula that never
-        // asks about them should not make every effect that names it gather a container.
+        // passed-in tags are off by default, as in Unreal: a formula that never asks about them should not make
+        // every effect that names it gather a container
         attributes.addConfigurators(new BooleanConfigurator(
                         "es.calculation.passed_in_tags",
                         () -> requiresPassedInTags,
@@ -138,10 +134,8 @@ public class CalculationDocument implements IConfigurable {
 
         ConfiguratorGroup scoped = new ConfiguratorGroup("es.calculation.group.scoped", false);
         scoped.setTips("es.calculation.group.scoped.tips");
-        // ⚠️ Unreal calls this editor-only, and it is: it decides what the EFFECT editor offers as a
-        // scoped modifier on a row naming this formula. "Captured so the formula can read it, but
-        // not something an effect may move" is a real distinction — an armour value a formula reads
-        // is not necessarily one a debuff may reach into.
+        // editor-only, as in Unreal: it decides what the effect editor offers as a scoped modifier on a row naming
+        // this formula. An armour value a formula reads is not necessarily one a debuff may reach into
         scoped.addConfigurators(
                 captureRows("es.calculation.invalid_scoped", "es.calculation.invalid_scoped.tips", invalidScoped));
         scoped.addConfigurators(GameplayTagContainerConfigurator.of(
@@ -155,13 +149,13 @@ public class CalculationDocument implements IConfigurable {
         ArrayConfiguratorGroup<AttributeCapture> rows =
                 new ArrayConfiguratorGroup<>(name, false, () -> into, this::captureRow, true);
         rows.setTips(tipKey);
-        // ⚠️ A legal placeholder, not an empty one. An ArrayConfiguratorGroup re-derives its rows
-        // from the source, and a row the source cannot represent does not survive the frame — the
-        // bug that made every tag field's Add button look broken (doc 33 §14).
+        // a legal placeholder, not an empty one: an ArrayConfiguratorGroup re-derives its rows from the source, and
+        // a row the source cannot represent does not survive the frame (what made every tag field's Add button look
+        // broken, doc 33 §14)
         rows.setAddDefault(() -> AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, true));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
-        // ⚠️ Written back, as every list here must be: the rows are re-derived from {@code into} every frame
+        // written back, as every list here must be: the rows are re-derived from `into` every frame
         rows.setOnUpdate(changed(list -> {
             into.clear();
             into.addAll(list);
@@ -173,12 +167,10 @@ public class CalculationDocument implements IConfigurable {
     /**
      * One declared capture: which attribute, whose, which of its values, and frozen or live.
      *
-     * <p>⚠️ Four rows rather than one, because a capture <b>is</b> four things — the same four the
-     * effect editor already shows for a magnitude's capture, and calling it "an attribute" in one
-     * place and four fields in the other is how the two drift apart.
+     * <p>Four rows, the same four the effect editor shows for a magnitude's capture, so the two do not drift apart.
      *
-     * <p>⚠️⚠️ {@link AttributeCapture} is an immutable record, so every row reads the current value
-     * and writes a <b>new</b> one back through the setter the array handed it.
+     * <p>{@link AttributeCapture} is an immutable record, so every row reads the current value and writes a new one
+     * back through the setter the array handed it.
      */
     private ConfiguratorGroup captureRow(Supplier<AttributeCapture> get, Consumer<AttributeCapture> set) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.calculation.capture_row", false);

@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceGroup;
 
 /**
- * The groups the prefab editor's Resources panel shows EntityStudio's asset types under — one tab each, wearing the icon
- * of the type last picked in it and opening a panel that lists them all. Which types go in which is the project's
- * ({@code ESPrefabProject#createResources}), so another editor can group the same types its own way.
+ * The groups the prefab editor's Resources panel shows EntityStudio's asset types under: one tab each, wearing the
+ * icon of the type last picked in it and opening a panel that lists them all. Which types go in which is the
+ * project's ({@code ESPrefabProject#createResources}), so another editor can group the same types its own way.
  */
 public final class ESResourceGroups {
 

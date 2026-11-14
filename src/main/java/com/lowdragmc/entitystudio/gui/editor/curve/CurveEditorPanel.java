@@ -33,20 +33,20 @@ import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The curve asset editor's widgets</b> — Unreal's {@code SCurveEditorPanel} as the curve asset tab builds it for one
- * {@code UCurveFloat} ({@code CurveAssetEditor.cpp:301-381}): the toolbar — View, the selected keys' Time and Value, Axis
- * Snapping, time and value snapping, the tangent mode, Weighted Tangents, Flatten, Straighten, Curves (pre- and post-infinity),
- * Filter... — over the plot ({@link CurveEditorView}); what they do is {@link CurveEditor}'s.
+ * The curve asset editor's widgets — Unreal's {@code SCurveEditorPanel} as the curve asset tab builds it for one
+ * {@code UCurveFloat} ({@code FCurveAssetEditor::SpawnTab_CurveAsset}): the toolbar — View, the selected keys' Time and
+ * Value, Axis Snapping, time and value snapping, the tangent mode, Weighted Tangents, Flatten, Straighten, Curves (pre- and
+ * post-infinity), Filter... — over the plot ({@link CurveEditorView}); what they do is {@link CurveEditor}'s.
  *
  * <p>Keys, while the panel or the plot has the focus: F fits, 1–5 set Auto, User, Break, Linear, Constant (all keys when none
  * is selected), 6 flattens, Ctrl+W toggles weighted tangents, Delete deletes, Enter adds a key under the mouse, Ctrl+A / Ctrl+D
  * / Ctrl+I select all, none, the rest; Ctrl+C / Ctrl+X copy and cut, Ctrl+V / Ctrl+Shift+V / Alt+V paste, merge and paste
  * relative; Ctrl+H smart-snaps; Escape ends a marquee or a pan, else clears the selection. There are no buffered curves
- * (doc 52 §4.18).
+ * (doc 52 §4.18.6).
  */
 public class CurveEditorPanel extends UIElement {
 
-    /** Unreal's time-snap presets ({@code SCurveEditorPanel.cpp:1566-1576}): the rate and its label. */
+    /** Unreal's time-snap presets ({@code SCurveEditorPanel::MakeTimeSnapMenu}): the rate and its label. */
     private static final double[] SNAP_RATES = {12, 15, 24, 25, 30, 48, 50, 60, 100, 120, 240};
 
     private static final String[] SNAP_RATE_LABELS = {
@@ -62,7 +62,7 @@ public class CurveEditorPanel extends UIElement {
         "8ms (1/120s)",
         "4ms (1/240s)"
     };
-    /** Unreal's grid spacings ({@code SCurveEditorPanel.cpp:1593-1617}); then Automatic. */
+    /** Unreal's grid spacings ({@code SCurveEditorPanel::MakeGridSpacingMenu}); then Automatic. */
     private static final double[] GRID_SPACINGS = {0.1, 0.5, 1, 2, 5, 10, 50, 100};
 
     public final CurveEditor editor;
@@ -93,7 +93,7 @@ public class CurveEditorPanel extends UIElement {
         addChild(buildToolbar());
         addChild(view);
         addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
-        // Unreal refuses to undo or redo while a transaction is open (EditorTransaction.cpp:1465-1475): not halfway
+        // Unreal refuses to undo or redo while a transaction is open (UTransBuffer::CanUndo): not halfway
         // through a drag, whose change is open from its start to the release
         addEventListener(UIEvents.EXECUTE_COMMAND, e -> {
             if (editor.changeOpen() && (CommandEvents.UNDO.equals(e.command) || CommandEvents.REDO.equals(e.command))) {
@@ -170,7 +170,7 @@ public class CurveEditorPanel extends UIElement {
     // ------------------------------------------------------------------------------------------------------------
     // keyboard
 
-    /** The panel's keys — Unreal's command bindings ({@code CurveEditorCommands.cpp}, {@code SCurveEditorPanel.cpp:349-493}). */
+    /** The panel's keys — Unreal's command bindings ({@code FCurveEditorCommands}, {@code SCurveEditorPanel::BindCommands}). */
     private void onKeyDown(UIEvent event) {
         if (event.target instanceof TextField
                 || (event.target != null && event.target.getParent() instanceof TextField)) {
@@ -237,7 +237,7 @@ public class CurveEditorPanel extends UIElement {
     // ------------------------------------------------------------------------------------------------------------
     // toolbar
 
-    /** Unreal's toolbar ({@code SCurveEditorPanel.cpp:1387-1556}), left to right; it wraps when the tab is narrow. */
+    /** Unreal's toolbar ({@code SCurveEditorPanel::BuildToolbar}), left to right; it wraps when the tab is narrow. */
     private UIElement buildToolbar() {
         UIElement bar = new UIElement();
         bar.addClass("es-curve-editor-toolbar");
@@ -307,8 +307,8 @@ public class CurveEditorPanel extends UIElement {
                 editor::straightenSelection);
         bar.addChild(straighten);
         boolean[] weightedShown = {false};
-        // ⚠️ from the bar, not each button's own tick: LDLib2 does not tick an element that is not active, so a button
-        // that turned itself off would never turn itself on again
+        // from the bar, not each button's own tick: LDLib2 does not tick an element that is not active, so a
+        // button that turned itself off would never turn itself on again
         bar.addEventListener(UIEvents.TICK, e -> {
             weighted.setActive(editor.canToggleWeightedTangents() && editor.editable());
             flatten.setActive(editor.canFlattenOrStraighten());
@@ -371,7 +371,7 @@ public class CurveEditorPanel extends UIElement {
     }
 
     /**
-     * Unreal's key detail fields ({@code SCurveKeyDetailPanel.cpp:179-213}): the selected keys' time or value, shared or
+     * Unreal's key detail fields ({@code SCurveKeyDetailPanel}): the selected keys' time or value, shared or
      * "Multiple Values"; what is typed is set on every selected key as it is typed, the typing one undo step — "Edit Time" or
      * "Edit Value" — when it ends, on Enter or leaving the field.
      */
@@ -391,8 +391,8 @@ public class CurveEditorPanel extends UIElement {
     }
 
     private void updateKeyFields() {
-        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked
-        // at
+        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number —
+        // so it is looked at
         if (typing
                 && ((timeField.isFocused() && timeField.isError())
                         || (valueField.isFocused() && valueField.isError()))) {
@@ -426,10 +426,11 @@ public class CurveEditorPanel extends UIElement {
     }
 
     /**
-     * The number typed so far set on the selected keys. What the field was showing is not a number to set — it is rounded, and
-     * setting it would move the keys (Unreal makes no change of a value that reads the same, {@code PropertyHandleImpl.cpp:543-545})
-     * — so the field read as it was, or no number at all ("-" on the way to one), puts the keys back where they were when the
-     * typing began. The first number that moves a key opens the typing's change; the rest go into it.
+     * The number typed so far set on the selected keys. What the field was showing is not a number to set — it is rounded,
+     * and setting it would move the keys (Unreal makes no change of a value that reads the same,
+     * {@code FPropertyValueImpl::ImportText}) — so the field read as it was, or no number at all ("-" on the way to one),
+     * puts the keys back where they were when the typing began. The first number that moves a key opens the typing's
+     * change; the rest go into it.
      */
     private void typeKeyField(boolean time) {
         TextField field = time ? timeField : valueField;
@@ -544,7 +545,7 @@ public class CurveEditorPanel extends UIElement {
         }
     }
 
-    /** Unreal's View menu ({@code SCurveEditorPanel.cpp:1167-1213}): Fit, Tangent Visibility, the view toggles. */
+    /** Unreal's View menu ({@code MakeCurveEditorCurveViewOptionsMenu}): Fit, Tangent Visibility, the view toggles. */
     private TreeBuilder.Menu viewMenu() {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         menu.disabledLeaf("es.curve_editor.frame");
@@ -672,7 +673,7 @@ public class CurveEditorPanel extends UIElement {
         if (mui == null) {
             return;
         }
-        // ⚠️ no validator: one turns away each keystroke that is not yet a number ("0" on the way to "0.5")
+        // no validator: one turns away each keystroke that is not yet a number ("0" on the way to "0.5")
         Dialog.stringEditorDialog(titleKey, initial, null, text -> {
                     if (text == null) {
                         return;
@@ -731,7 +732,7 @@ public class CurveEditorPanel extends UIElement {
         return menu;
     }
 
-    /** Unreal's Curves menu ({@code SCurveEditorPanel.cpp:1215-1245}): Pre-Infinity and Post-Infinity. */
+    /** Unreal's Curves menu ({@code SCurveEditorPanel::MakeCurvesMenu}): Pre-Infinity and Post-Infinity. */
     private TreeBuilder.Menu curvesMenu() {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         RichCurveExtrapolation[] order = {

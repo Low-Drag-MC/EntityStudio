@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * <b>A list of effects, each picked from the library</b> — an effect's overflow effects (Unreal's
+ * A list of effects, each picked from the library — an effect's overflow effects (Unreal's
  * {@code OverflowEffects}, a {@code TArray<TSubclassOf<UGameplayEffect>>}, each entry a class picker), and the ones an
- * Additional Effects component brings as it comes off, by how it ended ({@code AdditionalEffectsGameplayEffectComponent.h:55-64}).
- * What it brings on application is a list of conditional effects, drawn as an execution's are (doc 33 §24.1).
+ * Additional Effects component brings as it comes off, by how it ended (its three {@code OnComplete…} arrays). What it
+ * brings on application is a list of conditional effects, drawn as an execution's are (doc 33 §24.1).
  */
 final class EffectRefList {
 
@@ -35,7 +35,7 @@ final class EffectRefList {
         list.setCanAdd(true);
         list.setCanRemove(true);
         list.setCanReorder(true);
-        // ⚠️ written back: the list re-reads its source, so an add or pick not written here is gone the frame after
+        // written back: the list re-reads its source, so an add or pick not written here is gone the frame after
         list.setOnUpdate(edited -> {
             List<String> held = refs.get();
             held.clear();

@@ -21,18 +21,17 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Which of a model's assets an import writes — Unity's <i>Import Animation</i> and
- * <i>Material Creation Mode: None</i> switches and its clip list, as one value.
+ * Which of a model's assets an import writes: Unity's Import Animation and Material Creation Mode: None switches and
+ * its clip list, as one value.
  *
- * <p>Two levels, and both are needed. A kind that is off writes nothing of that kind,
- * <b>including whatever the file gains later</b>: a source whose clips were switched off stays
- * without clips when the model is re-exported with one more. Within a kind that is on, single assets
- * are left out by name, and an asset the file gains later comes in the way its siblings did.
+ * <p>Two levels, both needed. A kind that is off writes nothing of that kind, including whatever the file gains later:
+ * a source whose clips were switched off stays without clips when the model is re-exported with one more. Within a
+ * kind that is on, single assets are left out by name, and an asset the file gains later comes in the way its
+ * siblings did.
  *
- * <p>It decides what is <b>written</b>, never what is converted. Leaving the meshes out of the
- * conversion would also leave out the skin weights the root motion joint is picked by
- * ({@code GltfImporter.rootMotionJoint}), and the clips would come out different depending on
- * whether a mesh was ticked.
+ * <p>It decides what is written, never what is converted: leaving the meshes out of the conversion would also leave
+ * out the skin weights the root motion joint is picked by ({@code GltfImporter.rootMotionJoint}), and the clips would
+ * differ depending on whether a mesh was ticked.
  *
  * @param skipped  the kinds written not at all
  * @param excluded per kind that is on, the assets left out by name
@@ -84,11 +83,9 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
     }
 
     /**
-     * One asset in or out.
-     *
-     * <p>Taking the last one out switches the kind off instead of leaving it on with everything
-     * excluded, which would let the next asset the file gains arrive in a kind the author emptied by
-     * hand. Putting one in while the kind is off switches it on with only that one.
+     * One asset in or out. Taking the last one out switches the kind off rather than leaving it on with everything
+     * excluded, which would let the next asset the file gains arrive in a kind the author emptied by hand. Putting one
+     * in while the kind is off switches it on with only that one.
      *
      * @param all every asset of the kind the file has
      */
@@ -123,8 +120,8 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
     }
 
     /**
-     * {@code result} with only what this selection writes. Textures follow the materials that use
-     * them — a texture is not an asset of its own here, it is part of the material that names it.
+     * {@code result} with only what this selection writes. Textures follow the materials that use them: a texture is
+     * not an asset of its own here but part of the material that names it.
      *
      * @param baseName the name the skeleton is written under
      */
@@ -156,7 +153,7 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
                 physics ? result.physics() : null);
     }
 
-    /** The texture names {@code materials} bind — files, not the sources the game supplies. */
+    /** The texture names {@code materials} bind: files, not the sources the game supplies. */
     public static Set<String> texturesUsedBy(Collection<MaterialData> materials) {
         Set<String> used = new HashSet<>();
         for (MaterialData material : materials) {
@@ -174,10 +171,9 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
     }
 
     /**
-     * ⚠️ Written out because the default one is not the same number twice: an enum's hash code is
-     * its identity, which changes every time the game starts. This value is part of the key a cached
-     * import is checked against ({@code SourceCache.settingsHash}), so with the default every source
-     * in the library would re-import on every launch. Names are hashed instead.
+     * Written out because the default is not stable: an enum's hash code is its identity, which changes every launch,
+     * and this value is part of a cached import's key ({@code SourceCache.settingsHash}), so every source would
+     * re-import on every launch. Names are hashed instead.
      */
     @Override
     public int hashCode() {

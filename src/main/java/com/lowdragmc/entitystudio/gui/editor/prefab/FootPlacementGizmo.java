@@ -14,7 +14,7 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What Foot Placement did to each foot</b> — Unreal's {@code DrawDebug}
+ * What Foot Placement did to each foot, as Unreal's {@code DrawDebug}
  * ({@code a.AnimNode.FootPlacement.Debug}): the FK foot in blue, the IK foot where the node put it
  * coloured by its plant — red planted, orange replanted, green free — a line from it down to the
  * plant plane, and on the plane the unplant circle (and the replant circle inside it) that decide
@@ -45,10 +45,9 @@ public class FootPlacementGizmo implements IComponentGizmo<AnimationBlueprintCom
         List<Pair<Vector3f, Vector3f>> unplanted = new ArrayList<>();
         for (FootPlacementNode node : nodes) {
             var bound = node.bound(instance);
-            // ⚠️ The lines themselves come from FootPlacementOutline, which the world's F3+B view
-            // ({@code FootPlacementOutlines}) also draws: an author who learns these colours here
-            // has to be able to read them on a body standing on a real slab, and two copies of the
-            // geometry would have drifted the first time either was touched.
+            // The lines come from FootPlacementOutline, which the world's F3+B view (FootPlacementOutlines) also
+            // draws: colours learnt here have to read the same on a body standing on a real slab, and two copies of
+            // the geometry would drift the first time either was touched.
             FootPlacementOutline.edges(node, bound, (part, line) -> {
                 List<Pair<Vector3f, Vector3f>> into =
                         switch (part) {

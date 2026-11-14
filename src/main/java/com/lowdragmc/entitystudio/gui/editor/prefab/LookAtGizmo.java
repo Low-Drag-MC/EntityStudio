@@ -13,7 +13,7 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a Look At is looking at</b> — Unreal's {@code ConditionalDebugDraw}: a yellow line from
+ * What a Look At is looking at, as Unreal's {@code ConditionalDebugDraw}: a yellow line from
  * the bone to the point it looks at this frame (clamped or mid-swing), a blue one to the target
  * it is swinging to, a green one to the target it is swinging from while it swings, a red arrow
  * along the turned look-at axis, and the clamp as a ring at the end of that arrow.

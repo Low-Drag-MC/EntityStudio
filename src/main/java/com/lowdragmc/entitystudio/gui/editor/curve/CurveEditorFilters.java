@@ -13,10 +13,10 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * <b>The curve editor's filters that matter for one curve</b> — Unreal's Bake ({@code CurveEditorBakeFilter.cpp}), Simplify
- * ({@code CurveEditorReduceFilter.cpp}), Smart Reduce and Smart Snap, as the asset editor runs them: no time slider, so Bake
- * works in seconds and rounds the ends to Unreal's default display rate (60000 frames a second). Each works on the keys given
- * (the selection, else every key) — all but Smart Snap on every key between the earliest and the latest of them too.
+ * The curve editor's filters that matter for one curve — Unreal's Bake, Simplify ({@code UCurveEditorReduceFilter}), Smart
+ * Reduce and Smart Snap, as the asset editor runs them: no time slider, so Bake works in seconds and rounds the ends to
+ * Unreal's default display rate (60000 frames a second). Each works on the keys given (the selection, else every key) —
+ * all but Smart Snap on every key between the earliest and the latest of them too.
  */
 public final class CurveEditorFilters {
 
@@ -48,7 +48,7 @@ public final class CurveEditorFilters {
         public double sampleRate = 120.0;
     }
 
-    /** Unreal's {@code FSmartReduceParams} ({@code CurveEditorSmartReduceFilter.h:20-46}). */
+    /** Unreal's {@code FSmartReduceParams}. */
     public static final class SmartReduceSettings {
         /** "Tolerance threshold, set as a percentage of the value's range", 0 to 100. */
         public float tolerancePercentage = 5.0f;
@@ -77,7 +77,7 @@ public final class CurveEditorFilters {
         }
     }
 
-    /** Unreal's {@code FFrameRate::AsFrameTime} ({@code FrameRate.h:240-255}). */
+    /** Unreal's {@code FFrameRate::AsFrameTime}. */
     private static FrameTime asFrameTime(double seconds, double fps) {
         double timeAsFrame = seconds * fps;
         double floor = Math.floor(timeAsFrame);
@@ -97,7 +97,7 @@ public final class CurveEditorFilters {
     }
 
     /**
-     * {@code FMath::RoundToInt} for a double as Unreal's Windows build works it out ({@code UnrealPlatformMathSSE.h:283}): a
+     * {@code FMath::RoundToInt} for a double as Unreal's Windows build works it out ({@code UnrealPlatformMathSSE.h}): a
      * 64-bit doubled-and-halved rounding, then kept to 32 bits where it is used — so an interval of 0 (an infinite or
      * not-a-number count) counts 0 keys.
      */
@@ -107,7 +107,7 @@ public final class CurveEditorFilters {
         return (int) (i >> 1);
     }
 
-    /** The curve's keys from the earliest of {@code keySet} to the latest, both included — Unreal's {@code GetKeys}. */
+    /** The curve's keys from {@code min} to {@code max} (the key set's ends, or Bake's custom range), both included — Unreal's {@code GetKeys}. */
     private static List<RichCurveKey> keysBetween(RichCurve curve, double min, double max) {
         List<RichCurveKey> keys = new ArrayList<>();
         for (RichCurveKey key : curve.keys()) {
@@ -119,11 +119,11 @@ public final class CurveEditorFilters {
     }
 
     /**
-     * Unreal's Bake ({@code CurveEditorBakeFilter.cpp:66-257}, seconds): keys every interval between the earliest and latest of
-     * {@code keySet} — or the custom range — valued from the curve as it was, Cubic and Smart Auto unless the key before is
-     * cubic Auto (so on a rich curve their tangents stay flat), the keys between replaced. An end not on a whole display frame is
-     * replaced too, the new keys starting from it rounded; the range's own ends kept otherwise. What to select afterwards is
-     * returned: the kept ends and the new keys.
+     * Unreal's Bake ({@code UCurveEditorBakeFilter::ApplyFilter_Impl}, in seconds): keys every interval between the
+     * earliest and latest of {@code keySet} — or the custom range — valued from the curve as it was, Cubic and Smart Auto
+     * unless the key before is cubic Auto (so on a rich curve their tangents stay flat), the keys between replaced. An end
+     * not on a whole display frame is replaced too, the new keys starting from it rounded; the range's own ends kept
+     * otherwise. What to select afterwards is returned: the kept ends and the new keys.
      */
     public static List<RichCurveKey> bake(CurveEditorModel model, List<RichCurveKey> keySet, BakeSettings settings) {
         RichCurve curve = model.curve();
@@ -199,7 +199,7 @@ public final class CurveEditorFilters {
     }
 
     /**
-     * Unreal's Simplify ({@code CurveEditorReduceFilter.cpp:60-186}): each key between the earliest and latest of
+     * Unreal's Simplify ({@code UCurveEditorReduceFilter::ApplyFilter_Impl}): each key between the earliest and latest of
      * {@code keySet} (the ends kept) dropped when the segment from the last key kept to the next one reads within the tolerance
      * of it at its time — only among automatic keys — or, sampling at the sample rate, everywhere between them. The keys of
      * {@code keySet} still there are returned.
@@ -271,9 +271,9 @@ public final class CurveEditorFilters {
     }
 
     /**
-     * Unreal's Smart Snap ({@code SmartSnap.cpp:48-191}) at {@code fps}: of {@code keys}, the one nearest each whole frame they
-     * round to (the first of equals) moved onto it at the curve's value there, the others rounding to that frame deleted. The
-     * moved keys are returned.
+     * Unreal's Smart Snap ({@code ComputeSmartSnap} and {@code ApplySmartSnap}) at {@code fps}: of {@code keys}, the one
+     * nearest each whole frame they round to (the first of equals) moved onto it at the curve's value there, the others
+     * rounding to that frame deleted. The moved keys are returned.
      */
     public static List<RichCurveKey> smartSnap(CurveEditorModel model, List<RichCurveKey> keys, double fps) {
         if (keys.isEmpty()) {
@@ -311,10 +311,11 @@ public final class CurveEditorFilters {
     }
 
     /**
-     * Unreal's Smart Reduce ({@code CurveEditorSmartReduceFilter.cpp:113-341}) over every key between the earliest and latest of
-     * {@code keySet}: the curve sampled at the sample rate, its keys replaced by cubic Smart Auto ones — at the ends, where the
-     * sampled slope turns, and by bisection wherever the new curve strays from the samples by more than the tolerance (a
-     * percentage of the sampled range) — keeping the keys with tangents of their own. The new keys are returned.
+     * Unreal's Smart Reduce ({@code UCurveEditorSmartReduceFilter::SmartReduce}) over every key between the earliest and
+     * latest of {@code keySet}: the curve sampled at the sample rate, its keys replaced by cubic Smart Auto ones — at the
+     * ends, where the sampled slope turns, and by bisection wherever the new curve strays from the samples by more than the
+     * tolerance (a percentage of the sampled range) — keeping the keys with tangents of their own. The new keys are
+     * returned.
      *
      * <p>Unlike Unreal: the samples are counted from the start rather than summed, and the last is the last key's own time, so
      * the range keeps its end (Unreal's sum can stop a sample short); a kept key in the last step, or in a range under two
@@ -366,8 +367,8 @@ public final class CurveEditorFilters {
             sampledMax = Math.max(sampledMax, samples[i]);
         }
 
-        // the keys with tangents of their own, by time (one per time, the last read winning, as Unreal's sorted map
-        // keeps them)
+        // the keys with tangents of their own, by time (one per time, the last read winning, as Unreal's
+        // sorted map keeps them)
         TreeMap<Double, Integer> kept = new TreeMap<>();
         List<CurveEditorModel.KeyAttributes> keyAttributes = new ArrayList<>(keys.size());
         boolean keptFirstKey = false;
@@ -542,8 +543,8 @@ public final class CurveEditorFilters {
     }
 
     /**
-     * The Simplify filter's own segment read ({@code CurveEditorReduceFilter.cpp:29-58}): from the keys' attributes, weights not
-     * looked at; a tangent the attributes do not have is the end's value.
+     * The Simplify filter's own segment read ({@code EvalForTwoKeys}): from the keys' attributes, weights not looked at; a
+     * tangent the attributes do not have is the end's value.
      */
     private static float evalForTwoKeys(
             RichCurveKey key1,

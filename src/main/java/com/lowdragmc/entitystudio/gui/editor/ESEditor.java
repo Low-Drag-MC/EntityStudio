@@ -133,12 +133,9 @@ public class ESEditor extends Editor {
     private static final int SERVER_CHECK_TICKS = 10;
 
     /**
-     * Every editor built this session, oldest first, held weakly.
-     *
-     * <p>⚠️⚠️ Weakly because nothing in LDLib2 says when an editor is finished: leaving the element
-     * tree is also what popping out to a window of its own, docking back and a minimize look like,
-     * and a closed tab never leaves the tree at all. Whoever is using an editor keeps it alive; this
-     * only enumerates.
+     * Every editor built this session, oldest first, held weakly: nothing in LDLib2 says when an editor is finished.
+     * Leaving the element tree is also what popping out to a window of its own, docking back and a minimize look like,
+     * and a closed tab never leaves the tree at all. Whoever is using an editor keeps it alive; this only enumerates.
      */
     private static final List<java.lang.ref.WeakReference<ESEditor>> OPEN = new CopyOnWriteArrayList<>();
 
@@ -159,13 +156,12 @@ public class ESEditor extends Editor {
     /**
      * The editor on screen, or null when none is.
      *
-     * <p>⚠️⚠️⚠️ This used to mean "the most recently CONSTRUCTED editor", which is a different editor
-     * as soon as a second project is opened into the window — LDLib2 offers exactly that and puts a
-     * second one in the same window ({@code EditorWindow#createNewEditor}). Everything reading this
-     * meant "the one being looked at", so from then on the first editor's Inspector stopped rebuilding
-     * itself on an add or a remove and its viewport's clicks selected into the other editor.
+     * <p>Not the most recently constructed editor, as it once was: LDLib2 can open a second project into the same
+     * window ({@code EditorWindow#createNewEditor}), and everything reading this means the one being looked at. Meaning
+     * the newest, the first editor's Inspector stopped rebuilding on an add or a remove, and its viewport's clicks
+     * selected into the other editor.
      *
-     * <p>⚠️ Ask this only where there is no owner to ask instead.
+     * <p>Ask this only where there is no owner to ask instead.
      */
     @Nullable
     public static ESEditor current() {
@@ -203,8 +199,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * Its live tabs closed with it: a state tree's keeps the server recording for it, breakpoints and all. ⚠️ Here
-     * as well as when it leaves the tree: closed beside another editor of its window, it stays there, hidden.
+     * Its live tabs closed with it: a state tree's keeps the server recording for it, breakpoints and all. Here as
+     * well as when it leaves the tree: closed beside another editor of its window, it stays there, hidden.
      */
     @Override
     public void exit(@Nullable Runnable onFinish) {
@@ -275,7 +271,7 @@ public class ESEditor extends Editor {
         ESObject object = row == null ? null : runningObject(row);
         DebugHierarchyNode objectRow = object == null ? null : DebugHierarchyNode.of(object, row.listing());
         if (objectRow == null) {
-            // ⚠️ a rebuilt tree takes its rows and the selection away for a tick: keep showing it
+            // a rebuilt tree takes its rows and the selection away for a tick: keep showing it
             DebugHierarchyNode was = runningRow(shown);
             if (was != null && !was.awaitsItsTree()) {
                 inspectorView.clear();
@@ -533,7 +529,7 @@ public class ESEditor extends Editor {
 
     /**
      * Gives the Inspector back to the document even if it shows nothing running any more: a stop the server makes
-     * takes the bodies away a tick before it says so. ⚠️ Also on logging out, parked editors too: held, the running
+     * takes the bodies away a tick before it says so. Also on logging out, parked editors too: held, the running
      * world's objects and bodies keep its whole client level alive.
      */
     public void letGoOfRunning() {
@@ -597,12 +593,10 @@ public class ESEditor extends Editor {
 
     public ESEditor() {
         OPEN.add(new java.lang.ref.WeakReference<>(this));
-        // Configurators that change the inspector's SHAPE (mesh slots, component add/remove) ask for a
-        // rebuild instead of waiting for a re-select, and the editor on screen is the one that answers.
-        //
-        // ⚠️⚠️⚠️ Installed ONCE, not once per editor: setHandler overwrites, so a handler per editor
-        // left every editor but the newest wired to nothing. In a constructor rather than a static
-        // initialiser so the thread it is pinned to is the one that builds editors.
+        // Configurators that change the inspector's shape (mesh slots, component add/remove) ask for a rebuild instead
+        // of waiting for a re-select, and the editor on screen answers. Installed once, not per editor: setHandler
+        // overwrites, so a handler per editor left every editor but the newest wired to nothing. In a constructor
+        // rather than a static initialiser so the thread it is pinned to is the one that builds editors.
         if (!hooked) {
             hooked = true;
             InspectorRefresh.setHandler(() -> {
@@ -620,10 +614,9 @@ public class ESEditor extends Editor {
                 }
             });
         }
-        // The outward half of document-pane confinement. A document editor (blueprint, blend space)
-        // filters what may come INTO its own window tree; without this, nothing filtered what may
-        // leave, so its preview or outliner could be dropped into the shell — out of the document
-        // for good, and leaving an undismissable drop highlight behind. See DocumentPanes.
+        // The outward half of document-pane confinement (DocumentPanes): a document editor filters what may come into
+        // its own window tree, and without this nothing filtered what may leave, so its preview or outliner could be
+        // dropped into the shell — out of the document for good, leaving an undismissable drop highlight behind.
         this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
         this.leftWindow.getLeftTop().addView(hierarchyView);
         var copy = new Selector<RuntimeCopy>()
@@ -697,10 +690,9 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * The pane follows the <b>shape</b> of what it shows: a component whose set of rows has changed
-     * under it — a script saved over with a new exposed variable — is rebuilt without anybody
-     * re-selecting. Polled here rather than pushed from the component, because the component that
-     * changed may have had no rows at all to notice from.
+     * The pane follows the shape of what it shows: a component whose set of rows has changed under it — a script
+     * saved over with a new exposed variable — is rebuilt without anybody re-selecting. Polled here rather than pushed
+     * from the component, because the component that changed may have had no rows at all to notice from.
      */
     @Override
     public void screenTick() {
@@ -900,9 +892,9 @@ public class ESEditor extends Editor {
     protected void initMenus() {
         super.initMenus();
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
-        // NOTE: no import menu — importing IS resource management: the Source Model panel's
-        // create menu is the single entry point (copies the glb into sources/, parses into
-        // cache/<uuid>/, exposes sub-resources read-only per type).
+        // no Import menu: importing is resource management, from the Resources panel (a create menu, or a model file
+        // dropped on a panel, opens the import dialog), which either keeps the file as a source (copied into sources/,
+        // parsed into a read-only cache/<uuid>/) or writes that kind as separate editable assets where the panel looks
     }
 
     @Override
@@ -914,14 +906,14 @@ public class ESEditor extends Editor {
      * The editor's shortcuts: the transport on Persona's keys, the gizmo tools on Unity's Q/W/E/R, the simulation on
      * Unreal's Play In Editor keys.
      *
-     * <p>Both act on <b>whatever the author is in</b> rather than on one fixed panel, resolved from
-     * the focus chain — the clip editor, the montage editor and the blueprint preview each bring
-     * their own transport and their own viewport, and Space has to mean the one being looked at.
-     * Unreal's asset editors work the same way: the transport belongs to the window, not to a panel.
+     * <p>The transport and gizmo keys act on whatever the author is in, resolved from the focus chain, rather than on
+     * one fixed panel: the clip editor, the montage editor and the blueprint preview each bring their own transport and
+     * viewport, and Space has to mean the one being looked at. Unreal's asset editors work the same way: the transport
+     * belongs to the window, not to a panel.
      *
-     * <p>Bare keys, so the {@code when} clauses carry the weight: not while typing (a bare W must not
-     * refuse to type itself into a name field), and for the gizmo not while the camera is flying,
-     * since the scene's fly controls poll those very keys with the right button held.
+     * <p>Bare keys, so the {@code when} clauses carry the weight: not while typing (a bare W must not refuse to type
+     * itself into a name field), and for the gizmo not while the camera is flying, since the scene's fly controls poll
+     * those very keys with the right button held.
      */
     @Override
     protected void initKeymap() {
@@ -1119,8 +1111,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * The focus inside {@code view}, or on the pane showing it in front. ⚠️ A click on what cannot take the focus — a
-     * row of the Runtime pane — gives it to the nearest that can: the pane, not the view.
+     * The focus inside {@code view}, or on the pane showing it in front. A click on what cannot take the focus — a row
+     * of the Runtime pane — gives it to the nearest that can: the pane, not the view.
      */
     private boolean holds(UIElement focused, View view) {
         if (!view.isDisplayed()) {
@@ -1186,9 +1178,9 @@ public class ESEditor extends Editor {
      * The viewport the author is in, or the prefab scene when the focus is nowhere in particular — or in the Game view,
      * whose tools are the prefab scene's.
      *
-     * <p>The fallback is deliberate: clicking a viewport focuses the nearest focusable ancestor,
-     * which for the shell's own Scene pane is the editor root, so requiring a focused viewport would
-     * make the gizmo keys work in documents and not in the thing the editor is mostly used for.
+     * <p>The fallback is deliberate: clicking a viewport focuses the nearest focusable ancestor, which for the shell's
+     * own Scene pane is the editor root, so requiring a focused viewport would make the gizmo keys work in documents
+     * and not in the thing the editor is mostly used for.
      */
     private SceneEditor activeScene() {
         var ui = getModularUI();
@@ -1210,9 +1202,9 @@ public class ESEditor extends Editor {
      * The nearest {@code type} to the focus: on the way up from the focused element, and inside each
      * ancestor's own subtree.
      *
-     * <p>Up <i>and</i> down, because neither alone finds it. A transport bar is a sibling of the
-     * thing that has the focus rather than an ancestor of it — nobody focuses a play button — and
-     * searching only downward from the root would find the first pane's, not this one's.
+     * <p>Up and down, because neither alone finds it: a transport bar is a sibling of the thing that has the focus, not
+     * an ancestor (nobody focuses a play button), and searching only downward from the root would find the first
+     * pane's, not this one's.
      */
     @Nullable
     private <T> T findInFocusChain(Class<T> type) {
@@ -1241,12 +1233,12 @@ public class ESEditor extends Editor {
     protected void loadNewProject(IProject project, @Nullable File projectFile) {
         super.loadNewProject(project, projectFile);
         lastSelected = null;
-        // the panel is still showing an object of the tree being replaced, wired to a proxy that is
-        // about to be evicted — edits made in it would land on a tree nothing reads any more
+        // the panel still shows an object of the tree being replaced, wired to a proxy about to be evicted: edits made
+        // in it would land on a tree nothing reads any more
         inspectorView.clear();
-        // the tree that was open is finished with: its components are told, and the session's eye
-        // toggles and folds are about objects that no longer exist. ⚠️ Its objects only — this editor
-        // may not be the only one open, and those two sets are process-wide.
+        // the tree that was open is finished with: its components are told, and the session's eye toggles and folds
+        // for its objects forgotten. Its objects only: this editor may not be the only one open, and those two sets are
+        // process-wide.
         ESObject closing = documentTree == null ? null : documentTree.root();
         if (documentTree != null) {
             documentTree.destroy();
@@ -1254,18 +1246,14 @@ public class ESEditor extends Editor {
         EditorVisibility.forget(closing);
         ESObjectInspector.forgetFolds(closing);
         ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
-        // The document is a tree with an owner, exactly like a mount on an entity. Built HERE and
-        // nowhere else: a tree has one owner, so a view that adopted the root it was handed would
-        // take it from whichever view adopted it first, and the loser's components would go on
-        // resolving against a library nothing else was using.
-        // ⚠️⚠️ The document is EDITED, not simulated, and that is what the flag says. An animation
-        // does not run here and — the part that matters — a pose source does not take the bone
-        // objects over: a bound joint reads its matrix out of the live pose and ignores its own TRS,
-        // so with a blueprint on the rig every transform in the Hierarchy was read-only and dragging
-        // the gizmo did nothing. There was a Play Scene button and a global gate to turn the running
-        // half off; they are gone, because "the editor shows the asset and lets you edit it" is not a
-        // mode. A viewport that plays animation is a preview, and a preview builds its own tree
-        // ({@code PreviewRig}) with its own transport.
+        // The document is a tree with an owner, like a mount on an entity. Built here and nowhere else: a tree has one
+        // owner, so a view that adopted the root it was handed would take it from whichever view adopted it first, and
+        // the loser's components would go on resolving against a library nothing else was using.
+        // beingEdited: the document is edited, not simulated. No animation runs and, above all, no pose source takes
+        // the bone objects over: a bound joint reads its matrix out of the live pose and ignores its own TRS, so with a
+        // blueprint on the rig every Hierarchy transform was read-only and the gizmo did nothing. A Play Scene button
+        // and a global gate to turn the running half off were removed: showing the asset and letting it be edited is
+        // not a mode. A viewport that plays animation is a preview, with its own tree (PreviewRig) and transport.
         documentTree = root == null
                 ? null
                 : PrefabInstance.forEditor(() -> false)
@@ -1278,10 +1266,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * Writes the open prefab back to its file.
-     *
-     * <p>Kept as a named method because the tests drive it, but it is now the ordinary project save
-     * — {@code File → Save} does exactly this, and there is nothing prefab-specific left in it.
+     * Writes the open prefab back to its file: the ordinary project save, as {@code File → Save} does, with nothing
+     * prefab-specific left in it. Kept as a named method for its callers (Play saving first, the UI tests).
      */
     public boolean savePrefab() {
         if (getCurrentProject() == null || getCurrentProjectFile() == null) {
@@ -1294,10 +1280,9 @@ public class ESEditor extends Editor {
     /**
      * The save dialog, with the one rule a prefab name has to obey.
      *
-     * <p>Overridden rather than left to {@code ProjectType.saveProjectToFile} because LDLib2's
-     * {@code saveAsProject} swallows the exception ({@code catch (Exception ignored)}), so a refusal
-     * there is a dialog that closes and a file that never appears. The author needs to be told
-     * <b>which</b> rule they broke, at the moment they broke it, and put back in the dialog.
+     * <p>Overridden rather than left to {@code ProjectType.saveProjectToFile} because LDLib2's {@code saveAsProject}
+     * swallows the exception, so a refusal there is a dialog that closes and a file that never appears. The author
+     * needs to be told which rule they broke, when they broke it, and put back in the dialog.
      */
     @Override
     public void saveAsProject(@Nullable File defaultSaveFile, @Nullable Runnable onFinish) {

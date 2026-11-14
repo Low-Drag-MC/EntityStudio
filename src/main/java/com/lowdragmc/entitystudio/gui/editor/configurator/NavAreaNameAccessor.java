@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Makes a {@link NavAreaName} field render as a dropdown of the registered <b>ground</b> areas — a move is never what a
+ * Makes a {@link NavAreaName} field render as a dropdown of the registered ground areas — a move is never what a
  * cell is — blank first; built when the row is drawn, since areas are a registry an add-on adds to. A name nothing
  * registered stays a candidate of its own, for {@link NavFilterNameAccessor}'s reason.
  */

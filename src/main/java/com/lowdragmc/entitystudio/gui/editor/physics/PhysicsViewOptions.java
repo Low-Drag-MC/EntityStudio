@@ -83,8 +83,7 @@ public final class PhysicsViewOptions {
         EditorPrefs.setNumber(BODIES + suffix(simulating), mode.ordinal());
     }
 
-    /** Ours: with something selected, only the bodies on its path drawn and clicked — every bone above it and below */
-    /** Ours (doc 56 §17.14, 2e-3): what is changed on one side changed on the other in the same step — Blender's X mirror */
+    /** Ours (doc 56 §17.14.3): what is changed on one side changed on the other in the same step — Blender's X mirror */
     public static boolean symmetry() {
         return EditorPrefs.flag(SYMMETRY, false);
     }
@@ -93,6 +92,7 @@ public final class PhysicsViewOptions {
         EditorPrefs.setFlag(SYMMETRY, on);
     }
 
+    /** Ours: with something selected, only the bodies on its path drawn and clicked — the bones above it and below */
     public static boolean selectionPathOnly() {
         return EditorPrefs.flag(SELECTION_PATH, true);
     }

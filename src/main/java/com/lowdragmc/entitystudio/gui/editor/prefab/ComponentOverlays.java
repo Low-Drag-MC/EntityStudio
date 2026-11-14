@@ -13,28 +13,25 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * <b>Which components put something over the viewport, and which of those the author wants.</b>
+ * Which components put something over the viewport, and which of those the author wants.
  *
- * <p>{@link ComponentGizmos}' twin for {@link IComponentOverlay}, and built the same way: one
- * registration names a <b>kind</b> as well as the overlay, several types may share a kind, and every
- * kind has a switch — Unity's Overlay menu, Unreal's <i>Preview Selected Cameras</i> — listed in the
- * viewport's Overlays menu straight from this registry, so an add-on's overlay appears there without
- * editing the menu.
+ * <p>{@link ComponentGizmos}' twin for {@link IComponentOverlay}, built the same way: one registration names a kind
+ * as well as the overlay, several types may share a kind, and every kind has a switch (Unity's Overlay menu, Unreal's
+ * Preview Selected Cameras), listed in the viewport's Overlays menu straight from this registry, so an add-on's
+ * overlay appears there without editing the menu.
  *
- * <p>On unless somebody switched it off, as Unreal ships its camera previews
- * ({@code bPreviewSelectedCameras=True}, {@code BaseEditorPerProjectUserSettings.ini}).
+ * <p>On unless somebody switched it off, as Unreal ships its camera previews ({@code bPreviewSelectedCameras=True},
+ * {@code BaseEditorPerProjectUserSettings.ini}).
  *
- * <p>This only says what exists. What is on screen — the selected object's, and whatever the author
- * pinned — is the viewport's to decide: {@code ViewportOverlays}.
+ * <p>This only says what exists. What is on screen (the selected object's, and whatever the author pinned) is the
+ * viewport's to decide: {@code ViewportOverlays}.
  */
 public final class ComponentOverlays {
 
     /** One registration: what to build, and the switch it hangs off. */
     private record Entry(String kindKey, IComponentOverlay<?> overlay) {}
 
-    /**
-     * One component's offer of one overlay — what the viewport shows, and the key it knows it by.
-     */
+    /** One component's offer of one overlay: what the viewport shows, and the key it knows it by. */
     public record Offer(ESComponent component, String kindKey, IComponentOverlay<?> overlay) {
 
         @SuppressWarnings("unchecked")
@@ -96,9 +93,9 @@ public final class ComponentOverlays {
     }
 
     /**
-     * What one component has to offer, switched on or not — the viewport asks {@link #shown} and the
-     * component's own {@code isActive()} itself, because a pinned overlay has to be let go by the same
-     * rules that would have kept it from coming up.
+     * What one component has to offer, switched on or not: the viewport asks {@link #shown} and the component's own
+     * {@code isActive()} itself, because a pinned overlay has to be let go by the same rules that would have kept it
+     * from coming up.
      */
     public static List<Offer> offers(ESComponent component) {
         int index = component.componentType().localIndex();

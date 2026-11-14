@@ -15,8 +15,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The Curve asset — Unreal's {@code UCurveFloat}, as a browsable library resource (doc 52 §4.18.6, doc 53): one float curve, a
- * shape kept to be copied into a curve field — Photon's curve library — with the built-in presets beside the saved ones.
+ * The Curve asset: Unreal's {@code UCurveFloat}, as a browsable library resource (doc 52 §4.18.6, doc 53). One float
+ * curve, a shape kept to be copied into a curve field (Photon's curve library), with the built-in presets beside the
+ * saved ones.
  */
 public class CurveResource extends Resource<CurveFloat> {
 
@@ -24,7 +25,10 @@ public class CurveResource extends Resource<CurveFloat> {
 
     protected CurveResource() {}
 
-    /** The built-in shapes ({@link CurvePresets}), read-only: what a curve field copies in, or a copy of one is made from. */
+    /**
+     * The built-in shapes ({@link CurvePresets}), read-only: what a curve field copies in, or a copy of one is made
+     * from.
+     */
     @Override
     public void buildBuiltin(BuiltinResourceProvider<CurveFloat> provider) {
         for (CurvePresets.Preset preset : CurvePresets.ALL) {
@@ -44,7 +48,7 @@ public class CurveResource extends Resource<CurveFloat> {
         return CurveCodec.TYPE;
     }
 
-    /** Double-click opens the curve in its own tab — see {@link CurveAssetContainer}. */
+    /** Double-click opens the curve in its own tab ({@link CurveAssetContainer}). */
     @Override
     public ResourceProviderContainer<CurveFloat> createResourceProviderContainer(
             IResourceProvider<CurveFloat> provider) {

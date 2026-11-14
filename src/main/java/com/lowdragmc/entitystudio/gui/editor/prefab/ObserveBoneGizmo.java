@@ -16,20 +16,18 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>Where the observed bone is</b>: a small axis triad on every bone an Observe Bone node in the
- * blueprint is watching — X red, Y green, Z blue, in the bone's own orientation.
+ * Where the observed bone is: a small axis triad on every bone an Observe Bone node in the blueprint is watching, X
+ * red, Y green, Z blue, in the bone's own orientation.
  *
  * <p>Unreal parks its transform widget on the bone for the same reason
- * ({@code FObserveBoneEditMode::GetWidgetLocation}): the readout says where the bone is in numbers,
- * and the triad says it in the picture, so "which one is {@code Leg_L} again" is answered by
- * looking. Drawn from the <b>final</b> pose, as Unreal's widget is, rather than from the pose at
- * the node's own point in the graph — a node placed before an IK sees the bone where the animation
- * had it, and the triad shows where it ended up; the difference is the IK, which is what an
- * author put the node there to see.
+ * ({@code FObserveBoneEditMode::GetWidgetLocation}): the readout says where the bone is in numbers, the triad in the
+ * picture. Drawn from the final pose, as Unreal's widget is, rather than from the pose at the node's own point in the
+ * graph: a node placed before an IK sees the bone where the animation had it, the triad shows where it ended up, and
+ * the difference is the IK, which is what an author put the node there to see.
  *
- * <p>Registered against the blueprint like {@link AnimDynamicsGizmo}, and sized to the bone — a
- * fraction of its length — because model units are not blocks on an imported rig and a fixed size
- * would be a dot on one rig and a fence post on another.
+ * <p>Registered against the blueprint like {@link AnimDynamicsGizmo}, and sized to a fraction of the bone's length,
+ * because model units are not blocks on an imported rig and a fixed size would be a dot on one rig and a fence post
+ * on another.
  */
 public class ObserveBoneGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
 
@@ -89,8 +87,8 @@ public class ObserveBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
         }
         var buffer = context.lines();
         context.poseStack().pushPose();
-        // ⚠️ The owner's space, not the rig root's: the model pose already composes the root joint's
-        // bind transform in — see AnimDynamicsGizmo.chainFrame for the mistake this avoids
+        // The owner's space, not the rig root's: the model pose already composes the root joint's bind transform in
+        // (AnimDynamicsGizmo.draw describes the mistake this avoids)
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, x, X_AXIS);
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, y, Y_AXIS);
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, z, Z_AXIS);
@@ -118,7 +116,7 @@ public class ObserveBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
         return FALLBACK_ARM;
     }
 
-    /** Nothing to click — a blueprint is selected from the Hierarchy, as {@link AnimDynamicsGizmo} says. */
+    /** Nothing to click: a blueprint is selected from the Hierarchy, as {@link AnimDynamicsGizmo} says. */
     @Override
     public VoxelShape pickShape(AnimationBlueprintComponent component) {
         return Shapes.empty();

@@ -13,13 +13,12 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a Two Bone IK solved</b>: the limb's three joints as a triangle, and a line from each to
- * the joint target — Unreal's {@code FAnimNode_TwoBoneIK::ConditionalDebugDraw}, which draws the
- * triangle filled and the three red lines. Ours is the outline; the plane the triangle lies in is
- * what the joint target decides, and the picture says which way the knee will go before it does.
+ * What a Two Bone IK solved: the limb's three joints as a triangle, and a line from each to the joint target, as
+ * Unreal's {@code FAnimNode_TwoBoneIK::ConditionalDebugDraw} draws them (its triangle filled, ours the outline). The
+ * plane the triangle lies in is what the joint target decides, so the picture says which way the knee will go.
  *
- * <p>Registered against the blueprint like {@link AnimDynamicsGizmo}; drawn from the node's own
- * cache of the solve, so it is the solve and not a re-reading of the final pose.
+ * <p>Registered against the blueprint like {@link AnimDynamicsGizmo}; drawn from the node's own cache of the solve,
+ * so it is the solve and not a re-reading of the final pose.
  */
 public class TwoBoneIKGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
 

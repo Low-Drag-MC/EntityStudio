@@ -35,7 +35,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Chains</b> (doc 56 §17.14, beyond UE — PhysBones, Magica Cloth): a page beside Tools and Profiles listing the asset's
+ * Chains (doc 56 §17.14, beyond UE — PhysBones, Magica Cloth): a page beside Tools and Profiles listing the asset's
  * chains — each one's settings, a change made into its bodies and joints at once; the curves that shape them along it; the
  * bones it starts at and those it leaves out, as lists — and the button that asks for a new one ({@link NewChainDialog}).
  */
@@ -263,7 +263,7 @@ public class PhysicsChainsPanel extends UIElement {
                 () -> picked[0] = null,
                 loadedFrom);
         dialog.setId("es_physics_chain_preset_picker");
-        // ⚠️ its own Confirm only closes it: the picked one is loaded here
+        // its own Confirm only closes it: the picked one is loaded here
         for (UIElement button : dialog.buttonContainer.getChildren()) {
             if (button instanceof Button confirm && button.hasClass("__confirm-button__")) {
                 confirm.setOnClick(e -> {

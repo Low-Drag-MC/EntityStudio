@@ -12,12 +12,12 @@ import java.util.function.Function;
 import org.joml.Matrix4f;
 
 /**
- * <b>A skinned mesh weighting more joints than one draw can carry, split into pieces that each can</b> — UE's bone
- * chunks (a skeletal mesh section split at {@code MaxBonesPerChunk} for the GPU skin cache). A vertex names its joints in a
- * byte, so a mesh's joint table holds {@value #MAX} at most; the skeleton itself has no such bound. Triangles are taken in
- * the file's order into a piece until the next would bring in a joint too many — an export orders a body part by part,
- * so a body weighting 276 joints comes out as two pieces. Each piece is a mesh of its own: its table the joints its
- * vertices weight, its vertices — and their morph deltas — the ones its triangles use.
+ * A skinned mesh weighting more joints than one draw can carry, split into pieces that each can: UE's bone chunks (a
+ * skeletal mesh section split at {@code MaxBonesPerChunk} for the GPU skin cache). A vertex names its joints in a
+ * byte, so a mesh's joint table holds {@value #MAX} at most; the skeleton itself has no such bound. Triangles are taken
+ * in the file's order into a piece until the next would bring in a joint too many; an export orders a body part by
+ * part, so a body weighting 276 joints comes out as two pieces. Each piece is a mesh of its own: its table the joints
+ * its vertices weight, its vertices (and their morph deltas) the ones its triangles use.
  */
 final class BoneChunks {
 
@@ -26,7 +26,7 @@ final class BoneChunks {
     private BoneChunks() {}
 
     /**
-     * @param rawJoints each submesh's joints as the file numbers them (four a vertex, indices into {@code table}) — the
+     * @param rawJoints each submesh's joints as the file numbers them (four a vertex, indices into {@code table}); the
      *                  submesh's own bytes cannot hold them
      */
     static List<Mesh> split(

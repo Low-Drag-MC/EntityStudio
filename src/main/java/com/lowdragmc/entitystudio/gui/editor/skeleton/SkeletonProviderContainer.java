@@ -22,29 +22,20 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.util.Tuple;
 
 /**
- * <b>Double-click a skeleton and it opens.</b> {@code ClipProviderContainer}'s shape, for exactly
- * the same reason: a rig is an <i>import product</i>, so most of them live in {@code cache/} where
- * nothing may be written — and that is a reason to open them read-only, not a reason to leave them
- * inert.
+ * Double-click a skeleton and it opens. {@code ClipProviderContainer}'s shape, for the same reason: a rig is an import
+ * product, so most live in {@code cache/} where nothing may be written, which is a reason to open them read-only, not
+ * to leave them inert.
  *
- * <p>Before this, {@code es_skeleton} was the one asset type with no behaviour at all: its container
- * supplied a background image and nothing else, so double-clicking a rig did nothing, there was no
- * way to see its bones, and the per-bone tables Unreal keeps on a Skeleton had nowhere to live.
- *
- * <p>An author who wants to add tables uses <b>Copy</b> — LDLib2's own menu entry, which asks which
- * writable provider to put it in and under what name ({@code ResourceProviderContainer.copyResource}).
- * The copy is editable, and a prefab points its {@code skeletonRef} at it. This is Unity's answer for
- * an FBX's contents and the one the clip editor already uses.
+ * <p>An author who wants to add tables uses Copy, LDLib2's own menu entry, which asks which writable provider to put
+ * it in and under what name ({@code ResourceProviderContainer.copyResource}). The copy is editable, and a prefab points
+ * its {@code skeletonRef} at it: Unity's answer for an FBX's contents, and the clip editor's.
  */
 public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleton> {
 
     /**
-     * Open editors, keyed by the rig they edit.
-     *
-     * <p><b>Static</b>, for the reason the clip container gives: one asset is reachable from more
-     * than one panel — the {@code cache} tab, the project's tab, the asset browser — and each builds
-     * its own container. A per-instance map would let one rig be opened twice, and two documents over
-     * one asset means whichever is saved last silently discards the other.
+     * Open editors, keyed by the rig they edit. Static, as in the clip container: one asset is reachable from several
+     * panels (the {@code cache} tab, the project's tab, the asset browser), each with its own container, and two
+     * documents over one asset means whichever is saved last silently discards the other.
      */
     private static final Map<UUID, Tuple<IResourcePath, SkeletonEditorView>> OPEN_VIEWS = Maps.newHashMap();
 
@@ -58,26 +49,17 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.SKELETON_BG)));
-        // ⚠️ canOpen, NOT canEdit. The cache provider refuses to be edited and that is right;
-        // refusing to be looked at would leave every imported rig an icon with no way to find out
-        // what is in it. LDLib2 splits the two predicates for exactly this.
+        // canOpen, not canEdit: the cache provider rightly refuses edits, but refusing to be looked at would leave
+        // every imported rig an icon with no way to see inside. LDLib2 splits the two predicates for this.
         setCanOpen(path -> true);
-        // ⚠️ And copying is widened the same way, because the same conflation bit here.
-        //
-        // CacheResourceProvider answers canCopy=false, and its comment says why: copyResource used
-        // to mean "duplicate this, HERE", which for a cache folder is a write that silently fails
-        // after the undo entry has already been pushed. That is no longer what copyResource does —
-        // it now asks which WRITABLE provider to copy into (LDLib2's own comment: "a resource in a
-        // read-only builtin library, where beside the original is nowhere you are allowed to
-        // write"). The old meaning survives as duplicateResource.
-        //
-        // So the provider's "no" is now answering a question nobody asks any more, and it was
-        // costing the one gesture this whole editor is built around: the Copy entry did not appear
-        // in the menu, and Create Copy in the toolbar returned before doing anything.
+        // Copying is widened too. CacheResourceProvider answers canCopy=false because an in-place copy into the cache
+        // silently fails after the undo entry is pushed; but copyResource now asks which writable provider to copy
+        // into (the in-place copy is duplicateResource), and the provider's "no" hid the one gesture this editor is
+        // built around: no Copy menu entry, and Create Copy in the toolbar did nothing.
         setCanCopy(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
-        // No setAddDefault: a skeleton with no joints cannot be constructed and would not mean
-        // anything if it could. Rigs arrive by import and are forked with Copy.
+        // No setAddDefault: a skeleton with no joints cannot be constructed. Rigs arrive by import and are forked with
+        // Copy.
     }
 
     /** A model file dropped here opens the import dialog, whichever provider tab is showing. */
@@ -88,17 +70,9 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         }
     }
 
-    // ⚠️ There is deliberately no duplicateResource override here, and there was one for an hour.
-    //
-    // In the LDLib2 this project declares, duplicateResource is the copy FACTORY: serialize the
-    // asset, read it back, hand the detached object to copyResource. It writes nothing. Refusing it
-    // for a read-only provider — which is what it looks like it should mean — makes copyResource
-    // return at its `copied == null` check, so the Copy entry and the toolbar button both do
-    // nothing at all. Exactly the symptom this class was being fixed for.
-    //
-    // The name means "duplicate this in place" in a LATER LDLib2 than the one on the classpath. The
-    // local source checkout is ahead of the published artifact, and reading it as if it were the
-    // dependency is how that override got written.
+    // No duplicateResource override. One was tried when duplicateResource was LDLib2's copy factory, and refusing it
+    // made Copy do nothing. In the LDLib2 on the classpath now the factory is detachedCopy and duplicateResource is
+    // the in-place copy, which the canCopy above also allows.
 
     /** Opens a rig in an editor tab, or brings the one that is already open to the front. */
     public void openForEdit(IResourcePath path) {
@@ -107,8 +81,8 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         }
         Skeleton skeleton = providerFor(path).getResource(path);
         if (skeleton == null) {
-            // read-only providers (builtin, the import cache) are not in the writable list, and the
-            // library resolves any path — so an open still works for them, it just cannot be saved.
+            // read-only providers (builtin, the import cache) are not in the writable list, and the library resolves
+            // any path, so an open still works for them; it just cannot be saved
             skeleton = SkeletonResource.INSTANCE.getResourceInstance().getResource(path);
         }
         Editor editor = getEditor();
@@ -122,15 +96,9 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
     }
 
     /**
-     * The provider that actually holds this path — <b>not</b> always this container's own.
-     *
-     * <p>⚠️ Opening deliberately falls back to the library, because the path may belong to another
-     * provider: a copy just written into the writable folder while this container is the cache
-     * tab's. Everything that followed then asked THIS container's provider anyway, so such a rig
-     * opened read-only (the cache provider answers {@code canEdit == false}) with every editing
-     * control hidden — and had it not, {@code save} would have tested {@code hasResource} on the
-     * same wrong provider, returned false, and popped "Save Failed" over a perfectly writable
-     * document. One question, asked once, answered the same way everywhere.
+     * The provider that actually holds this path, not always this container's own: the path may be a copy just written
+     * into the writable folder while this container is the cache tab's. Asking this container's provider instead
+     * opened such a rig read-only, and {@code save} would have failed on a writable document. Every caller asks here.
      */
     private IResourceProvider<Skeleton> providerFor(IResourcePath path) {
         if (resourceProvider.hasResource(path)) {
@@ -146,9 +114,8 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
 
     private void open(Editor editor, IResourcePath path, Skeleton skeleton) {
         SkeletonDocument document = new SkeletonDocument(skeleton);
-        // The subject is not in the asset: the sidecar's record, a pre-sidecar file's own, or —
-        // an imported rig never named one — derived from where it lives, and for a copy, from
-        // whose bones it has. Quietly: not an edit.
+        // The subject is not in the asset: the sidecar's record, a pre-sidecar file's own, or (an imported rig never
+        // named one) derived from where it lives, and for a copy from whose bones it has. Quietly: not an edit.
         document.setPreviewSubjectIfUnset(PreviewSubjects.inferForSkeleton(path, skeleton));
         SkeletonEditorState state =
                 new SkeletonEditorState(document, providerFor(path).canEdit(path));
@@ -185,12 +152,9 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
     }
 
     /**
-     * Brings an already-open editor for this path forward.
-     *
-     * <p>A view whose container is gone is <b>dropped</b> rather than raised: the {@code REMOVED}
-     * listener keeps the map in step when a tab is closed, but not when a whole editor window goes
-     * away without one, and a stale entry would make every later attempt to open that rig raise
-     * nothing at all.
+     * Brings an already-open editor for this path forward. A view whose container is gone is dropped rather than
+     * raised: the {@code REMOVED} listener keeps the map in step when a tab closes, but not when a whole editor window
+     * goes away, and a stale entry would make every later open of that rig raise nothing.
      */
     private static boolean bringOpenToFront(IResourcePath path) {
         var entries = OPEN_VIEWS.entrySet().iterator();
@@ -224,7 +188,7 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
     }
 
     /**
-     * A rename — and its undo and redo — moves the sidecar record and carries the open tab along. Told before the old
+     * A rename (and its undo and redo) moves the sidecar record and carries the open tab along. Told before the old
      * path is removed, which would otherwise forget the record before it had moved.
      */
     @Override
@@ -238,7 +202,7 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         }
     }
 
-    /** A removed rig takes its sidecar record with it — the record is about the asset, not the path. */
+    /** A removed rig takes its sidecar record with it: the record is about the asset, not the path. */
     @Override
     public void removeResource(IResourcePath path, boolean confirmed) {
         super.removeResource(path, confirmed);

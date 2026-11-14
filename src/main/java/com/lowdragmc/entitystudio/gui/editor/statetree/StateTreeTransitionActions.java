@@ -16,11 +16,10 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a transition's menu does</b> — the same in Details and on its chip in a States row (Unreal's
- * {@code StateTreeTransitionDetails.cpp:425-524} and the view model's chip operations,
- * {@code StateTreeViewModel.cpp:996-1248}): Copy and Copy All onto the clipboard with the bindings into them, Paste over it
- * (the rest after it), Duplicate above it, Delete, Delete All. Each one step of the history; the transition is looked for
- * again in it, as an undo makes every object anew.
+ * What a transition's menu does — the same in Details and on its chip in a States row (Unreal's
+ * {@code FStateTreeTransitionDetails} and the view model's chip operations): Copy and Copy All onto the clipboard with the
+ * bindings into them, Paste over it (the rest after it), Duplicate above it, Delete, Delete All. Each one step of the
+ * history; the transition is looked for again in it, as an undo makes every object anew.
  */
 final class StateTreeTransitionActions {
 
@@ -101,7 +100,7 @@ final class StateTreeTransitionActions {
     }
 
     /**
-     * Paste on a transition ({@code StateTreeTransitionDetails.cpp:756-919}): the clicked one overwritten by the first copied,
+     * Paste on a transition: the clicked one overwritten by the first copied,
      * the rest after it, each with new ids and the bindings into them. Refused with Unreal's message for a copy holding nodes
      * or conditions the tree cannot take; one with no transitions pastes nothing, as Unreal's.
      */
@@ -133,7 +132,7 @@ final class StateTreeTransitionActions {
         });
     }
 
-    /** Duplicate ({@code StateTreeTransitionDetails.cpp:565-629}): a copy with new ids at its place — above it. */
+    /** Duplicate: a copy with new ids at its place — above it. */
     private void duplicate(UUID stateId, UUID id) {
         edit("es.state_tree.editor.undo.duplicate_transition", () -> {
             StateTreeEditorState state = data().findState(stateId);

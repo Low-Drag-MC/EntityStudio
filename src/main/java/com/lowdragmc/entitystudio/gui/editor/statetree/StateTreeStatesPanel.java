@@ -34,7 +34,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The States view</b> — Unreal's {@code SStateTreeView} ({@code ue-editor.md} §3): the tree's states as a tree of rows
+ * The States view — Unreal's {@code SStateTreeView} ({@code ue-editor.md} §3): the tree's states as a tree of rows
  * ({@link StateTreeStateRow}), its "+ Add State" button, the context menu and its shortcuts — Cut / Copy (Ctrl+X / C), Paste As
  * Siblings (Ctrl+V), Paste As Children (Ctrl+Shift+V), Duplicate (Ctrl+D), Delete, Rename (F2) — and dragging selected states
  * above, onto (as the first children) or below another. Every change goes through the editor's undo; where a state goes is
@@ -204,7 +204,7 @@ final class StateTreeStatesPanel extends UIElement {
         // a tree that cannot be written has nothing to add to — the debugger's among them
         add.setDisplay(host.document().writable);
         bar.addChild(add);
-        // Unreal's view options, right-aligned after "+ Add State" (SStateTreeView.cpp:125-143)
+        // Unreal's view options, right-aligned after "+ Add State"
         bar.addChild(new UIElement().layout(l -> l.flex(1)));
         bar.addChild(StateTreeViewOptions.button());
         return bar;
@@ -213,8 +213,8 @@ final class StateTreeStatesPanel extends UIElement {
     // ------------------------------------------------------------------ rows, selection and expansion
 
     /**
-     * The rows made again — Unreal's {@code UpdateTree} ({@code SStateTreeView.cpp:442-482}): every state whose open flag is
-     * set opened (only ever opened — a rebuild never closes a row), then the selection put back.
+     * The rows made again — Unreal's {@code UpdateTree}: every state whose open flag is set opened (only ever opened — a
+     * rebuild never closes a row), then the selection put back.
      */
     private void rebuild() {
         builtShape = shape();
@@ -255,9 +255,9 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * A row opened or closed writes its state's flag — Unreal's {@code HandleTreeExpansionChanged}
-     * ({@code SStateTreeView.cpp:595-603}): no edit, so neither an undo step nor a change to save; Save writes it with the
-     * rest, and an undo leaves it as it is ({@link StateTreeDocument#restore}).
+     * A row opened or closed writes its state's flag — Unreal's {@code HandleTreeExpansionChanged}: no edit, so neither an
+     * undo step nor a change to save; Save writes it with the rest, and an undo leaves it as it is
+     * ({@link StateTreeDocument#restore}).
      */
     private void keepExpansion() {
         boolean[] changed = new boolean[1];
@@ -313,7 +313,10 @@ final class StateTreeStatesPanel extends UIElement {
         }
     }
 
-    /** A new selection of one state: its row brought into view (SStateTreeView.cpp:541-559). */
+    /**
+     * A new selection of one state: its row brought into view, as Unreal's; the states above it opened (ours, see
+     * showSelection).
+     */
     private void onSelectionChanged() {
         showSelection(true);
         List<StateTreeEditorState> selected = host.document().selectedStates();
@@ -331,7 +334,7 @@ final class StateTreeStatesPanel extends UIElement {
 
     // ------------------------------------------------------------------ commands
 
-    /** Unreal's "+ Add State" ({@code SStateTreeView.cpp:752-783}). */
+    /** Unreal's "+ Add State". */
     void addState() {
         StateTreeEditorState[] added = new StateTreeEditorState[1];
         host.edit(
@@ -398,7 +401,7 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * Copy ({@code StateTreeViewModel.cpp:1790-1805}): the top-most selected states, in the order they were selected, with what
+     * Copy, as Unreal's: the top-most selected states, in the order they were selected, with what
      * is under them and the bindings into them, onto the clipboard.
      */
     boolean copySelection() {
@@ -433,7 +436,7 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * Paste As Nodes and Transitions ({@code StateTreeViewModel.cpp:1250-1294, 2601-2703}): into every selected state, in the
+     * Paste As Nodes and Transitions: into every selected state, in the
      * order they were selected, its own copies of what the clipboard holds — conditions as enter conditions, considerations,
      * tasks (a copied global task too, as Unreal's), transitions; evaluators left out. Refused, with Unreal's message, for a
      * copy the tree's schema cannot take.
@@ -472,7 +475,7 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * A chip's menu ({@code SStateTreeContextMenuButton.cpp:130-265}): Navigate on a transition that goes to a state, then the
+     * A chip's menu ({@code SStateTreeContextMenuButton}): Navigate on a transition that goes to a state, then the
      * item's Copy, Copy All, Paste, Duplicate, Delete and Delete All — what its Details menu does.
      */
     void openChipMenu(UIEvent event, UUID stateId, UUID itemId) {
@@ -485,7 +488,7 @@ final class StateTreeStatesPanel extends UIElement {
         var menu = TreeBuilder.Menu.start();
         StateTreeDebugSource debug = host.debugSource();
         if (item.isTransition()) {
-            // there and greyed when the transition goes to no state (SStateTreeContextMenuButton.cpp:139-157)
+            // there and greyed when the transition goes to no state, as Unreal's
             if (StateTreeEditorOps.navigationTarget(data, state, item.transition()) != null) {
                 menu.leaf(Icons.RIGHT, "es.state_tree.editor.chip.navigate", keepKeys(() -> navigate(stateId, itemId)));
             } else {
@@ -493,7 +496,7 @@ final class StateTreeStatesPanel extends UIElement {
             }
             menu.crossLine();
             if (debug != null) {
-                // Unreal's Transition Debug Options (StateTreeDebuggerUIExtensions.cpp:880-926)
+                // Unreal's Transition Debug Options
                 breakpointLeaf(
                         menu,
                         debug,
@@ -509,7 +512,7 @@ final class StateTreeStatesPanel extends UIElement {
                 return;
             }
             if (debug != null) {
-                // Unreal's Task Debug Options (StateTreeDebuggerUIExtensions.cpp:625-723) — a task's only
+                // Unreal's Task Debug Options — a task's only
                 if (item.node() != null && item.node().getNode() instanceof StateTreeTaskBase) {
                     breakpointLeaf(
                             menu,
@@ -545,8 +548,8 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * Alt+click on a transition's chip, or its Navigate: where it goes selected (StateTreeViewModel.cpp:915-942) — and, as
-     * Unreal's Alt+click, nothing selected when it goes to no state (SStateTreeContextMenuButton.cpp:111-116).
+     * Alt+click on a transition's chip, or its Navigate: where it goes selected — and, as Unreal's Alt+click, nothing
+     * selected when it goes to no state.
      */
     void navigate(UUID stateId, UUID transitionId) {
         StateTreeEditorData data = host.document().data();
@@ -559,7 +562,7 @@ final class StateTreeStatesPanel extends UIElement {
         host.document().select(target == null ? List.of() : List.of(target.id));
     }
 
-    /** A node's chip dragged — Unreal's decorator says Move or Copy and the node ({@code StateTreeDragDrop.cpp:34-48}). */
+    /** A node's chip dragged — Unreal's decorator says Move or Copy and the node. */
     void startNodeDrag(StateTreeStateRow.Chip chip, boolean copy) {
         StateTreeEditorData data = host.document().data();
         StateTreeEditorState state = data.findState(chip.stateId);
@@ -601,9 +604,8 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * A node's chip dropped on another state's row: moved there — the same node, its id and the bindings into it kept
-     * ({@code StateTreeViewModel.cpp:1296-1372}) — or, with Ctrl held as the drag began, a copy pasted into it
-     * ({@code SStateTreeViewRow.cpp:2319-2330}).
+     * A node's chip dropped on another state's row, as Unreal's: moved there — the same node, its id and the bindings into
+     * it kept — or, with Ctrl held as the drag began, a copy pasted into it.
      */
     void dropNode(UIEvent event, UUID targetId) {
         if (!(event.dragHandler.draggingObject instanceof NodeDrag drag)
@@ -642,7 +644,7 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * Paste As Siblings / As Children ({@code StateTreeViewModel.cpp:1816-1851}): new ids for the copies, their links and
+     * Paste As Siblings / As Children: new ids for the copies, their links and
      * bindings among themselves moved with them, then after or under the first selected state.
      */
     void paste(boolean asChildren) {
@@ -657,7 +659,7 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * Duplicate ({@code StateTreeViewModel.cpp:1929-1957}): copies of the top-most selected states, in the order they were
+     * Duplicate: copies of the top-most selected states, in the order they were
      * selected, right after the first of them.
      */
     void duplicate() {
@@ -724,7 +726,7 @@ final class StateTreeStatesPanel extends UIElement {
         return true;
     }
 
-    /** Unreal's drag ({@code StateTreeViewModel.cpp:2437-2570}): before, onto — the first children — or after. */
+    /** Unreal's drag: before, onto — the first children — or after. */
     void move(TreeList.ReorderRequest<StateTreeStateNode> request) {
         StateTreeEditorState target = request.target().getContent();
         if (target == null) {
@@ -737,9 +739,8 @@ final class StateTreeStatesPanel extends UIElement {
                 moving.add(state);
             }
         }
-        // in the order they were selected, as Unreal moves its selection (StateTreeViewModel.cpp:2445) — the drag hands
-        // its
-        // rows over as an unordered set
+        // in the order they were selected, as Unreal moves its selection — the drag hands its rows over as an
+        // unordered set
         List<StateTreeEditorState> selection = host.document().selectedStates();
         moving.sort(Comparator.comparingInt(
                 state -> selection.contains(state) ? selection.indexOf(state) : Integer.MAX_VALUE));
@@ -752,7 +753,7 @@ final class StateTreeStatesPanel extends UIElement {
         host.edit(
                 "es.state_tree.editor.undo.move",
                 () -> StateTreeEditorOps.moveStates(host.document().data(), moving, target, drop));
-        // Unreal selects what was moved — the top-most of it (StateTreeViewModel.cpp:2560-2566)
+        // Unreal selects what was moved — the top-most of it
         host.document()
                 .select(StateTreeEditorOps.topMost(moving).stream()
                         .map(state -> state.id)
@@ -765,7 +766,7 @@ final class StateTreeStatesPanel extends UIElement {
         if (event.button != 1) {
             return;
         }
-        // a chip has its own menu, and a right click on it selects nothing (SStateTreeContextMenuButton.cpp:81-117)
+        // a chip has its own menu, and a right click on it selects nothing, as Unreal's
         for (UIElement at = event.target; at != null && at != this; at = at.getParent()) {
             if (at instanceof StateTreeStateRow.Chip chip) {
                 openChipMenu(event, chip.stateId, chip.itemId);
@@ -781,7 +782,7 @@ final class StateTreeStatesPanel extends UIElement {
         event.stopPropagation();
     }
 
-    /** Unreal's context menu ({@code SStateTreeView.cpp:697-749}). */
+    /** Unreal's context menu. */
     private void openMenu(UIEvent event) {
         StateTreeDocument document = host.document();
         StateTreeEditorState first = document.firstSelected();
@@ -790,7 +791,6 @@ final class StateTreeStatesPanel extends UIElement {
         StateTreeDebugSource debug = host.debugSource();
         if (debug != null && first != null) {
             // Unreal's Break on Enter (F9) / Break on Exit (Shift+F9), there while a debugger is
-            // (SStateTreeView.cpp:742-746)
             breakpointLeaf(
                     menu,
                     debug,
@@ -824,8 +824,7 @@ final class StateTreeStatesPanel extends UIElement {
                 menu.leaf(Icons.CUT, "es.state_tree.editor.menu.cut", keepKeys(this::cut));
             }
             menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", keepKeys(this::copySelection));
-            // Unreal's Paste ▸ (SStateTreeView.cpp:723-734): states as siblings or children; nodes and transitions into
-            // them
+            // Unreal's Paste ▸: states as siblings or children; nodes and transitions into them
             boolean states = writable && clipboardStates() != null;
             StateTreeCodec.EditorDataFragment items = writable ? clipboardItems() : null;
             boolean nodes = items != null
@@ -892,7 +891,7 @@ final class StateTreeStatesPanel extends UIElement {
         return null;
     }
 
-    /** Unreal's Ctrl+A on its tree: every row shown selected, top to bottom ({@code SListView.h:704-716}). */
+    /** Unreal's Ctrl+A on its tree: every row shown selected, top to bottom. */
     void selectAll() {
         host.document()
                 .select(tree.shownRows().stream()
@@ -922,7 +921,7 @@ final class StateTreeStatesPanel extends UIElement {
         StateTreeEditorState first = host.document().firstSelected();
         StateTreeDebugSource debug = host.debugSource();
         if (debug != null && first != null && event.keyCode == GLFW.GLFW_KEY_F9 && !event.isCtrlDown()) {
-            // Unreal's Break on Enter / Break on Exit (StateTreeEditorCommands.cpp:40-41)
+            // Unreal's Break on Enter / Break on Exit
             debug.toggleBreakpoint(
                     first.id,
                     event.isShiftDown()

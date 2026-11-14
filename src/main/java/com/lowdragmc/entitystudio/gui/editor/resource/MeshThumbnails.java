@@ -26,20 +26,20 @@ import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A mesh tile's picture, loaded in the background and drawn a few at a time</b> — so opening a panel of seventy
- * meshes shows its tiles at once and fills them in, instead of reading every file before it shows anything.
+ * A mesh tile's picture, loaded in the background and drawn a few at a time, so opening a panel of seventy meshes
+ * shows its tiles at once and fills them in, instead of reading every file before it shows anything.
  *
  * <ul>
- *   <li><b>Nothing until it is drawn.</b> A tile scrolled out of sight is never drawn, so it is never loaded either;
- *       the ones on screen go first, and a read still queued for a tile that has scrolled away is skipped.</li>
- *   <li><b>Read on other threads.</b> A mesh in a file is read and decoded off the render thread, a few at once, and
- *       only for the picture: it is not put in the library, and is dropped once drawn — a panel opened to find one
- *       mesh does not leave seventy decoded in memory. One the library has already decoded is used as it is; one
- *       not in a file is asked of the library.</li>
- *   <li><b>Drawn under a budget, once.</b> Each picture is drawn once into a small target of its own, no more than
- *       {@link #FRAME_BUDGET_NANOS} of them a frame, and kept by the mesh's file and its last change — the panel
- *       rebuilds every tile when its size or its folder changes, and the new tiles take the pictures already drawn.
- *       The {@link #MAX_PICTURES} last drawn are kept.</li>
+ *   <li>Nothing until it is drawn. A tile scrolled out of sight is never drawn, so never loaded; the ones on screen
+ *       go first, and a read still queued for a tile that has scrolled away is skipped.</li>
+ *   <li>Read on other threads. A mesh in a file is read and decoded off the render thread, a few at once, and only
+ *       for the picture: it is not put in the library and is dropped once drawn, so a panel opened to find one mesh
+ *       does not leave seventy decoded in memory. One the library has already decoded is used as it is; one not in a
+ *       file is asked of the library.</li>
+ *   <li>Drawn under a budget, once. Each picture is drawn once into a small target of its own, within
+ *       {@link #FRAME_BUDGET_NANOS} a frame, and kept by the mesh's file and its last change: the panel rebuilds every
+ *       tile when its size or its folder changes, and the new tiles take the pictures already drawn. The
+ *       {@link #MAX_PICTURES} last drawn are kept.</li>
  * </ul>
  */
 public final class MeshThumbnails {
@@ -50,7 +50,7 @@ public final class MeshThumbnails {
     private static final long STALE_NANOS = 500_000_000L;
     /** The picture's resolution: a tile is a few dozen pixels, and every one of these is a target of its own. */
     private static final int RESOLUTION = 256;
-    /** How many drawn pictures are kept — more than a panel shows at once. */
+    /** How many drawn pictures are kept: more than a panel shows at once. */
     private static final int MAX_PICTURES = 96;
 
     private static final ExecutorService READERS = Executors.newFixedThreadPool(
@@ -77,10 +77,10 @@ public final class MeshThumbnails {
         }
     };
 
-    /** One empty level every picture is drawn in — it holds no blocks, so they cannot get in each other's way. */
+    /** One empty level every picture is drawn in: it holds no blocks, so they cannot get in each other's way. */
     @Nullable
     private static TrackedDummyWorld level;
-    /** The client level the pictures were drawn while, so a new one — another world, another server — starts over. */
+    /** The client level the pictures were drawn while, so a new one (another world, another server) starts over. */
     @Nullable
     private static Object drawnIn;
 
@@ -160,7 +160,7 @@ public final class MeshThumbnails {
         private Picture picture;
 
         private volatile boolean released;
-        /** When it was last drawn — what a queued read asks before it reads. */
+        /** When it was last drawn: what a queued read asks before it reads. */
         private volatile long lastDrawn;
 
         private boolean failed;

@@ -33,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ServerSide {
 
-    /** ⚠️ Never waited on for good: the server may itself be waiting on this thread, or stalled on a save. */
+    /** Never waited on for good: the server may itself be waiting on this thread, or stalled on a save. */
     private static final long WAIT_MS = 1000;
 
     private static final int WAITING = 0;
@@ -212,8 +212,8 @@ public final class ServerSide {
     }
 
     /**
-     * ⚠️ On the server's thread while this one waits for it, or not at all: a write's row may touch the screen, and one the
-     * server only got to after this thread had given up would do so with the screen moving on.
+     * On the server's thread while this one waits for it, or not at all: a write's row may touch the screen, and one
+     * the server only got to after this thread had given up would do so with the screen moving on.
      */
     private static void runWhileWaited(Runnable task) {
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();

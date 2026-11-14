@@ -48,7 +48,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>Details of the selected states</b> — Unreal's {@code FStateTreeStateDetails} ({@code ue-editor.md} §4–§5): the State,
+ * Details of the selected states — Unreal's {@code FStateTreeStateDetails} ({@code ue-editor.md} §4–§5): the State,
  * Parameters, Enter Conditions, Selection Utility (when the parent chooses by utility), Tasks and Transitions categories.
  * What the schema forbids is not offered; a row that depends on another appears and goes with it.
  *
@@ -88,9 +88,7 @@ final class StateTreeDetailsPanel extends UIElement {
         host.document().onSelectionChanged(this::requestRebuild);
         host.document().onReloaded(this::requestRebuild);
         // nodes or transitions of the shown states added, removed or moved from elsewhere — a chip's menu, a drag —
-        // make it
-        // again, as Unreal's HandleOnStateNodesChanged does (StateTreeEditorMode.h:73-79); a value typed in a row does
-        // not
+        // make it again, as Unreal's HandleOnStateNodesChanged does; a value typed in a row does not
         host.document().onChanged(() -> {
             if (!items().equals(builtItems)) {
                 requestRebuild();
@@ -122,8 +120,8 @@ final class StateTreeDetailsPanel extends UIElement {
     }
 
     /**
-     * Unreal's {@code HandleModelBringBindingPathToFocus} ({@code StateTreeEditorMode.cpp:544-973}) in a selected state's
-     * Details: the row {@link StateTreeFocus#rowFor} finds.
+     * Unreal's {@code HandleModelBringBindingPathToFocus} in a selected state's Details: the row
+     * {@link StateTreeFocus#rowFor} finds.
      */
     void focusPath(PropertyBindingPath path, @Nullable String fallbackId) {
         focus.request(root -> StateTreeFocus.rowFor(root, path, fallbackId));
@@ -136,8 +134,8 @@ final class StateTreeDetailsPanel extends UIElement {
     /**
      * What the panel was built for, to tell when it must be made again: the schema, the theme colours (the Color row lists
      * them — Unreal's {@code OnVisualThemeChanged}), and each shown state's type, what it links, its parameters' layout and
-     * overrides — a linked state's follow what it links, as Unreal's rows are made again when the bag's struct changes
-     * ({@code InstancedStructDetails.cpp:459-468}) — and the ids of its nodes and transitions, list by list.
+     * overrides — a linked state's follow what it links, as Unreal's rows are made again when the bag's struct changes —
+     * and the ids of its nodes and transitions, list by list.
      */
     private List<Object> items() {
         List<Object> out = new ArrayList<>(StateTreeAssetDetailsPanel.schemaShape(data().schema));
@@ -384,7 +382,7 @@ final class StateTreeDetailsPanel extends UIElement {
                         behaviors,
                         StateTreeTexts::enumKey));
             } else if (state.type == StateType.LINKED && single) {
-                // Unreal's "Set {0}" (StateTreeStateLinkDetails.cpp:243)
+                // Unreal's "Set {0}"
                 group.addConfigurators(linkRow(
                         "es.state_tree.editor.details.linked_subtree",
                         true,
@@ -399,8 +397,7 @@ final class StateTreeDetailsPanel extends UIElement {
                                 .accept(link)));
             } else if (state.type == StateType.LINKED_ASSET
                     && all().stream().allMatch(s -> s.type == StateType.LINKED_ASSET)) {
-                // several Linked Asset states picked: one row, the first's tree shown, a tree set on every one of them
-                // —
+                // several Linked Asset states picked: one row, the first's tree shown, a tree set on every one of them,
                 // as Unreal's details show a property its objects share
                 StateTreeLinkedAssetRow asset = new StateTreeLinkedAssetRow(
                         host,
@@ -419,14 +416,14 @@ final class StateTreeDetailsPanel extends UIElement {
                 }
             }
             if (single && StateTreeEditorSettings.displayIds()) {
-                // Display Nodes IDs: the state's id, last in State (StateTreeStateDetails.cpp:117-121)
+                // Display Nodes IDs: the state's id, last in State, as Unreal's
                 group.addConfigurators(idRow(state.id));
             }
             return group;
         }
 
         /**
-         * Unreal's warning under the Linked Asset row ({@code StateTreeStateDetails.cpp:274-285, 513-537}): the state's tree
+         * Unreal's warning under the Linked Asset row: the state's tree
          * will not be swapped by a tag's override at runtime, a binding touching its parameters
          * ({@link StateTreeEditorStructs#linkedAssetOverrideDisabled}) — shown while it is so; kept up to date from
          * {@code tickOn}'s tick, as a row not shown is not ticked.
@@ -469,9 +466,8 @@ final class StateTreeDetailsPanel extends UIElement {
         // ---- Parameters ----
 
         /**
-         * Unreal's Parameters ({@code StateTreeStateDetails.cpp:287-369}): "+" and the empty button on the header — not for a
-         * linked state's, whose layout is what it links ({@code :331-354}) — a row per parameter, then Copy Parameter Bindings
-         * On Tick.
+         * Unreal's Parameters: "+" and the empty button on the header — not for a linked state's, whose layout is what it
+         * links — a row per parameter, then Copy Parameter Bindings On Tick.
          */
         private ConfiguratorGroup parametersCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.parameters", false);
@@ -500,7 +496,7 @@ final class StateTreeDetailsPanel extends UIElement {
 
         // ---- Enter Conditions, Selection Utility, Tasks ----
 
-        /** Unreal's Enter Conditions ({@code StateTreeStateDetails.cpp:371-401}): the conditions, the event, the check. */
+        /** Unreal's Enter Conditions: the conditions, the event, the check. */
         private ConfiguratorGroup enterConditionsCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.enter_conditions", false);
             countTitle(group, "enter_conditions", StateTreeEditorSettings.CONDITION, () -> {
@@ -533,7 +529,7 @@ final class StateTreeDetailsPanel extends UIElement {
                             s.requiredEventToEnter.tag = tag == null ? GameplayTag.NONE : tag;
                         }),
                         true));
-                // a new payload makes the panel again (StateTreeEventDescDetails.cpp:234-237): its fields are rows
+                // a new payload makes the panel again, as Unreal's: its fields are rows
                 group.addConfigurators(StateTreePayloadRows.payloadRow(
                         ownerElement(),
                         document().writable,
@@ -567,7 +563,7 @@ final class StateTreeDetailsPanel extends UIElement {
             return group;
         }
 
-        /** Unreal's Selection Utility ({@code StateTreeStateDetails.cpp:403-433}): the considerations, then Weight. */
+        /** Unreal's Selection Utility: the considerations, then Weight. */
         private ConfiguratorGroup utilityCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.selection_utility", false);
             countTitle(group, "selection_utility", StateTreeEditorSettings.UTILITY, () -> {
@@ -591,11 +587,11 @@ final class StateTreeDetailsPanel extends UIElement {
             return group;
         }
 
-        /** Unreal's Tasks ({@code StateTreeStateDetails.cpp:435-475}): how they complete the state, then the tasks. */
+        /** Unreal's Tasks: how they complete the state, then the tasks. */
         private ConfiguratorGroup tasksCategory(StateTreeSchema schema, UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.tasks", false);
             if (schema.allowMultipleTasks()) {
-                // Unreal's single-task "Task" category has no count (StateTreeStateDetails.cpp:436-449)
+                // Unreal's single-task "Task" category has no count
                 countTitle(group, "tasks", StateTreeEditorSettings.TASK, () -> {
                     StateTreeEditorState s = data().findState(stateId);
                     return s == null ? 0 : s.tasks.size();
@@ -719,7 +715,7 @@ final class StateTreeDetailsPanel extends UIElement {
             addToHeader(group, menu);
 
             if (StateTreeEditorSettings.displayIds()) {
-                // Display Nodes IDs: the transition's id, its first row (StateTreeTransitionDetails.cpp:314-317)
+                // Display Nodes IDs: the transition's id, its first row, as Unreal's
                 group.addConfigurators(idRow(id));
             }
             group.addConfigurators(new SelectorConfigurator<>(
@@ -843,7 +839,7 @@ final class StateTreeDetailsPanel extends UIElement {
                     group.addConfigurators(duration, variance);
                 }
             }
-            // Unreal's Conditions row: always open, its "+" the node picker (StateTreeTransitionDetails.cpp:378-415)
+            // Unreal's Conditions row: always open, its "+" the node picker
             ConfiguratorGroup conditions = new ConfiguratorGroup("es.state_tree.editor.details.conditions", false);
             conditions.setCanCollapse(false);
             StateTreeNodeEditor.ListRef conditionList = StateTreeNodeEditor.ListRef.transitionConditions(stateId, id);
@@ -853,7 +849,7 @@ final class StateTreeDetailsPanel extends UIElement {
             return group;
         }
 
-        /** Unreal's transition menu ({@code StateTreeTransitionDetails.cpp:425-524}). */
+        /** Unreal's transition menu. */
         private void openTransitionMenu(UIEvent event, UUID stateId, UUID id) {
             Editor editor = host.getEditor();
             if (editor == null || !document().writable) {
@@ -990,8 +986,7 @@ final class StateTreeDetailsPanel extends UIElement {
     }
 
     /**
-     * Unreal's "(N)" after a category's title while Display Count has the category's bit
-     * ({@code StateTreeStateDetails.cpp:287-485}, {@code StateTreeEditorDataDetails.cpp:151-258}): every item counted, a
+     * Unreal's "(N)" after a category's title while Display Count has the category's bit: every item counted, a
      * switched-off one too. A label of its own beside the title — the Inspector keeps a category open or folded by its
      * title's words — kept up to date as items come and go and as the option changes (Unreal's is set when the panel is
      * made, and stays — doc 52 §3.9).

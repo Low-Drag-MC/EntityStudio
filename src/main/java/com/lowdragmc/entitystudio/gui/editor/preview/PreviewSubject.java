@@ -5,20 +5,18 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What an animation asset is previewed on</b> — the one reference every animation editor
- * holds (design doc 26 §A.3.1), where there used to be three shapes: a mesh plus a skeleton, a
- * Source Model, a Source Model plus a skeleton override.
+ * What an animation asset is previewed on: the one reference every animation editor holds (design doc 26 §A.3.1),
+ * where there used to be three shapes (a mesh plus a skeleton, a Source Model, a Source Model plus a skeleton
+ * override).
  *
  * <p>Two kinds of thing can stand in a viewport:
  * <ul>
- *   <li>a <b>Source Model</b> — an imported file: every mesh it brought, its skeleton, the
- *       materials its manifest names. Unreal's {@code USkeletalMesh}: one reference that carries
- *       its own rig and default materials. What inference answers, so an imported clip previews
- *       on the whole model it came out of without anyone choosing;</li>
- *   <li>a <b>Prefab</b> — the assembled character: the meshes it kept, the materials the author
- *       gave them (the built-in player skin among them), the props it attached. What an author picks
- *       to see the finished thing. Unreal's {@code UPreviewMeshCollection} and Preview Animation
- *       Blueprint, in one.</li>
+ *   <li>a Source Model — an imported file: every mesh it brought, its skeleton, the materials its manifest names.
+ *       Unreal's {@code USkeletalMesh}: one reference that carries its own rig and default materials. What inference
+ *       answers, so an imported clip previews on the whole model it came out of without anyone choosing;</li>
+ *   <li>a Prefab — the assembled character: the meshes it kept, the materials the author gave them (the built-in
+ *       player skin among them), the props it attached. What an author picks to see the finished thing. Unreal's
+ *       {@code UPreviewMeshCollection} and Preview Animation Blueprint, in one.</li>
  * </ul>
  *
  * <p>The <i>skeleton</i> an asset is authored for is a separate question ({@code targetSkeleton} on

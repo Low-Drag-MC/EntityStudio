@@ -28,32 +28,27 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>An authored layered move</b> — the library's shelf for a movement graph.
+ * An authored layered move: the library's shelf for a movement graph.
  *
- * <p>A {@link GraphResource}, so the editor comes with it: double-clicking one opens LDLib2's
- * standard graph editor — node library, variables panel, save-back — with no bespoke container.
- * {@code ScriptResource} makes the same call and states the rule this follows: an Animation
- * Blueprint has a container of its own because it is a <i>document</i> with several graphs and a
- * table beside them; <b>a movement graph is one graph</b>, so the stock path is not merely adequate,
- * it is the right shape. What makes that true here is that the move's settings live on its
- * {@code Proposed Move} node rather than beside the graph.
+ * <p>A {@link GraphResource}, so the editor comes with it: double-clicking one opens LDLib2's standard graph editor
+ * (node library, variables panel, save-back) with no bespoke container. {@code ScriptResource} makes the same call:
+ * an Animation Blueprint has a container of its own because it is a document with several graphs and a table beside
+ * them; a movement graph is one graph, so the stock path is the right shape. That holds because the move's settings
+ * live on its {@code Proposed Move} node rather than beside the graph.
  *
- * <h2>⚠️⚠️ The saved tag carries the compiled IR as well as the document</h2>
- *
- * <p>{@link #serializeGraphResource} writes three segments, and the split is the one design doc 07
- * §7 draws for an Animation Blueprint:
+ * <p>The saved tag carries the compiled IR as well as the document. {@link #serializeGraphResource} writes three
+ * segments, split as doc 07 §7 splits an Animation Blueprint:
  *
  * <ul>
- *   <li>{@code graph} — the editor's node models. Only the editor reads it.</li>
- *   <li>{@code ir} — the translated form. <b>Only this is read at run time</b>, which is what lets a
- *       dedicated server run an authored move at all: it has no editor and no node classes to
- *       deserialise one with.</li>
- *   <li>{@code variables} — what the graph declares, as the machine needs it: name, type, default,
- *       and whether it is state. See {@code MoveGraphAssetCompiler}.</li>
+ *   <li>{@code graph}: the editor's node models. Only the editor reads it.</li>
+ *   <li>{@code ir}: the translated form. Only this is read at run time, which is what lets a dedicated server run an
+ *       authored move at all: it has no editor and no node classes to deserialise one with.</li>
+ *   <li>{@code variables}: what the graph declares, as the machine needs it: name, type, default, and whether it is
+ *       state. See {@code MoveGraphAssetCompiler}.</li>
  * </ul>
  *
- * <p>A translation failure costs the {@code ir} segment and not the document, so a graph that does
- * not compile can still be opened and fixed — readers must tolerate it being absent.
+ * <p>A translation failure costs the {@code ir} segment and not the document, so a graph that does not compile can
+ * still be opened and fixed; readers must tolerate it being absent.
  */
 public class MoveGraphResource extends GraphResource<MoveGraph> {
 
@@ -75,22 +70,20 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
         return "move_graph";
     }
 
-    /** A new one arrives with its Proposed Move node already placed — see {@link MoveGraph}. */
+    /** A new one arrives with its Proposed Move node already placed ({@link MoveGraph}). */
     @Override
     public MoveGraph createGraph() {
         return new MoveGraph();
     }
 
     /**
-     * The stock container, with <b>the save made to write this resource's tag form</b>.
+     * The stock container, with the save made to write this resource's tag form.
      *
-     * <p>⚠️⚠️ Without this, pressing Save writes the bare graph model: {@code GraphEditorView}
-     * serialises {@code graph.graphModel} because that is the default tag form, and the asset comes
-     * back out of the library with <b>no {@code ir} segment</b> — so the move stops compiling and
-     * the only sign is one line in the log. It cost nothing on {@code ScriptResource}, which stores
-     * the model and nothing else; a resource that wraps it has to say so here. This is the hook
-     * {@code GraphResourceProviderContainer} names for it, and it serves the dirty check as well as
-     * the save, which is why both stay in agreement.
+     * <p>Without this, Save writes the bare graph model ({@code GraphEditorView} serialises {@code graph.graphModel}
+     * as the default tag form), and the asset comes back out of the library with no {@code ir} segment: the move stops
+     * compiling and the only sign is one line in the log. {@code ScriptResource} stores the model and nothing else; a
+     * resource that wraps it has to say so here. This is the hook {@code GraphResourceProviderContainer} names for
+     * it, and it serves the dirty check as well as the save, which keeps the two in agreement.
      */
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
@@ -127,13 +120,12 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
 
     @Override
     public MoveGraph deserializeGraphResource(CompoundTag tag, @Nullable IGraphReferenceResolver resolver) {
-        // false: the saved graph brings its own Proposed Move, and placing a second would be a
-        // second proposal — which the compiler refuses, on a document nobody touched
+        // false: the saved graph brings its own Proposed Move, and a second would be a second proposal, which the
+        // compiler refuses, on a document nobody touched
         MoveGraph graph = new MoveGraph(false);
-        // ⚠️ Before AND after, the way the base class does it and for the reason it gives: a nested
-        // subgraph wants the resolver DURING the load, a sibling reference only resolves once the
-        // model is whole. Dropping it costs every reference in the graph, and the editor reports
-        // that as a node with no ports rather than as a load that went wrong.
+        // Before and after, as the base class does and for its reason: a nested subgraph wants the resolver during
+        // the load, a sibling reference only resolves once the model is whole. Dropping it costs every reference in
+        // the graph, which the editor shows as a node with no ports rather than as a load that went wrong.
         graph.graphModel.setReferenceResolver(resolver);
         if (tag.get(GRAPH_TAG) instanceof CompoundTag graphTag) {
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
@@ -144,15 +136,13 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     }
 
     /**
-     * <b>Which of a graph's variables are state</b> — the single rule, and the reason it is here
-     * rather than repeated at each caller.
+     * Which of a graph's variables are state: the single rule, here rather than repeated at each caller.
      *
-     * <p>⚠️⚠️ <b>A variable is state if something writes it</b> — if a {@code Set State} or
-     * {@code Initial State} node names it. There is no flag to set and none to get wrong: a
-     * parameter is a slot nothing writes and a state variable is one {@code Generate Move} answers
-     * with, so the graph already says which is which by its shape. Anything that asks the question
-     * a second way can disagree with the asset the game actually loads, which is why
-     * {@code MoveGraphDocument} asks this.
+     * <p>A variable is state if something writes it: a {@code Set State} or {@code Initial State} node names it.
+     * There is no flag to set and none to get wrong: a parameter is a slot nothing writes and a state variable is one
+     * {@code Generate Move} answers with, so the graph already says which is which by its shape. Anything that asks a
+     * second way can disagree with the asset the game actually loads, which is why {@code MoveGraphDocument} asks
+     * this.
      */
     public static Set<String> stateVariablesOf(IRGraph ir) {
         Set<String> written = new HashSet<>();
@@ -172,8 +162,8 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
         for (var variable : graph.getVariables()) {
             VarType type = varTypeOf(variable.getDataType());
             if (type == null) {
-                // a type the movement machine cannot carry — it runs on floats. The graph reading
-                // such a variable reports it as unknown BY NAME, which is the useful message.
+                // a type the movement machine cannot carry (it runs on floats). The graph reading such a variable
+                // reports it as unknown by name, which is the useful message.
                 continue;
             }
             CompoundTag tag = new CompoundTag();
@@ -188,12 +178,9 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     }
 
     /**
-     * A declared variable's default, flattened to one float per slot.
-     *
-     * <p>⚠️ Read rather than assumed to be zero, which is what this did for one run: a parameter an
-     * author gave a value to came out of a save as nothing, so a move that was queued without
-     * overriding it did nothing at all. It is also the value {@code CompiledMoveGraph.newParameters}
-     * hands a fresh activation, so it is the one a caller who names nothing gets.
+     * A declared variable's default, flattened to one float per slot. Read rather than assumed to be zero: it is the
+     * value {@code CompiledMoveGraph.newParameters} hands a fresh activation, so a move queued without overriding a
+     * parameter the author gave a value to would otherwise do nothing.
      */
     private static ListTag defaultsOf(IVariable variable, VarType type) {
         ListTag defaults = new ListTag();
@@ -212,12 +199,10 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     }
 
     /**
-     * The movement machine's type for one the toolkit declared.
-     *
-     * <p>⚠️ Null for anything else, and that is the whole type rule: {@code ExprProgram} runs on
-     * floats, so a variable that is not a number, a flag or a vector cannot be carried at all.
-     * {@link MoveGraph#getSupportTypes} keeps those from being declarable in the first place; this
-     * is the second gate, for an asset that came from somewhere else.
+     * The movement machine's type for one the toolkit declared. Null for anything else, and that is the whole type
+     * rule: {@code ExprProgram} runs on floats, so a variable that is not a number, a flag or a vector cannot be
+     * carried. {@link MoveGraph#getSupportTypes} keeps those from being declarable; this is the second gate, for an
+     * asset that came from somewhere else.
      */
     @Nullable
     private static VarType varTypeOf(Type declared) {

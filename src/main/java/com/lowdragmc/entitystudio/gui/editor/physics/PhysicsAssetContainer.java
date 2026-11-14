@@ -23,7 +23,7 @@ import net.minecraft.util.Tuple;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Physics assets are made and opened here</b>: {@code +} makes an empty one, a double-click opens it in its own tab
+ * Physics assets are made and opened here: {@code +} makes an empty one, a double-click opens it in its own tab
  * ({@link PhysicsAssetEditorView}), Save writes the tab's copy back. The skeleton container's shape: one open editor per
  * asset (static, so no panel opens it twice), a read-only one opening to be looked at and copied, a rename carrying the
  * tab and the sidecar's preview record with it.
@@ -42,7 +42,7 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.PHYSICS_ASSET_BG)));
-        // ⚠️ canOpen, not canEdit: a built-in is looked at even though it cannot be saved
+        // canOpen, not canEdit: a built-in is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }

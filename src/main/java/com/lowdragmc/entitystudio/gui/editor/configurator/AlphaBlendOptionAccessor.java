@@ -16,16 +16,15 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Makes an {@link AlphaBlendOption} field render as {@link BlendOptionSelector} — every shape drawn, and the owner's own
- * {@link RichCurve} field under {@code Custom} only — wherever LDLib2 draws a class from its {@code @Configurable} fields: a
- * notify (a Motion Warping window's Added Translation Easing), a component. The transition's row, from one
- * {@code @Configurable} line; the curve row it shows is the one every curve has ({@link CurveFieldConfigurator}), which
- * {@code RichCurveAccessor} does not draw a second time beside it ({@link #curveUnderOption}).
+ * Makes an {@link AlphaBlendOption} field render as {@link BlendOptionSelector} — every shape drawn, and the owner's
+ * own {@link RichCurve} field under {@code Custom} only — wherever LDLib2 draws a class from its {@code @Configurable}
+ * fields (a notify such as a Motion Warping window's Added Translation Easing, a component): the transition's row, from
+ * one {@code @Configurable} line. The curve row is the one every curve has ({@link CurveFieldConfigurator}), which
+ * {@code RichCurveAccessor} then does not draw a second time beside it ({@link #curveUnderOption}).
  *
  * <p>Above LDLib2's enum accessor ({@code priority}), which would otherwise take the field as any enum: a list of names
- * with no shapes, and the curve beside it always editable whatever was picked — Unreal hides it
- * ({@code EditCondition="AddTranslationEasingFunc==EAlphaBlendOption::Custom", EditConditionHides},
- * {@code RootMotionModifier.h:384-386}).
+ * with no shapes, and the curve beside it always editable whatever was picked. Unreal hides it
+ * ({@code EditCondition="AddTranslationEasingFunc==EAlphaBlendOption::Custom", EditConditionHides}).
  */
 @LDLRegisterClient(name = "es_alpha_blend_option", registry = "ldlib2:configurator_accessor", priority = 1)
 public class AlphaBlendOptionAccessor extends TypesAccessor<AlphaBlendOption> {

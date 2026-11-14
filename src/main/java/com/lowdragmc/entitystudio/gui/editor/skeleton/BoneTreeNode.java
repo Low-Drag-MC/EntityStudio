@@ -11,33 +11,20 @@ import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A bone of a rig, as a {@link com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList} node — with an
- * optional <b>filter</b>.
+ * A bone of a rig, as a {@link com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList} node, with an optional filter.
  *
- * <p>Value-equal over (parent chain, dimension, name) — the {@code ESObjectTreeNode} pattern, and
- * what lets the tree's expansion and selection sets survive the nodes being recreated on every
- * {@link #getChildren()}.
+ * <p>Value-equal over (parent chain, dimension, name), as {@code ESObjectTreeNode} is: that is what lets the tree's
+ * expansion and selection survive the nodes being recreated on every {@link #getChildren()}.
  *
- * <h2>⚠️ Why there is a filter at all</h2>
+ * <p>Why a filter: both bone trees open fully expanded on purpose (a tree showing two rows makes a 25-bone rig look
+ * like a two-bone one; Unreal's Skeleton Tree opens expanded too), and that is wrong at the several hundred joints
+ * of {@code mixamorig_*} and Rigify {@code DEF-*} rigs, where finding one bone means scrolling past every finger. A
+ * filter rather than a shallower default, because they are not alternatives: expanded is right for reading the rig, a
+ * filter for finding one bone in it.
  *
- * <p>Both bone trees open <b>fully expanded</b>, deliberately: a tree showing two rows makes a
- * 25-bone rig look like a two-bone one, and Unreal's Skeleton Tree opens expanded for the same
- * reason. That trade is right at 25 bones and wrong at 200 — and 200 is what the library actually
- * holds: {@code mixamorig_*} and Rigify {@code DEF-*} rigs run to several hundred joints, where
- * finding one bone means scrolling past every finger. It was already visible at 25: the blend
- * profile list below the bone tree in the blueprint's Skeleton pane sat <i>below the bottom of the
- * pane</i> on the fox.
- *
- * <p>The answer is a filter rather than a shallower default, because the two are not alternatives —
- * an expanded tree is right when you are reading the rig, and a filter is what you want when you are
- * looking for one bone in it.
- *
- * <h2>What a filter shows</h2>
- *
- * <p>Matches <b>and their ancestors</b>, so a match is still shown where it lives rather than in a
- * flat list; a bone's subtree is not pulled in by its parent matching. Filtering only decides what
- * is <i>drawn</i> — every action still acts on the document, so "include this bone and its children"
- * on a filtered row covers the children that are not on screen, which is the point of that action.
+ * <p>A filter shows matches and their ancestors, so a match is shown where it lives; a bone's subtree is not pulled in
+ * by its parent matching. It only decides what is drawn: "include this bone and its children" on a filtered row still
+ * covers the children that are not on screen.
  */
 @EqualsAndHashCode
 public final class BoneTreeNode implements ITreeNode<String, Void> {
@@ -48,12 +35,9 @@ public final class BoneTreeNode implements ITreeNode<String, Void> {
     @EqualsAndHashCode.Exclude
     private final int index;
     /**
-     * Which joints to draw, or {@code null} for all of them.
-     *
-     * <p>⚠️ Excluded from equality along with the rig: every node of one tree shares one filter, so
-     * it can never distinguish two nodes of the same tree — and including it would make every node
-     * compare unequal to itself across a filter change, throwing away the expansion state the tree
-     * is about to be rebuilt with anyway.
+     * Which joints to draw, or {@code null} for all of them. Excluded from equality: every node of a tree shares it,
+     * so it never tells two nodes apart, and including it would make a node unequal to itself across a filter change
+     * and lose the expansion state.
      */
     @EqualsAndHashCode.Exclude
     @Nullable
@@ -88,8 +72,7 @@ public final class BoneTreeNode implements ITreeNode<String, Void> {
      * The rig, showing only the bones whose name contains {@code query} and their ancestors.
      *
      * @param query case-insensitive; blank shows everything
-     * @return null when the rig has no root, or when nothing matches — an empty tree is the honest
-     *         answer to a query that found nothing, and the caller says so in words
+     * @return null when the rig has no root or nothing matches; the caller says so in words
      */
     @Nullable
     public static BoneTreeNode rootOf(Skeleton skeleton, String query) {
@@ -110,8 +93,7 @@ public final class BoneTreeNode implements ITreeNode<String, Void> {
     /**
      * Which joints a query leaves on screen: every match, and every ancestor of a match.
      *
-     * @return null when the query is blank, which every caller reads as "no filter" rather than
-     *         allocating and testing an all-true array on the common path
+     * @return null when the query is blank, meaning "no filter" (saves an all-true array on the common path)
      */
     @Nullable
     private static boolean[] visibleFor(Skeleton skeleton, String query) {

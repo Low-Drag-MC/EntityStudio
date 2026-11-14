@@ -17,7 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * The Move Graph row: the asset library <b>plus</b> Unreal's shipped layered moves, which are Java
+ * The Move Graph row: the asset library plus Unreal's shipped layered moves, which are Java
  * ({@link BuiltInMoveGraphs}) and have no file to browse to — the shape {@link BlueprintRefConfigurator}
  * has for blueprints, and for the same reason: a built-in is a second source of choices for this field,
  * not a synthetic entry in an author's library.

@@ -15,24 +15,20 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Editor-only facts about assets that cannot carry them themselves</b> — the library's sidecar.
+ * Editor-only facts about assets that cannot carry them themselves: the library's sidecar.
  *
- * <p>An asset the author can write keeps its editor segment in its own file ({@code esEditor}, the
- * part the runtime never reads). An asset in an import's {@code cache/} cannot be written and is
- * regenerated on the next import, so a preview choice made on one had nowhere to go and was
- * re-inferred — and re-guessed — every time the tab opened. This is where it goes: one file beside
- * the library, keyed by the asset's own path, surviving re-import because it is not in the cache.
+ * <p>An asset the author can write keeps its editor segment in its own file ({@code esEditor}, the part the runtime
+ * never reads). An asset in an import's {@code cache/} cannot be written and is regenerated on the next import, so a
+ * preview choice made on one had nowhere to go and was re-guessed every time the tab opened. It goes here: one file
+ * beside the library, keyed by the asset's own path, surviving re-import because it is not in the cache.
  *
- * <p>Unreal has no equivalent because Unreal has no read-only imported assets: an import produces a
- * regular asset that carries {@code PreviewSkeletalMesh} itself. Ours does not, so this is the
- * smallest thing that gives the same guarantee — "set it once, and reopening finds it".
+ * <p>Unreal has no equivalent because it has no read-only imported assets: an import produces a regular asset that
+ * carries {@code PreviewSkeletalMesh} itself. This is the smallest thing that gives the same guarantee — set it once,
+ * and reopening finds it.
  *
- * <h2>It shrinks as well as grows</h2>
- *
- * <p>A record follows its asset: {@link #rename} moves it when the asset is renamed, {@link #forget}
- * drops it when the asset is removed through the editor, and {@link #pruneDead} — run every time
- * the file is loaded or written — drops every record whose asset is no longer on disk, which covers
- * a source deleted with its whole {@code cache/} folder, a re-import under a new uuid, and files
+ * <p>A record follows its asset: {@link #rename} moves it, {@link #forget} drops it when the asset is removed through
+ * the editor, and every record whose asset is no longer on disk is dropped whenever the file is loaded (and by
+ * {@link #pruneDead}) — a source deleted with its whole {@code cache/} folder, a re-import under a new uuid, files
  * removed behind the editor's back. Nothing here is append-only.
  *
  * <p>Loaded on first use, written through on every change. Editor thread only.
@@ -146,9 +142,8 @@ public final class EditorMeta {
     }
 
     /**
-     * Drops every record whose asset is no longer on disk. Runs on every load and write; call it
-     * after a removal that bypassed {@link #forget} — a whole {@code cache/} folder going with its
-     * source, say.
+     * Drops every record whose asset is no longer on disk, as every load of the file does; call it after a removal
+     * that bypassed {@link #forget} — a whole {@code cache/} folder going with its source, say.
      *
      * @return how many records went
      */
@@ -162,10 +157,9 @@ public final class EditorMeta {
     }
 
     /**
-     * A listener that writes an asset's preview choice through to the sidecar whenever it changes —
-     * for an editor whose document cannot be saved. Hang it on the editor state's change list; it
-     * compares before it writes, so the every-frame changes a playing transport makes cost two
-     * comparisons and no I/O.
+     * A listener that writes an asset's preview choice through to the sidecar whenever it changes, for an editor whose
+     * document cannot be saved. Hang it on the editor state's change list; it compares before it writes, so the
+     * every-frame changes a playing transport makes cost two comparisons and no I/O.
      */
     public static Runnable follow(
             @Nullable IResourcePath asset, Supplier<PreviewSubject> subject, Supplier<String> skeletonRef) {
@@ -260,8 +254,8 @@ public final class EditorMeta {
         }
         loaded = read;
         loadedFrom = file;
-        // ⚠️ before anything reads it: a record whose asset is gone is never seen, so nothing can
-        // act on it, and the file does not carry the dead forward
+        // before anything reads it: a record whose asset is gone is never seen, so nothing can act on it, and the file
+        // does not carry the dead forward
         if (prune(read) > 0) {
             save(read);
         }

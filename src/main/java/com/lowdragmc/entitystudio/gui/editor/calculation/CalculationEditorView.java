@@ -22,7 +22,7 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The damage-formula editor</b> — Unreal's Execution Calculation Blueprint editor, in the two
+ * The damage-formula editor — Unreal's Execution Calculation Blueprint editor, in the two
  * panes that matter (doc 33 §24):
  *
  * <pre>
@@ -34,13 +34,11 @@ import org.jetbrains.annotations.Nullable;
  * └────────────────────────────────────┴──────────────┘
  * </pre>
  *
- * <p>⚠️⚠️⚠️ <b>The Details pane is why this view exists.</b> A calculation was a bare
- * {@code GraphResource} — the stock graph editor and nothing else — which is <b>the same shape M4's
- * first ability had and was rejected for</b>, in the same milestone. Unreal's calculation classes
- * carry {@code EditDefaultsOnly} properties shown beside the Blueprint; a graph-only editor has
- * nowhere to put them, so they were simply missing.
+ * <p>The Details pane is why this view exists: Unreal's calculation classes carry {@code EditDefaultsOnly} properties
+ * shown beside the Blueprint, and the stock graph editor (a bare {@code GraphResource}, the shape the first ability
+ * had and was rejected for) has nowhere to put them.
  *
- * <p>⚠️ One Save, for both halves — see {@link CalculationGraphEditorView#serializeGraph()}.
+ * <p>One Save, for both halves ({@link CalculationGraphEditorView#serializeGraph()}).
  */
 public class CalculationEditorView extends View {
 
@@ -109,7 +107,7 @@ public class CalculationEditorView extends View {
         }
     }
 
-    /** ⚠️ Closing a clean formula asks nothing — {@code View.onClose()} would ask unconditionally. */
+    /** Closing a clean formula asks nothing; {@code View.onClose()} would ask unconditionally. */
     @Override
     protected void onClose() {
         if (!graphEditor.isDirty()) {

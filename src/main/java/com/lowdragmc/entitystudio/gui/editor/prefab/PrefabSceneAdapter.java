@@ -24,16 +24,14 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Keeps an LDLib2 scene graph mirroring a prefab tree (design doc 17 §3'.4).
+ * Keeps an LDLib2 scene graph mirroring a prefab tree (doc 17 §3'.4).
  *
- * <p>The prefab tree is the truth; this is a view of it. Structure flows one way — objects created
- * or removed in the data get proxies created or removed here — and only transforms flow back, and
- * only because the gizmo and the inspector write into the proxy
- * ({@link ESObjectProxy#sync()} decides the direction per object).
+ * <p>The prefab tree is the truth; this is a view of it. Structure flows one way: objects created or removed in the
+ * data get proxies created or removed here. Transforms are not mirrored at all: {@code ESTransform} is LDLib2's
+ * {@code ITransform}, so the gizmo and the Inspector write the object's own (see {@link ESObjectProxy}).
  *
- * <p>The structure pass runs on the UI tick rather than inside the scene's own frame callback:
- * attaching a proxy registers it with the scene, and the scene registers objects into the very map
- * it is iterating while it renders.
+ * <p>The structure pass runs on the UI tick rather than inside the scene's own frame callback: attaching a proxy
+ * registers it with the scene, into the very map the scene is iterating while it renders.
  */
 public class PrefabSceneAdapter {
 
@@ -41,11 +39,9 @@ public class PrefabSceneAdapter {
     /** Identity-keyed: two objects with the same name and transform are still two objects. */
     private final Map<ESObject, ESObjectProxy> proxies = new IdentityHashMap<>();
     /**
-     * The document being edited — <b>a tree with an owner</b>, the same shape an entity's mount has.
-     *
-     * <p>It used to be a bare {@code ESObject} with an environment stapled to it from the side,
-     * which is why a component in the editor could report a movement mode while having no host to
-     * be in: nothing owned the tree, so nothing could be asked whether it was in a world.
+     * The document being edited: a tree with an owner, the same shape an entity's mount has. It used to be a bare
+     * {@code ESObject} with an environment stapled on, so a component in the editor could report a movement mode with
+     * no host to be in: nothing owned the tree to be asked whether it was in a world.
      */
     @Nullable
     private PrefabInstance tree;
@@ -53,11 +49,9 @@ public class PrefabSceneAdapter {
     @Nullable
     private ESObjectProxy rootProxy;
     /**
-     * What the Hierarchy has selected, so a gizmo can draw itself differently when it is the one
-     * being edited.
-     *
-     * <p>⚠️ Held here rather than read from {@code ESEditor}: this is per <b>document</b>, and a
-     * gizmo is a stateless singleton shared by every open one.
+     * What the Hierarchy has selected, so a gizmo can draw itself differently when it is the one being edited. Held
+     * here rather than read from {@code ESEditor}: this is per document, and a gizmo is a stateless singleton shared
+     * by every open one.
      */
     @Nullable
     private ESObject selected;
@@ -76,8 +70,8 @@ public class PrefabSceneAdapter {
     public void show(@Nullable PrefabInstance newTree) {
         ESObject newRoot = newTree == null ? null : newTree.root();
         this.tree = newTree;
-        // clear EVERYTHING (Photon clearScene approach): targeted removal kept missing objects
-        // registered through side paths, leaving the old model rendering into the next project
+        // clear everything, as Photon's clearScene does: targeted removal missed objects registered through side
+        // paths, leaving the old model rendering into the next project
         for (var sceneObject : new ArrayList<>(sceneEditor.getAllSceneObjects())) {
             sceneEditor.removeSceneObjectInternal(sceneObject);
         }
@@ -95,12 +89,9 @@ public class PrefabSceneAdapter {
     }
 
     /**
-     * Where a click in this viewport sends its selection.
-     *
-     * <p>⚠️ Null is the ordinary case: the three preview panels build an adapter of their own and
-     * have no Hierarchy and no Inspector to select into. Asking a static for "the editor" instead
-     * meant a click on the model in a preview selected that preview rig's object into the prefab
-     * editor's panel — an object from a tree that editor does not own.
+     * Where a click in this viewport sends its selection. Null is the ordinary case: the preview panels build an
+     * adapter of their own and have no Hierarchy or Inspector to select into. Asking a static for "the editor"
+     * instead selected a preview rig's object into the prefab editor's panel, an object from a tree it does not own.
      */
     @Nullable
     private Consumer<ESObject> onSelect;
@@ -140,12 +131,9 @@ public class PrefabSceneAdapter {
     }
 
     /**
-     * Whether this viewport has a selection at all.
-     *
-     * <p>⚠️ A gizmo draws for the selected object, which is the right rule in the prefab editor and
-     * no rule at all in a preview panel: there is no Hierarchy there, nothing is ever selected, and
-     * "only the selected one" silently means "none". A physics chain was invisible in the one
-     * viewport built for tuning it. Where there is no selection, every object counts as selected.
+     * Whether this viewport has a selection at all. Where it has none, every object counts as selected: a preview
+     * panel has no Hierarchy, so "draw for the selected one" silently meant none, and a physics chain was invisible
+     * in the viewport built for tuning it.
      */
     public void setSelectionDriven(boolean driven) {
         this.selectionDriven = driven;
@@ -201,12 +189,11 @@ public class PrefabSceneAdapter {
         if (root == null || rootProxy == null) {
             return;
         }
-        // ⚠️ What left the tree goes FIRST, before anything new comes in. A proxy's transform answers
-        // to its object's uuid (the scene indexes by it), and a nested prefab placed again — Revert
-        // All, an Apply, its source saved — swaps a subtree for one answering to the very same ids.
-        // Mirrored the other way round, the new proxy joined its parent while the old one was still
-        // there under the same id: the parent's child-id list skipped the duplicate, fell out of step
-        // with its child list, and the next reorder indexed past its end.
+        // What left the tree goes first, before anything new comes in. A proxy's transform answers to its object's
+        // uuid (the scene indexes by it), and a nested prefab placed again (Revert All, an Apply, its source saved)
+        // swaps in a subtree with the very same ids. The other way round, the new proxy joined its parent while the
+        // old one was still there under the same id: the parent's child-id list skipped the duplicate, fell out of
+        // step with its child list, and the next reorder indexed past its end.
         Set<ESObject> live = new HashSet<>();
         root.forEachInSubtree(live::add);
         if (live.size() != proxies.size() || !live.containsAll(proxies.keySet())) {
@@ -251,27 +238,23 @@ public class PrefabSceneAdapter {
     // ---- the two passes, driven by the root proxy ----
 
     /**
-     * ⚠️ <b>The editor drives its own document.</b> An entity's trees are driven by
-     * {@code ESLevelRuntime} (tick) and {@code ESFrameDriver} (frame); a document is on neither,
-     * because it is not in a level and no renderer has ever drawn it into the world. So the editor
-     * pumps it, and the two calls below are the only place that happens.
+     * The editor drives its own document. An entity's trees are driven by {@code ESEntityTicker} (tick) and
+     * {@code ESFrameDriver} (frame); a document is on neither, since it is not in a level and nothing draws it into
+     * the world, so the editor pumps it, here and in {@link #updateTick} only.
      *
-     * <p>{@code seen = true}: a document is the thing the window is open on, which is the closest
-     * honest answer to "is anyone looking at it".
+     * <p>Seen is always true: the window is open on the document.
      */
     void updateFrame(float deltaSeconds) {
         if (tree != null) {
             long started = System.nanoTime();
             float scaled = deltaSeconds * timeScale;
             tree.updateFrame(scaled, true);
-            // the worker halves ran inline, so the frame's end follows at once — a document's
-            // notifies light up the timeline on the frame they cross
+            // the worker halves ran inline, so the frame's end follows at once: a document's notifies light up the
+            // timeline on the frame they cross
             tree.afterFrame(scaled);
-            // ⚠️ Measured around the tree's own two calls and nothing else: this is the number the
-            // viewport's readout shows as "anim", and what makes it worth showing is that it
-            // separates a heavy rig from a busy machine. The editor drives this itself and at full
-            // rate — a preview is never throttled by the update-rate optimisation, because nothing
-            // has measured how big it is on screen.
+            // Measured around the tree's own two calls and nothing else: the viewport's "anim" readout, which
+            // separates a heavy rig from a busy machine. A preview runs at full rate, never throttled by the
+            // update-rate optimisation, since nothing measures how big it is on screen.
             animationTime.sample(System.nanoTime() - started);
             if (afterFrame != null) {
                 afterFrame.run();
@@ -293,32 +276,27 @@ public class PrefabSceneAdapter {
     private BiConsumer<PoseStack, MultiBufferSource> overlay;
 
     /**
-     * Runs right after the tree has been advanced, once per drawn frame — where a transport reads
-     * the position its playhead should show. On the UI tick (20 Hz) instead, a playhead over a
-     * 144 Hz viewport visibly stepped, seven frames at a time.
+     * Runs right after the tree has been advanced, once per drawn frame: where a transport reads the position its
+     * playhead should show. On the 20 Hz UI tick instead, a playhead over a 144 Hz viewport visibly stepped.
      */
     public void setAfterFrame(@Nullable Runnable afterFrame) {
         this.afterFrame = afterFrame;
     }
 
     /**
-     * Something drawn <b>through</b> the tree, after its meshes, in the same pass and buffer — the
-     * skeleton editor's bone-weight lines, and the rig the clip and montage editors draw for a
-     * focused bone: three viewports through one slot. Drawn before the meshes instead (in the
-     * world's before-render slot), an x-ray line is simply painted over by the opaque mesh that
-     * follows it.
+     * Something drawn through the tree, after its meshes, in the same pass and buffer: the skeleton editor's
+     * bone-weight lines, the rig the clip and montage editors draw for a focused bone. Drawn before the meshes
+     * instead (the world's before-render slot), an x-ray line is painted over by the opaque mesh that follows it.
      */
     public void setOverlay(@Nullable BiConsumer<PoseStack, MultiBufferSource> overlay) {
         this.overlay = overlay;
     }
 
     /**
-     * <b>The document's meshes</b>, once, from the tree root — the same walk the world draws an
-     * entity's trees with, and nothing the editor adds for the author.
-     *
-     * <p>The root proxy draws the viewport through this, and anything that shows the same scene from
-     * another camera — a camera's preview — draws it through this too, so the two cannot disagree
-     * about what is in it: hidden in the Hierarchy is hidden in both.
+     * The document's meshes, once, from the tree root: the walk the world draws an entity's trees with, and nothing
+     * the editor adds for the author. The root proxy draws the viewport through this, and so does anything showing
+     * the scene from another camera (a camera's preview), so the two cannot disagree about what is in it: hidden in
+     * the Hierarchy is hidden in both.
      */
     public void drawContent(PoseStack poseStack, MultiBufferSource buffers) {
         ESObject root = root();
@@ -331,16 +309,14 @@ public class PrefabSceneAdapter {
     }
 
     /**
-     * Runs the overlay and flushes what it queued <b>with the depth test off</b>, then puts the
-     * test back for whatever the pass draws next.
+     * Runs the overlay and flushes what it queued with the depth test off, then puts the test back for whatever the
+     * pass draws next.
      *
-     * <p>⚠️ Not optional, and not the render type's job: LDLib2's {@code noDepthLines} carries
-     * vanilla's {@code NO_DEPTH_TEST} shard, and that shard sets up <i>nothing</i> — it exists for a
-     * pipeline in which the test is already off between passes. Inside a scene pass it is on, left
-     * so by the mesh draw calls that ran just before, so an "x-ray" line queued here was in fact
-     * depth-tested against the body it sits inside and lost every pixel of it. The transform gizmo
-     * has always drawn under the same rule ({@code TransformGizmo.preDraw} disables the test itself),
-     * which is why it never had the problem and why this looks like it.
+     * <p>Not optional, and not the render type's job: LDLib2's {@code noDepthLines} carries vanilla's
+     * {@code NO_DEPTH_TEST} shard, which sets up nothing (it is for a pipeline where the test is already off between
+     * passes). Inside a scene pass the mesh draws just before leave it on, so an x-ray line queued here was
+     * depth-tested against the body it sits inside and lost every pixel. The transform gizmo works the same way
+     * ({@code TransformGizmo.preDraw} disables the test itself).
      */
     void drawOverlay(PoseStack poseStack, MultiBufferSource buffers) {
         if (overlay == null) {
@@ -351,12 +327,10 @@ public class PrefabSceneAdapter {
             return;
         }
         source.endBatch(); // the meshes go out first, under the pass's own state
-        // ⚠️ The test goes off AROUND the overlay, not only around the flush at the end. A buffer
-        // source has one builder: the moment an overlay asks for a second render type — which the
-        // skeleton lines now do, one width for the rig and a heavier one for the selected bone — the
-        // source ends and DRAWS the first batch right there. Flushed with the test still on, those
-        // lines are depth-tested against the body they live inside and lose every pixel that
-        // matters: the bones inside the mesh vanished and the ones sticking out of it did not.
+        // The test goes off around the overlay, not only around the flush at the end. A buffer source has one
+        // builder: the moment an overlay asks for a second render type (the skeleton lines use one width for the rig
+        // and a heavier one for the selected bone) the source draws the first batch right there, and with the test
+        // still on the bones inside the mesh vanished.
         RenderSystem.disableDepthTest();
         try {
             overlay.accept(poseStack, buffers);
@@ -367,18 +341,17 @@ public class PrefabSceneAdapter {
     }
 
     /**
-     * <b>Every gizmo in the tree, after the meshes, with the depth test off.</b>
+     * Every gizmo in the tree, after the meshes, with the depth test off.
      *
-     * <p>⚠️ One pass rather than one per proxy, and it is the depth test that forces it. A collider
-     * outline is there to say where a volume is <i>inside</i> the body it wraps, so it has to be
-     * drawn over the mesh — and "over" is a property of when the batch is flushed, not of the render
-     * type. Left to each proxy, a gizmo went into the same line batch as everything else and came out
-     * depth-tested against a mesh that had already been drawn, so every outline that mattered was
-     * exactly the one that vanished. Same rule and same reason as {@link #drawOverlay}.
+     * <p>One pass rather than one per proxy, because of the depth test. A collider outline says where a volume is
+     * inside the body it wraps, so it has to be drawn over the mesh, and "over" is a matter of when the batch is
+     * flushed, not of the render type alone. Left to each proxy, a gizmo went into the shared line batch and was
+     * depth-tested against a mesh already drawn, so the outlines that mattered vanished. Same rule as
+     * {@link #drawOverlay}.
      *
-     * <p>The transform is pushed and popped <b>around each object</b>, not nested down the walk:
-     * {@code ESTransform.localToWorld()} is already root-relative, so composing a parent's with a
-     * child's would apply the ancestors twice.
+     * <p>The transform is pushed and popped around each object, not nested down the walk:
+     * {@code ESTransform.localToWorld()} is already root-relative, so composing a parent's with a child's would apply
+     * the ancestors twice.
      */
     void drawGizmos(PoseStack poseStack, MultiBufferSource buffers, float partialTicks) {
         ESObject root = root();
@@ -399,7 +372,7 @@ public class PrefabSceneAdapter {
         }
     }
 
-    /** ⚠️ Prunes on the eye, subtree and all — the same point {@code PrefabRenderWalk} prunes at. */
+    /** Prunes on the eye, subtree and all: the same point {@code PrefabRenderWalk} prunes at. */
     private void gizmos(ESObject object, PoseStack poseStack, MultiBufferSource buffers, float partialTicks) {
         if (EditorVisibility.isHidden(object)) {
             return;

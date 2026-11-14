@@ -14,14 +14,11 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Makes an {@link AssetRef} field render as the asset picker, from the annotation alone.
+ * Makes an {@link AssetRef} field render as the asset picker, from the annotation alone: the library comes off the
+ * field's {@link ESAssetRef} (LDLib2 hands the accessor the {@code Field} for metadata the type cannot carry).
  *
- * <p>Which library it picks from comes off the field's {@link ESAssetRef}. LDLib2 hands the
- * {@code Field} to the accessor for exactly this — metadata the type itself cannot carry.
- *
- * <p>It builds the row through {@link InspectorFields} rather than constructing the picker widget,
- * so the existing inversion still holds: with no editor installed the row degrades to the plain
- * text box instead of dragging the resource panel into every headless host.
+ * <p>Built through {@link InspectorFields} rather than as the picker widget, so with no editor installed the row
+ * degrades to a plain text box instead of dragging the resource panel into every headless host.
  */
 @LDLRegisterClient(name = "es_asset_ref", registry = "ldlib2:configurator_accessor")
 public class AssetRefAccessor extends TypesAccessor<AssetRef> {
@@ -43,11 +40,9 @@ public class AssetRefAccessor extends TypesAccessor<AssetRef> {
             boolean forceUpdate,
             @Nullable Field field,
             @Nullable Object owner) {
-        // An unannotated field, or one naming a kind nobody registered, still gets a working row
-        // rather than a component that cannot be edited at all. MESH is the stand-in and it is
-        // arbitrary — the annotation is what makes the row right, and this only decides which
-        // library such a field browses. It used to be PREFAB, which stopped meaning anything when
-        // prefabs became the editor's document rather than a browsable resource.
+        // an unannotated field, or one naming an unregistered kind, still gets a working row. MESH is an arbitrary
+        // stand-in (it was PREFAB, which stopped meaning anything once prefabs became the editor's document rather
+        // than a browsable resource)
         ESAssetKind<?> kind = field != null && field.isAnnotationPresent(ESAssetRef.class)
                 ? ESAssetKinds.byId(field.getAnnotation(ESAssetRef.class).value())
                 : null;

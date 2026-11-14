@@ -21,9 +21,10 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Chain presets</b> (doc 56 §17.14) — a chain's settings kept to be copied into a chain, the curve library's way (doc 53):
- * the built-in ones ({@link ChainPresets}) beside those saved from a chain or made here; loading one copies it in, nothing is
- * linked. Made with the panel's Add like any other asset, and opened — a built-in to look at — in a tab of its own.
+ * Chain presets (doc 56 §17.14): a chain's settings kept to be copied into a chain, the curve library's way (doc 53).
+ * The built-in ones ({@link ChainPresets}) sit beside those saved from a chain or made here; loading one copies it in,
+ * nothing is linked. Made with the panel's Add like any other asset, and opened (a built-in to look at) in a tab of
+ * its own.
  */
 public class ChainPresetResource extends Resource<ChainPreset> {
 

@@ -9,18 +9,15 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A bone field</b>: a text box that also takes a bone dragged off any skeleton tree, and says
- * when the rig it is checked against has no bone of that name.
+ * A bone field: a text box that also takes a bone dragged off any skeleton tree, and says when the rig it is checked
+ * against has no bone of that name.
  *
- * <p>Drawn for every {@code BoneName} field by {@link BoneNameAccessor}, so a notify, a component
- * or a node declares the field and gets the drop for free. Which rig to check against is not
- * something a field can know — the same notify is inspected beside a clip's preview one day and a
- * montage's the next — so the editor that inspects it says, through {@link #checkAgainst}; until
- * then the name is only text.
+ * <p>Drawn for every {@code BoneName} field by {@link BoneNameAccessor}. Which rig to check against a field cannot know
+ * (the same notify is inspected beside a clip's preview and a montage's), so the inspecting editor says, through
+ * {@link #checkAgainst}; until then the name is only text.
  *
- * <p>Typing still works, and an unknown name is still accepted: a clip authored for a rig this
- * preview does not show is not wrong, it is merely not checkable here — Unreal's Persona shows
- * the same red for a socket the preview mesh lacks and keeps the name.
+ * <p>An unknown name is still accepted: a clip authored for a rig this preview does not show is not wrong, only not
+ * checkable here. Unreal's Persona likewise shows red for a socket the preview mesh lacks and keeps the name.
  */
 public class BoneNameConfigurator extends StringConfigurator {
 
@@ -51,9 +48,9 @@ public class BoneNameConfigurator extends StringConfigurator {
     }
 
     /**
-     * ⚠️ {@code setValue(…, true)}, which pushes the name into the box <b>and</b> writes it —
-     * {@code updateValueActively} alone writes without telling the box, and a box built without
-     * {@code forceUpdate} would go on showing the old name for ever (see {@code BlendProfileOptions}).
+     * {@code setValue(…, true)}, which pushes the name into the box and writes it: {@code updateValueActively} alone
+     * writes without telling the box, and a box built without {@code forceUpdate} would go on showing the old name (see
+     * {@code BlendProfileOptions}).
      */
     @Override
     protected void onDropObject(@Nullable Object object) {

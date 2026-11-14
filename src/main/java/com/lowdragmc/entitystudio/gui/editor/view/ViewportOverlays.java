@@ -18,27 +18,23 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The overlays a viewport shows over itself</b> — the host of {@code IComponentOverlay}: whatever
- * the selected object's components offer, plus whatever the author pinned.
+ * The overlays a viewport shows over itself — the host of {@code IComponentOverlay}: whatever the selected object's
+ * components offer, plus whatever the author pinned.
  *
- * <p>Unity's Scene view overlay canvas, and Unreal's {@code SLevelViewport::PreviewSelectedCameraActors}:
- * the component supplies the content ({@code Overlay.CreatePanelContent} /
- * {@code GetEditorPreviewInfo}), the viewport decides when it is up, frames it, and places it.
+ * <p>Unity's Scene view overlay canvas, and Unreal's {@code SLevelViewport::PreviewSelectedCameraActors}: the
+ * component supplies the content ({@code Overlay.CreatePanelContent} / {@code GetEditorPreviewInfo}); the viewport
+ * decides when it is up, frames it, and places it.
  *
- * <h2>Where they go — Photon's</h2>
+ * <p>Placed as Photon's scene panels are: each sits in a frame ({@link OverlayFrame}) with a title to drag it by, goes
+ * where it is dropped, and from then on keeps to the viewport's nearest corner at the same share of the viewport's
+ * width and height away, so it stays put in a resized viewport and is never pushed out of it.
  *
- * <p>Each sits in a frame ({@link OverlayFrame}) with a title to drag it by, as Photon's scene panels
- * do: it goes where it is dropped, and from then on keeps to the viewport's corner nearest it, at the
- * same share of the viewport's width and height away from that corner — so it stays put in a viewport
- * that is resized, and is never pushed out of it.
+ * <p>Remembered per kind, not per overlay ({@link EditorPrefs}): an overlay lives only while its object is selected,
+ * and the next camera selected should come up where the author put the last one. The pin is not remembered: it is
+ * about the object being watched now.
  *
- * <p>⚠️ <b>Remembered per kind, not per overlay</b> ({@link EditorPrefs}): an overlay lives only as
- * long as its object is selected, and the next camera selected should come up where the author put
- * the last one. The pin is not: it is about the object being watched now.
- *
- * <p>Reconciled on the UI tick, like the scene mirror: the selection, the components on the object,
- * their switches and the menu's all change under it, and asking every tick is the one way to follow
- * all of them without each having to announce itself.
+ * <p>Reconciled on the UI tick, like the scene mirror: the selection, the object's components, their switches and the
+ * menu's all change under it, and asking every tick follows all of them without each announcing itself.
  */
 public final class ViewportOverlays {
 
@@ -314,7 +310,7 @@ public final class ViewportOverlays {
         frame.fracX = EditorPrefs.number(key(kind, FRAC_X), 0f);
         frame.fracY = EditorPrefs.number(key(kind, FRAC_Y), 0f);
         frame.setCollapsed(EditorPrefs.flag(key(kind, COLLAPSED), false));
-        // ⚠️ Two of a kind — one pinned, one selected — would otherwise sit exactly on each other
+        // two of a kind (one pinned, one selected) would otherwise sit exactly on each other
         float width = viewportWidth();
         float height = viewportHeight();
         while (width > 0f && height > 0f && anchoredAt(frame)) {

@@ -10,7 +10,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 
 /**
- * <b>How the curve editors draw</b> — lines and shapes whose edges fade out over one screen pixel, so a slope reads as a slope
+ * How the curve editors draw — lines and shapes whose edges fade out over one screen pixel, so a slope reads as a slope
  * and not as a staircase, and a handle is round.
  *
  * <p>Built here rather than taken from LDLib2: {@code DrawerHelper.drawLines} is a hard-edged quad per segment (a cubic segment
@@ -267,7 +267,7 @@ public final class CurveDrawing {
     }
 
     /**
-     * <b>A key's or a handle's shape</b>, {@code size} across, centred on its point: drawn filled, and drawn round — the mark of
+     * A key's or a handle's shape, {@code size} across, centred on its point: drawn filled, and drawn round — the mark of
      * the one the mouse is over, which follows the shape it marks.
      */
     public enum Shape {

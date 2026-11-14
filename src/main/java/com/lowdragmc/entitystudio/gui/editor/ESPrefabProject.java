@@ -59,34 +59,22 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The editor's document is a prefab.</b> Opening one, editing it and saving it is the whole of
- * what this project type is.
+ * The editor's document is a prefab, the file the game loads. Opening one, editing it and saving it is the whole of
+ * this project type, so New, Open, Save and Save As in the File menu are LDLib2's project machinery, not new code.
  *
- * <p>There used to be two concepts and one of them was a ghost. {@code ESProject} was an
- * {@code .esproj} file whose entire content was a <i>copy</i> of an object tree, and beside it lived
- * the {@code .esprefab} files that the game actually reads. Saving wrote the copy; the game read the
- * original; nothing connected them. The reason was historical rather than considered — before doc 17
- * settled that a prefab is a document living in the asset library, the project <i>was</i> the tree,
- * and when prefabs moved out the project kept its own.
+ * <p>It replaced an {@code .esproj} whose content was a copy of an object tree, kept beside the {@code .esprefab} the
+ * game reads: saving wrote the copy, the game read the original, and nothing connected them — a leftover from before
+ * doc 17 made prefabs documents in the asset library.
  *
- * <p>So there is one now, and it is the file the game loads. New, Open, Save and Save As in the File
- * menu are new/open/save a <b>prefab</b>, which is also why none of them had to be built: LDLib2's
- * project machinery already is that, once the project is the right thing.
+ * <p>The file format is {@link PrefabFile}'s, not a project envelope: {@link IProject} would wrap the payload in
+ * {@code {meta, data}}, making {@code .esprefab} mean two things depending on who wrote it, and the runtime reader,
+ * which has no editor and no project, would have to know both. So {@link #serializeNBT} and {@link #deserializeNBT}
+ * are exactly what {@code PrefabFile} writes and reads: an existing prefab opens unchanged, and one saved here loads on
+ * a client that has never seen the editor.
  *
- * <h2>The file format is {@link PrefabFile}'s, not a project envelope</h2>
- *
- * <p>{@link IProject} would otherwise wrap the payload in {@code {meta, data}}, which would make
- * {@code .esprefab} mean two different things depending on who wrote it — and the runtime reader,
- * which has no editor and no project, would have to know about both. So {@link #serializeNBT} and
- * {@link #deserializeNBT} are overridden to be exactly what {@code PrefabFile} writes and reads.
- * The consequence worth stating: <b>an existing prefab opens unchanged, and one saved here is
- * loadable by a client that has never seen the editor.</b>
- *
- * <h2>Assets are not project data</h2>
- *
- * <p>Meshes, materials, clips and source models live in the global library and are referenced by
- * name. A project that owned them could not exist here: the client resolves those references at
- * runtime, with no project open and often no editor installed at all.
+ * <p>Assets are not project data. Meshes, materials, clips and source models live in the global library and are
+ * referenced by name: the client resolves those references at runtime, with no project open and often no editor
+ * installed at all.
  */
 public class ESPrefabProject implements IProject {
 
@@ -178,12 +166,9 @@ public class ESPrefabProject implements IProject {
     }
 
     /**
-     * <b>{@link PrefabFile}'s shape, verbatim.</b>
-     *
-     * <p>Not {@code IProject}'s {@code {meta, data}} envelope — see the class comment. Writing one
-     * format from the editor and reading another at runtime is the fault this whole type exists to
-     * remove, and it would not have shown up as an exception: a prefab saved from the editor would
-     * simply have drawn nothing.
+     * {@link PrefabFile}'s shape, verbatim, not {@code IProject}'s {@code {meta, data}} envelope (see the class
+     * comment). Writing one format from the editor and reading another at runtime would not show as an exception: a
+     * prefab saved from the editor would simply draw nothing.
      */
     @Override
     public CompoundTag serializeNBT(@NotNull HolderLookup.Provider provider) {
@@ -239,12 +224,10 @@ public class ESPrefabProject implements IProject {
     /**
      * Where prefabs live, and what a legal name is.
      *
-     * <p>A type of its own rather than {@link ProjectType#of}, for two reasons that both belong to
-     * the file dialog: it should open in the prefab folder rather than at the root of the asset
-     * library, and it must refuse a name that cannot become a {@link ResourceLocation}. The second
-     * is the one that matters — a prefab is <b>named</b> now, and a name that is legal for a
-     * filesystem and illegal for a {@code ResourceLocation} produces a file nothing can ever load,
-     * discovered long after a library has been built on it.
+     * <p>A type of its own rather than {@link ProjectType#of}, for the file dialog: it opens in the prefab folder
+     * rather than at the root of the asset library, and it refuses a name that cannot become a
+     * {@link ResourceLocation}. The second matters most: a prefab is referenced by name, and a name legal for a filesystem but not for a
+     * {@code ResourceLocation} makes a file nothing can ever load, found long after a library has been built on it.
      */
     private static final class PrefabProjectType extends ProjectType {
 

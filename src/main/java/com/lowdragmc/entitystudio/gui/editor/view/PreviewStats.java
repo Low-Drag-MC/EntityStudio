@@ -11,19 +11,14 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What is in a preview viewport, counted — and the lines that say so</b>: Persona's Mesh Info,
- * the triangles and vertices of everything being drawn, the bones driving them, and the frame cost
- * beside them.
+ * What is in a preview viewport, counted, and the lines that say so — Persona's Mesh Info: the triangles and vertices
+ * of everything being drawn, the bones driving them, and the frame cost beside them.
  *
- * <p>Pure arithmetic and formatting, with no UI and no client in it, so both halves can be tested
- * for what they are: which components are counted, what an invisible one contributes, what a mesh
- * shared by two renderers costs, and what the corner actually reads.
- * {@link PreviewStatsOverlay} — a {@code UIElement}, and therefore a class no headless test can even
- * load — does nothing but draw the result.
+ * <p>Pure arithmetic and formatting, with no UI and no client in it, so it can be tested headless;
+ * {@link PreviewStatsOverlay}, a {@code UIElement} no headless test can load, only draws the result.
  *
- * <p>⚠️ <b>Drawn triangles, not unique ones.</b> Two objects sharing a mesh count twice, because the
- * GPU draws it twice — the question an author asks of this readout is "what is this frame costing",
- * not "how big is the asset on disk". Unreal's own stat counts the same way.
+ * <p>Drawn triangles, not unique ones: two objects sharing a mesh count twice, because the GPU draws it twice. The
+ * question is "what is this frame costing", not "how big is the asset". Unreal's own stat counts the same way.
  */
 public final class PreviewStats {
 
@@ -53,12 +48,9 @@ public final class PreviewStats {
     }
 
     private static Counts count(ESObject object, Counts counts) {
-        // ⚠️ ONE gate, and it is the component's: isActive() is "switched on, and so is everything
-        // above me", so an object switched off takes its whole subtree out of the count without
-        // this walk having to notice. A second `if (!object.isEnabled()) return` was written here
-        // first, and a mutation that deleted it changed nothing at all — which is the definition of
-        // a check that is not being tested, and of one that can silently start disagreeing with the
-        // gate that does the work.
+        // one gate, the component's: isActive() is "switched on, and so is everything above me", so a switched-off
+        // object takes its subtree out of the count. A second check on the object here would be redundant (deleting
+        // it changes nothing, so nothing tests it) and could drift from the gate that does the work
         for (var component : object.components()) {
             if (component instanceof MeshRendererBase renderer && renderer.isActive()) {
                 counts = add(counts, renderer.mesh());
@@ -121,12 +113,10 @@ public final class PreviewStats {
     /**
      * The readout, line by line, for a frame rate handed in.
      *
-     * <p>⚠️ <b>Two different numbers, deliberately.</b> The frame rate is the whole client's — an
-     * editor shares its frame with the rest of Minecraft, and a number that pretended otherwise
-     * would be a lie. The milliseconds beside it are this preview's alone: the pose evaluation the
-     * editor drives itself ({@code PrefabSceneAdapter.updateFrame}), which is the part an author's
-     * own asset decides. 8 ms of animation at 30 fps is a heavy rig; 0.2 ms at 30 fps is something
-     * else on the machine, and telling those two apart from the outside is what this exists for.
+     * <p>Two different numbers, deliberately. The frame rate is the whole client's: an editor shares its frame with the
+     * rest of Minecraft. The milliseconds are this preview's alone, the pose evaluation the editor drives
+     * ({@code PrefabSceneAdapter.updateFrame}), the part the author's asset decides. 8 ms of animation at 30 fps is a
+     * heavy rig; 0.2 ms at 30 fps is something else on the machine.
      */
     public static List<String> lines(int fps, Source source) {
         List<String> lines = new ArrayList<>(4);
@@ -146,12 +136,8 @@ public final class PreviewStats {
     /**
      * A millisecond reading, at a precision that says something.
      *
-     * <p>⚠️ <b>"-" and not "0.00 ms"</b> for an unmeasured viewport: a zero there reads as "this
-     * preview costs nothing", which is a different claim from "nothing has been measured yet".
-     *
-     * <p>And three decimals below a millisecond, because that is where these numbers live — a clip
-     * preview evaluating one animation measured 0.004 ms, and printed to two decimals it says
-     * "0.00 ms", which is the same thing that unmeasured looks like.
+     * <p>"-", not "0.00 ms", for an unmeasured viewport: a zero reads as "costs nothing". Three decimals below a
+     * millisecond, because that is where these numbers live (a clip preview of one animation measured 0.004 ms).
      */
     static String cost(float millis) {
         if (millis < 0f) {

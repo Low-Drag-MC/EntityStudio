@@ -29,9 +29,9 @@ import org.joml.Vector2f;
  * the canvas contentRoot from the model position; the label reads the title as it is.
  *
  * <p>Interaction zones are exactly the two boxes you can see: the drawn outer frame (this element's padding band) starts
- * an arrow drag and lights up on hover, the inner body moves the box. They used to be an invisible 8px band inside the
- * body instead, which meant the cursor changed behaviour in the middle of the lighter box for no visible reason. Click
- * selects, double-click is the canvas's ({@link BoxGraphCanvas#openNode}), right-click opens its menu.
+ * an arrow drag and lights up on hover, the inner body moves the box. The rejected alternative, an invisible band inside
+ * the body, made the cursor change behaviour in the middle of the lighter box for no visible reason. Click selects, double-click is the canvas's
+ * ({@link BoxGraphCanvas#openNode}), right-click opens its menu.
  */
 public class BoxElement<N> extends UIElement {
     public static final float STATE_W = 130, STATE_H = 40;
@@ -45,7 +45,7 @@ public class BoxElement<N> extends UIElement {
     private static final int ENTRY_FILL = 0xFF2E6B36;
     private static final int SELECTED_COLOR = 0xFFFF8800;
     /**
-     * Wide enough that the frame reads as its own band at working zoom, not as a 1px seam — it IS the grab area for
+     * Wide enough that the frame reads as its own band at working zoom, not as a 1px seam: it is the grab area for
      * dragging out an arrow, so it has to be comfortably clickable.
      */
     public static final float FRAME_INSET = 7;
@@ -84,8 +84,8 @@ public class BoxElement<N> extends UIElement {
         style(style -> {
             style.setPipelineState(StyleOrigin.DEFAULT);
             style.setPipelineState(StyleOrigin.IMPORTANT);
-            // The FRAME is the arrow-drag zone, so arming it recolours the frame itself rather than washing an overlay
-            // over the whole box: the highlight then shows exactly the region that responds.
+            // the frame is the arrow-drag zone, so arming it recolours the frame itself rather than washing an overlay
+            // over the whole box: the highlight shows exactly the region that responds
             style.backgroundTexture(DynamicTexture.of(
                     () -> ringHover && isSelfOrChildHover() ? FRAME_ARMED : new ColorRectTexture(FRAME_FILL)));
             // four border states: selected, plain hover, the subclass's own (a live weight), idle

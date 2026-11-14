@@ -14,20 +14,15 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A viewport's scene, looked at through somebody else's camera</b> — Unreal's picture in picture
- * ({@code SLevelViewport::PreviewActors}): the same world drawn again from a view a component
- * supplies, with the game's show flags rather than the editor's.
+ * A viewport's scene, looked at through somebody else's camera — Unreal's picture in picture
+ * ({@code SLevelViewport::PreviewActors}): the same world drawn again from a view a component supplies, with the game's
+ * show flags rather than the editor's: a floor, the particles, every mesh of the document, and no grid, gizmos,
+ * transform handles or overlays.
  *
- * <p>So it draws what the game would — a floor, the particles, every mesh of the document — and none of
- * what the editor adds for the author: no grid, no gizmos, no transform handles, no overlays.
- *
- * <h2>Its own level, the viewport's particles</h2>
- *
- * <p>The floor is a block platform in a level of its own. Not the viewport's: a scene filters the level
- * it is given down to its own blocks ({@code Scene.createScene} sets the level's block filter), and
- * the viewport, which draws a grid, registers none — so a window onto that level read nothing but air.
- * The particle manager is the viewport's, so an effect plays in both. ⚠️ It never ticks it — the
- * viewport does, and a second tick would run every particle at double speed.
+ * <p>The floor is a block platform in a level of its own, not the viewport's: a scene filters the level it is given
+ * down to its own blocks ({@code Scene.createScene} sets the level's block filter), and the viewport, which draws a
+ * grid, registers none, so a window onto that level read nothing but air. The particle manager is the viewport's, so an
+ * effect plays in both; this never ticks it, since the viewport does and a second tick would double particle speed.
  *
  * <p>Not interactive: it is a picture of what the component sees, and the component is what the
  * author edits to change it.
@@ -89,8 +84,8 @@ public class ScenePreview extends Scene {
         }
         Vector3f eye = now.position.get(new Vector3f());
         renderer.setFov(lensFov(now));
-        // ⚠️ The lens's own up, not the world's: that is what carries its roll, and it also keeps a
-        // camera looking straight down from asking lookAt for a basis that does not exist.
+        // the lens's own up, not the world's: it carries the roll, and keeps a camera looking straight down from
+        // asking lookAt for a basis that does not exist
         renderer.setCameraLookAt(eye, now.forward(new Vector3f()).add(eye), now.up(new Vector3f()));
         super.drawBackgroundAdditional(guiContext);
     }

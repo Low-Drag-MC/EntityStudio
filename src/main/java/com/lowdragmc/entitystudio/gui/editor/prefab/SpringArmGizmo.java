@@ -16,15 +16,13 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a spring arm looks like in the viewport</b>: the arm, where the game puts it for a body
- * standing still — Unreal's spring arm visualizer, a line from the boom to its socket
- * ({@code SpringArmComponentVisualizer.cpp:21}).
+ * What a spring arm looks like in the viewport: the arm, where the game puts it for a body standing still. Unreal's
+ * spring arm visualizer, a line from the boom to its socket ({@code FSpringArmComponentVisualizer}).
  *
- * <p>From the arm's object up to the eyes it offsets (the pivot, a cross — also where a first-person
- * camera is), then back to the end (a smaller cross — where everything under this object hangs).
- * ⚠️ The first leg is not in Unreal, whose boom starts where the component is; ours starts at the
- * eyes and the object only offsets it, and without the leg the arm would float above the object that
- * drags it.
+ * <p>From the arm's object up to the eyes it offsets (the pivot, a cross, also where a first-person camera is), then
+ * back to the end (a smaller cross, where everything under this object hangs). The first leg is not in Unreal, whose
+ * boom starts where the component is; ours starts at the eyes and the object only offsets it, so without the leg the
+ * arm would float above the object that drags it.
  */
 public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
 
@@ -59,9 +57,8 @@ public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
     }
 
     /**
-     * An arm as placed, in the prefab's space: from {@code owner}'s origin up to the pivot, back to the
-     * end, a cross on each — whichever arm it is: one of ours, or vanilla's that a camera with no arm
-     * hangs off in third person.
+     * An arm as placed, in the prefab's space: from {@code owner}'s origin up to the pivot, back to the end, a cross
+     * on each. Any arm: one of ours, or vanilla's that a camera with no arm hangs off in third person.
      */
     static List<Pair<Vector3f, Vector3f>> edges(ESObject owner, CameraView placed) {
         Matrix4f object = owner.transform().localToWorld();
@@ -80,7 +77,7 @@ public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
         return edges;
     }
 
-    /** A small box on the pivot, where the arm starts — see {@link #pickBox}. */
+    /** A small box on the pivot, where the arm starts ({@link #pickBox}). */
     @Override
     public VoxelShape pickShape(SpringArmComponent arm) {
         ESObject owner = arm.owner();
@@ -88,9 +85,9 @@ public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
     }
 
     /**
-     * A box {@code half} each way round {@code at} (in the prefab's space), in the terms
-     * {@code ESObjectProxy} reads a pick shape in: relative to {@code owner}'s origin and at its scale,
-     * which it puts back — so the box is the size it is drawn at, whatever the object is scaled to.
+     * A box {@code half} each way round {@code at} (in the prefab's space), in the terms {@code ESObjectProxy} reads
+     * a pick shape in: relative to {@code owner}'s origin and divided by its scale, which the proxy puts back, so the
+     * box is the size it is drawn at whatever the object is scaled to.
      */
     static VoxelShape pickBox(ESObject owner, Vector3dc at, float half) {
         Matrix4f object = owner.transform().localToWorld();

@@ -12,9 +12,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>A sense written as a graph</b> — Unreal's {@code UAISense_Blueprint}, as an asset (doc 50 §6). A plain
- * {@link Resource} over the payload tag, as {@link CalculationResource} is: a graph and the class defaults beside it, so
- * a double-click opens the two-pane editor rather than the stock graph one.
+ * A sense written as a graph: Unreal's {@code UAISense_Blueprint}, as an asset (doc 50 §6). A plain {@link Resource}
+ * over the payload tag, as {@link CalculationResource} is: a graph and the class defaults beside it, so a double-click
+ * opens the two-pane editor rather than the stock graph one.
  */
 public class SenseResource extends Resource<CompoundTag> {
 

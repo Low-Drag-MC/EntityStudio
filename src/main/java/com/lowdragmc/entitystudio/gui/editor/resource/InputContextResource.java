@@ -15,13 +15,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The Input Context asset — Unreal's {@code UInputMappingContext}: which key means which action,
- * while this context is pushed.
+ * The Input Context asset: Unreal's {@code UInputMappingContext}, which key means which action while this context is
+ * pushed.
  *
- * <p>Separate from the action for the reason {@link InputContextDef} states: "Space" is jump on
- * foot and dismount on a horse, and the action is the same object throughout.
+ * <p>Separate from the action for the reason {@link InputContextDef} states: "Space" is jump on foot and dismount on a
+ * horse, and the action is the same object throughout.
  *
- * <p>{@code Resource<InputContextDef>} — see {@link InputActionResource} for why it was a tag.
+ * <p>{@code Resource<InputContextDef>}; {@link InputActionResource} says why it is no longer a tag.
  */
 public class InputContextResource extends Resource<InputContextDef> {
 
@@ -39,7 +39,7 @@ public class InputContextResource extends Resource<InputContextDef> {
         return "es_input_context";
     }
 
-    /** Double-click puts the bindings list in the Inspector — see {@link InputAssetContainer}. */
+    /** Double-click puts the bindings list in the Inspector ({@link InputAssetContainer}). */
     @Override
     public ResourceProviderContainer<InputContextDef> createResourceProviderContainer(
             IResourceProvider<InputContextDef> provider) {
@@ -51,7 +51,7 @@ public class InputContextResource extends Resource<InputContextDef> {
                 def -> InputCodecs.readContext(InputCodecs.writeContext(def)));
     }
 
-    /** The default controls, as a built-in — see {@link BuiltinInputs}. */
+    /** The default controls, as a built-in ({@link BuiltinInputs}). */
     @Override
     public void buildBuiltin(BuiltinResourceProvider<InputContextDef> provider) {
         BuiltinInputs.contexts().forEach(provider::addResource);

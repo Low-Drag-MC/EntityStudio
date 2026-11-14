@@ -15,7 +15,7 @@ import net.minecraft.resources.ResourceLocation;
  * Scene's bar and the Game view's alike, so the button that started a simulation is where the one that stops it is.
  * And Resume, while paused, in Play's green.
  *
- * <p>⚠️ Built here rather than subclassed: a subclass of an element is not matched by the theme's type selectors.
+ * <p>Built here rather than subclassed: a subclass of an element is not matched by the theme's type selectors.
  */
 public final class PlayButton {
 

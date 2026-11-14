@@ -16,16 +16,13 @@ import org.joml.Vector3f;
  * frame and snapped to the line spacing, and every line fades out radially — so panning slides
  * new lines in at the far edge instead of revealing an end.
  *
- * <p><b>Two levels, not one.</b> Spacing follows the zoom in decades, and the first version drew
- * one level of it: close in, that was 0.1-unit cells out to 2.4 units and then nothing — a model
- * standing on a small mat in a void, which read as floating. Now the fine level is drawn inside a
- * coarse level ten times its size (Blender's and Unity's grids do the same), so a close-up still
- * shows the floor reaching to the horizon, and a wide shot still counts its cells.
+ * <p>Two levels: spacing follows the zoom in decades, and one level alone was, close in, 0.1-unit cells out to 2.4
+ * units and then nothing, a model on a small mat in a void. The fine level is drawn inside a coarse level ten times
+ * its size (as Blender's and Unity's grids are), so a close-up still shows the floor reaching to the horizon.
  *
- * <p><b>Orthographic views are a depth slab</b>, not a frustum: the scene's ortho box is
- * {@code ±zoom} deep about the target, and anything beyond is clipped — which cut the grid off in a
- * straight line where the floor left the box. Lines now fade to nothing as they approach the slab's
- * depth, so the floor ends the way it ends in perspective: by fading, not by being sliced.
+ * <p>Orthographic views are a depth slab, not a frustum: the scene's ortho box is {@code ±zoom} deep about the target
+ * and anything beyond is clipped, which cut the grid off in a straight line. Lines fade to nothing as they approach the
+ * slab's depth, so the floor ends as in perspective, by fading.
  */
 public final class PreviewGrid {
 
@@ -255,10 +252,9 @@ public final class PreviewGrid {
         int alpha = (int) (((color >>> 24) & 0xFF) * alphaScale);
         consumer.addVertex(pose, x, 0f, z)
                 .setColor((color & 0x00FFFFFF) | (alpha << 24))
-                // The lines shader reads the normal as the LINE DIRECTION (that is what vanilla's
-                // renderLineBox feeds it) and expands the segment perpendicular to it in screen
-                // space. Hand it anything else — a surface normal, say — and every segment is
-                // shifted sideways instead of widened, which draws the grid as broken dashes.
+                // the lines shader reads the normal as the line direction (as vanilla's renderLineBox feeds it)
+                // and widens the segment perpendicular to it in screen space; anything else (a surface normal)
+                // shifts every segment sideways and draws the grid as broken dashes
                 .setNormal(pose, alongX ? 1f : 0f, 0f, alongX ? 0f : 1f);
     }
 }

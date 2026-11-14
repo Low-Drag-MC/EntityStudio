@@ -24,7 +24,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which node to add</b> — Unreal's {@code SStateTreeNodeTypePicker} ({@code ue-editor.md} §7): the entries a list takes — a
+ * Which node to add — Unreal's {@code SStateTreeNodeTypePicker} ({@code ue-editor.md} §7): the entries a list takes — a
  * type, or each graph of a node written as one ({@link StateTreeNodeTypes#entries}) — filed by their category's levels,
  * categories first, by name, then the entries by name — every level open. Searching keeps the tree: every word typed must be
  * in an entry's name, or in a category's, which then shows all it holds. A category is not a pick; picking is a double click
@@ -203,7 +203,7 @@ final class StateTreeNodePicker extends ItemLibraryPanel<StateTreeNodePicker.Ite
             return new Item(entry, icon, nameOf(entry), entry.id().replaceAll("[^A-Za-z0-9_]", "_"));
         }
 
-        /** Unreal's category row: bold, no icon ({@code SStateTreeNodeTypePicker.cpp:299, 353}). */
+        /** Unreal's category row: bold, no icon. */
         static Item category(Component name, String key) {
             return new Item(
                     null,

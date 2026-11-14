@@ -22,21 +22,14 @@ import net.minecraft.util.Tuple;
 import org.joml.Vector2f;
 
 /**
- * <b>The viewport's view options, behind one button</b> — Unreal's Snapping dropdown: a menu of
- * ticked and unticked entries rather than a strip of switches.
+ * The viewport's view options, behind one button — Unreal's Snapping dropdown: a menu of ticked and unticked entries.
  *
- * <p>⚠️ It is a menu because a strip does not scale. Three switches with labels already overlapped
- * into an unreadable smear on the scene editor's 16-pixel header, and the header is shared with the
- * projection selector, the root-motion selectors and the clip editor's Key / Reset buttons. One
- * button costs one slot however many options there are.
+ * <p>A menu because a strip of switches does not scale: three labelled switches already overlapped into a smear on
+ * the scene editor's 16-pixel header, which is shared with the projection selector, the root-motion selectors and the
+ * clip editor's Key / Reset buttons. One button costs one slot however many options there are.
  *
- * <p>A click ticks one entry and <b>leaves the menu open</b>, so several can be set in one go; it
- * closes when it loses the focus, which is to say when you click anywhere else. That is what
- * {@code Menu.setCloseOnClick(false)} is for, in LDLib2's own words.
- *
- * <p>Each entry carries its option's {@code .tips} — a menu row is where those sentences live now
- * that the switches they used to hang off are gone, and FX Scrub's is the only place that explains
- * what it costs and why an Editor Seed exists.
+ * <p>A click ticks one entry and leaves the menu open, so several can be set in one go; it closes when it loses focus
+ * ({@code Menu.setCloseOnClick(false)}). Each entry carries its option's {@code .tips} ({@link #explain}).
  */
 public final class PreviewOptionsMenu {
 
@@ -45,19 +38,16 @@ public final class PreviewOptionsMenu {
     /**
      * One entry: a label key, whether it is ticked now, and what to do when it is picked.
      *
-     * <p>{@code on} is asked <b>every frame the menu is drawn</b>, not once when it opens: the menu
-     * stays open across a click, so an entry that showed its state as of opening would tick nothing
-     * when picked. It also means an option changed from anywhere else shows the truth.
+     * <p>{@code on} is asked every frame the menu is drawn, not once when it opens: the menu stays open across a click,
+     * and an option changed from anywhere else shows too.
      */
     public record Option(String nameKey, BooleanSupplier on, Consumer<Boolean> set) {}
 
     /**
      * Several options behind one row, as a submenu.
      *
-     * <p>⚠️ The group's row is where the <b>tooltip</b> goes, and that is not a layout preference.
-     * The toolkit builds a submenu lazily, as its own {@code Menu}, when the row is hovered — so the
-     * rows inside one are not in {@link Menu#getNodeUIs()} of the menu this opens and there is
-     * nothing to hang a tooltip on. The sentence that explains a kind belongs to the kind anyway.
+     * <p>The tooltip goes on the group's row: the toolkit builds a submenu lazily, as its own {@code Menu}, when the
+     * row is hovered, so the rows inside are not in {@link Menu#getNodeUIs()} of the menu this opens.
      */
     public record Group(String nameKey, List<Option> options) {}
 
@@ -109,9 +99,7 @@ public final class PreviewOptionsMenu {
         Menu<Tuple<IGuiTexture, Component>, Runnable> opened = new Menu<>(menu.build(), PreviewOptionsMenu::row);
         opened.setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle)
-                // ⚠️ Several ticks in one go, which is what a menu of switches is for — LDLib2's own
-                // note on this flag says exactly that. It still closes when it loses focus, so
-                // clicking anywhere else puts it away.
+                // several ticks in one go; it still closes when it loses focus
                 .setCloseOnClick(false)
                 .layout(layout -> {
                     layout.left(at.x);
@@ -147,8 +135,8 @@ public final class PreviewOptionsMenu {
      * The toolkit's row, with a real {@link Toggle} where an option's tick goes — the Inspector's
      * checkbox, themed by the same stylesheet.
      *
-     * <p>⚠️ Display only: the row takes the click and flips the option, and a switch that took it too
-     * would flip it back. Followed on the tick because the menu stays open across a click.
+     * <p>Display only: the row takes the click and flips the option, and a switch that took it too would flip it back.
+     * Followed on the tick because the menu stays open across a click.
      */
     private static UIElement row(Tuple<IGuiTexture, Component> node) {
         if (!(node.getA() instanceof Tick tick)) {
@@ -190,13 +178,9 @@ public final class PreviewOptionsMenu {
     }
 
     /**
-     * Hangs each row's {@code .tips} on it.
-     *
-     * <p>⚠️ Afterwards, off the built rows, because the toolkit's menu takes a name and an icon per
-     * entry and has nowhere to put a tooltip. Without this the three sentences an author needs — most
-     * of all FX Scrub's, which is the only place that says it re-simulates on every move and that an
-     * Editor Seed is what makes two frames comparable — are in the language file with nothing showing
-     * them: the switches that used to carry them are gone.
+     * Hangs each row's {@code .tips} on it, afterwards, off the built rows: the toolkit's menu takes a name and an icon
+     * per entry and has nowhere to put a tooltip. These rows are the only place the sentences show (FX Scrub's is the
+     * only one that says it re-simulates on every move and that an Editor Seed makes two frames comparable).
      */
     private static void explain(Menu<Tuple<IGuiTexture, Component>, Runnable> menu, List<String> rowKeys) {
         int index = 0;

@@ -28,7 +28,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import org.joml.Vector3f;
 
 /**
- * <b>An {@code es_gameplay_cue} while an author is editing it</b> — the mutable half of {@link GameplayCueNotifyDef},
+ * An {@code es_gameplay_cue} while an author is editing it — the mutable half of {@link GameplayCueNotifyDef},
  * as {@link EffectDocument} is an effect's.
  *
  * <p>Laid out as Unreal's two notify Blueprints are: the tag, which kind, and the moments — the burst one for a

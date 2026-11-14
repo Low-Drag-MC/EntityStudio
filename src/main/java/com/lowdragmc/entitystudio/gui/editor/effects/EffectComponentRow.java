@@ -409,7 +409,7 @@ public class EffectComponentRow {
 
     /**
      * An Additional Effects component, as Unreal 5.8's details panel lays it out
-     * ({@code AdditionalEffectsGameplayEffectComponent.h:47-64}): on application, whether what it brings is made from
+     * ({@code UAdditionalEffectsGameplayEffectComponent}): on application, whether what it brings is made from
      * the application and the list — a row each, as an execution's conditional effects are, with the removal policy;
      * on completion, the three lists.
      */
@@ -434,7 +434,7 @@ public class EffectComponentRow {
         onApplication.setAddDefault(EffectExecutionRow.ConditionalRow::new);
         onApplication.setCanAdd(true);
         onApplication.setCanRemove(true);
-        // ⚠️ written back on every change, or a row added, removed or reordered is lost at save
+        // written back on every change, or a row added, removed or reordered is lost at save
         onApplication.setOnUpdate(list -> {
             get.get().onApplication.clear();
             get.get().onApplication.addAll(list);
@@ -493,7 +493,7 @@ public class EffectComponentRow {
                             set.accept(get.get());
                         })
                 .setTips("es.effect.grant_ability.tips"));
-        // Unreal's LevelScalableFloat (AbilitiesGameplayEffectComponent.h:23): a number and its level curve
+        // Unreal's LevelScalableFloat (FGameplayAbilitySpecConfig): a number and its level curve
         row.addConfigurators(MagnitudeRow.scalableConfigurator(
                 "es.effect.grant_level",
                 "es.effect.grant_level.tips",

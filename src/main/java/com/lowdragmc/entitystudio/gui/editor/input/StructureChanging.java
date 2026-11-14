@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.input;
 
 /**
- * A document whose <b>set of rows</b> can change while it is open — a material whose shader was
- * switched declares different parameters — and that wants its host to rebuild them.
+ * A document whose set of rows can change while it is open — a material whose shader was switched declares different
+ * parameters — and that wants its host to rebuild them.
  *
  * <p>The inspector builds rows once from {@code buildConfigurator}; a document that only changes
  * values needs nothing more. One that changes shape tells the host through the listener it is

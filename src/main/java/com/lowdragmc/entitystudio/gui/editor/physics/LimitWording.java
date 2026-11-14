@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.SwingShape;
 
 /**
- * <b>A joint's angular limits said the way an author thinks of them</b> (doc 56 §17.2, beyond UE — VRChat PhysBones' and
- * VRM's limit types): a cone of one angle, a hinge from one angle to another, a patch of the sphere so wide and so high, or
+ * A joint's angular limits said the way an author thinks of them (doc 56 §17.2, beyond UE — VRChat PhysBones' and VRM's
+ * limit types): a cone of one angle, a hinge from one angle to another, a patch of the sphere so wide and so high, or
  * UE's three angles each on its own. Only a way of writing: what is stored is always swing 1, swing 2 and the twist.
  */
 public enum LimitWording {

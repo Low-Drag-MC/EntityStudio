@@ -35,8 +35,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>A physics asset's bodies in the editor viewport</b>: see-through solids lit so their shape reads, each body in a
- * colour of its own (doc 56 §17.6), the selection and the shape under the cursor standing out.
+ * A physics asset's bodies in the editor viewport: see-through solids lit so their shape reads, each body in a colour of
+ * its own (doc 56 §17.6), the selection and the shape under the cursor standing out.
  *
  * <ul>
  *   <li>Shaded here rather than by the scene's lights — facing the eye is bright, the silhouette more opaque and a touch
@@ -56,7 +56,7 @@ final class PhysicsBodyDrawer {
     static final int CONSTRAINT_CHILD = 0xFFA600;
 
     static final int CONSTRAINT_PARENT = 0x009696;
-    /** Ours (2e-3): with symmetry on, the bodies across from the selected — what an edit changes too */
+    /** Ours: with symmetry on, the bodies across from the selected — what an edit changes too */
     static final int FOLLOWING = 0x6FE0FF;
 
     private Supplier<Set<String>> following = Set::of;
@@ -70,8 +70,8 @@ final class PhysicsBodyDrawer {
     private static final float BODY_SELECTED_ALPHA = 0.46f;
     private static final float SHAPE_SELECTED_ALPHA = 0.6f;
     /**
-     * What is behind the mesh, as a share of what is in front of it. ⚠️ Not faint: a fitted body is almost all inside its
-     * mesh, and at a third of the strength the first editor showed a model with nothing on it.
+     * What is behind the mesh, as a share of what is in front of it. Not faint: a fitted body is almost all inside its mesh,
+     * and at a third of the strength the first editor showed a model with nothing on it.
      */
     private static final float BEHIND = 0.65f;
     /** Every body's outline, drawn over everything at this strength: a shape's edge is what tells two bodies apart */
@@ -79,7 +79,7 @@ final class PhysicsBodyDrawer {
 
     private final PhysicsAssetEditorState state;
     /**
-     * Per shape object, with a copy of what it was built from: ⚠️ a drag changes a shape in place and the version only on
+     * Per shape object, with a copy of what it was built from: a drag changes a shape in place and the version only on
      * release, so a mesh kept by version alone stayed where the drag began. Emptied on a version change, which drops shapes
      * that are gone.
      */
@@ -202,7 +202,7 @@ final class PhysicsBodyDrawer {
         if (mode.solid()) {
             ShaderInstance shader = ESShaders.physicsBody();
             if (shader != null && buffers instanceof MultiBufferSource.BufferSource batched) {
-                // ⚠️ drawn now, not batched: what was asked for before goes first, as it would have
+                // drawn now, not batched: what was asked for before goes first, as it would have
                 batched.endBatch();
                 if (xray) {
                     fillOnGpu(shader, pieces, eye, false, BEHIND);
@@ -216,8 +216,7 @@ final class PhysicsBodyDrawer {
             }
         }
         // outlines through the mesh too, unless the author turned that off; the selection last, heavier, over
-        // everything:
-        // it is what the author is working on
+        // everything: it is what the author is working on
         outlines(
                 buffers,
                 ESRenderTypes.thinLines(!xray),

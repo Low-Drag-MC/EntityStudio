@@ -16,11 +16,9 @@ public final class DetailsRows {
     /**
      * A labelled row that only reports — no control, so nothing looks editable that is not.
      *
-     * <p>⚠️ The value label needs {@code adaptiveWidth} and a vertical alignment of its own.
-     * {@link Configurator} gives its NAME both ({@code Configurator:68-73}) and the inline container
-     * is {@code flex(1)}, so a bare Label handed to it is stretched across the row and draws its
-     * text at the top-left of that box — beside a name that is centred in 14 pixels. That is the
-     * whole of "the text is not centred".
+     * <p>The value label needs {@code adaptiveWidth} and a vertical alignment of its own: {@link Configurator}'s
+     * constructor gives its name label both, and the inline container is {@code flex(1)}, so a bare Label handed to it
+     * is stretched across the row and draws its text at the top-left, beside a name centred in 14 pixels.
      */
     public static Configurator readOnlyRow(String nameKey, Supplier<String> value) {
         Configurator row = new Configurator(nameKey);

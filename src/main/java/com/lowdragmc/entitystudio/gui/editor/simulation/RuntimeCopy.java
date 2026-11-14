@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /**
  * Which side's object the Inspector shows (doc 63 §11.18) — Unreal's Outliner world picker, whose Auto picks
- * a client's world first ({@code SceneOutlinerHelpers.cpp:134-152}).
+ * a client's world first ({@code FSceneOutlinerHelpers::ChooseRepresentingWorld}).
  */
 public enum RuntimeCopy {
     CLIENT,

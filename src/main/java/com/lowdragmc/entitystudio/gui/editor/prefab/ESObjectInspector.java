@@ -52,19 +52,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * The Inspector's view of one {@link ESObject} — object name, transform, one collapsible group per
- * component, and Unity's trailing "Add Component" row.
+ * The Inspector's view of one {@link ESObject}: name, transform, one collapsible group per component, and Unity's
+ * trailing "Add Component" row. Here rather than on {@code ESObject} because entity data has no business carrying
+ * dialogs and buttons (doc 17 §3'.4); it sits next to the scene proxy it shares a lifetime with.
  *
- * <p>Here rather than on {@code ESObject}, because entity data has no business carrying dialogs
- * and buttons (design doc 17 §3'.4). It sits next to the scene proxy it shares a lifetime with.
+ * <p>A component's group is its header bar, as Unity draws one: the switch at the start and a {@code ...} menu at the
+ * end (move up, move down, remove), rather than an "Enabled" row and a remove button inside the fold. Both sit on
+ * {@code lineContainer}, which also toggles the fold; see {@link #decorateComponentBar}.
  *
- * <p><b>A component's group is its header bar</b>, the way Unity draws one: the switch at the start
- * of the bar and a {@code ...} menu at the end (move up, move down, remove), rather than an "Enabled"
- * row and a red button buried inside the fold. Both of those are on {@code lineContainer}, which is
- * also what toggles the fold — see {@link #decorateComponentBar}, and the warning in it.
- *
- * <p>Every edit made here is undoable: row edits through {@link #createHistoryRecorder}, adding,
- * removing and moving a component through {@link #pushEdit}.
+ * <p>Every edit made here is undoable: row edits through {@link #createHistoryRecorder}; adding, removing and moving
+ * a component through {@link #pushEdit}.
  */
 public class ESObjectInspector implements IConfigurable {
 
@@ -111,10 +108,9 @@ public class ESObjectInspector implements IConfigurable {
         nameRow.textField.setId("es_object_name");
         father.addConfigurators(nameRow);
         ownRows.put(nameRow, List.of("name"));
-        // The object's two saved switches, above the transform, where Unity and Unreal both put
-        // them. NOT the Hierarchy's eye — that one is this session's and writes EditorVisibility;
-        // these two go into the .esprefab, which is why they are here rather than on a row you can
-        // hit while looking for something behind a mesh.
+        // The object's two saved switches, above the transform as in Unity and Unreal. Not the Hierarchy's eye,
+        // which is this session's only (EditorVisibility): these go into the .esprefab, so they are here rather
+        // than on a row you can hit while looking for something behind a mesh.
         var enabledRow =
                 new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
         var visibleRow =
@@ -190,7 +186,7 @@ public class ESObjectInspector implements IConfigurable {
      * number) while that group is open here — {@code "bounds"}; in a list, the row picked in it, {@code "shapes#3"}.
      * Null when that group is shut or nothing of the kind has been worked on.
      *
-     * <p>⚠️ Kept by kind, outside this Inspector: one is built again for every selection, refresh and undo, and LDLib2
+     * <p>Kept by kind, outside this Inspector: one is built again for every selection, refresh and undo, and LDLib2
      * restores the open groups by label, so the group open on the rebuilt one is still the one drawn.
      */
     @Nullable
@@ -590,10 +586,9 @@ public class ESObjectInspector implements IConfigurable {
     private final Map<ESComponent, Integer> detailsEpochs = new HashMap<>();
 
     /**
-     * Whether a component on show has new rows to build since the pane was built — a script saved
-     * over with another exposed variable. The editor polls this every tick for the object on show
-     * and asks for a refresh when it says so; the rows themselves cannot, since the change may be
-     * that there are rows where there were none.
+     * Whether a component on show has new rows to build since the pane was built (a script saved over with another
+     * exposed variable). The editor polls this every tick and asks for a refresh; the rows themselves cannot, since
+     * the change may be that there are rows where there were none.
      */
     public boolean detailsChanged() {
         for (var entry : detailsEpochs.entrySet()) {
@@ -605,16 +600,15 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * Which component groups are open, by object and component, for the session — Unity remembers
-     * its foldouts the same way. Keyed by the component's place rather than the component, which
-     * a rebuild from a fresh instantiation replaces.
+     * Which component groups are open, by object and component, for the session, as Unity remembers its foldouts.
+     * Keyed by the component's place rather than the component, which a rebuild from a fresh instantiation replaces.
      */
     private static final Set<String> UNFOLDED = new HashSet<>();
 
     /**
-     * Forgets the folds of {@code root}'s tree, as {@link EditorVisibility#forget} forgets its hides
-     * — and ⚠️ for the same reason: a window holds several documents, so wiping the whole set folded
-     * away every group in the other editor's panel.
+     * Forgets the folds of {@code root}'s tree, as {@link EditorVisibility#forget} forgets its hides, for the same
+     * reason: a window holds several documents, so wiping the whole set folded away every group in the other
+     * editor's panel.
      */
     public static void forgetFolds(@Nullable ESObject root) {
         if (root == null || UNFOLDED.isEmpty()) {
@@ -654,30 +648,26 @@ public class ESObjectInspector implements IConfigurable {
     // ---- the component header bar ----
 
     /**
-     * Puts the component's switch at the start of its header bar and its {@code ...} menu at the end.
+     * Puts the kind's icon and the component's switch at the start of its header bar and its {@code ...} menu at the
+     * end.
      *
-     * <p>The bar is {@code lineContainer}: {@code [folderIcon][name][inline][tip]}, so index 1 is
-     * "just after the arrow" — the same slot LDLib2's own {@code IToggleConfigurable} uses. (Not that
-     * interface: it comes with an NBT contract that writes its own {@code _enable} key and skips
-     * serialising a disabled object, which is not what our format says.)
+     * <p>The bar is {@code lineContainer}: {@code [folderIcon][name][inline][tip]}, so index 1 is just after the
+     * arrow, the slot LDLib2's own {@code IToggleConfigurable} uses. Not that interface: its NBT contract writes its
+     * own {@code _enable} key and skips serialising a disabled object, which is not our format.
      *
-     * <p>⚠️ <b>The bar itself listens for MOUSE_DOWN and folds the group.</b> Anything put on it must
-     * stop that event, or pressing the switch also folds away the component you were about to look at.
+     * <p>The bar itself listens for MOUSE_DOWN and folds the group. Anything put on it must stop that event, or
+     * pressing the switch also folds away the component.
      *
-     * <p>The ids are keyed by component type, and for a kind an object has several of the second and
-     * later take an ordinal ({@code _2}, {@code _3}…) — a script, an input context, an FX player. The
-     * first keeps the bare id, so a test of a single component reads as before.
+     * <p>Ids are keyed by component type; the second and later of a kind on one object take an ordinal ({@code _2},
+     * {@code _3}…), the first keeps the bare id.
      *
-     * <p>The bar opens with the kind's icon, the way Unity's component header does: the same picture
-     * the Add Component library and the Hierarchy row show for it, so a component is recognised by
-     * shape before its name is read.
+     * <p>The icon is the one the Add Component library and the Hierarchy row show, as Unity's component header does,
+     * so a component is recognised by shape before its name is read.
      */
     private void decorateComponentBar(ConfiguratorGroup group, ESComponent component) {
         String idKey = componentIdKey(component);
-        // ⚠️ The name has to give way, or it pushes the trailing button off the pane. A group's label
-        // sizes to its text, so in a narrow Inspector "Skinned Mesh Renderer" ran past the right edge
-        // and took the "..." with it — the menu was not merely hard to hit, it was outside the panel.
-        // Flex + no overflow + roll-on-hover is what LDLib2's own popup title does for the same reason.
+        // The name has to give way: a group's label sizes to its text, so in a narrow Inspector a long name pushed
+        // the "..." menu outside the panel. Flex + no overflow + roll-on-hover, as LDLib2's own popup title does.
         group.label.layout(layout -> layout.flex(1));
         // the row's inline slot is flex 1 too and always empty here — left alone it took half the
         // free width and cut the name short beside a blank gap
@@ -686,12 +676,11 @@ public class ESObjectInspector implements IConfigurable {
         group.label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
         // addressable, so a scenario unfolds a group by pressing its name as an author does
         group.label.setId("es_component_label_" + idKey);
-        // the bar is also where a component reference is dragged from: onto an ESComponent row of
-        // another component, or an exposed ESComponent variable of a script — the way a Hierarchy
-        // row is dragged onto an ESObject row. Press, then leave the bar with the button held, the
-        // way a resource tile starts its drag. The bar's own fold fires on the press, which would
-        // fold the rows away under a drag that has only just begun, so the press is taken here and
-        // the fold moved to the release: a click without a move still folds, a drag does not.
+        // The name is also where a component reference is dragged from (onto an ESComponent row or a script's
+        // exposed ESComponent variable, as a Hierarchy row is dragged onto an ESObject row): press, then leave it
+        // with the button held, as a resource tile starts its drag. The bar folds on the press, which would fold the
+        // rows away under a drag just begun, so the press is taken here and the fold moved to the release: a click
+        // without a move still folds, a drag does not.
         boolean[] pressed = new boolean[1];
         group.label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 0) {
@@ -715,15 +704,13 @@ public class ESObjectInspector implements IConfigurable {
         group.label.addEventListener(UIEvents.MOUSE_LEAVE, e -> {
             if (pressed[0]) {
                 pressed[0] = false;
-                // the name on the bar, the way a resource tile drags its name: read at a glance, where
-                // the kind's icon has to be recognised
+                // drags the name, as a resource tile does: read at a glance, where the icon has to be recognised
                 group.label.startDrag(
                         component, TextTexture.raw(group.label.getText().getString()));
             }
         });
 
-        // [arrow][icon][switch][name] — Unity's order. The icon is the kind's, as the Hierarchy row
-        // draws it; square, as tall as the bar's row
+        // [arrow][icon][switch][name], Unity's order; the icon square, as tall as the bar's row
         UIElement icon = new UIElement()
                 .layout(layout -> {
                     layout.setAspectRatio(1);
@@ -737,8 +724,7 @@ public class ESObjectInspector implements IConfigurable {
 
         var toggle = new Toggle().setOn(component.isEnabled(), false).setText("");
         toggle.setOnToggleChanged(component::setEnabled);
-        // both keys: the switch has no label of its own now, so the tooltip has to name it before it
-        // explains it — otherwise "Enabled" was a lang entry nothing read any more
+        // both keys: the switch has no label of its own, so the tooltip names it before explaining it
         toggle.style(style -> style.appendTooltipsString("es.component.enabled", "es.component.enabled.tips"));
         // addressable, so a UI test presses the actual switch rather than calling setEnabled
         toggle.setId("es_component_enabled_" + idKey);
@@ -786,10 +772,9 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * The {@code ...} menu — Unity's component header menu: move it, or take it off.
-     *
-     * <p>Move Up and Move Down are simply absent at the ends rather than greyed out, because the
-     * entry that is not there is the honest rendering of "there is nothing above this one".
+     * The {@code ...} menu, Unity's component header menu: move it, revert / apply its overrides on a nested prefab,
+     * or take it off. Move Up and Move Down are left out at the ends rather than greyed out: an absent entry is the
+     * honest way to say there is nothing above this one.
      */
     private void showComponentMenu(UIElement host, ESComponent component, float x, float y) {
         int index = object.components().indexOf(component);
@@ -828,9 +813,8 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * A stable id for a menu row, taken from the <b>translation key</b> rather than the translated
-     * text — a UI test that named the English string would go green in one language and red in the
-     * next, which is the least useful way for a test to fail.
+     * A stable id for a menu row, from the translation key rather than the translated text, so a UI test does not
+     * pass in one language and fail in the next.
      */
     private static String menuId(Component text) {
         String key = text.getContents() instanceof TranslatableContents translatable
@@ -851,21 +835,18 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * ⚠️ <b>Undo/redo of an add or a remove cannot reuse the instance.</b> {@code removeComponent}
-     * ends the component ({@code onDestroy}, once ever, deliberately), so a redo has to build a fresh
-     * one and pour the recorded NBT back into it — which is also what Unity does. The snapshot is
-     * taken at the moment of removal, not of the click, so a component that was edited and then
-     * removed comes back with those edits.
-     *
-     * <p>⚠️ The snapshot is the whole envelope, id included, so references and nested prefab records
-     * still find the component after undo/redo.
+     * Undo / redo of an add or a remove cannot reuse the instance: {@code removeComponent} ends the component
+     * ({@code onDestroy}, once ever, deliberately), so a redo builds a fresh one from the recorded NBT, as Unity does.
+     * The snapshot is taken at the removal, not at the click, so a component edited and then removed comes back with
+     * those edits; and it is the whole envelope, id included, so references and nested prefab records still find
+     * the component after undo / redo.
      */
     private void addComponent(AddComponentLibrary.Pick pick) {
         ESComponentType type = pick.type();
         ESComponent[] live = {null};
         CompoundTag[] envelope = {null};
-        // ⚠️ Whichever companions were MISSING at the moment of the click, so undo takes back exactly
-        // what the click added. Recomputing them on redo would drop one the author had since deleted.
+        // The companions missing at the click, so undo takes back exactly what the click added; recomputing them
+        // on redo would drop one the author had since deleted.
         List<String> companions = missingCompanions(type);
         List<ESComponent> brought = new ArrayList<>(companions.size());
         List<CompoundTag> broughtEnvelopes = new ArrayList<>(companions.size());
@@ -929,12 +910,10 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * The companions this object does not already carry — see {@link ESComponentType#companions()}.
-     *
-     * <p>Asked of the object rather than added blindly, so adding a second producer to a prefab that
-     * already declares an input context does not declare it twice. {@code addComponent} would refuse
-     * a duplicate of a type that {@code disallowMultiple}s anyway, but most types take several, and
-     * the author would get a second empty row they did not ask for.
+     * The companions ({@link ESComponentType#companions()}) this object does not already carry. Asked of the object
+     * rather than added blindly, so a second producer does not bring a second input context: {@code addComponent}
+     * refuses a duplicate only of a {@code disallowMultiple} type, and most types take several, which would leave the
+     * author an empty row they did not ask for.
      */
     private List<String> missingCompanions(ESComponentType type) {
         if (type.companions().isEmpty()) {

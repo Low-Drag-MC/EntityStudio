@@ -27,9 +27,9 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The editable form of a {@link CollisionSettings}</b> — what the collision settings asset's tab
- * edits: channels, profiles and the redirects of both. Unreal's Project Settings ▸ Collision page
- * (Object Channels, Trace Channels, Preset), as a library asset so that a mod or a pack can carry one.
+ * The editable form of a {@link CollisionSettings} — what the collision settings asset's tab edits: channels, profiles
+ * and the redirects of both. Unreal's Project Settings ▸ Collision page (Object Channels, Trace Channels, Preset), as a
+ * library asset so that a mod or a pack can carry one.
  *
  * <p>A profile row is drawn as the collider draws its own collision: a type, a switch, and the
  * response grid over every channel — the registered ones and the ones this table adds — so a profile
@@ -48,7 +48,6 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
     /** A profile row's grid, as the collider's: {@code es_collision_settings_response_<channel>_<response>}. */
     public static final String RESPONSE_ID = "es_collision_settings_response_";
 
-    /** One channel. */
     public static final class ChannelRow {
         public String id = "";
         public CollisionChannels.Kind kind = CollisionChannels.Kind.OBJECT;
@@ -68,7 +67,10 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
         public String id = "";
         public CollisionEnabled enabled = CollisionEnabled.QUERY_ONLY;
         public String objectType = CollisionChannels.HURT_ID;
-        /** The rows this profile states; a channel it does not state answers that channel's default. */
+        /**
+         * The rows this profile states; a channel it does not state answers {@code fallback},
+         * else that channel's default.
+         */
         public final Map<String, ChannelResponse> responses = new LinkedHashMap<>();
 
         @Nullable
@@ -88,7 +90,6 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
         }
     }
 
-    /** One redirect. */
     public static final class RedirectRow {
         public String from = "";
         public String to = "";
@@ -321,8 +322,8 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
                 ColliderComponent::channelLabel);
         type.setTips("es.collider.object_type.tips");
         type.setId(PROFILE_TYPE_FIELD);
-        // live, as the grid below is: an object channel added to this table a moment ago is a type a
-        // profile here may be
+        // live, as the grid below is:
+        // an object channel added to this table a moment ago is a type a profile here may be
         row.addConfigurators(ColliderComponent.liveChoices(type, () -> objectTypes(get.get().objectType)));
         row.addConfigurators(new StringConfigurator(
                         "es.collision_settings.description",
@@ -417,7 +418,7 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
      * it declares — a table's declaration moves a table's channel ({@link CollisionChannels#register}) —
      * unless Java claimed it, whose word stands; otherwise what is registered.
      *
-     * <p>⚠️ Not simply the registered default: a channel typed into this table a moment ago is
+     * <p>Not simply the registered default: a channel typed into this table a moment ago is
      * registered by nothing yet, and its cells would read Ignore until the save and flip then.
      */
     private ChannelResponse defaultOf(String channel) {
@@ -461,8 +462,8 @@ public final class CollisionSettingsDocument implements IConfigurable, InputAsse
     }
 
     /**
-     * A field an id is <b>written into</b> — {@code namespace:path}, validated as it is typed, the way
-     * the tag table's name field is.
+     * A field an id is written into — {@code namespace:path}, validated as it is typed, the way the tag table's name
+     * field is.
      */
     private static StringConfigurator idField(
             String name, String tip, String id, Supplier<String> get, Consumer<String> set) {

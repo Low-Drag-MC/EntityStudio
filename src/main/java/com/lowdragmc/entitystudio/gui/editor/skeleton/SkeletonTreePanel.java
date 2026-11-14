@@ -21,25 +21,16 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A skeleton's bones as a tree</b> — Unreal's Skeleton Tree, and the one implementation of it
- * every editor here shows: the blueprint's Skeleton pane, the clip editor's Skeleton Tree tab and
- * the montage editor's, which differ only in what they paint on a row and what a click does.
+ * A skeleton's bones as a tree: Unreal's Skeleton Tree, shared by the blueprint's Skeleton pane, the clip editor's
+ * Skeleton Tree tab and the montage editor's, which differ only in what they paint on a row and what a click does.
  *
- * <p>What every one of them gets from here:
- * <ul>
- *   <li>a <b>filter</b> box, because the library holds rigs of several hundred joints
- *       ({@link BoneTreeNode} on why a filter rather than a shallower tree);</li>
- *   <li>rows that are a <b>drag source</b> carrying {@link DraggedRigItem#bone} — the established
- *       way a name leaves a panel in this editor and lands on a field that wants it, a node's bone
- *       list or a notify's Bone;</li>
- *   <li>right-click → copy the name, because a name that cannot be typed wrong is the point;</li>
- *   <li>the whole rig expanded, so a 25-bone rig does not look like a two-bone one.</li>
- * </ul>
+ * <p>Each gets a filter box ({@link BoneTreeNode} on why a filter rather than a shallower tree); rows that are a drag
+ * source carrying {@link DraggedRigItem#bone}, the way a bone name reaches a field that wants it (a node's bone list, a
+ * notify's Bone); right-click to copy the name, so it cannot be typed wrong; and the whole rig expanded.
  *
- * <p>Owners hang their own meaning on the hooks: {@link #decorateRows} paints a row (a weight
- * swatch, a greyed unskinned bone), {@link #onSelect} hears a click, {@link #menu} replaces the
- * context menu. {@link #refresh} runs every tick and rebuilds only when the rig, the filter or an
- * owner's {@link #invalidateRows} says the rows are stale — typing in the filter never tears the
+ * <p>Owners hang their meaning on the hooks: {@link #decorateRows} paints a row (a weight swatch, a greyed unskinned
+ * bone), {@link #onSelect} hears a click, {@link #menu} replaces the context menu. {@link #refresh} runs every tick and
+ * rebuilds only when the rig, the filter or {@link #invalidateRows} says so; typing in the filter never tears the
  * filter down.
  */
 public class SkeletonTreePanel extends UIElement {
@@ -47,7 +38,7 @@ public class SkeletonTreePanel extends UIElement {
     public static final int TEXT = 0xFFDCDCDC;
     public static final int TEXT_DIM = 0xFF9A9A9A;
 
-    /** Paints one bone's row once the panel has built it. The label is added <i>after</i> this runs. */
+    /** Paints one bone's row once the panel has built it. The label is added after this runs. */
     public interface RowDecorator {
         void decorate(String bone, UIElement row, Label label);
     }
@@ -74,7 +65,7 @@ public class SkeletonTreePanel extends UIElement {
 
     @Nullable
     private BoneMenu menu;
-    /** True while {@link #clearSelection()} is emptying the tree — see the selection listener. */
+    /** True while {@link #clearSelection()} is emptying the tree; see the selection listener. */
     private boolean clearing;
 
     /** The rig the rows were built from, so nothing rebuilds until it changes. */
@@ -83,7 +74,7 @@ public class SkeletonTreePanel extends UIElement {
 
     private String queriedBy = "";
     private boolean rowsStale;
-    /** True while the rows are being replaced — see the selection listener. */
+    /** True while the rows are being replaced; see the selection listener. */
     private boolean rebuilding;
 
     /**
@@ -103,21 +94,18 @@ public class SkeletonTreePanel extends UIElement {
         addChild(search);
 
         tree.setNodeUISupplier(this::row);
-        // ⚠️ All three. A payload factory alone carries nothing: setDraggable is what makes the rows
-        // a drag SOURCE, and without the refused reorder validator a drag inside the tree would be
-        // read as "move this bone", which a bone hierarchy has no business allowing.
+        // All three: setDraggable makes the rows a drag source (a payload factory alone carries nothing), and without
+        // the refusing reorder validator a drag inside the tree would read as "move this bone".
         tree.setDraggable(true)
                 .setReorderValidator(request -> false)
                 .setDragPayloadFactory(node -> DraggedRigItem.bone(node.getKey()));
-        // ⚠️ Not while rebuilding: setRoot() clears the tree's selection and fires this, which is
-        // the tree being rebuilt and not the author deselecting anything. And an EMPTY selection
-        // is still a click on a bone — TreeList removes a node that was already selected and fires
-        // anyway — so the owner hears null rather than nothing.
+        // Not while rebuilding: setRoot() clears the selection and fires this, which is not the author deselecting.
+        // An empty selection is still a click on a bone (TreeList deselects an already-selected node and fires
+        // anyway), so the owner hears null rather than nothing.
         tree.setOnSelectedChanged(selected -> {
-            // ⚠️ Not while clearing either. An empty selection reaching onSelect means "the row you
-            // clicked was the selected one" — which the clip pane answers by keeping the bone and
-            // putting its rows back. A click on no bone means the opposite, so it goes to onClear;
-            // routing both through one hook made deselecting impossible.
+            // Nor while clearing. An empty selection reaching onSelect means "the row you clicked was the selected
+            // one", which the clip pane answers by keeping the bone; a click on no bone means the opposite and goes to
+            // onClear. Routing both through one hook made deselecting impossible.
             if (rebuilding || clearing || onSelect == null) {
                 return;
             }
@@ -267,18 +255,14 @@ public class SkeletonTreePanel extends UIElement {
     }
 
     /**
-     * A click anywhere in {@code pane} that lands on no bone row lets go of the selected bone.
+     * A click anywhere in {@code pane} that lands on no bone row lets go of the selected bone. On the pane, not this
+     * element: a tree is only as tall as its rows and its owner puts it in a scroller, so the empty space an author
+     * clicks belongs to neither this nor the {@code TreeList}.
      *
-     * <p>⚠️ On the PANE, not on this element. A tree is only as tall as its rows, and it is put
-     * inside a scroller by whoever owns it — so the empty space an author actually clicks in belongs
-     * to neither this nor the {@code TreeList}, and a listener on either of them never hears it.
-     *
-     * <p>⚠️⚠️ Which is exactly why the <b>scrollbars</b> have to be excluded by hand. LDLib2's
-     * {@link Scroller} only stops the event for a drag of the bar itself ({@code Scroller:144-147});
-     * a click on the track or on either arrow button bubbles on up to here, where no row is hovered
-     * — so scrolling a long rig one notch would have thrown away the selected bone, at random, since
-     * dragging the bar would not. The filter box is excluded for its own reason: clicking into it is
-     * starting a search, not letting go of a bone.
+     * <p>So the scrollbars have to be excluded by hand: LDLib2's {@link Scroller} only stops the event when the bar
+     * itself is grabbed, and a click on the track or an arrow button bubbles up here with no row hovered, which would
+     * drop the selected bone when scrolling a long rig one notch. The filter box is excluded because clicking into it
+     * starts a search.
      */
     public SkeletonTreePanel clearOnEmptyClickIn(UIElement pane) {
         pane.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -302,7 +286,7 @@ public class SkeletonTreePanel extends UIElement {
         return false;
     }
 
-    /** Whether the click landed on a scrollbar — its track and arrows do not stop the event. */
+    /** Whether the click landed on a scrollbar; its track and arrows do not stop the event. */
     private static boolean isInsideScrollbar(@Nullable UIElement element) {
         for (UIElement walk = element; walk != null; walk = walk.getParent()) {
             if (walk instanceof Scroller) {
@@ -312,7 +296,7 @@ public class SkeletonTreePanel extends UIElement {
         return false;
     }
 
-    /** Nothing is selected — a click that landed on no bone. */
+    /** Nothing is selected: a click that landed on no bone. */
     public void clearSelection() {
         clearing = true;
         try {

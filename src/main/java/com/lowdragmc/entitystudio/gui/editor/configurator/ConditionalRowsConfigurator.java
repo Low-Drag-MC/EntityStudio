@@ -5,11 +5,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * <b>Rows drawn only while the condition they mean something under holds</b> — Unreal's {@code EditConditionHides}
- * on a condition that is not a choice of one enum, which {@code ConfiguratorSelectorConfigurator} already covers: a
- * checkbox ({@code bClearStackOnOverflow} only under {@code bDenyOverflowApplication}, {@code GameplayEffect.h:2309}),
- * a number ({@code bExecutePeriodicEffectOnApplication} and the period inhibition policy only for an effect with a
- * period, {@code GameplayEffectDetails.cpp:54-60}).
+ * Rows drawn only while the condition they mean something under holds — Unreal's {@code EditConditionHides} on a
+ * condition that is not a choice of one enum (which {@code ConfiguratorSelectorConfigurator} already covers): a
+ * checkbox ({@code bClearStackOnOverflow} only under {@code bDenyOverflowApplication}), a number
+ * ({@code bExecutePeriodicEffectOnApplication} and the period inhibition policy only for an effect with a period, as
+ * Unreal's {@code FGameplayEffectDetails} does).
  *
  * <p>Asked every screen tick, as a row that updates itself reads its value: the condition changes wherever it is
  * written — its own row, an undo, a paste — and the rows follow. Built afresh each time they come back, so they read
@@ -39,7 +39,7 @@ public class ConditionalRowsConfigurator extends ConfiguratorGroup {
         if (now) {
             rows.accept(this);
         }
-        // ⚠️ The rows' box goes, not this element: an element that is not displayed is not ticked
+        // the rows' box is hidden, not this element: an element that is not displayed is not ticked
         // (UIElement.screenTick), and this one has to go on asking
         configuratorContainer.setDisplay(now && !getConfigurators().isEmpty());
     }

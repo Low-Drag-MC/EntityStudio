@@ -24,16 +24,16 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A curve asset's own tab</b> — Unreal's {@code FCurveAssetEditor} ({@code CurveAssetEditor.cpp}): the curve editor panel
+ * A curve asset's own tab — Unreal's {@code FCurveAssetEditor}: the curve editor panel
  * ({@link CurveEditorPanel}) over a copy of the asset, with this project's document bar above it — Save, whether it is saved,
- * and for a built-in <i>Create Editable Copy</i> — as every asset tab here has ({@code InputAssetEditorView}). Edits are the
+ * and for a built-in Create Editable Copy — as every asset tab here has ({@code InputAssetEditorView}). Edits are the
  * tab's until Save, each one an undo step of the editor's; closing with some unsaved asks first; a built-in opens to be read.
  */
 public class CurveAssetEditorView extends View implements CurveEditor.Host {
 
     private static final String VIEW_NAME = "es.curve_asset_editor";
 
-    /** ⚠️ A detached copy: the library's object is what the game reads until a save puts this in its place. */
+    /** A detached copy: the library's object is what the game reads until a save puts this in its place. */
     private final CurveFloat working;
 
     private final boolean writable;
@@ -67,7 +67,7 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
         addChild(panel);
     }
 
-    /** Unreal names the curve of a {@code UCurveFloat} after the asset ({@code CurveFloat.cpp:50-67}). */
+    /** Unreal names the curve of a {@code UCurveFloat} after the asset ({@code UCurveFloat::GetCurves}). */
     @Override
     public String curveName() {
         return assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);

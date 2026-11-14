@@ -10,8 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The Resources panel's pages that show a provider</b> — for code that writes an asset through the provider rather
- * than through a page's own Add: a file provider takes such a file down as seen, so a page's poll for files written behind
+ * The Resources panel's pages that show a provider, for code that writes an asset through the provider rather than
+ * through a page's own Add: a file provider takes such a file down as seen, so a page's poll for files written behind
  * its back never finds it, and the page has to be told.
  */
 public final class ResourcePages {

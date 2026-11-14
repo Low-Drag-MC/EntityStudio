@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The Find tab</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): a box whose Enter looks through the tree
+ * The Find tab — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): a box whose Enter looks through the tree
  * (an empty one clears what was found), what was found as a tree — the asset, its states nested, their nodes, the
  * {@code Name = Value} lines — all open, the query lit in them; a double-click goes there
  * ({@link StateTreeEditorView#focusFound}); its menu (and Ctrl+A / Ctrl+C) Select All and Copy — a line a row, a tab a level.
@@ -81,7 +81,7 @@ final class StateTreeFindPanel extends UIElement {
                 UIEvents.MOUSE_DOWN,
                 e -> {
                     if (e.button == 1) {
-                        // a right click picks the row under it first, unless it is picked already (STableRow.h:610-636)
+                        // a right click picks the row under it first, unless it is picked already, as STableRow does
                         StateTreeFindSearch.Row hovered = tree.getHoveredNode();
                         if (hovered != null && !tree.getSelected().contains(hovered)) {
                             tree.setSelected(List.of(hovered), true);
@@ -164,7 +164,7 @@ final class StateTreeFindPanel extends UIElement {
 
     // ------------------------------------------------------------------ menu and keys
 
-    /** Unreal's ({@code SStateTreeFind.cpp:601-613}): Select All, Copy. */
+    /** Unreal's: Select All, Copy. */
     private void openMenu(UIEvent event) {
         Editor editor = host.getEditor();
         if (editor == null) {
@@ -195,7 +195,7 @@ final class StateTreeFindPanel extends UIElement {
         return null;
     }
 
-    /** Every row, folded ones too ({@code SStateTreeFind.cpp:242-259}). */
+    /** Every row, folded ones too, as Unreal's. */
     void selectAll() {
         StateTreeFindSearch.Row root = tree.getRoot();
         if (root == null) {
@@ -209,7 +209,7 @@ final class StateTreeFindPanel extends UIElement {
     }
 
     /**
-     * Unreal's Copy ({@code SStateTreeFind.cpp:261-303}): a line a selected row, a tab for each row above it — a tree by its
+     * Unreal's Copy: a line a selected row, a tab for each row above it — a tree by its
      * asset's path, a state or a node by its name, a value as {@code Name = Value}.
      */
     void copySelection() {

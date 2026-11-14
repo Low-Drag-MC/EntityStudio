@@ -11,7 +11,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>Which way the camera is facing</b> — the small XYZ triad in the bottom-left corner of every
+ * Which way the camera is facing — the small XYZ triad in the bottom-left corner of every
  * 3D viewport (Unreal's, Blender's, Unity's), drawn over a {@link Scene}.
  *
  * <p>Three world axes rotated into view space and projected orthographically, farthest first so
@@ -60,7 +60,7 @@ public final class ViewAxes extends UIElement {
      * {@code normalize(cos yaw, tan pitch, sin yaw)} from the target, looking back at it, with the
      * world's Y as up.
      *
-     * @return right, up, forward — forward points <i>into</i> the screen
+     * @return right, up, forward — forward points into the screen
      */
     static Vector3f[] basis(float yawDegrees, float pitchDegrees) {
         double yaw = Math.toRadians(yawDegrees);

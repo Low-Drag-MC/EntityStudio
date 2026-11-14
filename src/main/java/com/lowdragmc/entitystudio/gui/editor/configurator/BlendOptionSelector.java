@@ -23,11 +23,11 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>A blend's shape as one row</b> — Unreal's Blend Mode / Blend Type / Blend Option, wherever a blend is set: a transition,
- * a blend list, a montage's blend in and out, a Bool alpha's Blend Settings, a motion warp's easing. One dropdown, each entry
- * and the closed row drawn as its shape ({@link Swatch}) — the only way to know what "Circular In Out" looks like without
- * playing it; under it, only for {@code Custom}, the blend's curve row (doc 53: the curve held there, edited in place), and
- * nothing under a built-in shape, where a curve editor would edit something nothing reads.
+ * A blend's shape as one row — Unreal's Blend Mode / Blend Type / Blend Option, wherever a blend is set: a
+ * transition, a blend list, a montage's blend in and out, a Bool alpha's Blend Settings, a motion warp's easing. One
+ * dropdown, each entry and the closed row drawn as its shape ({@link Swatch}), the only way to know what "Circular In
+ * Out" looks like without playing it. Under it, only for {@code Custom}, the blend's curve row (doc 53: the curve held
+ * there, edited in place); nothing under a built-in shape, where a curve editor would edit something nothing reads.
  *
  * <p>A curve of no keys plays linear ({@link AlphaBlendOption#apply(float, RichCurve)}), so it is shown and edited as the
  * Linear preset — what the row shows is what plays — and kept as no keys until it is drawn: picking Custom writes the mode
@@ -72,8 +72,8 @@ public final class BlendOptionSelector {
                         container.addConfigurator(customRow.get());
                     }
                 });
-        // ⚠️ One provider does both: the dropdown's entries AND the row's own display are built from it, so the closed
-        // row shows the shape it is set to without a second widget
+        // one provider builds both the dropdown's entries and the row's own display, so the closed row shows its shape
+        // without a second widget
         selector.selector.setCandidateUIProvider(option -> new Swatch(
                 shapeOf(option, curve), Component.translatable(option == null ? "---" : labelKey.apply(option))));
         return selector;
@@ -104,14 +104,13 @@ public final class BlendOptionSelector {
      * A thumbnail of a shape with its name beside it, as tall as its slot allows up to ten pixels: a square box as high as
      * the row, and the name in what is left, clipped and rolled on hover when the panel is too narrow for it.
      *
-     * <p>⚠️⚠️ Sized by its slot, not by itself. The first version drew a 22×12 box and a name at a fixed scale into a 70×14
-     * element — taller than the 10 a selector's display has, so the shape stuck out of the box, and wider than a narrow
-     * Inspector, so the row overflowed on the right. Reported by the user, 2026-10-04.
+     * <p>Sized by its slot, not by itself: a fixed 70×14 element was taller than the 10 pixels a selector's display
+     * has, so the shape stuck out of it, and wider than a narrow Inspector, so the row overflowed on the right.
      *
-     * <p>⚠️ <b>The name is this element, the box drawn in its left padding</b> — not a box and a text element side by side,
-     * as LDLib2's {@code UIElementProvider.iconText} lays them out. A selector puts its overlay button inside the element its
-     * provider returns, and a text element rolls on hover only when it or a child is hovered: beside the text, the button
-     * took every hover and a clipped name in the open list never rolled.
+     * <p>The name is this element and the box is drawn in its left padding, not a box and a text element side by side
+     * as LDLib2's {@code UIElementProvider.iconText} lays them out: a selector puts its overlay button inside the
+     * element its provider returns, and a text element rolls on hover only when it or a child is hovered, so beside the
+     * text the button took every hover and a clipped name in the open list never rolled.
      */
     public static class Swatch extends TextElement {
 
@@ -127,9 +126,8 @@ public final class BlendOptionSelector {
             textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
             setText(label);
             layout(layout -> {
-                // ⚠️ at most its slot: a configurator row's selector shows 8 pixels, not 10 (measured, es_abp_pin), and
-                // a
-                // dropdown entry, whose height is its content's, takes the 10
+                // at most its slot: a configurator row's selector shows 8 pixels, not 10 (measured), and a dropdown
+                // entry, whose height is its content's, takes the 10
                 layout.height(HEIGHT);
                 layout.maxHeightPercent(100);
                 layout.paddingLeft(HEIGHT + GAP);
@@ -144,8 +142,8 @@ public final class BlendOptionSelector {
         }
 
         /**
-         * ⚠️ With the background, not with the text: a hidden overflow scissors the contents to the content box, and the
-         * box sits in the padding beside it — drawn there, it was cut away whole.
+         * With the background, not with the text: a hidden overflow scissors the contents to the content box, and the
+         * box sits in the padding beside it, so drawn with the text it was cut away whole.
          */
         @Override
         public void drawBackgroundTexture(GUIContext guiContext) {

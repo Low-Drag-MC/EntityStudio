@@ -3,11 +3,11 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 
 /**
- * <b>The curve asset editor's per-user settings</b> — Unreal's {@code UCurveEditorSettings} ({@code CurveEditorSettings.cpp:9-32}),
- * the ones that apply to one curve: auto framing, the hover text, the value indicators, which tangent handles show and the
- * axis a key drag is locked to. Kept in the editor's preferences, one set for every curve editor, as Unreal keeps them per user;
- * the snapping toggles, the time-snap rate and the grid spacing are each editor's own and start afresh (Unreal's
- * {@code FCurveEditor} attributes, {@code CurveEditor.cpp:93-95}).
+ * The curve asset editor's per-user settings — Unreal's {@code UCurveEditorSettings}, the ones that apply to one curve:
+ * auto framing, the hover text, the value indicators, which tangent handles show and the axis a key drag is locked to.
+ * Kept in the editor's preferences, one set for every curve editor, as Unreal keeps them per user; the snapping toggles,
+ * the time-snap rate and the grid spacing are each editor's own and start afresh (Unreal's {@code FCurveEditor}
+ * attributes, set in its constructor).
  */
 public final class CurveEditorSettings {
 

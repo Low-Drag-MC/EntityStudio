@@ -19,8 +19,8 @@ import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector2f;
 
 /**
- * <b>An {@code es_sense} while an author edits it</b> — Unreal's Details panel on an AI Sense Blueprint: the three
- * class defaults ({@link ScriptSenseSettings}) beside the graph.
+ * An {@code es_sense} while an author edits it — Unreal's Details panel on an AI Sense Blueprint: the three class
+ * defaults ({@link ScriptSenseSettings}) beside the graph.
  */
 public class SenseDocument implements IConfigurable {
 
@@ -46,7 +46,7 @@ public class SenseDocument implements IConfigurable {
     }
 
     /**
-     * ⚠️ A new sense starts holding {@code On Update} answered by a {@code Return Node} of 0 — a turn every tick, the
+     * A new sense starts holding {@code On Update} answered by a {@code Return Node} of 0 — a turn every tick, the
      * shape of Unreal's override — so the way in is there to be found.
      */
     private static EsSenseGraph freshGraph() {

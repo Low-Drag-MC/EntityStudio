@@ -19,23 +19,19 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The ONE read-only provider per resource type over the whole derived-resource cache: it
- * enumerates {@code cache/<uuid>/<kind>/*.nbt} across ALL source uuids (Unity Library/ analog),
- * so a single instance attached as a builtin provider exposes every parsed sub-resource of its
- * kind to the matching resource panel.
+ * The one read-only provider per resource type over the whole derived-resource cache (Unity's {@code Library/}): it
+ * enumerates {@code cache/<uuid>/<kind>/*.nbt} across all source uuids, so a single instance attached as a builtin
+ * provider exposes every parsed sub-resource of its kind to the matching resource panel.
  *
- * <p>Read-only by design — cache content is reference-only: {@link #addResource} refuses,
- * {@link #removeResource} returns null, and rename/edit/remove are disabled in the UI. The cache
- * is (re)generated exclusively by {@link SourceCache}.
+ * <p>Read-only by design, cache content is reference-only: {@link #addResource} refuses, {@link #removeResource}
+ * returns null, and rename / edit / remove are disabled in the UI. Only {@link SourceCache} (re)generates the cache.
  *
- * <p>Runtime-only: attached via {@link ResourceInstance#addBuiltinProvider} and therefore never
- * written to the resource meta file — {@link ResourceInstance} only serializes CUSTOM providers
- * ({@link #serializeNBT()} additionally returns null as a belt-and-braces guard).
+ * <p>Runtime-only: attached via {@link ResourceInstance#addBuiltinProvider}, so never written to the resource meta
+ * file ({@link ResourceInstance} only serializes custom providers, and {@link #serializeNBT()} returns null anyway).
  *
- * <p>Files use {@link FileResourceProvider}'s on-disk wrapper {@code {type: <resource name>,
- * data: <payload>}}; values are cached and invalidated per-file via {@code lastModified}.
- * {@link #checkAndUpdateResourceProvider()} rescans the uuid folders whenever a container polls it
- * (about once a second), so freshly imported sources show up without a restart.
+ * <p>Files use {@link FileResourceProvider}'s on-disk wrapper {@code {type: <resource name>, data: <payload>}};
+ * values are cached and invalidated per file via {@code lastModified}. {@link #checkAndUpdateResourceProvider()}
+ * rescans whenever a container polls it (about once a second), so fresh imports show up without a restart.
  */
 public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final ResourceInstance<T> resourceInstance;
@@ -47,34 +43,27 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final String resourceSuffix;
 
     /**
-     * <b>Decoded values, filled on demand</b> — not the list of what exists, which is
-     * {@link #known}.
+     * Decoded values, filled on demand; what exists is {@link #known}. Filling this from the scan decoded every file of
+     * the kind, and the scan runs from {@code EditorAssetBridge.LibraryResolver.ensureLibrary}, reached by the first
+     * asset a character resolves: joining a world froze the client for about 11 s on the dev library, decoding some
+     * 260 clips it was not going to play.
      *
-     * <p>⚠️⚠️⚠️ It used to be filled by the scan, so attaching this provider decoded every file of
-     * its kind. Measured on the dev library: <b>11.8 s on the render thread</b>, of which 10.8 s was
-     * 261 animation clips at ~41 ms each — and the scan runs from
-     * {@code EditorAssetBridge.LibraryResolver.ensureLibrary}, which is reached by the <i>first
-     * asset a character resolves</i>. So joining a world wearing a prefab froze the client for
-     * eleven seconds to decode 260 clips it was not going to play.
-     *
-     * <p>Concurrent because the decode now happens on whichever thread asked, while the scan runs on
-     * the screen tick.
+     * <p>Concurrent because the decode happens on whichever thread asked, while the scan runs on the screen tick.
      */
     private final Map<IResourcePath, T> contents = new ConcurrentHashMap<>();
 
     private final Map<File, Long> resourcesLastModified = new LinkedHashMap<>();
     /**
-     * Every file of this kind, in scan order — <b>what exists</b>, as opposed to what has been
-     * decoded. An immutable snapshot replaced by the scan, so a reader on another thread never walks
-     * a map the scan is writing to.
+     * Every file of this kind, in scan order: what exists, as opposed to what has been decoded. An immutable snapshot
+     * replaced by the scan, so a reader on another thread never walks a map the scan is writing to.
      */
     private volatile Map<IResourcePath, File> known = Map.of();
     /** {@link #known}'s order, kept separately because an immutable map does not promise one. */
     private volatile List<IResourcePath> order = List.of();
     /**
-     * Display-name overrides for plain-name collisions across sources: the first file (sorted
-     * uuid order) keeps the plain name — legacy name references stay valid — and later ones
-     * show as {@code "name (source model)"}. All of them coexist as resources (unique paths).
+     * Display-name overrides for plain-name collisions across sources: the first file (sorted uuid order) keeps the
+     * plain name, so name references stay valid, and later ones show as {@code "name (source model)"}. All coexist as
+     * resources (unique paths).
      */
     private final Map<IResourcePath, String> displayNames = new LinkedHashMap<>();
     /** uuid dir → source model display name, rebuilt lazily on misses. */
@@ -121,7 +110,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return false;
     }
 
-    /** How many files of this kind the cache holds — what the startup log reports. */
+    /** How many files of this kind the cache holds (the startup log reports it). */
     public int size() {
         return order.size();
     }
@@ -132,12 +121,9 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
-     * The asset at {@code path}, decoded the first time it is asked for.
-     *
-     * <p>⚠️ A file that fails to decode is <b>dropped from the listing</b> rather than retried on
-     * every call: that is what the eager scan did (it only recorded a file whose decode succeeded),
-     * and without it a corrupt clip would be re-read and re-logged by every frame that resolves it.
-     * The next scan picks it up again if it changes on disk.
+     * The asset at {@code path}, decoded the first time it is asked for. A file that fails to decode is dropped from
+     * the listing rather than retried, or a corrupt clip would be re-read and re-logged by every frame that resolves
+     * it. The next scan picks it up again if it changes on disk.
      */
     @Override
     public @Nullable T getResource(IResourcePath path) {
@@ -159,8 +145,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
-     * What has been decoded, without decoding anything — what LDLib2 asks when it looks for where a value
-     * lives, so that finding one does not decode every file in front of it.
+     * What has been decoded, without decoding anything: what LDLib2 asks when it looks for where a value lives, so
+     * finding one does not decode every file in front of it.
      */
     @Override
     public @Nullable T getLoadedResource(IResourcePath path) {
@@ -168,8 +154,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
-     * Only used by add/copy flows this provider refuses anyway; the path is intentionally NOT a
-     * valid cache location (no uuid/kind segment) so nothing can be smuggled into the cache.
+     * Only used by add / copy flows this provider refuses anyway; the path is intentionally not a valid cache location
+     * (no uuid / kind segment), so nothing can be smuggled into the cache.
      */
     @Override
     public IResourcePath createSubPath(String name) {
@@ -188,20 +174,16 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return path.getResourceName();
     }
 
-    /** File name without the type suffix — the legacy name-reference key. */
+    /** File name without the type suffix: the name-reference key. */
     private String plainName(File file) {
         var fileName = file.getName();
         return fileName.substring(0, fileName.length() - resourceSuffix.length());
     }
 
     /**
-     * The source model's display name for a cache uuid folder (falls back to a uuid prefix).
-     *
-     * <p>⚠️⚠️ <b>Listing costs a full decode of every source model</b>, and this used to do it once
-     * per uuid it had not seen — nine passes on the dev library, which was <b>most of what the scan
-     * still cost</b> after the decoding was made lazy (849 ms of 869). Once per scan is enough: a
-     * uuid imported while the game is running gets its prefix for one screen tick and its real name
-     * on the next.
+     * The source model's display name for a cache uuid folder (falls back to a uuid prefix). Listing decodes every
+     * source model, so it runs at most once per scan; doing it once per unseen uuid was most of what the scan still
+     * cost after decoding went lazy. A uuid imported while the game runs shows its prefix for one screen tick.
      */
     private String sourceName(String uuid) {
         String cached = sourceNamesByUuid.get(uuid);
@@ -254,20 +236,14 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
-     * ⚠️ Overridden because the default is <b>true</b>, and the default was quietly wrong here.
+     * Overridden because the default is true. A copy into this provider (what
+     * {@code ResourceProviderContainer.copyResource} used to do, now {@code duplicateResource}) asks
+     * {@link #createSubPath} for a destination that is deliberately not a valid cache location, then gets
+     * {@code false} from {@link #addResource}: nothing copied, nothing said, and an undo entry already pushed for an
+     * edit that never happened. {@code BuiltinResourceProvider} overrides it too.
      *
-     * <p>{@code ResourceProviderContainer.copyResource} would offer "Copy" on a cache asset, run
-     * it, ask {@link #createSubPath} for a destination — which deliberately is not a valid cache
-     * location — and then get {@code false} back from {@link #addResource}. Nothing was copied and
-     * nothing said so; worse, the undo entry had already been pushed, so the history listed an edit
-     * that never happened.
-     *
-     * <p>{@code BuiltinResourceProvider} has always overridden this. This one had every other
-     * mutator locked down and only this one missing, which is how it went unnoticed: the panel
-     * looked read-only.
-     *
-     * <p>Copying a cache asset is a real thing to want — that is what a clip editor's "Create
-     * Editable Copy" is for. It just cannot be a copy <i>into here</i>.
+     * <p>Copying a cache asset out is a real thing to want (the clip editor's "Create Editable Copy",
+     * {@code SkeletonProviderContainer}'s Copy); it just cannot be a copy into here.
      */
     @Override
     public boolean canCopy(IResourcePath path) {
@@ -288,10 +264,10 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     // ------------------------------ scanning ------------------------------
 
     /**
-     * Rescans {@code cache/*}{@code /<kind>/*<suffix>} — called every screen tick by the
-     * resource container. Detects added/changed/removed files via {@code lastModified}, keeping
-     * loaded values cached otherwise. Uuid folders are visited in sorted order so duplicate plain
-     * names resolve deterministically: the first wins, later ones are skipped.
+     * Rescans {@code cache/*}{@code /<kind>/*<suffix>}; called every screen tick by the resource container. Detects
+     * added / changed / removed files via {@code lastModified}, keeping decoded values otherwise. Uuid folders are
+     * visited in sorted order so duplicate plain names resolve deterministically: the first keeps the plain name, later
+     * ones are tagged with their source model.
      *
      * @return true if anything changed (the container then reloads its UI).
      */
@@ -302,8 +278,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             var changed = false;
             var found = new HashSet<File>();
             var claimedNames = new HashMap<String, File>();
-            // built fresh and published at the end, so a reader on another thread only ever sees a
-            // complete list — see the note on `known`
+            // built fresh and published at the end, so a reader on another thread only sees a complete list
             var paths = new HashMap<IResourcePath, File>();
             var ordered = new ArrayList<IResourcePath>();
             var uuidDirs = cacheRoot.listFiles(File::isDirectory);
@@ -321,7 +296,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                         var owner = claimedNames.putIfAbsent(plain, file);
                         if (owner == null || owner.equals(file)) {
                             if (displayNames.remove(path) != null) {
-                                changed = true; // collision resolved — back to the plain name
+                                changed = true; // collision resolved: back to the plain name
                             }
                         } else {
                             String display = plain + " (" + sourceName(uuidDir.getName()) + ")";
@@ -337,8 +312,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                         if (seen != null && seen == stamp) {
                             continue;
                         }
-                        // new, or rewritten on disk: forget what was decoded from the old bytes.
-                        // ⚠️ Nothing is read here — see the note on `contents`.
+                        // new, or rewritten on disk: forget what was decoded from the old bytes. Nothing is read
+                        // here (see `contents`).
                         contents.remove(path);
                         resourcesLastModified.put(file, stamp);
                         changed = true;
@@ -355,8 +330,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                 }
                 changed = true;
             }
-            // published together and only after the walk, so `known.get(path)` and the listing
-            // always agree with each other
+            // published together and only after the walk, so `known.get(path)` and the listing always agree
             known = Map.copyOf(paths);
             order = List.copyOf(ordered);
             if (changed) {
@@ -387,8 +361,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
-     * Drops a file that would not decode, so nothing lists it and nothing re-reads it — see
-     * {@link #getResource}. The next scan re-adds it if it changes on disk.
+     * Drops a file that would not decode, so nothing lists or re-reads it (see {@link #getResource}). The next scan
+     * re-adds it if it changes on disk.
      */
     private void forget(IResourcePath path, File file) {
         var paths = new LinkedHashMap<IResourcePath, File>(known);
@@ -403,11 +377,10 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
-     * Every file of this kind, <b>decoding each only if its value is actually taken</b>.
-     *
-     * <p>{@code ResourceInstance.listAllResourceEntries} walks this and keeps only the keys, and
-     * {@code AssetLookup.findByRef}'s name fallback compares {@link #getResourceName} — so the
-     * browser and a by-name lookup both run over the whole library without reading a single file.
+     * Every file of this kind, decoding each only if its value is actually taken.
+     * {@code ResourceInstance.listAllResourceEntries} keeps only the keys and {@code AssetLookup.findByRef}'s name
+     * fallback compares {@link #getResourceName}, so the browser and a by-name lookup run over the whole library
+     * without reading a file.
      */
     @Override
     public @NotNull Iterator<Map.Entry<IResourcePath, T>> iterator() {

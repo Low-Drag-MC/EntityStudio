@@ -40,7 +40,7 @@ public final class SimulationSettings {
         }
 
         /**
-         * {@code write} on the server's thread, if this is still the player's simulation there. ⚠️ A click can land after
+         * {@code write} on the server's thread, if this is still the player's simulation there. A click can land after
          * the server ended it and before this side let go: a server-wide value changed then would stay in the world.
          */
         public void write(Runnable write) {
@@ -95,8 +95,7 @@ public final class SimulationSettings {
                 for (Group group : groups()) {
                     // open: a few rows each, there to be reached for
                     var rows = new ConfiguratorGroup(group.name()).setCollapse(false);
-                    // ⚠️ in place first: a row may write as it is built, and finds the server's thread through its
-                    // parents
+                    // in place first: a row may write as it is built, and finds the server's thread through its parents
                     father.addConfigurators(rows);
                     group.build(rows, context);
                 }
@@ -123,8 +122,8 @@ public final class SimulationSettings {
                                 List.of(GameType.values()),
                                 SimulationSettings::gameModeKey),
                         "game_mode"),
-                // ⚠️ no top read here: an attribute's value is worked out where it is read, written into the server's
-                // own cache; the server keeps it under the most a body may have
+                // no top read here: an attribute's value is worked out where it is read, written into the server's own
+                // cache; the server keeps it under the most a body may have
                 id(
                         new NumberConfigurator(
                                         KEY + "health",
@@ -161,7 +160,7 @@ public final class SimulationSettings {
 
     private static void world(ConfiguratorGroup group, Context context) {
         SandboxLevel sandbox = context.sandbox();
-        // ⚠️ one edit when typed — Enter or leaving it: the clock moves every tick, and a row reading it back each tick
+        // one edit when typed — Enter or leaving it: the clock moves every tick, and a row reading it back each tick
         // types over what is being typed
         var time = id(
                 CommitTextRow.row(KEY + "time", () -> String.valueOf(SimulationTweaks.timeOfDay(sandbox)), typed -> {

@@ -10,16 +10,15 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The decoupled asset group produced by one import (design doc 02 §3). The editor commits
- * these into project resources (UUID assignment, prefab generation, texture placement);
- * the importer itself is a pure conversion and produces no side effects.
+ * The decoupled asset group produced by one import (design doc 02 §3). The editor commits these into project resources
+ * (UUID assignment, prefab generation, texture placement); the importer itself is a pure conversion with no side
+ * effects.
  *
- * @param meshMaterials per mesh (by its name), the material name each of the mesh's <b>own</b>
- *                      slots is filled with, in slot order. A mesh's slots are numbered from zero
- *                      for that mesh alone, as Unity's and Unreal's are; a file whose second mesh
- *                      uses the file's third material gives that mesh one slot, not three
- * @param physics       the physics asset made for the skeleton — the file's own as the importer reads it, or the one
- *                      {@link ImportPhysics} fits — or null
+ * @param meshMaterials per mesh (by its name), the material name each of the mesh's own slots is filled with, in slot
+ *                      order. A mesh's slots are numbered from zero for that mesh alone, as Unity's and Unreal's are:
+ *                      a file whose second mesh uses the file's third material gives that mesh one slot, not three
+ * @param physics       the physics asset made for the skeleton (the file's own as the importer reads it, or the one
+ *                      {@link ImportPhysics} fits), or null
  */
 public record ImportResult(
         @Nullable Skeleton skeleton,

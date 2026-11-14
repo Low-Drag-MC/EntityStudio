@@ -20,10 +20,9 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An Enum Input's scores</b> — Unreal's {@code FStateTreeEnumValueScorePairsDetails} and its array builder
- * ({@code StateTreeEnumValueScorePairsDetails.cpp}, {@code StateTreeEnumValueScorePairArrayBuilder.cpp}): no header of its own,
- * just the list "EnumValueScorePairs" — add and remove — each row the value picked among its enum's constants ("None", inert,
- * with no enum) and its score, 0 to 1. A new row is the enum's first constant, scored 0.
+ * An Enum Input's scores — Unreal's {@code FStateTreeEnumValueScorePairsDetails} and its array builder: no header of its
+ * own, just the list "EnumValueScorePairs" — add and remove — each row the value picked among its enum's constants ("None",
+ * inert, with no enum) and its score, 0 to 1. A new row is the enum's first constant, scored 0.
  */
 @LDLRegisterClient(name = "es_enum_value_score_pairs", registry = "ldlib2:configurator_accessor")
 public class EnumValueScorePairsAccessor extends TypesAccessor<StateTreeEnumValueScorePairs> {
@@ -55,7 +54,7 @@ public class EnumValueScorePairsAccessor extends TypesAccessor<StateTreeEnumValu
         rows.setCanAdd(true);
         rows.setCanRemove(true);
         rows.setCanReorder(true);
-        // ⚠️ the rows are rebuilt from the list every frame: what they change has to be written back to it
+        // the rows are rebuilt from the list every frame: what they change has to be written back to it
         rows.setOnUpdate(list -> {
             StateTreeEnumValueScorePairs value = pairs.get();
             value.data.clear();

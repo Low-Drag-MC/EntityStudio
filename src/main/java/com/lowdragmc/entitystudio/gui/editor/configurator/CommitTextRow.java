@@ -8,8 +8,8 @@ import java.util.function.Supplier;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>A text row that is one edit when it is done</b> — Enter or leaving the field — not one per letter; Escape puts it back.
- * Unreal's Details commit a text box so. ⚠️ LDLib2's string row hands on every keystroke: a name typed there is renamed
+ * A text row that is one edit when it is done (Enter or leaving the field), not one per letter; Escape puts it back.
+ * Unreal's Details commit a text box so. LDLib2's string row hands on every keystroke: a name typed there is renamed
  * once a letter, and a name refused part way (taken) leaves the prefix before it. Out of focus the field shows the model's
  * value, so a refused one goes back and a value changed elsewhere shows.
  */

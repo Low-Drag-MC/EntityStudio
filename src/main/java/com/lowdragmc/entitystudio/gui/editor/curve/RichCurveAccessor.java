@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes every {@link RichCurve} field render as the one curve row ({@link CurveFieldConfigurator}, doc 53) — what Unreal
- * registers {@code FCurveStructCustomization} for ({@code DetailCustomizations.cpp:334}).
+ * registers {@code FCurveStructCustomization} for.
  */
 @LDLRegisterClient(name = "es_rich_curve", registry = "ldlib2:configurator_accessor")
 public class RichCurveAccessor extends TypesAccessor<RichCurve> {
@@ -46,8 +46,8 @@ public class RichCurveAccessor extends TypesAccessor<RichCurve> {
             return none;
         }
         if (field != null && field.isAnnotationPresent(ReadAsLinearWhenEmpty.class)) {
-            // edited as a copy, so that the Linear shown for an empty curve is not written into it before anybody edits
-            // it
+            // edited as a copy, so that the Linear shown for an empty curve is not written into it before
+            // anybody edits it
             HeldCurve held = HeldCurve.ofCopy(supplier, consumer).showEmptyAs(CurvePresets::linear);
             return new CurveFieldConfigurator(name, held::get, held::set);
         }

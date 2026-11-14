@@ -7,8 +7,8 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The viewport an {@link IComponentOverlay} is shown in</b> — what it may need to show the same
- * scene again, from somewhere else.
+ * The viewport an {@link IComponentOverlay} is shown in: what it may need to show the same scene again, from somewhere
+ * else.
  *
  * @param viewport the scene editor the overlay sits over
  * @param content  the document it shows, and how the viewport draws it
@@ -22,8 +22,8 @@ public record OverlayContext(SceneEditor viewport, PrefabSceneAdapter content) {
     }
 
     /**
-     * Draws the document the way the viewport does — every mesh, and nothing the editor draws for
-     * the author: no gizmos, no overlays, no transform handles. What a camera would see of it.
+     * Draws the document the way the viewport does: every mesh, and nothing the editor draws for the author (no
+     * gizmos, no overlays, no transform handles). What a camera would see of it.
      */
     public void drawContent(PoseStack poseStack, MultiBufferSource buffers) {
         content.drawContent(poseStack, buffers);

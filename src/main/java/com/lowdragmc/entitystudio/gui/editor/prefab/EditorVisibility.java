@@ -7,26 +7,22 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the Hierarchy's eye is hiding right now.</b> Not part of the asset, and that is the point.
- *
- * <p>The eye used to write {@code ESObject.visible}, which is saved. So turning a mesh off to look
- * at what was behind it wrote that into the {@code .esprefab} — and the thing stayed invisible in
- * the game, for everyone, until somebody worked out why. Three questions were wearing one flag: is
- * this object <i>running</i>, is it <i>drawn</i>, and can <i>I</i> see it while I work. The first
- * two are the asset's ({@code ESObject.isEnabled} / {@code isVisible}); this is the third, and it
+ * What the Hierarchy's eye is hiding right now. Not part of the asset, and that is the point: the eye used to write
+ * {@code ESObject.visible}, which is saved, so turning a mesh off to look behind it left it invisible in the game for
+ * everyone. Three questions were wearing one flag: is this object running, is it drawn, and can I see it while I
+ * work. The first two are the asset's ({@code ESObject.isEnabled} / {@code isVisible}); the third is this, and
  * belongs to the session.
  *
- * <p>Unity does the same — its {@code SceneVisibilityManager} is explicitly editor-only and separate
- * from {@code GameObject.SetActive} and the renderer's own enabled flag — and Unreal separates
- * {@code bVisible} from the level editor's per-actor hide.
+ * <p>Unity does the same (its {@code SceneVisibilityManager} is editor-only and separate from
+ * {@code GameObject.SetActive} and the renderer's enabled flag), and Unreal separates {@code bVisible} from the level
+ * editor's per-actor hide.
  *
- * <p>Hiding an object hides its subtree, like the flags it sits beside: the render walk prunes on
- * this at the same point it prunes on those, so a hidden parent costs one lookup and its descendants
- * cost nothing.
+ * <p>Hiding an object hides its subtree, like the flags it sits beside: the render walk prunes on this at the same
+ * point it prunes on those, so a hidden parent costs one lookup and its descendants nothing.
  *
- * <p><b>Identity-keyed and weak in spirit rather than in type.</b> Two objects with the same name
- * and transform are two objects, so this is an identity set; and it is cleared with the document,
- * which is what stops it holding a closed project's tree alive.
+ * <p>Identity-keyed and weak in spirit rather than in type: two objects with the same name and transform are two
+ * objects, and the document's entries are forgotten when it closes, which stops this holding a closed project's
+ * tree alive.
  */
 public final class EditorVisibility {
 
@@ -52,11 +48,9 @@ public final class EditorVisibility {
     }
 
     /**
-     * Whether this object or any ancestor has its eye off — what the Hierarchy greys out.
-     *
-     * <p>The render walk does <b>not</b> use this: it descends, so it has already passed every
-     * ancestor and asks only about the object in front of it. This is for the callers that hold one
-     * object and no path.
+     * Whether this object or any ancestor has its eye off: what the Hierarchy greys out. The render walk does not use
+     * this: it descends, so it has already passed every ancestor. This is for callers that hold one object and no
+     * path.
      */
     public static boolean isHiddenInTree(ESObject object) {
         if (HIDDEN.isEmpty()) {
@@ -71,12 +65,10 @@ public final class EditorVisibility {
     }
 
     /**
-     * Forgets the eye state of {@code root}'s tree — the document being closed, and nobody else's.
-     *
-     * <p>⚠️ This used to be a {@code clear()}. The set is a process-wide static while a window can
-     * hold several open documents at once, so closing one — or merely opening a second project,
-     * which is where {@code loadNewProject} calls this — took the other editor's hides with it and
-     * everything it had turned off came back on.
+     * Forgets the eye state of {@code root}'s tree: the document being closed, and nobody else's. Not a
+     * {@code clear()}: the set is process-wide while a window can hold several open documents, so closing one (or
+     * opening a second project, where {@code loadNewProject} calls this) brought back everything the other editor had
+     * hidden.
      */
     public static void forget(@Nullable ESObject root) {
         if (root == null || HIDDEN.isEmpty()) {

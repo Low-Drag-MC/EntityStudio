@@ -8,8 +8,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A chain preset</b> (doc 56 §17.14) — a chain's settings and nothing else: which bones, its name and its collision group
- * are the chain's own. Kept in the library to be copied into a chain (the curve library's way, doc 53), and opened in a tab
+ * A chain preset (doc 56 §17.14) — a chain's settings and nothing else: which bones, its name and its collision group are
+ * the chain's own. Kept in the library to be copied into a chain (the curve library's way, doc 53), and opened in a tab
  * of its own: a test rope made and simulated as a chain on a character is, above the rows it runs on.
  */
 public final class ChainPreset implements IConfigurable, StructureChanging {

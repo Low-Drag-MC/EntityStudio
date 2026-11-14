@@ -27,20 +27,17 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The kinds of asset one model import produces, and what the editor does with each: the cache
- * folder it is parsed into, the resource type that lists it, and how a value becomes the file that
- * resource type reads.
- *
- * <p>They were written out by hand in each place that needed them — the cache providers
- * attached at startup, the cache writer, the source panel's drawer — and an import now writes in two
- * places, a source's cache and a folder of separate assets.
+ * The kinds of asset one model import produces, and what the editor does with each: the cache folder it is parsed
+ * into, the resource type that lists it, and how a value becomes the file that resource type reads. One list for the
+ * cache providers, the cache writer and the source panel's drawer, since an import writes in two places: a source's
+ * cache and a folder of separate assets.
  */
 public enum ImportedKind {
     SKELETON("skeleton"),
     MESH("mesh"),
     MATERIAL("material"),
     ANIMATION("animation"),
-    /** Made only when the settings ask, see {@link ImportPhysics} */
+    /** Made only when the settings ask; see {@link ImportPhysics}. */
     PHYSICS("physics");
 
     /** The sub-folder of {@code cache/<uuid>/} this kind is parsed into. */
@@ -61,7 +58,7 @@ public enum ImportedKind {
         };
     }
 
-    /** {@code .es_animation.nbt} and the like — the resource type's own. */
+    /** {@code .es_animation.nbt} and the like: the resource type's own. */
     public String extension() {
         return resource().getFileExtension();
     }
@@ -88,9 +85,8 @@ public enum ImportedKind {
     }
 
     /**
-     * What an import holds of this kind, by the name each is written under, in the order it was
-     * converted. The skeleton is the one asset without a name of its own and is written under the
-     * source file's, as the cache always has; the physics asset made for it too.
+     * What an import holds of this kind, by the name each is written under, in conversion order. The skeleton has no
+     * name of its own and is written under the source file's, and so is the physics asset made for it.
      */
     public List<String> names(ImportResult result, String baseName) {
         return assets(result, baseName).stream().map(Map.Entry::getKey).toList();
@@ -140,8 +136,8 @@ public enum ImportedKind {
     }
 
     /**
-     * Writes an asset as a resource file in {@code FileResourceProvider}'s on-disk wrapper,
-     * {@code {type, data}}, which every reader in the library takes without knowing who wrote it.
+     * Writes an asset as a resource file in {@code FileResourceProvider}'s on-disk wrapper, {@code {type, data}}, which
+     * every reader in the library takes without knowing who wrote it.
      */
     public void write(File file, Object asset) throws IOException {
         File parent = file.getParentFile();

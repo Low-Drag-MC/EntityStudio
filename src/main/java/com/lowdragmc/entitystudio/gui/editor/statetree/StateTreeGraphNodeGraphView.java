@@ -6,8 +6,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
 /**
- * The graph half of a state tree node graph's editor. ⚠️ Its Save writes the whole asset — the graph and its settings
- * together — as the sense editor's does.
+ * The graph half of a state tree node graph's editor. Its Save writes the whole asset, the graph and its settings
+ * together, as the sense editor's does.
  */
 public class StateTreeGraphNodeGraphView extends GraphEditorView {
 

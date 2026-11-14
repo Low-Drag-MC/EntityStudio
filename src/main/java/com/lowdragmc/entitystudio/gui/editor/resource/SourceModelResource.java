@@ -53,11 +53,11 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Source model container — where a model file becomes a <b>source</b>: the menu picks a glb/gltf/obj,
- * a file dropped here does the same, and both open the import dialog ({@link ModelImportDialog}),
- * which copies it into the managed {@code sources/} folder and parses what it picks into
- * {@code cache/<uuid>/} ({@link SourceCache}). Every derived resource shows up read-only in its own
- * type's panel. The same dialog can also write a file's contents as separate assets instead.
+ * Source model container: where a model file becomes a source. The menu picks a glb/gltf/obj, a file dropped here
+ * does the same, and both open the import dialog ({@link ModelImportDialog}), which copies it into the managed
+ * {@code sources/} folder and parses what it picks into {@code cache/<uuid>/} ({@link SourceCache}). Every derived
+ * resource shows up read-only in its own type's panel. The same dialog can also write a file's contents as separate
+ * assets instead.
  */
 public class SourceModelResource extends Resource<SourceModel> {
     public static final SourceModelResource INSTANCE = new SourceModelResource();
@@ -110,12 +110,11 @@ public class SourceModelResource extends Resource<SourceModel> {
                             settings.getFloat("scale"),
                             settings.getBoolean("rotateY180"),
                             settings.getBoolean("defaultLoop"),
-                            // a missing flag means "not written yet", and the default for this one
-                            // is on — reading it as false would quietly disable extraction
+                            // a missing flag means "not written yet", and the default for this one is on:
+                            // reading it as false would quietly disable extraction
                             !settings.contains("extractRootMotion") || settings.getBoolean("extractRootMotion"),
-                            // ⚠️ Same shape, and it matters more here: every source saved before the
-                            // import learned to fit has no key, and reading that as 0 would leave
-                            // the whole library at its raw glTF units the next time it re-imports
+                            // the same: a source saved before the import could fit has no key, and reading
+                            // that as 0 would leave it at raw glTF units on its next re-import
                             settings.contains("fitHeight")
                                     ? settings.getFloat("fitHeight")
                                     : ImportSettings.DEFAULT.fitHeight(),
@@ -137,24 +136,16 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * Shows the selected source's <b>import settings</b> in the editor's inspector, and re-imports
-     * when one changes.
+     * Shows the selected source's import settings in the editor's inspector, and re-imports when one changes (why
+     * they need a UI at all: {@link ImportSettingsEditor}).
      *
-     * <p>The settings were persisted, hashed into the cache's freshness check and read by the
-     * importer, and had no UI at all — so {@code rotateY180}, which exists precisely to answer a
-     * per-model question ("does this thing face the way Minecraft thinks forward is"), could only be
-     * answered one way. A model authored the other way round came in backwards with nothing to do
-     * but rotate the prefab afterwards, and that is lost the moment anything rebuilds the prefab
-     * from the source.
+     * <p>Writing the resource back is what makes it stick, and {@code ensureParsed} then sees a settings hash the
+     * cache does not match and re-imports. Both are needed: the record alone is a setting the derived data disagrees
+     * with.
      *
-     * <p>Writing the resource back is what makes it stick, and {@code ensureParsed} then sees a
-     * settings hash the cache does not match and re-imports. Both are needed: the record alone is a
-     * setting the derived data disagrees with.
-     *
-     * <p>⚠️ <b>Nothing selected clears only what this panel showed.</b> Pressing one of a source's
-     * sub-tiles deselects the panel's cell (one selection across the panel), and clearing the
-     * Inspector outright there emptied it of the object whose rows the sub-tile was about to be
-     * dragged onto.
+     * <p>Nothing selected clears only what this panel showed. Pressing one of a source's sub-tiles deselects the
+     * panel's cell (one selection across the panel), and clearing the Inspector outright there emptied it of the
+     * object whose rows the sub-tile was about to be dragged onto.
      *
      * @param shown what this panel last put in the Inspector, or null
      * @return what it shows now, or null
@@ -176,9 +167,8 @@ public class SourceModelResource extends Resource<SourceModel> {
             }
             return null;
         }
-        // Held in a one-element array rather than read back through the provider each time: an edit
-        // replaces the record, and the rows have to see the one they just produced rather than the
-        // one still on disk if a write is refused.
+        // Held in a one-element array rather than read back through the provider: an edit replaces the record, and
+        // the rows have to see the one they just produced, not the one still on disk if a write is refused.
         SourceModel[] current = {selected};
         IConfigurable settings = ImportSettingsEditor.of(
                 () -> current[0].settings(),
@@ -212,27 +202,21 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * Unity-style expandable tile: a source with parsed sub-resources carries a ▶ arrow on its
-     * thumbnail, and expanding inserts a drawer into the panel's own grid <b>as a sibling of the
-     * cell</b> — not inside it. That is what makes it behave: the cell keeps its normal size, the
-     * tiles fill out the row the cell is on and wrap with the grid, and the cells after them flow
-     * on as usual. Nested inside the cell instead, the cell itself grew past the right edge of a panel
-     * that has no horizontal scrollbar, and shoved every following row around when it grew taller.
+     * Unity-style expandable tile: a source with parsed sub-resources carries a ▶ arrow on its thumbnail, and
+     * expanding inserts its sub-tiles into the panel's own grid as siblings of the cell, not inside it (see
+     * {@code createExpandToggle}).
      *
-     * <p>No background behind them: one that follows the wrapping has to be painted per row after
-     * layout, and the approximations that do not (one wash per tile, or one box around the group)
-     * both look worse than nothing.
+     * <p>No background behind them: one that follows the wrapping has to be painted per row after layout, and the
+     * approximations that do not (one wash per tile, or one box around the group) both look worse than nothing.
      *
-     * <p>Sub-tiles are draggable with the DECODED asset value (what asset-reference drops
-     * accept), and share ONE selection with the panel's own cells: a source and its parsed
-     * children are all standalone resources, so only one of them at a time is the selected thing
-     * (see {@link SubSelection}).
+     * <p>Sub-tiles drag the decoded asset value (what asset-reference drops accept), and share one selection with the
+     * panel's own cells ({@link SubSelection}).
      */
     @Override
     public ResourceProviderContainer<SourceModel> createResourceProviderContainer(
             IResourceProvider<SourceModel> provider) {
         var container = new ResourceProviderContainer<>(provider) {
-            /** One highlight across every drawer in this panel — see {@link SubSelection}. */
+            /** One highlight across every drawer in this panel ({@link SubSelection}). */
             private final SubSelection subSelection = new SubSelection();
             /** The import settings this panel put in the Inspector, see {@link #inspectImportSettings}. */
             @Nullable
@@ -249,10 +233,9 @@ public class SourceModelResource extends Resource<SourceModel> {
             /** Picking a real resource cell drops whatever sub-tile was lit, in any drawer. */
             @Override
             public void selectResource(@Nullable IResourcePath resourcePath, boolean notify) {
-                // also on a null path — that is the base class's "clicked empty space" deselect,
-                // and leaving the sub-tile lit there breaks the one-selection rule this class
-                // documents. The re-entrancy flag is what makes that safe: SubSelection.select
-                // itself calls back in here with null to drop the cell selection.
+                // also on a null path: that is the base class's "clicked empty space" deselect, and leaving the
+                // sub-tile lit there breaks the one-selection rule. The re-entrancy flag makes that safe:
+                // SubSelection.select itself calls back in here with null to drop the cell selection.
                 if (!subSelection.selecting) {
                     subSelection.clearTile();
                 }
@@ -261,10 +244,10 @@ public class SourceModelResource extends Resource<SourceModel> {
             }
 
             /**
-             * A sub-resource opened the way double-clicking it on its own type's cache tab opens it — a clip
-             * in the clip editor, read-only, and so on — by that type's own container over the cache, kept
-             * hidden in this panel the way the asset browser keeps one per folder. A type whose tab opens
-             * nothing (meshes) opens nothing here either.
+             * A sub-resource opened the way double-clicking it on its own type's cache tab opens it (a clip in the
+             * clip editor, read-only, and so on), by that type's own container over the cache, kept hidden in this
+             * panel the way the asset browser keeps one per folder. A type whose tab opens nothing (meshes) opens
+             * nothing here either.
              */
             private void openSubResource(SubResourceEntry entry) {
                 var opener = openers.computeIfAbsent(entry.kind(), kind -> openerFor(kind.resource()));
@@ -304,9 +287,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                 }
             }
 
-            /**
-             * Rebuilding the grid throws every cell away, and the open drawers with them.
-             */
+            /** Rebuilding the grid throws every cell away, and the open drawers with them. */
             @Override
             public void reloadResourceContainer() {
                 openDrawers.clear();
@@ -318,15 +299,11 @@ public class SourceModelResource extends Resource<SourceModel> {
             private final Map<IResourcePath, List<UIElement>> openDrawers = new HashMap<>();
 
             /**
-             * The expand arrow, and the whole of what expanding means: the sub-tiles are inserted
-             * into the panel's own wrap grid <b>as siblings right after the parent cell</b>.
-             *
-             * <p>They used to live inside the cell, which is where the layout went wrong: a cell is
-             * one item of the grid, so however the drawer wrapped internally the CELL still grew —
-             * past the right edge of a panel that has no horizontal scrollbar — and growing it
-             * taller shoved every following row around. As siblings they are ordinary grid items:
-             * the grid wraps them itself, the run continues on the next row, and everything after
-             * simply flows on. This is what Unity does with sub-assets.
+             * The expand arrow, and the whole of what expanding means: the sub-tiles are inserted into the panel's
+             * own wrap grid as siblings right after the parent cell. Inside the cell, the cell (one grid item) grew
+             * past the right edge of a panel that has no horizontal scrollbar, and growing taller shoved every
+             * following row around. As siblings they are ordinary grid items: the grid wraps them, and everything
+             * after flows on, as Unity does with sub-assets.
              */
             private UIElement createExpandToggle(IResourcePath key, UIElement cell, SourceModel source) {
                 var toggle = new UIElement()
@@ -337,13 +314,11 @@ public class SourceModelResource extends Resource<SourceModel> {
                             layout.width(8);
                             layout.height(8);
                         })
-                        // ▶ to open it out to the right, ◀ to fold it back — the arrow points the
-                        // way the drawer travels, which is the only thing it can usefully mean
+                        // ▶ to open it out to the right, ◀ to fold it back: the way the drawer travels
                         .style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
-                // Without this a quick open/close of the drawer bubbles a DOUBLE_CLICK to the
-                // host cell, whose handler re-imports the source: the cache folder is deleted and
-                // re-parsed on the render thread and a report dialog opens. stopPropagation on
-                // MOUSE_DOWN does not cover it — DOUBLE_CLICK is a separate, later event.
+                // Without this a quick open/close bubbles a DOUBLE_CLICK to the host cell, whose handler re-imports
+                // the source: the cache folder is deleted and re-parsed on the render thread and a report dialog
+                // opens. stopPropagation on MOUSE_DOWN does not cover it: DOUBLE_CLICK is a separate, later event.
                 toggle.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
                 toggle.addEventListener(UIEvents.MOUSE_DOWN, e -> {
                     if (e.button != 0) return;
@@ -352,9 +327,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                         collapseDrawer(key);
                         toggle.style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
                     } else {
-                        // re-scanned rather than reusing the list this cell was built from: a
-                        // re-import rewrites cache/<uuid>/ without rebuilding the panel, so the
-                        // captured list would show deleted files and hide newly parsed ones
+                        // re-scanned rather than reusing the list this cell was built from: a re-import rewrites
+                        // cache/<uuid>/ without rebuilding the panel
                         expandDrawer(key, cell, listSubResources(source));
                         toggle.style(style -> style.backgroundTexture(Icons.LEFT_ARROW_NO_BAR_S));
                     }
@@ -363,16 +337,10 @@ public class SourceModelResource extends Resource<SourceModel> {
             }
 
             /**
-             * Inserts one sub-tile per sub-resource straight after the parent cell, each an
-             * ordinary grid item.
-             *
-             * <p>Individually rather than wrapped in one element, because a single element is one
-             * grid item: it would be moved to a fresh row whole whenever the rest of the current
-             * row could not hold all of it, instead of filling that row and continuing below. As
-             * plain siblings the grid places them like anything else.
-             *
-             * <p>Siblings of the cell rather than children, so the cell keeps its normal size and
-             * cannot be pushed past the right edge of a panel that has no horizontal scrollbar.
+             * Inserts one sub-tile per sub-resource straight after the parent cell, each an ordinary grid item.
+             * Individually rather than wrapped in one element: a single element is one grid item, moved to a fresh
+             * row whole whenever the rest of the current row could not hold it, instead of filling that row and
+             * continuing below.
              */
             private void expandDrawer(IResourcePath key, UIElement cell, List<SubResourceEntry> subResources) {
                 var instance = provider.getResourceInstance();
@@ -402,13 +370,11 @@ public class SourceModelResource extends Resource<SourceModel> {
             }
 
             /**
-             * Cascade removal: dropping the panel entry alone leaves {@code cache/<uuid>/} and
-             * the managed {@code sources/} file behind (the cache providers keep exposing dead
-             * sub-resources). 2.2.32 semantics of the boolean: {@code true} only OPENS the
-             * confirm dialog, whose callback performs the removal internally WITHOUT
-             * re-entering this method — so the dialog is re-routed through a {@code false}
-             * re-entry here, making every actual removal flow through the cascade below
-             * exactly once.
+             * Cascade removal: dropping the panel entry alone leaves {@code cache/<uuid>/} and the managed
+             * {@code sources/} file behind, and the cache providers keep exposing dead sub-resources. In LDLib2
+             * (2.2.32) {@code true} only opens the confirm dialog, whose callback removes without re-entering this
+             * method, so this opens the dialog itself and its callback re-enters with {@code false}: every actual
+             * removal goes through the cascade below exactly once.
              */
             @Override
             public void removeResource(IResourcePath path, boolean confirmed) {
@@ -432,7 +398,7 @@ public class SourceModelResource extends Resource<SourceModel> {
             }
         };
         // tile face: source icon over the managed file name
-        // ⚠️ nothing decoded: the face is the same for every source, and the panel builds every tile at once
+        // nothing decoded: the face is the same for every source, and the panel builds every tile at once
         container.setUiSupplier(path -> {
             var tile = new UIElement().layout(layout -> {
                 layout.widthPercent(100);
@@ -470,13 +436,10 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * The one selection shared by a panel's source models and every expanded sub-resource.
-     *
-     * <p>A source model and its parsed children are all standalone resources — the children just
-     * cannot be added or removed — so picking any of them should unpick whatever was picked before,
-     * wherever it lived. Previously each drawer owned a private highlight, which meant several
-     * drawers could each show a selected tile at the same time, and none of them cleared the
-     * panel's own selected cell.
+     * The one selection shared by a panel's source models and every expanded sub-resource. A source model and its
+     * parsed children are all standalone resources (the children just cannot be added or removed), so picking any of
+     * them unpicks whatever was picked before, wherever it lived. A highlight per drawer let several drawers each show
+     * a selected tile, none of them clearing the panel's own selected cell.
      */
     private static final class SubSelection {
         @Nullable
@@ -516,10 +479,9 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * A sub-resource tile: grid mode mirrors a normal cell (icon box + name below), list mode is a
-     * compact icon+name chip. Click selects it (green wash, one per drawer), dragging out carries
-     * the decoded asset value, double-click opens it read-only; all kept away from the host cell's
-     * own select/drag/reimport.
+     * A sub-resource tile: grid mode mirrors a normal cell (icon box + name below), list mode is a compact icon+name
+     * chip. Click selects it (green wash, one across the panel), dragging out carries the decoded asset value,
+     * double-click opens it read-only; all kept away from the host cell's own select/drag/reimport.
      */
     private static UIElement createSubResourceTile(
             SubResourceEntry entry,
@@ -575,9 +537,9 @@ public class SourceModelResource extends Resource<SourceModel> {
             tile.addChildren(iconBox, name);
         }
 
-        // no background of its own — the drawer around the whole group carries it
-        // addressable by name, so a UI scenario can click a specific sub-resource rather than
-        // guessing at a child index that shifts whenever a source parses one more clip
+        // no background of its own (see createResourceProviderContainer)
+        // addressable by name, so a UI scenario can click a specific sub-resource rather than guessing at a child
+        // index that shifts whenever a source parses one more clip
         tile.setId("es_sub_" + entry.name().replaceAll("[^A-Za-z0-9_]", "_"));
         boolean[] pressed = {false};
         tile.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -667,17 +629,17 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * Adds a source to the library's own folder under {@code name}, or under the first free {@code name_N}.
-     *
-     * <p>⚠️ The library by name ({@link ResourceFolders#library}), not the first file provider: that is
-     * whichever folder was registered first, so one person's folder for their models would have taken
-     * every import made from anywhere else.
+     * Adds a source to the library's own folder under {@code name}, or under the first free {@code name_N}. The
+     * library by name ({@link ResourceFolders#library}), not the first file provider: that is whichever folder was
+     * registered first, so one person's folder for their models would have taken every import made from anywhere else.
      */
     public static void addToLibrary(SourceModel source, String name) {
         addTo(ResourceFolders.library(INSTANCE), source, name);
     }
 
-    /** The same into {@code provider} — the panel an import was started from — or the library when it cannot take it. */
+    /**
+     * The same into {@code provider} (the panel an import was started from), or the library when it cannot take it.
+     */
     public static void addTo(@Nullable IResourceProvider<SourceModel> provider, SourceModel source, String name) {
         IResourceProvider<SourceModel> writable =
                 provider != null && provider.supportAdd() ? provider : ResourceFolders.library(INSTANCE);

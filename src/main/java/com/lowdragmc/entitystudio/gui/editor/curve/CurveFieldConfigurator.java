@@ -35,7 +35,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A curve field's row</b> (doc 53) — what every {@link RichCurve} shows in Details: the curve held right here, edited in
+ * A curve field's row (doc 53) — what every {@link RichCurve} shows in Details: the curve held right here, edited in
  * place in the row's plot ({@link InlineCurveEditor}, Unreal's legacy curve editor), and Photon's curve library for the rest
  * ({@code CurveConfigurator}):
  * <ul>
@@ -97,11 +97,9 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         buttons.addChildren(loadButton, saveButton, editorButton);
         inlineContainer.addChild(buttons);
 
-        // Unreal's ViewMinInput / ViewMaxInput 0 → 5, HideUI false; its desired 300 × 150 kept as a shape — half as
-        // tall as
-        // wide, at most 150 — and not its min width 200: a transition's Inspector is narrower than that, and a plot
-        // wider
-        // than its panel hid its own right end, a blend's last key
+        // Unreal's ViewMinInput / ViewMaxInput 0 → 5, HideUI false; its desired 300 × 150 kept as a shape —
+        // half as tall as wide, at most 150 — and not its min width 200: a transition's Inspector is narrower
+        // than that, and a plot wider than its panel hid its own right end, a blend's last key
         curveEditor = new InlineCurveEditor(owner(), 0.0f, 5.0f, false, null, null);
         curveEditor.setId("es_curve_field_editor");
         curveEditor.layout(layout -> layout.widthPercent(100).aspectRatio(2f).maxHeight(150));
@@ -109,7 +107,7 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         addChild(curveEditor);
         addChild(curveEditor.keyFields);
 
-        // ⚠️ from the row's tick: LDLib2 ticks no element that is not active, so a button could not turn itself back on
+        // from the row's tick: LDLib2 ticks no element that is not active, so a button could not turn itself back on
         addEventListener(UIEvents.TICK, e -> {
             loadButton.setActive(canEdit());
             saveButton.setActive(held() != null && isActiveInHierarchy());
@@ -120,9 +118,8 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
             curveEditor.endTyping();
             closeWindow();
         });
-        // ⚠️ capturing: LDLib2 sends a drag's enter and leave to the hovered element alone, with no bubbling — a
-        // listener on
-        // the row itself would hear only its few pixels of padding, never the plot or the name
+        // capturing: LDLib2 sends a drag's enter and leave to the hovered element alone, with no bubbling — a listener
+        // on the row itself would hear only its few pixels of padding, never the plot or the name
         addEventListener(UIEvents.DRAG_ENTER, this::onDragEnter, true);
         addEventListener(
                 UIEvents.DRAG_LEAVE,
@@ -319,9 +316,8 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
                                 writeLibraryCurve(editor, listed, file, held);
                                 return;
                             }
-                            // a folder no page lists: what is saved there would not show in the library, so it is
-                            // listed or
-                            // nothing is written — asked first, as a new state tree node is
+                            // a folder no page lists: what is saved there would not show in the library, so it
+                            // is listed or nothing is written — asked first, as a new state tree node is
                             Dialog.showCheckBox("es.curve.save.title", "es.curve.save.list_folder", list -> {
                                         if (list) {
                                             writeLibraryCurve(
@@ -365,7 +361,7 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
     /**
      * The curve asset editor's panel over this field's curve, in a window near the mouse — "{field} - Curve Editor", 800 × 500,
      * one per row, (re)opened. Its gestures are this row's undo steps. It goes with the row: a Details panel built again (an
-     * undo does that) closes it, as Unreal's pop-out goes with its customization ({@code CurveStructCustomization.cpp}).
+     * undo does that) closes it, as Unreal's pop-out goes with its customization ({@code FCurveStructCustomization}).
      */
     public void openEditorWindow(float x, float y) {
         closeWindow();
@@ -417,11 +413,9 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
         dialog.windowMode(x, y, WINDOW_WIDTH, WINDOW_HEIGHT);
         dialog.setClickOutsideClose(false);
         dialog.addContent(panel);
-        // inside the editor, not over the whole screen, so that its commands (Ctrl+Z) reach the editor at all; and a
-        // key the
-        // panel does not take goes on from this row, as if pressed in it — the view the row is in hears it first, so
-        // Ctrl+S
-        // saves that view's document (the tree) and not the editor's project
+        // inside the editor, not over the whole screen, so that its commands (Ctrl+Z) reach the editor at all;
+        // and a key the panel does not take goes on from this row, as if pressed in it — the view the row is in
+        // hears it first, so Ctrl+S saves that view's document (the tree) and not the editor's project
         dialog.addEventListener(UIEvents.KEY_DOWN, e -> {
             UIEvent forwarded = UIEvent.create(UIEvents.KEY_DOWN);
             forwarded.keyCode = e.keyCode;

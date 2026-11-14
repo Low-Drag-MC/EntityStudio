@@ -19,22 +19,17 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Where each Motion Warping window would take the body, drawn in the montage preview.</b>
+ * Where each Motion Warping window would take the body, drawn in the montage preview — Unreal's
+ * {@code UAnimNotifyState_MotionWarping::DrawInEditor}: for every warp window, the root's path over the window and a
+ * mark at its end, the point the animation itself would arrive at, which a warp target replaces. Drawn from the preview
+ * body, so scrubbing into the window shows the remaining travel shrink.
  *
- * <p>Unreal's {@code UAnimNotifyState_MotionWarping::DrawInEditor}: for every warp window on the
- * montage, the root's path over the window and a mark at its end — the point the animation itself
- * would arrive at, which is what a warp target replaces. An author sizing a window wants to see
- * how much of the lunge it covers; drawn from the preview body, the path is where the body would go
- * from here, so scrubbing into the window watches the remaining travel shrink.
+ * <p>The same arithmetic the preview moves the body with ({@code MontagePreviewPanel.placeHostAt}): root motion
+ * accumulated from the playhead, height included, turned by the body's rotation and added to where it stands.
+ * Anything else would draw a path the body then failed to follow (a rising lunge drawn along the floor).
  *
- * <p><b>The same arithmetic the preview moves the body with</b> ({@code MontagePreviewPanel.placeHostAt}):
- * the montage's root motion accumulated from the playhead, height included, turned by the body's
- * rotation and added to where the body stands. Reading the travel any other way would draw a path
- * the body then failed to follow — a lunge that rises drawn along the floor under it.
- *
- * <p>Nothing about a target: the preview is not in a world and has no warping component, so what
- * the windows would warp <i>onto</i> is not knowable here — only what they would warp <i>from</i>.
- * A window the playhead has passed draws nothing; it has been spent.
+ * <p>Nothing about a target: the preview is not in a world and has no warping component, so only what the windows warp
+ * from is known, not what onto. A window the playhead has passed draws nothing.
  */
 public final class PreviewWarpPaths {
 
@@ -104,10 +99,8 @@ public final class PreviewWarpPaths {
     /**
      * Where the body would stand at {@code time}, having stood at {@code origin} at {@code playhead}.
      *
-     * <p>⚠️ Through {@link MotionWarping#travelScaled} and not a bare accumulate, because that is
-     * what the preview moves the body with: a Root Motion Scale window makes the body cover more
-     * ground than the animation holds, and a path drawn without it is a path the body then fails to
-     * follow — the one mistake a line drawn beside a moving character cannot hide.
+     * <p>Through {@link MotionWarping#travelScaled}, not a bare accumulate, because the preview moves the body with it:
+     * a Root Motion Scale window makes the body cover more ground than the animation holds.
      */
     private static void at(
             Montage montage,

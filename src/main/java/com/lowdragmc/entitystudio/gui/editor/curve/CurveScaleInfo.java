@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
 /**
- * <b>A curve view's range on a widget</b> — Unreal's {@code FTrackScaleInfo} ({@code SCurveEditor.h:43-111}): time to local x
+ * A curve view's range on a widget — Unreal's {@code FTrackScaleInfo}: time to local x
  * and value to local y (up is more), and back. A range with no width maps everything to the left (or top) edge.
  */
 final class CurveScaleInfo {

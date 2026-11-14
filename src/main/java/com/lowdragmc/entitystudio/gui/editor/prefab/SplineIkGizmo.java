@@ -14,12 +14,12 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>The curve a Spline IK laid its chain along</b>, and the handles that shape it — Unreal's
- * {@code SplineIKEditMode} draws the same two things.
+ * The curve a Spline IK laid its chain along, and the handles that shape it: what Unreal's {@code SplineIKEditMode}
+ * draws.
  *
- * <p>The one gizmo on this line that is not optional. Every other solver's result can be read off
- * the bones themselves; here the <b>curve</b> is the thing being authored, the bones only follow
- * it, and a handle dragged with no curve drawn is a number typed blind.
+ * <p>The one IK gizmo an author cannot work without. Every other solver's result can be read off the bones; here the
+ * curve is the thing being authored, the bones only follow it, and a handle dragged with no curve drawn is a number
+ * typed blind.
  */
 public class SplineIkGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
 

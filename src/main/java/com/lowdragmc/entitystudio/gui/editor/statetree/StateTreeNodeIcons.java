@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>The icons a node's {@link StateTreeNodeBase#getIconName} names</b> — Unreal draws a style's brush
+ * The icons a node's {@link StateTreeNodeBase#getIconName} names. Unreal draws a style's brush
  * ({@code StateTreeEditorStyle|Node.Task} …); here each name is a glyph, drawn in the node's
  * {@link StateTreeNodeBase#getIconColor}. A mod gives its own names a glyph with {@link #register}.
  */

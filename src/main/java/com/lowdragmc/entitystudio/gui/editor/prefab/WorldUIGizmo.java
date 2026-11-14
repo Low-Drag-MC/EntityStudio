@@ -16,20 +16,17 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a World UI covers in the viewport</b>: the outline of its canvas, where the picture is and
- * in the shape it is, and a mark where the object's origin — the pivot — sits on it.
+ * What a World UI covers in the viewport: the outline of its canvas, where the picture is and in its shape, and a
+ * mark where the object's origin (the pivot) sits on it.
  *
- * <p>The component's size is two numbers in interface pixels divided by a third, and its position is
- * an alignment rather than an offset; none of the three says anything in blocks until it is drawn.
- * The picture does not answer it either: a canvas that is mostly transparent (a health bar's track
- * is) shows the part the interface drew, not the part the settings describe. This does. Unity draws
- * a world-space Canvas's rect the same way, for the same reason.
+ * <p>The component's size is two numbers in interface pixels divided by a third, and its position is an alignment
+ * rather than an offset; none says anything in blocks until drawn. The picture does not answer it either: a mostly
+ * transparent canvas (a health bar's track) shows the part the interface drew, not the part the settings describe.
+ * Unity draws a world-space Canvas's rect for the same reason.
  *
- * <h2>The picture's own geometry, not a second copy of it</h2>
- *
- * <p>Turned by {@link WorldUIDrawer#applyFacing} and made of the quads the component's geometry
- * emits for {@link WorldUIDrawer#canvas} — the ones the picture is drawn with. The outline is their
- * boundary (an edge two quads share is inside the surface) and the pick box their bounds, so a shape
+ * <p>The picture's own geometry, not a second copy: turned by {@link WorldUIDrawer#applyFacing} and made of the quads
+ * the component's geometry emits for {@link WorldUIDrawer#canvas}, the ones the picture is drawn with. The outline
+ * is their boundary (an edge two quads share is inside the surface) and the pick box their bounds, so a shape
  * registered in Java is outlined and clickable with no code of its own here.
  *
  * <p>Drawn with no template too: where an interface will go is worth seeing before there is one.
@@ -84,13 +81,10 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
     }
 
     /**
-     * The volume the surface can be in, in the object's space.
-     *
-     * <p>⚠️ Only a {@code component} panel has one orientation to box. A billboard is turned by the
-     * camera, which a click does not know about, so its box holds every way it can turn: round the
-     * vertical axis for {@code billboard_y}, and a cube as wide as the farthest corner for
-     * {@code billboard}. A larger target than the picture, never a smaller one — a click on what is
-     * drawn has to land.
+     * The volume the surface can be in, in the object's space. Only a {@code component} panel has one orientation to
+     * box. A billboard is turned by the camera, which a click does not know about, so its box holds every way it can
+     * turn: round the vertical axis for {@code billboard_y}, a cube as wide as the farthest corner for
+     * {@code billboard}. A larger target than the picture, never a smaller one: a click on what is drawn has to land.
      */
     @Override
     public VoxelShape pickShape(WorldUIComponent component) {

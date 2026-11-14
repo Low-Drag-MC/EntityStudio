@@ -16,12 +16,12 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
 /**
- * <b>A made physics asset's bodies and joints as lines</b>, where the simulation has them — one builder for the two places
- * that draw them: the blueprint editor's Rigid Body gizmo and the world's F3+B (doc 56 §20.13), so the two pictures are of
- * the same thing. The caller says where each body's frame is in its own space (the bone's place, no scale); this turns the
+ * A made physics asset's bodies and joints as lines, where the simulation has them — one builder for the two places that
+ * draw them: the blueprint editor's Rigid Body gizmo and the world's F3+B (doc 56 §20.13), so the two pictures are of the
+ * same thing. The caller says where each body's frame is in its own space (the bone's place, no scale); this turns the
  * body's shapes ({@link ShapeTessellation}) and the joints' arms into segments.
  *
- * <p>⚠️ A big asset is tens of thousands of segments a frame: a body's shapes are kept on the GPU, one outline a shape, and
+ * <p>A big asset is tens of thousands of segments a frame: a body's shapes are kept on the GPU, one outline a shape, and
  * drawn under the body's matrix ({@link #body(PhysicsAssetInstance, int, Matrix4fc, int, ModelPass.Queue)}); only the
  * joints' arms are written each frame.
  */
@@ -79,7 +79,7 @@ public final class BodyLines {
     private static VertexBuffer outline(PhysicsShape shape) {
         Kept kept = KEPT.get(shape);
         if (kept == null || !kept.builtFrom.equals(shape)) {
-            // ⚠️ closed after this frame: a draw of it may be queued already
+            // closed after this frame: a draw of it may be queued already
             if (kept != null && kept.outline != null) {
                 RenderSystem.recordRenderCall(kept.outline::close);
             }
@@ -124,8 +124,8 @@ public final class BodyLines {
 
     /**
      * Each joint still holding: an arm from each of its bodies to where it holds that body, and a cross there — two crosses
-     * apart is a joint pulled open. {@code frames} by body, null for one not drawn. ⚠️ The frames from the asset, as the
-     * joints were made from them: reading a joint's own goes into the world, which only the thread stepping it may hold.
+     * apart is a joint pulled open. {@code frames} by body, null for one not drawn. The frames from the asset, as the joints
+     * were made from them: reading a joint's own goes into the world, which only the thread stepping it may hold.
      */
     public void joints(PhysicsAssetInstance bodies, Matrix4fc[] frames, Sink sink) {
         for (int j = 0; j < bodies.jointCount(); j++) {

@@ -19,25 +19,22 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector2f;
 
 /**
- * <b>What a camera sees</b>, over the viewport while its object is selected — Unreal's camera
- * picture in picture ({@code bPreviewSelectedCameras}), which looks through
- * {@code UCameraComponent::GetEditorPreviewInfo}, which is the game's own {@code GetCameraView}
- * ({@code CameraComponent.cpp:520}).
+ * What a camera sees, over the viewport while its object is selected: Unreal's camera picture in picture
+ * ({@code bPreviewSelectedCameras}), which looks through {@code UCameraComponent::GetEditorPreviewInfo}, the game's
+ * own {@code GetCameraView}.
  *
- * <p>Ours looks through {@link CameraComponent#restView}, the view the gizmo draws: the same placement
- * the game makes, for a body standing still. So the picture is the one the player gets with the
- * prefab on and the mouse left alone — the arm, the socket offset, the lens's own tilt, the roll, the
- * field of view — and it follows every edit, because the view is asked for again on every frame.
+ * <p>Ours looks through {@link CameraComponent#restView}, the view the gizmo draws: the placement the game makes for
+ * a body standing still. So the picture is the one the player gets with the prefab on and the mouse left alone (the
+ * arm, the socket offset, the lens's own tilt, the roll, the field of view), and it follows every edit, because the
+ * view is asked for again every frame.
  *
- * <p>The frame is sized by the author like any overlay; the picture keeps the game window's shape
- * inside it, with bars where the frame is another shape, because that is the picture the camera
- * fills. Two things beyond Unreal's:
+ * <p>The frame is sized by the author like any overlay; the picture keeps the game window's shape inside it, with
+ * bars where the frame is another shape, because that is the picture the camera fills. Two things beyond Unreal's:
  * <ul>
- *   <li><b>Third or first person</b>: Minecraft plays in both, and an arm is a third-person thing — a
- *       spring arm folds away in first person, and a camera with no arm hangs off vanilla's own in
- *       third.</li>
- *   <li>The field of view says whether it is the camera's or the player's own — a camera with no
- *       opinion renders at the player's setting, in the game and here.</li>
+ *   <li>Third or first person: Minecraft plays in both, and an arm is a third-person thing (a spring arm folds away
+ *       in first person, and a camera with no arm hangs off vanilla's own in third).</li>
+ *   <li>The field of view says whether it is the camera's or the player's own: a camera with no opinion renders at
+ *       the player's setting, in the game and here.</li>
  * </ul>
  */
 public class CameraOverlay implements IComponentOverlay<CameraComponent> {
@@ -52,9 +49,9 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     public static final String FOV_ID = "es_camera_preview_fov";
 
     /**
-     * How tall the picture first comes up, as a share of the viewport's height — Unreal's default
-     * {@code CameraPreviewSize=5.0} ({@code BaseEditorPerProjectUserSettings.ini}) in its units, which
-     * are {@code PreviewScalingFactor = 0.06308} of the viewport each ({@code SLevelViewport.cpp:4367-4381}).
+     * How tall the picture first comes up, as a share of the viewport's height: Unreal's default
+     * {@code CameraPreviewSize=5.0} ({@code BaseEditorPerProjectUserSettings.ini}) in its units, each
+     * {@code PreviewScalingFactor = 0.06308} of the viewport ({@code SLevelViewport}).
      */
     private static final float FIRST_HEIGHT = 5f * 0.06308f;
     /** Unreal's floor for the picture, and a ceiling that keeps a first one inside a big viewport. */
@@ -77,15 +74,15 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         CameraView view = new CameraView();
         ScenePreview picture = new ScenePreview(context, () -> camera.restView(!firstPerson[0], view));
         picture.setId(PREVIEW_ID);
-        // ⚠️ Opaque: the preview's level has no sky, and the scene only clears depth, so without a
-        // backdrop of its own the picture is drawn over whatever the viewport has behind it
+        // Opaque: the preview's level has no sky, and the scene only clears depth, so without a backdrop of its own
+        // the picture is drawn over whatever the viewport has behind it
         picture.style(style -> style.backgroundTexture(new ColorRectTexture(BACKDROP)));
 
         UIElement stage = new UIElement();
         stage.layout(l -> {
             l.flex(1);
-            // ⚠️ or a flex item is never smaller than what is in it, and the picture it is fitted
-            // to would hold the frame at whatever size it had last
+            // or a flex item is never smaller than what is in it, and the picture fitted to it would hold the frame
+            // at whatever size it had last
             l.minWidth(0);
             l.minHeight(0);
             l.alignItems(AlignItems.CENTER);

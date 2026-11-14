@@ -47,12 +47,12 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Teaches the runtime where the client's assets are and how to draw an asset-reference row — the one
- * place where "the library" is allowed to be the editor's library (design doc 17 §3).
+ * Teaches the runtime where the client's assets are and how to draw an asset-reference row: the one place where "the
+ * library" is allowed to be the editor's library (doc 17 §3).
  *
- * <p>Both directions are inversions: {@link ESAssets} and {@link InspectorFields} declare what a
- * component needs, and this installs the editor's answer. Nothing under {@code client/prefab} or
- * {@code runtime/prefab} names {@code AssetLookup}, so the same components run headless.
+ * <p>Both directions are inversions: {@link ESAssets} and {@link InspectorFields} declare what a component needs, and
+ * this installs the editor's answer. Nothing under {@code client/prefab} or {@code runtime/prefab} names
+ * {@code AssetLookup}, so the same components run headless.
  */
 public final class EditorAssetBridge {
 
@@ -69,8 +69,8 @@ public final class EditorAssetBridge {
         }
         installed = true;
         registerPickers();
-        // the asset files only for a kind no Resource holds: the library reads the same files, and
-        // two readers would hand out two instances of one asset
+        // the asset files only for a kind no Resource holds: the library reads the same files, and two readers would
+        // hand out two instances of one asset
         ESAssets.installClient(ESAssets.of(
                 new LibrarySource(), new AssetFile.Source(kind -> AssetPickers.resourceOf(kind) == null), PREFABS));
         InspectorFields.install(new EditorFields());
@@ -81,7 +81,7 @@ public final class EditorAssetBridge {
         return PREFABS;
     }
 
-    /** Every kind with a {@link Resource}, looked up there — see {@link AssetLookup#findByRef}. */
+    /** Every kind with a {@link Resource}, looked up there ({@link AssetLookup#findByRef}). */
     private static final class LibrarySource implements AssetSource {
 
         @Nullable
@@ -90,10 +90,9 @@ public final class EditorAssetBridge {
             if (AssetPickers.resourceOf(kind) == null) {
                 return null;
             }
-            // ⚠️ Builds the library if nothing has yet. SourceCache.init attaches the cache and prefab
-            // providers, and its only other caller runs when the editor's Resources panel first opens —
-            // so a client that never opened the editor had an empty library and drew nothing
-            // ("it only works after I open the editor"). Idempotent.
+            // Builds the library if nothing has yet (idempotent). SourceCache.init attaches the cache and prefab
+            // providers, and its only other caller runs when the editor's Resources panel first opens, so a client
+            // that never opened the editor had an empty library and drew nothing.
             SourceCache.init();
             return AssetPickers.find(kind, ref);
         }
@@ -197,8 +196,8 @@ public final class EditorAssetBridge {
                 ESAssetKinds.BLUEPRINT,
                 AnimationBlueprintResource.INSTANCE,
                 ref -> AnimationBlueprintResource.INSTANCE.getIcon());
-        // ⚠️ and its own row on top: a blueprint may be one registered in Java, which has no file
-        // in the library to browse to — see BlueprintRefConfigurator
+        // and its own row on top: a blueprint may be one registered in Java, with no file in the library to browse
+        // to (BlueprintRefConfigurator)
         AssetPickers.registerRow(ESAssetKinds.BLUEPRINT, BlueprintRefConfigurator::new);
         AssetPickers.register(
                 ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, ref -> BlendSpaceResource.INSTANCE.getIcon());
@@ -223,20 +222,19 @@ public final class EditorAssetBridge {
                 ESAssetKinds.MONTAGE, MontageResource.INSTANCE, ref -> MontageResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> MoveGraphResource.INSTANCE.getIcon());
-        // and its own row on top: Unreal's shipped moves are Java, with no file to browse to — see
-        // MoveGraphRefConfigurator
+        // and its own row on top: Unreal's shipped moves are Java, with no file to browse to
+        // (MoveGraphRefConfigurator)
         AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH, MoveGraphRefConfigurator::new);
-        // LDLib2's own resource, browsed from our Inspector like any other — see ESAssetKinds.UI
+        // LDLib2's own resource, browsed from our Inspector like any other (ESAssetKinds.UI)
         AssetPickers.register(ESAssetKinds.UI, UIResource.INSTANCE, ref -> Icons.WIDGET_BASIC);
-        // ⚠️ and its own row on top, as for blueprints: a UI may be one built in Java
-        // (WorldUIProviders), which has no file in the library to browse to — see UIRefConfigurator
+        // and its own row on top, as for blueprints: a UI may be one built in Java (WorldUIProviders), with no file
+        // in the library to browse to (UIRefConfigurator)
         AssetPickers.registerRow(ESAssetKinds.UI, UIRefConfigurator::new);
-        // ⚠️⚠️ Effects, abilities and attribute sets arrive by two routes — registered from Java, or
-        // authored as an asset — and both are in the one library: the registry's entries are its
-        // built-ins (each Resource's buildBuiltin), so the row keeps its icon, the drag from the
-        // Resources panel and the double-click to open. The registry itself is asked first
-        // (GameplayAssets.REGISTRIES). The library holds the editor's form, made into the runtime's
-        // on every ask, so a preview runs the edit the author just made.
+        // Effects, abilities and attribute sets arrive by two routes (registered from Java, or authored as an asset)
+        // and both are in the one library: the registry's entries are its built-ins (each Resource's buildBuiltin),
+        // so the row keeps its icon, the drag from the Resources panel and the double-click to open. The registry
+        // itself is asked first (GameplayAssets.REGISTRIES). The library holds the editor's form, made into the
+        // runtime's on every ask, so a preview runs the edit the author just made.
         AssetPickers.register(
                 ESAssetKinds.EFFECT,
                 EffectResource.INSTANCE,
@@ -272,11 +270,11 @@ public final class EditorAssetBridge {
                 ESAssetKinds.STATE_TREE_NODE,
                 StateTreeGraphNodeResource.INSTANCE,
                 ref -> StateTreeGraphNodeResource.INSTANCE.getIcon());
-        // the sense assets are senses to name too — in a pin, a field — beside the declared ones
+        // the sense assets are senses to name too (in a pin, a field), beside the declared ones
         AISenses.addSenseSource(() -> AssetLookup.listRefs(SenseResource.INSTANCE).stream()
                 .map(Map.Entry::getKey)
                 .toList());
-        // a prefab is an id, not a library resource: its row searches the installed ones — see PrefabRefRow
+        // a prefab is an id, not a library resource: its row searches the installed ones (PrefabRefRow)
         AssetPickers.registerRow(ESAssetKinds.PREFAB, PrefabRefRow::row);
     }
 

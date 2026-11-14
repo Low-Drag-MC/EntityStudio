@@ -61,7 +61,7 @@ public class EffectExecutionRow {
         /** Whose — the source's to begin with, as Unreal's captured attribute is (see {@link MagnitudeRow#captureSide}). */
         public AttributeCapture.Side side = AttributeCapture.Side.SOURCE;
         /**
-         * ⚠️ Which reading of the attribute it adjusts — part of what a scoped modifier is matched to the formula's
+         * Which reading of the attribute it adjusts — part of what a scoped modifier is matched to the formula's
          * capture by ({@code ExecutionContext.keyOf}: side, calculation, attribute).
          */
         public AttributeCapture.Calculation calculation = AttributeCapture.Calculation.MAGNITUDE;
@@ -313,8 +313,9 @@ public class EffectExecutionRow {
 
     /**
      * One conditional effect's row — with {@code withRemoval}, its removal policy too, and how many stacks come off only
-     * when it comes off at all (Unreal's {@code EditCondition}, {@code GameplayEffect.h:517}). An execution's are drawn
-     * without it: Unreal reads the policy only for an Additional Effects component's ({@code :510-511}).
+     * when it comes off at all (Unreal's {@code EditCondition} on {@code StackCountToRemove}). An execution's are drawn
+     * without it: Unreal reads the policy only for an Additional Effects component's ({@code RemovalPolicy}'s own
+     * comment on {@code FConditionalGameplayEffect}).
      */
     static Configurator conditionalRow(
             Supplier<ConditionalRow> get, Consumer<ConditionalRow> set, boolean withRemoval) {

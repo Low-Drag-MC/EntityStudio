@@ -40,26 +40,24 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
 
 /**
- * A material as the editor edits it: <b>rows generated from the shader's parameter schema</b>,
- * plus the render state a material may override (design doc 26 §C.3.5). Unity's material
- * inspector and Unreal's material instance panel are both built this way; the previous version of
- * this class was a fixed list of fields, one per member of the old record, and would have needed
- * a new field for every parameter a hand-written shader declares.
+ * A material as the editor edits it: rows generated from the shader's parameter schema, plus the render state a
+ * material may override (doc 26 §C.3.5). Unity's material inspector and Unreal's material instance panel are both
+ * built this way; a fixed list of fields, as this class once was, needs a new field for every parameter a
+ * hand-written shader declares.
  *
- * <p>Values are edited <b>as effective values</b> — what the material draws with — and stored as
- * overrides: a value set back to the shader's default is an override no more, and
- * {@link #toData} hands out a material that says only what differs from its shader.
+ * <p>Values are edited as effective values (what the material draws with) and stored as overrides: a value set back
+ * to the shader's default is an override no more, and {@link #toData} hands out a material that says only what
+ * differs from its shader.
  *
- * <p>Switching the shader changes which rows exist, which is what {@link StructureChanging} is
- * for: the host rebuilds the rows from the new schema. Overrides already recorded are kept, as
- * {@link MaterialData#withShader} keeps them.
+ * <p>Switching the shader changes which rows exist, which is what {@link StructureChanging} is for: the host rebuilds
+ * the rows from the new schema. Overrides already recorded are kept, as {@link MaterialData#withShader} keeps them.
  */
 public final class MaterialDocument implements IConfigurable, StructureChanging {
 
     /**
-     * Where a texture parameter's pixels come from, as its Source row offers it: a texture file by
-     * name ({@link #FILE}), or a registered kind of {@link TextureSource} by id — every kind in
-     * {@link TextureSourceTypes}, an add-on's included (design doc 48 §5.1).
+     * Where a texture parameter's pixels come from, as its Source row offers it: a texture file by name
+     * ({@link #FILE}), or a registered kind of {@link TextureSource} by id, every kind in {@link TextureSourceTypes},
+     * an add-on's included (doc 48 §5.1).
      */
     public record SourceChoice(String typeId) {
         public static final SourceChoice FILE = new SourceChoice("");
@@ -69,15 +67,15 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         }
     }
 
-    /** Which kind of material this is, as the Type row offers it — every kind in {@link MaterialTypes} (doc 48 §5.2). */
+    /** Which kind of material this is, as the Type row offers it: every kind in {@link MaterialTypes} (doc 48 §5.2). */
     public record KindChoice(String typeId) {}
 
     private final String name;
     /** The kind; {@code es:shader} for a {@link MaterialData}, whose rows are the rest of this class. */
     private String typeId = MaterialTypes.SHADER.id();
     /**
-     * The settings of any other kind, as its own rows edit them — a copy, never the library's, and always
-     * an {@link IConfigurable}: a kind that draws no rows of its own is not offered.
+     * The settings of any other kind, as its own rows edit them: a copy, never the library's, and always an
+     * {@link IConfigurable} (a kind that draws no rows of its own is not offered).
      */
     @Nullable
     private Material configured;
@@ -90,9 +88,9 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     private String shaderRef = BuiltinShaders.LIT_ID;
     private final Map<String, MaterialValue> params = new LinkedHashMap<>();
     /**
-     * The source a texture parameter is bound to, <b>as the rows edit it</b> — a copy the source's own
-     * rows write into, turned back into a binding by {@link #toData}. Keyed by parameter name; a
-     * parameter bound to a file or to nothing is not here.
+     * The source a texture parameter is bound to, as the rows edit it: a copy the source's own rows write into,
+     * turned back into a binding by {@link #toData}. Keyed by parameter name; a parameter bound to a file or to
+     * nothing is not here.
      */
     private final Map<String, TextureSource> editingSources = new HashMap<>();
 
@@ -234,8 +232,8 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         List<KindChoice> kinds = editableKinds();
-        // a kind this build lacks or cannot edit — this one, or one switched away from — is shown so it can
-        // be switched back to, but never offered fresh
+        // a kind this build lacks or cannot edit (this one, or one switched away from) is shown so it can be
+        // switched back to, but never offered fresh
         for (String kept : rememberedKinds.keySet()) {
             if (!kinds.contains(new KindChoice(kept))) {
                 kinds.add(new KindChoice(kept));
@@ -402,13 +400,13 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     }
 
     /**
-     * A texture parameter's rows: the Source — a file by name, or any registered kind — and then
-     * either the name, or the chosen source's own rows (its {@code @Configurable} fields, drawn by the
-     * source itself). Picking another kind changes which rows exist, so it rebuilds them.
+     * A texture parameter's rows: the Source (a file by name, or any registered kind), then either the name or the
+     * chosen source's own rows (its {@code @Configurable} fields, drawn by the source itself). Picking another kind
+     * changes which rows exist, so it rebuilds them.
      */
     private void addTextureRows(ConfiguratorGroup group, String label, MaterialParam param) {
-        // a shader may bind a source by default (the glint's texture): show that source, and edit a copy
-        // of it — toData stores it only once it differs
+        // a shader may bind a source by default (the glint's texture): show that source, and edit a copy of it;
+        // toData stores it only once it differs
         TextureSource byDefault = param.defaultValue().asTexture().source();
         if (byDefault != null && !params.containsKey(param.name()) && !editingSources.containsKey(param.name())) {
             editingSources.put(param.name(), byDefault.copy());
@@ -418,8 +416,8 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         for (TextureSourceType<?> type : TextureSourceTypes.all()) {
             choices.add(new SourceChoice(type.id()));
         }
-        // a kind this build has not registered — the current one, or one switched away from — is shown so it
-        // can be switched back to, but never offered fresh
+        // a kind this build has not registered (the current one, or one switched away from) is shown so it can be
+        // switched back to, but never offered fresh
         String rememberedPrefix = param.name() + "|";
         for (String kept : rememberedSources.keySet()) {
             SourceChoice remembered = new SourceChoice(kept.substring(rememberedPrefix.length()));
@@ -467,7 +465,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                 : new SourceChoice(editing.type().id());
     }
 
-    /** Binds a parameter to a file by name or to a fresh — or remembered — source of a kind. */
+    /** Binds a parameter to a file by name, or to a fresh or remembered source of a kind. */
     private void choose(MaterialParam param, SourceChoice choice) {
         if (choice == null || choice.equals(choiceOf(param))) {
             return;
@@ -511,7 +509,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
             // a remembered material of a kind with no rows comes back as it was read, uneditable
             next = remembered != null ? remembered : freshOf(choice.typeId());
             if (remembered == null && !(next instanceof IConfigurable)) {
-                return; // a kind with no rows to edit it with — not offered, see editableKinds
+                return; // a kind with no rows to edit it with: not offered, see editableKinds
             }
         }
         if (configured != null) {
@@ -549,9 +547,9 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     }
 
     /**
-     * The kinds the Type row offers: the shader kind, and every registered kind whose material draws its
-     * own rows ({@link IConfigurable} — {@code ConfiguredMaterial} is the ready-made base). A kind that
-     * does not can be registered and drawn, and is authored in code.
+     * The kinds the Type row offers: the shader kind, and every registered kind whose material draws its own rows
+     * ({@link IConfigurable}; {@code ConfiguredMaterial} is the ready-made base). A kind that does not can be
+     * registered and drawn, and is authored in code.
      */
     private List<KindChoice> editableKinds() {
         List<KindChoice> kinds = new ArrayList<>();
@@ -563,7 +561,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         return kinds;
     }
 
-    /** A shader's display name — its lang key when there is one, else its id. */
+    /** A shader's display name: its lang key when there is one, else its id. */
     private static String shaderName(String id) {
         ShaderDescription shader = Shaders.byId(id);
         String key = shader == null ? "" : shader.langKey();
@@ -576,7 +574,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         return I18n.exists(key) ? I18n.get(key) : choice.typeId();
     }
 
-    /** A kind's display name — its lang key when there is one, else its id; the file choice is "Texture". */
+    /** A kind's display name: its lang key when there is one, else its id; the file choice is "Texture". */
     private static String choiceName(SourceChoice choice) {
         if (choice.isFile()) {
             return I18n.get("es.material.texture_source.file");

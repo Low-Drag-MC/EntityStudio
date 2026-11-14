@@ -20,7 +20,7 @@ import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the editor writes about a tree</b> — Unreal's {@code StateTreeNodeDescriptionHelpers} and the views' texts
+ * What the editor writes about a tree — Unreal's {@code StateTreeNodeDescriptionHelpers} and the views' texts
  * ({@code ue-editor.md} §3.2, §5.1): a state's name (Unreal's {@code None} for one without), where a transition goes, how
  * a transition reads in a sentence, and the name an enum value is shown by.
  */
@@ -36,8 +36,8 @@ public final class StateTreeTexts {
     }
 
     /**
-     * Where a link goes — Unreal's {@code GetStateLinkDesc} ({@code StateTreeNodeDescriptionHelpers.cpp:16-94}): the state's
-     * name, or one of the kinds in italics; a state that cannot be found, its last known name.
+     * Where a link goes — Unreal's {@code GetStateLinkDesc}: the state's name, or one of the kinds in italics; a state that
+     * cannot be found, its last known name.
      */
     public static Component target(StateTreeEditorData data, StateTreeStateLink link) {
         String key =
@@ -63,9 +63,8 @@ public final class StateTreeTexts {
     }
 
     /**
-     * What a Linked or Linked Asset state links, as its row and the Outliner name it — Unreal's {@code GetLinkedStateDesc}
-     * ({@code SStateTreeViewRow.cpp:1777-1795}, {@code SCompactTreeEditorView.cpp:111-121}): the subtree's name as last
-     * known, the tree's asset name; Unreal's {@code None} for nothing linked.
+     * What a Linked or Linked Asset state links, as its row and the Outliner name it — Unreal's {@code GetLinkedStateDesc}:
+     * the subtree's name as last known, the tree's asset name; Unreal's {@code None} for nothing linked.
      */
     public static String linkedName(StateTreeEditorState state) {
         String name =
@@ -79,7 +78,7 @@ public final class StateTreeTexts {
                 : name;
     }
 
-    /** Whether a link names a missing state — Unreal's picker shows it red ({@code StateTreeStateLinkDetails.cpp:81-88}). */
+    /** Whether a link names a missing state — Unreal's picker shows it red. */
     public static boolean isMissing(StateTreeEditorData data, StateTreeStateLink link) {
         return link.linkType == TransitionType.GOTO_STATE && (link.id == null || data.findState(link.id) == null);
     }
@@ -113,9 +112,8 @@ public final class StateTreeTexts {
     }
 
     /**
-     * A transition as a sentence — Unreal's {@code GetTransitionDesc} ({@code StateTreeNodeDescriptionHelpers.cpp:195-295}):
-     * the trigger, "go to" — "return" for the tree's end — the target, and "(Re-Activate)" when it forces the target to be
-     * entered again.
+     * A transition as a sentence — Unreal's {@code GetTransitionDesc}: the trigger, "go to" — "return" for the tree's end —
+     * the target, and "(Re-Activate)" when it forces the target to be entered again.
      */
     public static Component transition(StateTreeEditorData data, StateTreeEditorTransition transition) {
         return transition(data, transition, false);
@@ -198,8 +196,8 @@ public final class StateTreeTexts {
     }
 
     /**
-     * A node's title — Unreal's ({@code StateTreeEditorData.cpp:878-907}): its name, else what it says it does, else its type's
-     * name; "None" for no node.
+     * A node's title, as Unreal's editor data gives it: its name, else what it says it does, else its type's name; "None" for
+     * no node.
      */
     public static Component nodeTitle(StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node) {
         return nodeTitle(data, node, false);

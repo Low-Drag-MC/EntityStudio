@@ -14,11 +14,9 @@ public final class ConfiguratorLayouts {
     /**
      * Lets a long row label share the row rather than squeezing the value widget out of it.
      *
-     * <p>{@link Configurator}'s label is {@code adaptiveWidth}, i.e. it takes exactly as much
-     * width as its text and the value widget gets the remainder. That is the right default for
-     * short names, but "Root Motion Mode" in a 200px pane leaves the selector a few pixels wide and
-     * the current value invisible. Here the label becomes an equal flex partner instead, clipped
-     * and rolling on hover so the full name is still readable.
+     * <p>{@link Configurator}'s label is {@code adaptiveWidth}: it takes its text's width and the value widget gets
+     * the rest, so "Root Motion Mode" in a 200px pane leaves the selector a few pixels wide. Here the label becomes an
+     * equal flex partner, clipped and rolling on hover.
      */
     public static <T extends Configurator> T shrinkLabel(T configurator) {
         configurator.label.textStyle(style -> {

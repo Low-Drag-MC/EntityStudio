@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>One state's row in the States view</b> — Unreal's {@code SStateTreeViewRow} ({@code ue-editor.md} §3.2): the state's box
+ * One state's row in the States view — Unreal's {@code SStateTreeViewRow} ({@code ue-editor.md} §3.2): the state's box
  * in its theme colour (darker for a top state; a marker on top states) holding the enter-conditions mark, the selection
  * behaviour, a warning, the name and a description mark; to its right the transitions in Unreal's four groups; under it the
  * enter conditions as an IF / AND / OR expression and the tasks. Rebuilt when the tree changes; the name can be edited in
@@ -85,7 +85,7 @@ final class StateTreeStateRow extends UIElement {
                 rebuild();
             }
         });
-        // a node's chip dragged onto another state's row — onto it only (SStateTreeViewRow.cpp:2280-2352)
+        // a node's chip dragged onto another state's row — onto it only, as Unreal's
         style(style ->
                 style.overlayTexture(DynamicTexture.of(() -> panel.isNodeDropTarget(id) ? DROP : IGuiTexture.EMPTY)));
         addEventListener(
@@ -124,8 +124,8 @@ final class StateTreeStateRow extends UIElement {
     }
 
     /**
-     * The row made again. The view options choose the lines (Unreal's Display Node, {@code SStateTreeViewRow.cpp:340-369}):
-     * the transitions beside the box, the conditions line under it, the tasks line — the box always.
+     * The row made again. The view options choose the lines (Unreal's Display Node): the transitions beside the box, the
+     * conditions line under it, the tasks line — the box always.
      */
     private void rebuild() {
         builtVersion = panel.document().version();
@@ -138,8 +138,7 @@ final class StateTreeStateRow extends UIElement {
         }
         StateTreeEditorData data = panel.document().data();
         // the transitions go under the box when the pane is too narrow for both, as the tasks line wraps — not cut off
-        // at the
-        // pane's edge
+        // at the pane's edge
         UIElement first = new UIElement().layout(l -> {
             l.flexDirection(FlexDirection.ROW);
             l.wrap(FlexWrap.WRAP);
@@ -152,7 +151,7 @@ final class StateTreeStateRow extends UIElement {
             first.addChild(timeInState(debug, state.id));
         }
         if (StateTreeEditorSettings.displayIds()) {
-            // Unreal's id text after the state's box (SStateTreeViewRow.cpp:295-307)
+            // Unreal's id text after the state's box
             Label shownId = glyph(idText(state.id), 0xBFE6E6E6, null);
             shownId.setId("es_st_row_id_" + state.id);
             first.addChild(shownId);
@@ -201,14 +200,12 @@ final class StateTreeStateRow extends UIElement {
             UUID stateId = state.id;
             box.setId("es_st_row_box_" + stateId);
             box.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTicks) -> {
-                // Unreal's ring round an active state's box (SStateTreeViewRow.cpp:135-141, 1318-1333) — within the
-                // box, as
-                // Unreal's border is, and a pixel: drawn out past it, it ran into the rings of the lines above and
-                // below
+                // Unreal's ring round an active state's box — within the box, as Unreal's border is, and a pixel:
+                // drawn out past it, it ran into the rings of the lines above and below
                 if (debug.isStateActive(stateId)) {
                     DrawerHelper.drawBorder(graphics, x, y, w, h, StateTreeDebugSource.ACTIVE, 1);
                 }
-                // its breakpoint dot, at the box's top left (:313-328)
+                // its breakpoint dot, at the box's top left
                 if (debug.hasAnyBreakpoint(stateId)) {
                     breakpointDot(graphics, x, y);
                 }
@@ -264,8 +261,8 @@ final class StateTreeStateRow extends UIElement {
     }
 
     /**
-     * Unreal's flag icon ({@code SStateTreeViewRow::MakeFlagsWidget}, {@code SStateTreeViewRow.cpp:1166-1276}): one, white at
-     * half alpha, the tick or the tick-on-event one, its reason as the tooltip; none when the state does not tick.
+     * Unreal's flag icon ({@code SStateTreeViewRow::MakeFlagsWidget}): one, white at half alpha, the tick or the
+     * tick-on-event one, its reason as the tooltip; none when the state does not tick.
      */
     @Nullable
     private static Label tickMark(StateTreeEditorTickMarks.StateMark mark) {
@@ -290,7 +287,7 @@ final class StateTreeStateRow extends UIElement {
 
     static final String TICK_ON_EVENT = "⟳⚡";
 
-    /** Unreal's selection icon ({@code StateTreeEditorStyle.cpp:125-163}), its "converted" tooltip on a childless state. */
+    /** Unreal's selection icon, its "converted" tooltip on a childless state. */
     private static Label selectionGlyph(StateTreeEditorState state) {
         SelectionBehavior behavior = state.selectionBehavior;
         boolean converted = convertsToEnter(state);
@@ -306,7 +303,7 @@ final class StateTreeStateRow extends UIElement {
         return label;
     }
 
-    /** The selection behaviour's icon (the Outliner shows the same, {@code SCompactTreeEditorView.cpp:96-121}). */
+    /** The selection behaviour's icon (the Outliner shows the same). */
     static String selectionGlyphText(StateTreeEditorState state) {
         return switch (state.selectionBehavior) {
             case NONE -> "∅";
@@ -328,8 +325,8 @@ final class StateTreeStateRow extends UIElement {
     }
 
     /**
-     * Unreal's row warning ({@code SStateTreeViewRow.cpp:1734-1775}): a linked state with children, or considerations a parent
-     * that does not choose by utility never reads.
+     * Unreal's row warning: a linked state with children, or considerations a parent that does not choose by utility never
+     * reads.
      */
     @Nullable
     private static Component warning(StateTreeEditorState state) {
@@ -351,7 +348,7 @@ final class StateTreeStateRow extends UIElement {
     // ---- transitions ----
 
     /**
-     * Unreal's four groups ({@code SStateTreeViewRow.cpp:840-1095}): completed, succeeded, failed, and tick / event; each its
+     * Unreal's four groups: completed, succeeded, failed, and tick / event; each its
      * enabled transitions' targets; a leaf with none for a completion trigger shows where Unreal's selection would go anyway —
      * Parent when an ancestor has one, else Root.
      */
@@ -397,7 +394,7 @@ final class StateTreeStateRow extends UIElement {
                         target.append(Component.translatable("es.state_tree.editor.transition.reactivate")
                                 .withStyle(ChatFormatting.GRAY));
                     }
-                    // Unreal's tooltip: the state's path, then the sentence (SStateTreeViewRow.cpp:1844-1851)
+                    // Unreal's tooltip: the state's path, then the sentence
                     Component tooltip =
                             Component.literal(state.path() + ": ").append(StateTreeTexts.transition(data, transition));
                     Chip chip = new Chip(id, transition.id, true, false, target, 0, tooltip);
@@ -449,7 +446,7 @@ final class StateTreeStateRow extends UIElement {
 
     // ---- enter conditions and tasks ----
 
-    /** Unreal's conditions line ({@code SStateTreeViewRow.cpp:553-838}): the required event, then IF a AND (b OR c). */
+    /** Unreal's conditions line: the required event, then IF a AND (b OR c). */
     @Nullable
     private UIElement conditionsLine(StateTreeEditorState state) {
         if (state.enterConditions.isEmpty() && !state.hasRequiredEventToEnter) {
@@ -481,7 +478,6 @@ final class StateTreeStateRow extends UIElement {
                 continue;
             }
             // the operand and brackets around the chip, the chip the icon and description
-            // (SStateTreeViewRow.cpp:1636-1722)
             int[] parens = StateTreeEditorOps.parentheses(conditions, i);
             UIElement item = new UIElement().layout(l -> {
                 l.flexDirection(FlexDirection.ROW);
@@ -516,7 +512,7 @@ final class StateTreeStateRow extends UIElement {
         return line;
     }
 
-    /** Unreal's tasks line ({@code SStateTreeViewRow.cpp:385-551}): a chip per task, a disabled one greyed. */
+    /** Unreal's tasks line: a chip per task, a disabled one greyed. */
     @Nullable
     private UIElement tasksLine(StateTreeEditorState state) {
         List<StateTreeEditorNode<?>> tasks = new ArrayList<>(state.tasks);
@@ -555,8 +551,8 @@ final class StateTreeStateRow extends UIElement {
     // ---- the debugger's marks (doc 55), in its colours (StateTreeDebugSource) ----
 
     /**
-     * A task's or a transition's chip marked while a run is shown: its breakpoint dot (Unreal's, {@code :526-543, 947-970}),
-     * and a task of an active state edged in what it last said — not Unreal's, whose States view marks no task.
+     * A task's or a transition's chip marked while a run is shown: its breakpoint dot (Unreal's), and a task of an active
+     * state edged in what it last said — not Unreal's, whose States view marks no task.
      */
     private void debugMarks(Chip chip, UUID element, boolean task) {
         StateTreeDebugSource debug = panel.host().debugSource();
@@ -604,17 +600,14 @@ final class StateTreeStateRow extends UIElement {
         return label;
     }
 
-    /**
-     * Unreal's {@code "{desc} ({ID})"} on a task's or an enter condition's chip while ids are shown
-     * ({@code SStateTreeViewRow.cpp:1544-1560, 1616-1632}).
-     */
+    /** Unreal's {@code "{desc} ({ID})"} on a task's or an enter condition's chip while ids are shown. */
     private static void withId(MutableComponent text, UUID nodeId) {
         if (StateTreeEditorSettings.displayIds()) {
             text.append(Component.literal(" (" + idText(nodeId) + ")"));
         }
     }
 
-    /** Unreal's chip tooltip: the description as plain text ({@code SStateTreeViewRow.cpp:470-546}). */
+    /** Unreal's chip tooltip: the description as plain text. */
     private static Component plainTooltip(Component text) {
         return Component.literal(text.getString());
     }
@@ -692,7 +685,7 @@ final class StateTreeStateRow extends UIElement {
         }
     }
 
-    /** A node's icon before its chip's words — Unreal's icon + rich description ({@code SStateTreeViewRow.cpp:470-546}). */
+    /** A node's icon before its chip's words — Unreal's icon + rich description. */
     private static void appendIcon(MutableComponent text, StateTreeEditorNode<?> node) {
         if (node.getNode() == null) {
             return;
@@ -706,7 +699,7 @@ final class StateTreeStateRow extends UIElement {
     // ---- renaming ----
 
     /**
-     * The name edited in place — Unreal's inline rename ({@code SStateTreeViewRow.cpp:2232-2264}): Enter or leaving the field
+     * The name edited in place — Unreal's inline rename: Enter or leaving the field
      * keeps it — trimmed, and only when not empty — Escape leaves the name as it was.
      */
     void startRename() {
@@ -722,9 +715,8 @@ final class StateTreeStateRow extends UIElement {
             l.width(RENAME_WIDTH);
             l.heightPercent(100);
         });
-        // the field sits in the name, emptied while it is typed in: the name keeps the field's room, so the field does
-        // not
-        // cover the marks after it (rebuilt as the rename ends)
+        // the field sits in the name, emptied while it is typed in: the name keeps the field's room, so the field
+        // does not cover the marks after it (rebuilt as the rename ends)
         label.layout(l -> l.minWidth(RENAME_WIDTH));
         boolean[] cancelled = new boolean[1];
         field.addEventListener(UIEvents.BLUR, e -> {
@@ -772,7 +764,7 @@ final class StateTreeStateRow extends UIElement {
         return label;
     }
 
-    /** Unreal darkens a top state's box by a quarter toward black ({@code StateTreeViewModel.cpp:2303-2321}). */
+    /** Unreal darkens a top state's box by a quarter toward black. */
     private static int darken(int rgb) {
         int r = (rgb >> 16 & 0xFF) * 3 / 4;
         int g = (rgb >> 8 & 0xFF) * 3 / 4;

@@ -5,12 +5,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import java.util.function.Supplier;
 
 /**
- * A row that <b>shows</b> a value and takes none: a label beside the name, re-read every screen
- * tick — for a live number an author watches rather than sets (an Observe Bone's translation,
- * a control's actual alpha).
- *
- * <p>Not a {@code StringConfigurator} with the editing disabled: that is a text box, and a text box
- * says "type here". A readout is a label, and the only thing it does is stay current.
+ * A row that shows a value and takes none: a label beside the name, re-read every screen tick, for a live number an
+ * author watches rather than sets (an Observe Bone's translation, a control's actual alpha). Not a
+ * {@code StringConfigurator} with editing disabled: a text box says "type here".
  */
 public class ReadoutConfigurator extends Configurator {
 

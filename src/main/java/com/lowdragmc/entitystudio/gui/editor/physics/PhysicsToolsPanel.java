@@ -21,7 +21,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Tools</b> — UE's Tools tab: how bodies are generated from the preview model, and one button that does what the
+ * Tools — UE's Tools tab: how bodies are generated from the preview model, and one button that does what the
  * selection asks (UE's three): nothing selected, generate all; bones with no body, add bodies on them; bodies, generate them
  * again. Generating everything again keeps what was edited by hand (doc 56 §17.2, the provenance layer); a body asked for by
  * name is fitted afresh.
@@ -120,8 +120,9 @@ public class PhysicsToolsPanel extends UIElement {
     }
 
     /**
-     * UE's rule ({@code PhysicsAssetEditorToolsSummoner.cpp:63}): selected bodies are generated again, else selected bones
-     * are given bodies — a bone that already has one has it made again — else everything is generated.
+     * UE's rule (the Tools tab's button, {@code FPhysicsAssetEditorToolsSummoner::CreateTabBody}): selected bodies are
+     * generated again, else selected bones are given bodies — a bone that already has one has it made again — else
+     * everything is generated.
      */
     public Mode mode() {
         if (!state.selectedBodies().isEmpty()) {

@@ -8,9 +8,8 @@ import net.minecraft.network.chat.Component;
 /**
  * The graph half of the calculation editor.
  *
- * <p>⚠️ <b>Its Save writes the whole document</b>, graph and class defaults together — the same
- * arrangement {@code AbilityGraphEditorView} uses, so an edit in the Details pane dirties the same
- * button a moved node does and there is no way to write half a formula.
+ * <p>Its Save writes the whole document, graph and class defaults together, as {@code AbilityGraphEditorView} does, so
+ * an edit in the Details pane dirties the same button a moved node does and half a formula cannot be written.
  *
  * <p>On the script canvas, whose menu holds the script members, as the ability editor's does.
  */

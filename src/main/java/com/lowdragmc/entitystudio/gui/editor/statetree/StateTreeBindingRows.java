@@ -26,7 +26,7 @@ import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The binding column of a row</b> — Unreal's binding extension in Details ({@code 52-research/ue-binding-ui.md} §1, §7, §8,
+ * The binding column of a row — Unreal's binding extension in Details ({@code 52-research/ue-binding-ui.md} §1, §7, §8,
  * §10), on every row {@link StateTreeEditorBindings#target} says can be bound: the button — the type's mark when nothing binds
  * the row, {@code Source.Path} when something does, the error mark when that no longer fits — opening the binding menu; the
  * reset arrow while the row or something under it is bound or its value is not its default; Copy Binding and Paste Binding
@@ -85,8 +85,8 @@ final class StateTreeBindingRows {
 
     /**
      * {@link #attach(Configurator, PropertyBindingPath)} for a row that may not be {@code editable} — a linked state's
-     * parameter not overridden, whose binding button Unreal's edit condition switches off with its value
-     * ({@code SDetailSingleItemRow.cpp:434-454}): its binding shown, not changed, not reset.
+     * parameter not overridden, whose binding button Unreal's edit condition switches off with its value: its binding
+     * shown, not changed, not reset.
      */
     void attach(Configurator row, PropertyBindingPath path, boolean editable) {
         if (StateTreeEditorBindings.target(data(), path) == null) {
@@ -149,8 +149,7 @@ final class StateTreeBindingRows {
                 button, at < 0 ? row.lineContainer.getChildren().size() - 1 : at);
         StateTreeEditorPropertyBinding exactly = StateTreeEditorBindings.at(data(), path);
         if (exactly != null) {
-            // while bound the row's own Copy and Paste are off (Unreal disables them,
-            // StateTreeBindingExtension.cpp:991-1006)
+            // while bound the row's own Copy and Paste are off, as Unreal disables them
             row.setCopiable((Supplier<Supplier<?>>) null);
             row.setPastable((Predicate<Class<?>>) null, null);
             if (exactly.function() != null) {
@@ -185,14 +184,12 @@ final class StateTreeBindingRows {
 
     /**
      * The inputs of the function bound to {@code row}, under it — Unreal's: the bound row's children become the function's
-     * input rows ({@code StateTreeBindingExtension.cpp:745-800, 905-925}), each with its own binding button, which is how a
-     * function is put into another; its header and its Output not shown. ⚠️ An untitled group in the row: an LDLib2 row has
-     * no rows of its own.
+     * input rows, each with its own binding button, which is how a function is put into another; its header and its Output
+     * not shown. An untitled group in the row, as an LDLib2 row has no rows of its own.
      */
     private void addFunctionRows(Configurator row, StateTreeEditorNode<?> function) {
         // a function bound — by a file written by hand — into itself or one of its own gets its rows once (Unreal has
-        // no
-        // guard: StateTreeBindingExtension.cpp:950, "@todo: detect cyclic reference")
+        // no guard, only "@todo: detect cyclic reference")
         if (functionRows == null || function.instanceData() == null || !buildingFunctions.add(function.id)) {
             return;
         }
@@ -242,8 +239,8 @@ final class StateTreeBindingRows {
     }
 
     /**
-     * The binding column of each element of a list's row — Unreal binds {@code Arr[i]} from an element's own row
-     * ({@code PropertyBindingExtension.cpp:166-235}). An element added, removed or moved makes the panel again, as Unreal
+     * The binding column of each element of a list's row — Unreal binds {@code Arr[i]} from an element's own row. An
+     * element added, removed or moved makes the panel again, as Unreal
      * makes an array's rows again, so each column names its own index; a row LDLib2 makes again in its place for a new value
      * takes a column of its own.
      */
@@ -299,8 +296,7 @@ final class StateTreeBindingRows {
 
     /**
      * A function binding's words: the function's icon in its colour, then what it works out — Unreal's
-     * {@code GetPropertyFunctionImage} / {@code GetPropertyFunctionIconColor} ({@code StateTreeBindingExtension.cpp:692-718});
-     * the error mark when it does not fit.
+     * {@code GetPropertyFunctionImage} / {@code GetPropertyFunctionIconColor}; the error mark when it does not fit.
      */
     private static Component functionLabel(StateTreeEditorBindings.Shown shown, StateTreeEditorNode<?> function) {
         String glyph = function.getNode() == null ? "" : StateTreeNodeIcons.glyph(function.getNode());
@@ -382,7 +378,7 @@ final class StateTreeBindingRows {
     }
 
     /**
-     * The reset arrow (Unreal's {@code PropertyBindingExtension.cpp:1530-1552}): the bindings to the row and under it removed
+     * The reset arrow, as Unreal's: the bindings to the row and under it removed
      * — one step, "Remove Binding" — then, when the value is not its default, the default put back — another, "Reset to
      * Default".
      */
@@ -415,7 +411,7 @@ final class StateTreeBindingRows {
 
     /**
      * The binding on the clipboard — Unreal's Paste Binding is there only when the clipboard holds bindings and nothing else,
-     * all into one struct ({@code StateTreeBindingExtension.cpp:936-986}), or a function binding and the bindings into its
+     * all into one struct, or a function binding and the bindings into its
      * functions — or null.
      */
     @Nullable

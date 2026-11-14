@@ -28,41 +28,37 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The Animation Blueprint asset (design doc 14 §2.2) — one asset = one animation blueprint
- * document, not one graph. Stored form:
- * <pre>{ previewSource, rootMotionMode,
+ * The Animation Blueprint asset (doc 14 §2.2): one asset = one animation blueprint document, not one graph. Stored
+ * form:
+ * <pre>{ previewSource, previewPrefab?, targetSkeleton?, rootMotionMode,
  *   main:&lt;graph model NBT&gt;, event:&lt;graph model NBT&gt;,
  *   layers:[{name, inputs:[…], graph:&lt;graph model NBT&gt;}],
- *   exposed:[{name,type,default,replicated}],
+ *   exposed:[{exposed,name,type,default,replicated}],
  *   ir:&lt;IR NBT&gt;, irVersion }</pre>
- * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph),
- * {@code event} (a KilaGraph blueprint) and {@code exposed} (what a component may override) and
- * never touches the edit-time models (doc 07 §7).
+ * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph), {@code event} (a KilaGraph
+ * blueprint) and {@code exposed} (what a component may override) and never touches the edit-time models (doc 07 §7).
  *
- * <p>⚠️ <b>{@code variables} is read and never written.</b> The variable table is the Event Graph's
- * blackboard now and travels inside {@code event}; a document old enough to carry the standalone
- * list is migrated once ({@code AnimationBlueprint#loadVariables}) and saved without it.
- * {@code exposed} is a <i>projection</i> of that table, in the same relationship {@code ir} has to
- * the graphs — derived on every save, never edited.
- * {@code layers} is edit-time only — a layer's compiled form travels inside {@code ir}.
- * A translation failure never loses the document: the {@code ir} segment is simply absent and
- * readers must tolerate that. {@code layers} is omitted entirely when there are none, so a
- * blueprint without them keeps a byte-identical tag.
+ * <p>{@code variables} is read and never written: the variable table is the Event Graph's blackboard and travels
+ * inside {@code event}; a document old enough to carry the standalone list is migrated once
+ * ({@code AnimationBlueprint#loadVariables}) and saved without it. {@code exposed} is a projection of that table, as
+ * {@code ir} is of the graphs: derived on every save, never edited. {@code layers} is edit-time only (a layer's
+ * compiled form travels inside {@code ir}). A translation failure never loses the document: the {@code ir} segment
+ * is simply absent and readers must tolerate that. Optional segments are omitted when empty, so a blueprint without
+ * them keeps a byte-identical tag.
  *
- * <p>Deliberately a plain {@link Resource} over {@code CompoundTag}, NOT a
- * {@code GraphResource}: an ABP is a container, and its subgraphs are all LOCAL, so the
- * cross-library subgraph resolver would be dead weight. Keeping the stored value a raw tag also
- * keeps the library lazy — decoding every blueprint's node graph on each resource refresh would
- * be both slow and pointless.
+ * <p>Deliberately a plain {@link Resource} over {@code CompoundTag}, not a {@code GraphResource}: an ABP is a
+ * container whose subgraphs are all local, so the cross-library subgraph resolver would be dead weight. Keeping the
+ * stored value a raw tag also keeps the library lazy: decoding every blueprint's node graph on each resource refresh
+ * would be slow and pointless.
  */
 public class AnimationBlueprintResource extends Resource<CompoundTag> {
 
     public static final String IR_TAG = ESAssetKinds.BLUEPRINT_IR_SEGMENT;
     public static final String IR_VERSION_TAG = "irVersion";
     /**
-     * The exposed variables, projected for whoever holds the blueprint rather than authors it —
-     * see {@code ExposedVariables}. Absent when a blueprint exposes none, so an asset that offers
-     * nothing to override keeps a byte-identical tag.
+     * The variables, projected for whoever holds the blueprint rather than authors it ({@code ExposedVariables}): all
+     * of them, each with its exposed and replicated flags, since a local variable may still replicate. Absent when a
+     * blueprint declares none.
      */
     public static final String EXPOSED_TAG = ExposedVariables.SEGMENT;
 
@@ -88,11 +84,10 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     }
 
     /**
-     * Copies. The container's "duplicate resource" path is
-     * {@code deserializeResource(serializeResource(value))}; with both halves as identity the
-     * original and its copy would be registered under two paths as the SAME tag instance, and
-     * {@code ResourceInstance.findResourcePath} (identity-first) would then resolve the copy to
-     * the original's path — an asset reference pointing at the wrong blueprint.
+     * Copies. The container's "duplicate resource" path is {@code deserializeResource(serializeResource(value))};
+     * with both halves as identity the original and its copy would be one tag instance under two paths, and
+     * {@code ResourceInstance.findResourcePath} (identity-first) would resolve the copy to the original's path: an
+     * asset reference pointing at the wrong blueprint.
      */
     @Override
     public CompoundTag deserializeResource(Tag nbt, HolderLookup.Provider provider) {
@@ -104,21 +99,16 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     /** The full asset tag for a blueprint, refreshing the {@code ir} segment from the front-end. */
     public CompoundTag serializeBlueprint(AnimationBlueprint blueprint) {
         CompoundTag root = new CompoundTag();
-        // ⚠️ No VARIABLES_TAG. The variables are the Event Graph's blackboard now and go out with
-        // its model below; writing the old list beside them would be the second table again, and
-        // this one would be the stale copy. The read side still accepts it — see
-        // AnimationBlueprint#loadVariables, which migrates it once and never writes it back.
-        //
-        // What DOES go out beside it is a projection of the exposed ones, in exactly the
-        // relationship the ir segment has to the graphs: derived here on every save, never edited,
-        // never read back into the document. It is what lets a component offer an override row
-        // before anything is running — see ExposedVariables.
+        // No VARIABLES_TAG: the variables are the Event Graph's blackboard and go out with its model below; the old
+        // list beside them would be a second, stale table (the read side still migrates it, see the class javadoc).
+        // What does go out is a projection of every variable with its exposed / replicated flags, never read back into
+        // the document: it lets a component offer an override row before anything is running (ExposedVariables).
         ListTag exposed = ExposedVariables.write(blueprint.variables());
         if (!exposed.isEmpty()) {
             root.put(EXPOSED_TAG, exposed);
         }
-        // the source reference always (blank when the subject is not one), so a blueprint previewing
-        // on a Source Model keeps the byte layout it had before a prefab could be the subject
+        // the source reference always (blank when the subject is not one), so a blueprint previewing on a Source
+        // Model keeps the byte layout it had before a prefab could be the subject
         root.putString(AnimationBlueprint.PREVIEW_SOURCE_TAG, blueprint.previewSource());
         if (blueprint.previewSubject().isPrefab()) {
             root.putString(
@@ -126,8 +116,8 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                     blueprint.previewSubject().prefabId());
         }
         if (!blueprint.targetSkeleton().isEmpty()) {
-            // written only when set, so every blueprint that leaves it blank keeps a byte-identical
-            // asset tag — which is what the dirty poll compares
+            // written only when set, so every blueprint that leaves it blank keeps a byte-identical asset tag,
+            // which is what the dirty poll compares
             root.putString(AnimationBlueprint.TARGET_SKELETON_TAG, blueprint.targetSkeleton());
         }
         root.putString(
@@ -140,8 +130,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                 AnimationBlueprint.EVENT_TAG,
                 blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
         if (!blueprint.layers().isEmpty()) {
-            // written only when there are any, so a blueprint without layers keeps a byte-identical
-            // asset tag — which is what the dirty poll compares
+            // written only when there are any, for the same byte-identical tag
             ListTag layers = new ListTag();
             for (var layer : blueprint.layers()) {
                 CompoundTag layerTag = new CompoundTag();
@@ -162,8 +151,8 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
             root.putInt(IR_VERSION_TAG, IRGraph.CURRENT_VERSION);
             blueprint.noteTranslationFailure(null);
         } catch (Exception e) {
-            // a translation failure must never lose the document; the ir segment is simply absent.
-            // this runs on every dirty poll, so the document dedups the logging for us
+            // a translation failure must never lose the document; the ir segment is simply absent. This runs on
+            // every dirty poll, so the document dedups the logging
             if (blueprint.noteTranslationFailure(String.valueOf(e))) {
                 EntityStudio.LOGGER.warn("ABP front-end translation failed; saving without ir segment", e);
             }
@@ -180,8 +169,8 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         if (tag.get(AnimationBlueprint.EVENT_TAG) instanceof CompoundTag eventTag) {
             blueprint.eventGraph().graphModel.deserializeNBT(Platform.getFrozenRegistry(), eventTag);
-            // deserializeNBT clears and rebuilds the model, so the fixed entry has to be put back —
-            // the same dance AnimGraph does for Output Pose
+            // deserializeNBT clears and rebuilds the model, so the fixed entry has to be put back, as AnimGraph does
+            // for Output Pose
             blueprint.eventGraph().restoreFixedNodesAfterDeserialize();
         }
         // layers before the refresh below: a Linked Anim Layer node's pose pins come from its
@@ -202,15 +191,6 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
             blueprint.addLayer(new AbpLayer(layerTag.getString("name"), graph, inputs, false));
         }
         blueprint.loadVariables(tag.getList(AnimationBlueprint.VARIABLES_TAG, Tag.TAG_COMPOUND));
-        // ⚠️⚠️ The replicate tick is part of the declaration and came back with the Event Graph's
-        // model above — EXCEPT for an asset written before the tick existed, which has it false on
-        // every variable. False is not what those did: every numeric variable replicated then.
-        //
-        // The runtime copes with that on its own (ExposedVariables#replicatedNames answers null for
-        // a missing projection, and the context falls back to "numbers go"). This is the OTHER half,
-        // and without it there is a trap with no symptom: open such a blueprint in the editor, save
-        // it, and the projection is written with every flag false — replication silently off, for a
-        // character that worked yesterday, visible only to a second player.
         // the graphs above were rebuilt before this table existed, so every variable node typed its
         // pins against nothing; now that the types are known, let them define themselves properly
         blueprint.refreshVariableTypedNodes();

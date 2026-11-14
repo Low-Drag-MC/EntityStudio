@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * <b>An {@code es_state_tree_node} while an author edits it</b> — a Blueprint StateTree node's editor in Unreal: the graph,
+ * An {@code es_state_tree_node} while an author edits it — a Blueprint StateTree node's editor in Unreal: the graph,
  * and beside it what Unreal keeps in the Blueprint's Class Settings and Class Defaults ({@link StateTreeNodeGraphSettings}).
  */
 public class StateTreeGraphNodeDocument implements IConfigurable {

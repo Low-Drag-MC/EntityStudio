@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>A curve's shape, small</b> (doc 53): the curve across its keys' time, its lowest value at the bottom and its highest at the
+ * A curve's shape, small (doc 53): the curve across its keys' time, its lowest value at the bottom and its highest at the
  * top, as one line — Photon's curve preview ({@code CurveTexture}). What a menu of presets and library curves shows beside each
  * name, and what a curve's cell in the Resources panel shows. Follows the curve as it is now.
  *

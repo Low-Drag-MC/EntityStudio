@@ -13,9 +13,8 @@ public final class PreviewCamera {
      * Points {@code scene} at the middle of {@code root}'s subtree and pulls back far enough to
      * hold all of it. Does nothing for a subtree with no objects in it.
      *
-     * <p>Bounds over object <b>positions</b>, not over meshes: every preview here is a rig, and the
-     * joints are what an author wants framed. A mesh's own bounds would be the same box plus its
-     * skin, which is the same shot.
+     * <p>Bounds over object positions, not meshes: every preview here is a rig, and the joints are what an author wants
+     * framed; a mesh's bounds would be the same box plus its skin.
      */
     public static void frame(Scene scene, ESObject root) {
         float[] bounds = {

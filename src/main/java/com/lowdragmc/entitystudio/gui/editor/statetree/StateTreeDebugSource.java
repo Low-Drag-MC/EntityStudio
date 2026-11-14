@@ -7,18 +7,17 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A running tree the editor's views show</b> (doc 55) — Unreal's {@code FStateTreeDebugger} as its States view reads it: the
- * states active at the moment looked at (its yellow ring, {@code SStateTreeViewRow.cpp:1318-1333}) and the breakpoints set (its
- * red dots, {@code :313-328, 526-543, 947-970}). An editor opened for the debugger has one ({@link StateTreeEditorView#debugView});
- * an editor opened to edit has none, and draws none of it.
+ * A running tree the editor's views show (doc 55) — Unreal's {@code FStateTreeDebugger} as its States view reads it: the
+ * states active at the moment looked at (its yellow ring) and the breakpoints set (its red dots). An editor opened for the
+ * debugger has one ({@link StateTreeEditorView#debugView}); an editor opened to edit has none, and draws none of it.
  *
  * <p>Asked every frame a row draws: answers are looked up, not worked out.
  */
 public interface StateTreeDebugSource {
 
-    /** Unreal's ring round an active state, {@code FLinearColor::Yellow} ({@code SStateTreeViewRow.cpp:1318-1333}). */
+    /** Unreal's ring round an active state, {@code FLinearColor::Yellow}. */
     int ACTIVE = 0xFFFFFF00;
-    /** Unreal's debugger accents ({@code StateTreeStyle.cpp:84-104}): green for a success, red for a failure and a breakpoint. */
+    /** Unreal's debugger accents ({@code StateTreeStyle}): green for a success, red for a failure and a breakpoint. */
     int GREEN = 0xFF8BC24A;
 
     int RED = 0xFFFF4040;

@@ -18,19 +18,18 @@ import java.util.Locale;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Persona's transport</b>, as one strip every animation editor here shares — icons, not words:
+ * Persona's transport, as one strip every animation editor here shares — icons, not words:
  *
  * <pre>  |◀   ◀|   ▶/❚❚   |▶   ▶|   ⟲        x1.0 ▾</pre>
  *
- * <p>To front, one frame back, play / pause, one frame forward, to end, loop, and the playback
- * speed — the order and the glyphs of {@code SAnimationScrubPanel}'s transport controls, minus
- * reverse play and record. The play button is the pause button while playing, the way every
- * transport since the tape deck has done it, rather than two buttons of which one is always wrong.
+ * <p>To front, one frame back, play / pause, one frame forward, to end, loop, and the playback speed: the order and
+ * glyphs of {@code SAnimationScrubPanel}'s transport controls, minus reverse play and record. The play button is the
+ * pause button while playing.
  *
- * <p>What sits behind the buttons is a {@link Target}: a timeline that can be scrubbed frame by
- * frame (the clip and montage editors), or a graph that can only play, pause and start over (the
- * blueprint and blend space previews). Buttons a target cannot honour are not shown — a
- * disabled step button on a state machine would promise a frame the graph does not have.
+ * <p>Behind the buttons is a {@link Target}: a timeline that can be scrubbed frame by frame (the clip and montage
+ * editors), or a graph that can only play, pause and start over (the blueprint and blend space previews). Buttons a
+ * target cannot honour are not shown; a disabled step button on a state machine would promise a frame it does not
+ * have.
  */
 public final class TransportBar extends UIElement {
 
@@ -183,11 +182,10 @@ public final class TransportBar extends UIElement {
     private static final int SIZE = 14;
 
     /**
-     * An icon-only button, square. The icon goes in as the button's pre-icon — a child that fills the
-     * height at a 1:1 aspect — and the button carries {@code __white_icon__}, which is the theme's
-     * cue to recolour a white icon to suit the button face (ore's
-     * {@code button.__white_icon__ > .__icon__ { color: #222 }}); the icons themselves are white so
-     * that one set serves every LSS.
+     * An icon-only button, square. The icon goes in as the button's pre-icon (a child that fills the height at 1:1),
+     * and the button carries {@code __white_icon__}, the theme's cue to recolour a white icon to suit the button face
+     * (ore's {@code button.__white_icon__ > .__icon__ { color: #222 }}); the icons are white so one set serves every
+     * LSS.
      */
     private static Button button(IGuiTexture icon, String tipsKey, String id, Runnable action) {
         Button button = new Button();

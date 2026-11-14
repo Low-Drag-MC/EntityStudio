@@ -17,10 +17,10 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>An {@code es_attribute_set} while an author is editing it</b> — a group of numbers a body can
+ * An {@code es_attribute_set} while an author is editing it — a group of numbers a body can
  * be given.
  *
- * <p>⚠️ Unbounded is written as a blank, which the row turns into an infinity on the way out — a
+ * <p>Unbounded is written as a blank, which the row turns into an infinity on the way out — a
  * very large number is not the same thing (an override to "infinite health" would clamp).
  */
 public class AttributeSetDocument implements IConfigurable {
@@ -36,7 +36,7 @@ public class AttributeSetDocument implements IConfigurable {
         public String max = "";
         /** The ceiling that is another attribute; blank for none. */
         public String maxAttribute = "";
-        /** ⚠️ Only an execution ever sees it: never saved, never sent, not modifiable by a lasting effect. */
+        /** Only an execution ever sees it: never saved, never sent, not modifiable by a lasting effect. */
         public boolean meta;
 
         public boolean replicate = true;
@@ -74,7 +74,7 @@ public class AttributeSetDocument implements IConfigurable {
             return new Row(toDef());
         }
 
-        /** ⚠️ Unreadable reads as unbounded, not as zero: a typo must not silently pin an attribute to 0. */
+        /** Unreadable reads as unbounded, not as zero: a typo must not silently pin an attribute to 0. */
         private static float bound(String text, float whenBlank) {
             if (text == null || text.isBlank()) {
                 return whenBlank;

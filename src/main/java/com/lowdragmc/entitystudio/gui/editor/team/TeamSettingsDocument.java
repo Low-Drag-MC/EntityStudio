@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>The editable form of a {@link TeamSettings}</b> — what the team settings asset's tab edits (doc 52 §4.19.21): one
+ * The editable form of a {@link TeamSettings} — what the team settings asset's tab edits (doc 52 §4.19.21): one
  * row a team — its tag, whether its members may hurt each other, what it is — and the attitudes between teams that are
  * not the default (the same team friendly, another hostile). Unreal has no page for this — its solver is C++ — so it is
  * drawn as the collision settings tab is, rows of fields.

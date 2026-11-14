@@ -34,7 +34,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Asset Details</b> — Unreal's {@code FStateTreeEditorDataDetails} ({@code ue-editor.md} §2): the schema — the kind of tree,
+ * Asset Details — Unreal's {@code FStateTreeEditorDataDetails} ({@code ue-editor.md} §2): the schema — the kind of tree,
  * and its own settings inline — the context it hands every node, each read-only with a CONTEXT mark and its type; the tree's
  * parameters, evaluators and global tasks; the theme colours its states are drawn in.
  */
@@ -70,8 +70,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         addChild(inspector);
         host.document().onReloaded(() -> rebuildRequested = true);
         // the tree's parameters changed from elsewhere — a property in Details promoted to one — make it again, as
-        // Unreal's
-        // bag rows regenerate when the bag's struct changes; a value typed in a row does not
+        // Unreal's bag rows regenerate when the bag's struct changes; a value typed in a row does not
         host.document().onChanged(() -> {
             if (!rootParameters().equals(builtParameters)
                     || !schemaShape(host.document().data().schema).equals(builtSchema)) {
@@ -88,8 +87,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
     }
 
     /**
-     * Unreal's {@code HandleModelBringBindingPathToFocus} for a global struct ({@code StateTreeEditorMode.cpp:544-973}): the
-     * row {@link StateTreeFocus#rowFor} finds here.
+     * Unreal's {@code HandleModelBringBindingPathToFocus} for a global struct: the row {@link StateTreeFocus#rowFor} finds
+     * here.
      */
     void focusPath(PropertyBindingPath path, @Nullable String fallbackId) {
         focus.request(root -> StateTreeFocus.rowFor(root, path, fallbackId));
@@ -102,7 +101,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
     /**
      * What of the schema the panels show: its class, its context (each one's name and type — the owner's class among them)
      * and whether a state may have its own tick rate. Changed by a row of the schema's own, both Details panels are made
-     * again — Unreal's Asset Details refreshes on any change under the schema ({@code StateTreeEditorDataDetails.cpp:275-290}).
+     * again — Unreal's Asset Details refreshes on any change under the schema.
      */
     static List<Object> schemaShape(@Nullable StateTreeSchema schema) {
         List<Object> out = new ArrayList<>();
@@ -133,8 +132,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         builtParameters = rootParameters();
         builtSchema = schemaShape(host.document().data().schema);
         builtIds = StateTreeEditorSettings.displayIds();
-        // a change to a row built from the schema's own fields is recorded as it happens — the row's run of changes one
-        // step
+        // a change to a row built from the schema's own fields is recorded as it happens, the row's run of changes as
+        // one step
         inspector.inspect(new AssetDetails(), host::recordRowChange, () -> {});
     }
 
@@ -188,7 +187,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                 father.addConfigurators(context);
             }
 
-            // Unreal's Parameters (StateTreeEditorDataDetails.cpp:151-213), when the schema has them
+            // Unreal's Parameters, when the schema has them
             if (schema == null || schema.allowGlobalParameters()) {
                 ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.asset.parameters", false);
                 group.setId("es_st_category_root_parameters");
@@ -203,7 +202,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                 father.addConfigurators(group);
             }
 
-            // Unreal's Evaluators and Global Tasks (StateTreeEditorDataDetails.cpp:223-265), what the schema allows
+            // Unreal's Evaluators and Global Tasks, what the schema allows
             if (schema == null || schema.allowEvaluators()) {
                 ConfiguratorGroup evaluators = new ConfiguratorGroup("es.state_tree.editor.asset.evaluators", false);
                 StateTreeDetailsPanel.countTitle(
@@ -310,7 +309,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             return null;
         }
 
-        /** Unreal's colour row ({@code StateTreeEditorColorDetails.cpp:76-118}): swatch, name, the element's menu. */
+        /** Unreal's colour row: swatch, name, the element's menu. */
         private Configurator colorRow(UUID id) {
             Configurator row = new Configurator();
             row.setId("es_st_color_" + id);
@@ -385,12 +384,11 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             return type == null ? "" : type.id();
         }
 
-        /** Unreal's Context row ({@code StateTreeEditorDataDetails.cpp:67-147}): name, CONTEXT, the type. */
+        /** Unreal's Context row: name, CONTEXT, the type. */
         private Configurator contextRow(StateTreeSchema.ContextDataDesc desc) {
             Configurator row = new Configurator();
             // the name as wide as it is (no more than half the row), the pill after it, the type at the end as the
-            // ABP's
-            // variable list — each clipped, rolling on hover
+            // ABP's variable list — each clipped, rolling on hover
             Label name = StateTreeWidgets.cappedShare(new Label(), 50);
             name.setText(Component.literal(desc.name()));
             name.textStyle(style -> style.textAlignVertical(Vertical.CENTER));

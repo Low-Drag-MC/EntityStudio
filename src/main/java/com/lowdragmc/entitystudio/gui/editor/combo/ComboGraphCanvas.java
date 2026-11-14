@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>A combo graph on the canvas</b> (doc 57 §11.6) — the animation blueprint's state machine canvas
+ * A combo graph on the canvas (doc 57 §11.6) — the animation blueprint's state machine canvas
  * ({@link BoxGraphCanvas}) over a {@link ComboGraph}: a box per move, the Entry pill, an arrow per way on — the entry's
  * from the pill — each a marker on its pair's shared line, labelled with the press it takes (and the window it takes it
  * in). A way that takes no press is drawn greyed out: nothing will ever take it.

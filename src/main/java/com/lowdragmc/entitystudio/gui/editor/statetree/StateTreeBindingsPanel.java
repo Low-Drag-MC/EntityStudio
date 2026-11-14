@@ -15,15 +15,15 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>The Bindings tab</b> — Unreal's {@code SBindingView} ({@code SPropertyBindingView.cpp:22-259}): every binding of the tree,
- * in its order, as Source | Path | Target | Path; a cell with something wrong carries the error icon and its reason, a cell
- * without keeps the icon's room. Nothing is selected; a click on a cell brings it into view — a struct's cell the struct, a
- * path's the property ({@code StateTreeEditorModeToolkit.cpp:131-147}). Made again when the tree changes.
+ * The Bindings tab — Unreal's {@code SBindingView}: every binding of the tree, in its order, as Source | Path | Target |
+ * Path; a cell with something wrong carries the error icon and its reason, a cell without keeps the icon's room. Nothing is
+ * selected; a click on a cell brings it into view — a struct's cell the struct, a path's the property. Made again when the
+ * tree changes.
  */
 final class StateTreeBindingsPanel extends UIElement {
 
     private static final int ERROR = 0xFFFF5555;
-    /** A cell's padding either side, its ⚠ slot, and the gap after it — which a column title starts after too. */
+    /** A cell's padding either side, its error icon's slot, and the gap after it — which a column title starts after too. */
     private static final int CELL_PADDING = 2;
 
     private static final int ICON_SLOT = 8;
@@ -50,7 +50,7 @@ final class StateTreeBindingsPanel extends UIElement {
                 "es.state_tree.bindings.target",
                 "es.state_tree.bindings.path")) {
             // clipped and rolling as a cell is, white on the header's own dark fill whatever the theme's text is, and
-            // starting where a cell's words do — after its ⚠ slot and the gap
+            // starting where a cell's words do — after its error icon's slot and the gap
             Label title = StateTreeWidgets.fit(new Label());
             title.setText(Component.translatable(key));
             title.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textColor(0xFFFFFFFF));

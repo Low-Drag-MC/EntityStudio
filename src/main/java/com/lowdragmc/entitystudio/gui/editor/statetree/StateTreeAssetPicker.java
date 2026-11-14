@@ -24,12 +24,11 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which tree a Linked Asset state runs</b> — Unreal's asset picker menu as its Linked Asset row opens it
- * ({@code SPropertyMenuAssetPicker.cpp:60-240}): Create New Asset, which makes a tree of this tree's kind
- * ({@code StateTreeStateDetails.cpp:247-266}); the current asset's Edit and Clear; then the trees to pick from — only those
- * of this tree's kind, its schema ({@code :268-271}; a tree with none offers every tree), this tree among them (its compile
- * says a tree may not link itself), by name — the current one selected as it opens. Copy and Paste are the row's own right
- * click menu's, as every asset row's are.
+ * Which tree a Linked Asset state runs — Unreal's asset picker menu ({@code SPropertyMenuAssetPicker}) as its Linked Asset
+ * row opens it: Create New Asset, which makes a tree of this tree's kind; the current asset's Edit and Clear; then the trees
+ * to pick from — only those of this tree's kind, its schema (a tree with none offers every tree), this tree among them (its
+ * compile says a tree may not link itself), by name — the current one selected as it opens. Copy and Paste are the row's
+ * own right click menu's, as every asset row's are.
  */
 final class StateTreeAssetPicker extends ItemLibraryPanel<StateTreeAssetPicker.Entry> {
 

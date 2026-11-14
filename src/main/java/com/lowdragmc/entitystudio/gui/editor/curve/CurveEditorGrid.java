@@ -11,10 +11,10 @@ import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where the curve asset editor's grid lines go, and what snapping lands on</b> — Unreal's curve editor grid: the time lines
- * from the time-snap frame rate ({@code FFrameRate::ComputeGridSpacing}, {@code FrameRate.cpp:232-333};
- * {@code FCurveEditor::ConstructXGridLines}, {@code CurveEditor.cpp:1372-1399}), the value lines automatic or a fixed spacing
- * ({@code CurveEditorHelpers.cpp:85-166}), and Unreal's {@code FCurveSnapMetrics} ({@code CurveEditorSnapMetrics.h:12-45}).
+ * Where the curve asset editor's grid lines go, and what snapping lands on — Unreal's curve editor grid: the time lines from
+ * the time-snap frame rate ({@code FFrameRate::ComputeGridSpacing}, {@code FCurveEditor::ConstructXGridLines}), the value
+ * lines automatic or a fixed spacing ({@code ConstructYGridLines}, {@code ConstructFixedYGridLines}), and Unreal's
+ * {@code FCurveSnapMetrics}.
  */
 public final class CurveEditorGrid {
 
@@ -144,7 +144,7 @@ public final class CurveEditorGrid {
     }
 
     /**
-     * Unreal's automatic {@code ConstructYGridLines} ({@code CurveEditorHelpers.cpp:85-125}): a major step of 1, 2 or 5 times a
+     * Unreal's automatic {@code ConstructYGridLines}: a major step of 1, 2 or 5 times a
      * power of ten near a fifth of the view's height, four minor divisions, from the major line at or below the view's bottom to
      * the one at or above its top.
      */
@@ -176,8 +176,8 @@ public final class CurveEditorGrid {
     }
 
     /**
-     * Unreal's {@code ConstructFixedYGridLines} ({@code CurveEditorHelpers.cpp:127-166}): a line every {@code minorStep}, every
-     * fourth major; a major line labelled only where the labels have room ({@code fontHeight} + 3 pixels apart).
+     * Unreal's {@code ConstructFixedYGridLines}: a line every {@code minorStep}, every fourth major; a major line labelled
+     * only where the labels have room ({@code fontHeight} + 3 pixels apart).
      */
     public static Lines fixedValueLines(
             double outputMin, double outputMax, double pixelsPerOutput, double minorStep, float fontHeight) {
@@ -238,7 +238,7 @@ public final class CurveEditorGrid {
     }
 
     /**
-     * Unreal's {@code FText::AsNumber} ({@code Text.cpp:127-138}): grouped, half to even, no trailing zeros, at most
+     * Unreal's {@code FText::AsNumber}: grouped, half to even, no trailing zeros, at most
      * {@code maxFractionDigits} decimals.
      */
     public static String asNumber(double value, int maxFractionDigits) {

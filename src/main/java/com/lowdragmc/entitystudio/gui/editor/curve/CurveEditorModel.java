@@ -13,8 +13,8 @@ import java.util.function.BooleanSupplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Every edit the curve asset editor makes goes through here</b> — Unreal's {@code FRichCurveEditorModel}
- * ({@code CurveEditor/Private/RichCurveEditorModel.cpp}) over one {@link RichCurve}: keys added by position and attributes,
+ * Every edit the curve asset editor makes goes through here — Unreal's {@code FRichCurveEditorModel} over one
+ * {@link RichCurve}: keys added by position and attributes,
  * removed, moved, given attributes (with Unreal's rules for what a tangent or a weight set by hand does to a key), the curve's
  * extrapolation, which interpolation a new key takes, and the points the curve is drawn through.
  */
@@ -106,7 +106,7 @@ public final class CurveEditorModel {
     }
 
     /**
-     * Unreal's {@code GetKeyAttributes} ({@code RichCurveEditorModel.cpp:53-111}): the interpolation always; the arriving tangent
+     * Unreal's {@code GetKeyAttributes}: the interpolation always; the arriving tangent
      * also when the previous key is cubic ({@code all}); for a key neither Constant nor Linear, its tangent mode, and — unless it
      * is automatic and {@code all} is off — both tangents, and for a cubic key its weight mode and, weighted, its weights.
      */
@@ -139,7 +139,7 @@ public final class CurveEditorModel {
     }
 
     /**
-     * Unreal's {@code AddKeys} ({@code RichCurveEditorModel.cpp:232-274}): each at its time with no tolerance —
+     * Unreal's {@code AddKeys}: each at its time with no tolerance —
      * {@code UpdateOrAddKey}, so a key already at exactly that time takes the value and is reused — then all of them given their
      * attributes in one go (which works the tangents out when an interpolation or mode is among them).
      *
@@ -155,8 +155,8 @@ public final class CurveEditorModel {
     }
 
     /**
-     * Unreal's {@code RemoveKeys} ({@code RichCurveEditorModel.cpp:290-317}): the value at {@code currentTime} read first, the
-     * keys deleted (each working the tangents out), and — none left — that value made the curve's default.
+     * Unreal's {@code RemoveKeys}: the value at {@code currentTime} read first, the keys deleted (each working the
+     * tangents out), and — none left — that value made the curve's default.
      */
     public void removeKeys(Collection<RichCurveKey> keys, float currentTime) {
         float currentValue = curve.eval(currentTime);
@@ -171,7 +171,7 @@ public final class CurveEditorModel {
     }
 
     /**
-     * Unreal's {@code SetKeyPositions} ({@code RichCurveEditorModel.cpp:429-461}): each key's value, then its time
+     * Unreal's {@code SetKeyPositions}: each key's value, then its time
      * ({@code SetKeyTime}: the key kept); then the tangents worked out once.
      */
     public void setKeyPositions(List<RichCurveKey> keys, List<float[]> positions) {
@@ -189,7 +189,7 @@ public final class CurveEditorModel {
     }
 
     /**
-     * Unreal's {@code SetKeyAttributes} ({@code RichCurveEditorModel.cpp:481-630}), per key in this order: the interpolation;
+     * Unreal's {@code SetKeyAttributes}, per key in this order: the interpolation;
      * the tangent mode (Auto drops the weights); the weight mode (weights first seeded from the tangents when there were none;
      * weighted, a key not User or Break becomes User); then each tangent and weight given — an automatic key becomes User, not
      * weighted, and a cubic key not Break has the other side set the same. The tangents are worked out at the end when an
@@ -295,9 +295,9 @@ public final class CurveEditorModel {
     }
 
     /**
-     * Unreal's {@code GetInterpolationMode} ({@code RichCurveEditorModel.cpp:795-847}): the last key before {@code time}, else
-     * the first after; its interpolation, and its tangent mode when it has one and is cubic Auto (or Smart Auto) — otherwise the
-     * defaults' mode; no keys, the defaults.
+     * Unreal's {@code GetInterpolationMode}: the last key before {@code time}, else the first after; its interpolation,
+     * and its tangent mode when it has one and is cubic Auto (or Smart Auto) — otherwise the defaults' mode; no keys, the
+     * defaults.
      */
     public InterpolationMode getInterpolationMode(
             double time, RichCurveInterpMode defaultInterp, RichCurveTangentMode defaultMode) {
@@ -330,7 +330,7 @@ public final class CurveEditorModel {
     }
 
     /**
-     * Unreal's {@code DrawCurve} ({@code RichCurveEditorModel.cpp:319-353}) with {@code RefineCurvePoints} (:115-155): the curve
+     * Unreal's {@code DrawCurve} with {@code RefineCurvePoints}: the curve
      * at both edges of the view and at the keys inside it, segments split where a quarter, half or six tenths of the way along
      * is more than a pixel off the straight line, until none is — extrapolation and all, as the runtime reads it.
      *

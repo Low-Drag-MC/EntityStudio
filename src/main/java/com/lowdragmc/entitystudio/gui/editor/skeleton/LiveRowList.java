@@ -8,31 +8,22 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A list of rows that keeps <b>itself</b> in step with the document.
+ * A list of rows that keeps itself in step with the document, because the pane around it deliberately does not:
+ * {@link SkeletonDetailsPanel} defers its rebuild while a field has the keyboard (a rebuild would destroy the field
+ * being typed into), so a list refreshed only by that rebuild stopped following the document while the author typed
+ * (a new entry or a renamed profile did not show until the selection changed).
  *
- * <p>⚠️ It exists because the pane around it deliberately does not. A details pane rebuilt on every
- * document change destroys the field being typed into, so {@link SkeletonDetailsPanel} defers its
- * own rebuild while a field has the keyboard — and a list that could only be refreshed by that
- * rebuild therefore <b>stopped following the document while an author was typing</b>. Setting a
- * value on a bone with no entry created one and the entry list did not show it until the selection
- * was changed; renaming a profile left the old name in the profile list.
- *
- * <p>Rebuilding these rows is safe at any moment because <b>a row holds no editable state</b> — a
- * name, a number, and buttons. That is the same rule from the other direction: the pane cannot
- * rebuild freely because it owns fields, and this can because it does not.
- *
- * <p>Rebuilds when {@code signature} changes, which is one string comparison per tick.
+ * <p>Rebuilding these rows is safe at any moment because a row holds no editable state: a name, a number, buttons.
+ * Rebuilds when {@code signature} changes, one string comparison per tick.
  */
 public class LiveRowList extends UIElement {
 
     private final Supplier<String> signature;
     private final Consumer<LiveRowList> build;
     /**
-     * What the rows were last built from; {@code null} until the first build.
-     *
-     * <p>⚠️ <b>null, not a magic string.</b> A "no value can equal this" sentinel wants to be a
-     * raw NUL, which compiles and runs perfectly and makes the whole file <b>binary to git</b> —
-     * a trap this package has walked into four times. {@code null} cannot be typed wrong.
+     * What the rows were last built from; {@code null} until the first build. Null rather than a "nothing equals this"
+     * sentinel string: that wants to be a raw NUL character, which compiles fine and makes the file binary to git (this
+     * package has done it four times).
      */
     @Nullable
     private String built;

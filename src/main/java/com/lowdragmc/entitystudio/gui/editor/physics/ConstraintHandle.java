@@ -13,11 +13,11 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>What the transform gizmo drags when joints are selected: their frames</b> — UE's constraint widget
- * ({@code PhysicsAssetEditorEditMode.cpp:542-564, 817-830}). With no key held the whole joint moves — the parent frame, and
- * the child keeping where it was against it; with Alt only the parent frame; with Shift+Alt only the child's, and the gizmo
- * sits on the child frame then. Moved and turned, never scaled (UE). Every selected joint moves by what the last one did,
- * each from where it stood when the drag began.
+ * What the transform gizmo drags when joints are selected: their frames — UE's constraint widget (its edit mode's
+ * {@code InputDelta} and {@code GetConstraintFrameForWidget}). With no key held the whole joint moves — the parent frame,
+ * and the child keeping where it was against it; with Alt only the parent frame; with Shift+Alt only the child's, and the
+ * gizmo sits on the child frame then. Moved and turned, never scaled (UE). Every selected joint moves by what the last one
+ * did, each from where it stood when the drag began.
  */
 final class ConstraintHandle implements ITransform {
 

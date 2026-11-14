@@ -18,12 +18,12 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The editor's half of each asset kind</b>, registered by kind on the client: the {@link Resource}
- * that holds it — which is where the client loads it from — and how its picker draws a value.
+ * The editor's half of each asset kind, registered by kind on the client: the {@link Resource} that holds it (where
+ * the client loads it from) and how its picker draws a value.
  *
- * <p>This is where an add-on plugs its own resource type in: register the kind with
- * {@code ESAssetKinds.register} on both sides, then its resource here on the client. A kind with no
- * picker still gets a row — a plain text box holding the reference — rather than nothing.
+ * <p>This is where an add-on plugs its own resource type in: register the kind with {@code ESAssetKinds.register} on
+ * both sides, then its resource here on the client. A kind with no picker still gets a row (a plain text box holding
+ * the reference) rather than nothing.
  */
 public final class AssetPickers {
 
@@ -46,8 +46,8 @@ public final class AssetPickers {
 
     private static final Map<ESAssetKind<?>, Picker<?, ?>> PICKERS = new LinkedHashMap<>();
     /**
-     * Kinds whose row is not the plain asset picker — because not every value of that kind comes
-     * from the library. An addition to the {@link #register} entry, not a replacement for it.
+     * Kinds whose row is not the plain asset picker, because not every value of that kind comes from the library. An
+     * addition to the {@link #register} entry, not a replacement for it.
      */
     private static final Map<ESAssetKind<?>, RowFactory> CUSTOM_ROWS = new HashMap<>();
 
@@ -64,11 +64,11 @@ public final class AssetPickers {
     }
 
     /**
-     * For a resource that holds the editor's form of an asset rather than the kind's — an effect's
-     * document: {@code load} turns what the library holds into what the kind's callers get.
+     * For a resource that holds the editor's form of an asset rather than the kind's (an effect's document):
+     * {@code load} turns what the library holds into what the kind's callers get.
      *
-     * <p>⚠️ Called on every ask, so what an author edits in place is seen at once; the result is a new
-     * instance each time, which is an edit on every call to a caller that watches identity.
+     * <p>Called on every ask, so what an author edits in place is seen at once; the result is a new instance each
+     * time, which a caller that watches identity sees as an edit on every call.
      */
     public static <R, T> void register(
             ESAssetKind<T> kind,
@@ -80,9 +80,9 @@ public final class AssetPickers {
     }
 
     /**
-     * Overrides the row a kind draws, keeping its {@link #register} entry for everything else — for a
-     * kind some of whose values are not assets at all: an Animation Blueprint registered in Java has
-     * no file to browse to, so the row offers it beside the library.
+     * Overrides the row a kind draws, keeping its {@link #register} entry for everything else: for a kind some of
+     * whose values are not assets at all (an Animation Blueprint registered in Java has no file to browse to, so the
+     * row offers it beside the library).
      */
     public static void registerRow(ESAssetKind<?> kind, RowFactory factory) {
         CUSTOM_ROWS.put(kind, factory);
@@ -95,14 +95,16 @@ public final class AssetPickers {
         return picker == null ? null : picker.resource();
     }
 
-    /** The asset {@code ref} names in the editor's library, as the kind's value; null when no resource holds the kind. */
+    /**
+     * The asset {@code ref} names in the editor's library, as the kind's value; null when no resource holds the kind.
+     */
     @Nullable
     public static <T> T find(ESAssetKind<T> kind, String ref) {
         Picker<?, ?> picker = PICKERS.get(kind);
         return picker == null ? null : kind.cast(picker.find(ref));
     }
 
-    /** Every registered resource, in registration order — the Resources panel shows each. */
+    /** Every registered resource, in registration order: the Resources panel shows each. */
     public static List<Resource<?>> resources() {
         List<Resource<?>> resources = new ArrayList<>();
         for (Picker<?, ?> picker : PICKERS.values()) {

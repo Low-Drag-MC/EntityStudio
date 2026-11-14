@@ -11,7 +11,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Handles on the selected shape's sides</b> (doc 56 §17.6, beyond UE — Unity's collider handles, Ragdoll Dynamics'):
+ * Handles on the selected shape's sides (doc 56 §17.6, beyond UE — Unity's collider handles, Ragdoll Dynamics'):
  * drag a capsule's end for its length, its side for its radius, a box's face for that half extent, a sphere's surface for
  * its radius. Both sides move apart together; with Alt only the side dragged moves and the opposite one stays where it is,
  * the middle following. Worked out in the shape's own frame, from where the drag began.
@@ -42,7 +42,7 @@ public final class SizeHandles {
     private final Function<String, Matrix4f> boneWorld;
     /**
      * The view's half height, in blocks, at a point — LDLib2's {@code getViewHalfHeight}, which is right in both projections.
-     * ⚠️ Not the distance from the ray's start: in an orthographic view that is hundreds of blocks back, and a handle sized
+     * Not the distance from the ray's start: in an orthographic view that is hundreds of blocks back, and a handle sized
      * by it caught every click in the viewport.
      */
     private Function<Vector3f, Float> viewHalfHeight = point -> 1f;

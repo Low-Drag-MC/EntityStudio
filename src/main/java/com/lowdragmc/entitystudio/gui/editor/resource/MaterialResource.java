@@ -28,7 +28,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
-/** Project container for {@link Material} assets — every kind of material (design doc 48 §5.2). */
+/** Project container for {@link Material} assets: every kind of material (doc 48 §5.2). */
 public class MaterialResource extends Resource<Material> {
     public static final MaterialResource INSTANCE = new MaterialResource();
 
@@ -73,8 +73,8 @@ public class MaterialResource extends Resource<Material> {
     }
 
     /**
-     * Tiles show the base color texture (tinted by the base color), or a flat swatch when untextured;
-     * {@code +} creates a material and a double-click edits one — see {@link MaterialAssetContainer}.
+     * Tiles show the base color texture (tinted by the base color), or a flat swatch when untextured; {@code +}
+     * creates a material and a double-click edits one ({@link MaterialAssetContainer}).
      */
     @Override
     public ResourceProviderContainer<Material> createResourceProviderContainer(IResourceProvider<Material> provider) {
@@ -82,8 +82,7 @@ public class MaterialResource extends Resource<Material> {
     }
 
     /**
-     * Material files, and model files — whose materials the import dialog writes out, each with its
-     * textures beside it.
+     * Material files, and model files, whose materials the import dialog writes out, each with its textures beside it.
      */
     @Override
     public boolean canImportFile(File file) {

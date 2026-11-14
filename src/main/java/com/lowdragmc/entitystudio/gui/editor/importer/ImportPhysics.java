@@ -15,20 +15,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>A physics asset made with the model</b>, when the import is asked to — Unreal's Create Physics Asset
- * ({@code FbxImportUI.h:134}), off here by default ({@link ImportSettings#createPhysicsAsset}): the file's own physics when
- * it carries a standard one ({@link KhrPhysics}), else, for a skeleton with meshes skinned to it, the bodies and joints the
- * physics asset editor's Generate makes with its default settings. One more asset of the import, kept or left out with the
- * rest of the selection; in a source's cache it is made again with the rest, edited as a copy.
+ * A physics asset made with the model when the import is asked to: Unreal's Create Physics Asset
+ * ({@code UFbxImportUI::bCreatePhysicsAsset}), off here by default ({@link ImportSettings#createPhysicsAsset}). The
+ * file's own physics when it carries a standard one ({@link KhrPhysics}), else, for a skeleton with meshes skinned to
+ * it, the bodies and joints the physics asset editor's Generate makes with its default settings. One more asset of the
+ * import, kept or left out with the rest of the selection; in a source's cache it is made again with the rest, edited
+ * as a copy.
  */
 public final class ImportPhysics {
 
     private ImportPhysics() {}
 
     /**
-     * The source model a physics asset in a source's cache was made for — what the physics asset editor previews it on when
-     * nothing else was chosen for it; {@link PreviewSubject#NONE} for any other. ⚠️ Lists the source models, decoding each:
-     * once, as an editor opens.
+     * The source model a physics asset in a source's cache was made for: what the physics asset editor previews it on
+     * when nothing else was chosen; {@link PreviewSubject#NONE} for any other. Lists the source models, decoding each,
+     * so call it once, as an editor opens.
      */
     public static PreviewSubject madeFor(IResourcePath path) {
         if (!(path instanceof FilePath file)) {
@@ -60,9 +61,9 @@ public final class ImportPhysics {
     }
 
     /**
-     * {@code result} with its physics asset when {@code settings} ask for one: the file's own when the importer read one
-     * ({@link KhrPhysics}), else one fitted to it — none when it has no skeleton, nothing skinned to it, or no bodies fit.
-     * Without being asked, none at all.
+     * {@code result} with its physics asset when {@code settings} ask for one: the file's own when the importer read
+     * one ({@link KhrPhysics}), else one fitted to it; none when it has no skeleton, nothing skinned to it, or no
+     * bodies fit. Without being asked, none at all.
      */
     public static ImportResult withPhysics(ImportResult result, ImportSettings settings) {
         if (!settings.createPhysicsAsset()) {

@@ -10,7 +10,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Where a constraint's limits lie</b>, in its parent frame — what the viewport draws. Worked out the way the joint measures
+ * Where a constraint's limits lie, in its parent frame — what the viewport draws. Worked out the way the joint measures
  * ({@link JointAngles}, MineBox3D's {@code b3GetConstraintAngles}): a swing is a turn whose rotation vector's z and y parts
  * are swing 1 and swing 2, so the cone's rim is the swing limit's boundary on that vector, turned onto the twist axis (x).
  * What is drawn is what the joint holds — an ellipse there, a rectangle for the pyramid or when the other swing is locked,

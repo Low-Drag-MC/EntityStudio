@@ -18,7 +18,7 @@ import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What this viewport is drawing and what it costs</b> — Persona's Mesh Info, in the top-left
+ * What this viewport is drawing and what it costs — Persona's Mesh Info, in the top-left
  * corner of a preview scene: the client's frame rate, the milliseconds the preview's own animation
  * spends on the CPU, the triangles and vertices being drawn, the rig's bones, and the particles in
  * the air.
@@ -68,14 +68,12 @@ public final class PreviewStatsOverlay extends UIElement {
     /**
      * Puts the readout on a viewport, top-left, shown while {@code shown} says so.
      *
-     * <p>Top-left because {@link ViewAxes} has the bottom-left of every one of these viewports, and
-     * because that is the corner Unreal puts its own statistics in.
+     * <p>Top-left because {@link ViewAxes} has the bottom-left of every one of these viewports, and that is the corner
+     * Unreal puts its own statistics in.
      *
-     * <p>⚠️ Takes the whole {@link SceneEditor} rather than its scene, for the <b>gizmo bar</b>: it
-     * is a vertical strip of buttons drawn inside the scene's own left edge, so a readout that
-     * simply started at the left had its first four characters behind those icons — "58 fps" read
-     * "fps". The clip editor has the bar (it poses bones); the montage and skeleton viewports switch
-     * the gizmo off and do not, so the readout follows the bar rather than budgeting for it.
+     * <p>Takes the whole {@link SceneEditor} rather than its scene, for the gizmo bar: a vertical strip of buttons
+     * inside the scene's left edge, which hid the readout's first characters ("58 fps" read "fps"). Only some viewports
+     * show the bar, so the readout follows it rather than budgeting for it.
      */
     public static PreviewStatsOverlay attachTo(
             SceneEditor sceneEditor, PreviewStats.Source source, BooleanSupplier shown) {
@@ -89,9 +87,8 @@ public final class PreviewStatsOverlay extends UIElement {
     /**
      * The View-menu entry that switches this on, for every viewport that has one.
      *
-     * <p>Straight onto {@link EditorPrefs}, with no editor state in between: unlike the other view
-     * options there is nothing per-document about it — a preview either says what it costs or it does
-     * not, and a Persona user expects the answer to be the same in the next window they open.
+     * <p>Straight onto {@link EditorPrefs}, with no editor state in between: nothing per-document about it, and a
+     * Persona user expects the same answer in the next window they open.
      */
     public static PreviewOptionsMenu.Option option() {
         return new PreviewOptionsMenu.Option(
@@ -109,13 +106,10 @@ public final class PreviewStatsOverlay extends UIElement {
     }
 
     /**
-     * The usual source: the adapter that drives the tree, the tree itself, its rig and its particle
-     * scene — every preview viewport here has all four, and this spares each of them an anonymous
-     * class saying the same thing.
+     * The usual source: the adapter that drives the tree, the tree itself, its rig and its particle scene.
      *
-     * <p>Every part is asked for again on each frame rather than captured: a preview rebuilds its
-     * whole tree whenever the author picks another model, and a readout holding the previous one
-     * would quietly describe a body that is no longer on screen.
+     * <p>Every part is asked for again each frame rather than captured: a preview rebuilds its whole tree when the
+     * author picks another model, and a readout holding the previous one would describe a body no longer on screen.
      */
     public static PreviewStats.Source of(
             @Nullable PrefabSceneAdapter adapter,
@@ -191,11 +185,8 @@ public final class PreviewStatsOverlay extends UIElement {
     }
 
     /**
-     * The panel's backing plate, sized to the text rather than to a guess.
-     *
-     * <p>Counts change width as they grow — "0 tris" and "1.20M tris" are not the same string — and
-     * a fixed plate is either too wide for the small case or too narrow for the big one, which is
-     * the case an author turns this on for.
+     * The panel's backing plate, sized to the text: "0 tris" and "1.20M tris" differ in width, and a fixed plate is
+     * too wide for one or too narrow for the other.
      */
     private float width(List<String> lines) {
         Minecraft minecraft = Minecraft.getInstance();

@@ -14,12 +14,11 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Makes a {@link ProfileName} field render as a dropdown of the <b>registered</b> collision profiles —
- * built when the row is drawn, since profiles are a registry a mod or a settings table adds to.
+ * Makes a {@link ProfileName} field render as a dropdown of the registered collision profiles, built when the row is
+ * drawn, since profiles are a registry a mod or a settings table adds to.
  *
- * <p>⚠️ A name nothing registered stays a candidate of its own, for {@link ChannelNameAccessor}'s
- * reason: otherwise the selector would write its first entry back into the asset the moment the row
- * appeared.
+ * <p>A name nothing registered stays a candidate of its own, for {@link ChannelNameAccessor}'s reason: otherwise the
+ * selector would write its first entry back into the asset the moment the row appeared.
  */
 @LDLRegisterClient(name = "es_profile_name", registry = "ldlib2:configurator_accessor")
 public class ProfileNameAccessor extends TypesAccessor<ProfileName> {

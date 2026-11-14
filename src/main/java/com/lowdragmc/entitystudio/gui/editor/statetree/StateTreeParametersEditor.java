@@ -37,19 +37,19 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>A bag of parameters edited</b> — Unreal's property bag rows as a State Tree shows them ({@code ue-editor.md} §2.4): on the
+ * A bag of parameters edited — Unreal's property bag rows as a State Tree shows them ({@code ue-editor.md} §2.4): on the
  * category's header "+" adds a Bool called {@code NewProperty} and the empty button removes them all; each property is a row,
  * its name a button opening the type, Single or Array, Rename, Remove, Move Up and Move Down, and its value edited by its
  * type's editor. Each change one undo step under Unreal's name for it. The tree's parameters in Asset Details and a state's in
  * Details are the same rows.
  *
  * <p>A Linked or Linked Asset state's parameters are what it links ({@link #isFixedLayout}): Unreal's fixed layout — no "+",
- * no empty button, each name plain — and each row's override switch ({@code PropertyBagDetails.cpp:1566-1606}): off, the
- * value is the one it follows and neither it nor its binding can be changed.
+ * no empty button, each name plain — and each row's override switch: off, the value is the one it follows and neither it
+ * nor its binding can be changed.
  */
 final class StateTreeParametersEditor {
 
-    /** Unreal's warning on a property's row ({@code PropertyBagDetails.cpp:1545-1564}): yellow. */
+    /** Unreal's warning on a property's row: yellow. */
     static final int WARNING_COLOR = 0xFFFFCC00;
     /** How wide a parameter's name may be before it is clipped and rolls — one column for every row. */
     static final int NAME_WIDTH = 120;
@@ -129,7 +129,7 @@ final class StateTreeParametersEditor {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code MakeAddPropertyWidget} ({@code PropertyBagDetails.cpp:3242-3304}): "+" — "Add Property", a Bool — and
+     * Unreal's {@code MakeAddPropertyWidget}: "+" — "Add Property", a Bool — and
      * the empty button — "Remove all Properties", no question asked.
      */
     void addHeaderButtons(ConfiguratorGroup group, BagRef ref) {
@@ -245,8 +245,8 @@ final class StateTreeParametersEditor {
     }
 
     /**
-     * A fixed bag's property's name — Unreal's plain one, with no menu ({@code PropertyBagDetails.cpp:1609}); grey while
-     * it cannot be changed, as Unreal's row under an edit condition that is off.
+     * A fixed bag's property's name — Unreal's plain one, with no menu; grey while it cannot be changed, as Unreal's row
+     * under an edit condition that is off.
      */
     private static Label plainName(StateTreePropertyBag.Entry entry, String id, boolean editable) {
         // the same column as an editable bag's name button
@@ -269,7 +269,7 @@ final class StateTreeParametersEditor {
     }
 
     /**
-     * Unreal's override switch before a fixed bag's property ({@code PropertyBagDetails.cpp:1566-1587, 2422-2453}): on, the
+     * Unreal's override switch before a fixed bag's property: on, the
      * value is the state's own, the one shown kept; off, the value is the one it follows again and the binding into exactly
      * it goes ({@link StateTreeEditorOps#setParametersPropertyOverridden}). "Change Override for {0}", a step of its own.
      */
@@ -294,7 +294,7 @@ final class StateTreeParametersEditor {
     }
 
     /**
-     * Unreal's warning icon ({@code PropertyBagDetails.cpp:1545-1564}): a type that is gone — a file named a class this game
+     * Unreal's warning icon: a type that is gone — a file named a class this game
      * does not have, read back as {@code Object} — or a name with characters a name may not have.
      */
     @Nullable
@@ -342,8 +342,8 @@ final class StateTreeParametersEditor {
         }
         Object fallback = type.defaultValue();
         // the row is for one type: an undo that gives the parameter another lands before the panel is made again, and
-        // until
-        // then the row shows its own type's default and writes nothing — LDLib2's list row throws on a value not a list
+        // until then the row shows its own type's default and writes nothing — LDLib2's list row throws on a value not
+        // a list
         Supplier<Object> get = () -> {
             StateTreePropertyBag.Entry entry = entry(ref, id);
             return entry == null || !entry.type().equals(type) ? fallback : entry.value();
@@ -370,8 +370,7 @@ final class StateTreeParametersEditor {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code OnPropertyNameContent} ({@code PropertyBagDetails.cpp:2581-2660}): the type, then Rename and Remove,
-     * then Move Up and Move Down.
+     * Unreal's {@code OnPropertyNameContent}: the type, then Rename and Remove, then Move Up and Move Down.
      */
     private void openMenu(UIEvent event, BagRef ref, UUID id, Configurator row, Button nameButton) {
         Editor editor = host.getEditor();
@@ -383,8 +382,8 @@ final class StateTreeParametersEditor {
         Class<?> value = type.isContainer() && type.elementType() != null ? type.elementType() : type.type();
         StateTreeTypeCatalog.Choice choice = StateTreeTypeCatalog.of(value);
         var menu = TreeBuilder.Menu.start();
-        // Unreal's pin type selector: the type, which opens the list of them, and whether it is one value or an array
-        // of them
+        // Unreal's pin type selector: the type, which opens the list of them, and whether it is one value or an
+        // array of them
         menu.leaf(
                 choice == null ? IGuiTexture.EMPTY : choice.icon(),
                 choice == null ? Component.literal(value.getSimpleName()) : choice.name(),
@@ -453,7 +452,7 @@ final class StateTreeParametersEditor {
                         : StateTreePropertyType.of(StateTreeTypeCatalog.unbox(value)));
     }
 
-    /** Unreal's "Changed property type: Speed" ({@code PropertyBagDetails.cpp:681-701}). */
+    /** Unreal's "Changed property type: Speed". */
     private void retype(BagRef ref, UUID id, StateTreePropertyType type) {
         StateTreePropertyBag.Entry entry = entry(ref, id);
         if (entry == null || entry.type().equals(type)) {
@@ -477,7 +476,7 @@ final class StateTreeParametersEditor {
     }
 
     /**
-     * Rename ({@code PropertyBagDetails.cpp:1662-1733}): the name edited in place, checked as it is typed — red, with the
+     * Rename: the name edited in place, checked as it is typed — red, with the
      * reason, while Unreal would refuse it. Enter keeps a refused name in the field; leaving the field drops it, as Escape
      * does; a name it takes is committed as "Change property name: Old -> New", spaces and the like turned to {@code _}.
      */

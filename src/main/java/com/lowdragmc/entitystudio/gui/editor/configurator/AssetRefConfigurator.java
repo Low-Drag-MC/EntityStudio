@@ -42,15 +42,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * A configurator for references to library assets (mesh, material, graph, …): shows the
- * referenced asset's name plus a preview square, click opens the resource type's selector
- * dialog, and tiles dragged from the matching resource panel drop straight onto it. A folder button
- * beside it shows the referenced file in the Assets tab.
+ * A reference to a library asset (mesh, material, graph, …): the asset's name and a preview square; a click opens the
+ * resource type's selector, tiles dragged from the matching resource panel drop onto it, and a folder button shows the
+ * file in the Assets tab.
  *
  * <p>The stored value is a serialized {@link com.lowdragmc.lowdraglib2.editor.resource.IResourcePath}
- * ({@code "type(path)"}) — provider-backed identity, duplicate-name safe, resolved in O(1)
- * via {@code AssetLookup.findByRef}. Legacy display-name values still resolve through the
- * same entry point (name-scan fallback) and display as-is.
+ * ({@code "type(path)"}), safe against duplicate names and resolved through {@code AssetLookup.findByRef}. A legacy
+ * display-name value still resolves there (by scanning names) and is shown as-is.
  *
  * @param <T> the asset value type of the backing {@link Resource}
  */
@@ -79,9 +77,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
             value = "";
         }
 
-        // IGuiTextureConfigurator styling discipline: defaults live in the DEFAULT pipeline
-        // state (overridable by LSS via the shared class), inline writes are restored after —
-        // nothing is hard-wired against theming
+        // as IGuiTextureConfigurator styles: defaults in the DEFAULT pipeline state (overridable by LSS via the
+        // shared class), then back to INLINE, so nothing is hard-wired against theming
         inlineContainer.layout(layout -> {
             layout.setPipelineState(StyleOrigin.DEFAULT);
             layout.flexDirection(FlexDirection.ROW);
@@ -110,11 +107,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
 
         Label label = new Label();
         label.bindDataSource(SupplierDataSource.of(() -> shown(getValue())));
-        // Asset names are arbitrarily long (imported clip names routinely are) while the row is
-        // fixed width, and a Label draws its text at natural width outside its own rect by default
-        // — which is how the name ended up painted over the neighbouring widgets. Clip to the row
-        // and roll the text on hover so a long name is still readable (same combination the Source
-        // Model drawer tiles use).
+        // a Label draws its text at natural width, outside its own rect, by default: a long asset name painted over
+        // the neighbouring widgets. Clipped, and rolled on hover so it is still readable (as the Source Model drawer
+        // tiles do)
         label.setOverflowVisible(false);
         label.textStyle(textStyle -> {
             textStyle.setPipelineState(StyleOrigin.DEFAULT);
@@ -141,8 +136,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
                 .style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
         // the left button only: the right one is the row's menu (copy, paste, none)
         preview.addEventListener(UIEvents.MOUSE_DOWN, event -> {
-            // ⚠️ not in a read-only panel (an inactive one, as the debugger's Details are), nor a read-only row
-            // (readOnly): the dialog's pick writes the reference — the way LDLib2's own pickers refuse there
+            // not in a read-only panel (an inactive one, as the debugger's Details are), nor a read-only row
+            // (readOnly): the dialog's pick writes the reference. LDLib2's own pickers refuse there too
             if (event.button == 0 && preview.isActiveInHierarchy()) {
                 showSelectorDialog(event);
             }
@@ -289,19 +284,16 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         return List.of();
     }
 
-    /**
-     * Opens the library's selector.
-     *
-     * <p>Protected so a kind whose values do not all come from the library can offer the others
-     * first — see {@code BlueprintRefConfigurator}, where a blueprint may also be one the engine or
-     * a mod registered in Java and which therefore has no file to browse to.
-     */
     /** What the row says for {@code ref}: the asset's name, or a dash for none. */
     protected Component shown(String ref) {
         String display = AssetLookup.displayName(ref);
         return Component.literal(display.isEmpty() ? "—" : display);
     }
 
+    /**
+     * Opens the library's selector. Protected so a kind whose values do not all come from the library can offer the
+     * others too ({@link #showLibraryOrBuiltIns}).
+     */
     protected void showSelectorDialog(UIEvent event) {
         showLibraryDialog(event);
     }
@@ -333,11 +325,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
     }
 
     /**
-     * ⚠️⚠️ <b>A drop this row took is a drop nothing behind it should also act on.</b> LDLib2's
-     * {@code ValueConfigurator} lets the event keep bubbling, which was harmless while these rows
-     * only ever sat in a panel — and stopped being so the moment a node could have an asset PORT:
-     * dropping a clip on a Sequence Player's pinned Clip pin set the pin <i>and</i> left a stray
-     * Sequence Player behind, because the canvas underneath handled the same gesture.
+     * A drop this row took must not also be acted on by anything behind it. LDLib2's {@code ValueConfigurator} lets
+     * the event keep bubbling, which became a bug once a node could have an asset pin: dropping a clip on a Sequence
+     * Player's Clip pin set the pin and also left a stray Sequence Player, made by the canvas underneath.
      */
     @Override
     protected void onDragPerform(UIEvent event) {
@@ -351,13 +341,12 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
     }
 
     /**
-     * The library <b>and</b> a list of ids registered in Java, as one small menu — or just the
-     * library dialog when nothing is registered, so the row behaves exactly as before where it has
-     * nothing extra to say.
+     * The library and the ids registered in Java, as one small menu; just the library dialog when nothing is
+     * registered.
      *
-     * <p>For a kind whose values do not all come from files: {@code BlueprintRefConfigurator} and
-     * {@code UIRefConfigurator}. A registered id has no file and no library value to map back to a
-     * path, so it is a second source of choices for the field rather than a library entry.
+     * <p>For kinds whose values do not all come from files ({@code BlueprintRefConfigurator},
+     * {@code UIRefConfigurator}). A registered id has no file and no library value to map back to a path, so it is a
+     * second source of choices for the field rather than a library entry.
      */
     protected final void showLibraryOrBuiltIns(
             UIEvent event, List<ResourceLocation> builtIns, IGuiTexture icon, Component browse, Component builtIn) {

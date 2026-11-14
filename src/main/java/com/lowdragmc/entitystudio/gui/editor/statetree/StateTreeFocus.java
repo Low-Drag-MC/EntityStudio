@@ -13,10 +13,10 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A row of a panel brought into view</b> — Unreal's {@code ScrollPropertyIntoView} and {@code HighlightProperty}
- * ({@code StateTreeEditorMode.cpp:546-584}): the categories and groups around it opened, scrolled to once laid out again, its
- * line lit for a second. A request waits while its panel is about to be made again (a new selection) and tries for a few
- * ticks — a row just opened is laid out a tick or two later.
+ * A row of a panel brought into view — Unreal's {@code ScrollPropertyIntoView} and {@code HighlightProperty}: the
+ * categories and groups around it opened, scrolled to once laid out again, its line lit for a second. A request waits while
+ * its panel is about to be made again (a new selection) and tries for a few ticks — a row just opened is laid out a tick or
+ * two later.
  */
 final class StateTreeFocus {
 

@@ -12,23 +12,17 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>A damage formula</b> — Unreal's {@code UGameplayEffectExecutionCalculation} Blueprint, as an
- * asset an author writes instead of a Java class (doc 33 §4.3, §24).
+ * A damage formula: Unreal's {@code UGameplayEffectExecutionCalculation} Blueprint, as an asset an author writes
+ * instead of a Java class (doc 33 §4.3, §24).
  *
- * <p><b>Deliberately a plain {@link Resource} over {@code CompoundTag}, NOT a {@code GraphResource}</b>
- * — the same choice {@code AbilityResource} makes, and now for the same reason.
+ * <p>Deliberately a plain {@link Resource} over {@code CompoundTag}, not a {@code GraphResource}, for
+ * {@code AbilityResource}'s reason. It was a {@code GraphResource} once, on the belief that a calculation is one graph
+ * and nothing else; but Unreal's calculation classes carry {@code EditDefaultsOnly} properties
+ * ({@code RelevantAttributesToCapture}, {@code bRequiresPassedInTags}, {@code InvalidScopedModifierAttributes},
+ * {@code ValidTransientAggregatorIdentifiers}) shown in a Details panel beside the Blueprint, and a graph-only editor
+ * has nowhere to put them.
  *
- * <p>⚠️⚠️⚠️ It <i>was</i> a {@code GraphResource}, with the class notes claiming a calculation was
- * "one graph and nothing else — no second pane, so the stock path is not merely adequate but
- * correct". That was wrong, and wrong in exactly the way M4's first ability was, in the same
- * milestone. Unreal's calculation classes carry {@code EditDefaultsOnly} properties —
- * {@code RelevantAttributesToCapture}, {@code bRequiresPassedInTags},
- * {@code InvalidScopedModifierAttributes}, {@code ValidTransientAggregatorIdentifiers} — shown in a
- * Details panel beside the Blueprint. A graph-only editor has nowhere to put them, so the answer was
- * not "we chose not to have them" but "nobody noticed they were missing".
- *
- * <p>Keeping the stored value a raw tag also keeps the library lazy, and {@code CalculationCodec}
- * reads a file written in the old bare-graph shape unchanged.
+ * <p>Keeping the stored value a raw tag also keeps the library lazy.
  */
 public class CalculationResource extends Resource<CompoundTag> {
 

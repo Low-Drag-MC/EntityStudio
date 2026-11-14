@@ -9,16 +9,14 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the curve asset editor's plot works out without drawing</b> — Unreal's screen space
- * ({@code CurveEditorScreenSpace.h}), its helpers ({@code CurveEditorHelpers.cpp:22-48}), the draw parameters
- * ({@code CurveEditorCurveDrawParamsCache.cpp:84-205}), hit testing and the marquee's search
- * ({@code SInteractiveCurveEditorView.cpp:1085-1186, 1963-2014}), the tangent drag's solver
- * ({@code CurveEditorDragOperation_Tangent.cpp:31-224}), the axis lock ({@code CurveEditorSnapMetrics.h:50-153}), fitting and
- * the colours. {@link CurveEditorView} draws with it and turns the mouse into these.
+ * What the curve asset editor's plot works out without drawing — Unreal's screen space, its tangent helpers, the draw
+ * parameters ({@code FCurveDrawParamsCache}), hit testing and the marquee's search, the tangent drag's solver, the axis lock
+ * ({@code FCurveEditorAxisSnap}), fitting and the colours. {@link CurveEditorView} draws with it and turns the mouse into
+ * these.
  */
 final class CurveViewGeometry {
 
-    // Unreal's sizes (RichCurveEditorModel.cpp:379-406, CurveViewConstants, CurveEditorSettings.h:218)
+    // Unreal's sizes (FRichCurveEditorModel::GetKeyDrawInfo, CurveViewConstants, the marquee sensitivity setting)
     static final double KEY_SIZE = 11;
     static final double TANGENT_SIZE = 9;
     static final double HIT_PADDING = 4;
@@ -40,7 +38,7 @@ final class CurveViewGeometry {
     /** What is drawn of the curve — Unreal's {@code FCurveDrawParams}: the polyline and the points, on screen. */
     record DrawParams(List<double[]> interpolating, List<Point> points) {}
 
-    /** Unreal's {@code FCurveEditorScreenSpace} ({@code CurveEditorScreenSpace.h}): a view's range on its pixels. */
+    /** Unreal's {@code FCurveEditorScreenSpace}: a view's range on its pixels. */
     static final class Space {
         final double inputMin;
         final double inputMax;
@@ -87,7 +85,7 @@ final class CurveViewGeometry {
     // framing
 
     /**
-     * One axis of Unreal's fit ({@code CurveEditor.cpp:829-926}): a range of one value keeps {@code currentSize} centred on it;
+     * One axis of Unreal's fit ({@code ZoomToFitInternal}): a range of one value keeps {@code currentSize} centred on it;
      * else padded by 50 pixels' worth of the view's height — Unreal uses the height for both axes — never under a
      * hundred-thousandth wide.
      */
@@ -103,8 +101,8 @@ final class CurveViewGeometry {
         return new double[] {min, max};
     }
 
-    // ------------------------------------------------------------------------------------------------------------ draw
-    // params
+    // ------------------------------------------------------------------------------------------------------------
+    // draw params
 
     /**
      * Unreal's {@code FCurveDrawParamsCache::CreateCurveDrawParams}: the polyline, and for each key in view the key and — when
@@ -171,7 +169,7 @@ final class CurveViewGeometry {
                                 : RichCurveTangentWeightMode.WEIGHTED_LEAVE);
     }
 
-    /** Unreal's {@code ComputeScreenSpaceTangentOffset} ({@code CurveEditorHelpers.cpp:22-32}). */
+    /** Unreal's {@code ComputeScreenSpaceTangentOffset}. */
     static double[] tangentOffset(Space space, float tangent, float weight) {
         final float angle = (float) Math.atan(-tangent);
         double x = (float) Math.cos(angle) * (double) weight;
@@ -179,26 +177,26 @@ final class CurveViewGeometry {
         return new double[] {x * space.pixelsPerInput(), y * space.pixelsPerOutput()};
     }
 
-    /** Unreal's {@code TangentAndWeightFromOffset} ({@code CurveEditorHelpers.cpp:34-41}): {tangent, weight}. */
+    /** Unreal's {@code TangentAndWeightFromOffset}: {tangent, weight}. */
     static float[] tangentAndWeightFromOffset(Space space, double offsetX, double offsetY) {
         double x = space.screenToSeconds(offsetX) - space.screenToSeconds(0);
         double y = space.screenToValue(offsetY) - space.screenToValue(0);
         return new float[] {(float) (y / x), (float) Math.sqrt(x * x + y * y)};
     }
 
-    /** Unreal's {@code GetVectorFromSlopeAndLength} ({@code CurveEditorHelpers.cpp:43-48}). */
+    /** Unreal's {@code GetVectorFromSlopeAndLength}. */
     static double[] vectorFromSlopeAndLength(float slope, float length) {
         float x = length / (float) Math.sqrt(slope * slope + 1.f);
         float y = slope * x;
         return new double[] {x, y};
     }
 
-    // ------------------------------------------------------------------------------------------------------------ hit
-    // tests
+    // ------------------------------------------------------------------------------------------------------------
+    // hit tests
 
     /**
-     * Unreal's {@code HitPoint} ({@code SInteractiveCurveEditorView.cpp:1963-2014}): the drawn point whose rectangle — its size
-     * and 4 pixels — holds the mouse, the nearest centre (the later of two as near).
+     * Unreal's {@code HitPoint}: the drawn point whose rectangle — its size and 4 pixels — holds the mouse, the nearest
+     * centre (the later of two as near).
      */
     @Nullable
     static Point hitPoint(DrawParams params, double x, double y) {
@@ -222,8 +220,8 @@ final class CurveViewGeometry {
     }
 
     /**
-     * Unreal's {@code UpdateCurveProximities} ({@code SInteractiveCurveEditorView.cpp:1188-1267}) for one curve: on one of its
-     * points, or the curve read five pixels either side of the mouse passing within five pixels of it.
+     * Unreal's {@code UpdateCurveProximities} for one curve: on one of its points, or the curve read five pixels either
+     * side of the mouse passing within five pixels of it.
      */
     static boolean isCurveNear(RichCurve curve, Space space, DrawParams params, double x, double y) {
         if (hitPoint(params, x, y) != null) {
@@ -329,8 +327,7 @@ final class CurveViewGeometry {
 
     /**
      * The curve's colour, linear — Unreal's (0.2, 0.2, 0.2), or red, green, blue for a curve named X/R, Y/G, Z/B
-     * ({@code CurveOwnerInterface.cpp:9-29}) — read-only desaturated as {@code FCurveModel::GetColor} does
-     * ({@code CurveModel.h:353-356}).
+     * ({@code FCurveOwnerInterface::GetCurveColor}) — read-only desaturated as {@code FCurveModel::GetColor} does.
      */
     static float[] curveColor(String name, boolean editable) {
         float[] linear =
@@ -414,9 +411,9 @@ final class CurveViewGeometry {
     // drags
 
     /**
-     * Unreal's {@code FCurveEditorAxisSnap::GetSnappedPosition} ({@code CurveEditorSnapMetrics.h:50-153}): Shift locks the
-     * drag to the axis it first moves along after Shift went down; without Shift the Axis Snapping setting does — applied to
-     * the whole travel, so letting go of an axis snaps it back.
+     * Unreal's {@code FCurveEditorAxisSnap::GetSnappedPosition}: Shift locks the drag to the axis it first moves along
+     * after Shift went down; without Shift the Axis Snapping setting does — applied to the whole travel, so letting go of an
+     * axis snaps it back.
      */
     static final class AxisSnapState {
         private double shiftStartX;
@@ -483,9 +480,9 @@ final class CurveViewGeometry {
     }
 
     /**
-     * Unreal's {@code FTangentSolver} ({@code CurveEditorDragOperation_Tangent.cpp:31-224}) for one key: each selected side it
-     * has, from where its handle was by the mouse's travel — a plain side 60 pixels out along the new direction; a weighted one at
-     * the control point, Shift changing only its length and Ctrl+Shift only its angle — never past the key.
+     * Unreal's {@code FTangentSolver} for one key: each selected side it has, from where its handle was by the mouse's
+     * travel — a plain side 60 pixels out along the new direction; a weighted one at the control point, Shift changing only
+     * its length and Ctrl+Shift only its angle — never past the key.
      */
     static final class TangentSolver {
         final RichCurveKey key;

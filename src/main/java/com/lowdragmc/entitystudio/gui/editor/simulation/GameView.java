@@ -79,7 +79,7 @@ public final class GameView extends View {
         if (texture < 0) {
             return;
         }
-        // ⚠️ drawn at once while the UI's drawing waits in a batch: the view's background would be drawn over it
+        // drawn at once while the UI's drawing waits in a batch: the view's background would be drawn over it
         graphics.flush();
         var pose = graphics.pose().last().pose();
         var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
@@ -92,7 +92,7 @@ public final class GameView extends View {
         BufferUploader.drawWithShader(buffer.buildOrThrow());
     };
 
-    /** The server's objects, read and written on its thread. ⚠️ One for good: the gizmo keeps a target by its side. */
+    /** The server's objects, read and written on its thread. One for good: the gizmo keeps a target by its side. */
     private static final GameGizmo.Side SERVER = new GameGizmo.Side() {
         @Nullable
         @Override
@@ -132,7 +132,7 @@ public final class GameView extends View {
             return GameView.this.shortcut(chord);
         }
 
-        /** ⚠️ The view in front of its pane, and the editor on screen: a tab behind another hides the view, not the frame. */
+        /** The view in front of its pane, and the editor on screen: a tab behind another hides the view, not the frame. */
         @Override
         public boolean takesInputBack() {
             if (!SimulationState.active()
@@ -195,7 +195,7 @@ public final class GameView extends View {
                 })
                 .moveInlineAsDefault();
         editMode.toggleLabel.setDisplay(false);
-        // ⚠️ after: its icon is what it is, not the theme's tick
+        // after: its icon is what it is, not the theme's tick
         editMode.toggleStyle(style -> {
             style.unmarkTexture(Icons.CURSOR.copy().setColor(ColorPattern.GRAY.color));
             style.markTexture(Icons.CURSOR.copy());
@@ -501,7 +501,7 @@ public final class GameView extends View {
 
     /**
      * The bar showing the Scene's gizmo as it is, set by a key or by the Scene's own bar. From the view's tick: a bar with
-     * nothing to work on is inactive, and an inactive element is not ticked. ⚠️ Off before on, quietly: turned on over
+     * nothing to work on is inactive, and an inactive element is not ticked. Off before on, quietly: turned on over
      * another, the group turns that one off out loud, and its listener sets no tool at all.
      */
     private void mirrorTools() {
@@ -576,7 +576,7 @@ public final class GameView extends View {
         float yaw = Simulations.yawOf(selected);
         float pitch = Simulations.pitchOf(selected);
         ClientSimulation.requestMove(selected.getId(), floor, yaw, pitch);
-        // ⚠️ frozen, it takes no position from the server: put there here too, as a drag puts it
+        // frozen, it takes no position from the server: put there here too, as a drag puts it
         if (selected.level().tickRateManager().isEntityFrozen(selected)) {
             Simulations.moveTo(selected, floor, yaw, pitch);
         }
@@ -658,7 +658,7 @@ public final class GameView extends View {
     }
 
     /**
-     * ⚠️ While dragging, the drag events' pointer alone: the context's is in whole pixels, and following both jittered
+     * While dragging, the drag events' pointer alone: the context's is in whole pixels, and following both jittered
      * between them — far along a floor, a third of a block a pixel.
      */
     private void followFrame(float[] picture, GUIContext context) {
@@ -783,7 +783,7 @@ public final class GameView extends View {
         }
     }
 
-    /** ⚠️ A drag the screen ended without telling this view would leave it following the pointer, no button down. */
+    /** A drag the screen ended without telling this view would leave it following the pointer, no button down. */
     private boolean dragging(Object what) {
         ModularUI ui = frame.getModularUI();
         return ui != null

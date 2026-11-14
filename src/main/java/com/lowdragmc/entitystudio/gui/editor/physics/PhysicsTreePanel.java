@@ -33,10 +33,10 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The skeleton tree</b> of the physics asset editor — UE's: bones, the body on a bone, its shapes and the joint it hangs
- * by (UE hides joints until its filter shows them; here they show — a Minecraft rig has few). Every bone shows (a
- * Minecraft rig has few, and a bone without a body is where one is added), dimmed when it has none; a filter leaves only the
- * bones with bodies. Selecting here selects in the viewport and the Details pane, and the other way round.
+ * The skeleton tree of the physics asset editor — UE's: bones, the body on a bone, its shapes and the joint it hangs by.
+ * The joints show (UE hides them until its filter shows them) and so does every bone: a Minecraft rig has few, and a bone
+ * without a body is where one is added. A bone is dimmed when it has no body; a filter leaves only the bones with bodies.
+ * Selecting here selects in the viewport and the Details pane, and the other way round.
  */
 public class PhysicsTreePanel extends UIElement {
 
@@ -86,8 +86,8 @@ public class PhysicsTreePanel extends UIElement {
         tree.setSelectableNodeFilter(node -> node.kind() != PhysicsTreeNode.Kind.MISSING);
         tree.setOnSelectedChanged(this::onTreeSelection);
         tree.setOnDoubleClickNode(node -> onFocus.run());
-        // a row carries its bone off, as the skeleton editor's do — into a chain's bone lists; never a reorder of the
-        // rig
+        // a row carries its bone off, as the skeleton editor's do — into a chain's bone lists;
+        // never a reorder of the rig
         tree.setDraggable(true)
                 .setReorderValidator(request -> false)
                 .setDragPayloadFactory(node -> switch (node.kind()) {
@@ -183,7 +183,7 @@ public class PhysicsTreePanel extends UIElement {
 
     /**
      * What the flattened top level is made of besides the rig's roots: the bodies off the preview model (with no model, every
-     * body). ⚠️ The tree re-checks only rows it shows, and the top level's parent is not shown — so a change here has to
+     * body). The tree re-checks only rows it shows, and the top level's parent is not shown — so a change here has to
      * rebuild, or a body on a missing bone would never get its group.
      */
     private List<String> topRows(@Nullable Skeleton skeleton) {
@@ -205,7 +205,7 @@ public class PhysicsTreePanel extends UIElement {
     }
 
     /**
-     * Opens the rows of bones that were just given a body. ⚠️ A bone with no child bones is a leaf until then, and a leaf is
+     * Opens the rows of bones that were just given a body. A bone with no child bones is a leaf until then, and a leaf is
      * never expanded — so after Generate the head's and the shins' bodies sat under closed rows, out of sight.
      */
     private void revealBones(Set<String> bones) {
@@ -312,7 +312,7 @@ public class PhysicsTreePanel extends UIElement {
             case BONE -> {
                 row.addChild(label(
                         Component.literal(key.bone()), () -> state.asset().body(key.bone()) != null ? TEXT : TEXT_DIM));
-                // ⚠️ follows the asset: the row is not built again when a body is put on its bone
+                // follows the asset: the row is not built again when a body is put on its bone
                 boolean[] shown = {state.asset().body(key.bone()) != null};
                 row.style(style -> style.tooltips(Component.translatable(boneTips(shown[0]))));
                 row.addEventListener(UIEvents.TICK, e -> {

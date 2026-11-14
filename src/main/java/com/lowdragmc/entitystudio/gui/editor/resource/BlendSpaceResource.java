@@ -13,13 +13,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Project container for {@link BlendSpace} assets (design doc 06 §5.7, Q5 decided 2026-08-09 in
- * favour of a standalone asset over an inline node option).
+ * Project container for {@link BlendSpace} assets (doc 06 §5.7, Q5: a standalone asset rather than an inline node
+ * option, decided 2026-08-09).
  *
- * <p>Standalone because a blend space is meant to be shared: several blueprints — and, once
- * Animation Layers land, several weapon layers — reference one locomotion set, and editing it has
- * to reach all of them. Graph nodes therefore reference it by resource path exactly like a Sequence
- * Player references a clip, and it resolves at bind time.
+ * <p>Standalone because a blend space is meant to be shared: several blueprints (and several weapon layers) reference
+ * one locomotion set, and editing it has to reach all of them. Graph nodes therefore reference it by resource path,
+ * as a Sequence Player references a clip, and it resolves at bind time.
  */
 public class BlendSpaceResource extends Resource<BlendSpace> {
     public static final BlendSpaceResource INSTANCE = new BlendSpaceResource();

@@ -8,19 +8,17 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which folder of the library a type's files go in.</b>
+ * Which folder of the library a type's files go in.
  *
  * <p>LDLib2 gives every resource type a provider on the library's own folder, {@code global}
- * ({@code Resource.buildBuiltin}), and lets a person add a file provider on a folder of their own —
- * "New → file" in a resource panel, remembered in that type's {@code .meta.nbt}; the panel then lists
- * each provider under its own name. {@link #folder} is that second thing done from code: assets that
- * belong together — one character's — kept in a folder of their own, with a provider on it for each
- * type they are, rather than spread through {@code global} among everything else.
+ * ({@code Resource.buildBuiltin}), and lets a person add a file provider on a folder of their own ("New → file" in a
+ * resource panel, remembered in that type's {@code .meta.nbt}); the panel lists each provider under its own name.
+ * {@link #folder} is the second done from code: assets that belong together (one character's) kept in a folder of
+ * their own, with a provider on it for each type they are, rather than spread through {@code global}.
  *
- * <p>⚠️ <b>A writer asks for the folder it means.</b> "The first file provider, custom ones first" is
- * how code used to find the library, and it is the order the providers happen to have been added in:
- * the first folder registered for one character would have taken every other example, test fixture,
- * clip copy and import with it.
+ * <p>A writer asks for the folder it means. "The first file provider, custom ones first" depends on the order the
+ * providers happened to be added in: the first folder registered for one character would have taken every other
+ * example, test fixture, clip copy and import with it.
  */
 public final class ResourceFolders {
 
@@ -49,19 +47,18 @@ public final class ResourceFolders {
     }
 
     /**
-     * The type's provider on {@code root()/name}, added the first time it is asked for — the call the
-     * resource panel's "New → file" makes, so it is remembered and listed as one a person added would be.
-     *
-     * <p>⚠️ Found by its folder before one is made: two providers on one folder list every file twice.
+     * The type's provider on {@code root()/name}, added the first time it is asked for: the call the resource panel's
+     * "New → file" makes, so it is remembered and listed as one a person added would be. Found by its folder before
+     * one is made: two providers on one folder list every file twice.
      */
     public static <T> FileResourceProvider<T> folder(Resource<T> resource, String name) {
         return at(resource, new File(root(), name));
     }
 
     /**
-     * The type's provider on {@code dir}, wherever that folder is, added the first time it is asked for —
-     * what makes files a person chose to write there show up in the type's panel (an import's separate assets,
-     * when the author ticks "List in resource panels").
+     * The type's provider on {@code dir}, wherever that folder is, added the first time it is asked for: what makes
+     * files a person chose to write there show up in the type's panel (an import's separate assets, when the author
+     * ticks "List in resource panels").
      */
     public static <T> FileResourceProvider<T> at(Resource<T> resource, File dir) {
         var found = find(resource, dir);
@@ -73,7 +70,7 @@ public final class ResourceFolders {
         return made;
     }
 
-    /** The type's provider on {@code dir}, or null when the folder is not one — asked without making one. */
+    /** The type's provider on {@code dir}, or null when the folder is not one; asked without making one. */
     @Nullable
     public static <T> FileResourceProvider<T> find(Resource<T> resource, File dir) {
         var instance = resource.getResourceInstance();

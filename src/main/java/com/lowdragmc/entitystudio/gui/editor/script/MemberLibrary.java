@@ -20,10 +20,10 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One menu entry per script member</b> — Unreal's action database, which makes a spawner for every
- * callable function and a Get and a Set for every visible property ({@code BlueprintActionDatabase.cpp:
- * 654-781}), all of them the same few node classes. Each entry places a {@code Call Function}, {@code Get} or
- * {@code Set} already pointed at its member, so the node arrives with its pins.
+ * One menu entry per script member — Unreal's action database, which makes a spawner for every callable function and a
+ * Get and a Set for every visible property ({@code AddClassFunctionActions}, {@code AddClassPropertyActions}), all of
+ * them the same few node classes. Each entry places a {@code Call Function}, {@code Get} or {@code Set} already pointed
+ * at its member, so the node arrives with its pins.
  *
  * <p>Entries go into the folder their member names — the same folders the hand-written nodes are in, so a
  * collider's functions sit beside the collision nodes. Dragging a wire off a pin offers the entries whose
@@ -92,8 +92,8 @@ public final class MemberLibrary {
 
     /**
      * The folder for {@code category} — {@code a/b} is a folder in a folder — made when the tree has none yet.
-     * ⚠️ Found by the path LDLib2 gives the hand-written nodes' folders ({@code ItemLibrary.getNodeGroupPath}, which
-     * is private): the two must stay the same, or a member lands in a second folder of the same name.
+     * Found by the path LDLib2 gives the hand-written nodes' folders ({@code ItemLibrary.getNodeGroupPath}, which is
+     * private): the two must stay the same, or a member lands in a second folder of the same name.
      *
      * @param className what the last folder is called when it is a class's own, not a lang key
      */

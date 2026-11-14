@@ -26,7 +26,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A reference to something in the same prefab</b>, drawn as the asset reference row is: the target's icon and name;
+ * A reference to something in the same prefab, drawn as the asset reference row is: the target's icon and name;
  * a left click opens {@link RefPicker} over the prefab's tree, None first; a right click clears it; and beside it a button
  * that selects the target in the Hierarchy, shown while there is one the open editor can show.
  */
@@ -160,7 +160,7 @@ abstract class PrefabRefConfigurator<T> extends ValueConfigurator<T> {
     }
 
     private void onSlotPressed(UIEvent event) {
-        // ⚠️ not in a read-only panel (an inactive one, as the debugger's Details are): both write the reference
+        // not in a read-only panel (an inactive one, as the debugger's Details are): both write the reference
         if (!isActiveInHierarchy()) {
             return;
         }

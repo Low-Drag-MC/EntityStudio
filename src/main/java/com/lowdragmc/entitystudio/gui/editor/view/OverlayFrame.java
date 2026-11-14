@@ -27,7 +27,7 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 /**
- * <b>The frame an overlay sits in</b> — Photon's scene panel ({@code FloatView}): a title bar to drag
+ * The frame an overlay sits in — Photon's scene panel ({@code FloatView}): a title bar to drag
  * it by, which folds it on a double click, a pin, and edges to size it from.
  *
  * <p>Dragged, it follows the mouse and nothing else; let go, it keeps to the corner of the viewport it

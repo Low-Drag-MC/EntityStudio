@@ -7,15 +7,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
 /**
- * <b>The State Tree editor's view settings</b> — Unreal's {@code UStateTreeEditorUserSettings}
- * ({@code StateTreeEditorUserSettings.h:8-86}): which lines a state's row shows, which Details categories count their items,
- * and the rows' heights; kept in the editor's preferences, one set for every State Tree editor. Unreal's flag combos never
- * save theirs (a bug: doc 52 §3.9); here every change is kept. Plus Unreal's {@code statetree.displayitemids} console variable
- * (Display Nodes IDs), which is not kept, as Unreal's is not.
+ * The State Tree editor's view settings — Unreal's {@code UStateTreeEditorUserSettings}: which lines a state's row shows,
+ * which Details categories count their items, and the rows' heights; kept in the editor's preferences, one set for every
+ * State Tree editor. Unreal's flag combos never save theirs (a bug: doc 52 §3.9); here every change is kept. Plus Unreal's
+ * {@code statetree.displayitemids} console variable (Display Nodes IDs), which is not kept, as Unreal's is not.
  */
 public final class StateTreeEditorSettings {
 
-    /** Unreal's {@code EStateTreeEditorUserSettingsNodeType} bits ({@code StateTreeEditorUserSettings.h:8-20}). */
+    /** Unreal's {@code EStateTreeEditorUserSettingsNodeType} bits. */
     public static final int CONDITION = 1;
 
     public static final int TASK = 2;
@@ -122,7 +121,7 @@ public final class StateTreeEditorSettings {
     }
 
     /**
-     * What a flag combo's button says — Unreal's {@code SEnumComboBox} in bit-flag mode ({@code SEnumCombo.cpp:24-237}): the
+     * What a flag combo's button says — Unreal's {@code SEnumComboBox} in bit-flag mode: the
      * flags that are on, in the enum's order, joined by {@code " | "}; past three, three and {@code ...}; none,
      * "(No Flags Set)".
      */

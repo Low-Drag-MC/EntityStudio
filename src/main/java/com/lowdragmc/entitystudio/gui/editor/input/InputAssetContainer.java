@@ -19,30 +19,17 @@ import java.util.function.UnaryOperator;
 import net.minecraft.util.Tuple;
 
 /**
- * <b>Double-click an input asset and it opens in its own editor tab.</b>
+ * Double-click an input asset and it opens in its own editor tab.
  *
- * <p>{@code ClipProviderContainer}'s shape, for the same reasons: edits live in the tab until Save,
- * closing without saving discards them, and a read-only asset opens to be read. See
- * {@link InputAssetEditorView} for why this is a document editor rather than rows in the shared
- * Inspector.
+ * <p>{@code ClipProviderContainer}'s shape, for the same reasons: edits live in the tab until Save, closing without
+ * saving discards them, and a read-only asset opens to be read. See {@link InputAssetEditorView} for why this is a
+ * document editor rather than rows in the shared Inspector.
  *
- * <h2>⚠️ Three shapes before this one, and each failed differently</h2>
- *
- * <ol>
- *   <li><b>A hand-written view</b> of ~470 lines across four classes, because the definitions lived
- *       in {@code core} and could not carry {@code @Configurable}. Deleted when they moved.</li>
- *   <li><b>A tab holding the editor's Inspector</b> — a window whose whole content was one call the
- *       editor already makes for every other kind of selection.</li>
- *   <li><b>Selection into the shared Inspector</b>, which <b>never ran once</b>: LDLib2's
- *       {@code ResourceContainer.selectProvider} calls {@code setOnResourceSelect} on every
- *       container it builds, immediately after building it, so a container that sets that hook in
- *       its constructor has it overwritten before a single cell exists. And even had it run, writing
- *       through the shared panel means saving on every keystroke — no cancel, no dirty flag, and a
- *       built-in that can only be shown by disabling its own rows.</li>
- * </ol>
- *
- * <p>{@code setOnEdit} is the hook that is the container's own — double-click, the context menu's
- * Edit entry, and {@code editResource} — and nothing overwrites it.
+ * <p>Opened through {@code setOnEdit}, the container's own hook (double-click, the context menu's Edit entry,
+ * {@code editResource}), which nothing overwrites. Selection into the shared Inspector never ran:
+ * LDLib2's {@code ResourceContainer.selectProvider} calls {@code setOnResourceSelect} on every container right after
+ * building it, so a hook set in the constructor is overwritten before a single cell exists. A tab holding the editor's
+ * Inspector was rejected too: its whole content was one call the editor already makes for every other selection.
  *
  * @param <T> the asset type, which is also the editable object
  */
@@ -51,10 +38,10 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     /**
      * Open editors, keyed by the asset they edit.
      *
-     * <p><b>Static</b>, for the reason {@code ClipProviderContainer} gives: one asset is reachable
-     * from more than one panel — the {@code built-in} tab, the project's tab, the asset browser —
-     * and each builds its own container. A per-instance map would let one asset be opened twice, and
-     * two documents over one asset means whichever is saved last silently discards the other.
+     * <p>Static, as {@code ClipProviderContainer}'s: one asset is reachable from more than one panel — the
+     * {@code built-in} tab, the project's tab, the asset browser — and each builds its own container. A per-instance
+     * map would let one asset be opened twice, and with two documents over one asset whichever is saved last silently
+     * discards the other.
      */
     private static final Map<UUID, Tuple<IResourcePath, InputAssetEditorView<?>>> OPEN_VIEWS = Maps.newHashMap();
 
@@ -85,11 +72,10 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
                 })
                 .style(style -> style.backgroundTexture(cellIcon)));
 
-        // ⚠️ canOpen, NOT canEdit. A built-in refuses to be edited and that is right; refusing to
-        // be looked at would leave the actions every project uses as icons with no way to find out
-        // what they are. LDLib2 splits the two predicates for exactly this, and labels its own menu
-        // entry "view" rather than "edit" off canEdit — forcing canEdit true would have the menu
-        // offer to edit something that cannot be.
+        // canOpen, not canEdit. A built-in rightly refuses to be edited; refusing to be looked at would leave the
+        // actions every project uses as icons with no way to find out what they are. LDLib2 splits the two predicates
+        // for this and labels its menu entry "view" rather than "edit" off canEdit, so forcing canEdit true would have
+        // the menu offer to edit something that cannot be.
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }
@@ -116,9 +102,8 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
             return;
         }
 
-        // ⚠️ The copy is the point. The library's object is what the running game reads — a built-in
-        // by identity — so the tab must not be handed it, or "close without saving" would already
-        // have happened.
+        // the copy is the point: the library's object is what the running game reads (a built-in by identity), so the
+        // tab must not be handed it, or "close without saving" would already have happened
         T working = copy.apply(asset);
         boolean writable = resourceProvider.canEdit(path);
 
@@ -147,9 +132,8 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     /**
      * Writes the edited copy back under the path it was opened at.
      *
-     * <p>⚠️ <b>A copy of the copy</b>, so the tab keeps editing its own object. Handing the working
-     * instance to the provider would make every later keystroke a live edit of the library — which
-     * is the behaviour this whole class exists to stop.
+     * <p>A copy of the copy, so the tab keeps editing its own object: handing the working instance to the provider
+     * would make every later keystroke a live edit of the library, which this class exists to stop.
      *
      * @return true when it reached the library; the view keeps its dirty flag when it did not
      */
@@ -160,9 +144,9 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         if (!resourceProvider.addResource(path, copy.apply(edited))) {
             return false;
         }
-        // ⚠️ The COPY is what the resource serializes, so a document that needs to know what it last
-        // wrote cannot learn it there — it would be told on an object nobody is editing. It is told
-        // here, on the instance the tab keeps, and only once the write actually landed.
+        // the copy is what the resource serializes, so a document that needs to know it was written cannot learn it
+        // there — it would be told on an object nobody is editing. It is told here, on the instance the tab keeps, and
+        // only once the write landed.
         if (edited instanceof Written written) {
             written.markSaved();
         }
@@ -171,18 +155,17 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     }
 
     /**
-     * A document that has to remember what it last wrote.
-     *
-     * <p>Only one so far: a tag table turns a renamed row into a redirect, which means comparing the
-     * name now against the name then ({@code TagTableDocument.toTable}).
+     * A document told once its save has reached the library: a tag table remembers what it last wrote, to turn a
+     * renamed row into a redirect by comparing the name now against the name then ({@code TagTableDocument.toTable});
+     * the collision and team settings documents re-read the library's runtime tables, so a deleted row goes now.
      */
     public interface Written {
         void markSaved();
     }
 
     /**
-     * ⚠️ A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. It did
-     * neither: the tab went on saying the old name, and its Save found nothing there and quietly kept the edits unsaved.
+     * A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. Without
+     * this the tab kept the old name, and its Save found nothing there and quietly kept the edits unsaved.
      */
     @Override
     protected void onResourceMoved(IResourcePath from, IResourcePath to) {
@@ -210,10 +193,9 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     /**
      * Brings an already-open editor for this path forward.
      *
-     * <p>A view whose container is gone is <b>dropped</b> rather than raised: the REMOVED listener
-     * keeps the map in step when a tab is closed, but not when a whole editor window goes away
-     * without one, and a stale entry would make every later attempt to open that asset raise
-     * nothing at all.
+     * <p>A view whose container is gone is dropped rather than raised: the REMOVED listener keeps the map in step when
+     * a tab is closed, but not when a whole editor window goes away without one, and a stale entry would make every
+     * later attempt to open that asset raise nothing at all.
      *
      * @return true when something was raised
      */

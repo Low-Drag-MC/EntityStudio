@@ -22,9 +22,9 @@ import net.minecraft.nbt.Tag;
 /**
  * Project container for {@link Skeleton} assets.
  *
- * <p>Rigs arrive by import and live in {@code cache/}, so there is no add menu — but they are not
- * inert: {@link SkeletonProviderContainer} opens one read-only and LDLib2's Copy entry forks it into
- * a writable provider, which is where an author adds the per-bone tables Unreal keeps on a Skeleton.
+ * <p>Rigs arrive by import and live in {@code cache/}, so there is no add menu, but they are not inert:
+ * {@link SkeletonProviderContainer} opens one read-only and LDLib2's Copy entry forks it into a writable provider,
+ * which is where an author adds the per-bone tables Unreal keeps on a Skeleton.
  */
 public class SkeletonResource extends Resource<Skeleton> {
     public static final SkeletonResource INSTANCE = new SkeletonResource();
@@ -57,7 +57,7 @@ public class SkeletonResource extends Resource<Skeleton> {
         return new SkeletonProviderContainer(provider);
     }
 
-    /** Skeleton files, and model files — whose rig the import dialog writes out as a skeleton. */
+    /** Skeleton files, and model files, whose rig the import dialog writes out as a skeleton. */
     @Override
     public boolean canImportFile(File file) {
         return super.canImportFile(file) || ModelImport.canImport(file);

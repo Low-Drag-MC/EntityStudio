@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The States view's view options</b> — Unreal's combo in the States header ({@code SStateTreeView.cpp:125-143, 605-695}): a
+ * The States view's view options — Unreal's combo in the States header ({@code SStateTreeView}): a
  * small panel over the settings ({@link StateTreeEditorSettings}) — State View: Display Node, State Height, Node Height;
  * Details View: Display Count. A flag row's button names the flags that are on and opens a menu of them that stays open, one
  * flag per click (Unreal's {@code SEnumComboBox}). The panel goes when the focus leaves it and its menu.
@@ -89,8 +89,7 @@ final class StateTreeViewOptions extends UIElement {
         addChildren(stateView, detailsView);
 
         // a press inside gives the focus to the panel, or to the field pressed (LDLib2 focuses the nearest focusable):
-        // the
-        // panel goes once the focus is outside it and outside its open flag menu
+        // the panel goes once the focus is outside it and outside its open flag menu
         addEventListener(UIEvents.TICK, e -> {
             boolean menuOpen = flagMenu != null && flagMenu.getParent() != null;
             if (!menuOpen && !isFocused() && !isChildFocused()) {

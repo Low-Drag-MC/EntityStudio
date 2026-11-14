@@ -20,17 +20,14 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Unity's Add Component</b>: a popup at the cursor with a search field over the categorised list,
- * rather than a modal dialog in the middle of the screen listing everything at once.
+ * Unity's Add Component: a popup at the cursor with a search field over the categorised list, rather than a modal
+ * dialog listing everything at once.
  *
- * <p>It is LDLib2's {@code ItemLibraryPanel} — the same window the node graph opens to pick a node,
- * which is why it drags, resizes, searches and answers the arrow keys without any of that being
- * written here. That window used to be welded to the graph; it was split in two so this could be the
- * second thing to use it instead of the second thing to look like it.
+ * <p>It is LDLib2's {@code ItemLibraryPanel}, the window the node graph opens to pick a node (split out of the graph
+ * for this), which is why it drags, resizes, searches and answers the arrow keys without any of that written here.
  *
- * <p><b>It offers only what would actually be attached.</b> A type
- * {@link ESObject#addRefusalReason} would turn away is left out, because an entry that can be picked
- * and then silently dropped is a click that does nothing and explains nothing.
+ * <p>It offers only what would actually be attached: a type {@link ESObject#addRefusalReason} would turn away is left
+ * out, because an entry picked and then silently dropped is a click that does nothing and explains nothing.
  */
 final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Entry> {
 
@@ -42,8 +39,8 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
         title.setText("entitystudio.inspector.add_component");
         tailLabel.setText("entitystudio.inspector.add_component.hint");
         searchField.setId("es_add_component_search");
-        // wider than the graph's default, because these rows are English words rather than node
-        // names — "Skinned Mesh Renderer" is clipped at 150 and reads as a different component
+        // wider than the graph's default: these rows are words rather than node names, and "Skinned Mesh Renderer"
+        // clipped at 150 reads as a different component
         setPopupSize(190, 200);
 
         var tree = addContentTree();
@@ -51,21 +48,20 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
         tree.setFlattenRoot(true);
         TreeNode<Entry, Void> root = buildEntries();
         tree.setRoot(root);
-        // every category open: there are a handful of them, and a list that opens folded asks for a
-        // click before it has shown you anything to choose between
+        // every category open: there are a handful, and a list that opens folded asks for a click before it has
+        // shown anything to choose between
         tree.expandAllNodesIf(root, node -> true);
     }
 
     /**
-     * What was chosen: the kind, and how to make it — the kind's own factory, or one of its
-     * {@linkplain ESComponentType#presets() presets}.
+     * What was chosen: the kind, and how to make it (the kind's own factory, or one of its
+     * {@linkplain ESComponentType#presets() presets}).
      */
     record Pick(ESComponentType type, Supplier<? extends ESComponent> factory) {}
 
     /**
-     * Opens the picker at the cursor and hands the choice back — the picker decides what may be
-     * offered, the caller decides what attaching one means (which is where the undo entry is pushed).
-     * Dismissing it calls nothing.
+     * Opens the picker at the cursor and hands the choice back: the picker decides what may be offered, the caller
+     * what attaching one means (and pushes the undo entry). Dismissing it calls nothing.
      */
     static void show(ESObject object, UIElement host, float mouseX, float mouseY, Consumer<Pick> onPicked) {
         var library = new AddComponentLibrary(object, host);

@@ -16,8 +16,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>One field of every selected object, as one row</b> — UE's multi-object Details: the row shows the last selected
- * object's value and a change writes it to all of them, one undo step a run of changes on the row.
+ * One field of every selected object, as one row — UE's multi-object Details: the row shows the last selected object's
+ * value and a change writes it to all of them, one undo step a run of changes on the row.
  *
  * <p>Built off the field's own {@code @Configurable} and {@code @ConfigNumber} through LDLib2's accessor for its type, so
  * the row is the one the annotation walk would draw ({@code EsShape.row}'s way) — only the reading and writing are ours.
@@ -52,7 +52,7 @@ final class FieldRows {
                 configurable.name(),
                 () -> read(field, targets.get()),
                 value -> edits.edit(name, source, () -> {
-                    // ⚠️ what the row showed, read before anything is written: a vector row hands back all three
+                    // what the row showed, read before anything is written: a vector row hands back all three
                     // numbers with one of them changed, and only that one is the author's (UE writes the edited part)
                     Object shown = read(field, targets.get());
                     for (T target : targets.get()) {

@@ -19,12 +19,12 @@ import net.minecraft.util.Tuple;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Combo graphs are made and opened here</b>: {@code +} in the panel makes an empty one, a double-click opens it in its own
+ * Combo graphs are made and opened here: {@code +} in the panel makes an empty one, a double-click opens it in its own
  * tab ({@link ComboGraphEditorView}), Save writes the tab's copy back, and a graph is dragged onto an ability's
- * <i>Combo Graph</i> row like any asset.
+ * Combo Graph row like any asset.
  *
  * <p>{@code CurveAssetContainer}'s shape, for the reasons its javadoc gives: a detached copy in the tab, one open editor per
- * asset, a read-only asset opening to be read with <i>Create Editable Copy</i>, a rename carrying the tab with it.
+ * asset, a read-only asset opening to be read with Create Editable Copy, a rename carrying the tab with it.
  */
 public class ComboGraphContainer extends ResourceProviderContainer<ComboGraph> {
 
@@ -41,7 +41,7 @@ public class ComboGraphContainer extends ResourceProviderContainer<ComboGraph> {
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.COMBO_GRAPH_BG)));
-        // ⚠️ canOpen, not canEdit: a read-only graph is looked at even though it cannot be saved
+        // canOpen, not canEdit: a read-only graph is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }

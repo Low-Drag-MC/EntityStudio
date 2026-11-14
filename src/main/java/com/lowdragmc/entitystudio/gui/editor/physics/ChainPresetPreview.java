@@ -45,8 +45,8 @@ import org.joml.Vector2f;
 import org.joml.Vector3d;
 
 /**
- * <b>A chain preset tried on a test rope</b> — eight short links hanging from a point the author drags (or shakes), made
- * into bodies and joints by the chain generator and simulated by the Rigid Body node's solver, as a chain on a character is:
+ * A chain preset tried on a test rope — eight short links hanging from a point the author drags (or shakes), made into
+ * bodies and joints by the chain generator and simulated by the Rigid Body node's solver, as a chain on a character is:
  * what the numbers do, seen before they are put on anything. In world space, so moving the point is what moves the rope —
  * a character's own simulation space takes some of that away. Drawn from the side, turned a little so a swing toward or
  * away from the eye shows. Obstacles put in are dragged into it to see what it does against them.
@@ -234,7 +234,7 @@ final class ChainPresetPreview extends UIElement {
         hint.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
         hint.layout(l -> l.positionType(TaffyPosition.ABSOLUTE).left(3).bottom(2));
         addChildren(bar, obstacleBar, hint);
-        // ⚠️ from here, not the buttons': LDLib2 does not tick an element that is not active
+        // from here, not the buttons': LDLib2 does not tick an element that is not active
         boolean[] passing = {false};
         addEventListener(UIEvents.TICK, e -> {
             adds.forEach(add -> add.setActive(obstacles.size() < MAX_OBSTACLES));

@@ -119,7 +119,7 @@ final class QuickTools extends UIElement {
         }
     }
 
-    /** ⚠️ Looked for again at once on a respawn, not on the server's player being removed: dead, it is, till then. */
+    /** Looked for again at once on a respawn, not on the server's player being removed: dead, it is, till then. */
     void refresh() {
         LocalPlayer self = Minecraft.getInstance().player;
         if (--check <= 0 || lookedAs.get() != self) {
@@ -145,7 +145,7 @@ final class QuickTools extends UIElement {
         }
     }
 
-    /** ⚠️ Not only when shown: held, the server's player and sandbox keep a closed sandbox's whole level alive. */
+    /** Not only when shown: held, the server's player and sandbox keep a closed sandbox's whole level alive. */
     void letGo() {
         context = null;
     }

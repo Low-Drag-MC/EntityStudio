@@ -22,7 +22,7 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>The tag picker</b> — Unreal's {@code SGameplayTagPicker}: a field that shows the tag, and a click that opens
+ * The tag picker — Unreal's {@code SGameplayTagPicker}: a field that shows the tag, and a click that opens
  * every declared tag as a tree by its dotted path, searchable, with the chosen one's comment beside it
  * ({@link GameplayTagPicker}). None is a row of its own.
  *
@@ -123,10 +123,8 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
     }
 
     /**
-     * The tag's name and what it means — the field's tooltip.
-     *
-     * <p>⚠️ The comment is the tooltip's and the picker's, never the field's: the field is the value, and a field
-     * reading {@code state.stunned  — cannot act} holds something that is not a tag.
+     * The tag's name and what it means — the field's tooltip. The comment is the tooltip's and the picker's, never the
+     * field's: the field is the value, and one reading {@code state.stunned  — cannot act} holds something not a tag.
      */
     public static Component describe(String name) {
         if (name.isEmpty()) {

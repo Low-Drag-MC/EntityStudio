@@ -27,7 +27,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where a transition goes</b> — Unreal's state-link picker ({@code StateTreeStateLinkDetails}, {@code ue-editor.md} §5.4):
+ * Where a transition goes — Unreal's state-link picker ({@code StateTreeStateLinkDetails}, {@code ue-editor.md} §5.4):
  * the kinds of target first — None, Parent, Next State, Next Selectable State, Next Parent, Next Selectable Parent, Tree
  * Succeeded, Tree Failed — then the tree's states, a state that cannot be selected left out but its children kept; the
  * current target selected as it opens. A search keeps the tree as Unreal's compact tree view does: any word in a state's name

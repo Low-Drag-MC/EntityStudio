@@ -159,7 +159,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
         ownRows.add(visibleRow);
         for (ESComponent component : built) {
             var group = new ConfiguratorGroup(component.type());
-            // ⚠️ before its rows are built: building may already write (a component syncing what it shows)
+            // before its rows are built: building may already write (a component syncing what it shows)
             if (copy == RuntimeCopy.SERVER) {
                 group.setWriteExecutor(ServerSide.writes(component));
             }

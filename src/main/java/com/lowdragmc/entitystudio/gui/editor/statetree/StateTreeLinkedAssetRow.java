@@ -16,11 +16,11 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A Linked Asset state's tree</b> — Unreal's Linked Asset row ({@code StateTreeStateDetails.cpp:245-285}): the asset row
- * every reference has — the tree's name and thumbnail, Show in Assets, Copy, Paste and None on its menu, a tree dragged onto
- * it — with what Unreal's asks of its trees: only those of this tree's kind (its schema) are offered
- * ({@link StateTreeAssetPicker}), taken off a drag or pasted; the picker's Create New makes one of this kind; Edit opens the
- * tree in its own editor (Unreal's double click on the thumbnail).
+ * A Linked Asset state's tree — Unreal's Linked Asset row in {@code StateTreeStateDetails}: the asset row every reference
+ * has (name and thumbnail, Show in Assets, Copy, Paste and None on its menu, a tree dragged onto it), with what Unreal's
+ * asks of its trees: only those of this tree's kind (its schema) are offered ({@link StateTreeAssetPicker}), taken off a
+ * drag or pasted; the picker's Create New makes one of this kind; Edit opens the tree in its own editor (Unreal's double
+ * click on the thumbnail).
  */
 final class StateTreeLinkedAssetRow extends AssetRefConfigurator<CompoundTag> {
 

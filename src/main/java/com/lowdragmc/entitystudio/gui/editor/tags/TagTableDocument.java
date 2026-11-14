@@ -18,18 +18,16 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The editable form of a {@link GameplayTagTable}</b> — what the tag table asset's tab edits:
+ * The editable form of a {@link GameplayTagTable} — what the tag table asset's tab edits:
  * rows of {@code tag + comment}, and rows of {@code from → to} redirects. Unreal's Project
  * Settings › Gameplay Tags page, as a library asset so that a pack can carry one.
  *
  * <p>This table declares tags; it is not a set of them. One row = one tag existing, plus a developer
- * comment — Unreal's {@code FGameplayTagTableRow { FName Tag; FString DevComment; }} in
- * {@code UGameplayTagsList::GameplayTagList}. The hierarchy is read out of the dots, so declaring
- * {@code state.stunned} declares {@code state} with it.
+ * comment — Unreal's {@code FGameplayTagTableRow { FName Tag; FString DevComment; }}. The hierarchy is
+ * read out of the dots, so declaring {@code state.stunned} declares {@code state} with it.
  *
- * <p>⚠️ The name field is a text box, not a picker ({@link GameplayTagConfigurator} is for referring
- * to a tag that exists): Unreal's {@code SAddNewGameplayTagWidget} is an {@code SEditableTextBox}
- * hinted {@code X.Y.Z}, and its picker ({@code SGameplayTagPicker}) never appears here.
+ * <p>The name field is a text box, not a picker ({@link GameplayTagConfigurator} is for referring
+ * to a tag that exists), as Unreal's {@code SAddNewGameplayTagWidget} is a text box hinted {@code X.Y.Z}.
  *
  * <p>Mutable, unlike the table it becomes: the rows are edited in place by the Inspector and the
  * table is built on save ({@link #toTable}). Order is kept as authored; the registry sorts.
@@ -55,7 +53,7 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
             Row row = new Row();
             row.name = name;
             row.comment = comment;
-            // ⚠️ carried, or the rename is lost: the editor edits a copy of the library's document
+            // carried, or the rename is lost: the editor edits a copy of the library's document
             // (InputAssetContainer)
             row.savedName = savedName;
             return row;
@@ -104,12 +102,10 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
      * The table these rows describe; a row whose name is blank or malformed is left out.
      *
      * <p>Renaming a row writes its own redirect, so assets that referenced the old name keep working —
-     * as Unreal's rename dialog does ({@code SRenameGameplayTagDialog} →
-     * {@code FGameplayTagsEditorModule::RenameTagInINI} → {@code GameplayTagRedirects.AddUnique}).
+     * as Unreal's rename dialog does ({@code FGameplayTagsEditorModule::RenameTagInINI}).
      *
-     * <p>⚠️ A redirect whose old name is also declared here is dropped, or it would hide the
-     * declaration. Unreal deletes the same redirect on adding a tag
-     * ({@code GameplayTagsEditorModule.cpp:428}).
+     * <p>A redirect whose old name is also declared here is dropped, or it would hide the
+     * declaration. Unreal's tag editor module deletes the same redirect on adding a tag.
      */
     public GameplayTagTable toTable() {
         List<GameplayTagTable.Entry> entries = new ArrayList<>(rows.size());
@@ -147,7 +143,7 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
     /**
      * The canonical spelling of an authored name, or null when it is blank or malformed.
      *
-     * <p>⚠️ Never {@code GameplayTag.of} here: it resolves redirects, so the table's own
+     * <p>Never {@code GameplayTag.of} here: it resolves redirects, so the table's own
      * {@code a → b} would read back as {@code b → b} and be dropped as a no-op.
      */
     @Nullable
@@ -177,7 +173,7 @@ public final class TagTableDocument implements IConfigurable, InputAssetContaine
     /**
      * Records {@code old → new}, and brings the redirects that pointed at {@code old} along.
      *
-     * <p>⚠️ Deliberately unlike Unreal: {@code RenameTagInINI} leaves a redirect whose target was the
+     * <p>Deliberately unlike Unreal: {@code RenameTagInINI} leaves a redirect whose target was the
      * old name dangling — rename {@code a→b} then {@code b→c} and {@code a} resolves to nothing. Our
      * lookup is a single hop too ({@code GameplayTags.of}), so those are re-pointed.
      */

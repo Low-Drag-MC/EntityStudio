@@ -20,11 +20,10 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The curve editor's filter window</b> — Unreal's {@code SCurveEditorFilterPanel} ({@code SCurveEditorFilterPanel.cpp}):
- * "Curve Editor Filters", the filters to choose from — here Bake, Simplify, Smart Reduce and Smart Snap, those that matter for
- * one curve — the chosen one's settings (kept for the session, as Unreal edits the filter class's default object), "Current
- * Filter: … (N Keys)" and Apply, which runs it on the selected keys, or on every key with none selected. One window at a time;
- * Bake chosen first.
+ * The curve editor's filter window — Unreal's {@code SCurveEditorFilterPanel}: "Curve Editor Filters", the filters to
+ * choose from — here Bake, Simplify, Smart Reduce and Smart Snap, those that matter for one curve — the chosen one's
+ * settings (kept for the session, as Unreal edits the filter class's default object), "Current Filter: … (N Keys)" and
+ * Apply, which runs it on the selected keys, or on every key with none selected. One window at a time; Bake chosen first.
  */
 final class CurveEditorFilterDialog {
 
@@ -43,8 +42,8 @@ final class CurveEditorFilterDialog {
 
     CurveEditorFilterDialog(CurveEditorPanel panel) {
         this.panel = panel;
-        // ⚠️ from the panel of rows, not each row's own tick: LDLib2 does not tick an element that is not active, so a
-        // row that turned itself off would never turn itself on again
+        // from the panel of rows, not each row's own tick: LDLib2 does not tick an element that is not active, so a row
+        // that turned itself off would never turn itself on again
         details.addEventListener(UIEvents.TICK, e -> editConditions.run());
     }
 
@@ -113,7 +112,7 @@ final class CurveEditorFilterDialog {
         Button apply = new Button();
         apply.setText("es.curve_editor.filter.apply", true).setId("es_curve_filter_apply");
         apply.setOnClick(e -> panel.editor.applyFilter(filter));
-        // ⚠️ from the row, not the button's own tick: LDLib2 does not tick an element that is not active
+        // from the row, not the button's own tick: LDLib2 does not tick an element that is not active
         footer.addEventListener(UIEvents.TICK, e -> apply.setActive(panel.editor.editable()));
         footer.addChildren(current, apply);
         content.addChildren(classes, details, footer);

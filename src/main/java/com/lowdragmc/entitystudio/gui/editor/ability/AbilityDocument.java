@@ -70,7 +70,7 @@ public class AbilityDocument implements IConfigurable {
     private final List<String> additionalCosts = new ArrayList<>();
     /**
      * What starts this ability without being asked — Unreal's {@code AbilityTriggers}, its own category in
-     * the Details pane ({@code GameplayAbility.h:725-727}). See {@link AbilityTrigger}.
+     * the Details pane. See {@link AbilityTrigger}.
      */
     private final List<AbilityTrigger> triggers = new ArrayList<>();
     /** Where it runs and what a client may ask of it — {@code AbilityNetSettings}, Unreal's Advanced category. */
@@ -81,7 +81,10 @@ public class AbilityDocument implements IConfigurable {
     private boolean retriggerInstancedAbility;
     private boolean replicateInputDirectly;
     private InstancingPolicy instancingPolicy = InstancingPolicy.INSTANCED_PER_EXECUTION;
-    /** How long a start refused outside every interruptible window that lets it waits for one — see {@link AbilitySettings#bufferSeconds}. */
+    /**
+     * How long a start refused outside every interruptible window that lets it waits for one — see
+     * {@link AbilitySettings#bufferSeconds}.
+     */
     private float bufferSeconds;
     /** The combo graph it runs — see {@link AbilitySettings#comboGraph}; empty for none. */
     private String comboGraph = "";
@@ -89,7 +92,7 @@ public class AbilityDocument implements IConfigurable {
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
      *
-     * <p>⚠️ Per setter, since LDLib2 has no "something in this inspector changed" event: every row
+     * <p>Per setter, since LDLib2 has no "something in this inspector changed" event: every row
      * must go through {@link #changed}, or its edit is silently lost on close.
      */
     private Runnable onChanged = () -> {};
@@ -105,7 +108,7 @@ public class AbilityDocument implements IConfigurable {
      * One tag list in the Details pane. The container is edited in place, so the setter only has to
      * say "something moved".
      *
-     * <p>⚠️ The tip key is spelled out by the caller rather than composed from {@code name}:
+     * <p>The tip key is spelled out by the caller rather than composed from {@code name}:
      * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist.
      */
     private Configurator tagRow(String name, String tipKey, GameplayTagContainer container) {
@@ -167,7 +170,7 @@ public class AbilityDocument implements IConfigurable {
      * A graph with its {@code Activate Ability} entry already in it, as Unreal's new ability Blueprint
      * comes with {@code Event ActivateAbility}.
      *
-     * <p>⚠️ Here and not in {@code EsAbilityGraph}'s constructor, which LDLib2 also calls to build a
+     * <p>Here and not in {@code EsAbilityGraph}'s constructor, which LDLib2 also calls to build a
      * local subgraph — an entry injected there would land inside every function an author writes.
      */
     private static EsAbilityGraph freshGraph() {
@@ -319,8 +322,8 @@ public class AbilityDocument implements IConfigurable {
         buffer.setId("es_ability_buffer_seconds");
         others.addConfigurators(
                 tagRow("es.ability.cancel_tags", "es.ability.cancel_tags.tips", cancelTags),
-                // with what it cancels: how long a start waits when what it would cancel is not yet in a window letting
-                // it
+                // with what it cancels: how long a start waits when what it would cancel is not yet in a window
+                // letting it
                 buffer,
                 tagRow("es.ability.block_tags", "es.ability.block_tags.tips", blockTags));
         father.addConfigurators(others);
@@ -351,7 +354,7 @@ public class AbilityDocument implements IConfigurable {
         extra.setAddDefault(() -> "");
         extra.setCanAdd(true);
         extra.setCanRemove(true);
-        // ⚠️ written back: the list re-reads its source every frame, so an add or pick not written here is undone
+        // written back: the list re-reads its source every frame, so an add or pick not written here is undone
         extra.setOnUpdate(changed(list -> {
             additionalCosts.clear();
             additionalCosts.addAll(list);

@@ -21,7 +21,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An event's payload class, and what of it a binding can read</b> — Unreal's {@code FStateTreeEventDescDetails}
+ * An event's payload class, and what of it a binding can read — Unreal's {@code FStateTreeEventDescDetails}
  * ({@code ue-editor.md} §5.3): the Payload Struct row picks the class (or None), and folded under it are the payload's fields,
  * each OUT with its type, a field that has fields of its own opening onto them — but not onto a class already open above it.
  */

@@ -26,8 +26,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>What may shake or fly apart</b> (doc 56 §17.14, 2e-4, beyond UE): the ways of setting an asset up that make it jitter,
- * stretch or blow apart when simulated — each kind one line on the Physics Asset page, a click selecting what it is about.
+ * What may shake or fly apart (doc 56 §17.14.4, beyond UE): the ways of setting an asset up that make it jitter, stretch
+ * or blow apart when simulated — each kind one line on the Physics Asset page, a click selecting what it is about.
  * Only what simulates counts: a joint between two bodies following the animation does nothing either way.
  */
 final class PhysicsWarnings {

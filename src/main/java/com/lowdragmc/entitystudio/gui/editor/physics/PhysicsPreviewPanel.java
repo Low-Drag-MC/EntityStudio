@@ -63,14 +63,15 @@ import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The physics asset editor's viewport: the preview model standing in its bind pose (the skeleton editor's subject), the
- * bodies over it ({@link PhysicsBodyDrawer}) and the joints ({@link PhysicsConstraintDrawer}), a click picking a joint's
- * marker or else the shape under it exactly ({@link ShapeRay}), the transform
- * gizmo on the selected shapes ({@link ShapeHandle}) and handles on one selected shape's sides ({@link SizeHandles}). Every
- * drag is one undo step ({@link GizmoDragBracket}).
+ * The physics asset editor's viewport: the preview model (the skeleton editor's subject) in its bind pose or playing the
+ * preview animation, the bodies over it ({@link PhysicsBodyDrawer}) and the joints ({@link PhysicsConstraintDrawer}), a
+ * click picking a joint's marker or else the shape under it exactly ({@link ShapeRay}), the transform gizmo on the
+ * selected shapes ({@link ShapeHandle}) or joints ({@link ConstraintHandle}), and handles on one selected shape's sides
+ * ({@link SizeHandles}) or one selected joint's limits ({@link LimitHandles}). Every drag is one undo step
+ * ({@link GizmoDragBracket}).
  *
- * <p>A real {@link AnimPreviewPanel} running an empty blueprint, so camera, grid, floor and the rig's instantiation are
- * the ones every viewport here has.
+ * <p>A real {@link AnimPreviewPanel} running a blueprint of its own — empty but for the preview animation's player — so
+ * camera, grid, floor and the rig's instantiation are the ones every viewport here has.
  */
 public class PhysicsPreviewPanel extends UIElement {
 
@@ -206,11 +207,9 @@ public class PhysicsPreviewPanel extends UIElement {
                 }
             });
             watchRightClick(sceneEditor);
-            // ⚠️ a handle under the cursor takes the press before the transform gizmo: the scene asks the gizmo first,
-            // and its
-            // arrows and ring cross a joint's limit dots — the dot drawn hot, the press moving the joint. After the
-            // bracket's
-            // own capture listener, so the drag is still one undo step.
+            // a handle under the cursor takes the press before the transform gizmo: the scene asks the gizmo first,
+            // and its arrows and ring cross a joint's limit dots — the dot drawn hot, the press moving the joint.
+            // After the bracket's own capture listener, so the drag is still one undo step.
             sceneEditor.addEventListener(
                     UIEvents.MOUSE_DOWN,
                     e -> {
@@ -467,7 +466,7 @@ public class PhysicsPreviewPanel extends UIElement {
                 : hit;
     }
 
-    /** ⚠️ How far from the eye, not from the ray's start: an orthographic ray starts 256 blocks back. */
+    /** How far from the eye, not from the ray's start: an orthographic ray starts 256 blocks back. */
     private float fromEye(Ray ray, Vector3f direction, float t) {
         SceneEditor sceneEditor = sceneEditor();
         var renderer = sceneEditor == null ? null : sceneEditor.scene.getRenderer();
@@ -636,8 +635,7 @@ public class PhysicsPreviewPanel extends UIElement {
                 new PreviewOptionsMenu.Option(
                         "es.physics.show.counts", PhysicsViewOptions::counts, PhysicsViewOptions::setCounts));
         // UE keeps a second set of view modes for while it simulates (EditorOptions' Simulation*ViewMode); ours add
-        // what
-        // the simulation is doing
+        // what the simulation is doing
         List<PreviewOptionsMenu.Option> simulatingBodies = new ArrayList<>();
         for (PhysicsViewOptions.Bodies mode : PhysicsViewOptions.Bodies.values()) {
             simulatingBodies.add(new PreviewOptionsMenu.Option(
@@ -732,7 +730,7 @@ public class PhysicsPreviewPanel extends UIElement {
             return null;
         }
         ESObject object = boneObjects.get(driver.bones(), shown.indexOf(bone), root);
-        // ⚠️ copied: localToWorld hands back a matrix the transform reuses
+        // copied: localToWorld hands back a matrix the transform reuses
         return object == null ? null : new Matrix4f(object.transform().localToWorld());
     }
 
@@ -781,7 +779,7 @@ public class PhysicsPreviewPanel extends UIElement {
 
     /**
      * UE's preview animation: one sequence player into the preview blueprint's output, looping; with none, nothing but the
-     * output — the reference pose. ⚠️ A sequence player with no clip does not compile, so it is there only with one.
+     * output — the reference pose. A sequence player with no clip does not compile, so it is there only with one.
      */
     private void play(String clipRef) {
         if (previewPlayer != null) {
@@ -899,7 +897,7 @@ public class PhysicsPreviewPanel extends UIElement {
 
     /**
      * A joint's: the limit its dot is setting while one is dragged, and while the gizmo is on joints UE's hint of which frame
-     * a drag moves ({@code PhysicsAssetEditorEditMode.cpp:725-735}).
+     * a drag moves (its edit mode's {@code DrawHUD}).
      */
     private List<String> jointReadout() {
         LimitHandles.Handle dragging = limitHandles.dragging();
@@ -968,7 +966,7 @@ public class PhysicsPreviewPanel extends UIElement {
     @Nullable
     private Skeleton warningsRig;
 
-    /** What may shake or fly apart (2e-4), found again only when the asset or the rig shown changes: overlaps cost a pass. */
+    /** What may shake or fly apart, found again only when the asset or the rig shown changes: overlaps cost a pass. */
     List<PhysicsWarnings.Warning> warnings() {
         Skeleton rig = previewedSkeleton();
         if (warningsVersion != state.document.version() || warningsRig != rig) {
@@ -1015,7 +1013,7 @@ public class PhysicsPreviewPanel extends UIElement {
 
     private List<String> notice = List.of();
     private long noticeUntil;
-    /** Ours (2e-4): the editor's keys in the corner, F1 or the viewport's ? */
+    /** Ours: the editor's keys in the corner, F1 or the viewport's ? */
     private static final int HELP_LINES = 16;
 
     private boolean helpShown;
@@ -1052,9 +1050,9 @@ public class PhysicsPreviewPanel extends UIElement {
         if (renderer == null) {
             return;
         }
-        // ⚠️ An orthographic camera sits a tenth of a block from what it looks at: sorting and lighting from there
-        // would be
-        // from inside the model. Every ray is parallel then, so a point far back along the view stands in for the eye.
+        // An orthographic camera sits a tenth of a block from what it looks at:
+        // sorting and lighting from there would be from inside the model. Every ray is parallel then,
+        // so a point far back along the view stands in for the eye.
         Vector3f eye = new Vector3f(renderer.getEyePos());
         if (renderer.isOrtho()) {
             Vector3f view = new Vector3f(renderer.getLookAt()).sub(eye);
@@ -1070,9 +1068,8 @@ public class PhysicsPreviewPanel extends UIElement {
         if (limitHandles.isDragging() && !isMouseDown(0)) {
             limitHandles.end();
         }
-        // ⚠️ A handle follows the cursor every frame, as the transform gizmo does: a drag event's ray is the frame
-        // before's,
-        // so a drag driven by the events alone lags a frame, and one that stops moving never catches up
+        // A handle follows the cursor every frame, as the transform gizmo does: a drag event's ray is the frame
+        // before's, so a drag driven by the events alone lags a frame, and one that stops moving never catches up
         if (sizeHandles.isDragging() || limitHandles.isDragging()) {
             Ray ray = sceneEditor.getMouseRay().orElse(null);
             if (ray != null && sizeHandles.isDragging()) {
@@ -1373,7 +1370,10 @@ public class PhysicsPreviewPanel extends UIElement {
         }
     }
 
-    /** ⚠️ The direction, not the segment: the mouse ray ends where the depth buffer was hit — the mesh, over the bodies inside it. */
+    /**
+     * The direction, not the segment: the mouse ray ends where the depth buffer was hit — the mesh, over the bodies
+     * inside it.
+     */
     private static Vector3f direction(Ray ray) {
         return new Vector3f(ray.endPos()).sub(ray.startPos());
     }
@@ -1432,8 +1432,7 @@ public class PhysicsPreviewPanel extends UIElement {
             return null;
         }
         // a picked bone brings what is above and below it; a joint's parent body, which may be on another branch
-        // (Ctrl+Y
-        // joins any two), only what is above it
+        // (Ctrl+Y joins any two), only what is above it
         boolean[] picked = new boolean[skeleton.jointCount()];
         boolean[] above = new boolean[skeleton.jointCount()];
         boolean any = false;

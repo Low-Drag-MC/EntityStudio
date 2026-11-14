@@ -13,9 +13,9 @@ import org.jetbrains.annotations.Nullable;
  * Makes a {@link GameplayTagContainer} field render as {@link GameplayTagContainerConfigurator
  * rows of pickers}.
  *
- * <p>⚠️ Written <b>in place</b>: the container on the field is mutable and other code may hold it
- * (a requirements sub-object hands out its own), so the accessor sets the existing container's
- * contents rather than replacing the object — unless the field holds none yet.
+ * <p>Written in place: the container on the field is mutable and other code may hold it (a requirements sub-object
+ * hands out its own), so the existing container's contents are set rather than the object replaced, unless the field
+ * holds none yet.
  */
 @LDLRegisterClient(name = "es_gameplay_tag_container", registry = "ldlib2:configurator_accessor")
 public class GameplayTagContainerAccessor extends TypesAccessor<GameplayTagContainer> {
@@ -37,10 +37,7 @@ public class GameplayTagContainerAccessor extends TypesAccessor<GameplayTagConta
             boolean forceUpdate,
             @Nullable Field field,
             @Nullable Object owner) {
-        // ⚠️ Straight through, container to container. This used to write the container out to text
-        // here and hand the row a string, because the row only spoke text — the adapter pointing the
-        // wrong way round. The in-place write and the immutable-view fallback live in the row now,
-        // once, instead of being copied by everything that has a container to show.
+        // container to container; the in-place write and the immutable-view fallback live in the row, once
         return GameplayTagContainerConfigurator.of(name, supplier, consumer, forceUpdate);
     }
 }

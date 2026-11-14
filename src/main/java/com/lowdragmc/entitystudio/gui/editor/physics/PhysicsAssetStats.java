@@ -15,9 +15,9 @@ import java.util.function.BiPredicate;
 import net.minecraft.network.chat.Component;
 
 /**
- * UE's viewport counts for a physics asset ({@code PhysicsAssetEditorMode.cpp:40-152}): its bodies and how many count
- * toward the bounds, its shapes by kind, its joints, and how many pairs of bodies can collide — the number a collision
- * setup is judged by.
+ * UE's viewport counts for a physics asset (the helpers at the top of {@code PhysicsAssetEditorMode.cpp}): its bodies and
+ * how many count toward the bounds, its shapes by kind, its joints, and how many pairs of bodies can collide — the number
+ * a collision setup is judged by.
  */
 final class PhysicsAssetStats {
 
@@ -57,7 +57,7 @@ final class PhysicsAssetStats {
     }
 
     /**
-     * Ours (doc 56 §17.14, 2e-4): how heavy the asset is to simulate, by how many bodies move by themselves — a rough tier,
+     * Ours (doc 56 §17.14.4): how heavy the asset is to simulate, by how many bodies move by themselves — a rough tier,
      * one character's; Simulate shows what it measures.
      */
     static String tier(int simulated) {

@@ -58,7 +58,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>Nodes in Details</b> — Unreal's {@code FStateTreeEditorNodeDetails} and {@code StateTreeEditorNodeUtils}
+ * Nodes in Details — Unreal's {@code FStateTreeEditorNodeDetails} and {@code StateTreeEditorNodeUtils}
  * ({@code ue-editor.md} §2.6, §4.2–§4.3): a node list's "+" (the node picker) and empty buttons on its category's header, and
  * each node as a group — its header the node's place in an expression (indent, operand, brackets), its completion switch,
  * icon and title, what it is switched to, and its menu; its rows its own settings and its data's, the ones a binding must
@@ -236,7 +236,7 @@ final class StateTreeNodeEditor {
     // a list's header buttons
     // =====================================================================================================================
 
-    /** "+" (the node picker) and empty on a category's header — Unreal's ({@code StateTreeEditorNodeUtils.cpp:816-928}). */
+    /** "+" (the node picker) and empty on a category's header, as Unreal's. */
     void addListButtons(ConfiguratorGroup group, ListRef ref, boolean withEmpty) {
         if (!host.document().writable) {
             return;
@@ -353,7 +353,7 @@ final class StateTreeNodeEditor {
         return row;
     }
 
-    /** One node: its header (Unreal's {@code StateTreeEditorNodeDetails.cpp:363-750}) and its rows. */
+    /** One node: its header, laid out as Unreal's, and its rows. */
     private ConfiguratorGroup nodeGroup(ListRef ref, UUID id) {
         Found found = find(ref, id);
         ConfiguratorGroup group = foldKey(new ConfiguratorGroup("", false), id);
@@ -419,7 +419,7 @@ final class StateTreeNodeEditor {
         title.addEventListener(UIEvents.TICK, e -> showTitle.run());
         title.style(style -> style.tooltips(tooltip(base)));
         line.addChild(title);
-        // 7: a task's tick mark, while Display Node shows flags (StateTreeEditorNodeDetails.cpp:752-837, 1668-1672)
+        // 7: a task's tick mark, while Display Node shows flags
         if (base instanceof StateTreeTaskBase) {
             line.addChild(tickMark(ref, id, title));
         }
@@ -448,8 +448,7 @@ final class StateTreeNodeEditor {
                                     .getString(),
                             StateTreeWidgets.HEADER_WARN));
         }
-        // a node written as a graph: Unreal's Browse to BP and Edit BP (StateTreeEditorNodeDetails.cpp:623-686,
-        // 2055-2120)
+        // a node written as a graph: Unreal's Browse to BP and Edit BP
         if (base instanceof StateTreeGraphNodes.GraphNode graphNode
                 && !graphNode.graph().isEmpty()) {
             Button browse = StateTreeWidgets.headerIconButton(
@@ -471,7 +470,7 @@ final class StateTreeNodeEditor {
                 "⋯", "es.state_tree.editor.details.item_actions", e -> openMenu(e, ref, id, title));
         menu.setId("es_st_node_menu_" + id);
         StateTreeDetailsPanel.addToHeader(group, menu);
-        // a right click anywhere on the header opens the same menu (StateTreeEditorNodeDetails.cpp:839-864)
+        // a right click anywhere on the header opens the same menu, as Unreal's
         group.lineContainer.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
                 openMenu(e, ref, id, title);
@@ -492,7 +491,7 @@ final class StateTreeNodeEditor {
         });
     }
 
-    /** Unreal's operand combo ({@code StateTreeEditorNodeDetails.cpp:485-511, 1446-1618}). */
+    /** Unreal's operand combo. */
     private UIElement operand(ListRef ref, Found found, boolean writable) {
         boolean conditions = ref.kind() == StateTreeNodeTypes.Kind.CONDITION;
         if (found.index == 0) {
@@ -546,7 +545,7 @@ final class StateTreeNodeEditor {
     }
 
     /**
-     * Unreal's completion switch ({@code StateTreeEditorNodeDetails.cpp:715-747, 1898-1972}): whether the task counts for its
+     * Unreal's completion switch: whether the task counts for its
      * state's completion — only to be changed where the task lets an author change it, and not shown (its room kept) while
      * the task is switched off.
      */
@@ -575,8 +574,8 @@ final class StateTreeNodeEditor {
 
     /**
      * The header's tooltip — the node's type and what the type says of itself; a node that names its own type (a graph's) by
-     * that and its own words. ⚠️ Unreal's is the node's description, a blank line and the type's name — a Blueprint node's
-     * class's — with no words of the type's ({@code StateTreeEditorNodeDetails.cpp:1973-2024}; doc 52 §4.12).
+     * that and its own words. Unlike Unreal's, which is the node's description, a blank line and the type's name — a
+     * Blueprint node's class's — with no words of the type's (doc 52 §4.12).
      */
     private Component tooltip(@Nullable StateTreeNodeBase base) {
         if (base == null) {
@@ -605,12 +604,12 @@ final class StateTreeNodeEditor {
     // =====================================================================================================================
 
     /**
-     * Unreal's node body ({@code StateTreeEditorNodeDetails.cpp:1118-1202}): the node's own settings, then its data's — a
-     * row a binding fills (IN, OUT, CONTEXT) marked and showing its type instead of a value.
+     * Unreal's node body: the node's own settings, then its data's — a row a binding fills (IN, OUT, CONTEXT) marked and
+     * showing its type instead of a value.
      */
     private void addRows(ConfiguratorGroup group, ListRef ref, StateTreeEditorNode<?> node) {
         if (StateTreeEditorSettings.displayIds()) {
-            // Display Nodes IDs: the node's id, the first row (StateTreeEditorNodeDetails.cpp:1127-1132)
+            // Display Nodes IDs: the node's id, the first row, as Unreal's
             group.addConfigurators(StateTreeDetailsPanel.idRow(node.id));
         }
         if (node.getNode() != null) {
@@ -638,7 +637,7 @@ final class StateTreeNodeEditor {
 
     /**
      * {@link #addFields(ConfiguratorGroup, Object, UUID)}; {@code function}: a property function's data, whose Outputs are not
-     * shown — Unreal hides them, the binding being what they are for ({@code StateTreeEditorNodeDetails.cpp:145-150}).
+     * shown — Unreal hides them, the binding being what they are for.
      */
     private void addFields(ConfiguratorGroup group, Object holder, @Nullable UUID dataId, boolean function) {
         for (Field field : StateTreeStructs.fields(holder.getClass())) {
@@ -675,7 +674,7 @@ final class StateTreeNodeEditor {
         return row;
     }
 
-    /** Unreal's order of a node's flattened properties ({@code StateTreeEditorNodeDetails.cpp:1188-1191}). */
+    /** Unreal's order of a node's flattened properties. */
     private static final List<StateTreeProperty.Usage> USAGE_ORDER = List.of(
             StateTreeProperty.Usage.CONTEXT,
             StateTreeProperty.Usage.INPUT,
@@ -788,7 +787,7 @@ final class StateTreeNodeEditor {
     }
 
     /**
-     * Unreal's IN / OUT / CONTEXT row ({@code StateTreeEditorNodeDetails.cpp:129-322}): the name, the mark, the type; a
+     * Unreal's IN / OUT / CONTEXT row: the name, the mark, the type; a
      * context row says which context it is joined to — or, {@code onOwner}, that the node finds it on the tree's owner (doc 52
      * §4.1.1, ruling 1).
      */
@@ -903,7 +902,7 @@ final class StateTreeNodeEditor {
     // the menu
     // =====================================================================================================================
 
-    /** Unreal's node menu ({@code StateTreeEditorNodeDetails.cpp:2165-2257}; {@code ue-editor.md} §4.2). */
+    /** Unreal's node menu ({@code ue-editor.md} §4.2). */
     private void openMenu(UIEvent event, ListRef ref, UUID id, Label title) {
         Editor editor = host.getEditor();
         Found found = find(ref, id);
@@ -953,7 +952,7 @@ final class StateTreeNodeEditor {
 
     /**
      * A node's Copy, Copy All, Paste, Duplicate, Delete and Delete All — the same in its Details menu and on its chip in a
-     * States row (Unreal's {@code StateTreeEditorNodeDetails.cpp:2165-2257}, {@code SStateTreeContextMenuButton.cpp:162-262}).
+     * States row, as Unreal's.
      */
     void addEditLeaves(TreeBuilder.Menu menu, ListRef ref, UUID id) {
         menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", () -> {
@@ -1019,7 +1018,7 @@ final class StateTreeNodeEditor {
     }
 
     /**
-     * Paste on a node ({@code StateTreeEditorNodeDetails.cpp:907-1068}): this one overwritten by the first copied, the rest
+     * Paste on a node: this one overwritten by the first copied, the rest
      * after it, each with new ids and the bindings into them. Refused with Unreal's message for a copy it cannot take; a
      * clipboard with no nodes pastes nothing, as Unreal's.
      */
@@ -1051,8 +1050,8 @@ final class StateTreeNodeEditor {
     }
 
     /**
-     * Unreal's toast for a paste it refuses ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}); {@code wanted} names
-     * what the target takes.
+     * Unreal's toast for a paste it refuses ({@code StateTreeEditorDataClipboardHelpers}); {@code wanted} names what the
+     * target takes.
      */
     static void refuse(StateTreeEditorView host, StateTreeEditorOps.PasteRefusal refusal, Component wanted) {
         Editor editor = host.getEditor();
@@ -1116,7 +1115,7 @@ final class StateTreeNodeEditor {
                 : Component.translatable(type.nameKey());
     }
 
-    /** Rename ({@code StateTreeEditorNodeDetails.cpp:2366-2380, 1839-1896}): the title edited in place. */
+    /** Rename, as Unreal's: the title edited in place. */
     private void rename(ListRef ref, UUID id, Label title) {
         Found found = find(ref, id);
         UIElement parent = title.getParent();

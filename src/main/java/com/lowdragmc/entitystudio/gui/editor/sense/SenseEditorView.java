@@ -22,7 +22,7 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The sense editor</b> — Unreal's AI Sense Blueprint editor, in two panes (doc 50 §6):
+ * The sense editor — Unreal's AI Sense Blueprint editor, in two panes (doc 50 §6):
  *
  * <pre>
  * ┌────────────────────────────────────┬──────────────┐
@@ -101,7 +101,7 @@ public class SenseEditorView extends View {
         }
     }
 
-    /** ⚠️ Closing a clean sense asks nothing — {@code View.onClose()} would ask unconditionally. */
+    /** Closing a clean sense asks nothing; {@code View.onClose()} would ask unconditionally. */
     @Override
     protected void onClose() {
         if (!graphEditor.isDirty()) {

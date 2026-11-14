@@ -24,7 +24,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 /**
- * <b>A Rigid Body node's bodies and joints where the simulation has them</b> (doc 56 §18) — Unreal draws them in Persona's
+ * A Rigid Body node's bodies and joints where the simulation has them (doc 56 §18). Unreal draws them in Persona's
  * viewport over the previewed rig while the node is selected ({@code UAnimGraphNode_RigidBody::Draw}): the simulated
  * bodies in one colour, the ones following the animation in another, each joint as the arms from its two bodies to where
  * it holds them. Like {@link AnimDynamicsGizmo}, registered against the blueprint, and drawn in a blueprint's preview only

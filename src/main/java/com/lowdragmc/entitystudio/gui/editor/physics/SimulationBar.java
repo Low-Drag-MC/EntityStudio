@@ -78,7 +78,7 @@ final class SimulationBar extends UIElement {
 
     /**
      * Shown while simulating, or while there is a preview animation to play; the slider and the time follow the simulation
-     * unless the slider is in the hand. ⚠️ Called by the viewport's tick: a hidden element gets no ticks of its own, so it
+     * unless the slider is in the hand. Called by the viewport's tick: a hidden element gets no ticks of its own, so it
      * could never show itself again.
      */
     void follow() {

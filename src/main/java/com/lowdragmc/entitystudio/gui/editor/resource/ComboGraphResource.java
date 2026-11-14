@@ -13,9 +13,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>A combo graph</b> (doc 57 §11) — a character's moves and the ways from one to the next, as a browsable library
- * resource: the ability that names it runs it ({@code AbilitySettings.comboGraph}). A double-click opens it in its own tab
- * ({@link ComboGraphContainer}).
+ * A combo graph (doc 57 §11): a character's moves and the ways from one to the next, as a browsable library
+ * resource. The ability that names it runs it ({@code AbilitySettings.comboGraph}). A double-click opens it in its
+ * own tab ({@link ComboGraphContainer}).
  */
 public class ComboGraphResource extends Resource<ComboGraph> {
 
@@ -49,7 +49,7 @@ public class ComboGraphResource extends Resource<ComboGraph> {
         return ComboGraphCodec.read(nbt instanceof CompoundTag tag ? tag : null);
     }
 
-    /** A detached copy — what an editor tab edits, and what a save puts in the library. */
+    /** A detached copy: what an editor tab edits, and what a save puts in the library. */
     public static ComboGraph copyOf(ComboGraph graph) {
         return ComboGraphCodec.read(ComboGraphCodec.write(graph));
     }

@@ -20,10 +20,10 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The small pieces every StateTree pane builds the same way</b> — so that a name too long for its room, an icon on a
+ * The small pieces every StateTree pane builds the same way — so that a name too long for its room, an icon on a
  * light button face, and words on a light header line come out right everywhere at once.
  *
- * <p>⚠️ What LDLib2 does by default, and why each of these exists:
+ * <p>What LDLib2 does by default, and why each of these exists:
  * <ul>
  *   <li>a Label's text is drawn at its full width past its box and over its neighbours (no wrap, overflow visible), and a
  *       Button's text sizes the button to itself (adaptive width) — with nothing able to shrink, a long name pushes what
@@ -230,7 +230,7 @@ public final class StateTreeWidgets {
      * Unreal's IN / OUT / CONTEXT mark beside a property's name: white words on a fill of their own — readable on any
      * theme, as the fill is the pill's — keeping its size however little room the row has.
      *
-     * <p>⚠️ The words are capitals, which the font draws in the top seven of its nine pixels: in a box of the line's height
+     * <p>The words are capitals, which the font draws in the top seven of its nine pixels: in a box of the line's height
      * they sat a pixel high in their fill, so they are drawn from a pixel down in a box that height. And the box is placed by
      * itself — a configurator's line puts a box of its own height at its top — centred with two pixels under it: its words
      * then start where a centred neighbour's do, (row − 9) / 2 down, on a row of any height.

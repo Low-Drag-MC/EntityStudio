@@ -13,7 +13,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>What the transform gizmo drags in the physics asset editor: the selected shapes.</b> It sits on the last one selected,
+ * What the transform gizmo drags in the physics asset editor: the selected shapes. It sits on the last one selected,
  * and a drag moves, turns or resizes every selected shape by what it moved that one by — UE moves its selected primitives
  * together — each worked out from where it stood when the drag began, so nothing creeps over a long drag.
  *
@@ -216,7 +216,7 @@ final class ShapeHandle implements ITransform {
                 shape.halfHeight = Math.max(0, halfLength - shape.radius);
             }
             case CONVEX -> {
-                // ⚠️ never through zero: a hull scaled by a negative factor is turned inside out
+                // never through zero: a hull scaled by a negative factor is turned inside out
                 float fx = Math.max(0.01f, factor.x), fy = Math.max(0.01f, factor.y), fz = Math.max(0.01f, factor.z);
                 float[] points = before.convexPoints.clone();
                 for (int i = 0; i < points.length; i += 3) {

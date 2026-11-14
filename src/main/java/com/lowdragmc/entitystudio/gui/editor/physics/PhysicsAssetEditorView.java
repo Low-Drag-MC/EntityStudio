@@ -48,14 +48,17 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The physics asset editor</b> (doc 56 §17.6) — UE's PhAT layout:
+ * The physics asset editor (doc 56 §17.6) — UE's PhAT layout:
  *
  * <pre>
  * ┌────────────┬─────────────────────────┬────────────┐
  * │ Skeleton   │   viewport: the model   │  Details   │
  * │ bones,     │   and its bodies        ├────────────┤
- * │ bodies,    │                         │  Tools |   │
- * │ shapes     │                         │  Profiles  │
+ * │ bodies,    │                         │  tabs:     │
+ * │ shapes     │                         │  Tools,    │
+ * │            │                         │  Profiles, │
+ * │            │                         │  Chains,   │
+ * │            │                         │  Asset     │
  * └────────────┴─────────────────────────┴────────────┘
  * </pre>
  *
@@ -155,8 +158,7 @@ public class PhysicsAssetEditorView extends View {
         View toolsPane = pane("es.physics.pane.tools", Icons.WIDGET_SETTING, tools);
         dock(toolsWindow, toolsPane);
         // UE's: Profiles a tab beside Tools, Tools in front; the asset's own settings a tab there too, never behind a
-        // click on
-        // nothing (UE shows them in its Profiles tab)
+        // click on nothing (UE shows them in its Profiles tab)
         dock(toolsWindow, pane("es.physics.pane.profiles", Icons.WIDGET_GROUP, profiles));
         // ours (doc 56 §17.14): a strip of hair or cloth made and tuned as one
         dock(toolsWindow, pane("es.physics.pane.chains", ESIcons.CHAIN_PRESET, chains));
@@ -333,9 +335,8 @@ public class PhysicsAssetEditorView extends View {
                         .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
-        // ours (doc 56 §17.14, 2e-3): Blender's X-axis mirror, its state on the button — yellow while on, as the
-        // viewport's
-        // corner says too; nothing to mirror across without a model shown
+        // ours (doc 56 §17.14.3): Blender's X-axis mirror, its state on the button — yellow while on, as the
+        // viewport's corner says too; nothing to mirror across without a model shown
         Button symmetry = new Button();
         symmetry.setOnClick(e -> PhysicsViewOptions.setSymmetry(!PhysicsViewOptions.symmetry()))
                 .setId("es_physics_symmetry");
@@ -361,16 +362,16 @@ public class PhysicsAssetEditorView extends View {
      * Ctrl+P snaps, Alt+P resets, Q turns the axes round, 1 / 2 / 3 lock or limit swing 1 / swing 2 / twist and 4 limits one
      * at a time; [ / ] turn collision on / off between the selected bodies, with Ctrl between them and every body; H,
      * Shift+H, Ctrl+H hide and show the selected; G isolates them, Shift+G shows all, Ctrl+G hides all and again shows
-     * them (ours: UE's hides only); Alt+I and
-     * Alt+Shift+I simulate, and B held while simulating pulls every body back to the animation (ours); F1 lists them in the
-     * viewport (ours). A text field being typed in gets its keys first, and the camera's W / E keep theirs while it flies.
+     * them (ours: UE's hides only); Alt+I and Alt+Shift+I simulate, and B held while simulating pulls every body back to
+     * the animation (ours); F1 lists them in the viewport (ours). A text field being typed in gets its keys first, and the
+     * camera's W / E keep theirs while it flies.
      */
     private void onKeyDown(UIEvent event) {
         boolean ctrl = event.isCtrlDown(), shift = event.isShiftDown();
         if (event.keyCode == GLFW.GLFW_KEY_S && ctrl) {
             saveDocument();
         } else if (preview.isCameraMoving() || typing(event)) {
-            // ⚠️ the view hears its fields' keys too: Delete in a name being typed must not delete the shape
+            // the view hears its fields' keys too: Delete in a name being typed must not delete the shape
             return;
         } else if (event.keyCode == GLFW.GLFW_KEY_F1) {
             preview.toggleHelp();
@@ -560,8 +561,7 @@ public class PhysicsAssetEditorView extends View {
         if (!state.writable) {
             return;
         }
-        // ⚠️ a viewport press let go of outside the viewport never closed its bracket: closed here, it is its own step
-        // and
+        // a viewport press let go of outside the viewport never closed its bracket: closed here, it is its own step and
         // cannot carry this edit along with it (undoing that drag would undo this too)
         if (pendingBefore != null) {
             commitEdit(Component.translatable("es.physics.edit.transform"));

@@ -13,9 +13,9 @@ import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Keys on the clipboard</b> — Unreal's {@code UCurveEditorCopyBuffer} with one {@code UCurveEditorCopyableCurveKeys}
- * ({@code CurveEditorCopyBuffer.h}), as text: each key's position and the attributes it was given, and where the earliest
- * was ({@code TimeOffset}) when the keys were stored from 0, or that they are where they were ({@code bAbsolutePosition}).
+ * Keys on the clipboard — Unreal's {@code UCurveEditorCopyBuffer} with one {@code UCurveEditorCopyableCurveKeys}, as
+ * text: each key's position and the attributes it was given, and where the earliest was ({@code TimeOffset}) when the
+ * keys were stored from 0, or that they are where they were ({@code bAbsolutePosition}).
  */
 final class CurveEditorClipboard {
 

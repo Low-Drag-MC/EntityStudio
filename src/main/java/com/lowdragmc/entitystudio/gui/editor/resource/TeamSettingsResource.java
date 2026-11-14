@@ -17,15 +17,15 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The team settings asset — {@code .es_team_settings.nbt} files: a project's teams, their friendly fire, and how they
+ * The team settings asset ({@code .es_team_settings.nbt} files): a project's teams, their friendly fire, and how they
  * take each other (doc 52 §4.19.21), as something an author edits in a tab and a pack ships.
  *
- * <p>⚠️⚠️ <b>Written = declared, read = declared</b>, as a collision settings table is
- * ({@code CollisionSettingsResource} says why): a team saved in this session is in force without a restart. A Save then
- * reads the whole library again ({@code TeamSettingsDocument.markSaved}).
+ * <p>Written = declared, read = declared, as a collision settings table is ({@code CollisionSettingsResource} says
+ * why): a team saved in this session is in force without a restart. A Save then reads the whole library again
+ * ({@code TeamSettingsDocument.markSaved}).
  *
  * <p>What Java declared ({@link Teams#register}) is offered as a built-in table, read-only, beside the tables authors
- * wrote — "Java is the first channel".
+ * wrote: "Java is the first channel".
  */
 public class TeamSettingsResource extends Resource<TeamSettingsDocument> {
 
@@ -62,8 +62,9 @@ public class TeamSettingsResource extends Resource<TeamSettingsDocument> {
     }
 
     /**
-     * Written = declared, under {@link Teams#EDITOR} — added to, never replaced ({@link Teams#add}): this class is handed
-     * a table's contents, not its path, and replacing would take one table's rows away whenever another was written.
+     * Written = declared, under {@link Teams#EDITOR}: added to, never replaced ({@link Teams#add}). This class is
+     * handed a table's contents, not its path, and replacing would take one table's rows away whenever another was
+     * written.
      */
     @Override
     public Tag serializeResource(TeamSettingsDocument value, HolderLookup.Provider provider) {

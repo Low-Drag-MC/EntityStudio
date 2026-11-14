@@ -20,16 +20,16 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A prefab, picked from every prefab installed</b> — the row a prefab reference draws (a target actor's
- * reticle class, a spawning node's class, doc 41 §17.10), where Unreal draws a class picker: the built-ins,
- * which are the native classes, then the library's.
+ * A prefab, picked from every prefab installed — the row a prefab reference draws (a target actor's reticle class, a
+ * spawning node's class, doc 41 §17.10), where Unreal draws a class picker: the built-ins, which are the native
+ * classes, then the library's.
  *
- * <p>A prefab is an id rather than a library resource (doc 17 §3.1), so there is no resource dialog to open;
- * this searches the installed ids instead, as the preview's chooser does ({@code PreviewRows.prefabRow}) without
- * its "has a rig" filter — a reticle is a circle on the ground.
+ * <p>A prefab is an id rather than a library resource (doc 17 §3.1), so there is no resource dialog to open; this
+ * searches the installed ids instead, as the preview's chooser does ({@code PreviewRows.prefabRow}) without its "has a
+ * rig" filter (a reticle is a circle on the ground).
  *
- * <p>⚠️ The list is built once, when the row is — the search runs off-thread and only filters strings, for the
- * reason {@code PreviewRows.prefabRow} gives.
+ * <p>The list is built once, when the row is; the search runs off-thread and only filters strings, for the reason
+ * {@code PreviewRows.prefabRow} gives.
  */
 public final class PrefabRefRow {
 

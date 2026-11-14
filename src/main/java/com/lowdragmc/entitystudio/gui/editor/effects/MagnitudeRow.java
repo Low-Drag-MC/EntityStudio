@@ -31,12 +31,12 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One {@link EffectMagnitude} while an author is editing it</b> — Unreal's {@code FGameplayEffectModifierMagnitude},
+ * One {@link EffectMagnitude} while an author is editing it — Unreal's {@code FGameplayEffectModifierMagnitude},
  * whatever it is the magnitude of: a modifier's number, an effect's duration, a scoped modifier's number. And, drawn as
  * the scalable float alone that Unreal makes them ({@link #scalableConfigurator}), an effect's period, a granted
  * ability's level, a chance to apply and an attribute's base by level.
  *
- * <p>⚠️ Every editor of a magnitude goes through this, and it holds every field of every form and hands the record
+ * <p>Every editor of a magnitude goes through this, and it holds every field of every form and hands the record
  * back whole, so what the author did not touch round-trips unchanged ({@code EffectDocumentTest}). Only the fields the
  * chosen form reads are shown, as in Unreal's magnitude details; a value left over from another form is kept, not
  * offered.
@@ -54,20 +54,20 @@ public final class MagnitudeRow {
     /**
      * An attribute-based magnitude's coefficient. The magnitude keeps it in {@link EffectMagnitude#value()}, which a
      * scalable float's number shares; held apart here so that each starts where Unreal's does — a number at 0, a
-     * coefficient at 1 ({@code FAttributeBasedFloat::Coefficient}, {@code GameplayEffect.h:132}) — and a switch from
-     * one form to the other does not turn a −5 damage into a coefficient of −5.
+     * coefficient at 1 ({@code FAttributeBasedFloat}'s constructor) — and a switch from one form to the other does not
+     * turn a −5 damage into a coefficient of −5.
      */
     public float coefficient = 1f;
     /**
-     * The coefficient's level curve — Unreal's coefficient is a scalable float ({@code GameplayEffect.h:152-154}). Kept
-     * in {@link EffectMagnitude#curve()} and held apart here, as the coefficient is.
+     * The coefficient's level curve — Unreal's coefficient is a scalable float ({@code FAttributeBasedFloat::Coefficient}).
+     * Kept in {@link EffectMagnitude#curve()} and held apart here, as the coefficient is.
      */
     public final CurveRow coefficientCurve = new CurveRow("level");
 
     public String captureAttribute = "";
     /**
-     * Whose — the source's to begin with, as Unreal's capture is ({@code FGameplayEffectAttributeCaptureDefinition},
-     * {@code GameplayEffectAttributeCaptureDefinition.h:27-31}).
+     * Whose — the source's to begin with, as Unreal's capture is ({@code FGameplayEffectAttributeCaptureDefinition}'s
+     * default constructor).
      */
     public AttributeCapture.Side captureSide = AttributeCapture.Side.SOURCE;
 
@@ -129,7 +129,7 @@ public final class MagnitudeRow {
         /**
          * The keys as a curve, or null for none.
          *
-         * <p>⚠️ Sorted by level, a repeated level kept once (the first) and none below zero: a curve's keys must rise,
+         * <p>Sorted by level, a repeated level kept once (the first) and none below zero: a curve's keys must rise,
          * and an author adds rows in any order, so otherwise a fresh row could make the whole effect unbuildable.
          */
         @Nullable
@@ -305,11 +305,10 @@ public final class MagnitudeRow {
 
     /**
      * A scalable float alone — the number and its level curve, with no form to choose: Unreal's {@code FScalableFloat},
-     * which is all an effect's period ({@code GameplayEffect.h:2267-2268}), a grant's level
-     * ({@code AbilitiesGameplayEffectComponent.h:23}) and a chance to apply ({@code ChanceToApplyGameplayEffectComponent.h:34})
-     * are — and, here, an attribute's base by level.
+     * which is all an effect's {@code Period}, a grant's {@code LevelScalableFloat} and a chance to apply
+     * ({@code ChanceToApplyToTarget}) are — and, here, an attribute's base by level.
      *
-     * <p>⚠️ Another form given in Java is kept and named in a row above; typing into the number or curve makes it a
+     * <p>Another form given in Java is kept and named in a row above; typing into the number or curve makes it a
      * scalable float, the only form Unreal gives these.
      */
     public static Configurator scalableConfigurator(
@@ -350,7 +349,7 @@ public final class MagnitudeRow {
             }
             case ATTRIBUTE_BASED -> {
                 // the coefficient, the pre-add and the post-add each a number and its level curve, as Unreal's three
-                // scalable floats are (GameplayEffect.h:152-162)
+                // scalable floats on FAttributeBasedFloat are
                 rows.addConfigurator(
                         number("es.effect.coefficient", get, changed, r -> r.coefficient, (r, v) -> r.coefficient = v)
                                 .setTips("es.effect.coefficient.tips"));
@@ -360,7 +359,7 @@ public final class MagnitudeRow {
                         changed,
                         idPrefix + "_coefficient_level_curve",
                         idPrefix + "_coefficient_curve_add"));
-                // ⚠️ allowNone: an empty capture is a real answer while an author is choosing
+                // allowNone: an empty capture is a real answer while an author is choosing
                 rows.addConfigurator(new AttributeConfigurator(
                                 "es.effect.capture_attribute",
                                 () -> get.get().captureAttribute,
@@ -417,8 +416,8 @@ public final class MagnitudeRow {
                                 },
                                 true)
                         .setTips("es.effect.set_by_caller_tag.tips"));
-                // shown, not editable, as Unreal's DataName is (VisibleDefaultsOnly, GameplayEffect.h:263-264); unlike
-                // Unreal, not drawn when empty, since nobody here can fill it in
+                // shown, not editable, as Unreal's DataName is (VisibleDefaultsOnly); unlike Unreal, not drawn when
+                // empty, since nobody here can fill it in
                 if (!get.get().dataName.isEmpty()) {
                     rows.addConfigurator(
                             new ReadoutConfigurator("es.effect.set_by_caller_name", () -> get.get().dataName)
@@ -600,7 +599,7 @@ public final class MagnitudeRow {
         keys.setCanAdd(true);
         keys.setCanRemove(true);
         keys.setCanReorder(true);
-        // ⚠️ the list hands back a list of its own: written back, or the rows an author added vanish
+        // the list hands back a list of its own: written back, or the rows an author added vanish
         keys.setOnUpdate(list -> {
             List<CurveKey> held = names.which().apply(get.get()).keys;
             held.clear();

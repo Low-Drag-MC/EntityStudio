@@ -5,7 +5,7 @@ import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What an enum constant is called in a dropdown</b> — as a lang key for the selector to translate. A row may name
+ * What an enum constant is called in a dropdown, as a lang key for the selector to translate. A row may name
  * its constants itself ({@code <row key>.<CONSTANT>}, where one field's choices read differently from another's);
  * otherwise the enum's own {@code <enum class>.<CONSTANT>}, which is LDLib2's rule for every enum it draws
  * ({@link EnumAccessor#getEnumDisplayKey}) and Unreal's for a {@code UENUM} (its display names are keyed by the enum's

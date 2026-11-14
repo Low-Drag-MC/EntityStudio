@@ -21,30 +21,17 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Wavefront OBJ, imported as a <b>static</b> model: geometry, materials, textures, and no rig.
+ * Wavefront OBJ, imported as a static model: geometry, materials, textures, and no rig. It produces a mesh with no
+ * joint table, {@link PrefabBuilder} gives it a plain {@code MeshRendererComponent}, and the renderer draws it as
+ * geometry.
  *
- * <p>The format has no skeleton and no animation, which is the whole reason this exists — until now
- * a model with no rig could not be brought in at all, and the renderer had nothing but a skinned
- * path to draw it with anyway. Both halves of that are gone: this produces a mesh with no joint
- * table, {@link PrefabBuilder} gives it a plain {@code MeshRendererComponent}, and the renderer draws
- * it as geometry.
- *
- * <h2>The scale goes into the vertices</h2>
- *
- * <p>⚠️ For a rigged import the scale lands on the root joint's bind transform, because there is a
- * joint to put it on and the vertices are drawn through it. A static mesh has no such joint, so the
- * factor is <b>baked into the positions here</b> — which is where Unreal and Unity both put it, and
- * where this project already decided it goes ({@code entitystudio-model-scale}: writing it onto a
- * prefab's root transform instead was tried and rejected).
+ * <p>The scale goes into the vertices: there are no joints to distribute it through (as the glTF import does), so the
+ * factor is baked into the positions here, where Unreal and Unity both put it. Writing it onto a prefab's root
+ * transform instead was tried and rejected (see {@link ImportSettings}).
  */
 public final class ObjImporter implements ModelImporter {
 
-    /**
-     * Bumped when what this writes changes.
-     *
-     * <p>Part of the cache key beside the source hash, so a fix here re-imports every obj already in
-     * a project rather than leaving them on the old answer until somebody deletes a folder by hand.
-     */
+    /** Bumped when what this writes changes; see {@link ModelImporter#formatVersion}. */
     public static final int FORMAT_VERSION = 1;
 
     @Override
@@ -68,10 +55,9 @@ public final class ObjImporter implements ModelImporter {
                     List.of(ImportIssue.error("obj_read", "Cannot read " + source.getName() + ": " + e.getMessage())));
         }
 
-        // ⚠️ V is flipped. OBJ's texture origin is bottom-left and every renderer this project
-        // touches wants top-left; nothing in the file records which the author meant, so this is a
-        // decision rather than a deduction — and it is the one that matches what glTF gives us, so a
-        // texture shared between an obj and a glb lands the same way up in both.
+        // V is flipped. OBJ's texture origin is bottom-left and every renderer here wants top-left; nothing in the
+        // file records which the author meant, so this is a decision, and the one that matches glTF, so a texture
+        // shared between an obj and a glb lands the same way up in both.
         ObjMesh parsed = ObjParser.parse(text, true);
         if (parsed.groups().isEmpty()) {
             return ImportResult.failure(List.of(ImportIssue.error("obj_empty", source.getName() + " has no faces.")));
@@ -110,7 +96,7 @@ public final class ObjImporter implements ModelImporter {
                 null, List.of(mesh), materials, textures, List.of(), Map.of(meshName, slotMaterials), issues);
     }
 
-    /** The mtl beside the obj, or nothing — a file that names one we cannot find is worth saying. */
+    /** The mtl beside the obj, or nothing; a file that names one we cannot find is worth saying. */
     private static Map<String, ObjParser.ObjMaterial> readMtl(File source, ObjMesh parsed, List<ImportIssue> issues) {
         if (parsed.mtlLib() == null || parsed.mtlLib().isBlank()) {
             return Map.of();
@@ -155,9 +141,8 @@ public final class ObjImporter implements ModelImporter {
         }
         float[] kd = source.diffuse();
         material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(kd[0], kd[1], kd[2], source.alpha()));
-        // ⚠️ OBJ has no alpha mode. What it has is a transparency value, so anything short of opaque
-        // is a blend — a cutout would need a threshold the format cannot express, and guessing one
-        // turns a soft edge into a jagged one with no way for the author to see why.
+        // OBJ has no alpha mode, only a transparency value, so anything short of opaque is a blend: a cutout would
+        // need a threshold the format cannot express, and guessing one makes a soft edge jagged with no visible cause.
         return source.alpha() < 1f ? material.withBlend(BlendMode.TRANSLUCENT) : material;
     }
 
@@ -180,11 +165,8 @@ public final class ObjImporter implements ModelImporter {
     }
 
     /**
-     * The scale and facing an import bakes into a static mesh's vertices.
-     *
-     * <p>{@code fitHeight} wins over {@code scale} when it is set, the same way it does for a rigged
-     * import: the author asked for a height in blocks and the factor that produces it is arithmetic,
-     * not a second opinion.
+     * The scale and facing an import bakes into a static mesh's vertices. {@code fitHeight} wins over {@code scale}
+     * when it is set, as for a rigged import: the author asked for a height in blocks.
      */
     private static Matrix4f bakeTransform(ImportSettings settings, ObjMesh parsed) {
         float scale = settings.scale();
@@ -229,9 +211,9 @@ public final class ObjImporter implements ModelImporter {
     }
 
     /**
-     * ⚠️ Directions, not points — the translation must not apply, and a non-uniform scale would need
-     * the inverse transpose. This bake is a rotation and a uniform scale, so transforming as a
-     * direction and renormalising is exact.
+     * Directions, not points: the translation must not apply, and a non-uniform scale would need the inverse
+     * transpose. This bake is a rotation and a uniform scale, so transforming as a direction and renormalising is
+     * exact.
      */
     private static float[] transformNormals(float[] normals, Matrix4f bake) {
         float[] out = new float[normals.length];

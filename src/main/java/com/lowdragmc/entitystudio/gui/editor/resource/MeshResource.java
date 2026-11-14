@@ -57,7 +57,7 @@ public class MeshResource extends Resource<Mesh> {
     }
 
     /**
-     * Tiles are FBO pictures of the mesh (Photon MeshResource pattern), framed and drawn once — assets are immutable —
+     * Tiles are FBO pictures of the mesh (Photon MeshResource pattern), framed and drawn once (assets are immutable)
      * and loaded as they come on screen, off the render thread ({@link MeshThumbnails}).
      */
     @Override
@@ -73,8 +73,8 @@ public class MeshResource extends Resource<Mesh> {
         };
         // drag a mesh tile onto a renderer's mesh field (AssetRefConfigurator) to assign it
         container.setOnDragProvider(provider::getResource);
-        // ⚠️ Nothing decoded here: building the panel builds every tile at once, and this used to read every mesh
-        // in the library before the panel showed anything
+        // Nothing decoded here: building the panel builds every tile at once, and this used to read every mesh in the
+        // library before the panel showed anything
         container.setUiSupplier(path -> {
             var thumbnail = MeshThumbnails.of(
                     provider, path, MeshCodec::read, MeshResource::frameCamera, MeshResource::drawMeshPreview);
@@ -90,7 +90,7 @@ public class MeshResource extends Resource<Mesh> {
         return container;
     }
 
-    /** Mesh files, and model files — whose geometry the import dialog writes out as meshes. */
+    /** Mesh files, and model files, whose geometry the import dialog writes out as meshes. */
     @Override
     public boolean canImportFile(File file) {
         return super.canImportFile(file) || ModelImport.canImport(file);
@@ -129,8 +129,8 @@ public class MeshResource extends Resource<Mesh> {
     }
 
     /**
-     * WIREFRAME preview — a mesh asset is pure geometry (no material data lives on it),
-     * so its tile shows exactly that: the edges.
+     * Wireframe preview: a mesh asset is pure geometry (no material data lives on it), so its tile shows exactly
+     * that, the edges.
      */
     private static void drawMeshPreview(Mesh mesh) {
         var bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();

@@ -14,19 +14,17 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * <b>The damage-formula picker</b> — every calculation the project has, from either route.
+ * The damage-formula picker: every calculation the project has, from either route.
  *
- * <p>⚠️⚠️ <b>Two routes, one field.</b> A formula is either registered from Java
- * ({@link Executions#define}, which is how the four built-in ones arrive) or authored as an
- * {@code es_calculation} asset. Both are first-class and an author choosing one should not have to
- * know which kind they are looking at — so the field lists both, and says which is which in the
- * <i>list</i> rather than in the field. The field holds the value; the list explains it.
+ * <p>A formula is either registered from Java ({@link Executions#define}, as the four built-in ones are) or authored as
+ * an {@code es_calculation} asset. Both are first-class, so the field lists both and the list, not the field, says
+ * which is which. The field holds the value; the list explains it.
  *
- * <p>⚠️ A search box rather than a dropdown, for the reason {@link AttributeConfigurator} gives: how
- * many formulas a project has is up to the project.
+ * <p>A search box rather than a dropdown, for the reason {@link AttributeConfigurator} gives: how many formulas a
+ * project has is up to the project.
  *
- * <p>⚠️ A name nothing answers to yet is still offered as itself — an effect may be written before
- * the formula it names, and an author can do the two in either order.
+ * <p>A name nothing answers to yet is still offered as itself, so an effect and the formula it names can be written in
+ * either order.
  */
 public class CalculationConfigurator extends SearchComponentConfigurator<String> {
 
@@ -35,7 +33,7 @@ public class CalculationConfigurator extends SearchComponentConfigurator<String>
         super(name, supplier, onUpdate, new Search(allowNone), true);
     }
 
-    /** What a <b>list row</b> reads: the name and where it comes from. */
+    /** What a list row reads: the name and where it comes from. */
     public static Component describe(String id) {
         if (id.isEmpty()) {
             return Component.literal("<none>  — this row only applies its conditional effects");
@@ -49,8 +47,7 @@ public class CalculationConfigurator extends SearchComponentConfigurator<String>
     /** Every formula on offer: the registered ones first, then the authored ones. */
     public static List<String> allIds() {
         List<String> ids = new ArrayList<>(Executions.all());
-        // ⚠️ The ref, not the display name — an effect names a formula by reference, and a picker
-        // that offered names would put something unresolvable into the asset.
+        // the ref, not the display name: an effect names a formula by reference, and a name would be unresolvable
         for (var entry : AssetLookup.listRefs(CalculationResource.INSTANCE)) {
             if (!ids.contains(entry.getKey())) {
                 ids.add(entry.getKey());

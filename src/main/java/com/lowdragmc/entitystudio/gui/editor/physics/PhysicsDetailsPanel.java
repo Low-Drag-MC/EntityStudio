@@ -57,8 +57,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Details</b> of the physics asset editor — UE's: the asset with nothing selected, the selected bodies' fields, the
- * selected shapes' fields; several selected are edited together.
+ * Details of the physics asset editor — UE's: the asset with nothing selected, the selected bodies' fields, the selected
+ * shapes' fields; several selected are edited together.
  *
  * <p>The skeleton editor's rule for when to rebuild: only when what the pane is built of changes (which kinds of thing are
  * selected, a switch that shows or hides rows) and never while a field holds the keyboard — every value on a row follows
@@ -313,7 +313,7 @@ public class PhysicsDetailsPanel extends UIElement {
     });
 
     /**
-     * Edits to the joints' settings: none while a selected joint is not in the profile being edited. ⚠️ Stricter than UE,
+     * Edits to the joints' settings: none while a selected joint is not in the profile being edited. Stricter than UE,
      * whose rows still take the change — into an edit buffer that switching profile throws away unless it is assigned first.
      */
     private final FieldRows.Edits settingEdits = (name, source, mutation) -> {
@@ -400,8 +400,7 @@ public class PhysicsDetailsPanel extends UIElement {
         father.addConfigurator(collisionGroupsGroup());
     }
 
-    // ------------------------------------------------------------------ what may shake or fly apart (doc 56 §17.14,
-    // 2e-4)
+    // ------------------------------------------------------------------ what may shake or fly apart (doc 56 §17.14.4)
 
     private List<PhysicsWarnings.Warning> warnings() {
         return preview.warnings();
@@ -469,8 +468,7 @@ public class PhysicsDetailsPanel extends UIElement {
                 false,
                 g -> {
                     // an empty one, whose bodies are picked from each body's Collision Group row; above the list (UE's
-                    // + on an
-                    // array's header), so the new group does not push it from under the cursor
+                    // + on an array's header), so the new group does not push it from under the cursor
                     if (state.writable) {
                         g.addConfigurator(button(
                                 "es.physics.collision_group.add",
@@ -1019,8 +1017,8 @@ public class PhysicsDetailsPanel extends UIElement {
                     g.addConfigurator(shapeRow("center"));
                     g.addConfigurator(rotationRow());
                     Set<PhysicsShape.Kind> kinds = shapeKinds();
-                    // only the sizes every selected shape has: a row that changes nothing on half the selection is a
-                    // trap
+                    // only the sizes every selected shape has:
+                    // a row that changes nothing on half the selection is a trap
                     if (kinds.equals(EnumSet.of(PhysicsShape.Kind.BOX))) {
                         g.addConfigurator(shapeRow("halfExtents"));
                     }
@@ -1187,10 +1185,9 @@ public class PhysicsDetailsPanel extends UIElement {
                 g.addConfigurator(button("es.physics.constraint.reset", "es_physics_constraint_reset", run::reset));
             }
         }));
-        // the settings' groups, shown but taking no input while a selected joint is not in the profile being edited. ⚠️
-        // Not
-        // dimmed with opacity: below 1 LDLib2 draws the group through a layer, and in this pane that layer came out
-        // empty
+        // the settings' groups, shown but taking no input while a selected joint is not in the profile being edited.
+        // Not dimmed with opacity: below 1 LDLib2 draws the group through a layer,
+        // and in this pane that layer came out empty
         boolean editable = allEditable();
         Consumer<ConfiguratorGroup> add = g -> {
             if (!editable) {
@@ -1332,7 +1329,7 @@ public class PhysicsDetailsPanel extends UIElement {
                 Component.translatable("es.physics.edit.set", Component.translatable("es.physics.constraint.wording"));
         @SuppressWarnings("unchecked")
         var accessor = (IConfiguratorAccessor<LimitWording>) ConfiguratorAccessors.findByType(LimitWording.class);
-        // ⚠️ with the class: there is no field to read the constants off, and without one the row is a bare label
+        // with the class: there is no field to read the constants off, and without one the row is a bare label
         Configurator row = accessor.create(
                 "es.physics.constraint.wording",
                 LimitWording.class,
@@ -1363,8 +1360,8 @@ public class PhysicsDetailsPanel extends UIElement {
             BiConsumer<ConstraintProfile, Float> set) {
         Object source = new Object();
         Component name = Component.translatable("es.physics.edit.set", Component.translatable(nameKey));
-        // ⚠️ built as a float row here: the number accessor takes its type from a field, and with none it counts in
-        // whole numbers
+        // built as a float row here:
+        // the number accessor takes its type from a field, and with none it counts in whole numbers
         var row = new NumberConfigurator(
                 nameKey,
                 () -> {
@@ -1455,8 +1452,8 @@ public class PhysicsDetailsPanel extends UIElement {
     }
 
     /**
-     * The joint's name (UE's Joint Name) — one constraint at a time, once typed. ⚠️ The selection holds constraints by name, so
-     * a rename moves the selection with it; a name another joint has is refused, or a click would pick either.
+     * The joint's name (UE's Joint Name) — one constraint at a time, once typed. The selection holds constraints by name,
+     * so a rename moves the selection with it; a name another joint has is refused, or a click would pick either.
      */
     private Configurator constraintNameRow() {
         Component editName =

@@ -25,7 +25,7 @@ import java.util.function.Supplier;
  * An {@code es_effect} while an author is editing it — the mutable half of {@link EffectDef}, which is
  * immutable because the runtime shares one copy between every body it is applied to.
  *
- * <p>⚠️ What it reads it writes back: opening an effect and pressing Save must give the same effect
+ * <p>What it reads it writes back: opening an effect and pressing Save must give the same effect
  * ({@code EffectDocumentTest}), so every field is carried and every magnitude is held whole, as a
  * {@link MagnitudeRow}. Only empty rows (a blank reference, a modifier with no attribute) are dropped,
  * on the way out ({@link EffectDef}'s constructor) — kept here so a row just added is not deleted
@@ -269,7 +269,7 @@ public class EffectDocument implements IConfigurable {
     /**
      * Every row here carries a tip.
      *
-     * <p>⚠️ The whole key is spelled out at the call site, not composed from the row's name:
+     * <p>The whole key is spelled out at the call site, not composed from the row's name:
      * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist.
      */
     private static <T extends Configurator> T tipped(String tipKey, T row) {
@@ -399,9 +399,9 @@ public class EffectDocument implements IConfigurable {
 
     /**
      * The rows under the duration policy: how long, for Has Duration; the period, for anything that lasts — a scalable
-     * float, as Unreal's {@code Period} is ({@code GameplayEffect.h:2267-2268}); a form Java gave it is kept, not offered —
-     * and what only a period reads, while its number is above zero (or it is a form Java gave), as Unreal shows them
-     * ({@code GameplayEffectDetails.cpp:54-60}).
+     * float, as Unreal's {@code Period} is; a form Java gave it is kept, not offered — and what only a period reads,
+     * while its number is above zero (or it is a form Java gave), as Unreal shows them
+     * ({@code FGameplayEffectDetails::CustomizeDetails}).
      */
     private void timingRows(EffectDuration chosen, ConfiguratorGroup under) {
         if (chosen == EffectDuration.HAS_DURATION) {
@@ -411,7 +411,7 @@ public class EffectDocument implements IConfigurable {
                     () -> durationMagnitude,
                     () -> {},
                     "es_effect_duration"));
-            // Unreal's shows beside the duration, for Has Duration alone (GameplayEffect.h:2262-2264)
+            // Unreal's MaxDurationMagnitude shows beside the duration, for Has Duration alone
             under.addConfigurator(MagnitudeRow.configurator(
                     "es.effect.max_duration_magnitude",
                     "es.effect.max_duration_magnitude.tips",
@@ -521,7 +521,7 @@ public class EffectDocument implements IConfigurable {
                         value -> denyOverflowApplication = value,
                         false,
                         true)));
-        // only under Deny, which it is read with — Unreal's EditCondition (GameplayEffect.h:2309)
+        // only under Deny, which it is read with — Unreal's EditCondition on bClearStackOnOverflow
         var clear = new ConditionalRowsConfigurator(
                 () -> denyOverflowApplication,
                 rows -> rows.addConfigurator(tipped(

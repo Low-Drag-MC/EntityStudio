@@ -22,9 +22,9 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A list of bones as rows</b> — a chain's start bones, or the bones it leaves out: each bone a row of its own (red where
- * the model shown has no such bone) with a × to take it out, then a search to add one by name and a button that adds the
- * bones selected in the skeleton tree. Not typed in place: every change remakes the chain, and a name half typed is not one.
+ * A list of bones as rows — a chain's start bones, or the bones it leaves out: each bone a row of its own (red where the
+ * model shown has no such bone) with a × to take it out, then a search to add one by name and a button that adds the bones
+ * selected in the skeleton tree. Not typed in place: every change remakes the chain, and a name half typed is not one.
  */
 final class BoneListRows {
 
@@ -84,7 +84,7 @@ final class BoneListRows {
                             set.accept(with);
                         }
                     };
-                    // ⚠️ the search runs off this thread: it reads this copy, never the skeleton
+                    // the search runs off this thread: it reads this copy, never the skeleton
                     BoneSearch add = new BoneSearch(addBone, List.copyOf(names));
                     add.setTips(Component.translatable("es.physics.chain.add_bone.tips"));
                     add.setId(id + "_add");
@@ -105,8 +105,8 @@ final class BoneListRows {
                     fromTree.layout(l -> l.widthPercent(100));
                     PanelConfigurator holder = new PanelConfigurator(fromTree);
                     boolean[] shown = {false, false};
-                    // ⚠️ from the holder's tick: LDLib2 does not tick an element that is not active, and the selection
-                    // moves on
+                    // from the holder's tick:
+                    // LDLib2 does not tick an element that is not active, and the selection moves on
                     holder.addEventListener(UIEvents.TICK, e -> {
                         boolean any = !picked.get().isEmpty();
                         if (!shown[0] || shown[1] != any) {

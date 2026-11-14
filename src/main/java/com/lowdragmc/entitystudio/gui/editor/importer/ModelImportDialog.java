@@ -45,21 +45,20 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The import dialog</b>: what a model file holds, a tick for each asset, and whether it comes in
- * as a source model or as separate assets — the face on {@link ModelImport}.
+ * The import dialog: what a model file holds, a tick for each asset, and whether it comes in as a source model or as
+ * separate assets; the face on {@link ModelImport}.
  *
- * <p>Opened wherever a model file can arrive: the Source Model panel's menu and a file dropped on it,
- * a file dropped on the skeleton, mesh, material or animation panel, and the asset browser's
- * "import as" entries. From the Source Model panel it offers the whole choice. From one type's panel
- * it is that type and nothing else ({@link Request#only}): separate assets of that kind, written where
- * the panel is looking, with only the settings that reach it.
+ * <p>Opened wherever a model file can arrive: the Source Model panel's menu and a file dropped on it, a file dropped on
+ * the skeleton, mesh, material or animation panel, and the asset browser's "import as" entries. From the Source Model
+ * panel it offers the whole choice; from one type's panel it is that type and nothing else ({@link Request#only}):
+ * separate assets of that kind, written where the panel is looking, with only the settings that reach it.
  *
- * <p>The file is converted once, when the dialog opens, and what it lists is that conversion: the
- * names are the ones the assets will be written under.
+ * <p>The file is converted when the dialog opens, and what it lists is that conversion: the names are the ones the
+ * assets will be written under.
  */
 public final class ModelImportDialog {
 
-    /** The two ways a file comes in — see {@link ModelImport}. */
+    /** The two ways a file comes in; see {@link ModelImport}. */
     public enum Mode {
         SOURCE,
         ASSETS
@@ -106,7 +105,7 @@ public final class ModelImportDialog {
     private boolean rebuild;
     /** Import was pressed: the dialog closing no longer means it was cancelled. */
     private boolean confirmed;
-    /** The request has been answered — {@link #end} runs once. */
+    /** The request has been answered; {@link #end} runs once. */
     private boolean ended;
 
     private ModelImportDialog(File file, Request request) {
@@ -153,9 +152,9 @@ public final class ModelImportDialog {
     }
 
     /**
-     * For a resource type an import produces: a model file dropped on its panel, or imported as it
-     * from the asset browser, imports that kind as separate assets, written where the panel is
-     * looking — and the dialog offers nothing else.
+     * For a resource type an import produces: a model file dropped on its panel, or imported as it from the asset
+     * browser, imports that kind as separate assets, written where the panel is looking, and the dialog offers nothing
+     * else.
      */
     public static <T> void importInto(ResourceImportContext<T> context, ImportedKind kind) {
         open(
@@ -171,8 +170,8 @@ public final class ModelImportDialog {
     }
 
     /**
-     * A model file dropped on the Source Model panel: a source, added to the provider the panel is
-     * showing when that one can take it, else to the library's own writable one.
+     * A model file dropped on the Source Model panel: a source, added to the provider the panel is showing when that
+     * one can take it, else to the library's own writable one.
      */
     public static void importSource(ResourceImportContext<SourceModel> context) {
         boolean writable = context.getProvider().supportAdd();
@@ -189,13 +188,10 @@ public final class ModelImportDialog {
     }
 
     /**
-     * Model files dropped on the panel of a type an import writes, <b>whichever provider tab is
-     * showing</b>.
-     *
-     * <p>⚠️ LDLib2 turns a drop on a read-only provider away before the resource type is asked, and a
-     * panel opens on its built-in tab, which is read-only — so a model dropped on the animation panel
-     * was refused unless the author had first clicked over to a writable tab. The dialog decides where
-     * the assets go (the tab's own folder when it has one), so there is nothing to refuse.
+     * Model files dropped on the panel of a type an import writes, whichever provider tab is showing. LDLib2 turns a
+     * drop on a read-only provider away before the resource type is asked, and a panel opens on its read-only built-in
+     * tab, so a model dropped on the animation panel was refused unless the author first switched to a writable tab.
+     * The dialog decides where the assets go (the tab's own folder when it has one), so there is nothing to refuse.
      *
      * @return whether the drop held model files and has been taken
      */
@@ -220,9 +216,8 @@ public final class ModelImportDialog {
     }
 
     /**
-     * Where separate assets go when nothing says otherwise: the library's own folder. By name, not the
-     * first file provider — that is whichever folder was registered first, an example's own included
-     * ({@code ResourceFolders}).
+     * Where separate assets go when nothing says otherwise: the library's own folder. By name, not the first file
+     * provider, which is whichever folder was registered first, an example's own included ({@code ResourceFolders}).
      */
     public static File defaultFolder() {
         var library = ResourceFolders.library(ClipResource.INSTANCE);
@@ -294,8 +289,8 @@ public final class ModelImportDialog {
                     () -> mode,
                     value -> {
                         mode = value;
-                        // the two modes' Replace are different acts: the source's rewrites a library
-                        // entry, so a choice made for separate assets must not carry over to it
+                        // the two modes' Replace are different acts (the source's rewrites a library entry), so a
+                        // choice made for separate assets must not carry over
                         onConflict = ModelImport.OnConflict.KEEP_BOTH;
                         rebuild = true;
                     }));
@@ -396,9 +391,9 @@ public final class ModelImportDialog {
         Button browse = new Button();
         browse.setText("...", false);
         browse.setId("es_import_browse");
-        // ⚠️ Rooted at the assets folder, not above it: a reference names a file under it ({@code AssetFile}),
-        // so what was written anywhere else loads in the editor and nowhere else. The import cache is refused,
-        // since the next re-import deletes whatever is in there.
+        // Rooted at the assets folder, not above it: a reference names a file under it (AssetFile), so anything
+        // written elsewhere loads in the editor and nowhere else. The import cache is refused, since the next
+        // re-import deletes whatever is in there.
         browse.setOnClick(e -> Dialog.showFileDialog(
                         "es.import.destination",
                         LDLib2.getAssetsDir(),
@@ -417,8 +412,8 @@ public final class ModelImportDialog {
     }
 
     /**
-     * Whether the folder is added to the panels of the types written into it — asked, never assumed: what is
-     * written is referenced by its path and works either way, and a tab per folder is the author's to want.
+     * Whether the folder is added to the panels of the types written into it: asked, never assumed. What is written is
+     * referenced by its path and works either way, and a tab per folder is the author's to want.
      */
     private Configurator listFolderRow() {
         var row = new BooleanConfigurator(
@@ -460,8 +455,8 @@ public final class ModelImportDialog {
         for (T option : options) {
             Toggle toggle = new Toggle();
             toggle.setText(label.apply(option));
-            // as wide as its words: the label is flex-sized, so in a row of toggles it gets no width
-            // of its own and each option's name is drawn over the next one's
+            // as wide as its words: the label is flex-sized, so in a row of toggles it gets no width of its own and
+            // each option's name is drawn over the next one's
             toggle.toggleLabel.textStyle(style -> style.adaptiveWidth(true));
             toggle.setId(idPrefix + option.name().toLowerCase(Locale.ROOT));
             toggle.setOn(option == get.get(), false);
@@ -534,8 +529,8 @@ public final class ModelImportDialog {
             if (addSource != null) {
                 end(() -> addSource.accept(outcome.name(), outcome.source()));
             } else {
-                // opened somewhere that does not add sources (a drop on another type's panel): the
-                // library's own writable provider takes it, and the request is still answered
+                // opened somewhere that does not add sources (a drop on another type's panel): the library's own
+                // writable provider takes it, and the request is still answered
                 SourceModelResource.addToLibrary(outcome.source(), outcome.name());
                 end(null);
             }
@@ -587,8 +582,8 @@ public final class ModelImportDialog {
     }
 
     /**
-     * The one way out: {@code added} when a source was made and has to be added, else the
-     * request's {@code onDone}. Runs once — cancelling lands here too, through the dialog closing.
+     * The one way out: {@code added} when a source was made and has to be added, else the request's {@code onDone}.
+     * Runs once; cancelling lands here too, through the dialog closing.
      */
     private void end(@Nullable Runnable added) {
         if (ended) {

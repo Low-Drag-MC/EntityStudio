@@ -14,46 +14,30 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * <b>What the viewport draws on top of the scene, and which of it the author wants to see.</b>
+ * What the viewport draws on top of the scene, and which of it the author wants to see: Unity's Gizmos dropdown.
+ * Every kind of helper geometry the editor can draw is named, listed and individually switchable, and on until
+ * somebody turns it off. This holds the list; {@link com.lowdragmc.entitystudio.gui.editor.view.GizmoOptions} turns
+ * it into the menu.
  *
- * <p>Unity's Gizmos dropdown: every kind of helper geometry the editor knows how to draw is named,
- * listed and individually switchable, and everything is on until somebody turns it off. This holds
- * the list; {@link com.lowdragmc.entitystudio.gui.editor.view.GizmoOptions} turns it into the menu.
+ * <p>A kind, not a component type: a registration carries a name as well as a drawing, and one component type may
+ * register several ("draw the collider" and "draw its channel label" are switched separately). A kind's name is a
+ * lang key shown in the menu, so two component types that draw the same idea share one switch by sharing one key.
  *
- * <h2>A kind, not a component type</h2>
+ * <p>Each kind has two switches: whether it is drawn at all, and {@link #showAll}, whether for every object or only
+ * the selected one, off to begin with. That is Unity's behaviour (a collider's wireframe appears when you select the
+ * object that carries it), and it keeps a rig with a volume on every bone from being a ball of lines.
  *
- * <p>Registration carries a <b>name</b> as well as a drawing, and one component type may register
- * several. That is the difference between "draw the collider" and "draw the collider <i>and</i> its
- * channel label": two things an author switches separately, from one component. A kind's name is a
- * lang key and it is what appears in the menu, so two component types that draw the same idea can
- * share one switch by sharing one key.
+ * <p>A hidden gizmo is not clickable either: {@link #pickShape} honours the same switches as {@link #draw},
+ * {@link #showAll} included, as Unity's gizmo picking follows gizmo visibility; a viewport that answers a click with
+ * something the author cannot see is worse. The consequence is deliberate: with {@code showAll} off, a click in the
+ * viewport selects nothing and the Hierarchy is how an object is reached; the kind's Show All puts click-to-select
+ * back.
  *
- * <h2>Drawn for the selected object, or for all of them</h2>
+ * <p>A disabled component draws nothing ({@link ESComponent#isActive()}: its own switch and its object's place in the
+ * tree). A gizmo pictures what a component is doing, and an outline left by a collider that was switched off lies
+ * about where the volume is.
  *
- * <p>Each kind has <b>two</b> switches. The first is whether it is drawn at all; the second,
- * {@link #showAll}, is whether it is drawn for every object or only for the one that is selected,
- * and it is <b>off</b> to begin with. That is Unity's behaviour — a collider's wireframe appears
- * when you select the object that carries it, and the Gizmos dropdown is where you ask for all of
- * them at once — and it is what keeps a rig with a volume on every bone from being a ball of lines.
- *
- * <h2>⚠️ A hidden gizmo is not clickable either</h2>
- *
- * <p>{@link #pickShape} honours the same switches {@link #draw} does, {@link #showAll} included. The
- * alternative — drawing nothing but still selecting — is a viewport that answers a click with
- * something the author cannot see, which is worse than either. Unity does the same: gizmo picking
- * follows gizmo visibility. ⚠️ The consequence is real and deliberate: with {@code showAll} off, a
- * click in the viewport selects nothing, and the Hierarchy is how an object is reached. Turning the
- * kind's <i>Show All</i> on is what puts click-to-select back.
- *
- * <h2>⚠️ A disabled component draws nothing</h2>
- *
- * <p>{@link ESComponent#isActive()}, which is the component's own switch <i>and</i> its object's
- * place in the tree. A gizmo is a picture of what a component is doing, so one that is not running
- * has no picture to show — and an outline left behind by a collider that was switched off is a lie
- * about where the volume is, not a leftover.
- *
- * <p>This only exists when there is an editor. See {@link IComponentGizmo} for why the in-game
- * drawer and this are separate interfaces at all.
+ * <p>Editor only; {@link IComponentGizmo} says why the in-game drawer is a separate interface.
  */
 public final class ComponentGizmos {
 
@@ -104,8 +88,8 @@ public final class ComponentGizmos {
     }
 
     /**
-     * Whether this kind is being drawn at all. On unless somebody said otherwise — an author who
-     * adds a component should see what it does without going looking for a switch first.
+     * Whether this kind is being drawn at all. On unless somebody said otherwise: an author who adds a component
+     * should see what it does without looking for a switch first.
      */
     public static boolean shown(String kindKey) {
         return EditorPrefs.flag(prefKey(kindKey), true);
@@ -116,11 +100,9 @@ public final class ComponentGizmos {
     }
 
     /**
-     * Whether this kind is drawn for <b>every</b> object rather than only the selected one.
-     *
-     * <p>Off by default. A character rig carries a volume on a dozen bones and an Anim Dynamics chain on
-     * several chains, and all of them at once is a ball of lines that hides the model they are
-     * supposed to be placed against.
+     * Whether this kind is drawn for every object rather than only the selected one. Off by default: a rig's volumes
+     * on a dozen bones and its Anim Dynamics chains, all at once, are a ball of lines hiding the model they are placed
+     * against.
      */
     public static boolean showAll(String kindKey) {
         return EditorPrefs.flag(allKey(kindKey), false);
@@ -144,11 +126,8 @@ public final class ComponentGizmos {
     }
 
     /**
-     * Draws every gizmo an object's components ask for and the author has left switched on.
-     *
-     * <p>⚠️ <b>Every component, not the first.</b> One object may carry a camera and a collider and
-     * want both drawn; this is not the "which component describes this entity" question that
-     * {@code ESEntityRuntime.find} answers.
+     * Draws every gizmo an object's components ask for and the author has left switched on: every component, not the
+     * first, since one object may carry a camera and a collider and want both drawn.
      */
     @SuppressWarnings("unchecked")
     public static void draw(ESObject object, GizmoContext context) {
@@ -160,10 +139,9 @@ public final class ComponentGizmos {
                 if (!draws(entry.kindKey(), context.selected())) {
                     continue;
                 }
-                // ⚠️ The object's WHOLE transform, scale included — every gizmo here describes
-                // something that scales with the object it is on. A collider does too: its volume is
-                // built at the object's world scale (`ColliderComponent.worldScale`), the way a Unity
-                // collider follows its Transform's lossy scale.
+                // The object's whole transform, scale included: every gizmo here describes something that scales
+                // with its object. A collider too: its volume is built at the object's world scale
+                // (ColliderComponent.worldScale), as a Unity collider follows its Transform's lossy scale.
                 context.poseStack().pushPose();
                 context.poseStack().mulPose(object.transform().localToWorld());
                 ((IComponentGizmo<ESComponent>) entry.gizmo()).draw(component, object, context);
@@ -175,9 +153,8 @@ public final class ComponentGizmos {
     /**
      * The union of what an object's components can be clicked on, in the object's local space.
      *
-     * <p>{@link Shapes#empty()} when none of them has anything to point at — an object with only a
-     * mover on it is still selectable from the Hierarchy, and it would be worse for the viewport to
-     * claim a hit where nothing is drawn.
+     * <p>{@link Shapes#empty()} when none of them has anything to point at: an object with only a mover is still
+     * selectable from the Hierarchy, and the viewport should not claim a hit where nothing is drawn.
      *
      * @param selected whether this is the selected object, for the same rule {@link #draw} follows
      */

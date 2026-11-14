@@ -6,9 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>What is selected in the curve asset editor</b> — Unreal's {@code FCurveEditorSelection} ({@code CurveEditorSelection.cpp})
- * for one curve: per key, which of its parts — the key itself, its arriving handle, its leaving handle — are selected, the keys
- * in the order first selected. A key is its own handle, so a key moved in time stays selected.
+ * What is selected in the curve asset editor — Unreal's {@code FCurveEditorSelection} for one curve: per key, which of
+ * its parts — the key itself, its arriving handle, its leaving handle — are selected, the keys in the order first
+ * selected. A key is its own handle, so a key moved in time stays selected.
  *
  * <p>Unreal leaves an empty entry behind when the last part of a curve's selection is taken away ({@code Remove}), which then
  * counts as "something selected"; here nothing selected is nothing selected.
@@ -99,7 +99,7 @@ public final class CurveEditorSelection {
     }
 
     /**
-     * Unreal's {@code Toggle} ({@code CurveEditorSelection.cpp:331-353}): a key selected in any part has the parts taken
+     * Unreal's {@code Toggle}: a key selected in any part has the parts taken
      * away — never added, so Ctrl on a selected key's handle selects nothing more — and a key not selected gets them.
      */
     public void toggle(RichCurveKey key, int parts) {

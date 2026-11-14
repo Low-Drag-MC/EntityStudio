@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The Inspector on a body of the running world (doc 63 §11.19): where it is, its yaw and its pitch, read off the side the
- * switch shows. ⚠️ Written to the server whichever it is, at once, and this client's copy placed too: a row reads its
+ * switch shows. Written to the server whichever it is, at once, and this client's copy placed too: a row reads its
  * value back every tick, and one a tick behind what was typed would type over it.
  */
 public final class RuntimeEntityInspector implements IConfigurable {
@@ -100,7 +100,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
         return row;
     }
 
-    /** ⚠️ A body this client predicts is placed here whichever side is shown: the server's frames would not bring it. */
+    /** A body this client predicts is placed here whichever side is shown: the server's frames would not bring it. */
     private void move(double x, double y, double z, float yaw, float pitch) {
         Vec3 at = new Vec3(x, y, z);
         ServerSide.moveBody(entity.getId(), at, yaw, pitch);

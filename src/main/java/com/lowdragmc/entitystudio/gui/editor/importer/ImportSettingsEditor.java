@@ -17,21 +17,14 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>The import settings of one source model, as inspector rows</b> — and what the import writes,
- * one row per asset the file holds.
- *
- * <p>They were reachable in every way but the one that matters: persisted per source, hashed into
- * the cache's freshness check ({@code SourceCache.ensureParsed} re-imports when the hash changes),
- * used by the importer — and never shown. So {@code rotateY180} was a knob that existed to answer a
- * per-model question and could only be answered one way, and a model authored facing the other way
- * came in backwards with nothing to do about it but rotate the prefab afterwards. That workaround
- * is worse than it looks: anything that builds a tree from the source again (a drop into the
+ * The import settings of one source model as inspector rows, and what the import writes, one row per asset the file
+ * holds. The settings answer per-model questions ({@code rotateY180}: which way the model was authored), and rotating
+ * the prefab afterwards is no substitute: anything that builds a tree from the source again (a drop into the
  * Hierarchy, {@code CharacterExample}) throws the rotation away.
  *
- * <p><b>Changing one re-imports.</b> That is not a courtesy either — the derived cache is what the
- * setting produced, so a setting the cache does not match is a lie that survives until the file
- * changes. The re-import is the expensive part and it is why these are rows rather than live
- * sliders: each edit costs a parse of the whole model.
+ * <p>Changing one re-imports: the derived cache is what the setting produced, so a setting the cache does not match is
+ * a lie that survives until the file changes. Each edit costs a parse of the whole model, which is why these are rows
+ * rather than live sliders.
  *
  * <p>The import dialog builds the same rows, where a change only changes what the dialog will do.
  */
@@ -40,12 +33,10 @@ public final class ImportSettingsEditor {
     private ImportSettingsEditor() {}
 
     /**
-     * Rows for {@code settings}, handing a whole new record to {@code onChange} after each edit.
+     * Rows for {@code settings}, handing a whole new record to {@code onChange} after each edit: a record, so the
+     * caller sees "the settings changed" as one event with one re-import.
      *
-     * <p>A record, so every row rebuilds the value rather than mutating it — which is what lets the
-     * caller treat "the settings changed" as one event with one re-import, instead of five.
-     *
-     * @param contents what the file holds, per kind — a row each; empty when it is not known
+     * @param contents what the file holds, per kind, a row each; empty when it is not known
      */
     public static IConfigurable of(
             Supplier<ImportSettings> settings,
@@ -63,8 +54,8 @@ public final class ImportSettingsEditor {
     }
 
     /**
-     * The kinds a size or a facing reaches: everything with positions baked into it — the rig's bind
-     * pose, the vertices, the clips' tracks, the bodies' shapes. A material has none.
+     * The kinds a size or a facing reaches: everything with positions baked into it (the rig's bind pose, the
+     * vertices, the clips' tracks, the bodies' shapes). A material has none.
      */
     private static final Set<ImportedKind> SHAPED =
             EnumSet.of(ImportedKind.SKELETON, ImportedKind.MESH, ImportedKind.ANIMATION, ImportedKind.PHYSICS);
@@ -84,9 +75,8 @@ public final class ImportSettingsEditor {
             Consumer<ImportSettings> onChange,
             Set<ImportedKind> kinds) {
         if (!Collections.disjoint(SHAPED, kinds)) {
-            // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
-            // no unit convention, so "how tall should this be" is a question an author can answer
-            // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
+            // above Scale Factor, because it is the one normally used: glTF carries no unit convention, so "how tall
+            // should this be" is answerable and "multiply every vertex by 0.024" is not. Zero hands control back.
             group.addConfigurator(number(
                     "es.import.fit_height",
                     "es.import.fit_height.tips",
@@ -145,14 +135,12 @@ public final class ImportSettingsEditor {
     }
 
     /**
-     * One group per kind the file has: a switch for the whole kind first, then a row per asset.
+     * One group per kind the file has: a switch for the whole kind first, then a row per asset. The switch is Unity's
+     * Import Animation / Material Creation Mode: off takes out everything of the kind, including whatever a re-exported
+     * file adds later. The rows take single assets out; see {@link ImportSelection#withItem} for why emptying them by
+     * hand turns the switch off too.
      *
-     * <p>The switch is Unity's <i>Import Animation</i> / <i>Material Creation Mode</i>: off takes out
-     * everything of the kind, including whatever a re-exported file adds later. The rows below take
-     * single assets out — see {@link ImportSelection#withItem} for why emptying them by hand turns the
-     * switch off too.
-     *
-     * @param label what an asset's row reads — its name, or more (the dialog adds where it will land)
+     * @param label what an asset's row reads: its name, or more (the dialog adds where it will land)
      */
     public static void addContentRows(
             ConfiguratorGroup group,
@@ -211,7 +199,7 @@ public final class ImportSettingsEditor {
         return "es_import_item_" + kind.folder + "_" + name.replaceAll("[^A-Za-z0-9_]", "_");
     }
 
-    /** ⚠️ The tips key as a literal at every call — {@code LangCoverageTest} only sees literals. */
+    /** The tips key is a literal at every call: {@code LangCoverageTest} only sees literals. */
     private static BooleanConfigurator bool(String key, String tips, Supplier<Boolean> get, Consumer<Boolean> set) {
         var row = new BooleanConfigurator(key, get, set, get.get(), true);
         row.setTips(tips);
@@ -234,12 +222,10 @@ public final class ImportSettingsEditor {
     }
 
     /**
-     * Re-imports {@code updated}, on the assumption the caller has already stored it.
-     *
-     * <p>It does <b>not</b> write the source back — the caller owns the provider it came from, and
-     * a helper here would have to guess which. Order matters and the caller has to get it right:
-     * the cache's freshness test compares the stored settings hash, so the library must already
-     * hold the new record before this asks whether anything changed.
+     * Re-imports {@code updated}, on the assumption the caller has already stored it. It does not write the source
+     * back: the caller owns the provider it came from, and a helper here would have to guess which. Store first: the
+     * library's record is what later cache checks ({@code SourceCache.checkAll}) compare against, so the two must
+     * agree.
      */
     public static void apply(SourceModel updated) {
         EntityStudio.LOGGER.info("[es] re-importing {} with {}", updated.fileName(), updated.settings());

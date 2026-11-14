@@ -14,10 +14,10 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Makes a {@link NavFilterName} field render as a dropdown of the <b>registered</b> query filters, blank — the default
- * one where it is used — first; built when the row is drawn, since filters are a registry an add-on adds to.
+ * Makes a {@link NavFilterName} field render as a dropdown of the registered query filters, blank (the default one
+ * where it is used) first; built when the row is drawn, since filters are a registry an add-on adds to.
  *
- * <p>⚠️ A name nothing registered stays a candidate of its own, for {@link ChannelNameAccessor}'s reason: otherwise the
+ * <p>A name nothing registered stays a candidate of its own, for {@link ChannelNameAccessor}'s reason: otherwise the
  * selector would write its first entry back into the asset the moment the row appeared.
  */
 @LDLRegisterClient(name = "es_nav_filter_name", registry = "ldlib2:configurator_accessor")

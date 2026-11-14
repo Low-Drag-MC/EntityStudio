@@ -18,12 +18,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Library container for {@link Montage} assets — {@code .es_montage.nbt} files (doc 24 §4.1),
- * the extension derived from {@link #getName()} by {@link Resource#getFileExtension()}.
+ * Library container for {@link Montage} assets: {@code .es_montage.nbt} files (doc 24 §4.1), the extension derived
+ * from {@link #getName()} by {@link Resource#getFileExtension()}.
  *
- * <p>A montage is authored, never imported, so every one is writable where it lives; "new" makes
- * an empty one with the default slot and the {@code Default} section, which is what Unreal's
- * montage factory produces before a clip is dropped in.
+ * <p>A montage is authored, never imported, so every one is writable where it lives; "new" makes an empty one with
+ * the default slot and the {@code Default} section, what Unreal's montage factory produces before a clip is dropped
+ * in.
  */
 public class MontageResource extends Resource<Montage> {
     public static final MontageResource INSTANCE = new MontageResource();
@@ -49,10 +49,10 @@ public class MontageResource extends Resource<Montage> {
             try {
                 return MontageCodec.read(compound);
             } catch (RuntimeException malformed) {
-                // ⚠️ The model's constructors REFUSE nonsense (an unnamed slot, a segment that
-                // loops zero times, two sections of one name) and the library reads every file in
-                // a folder to list it — so without this one bad file throws out of the listing and
-                // the whole panel is empty, naming nothing.
+                // The model's constructors refuse nonsense (an unnamed slot, a segment that loops zero times, two
+                // sections of one name), and anything walking the library's values reads every file in a folder:
+                // without this one bad file throws out of the walk (a panel listing them came up empty, naming
+                // nothing). LDLib2's file provider catches only IO errors.
                 EntityStudio.LOGGER.warn("montage: a file could not be read and is listed as empty", malformed);
                 return empty("Montage");
             }

@@ -12,8 +12,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Handles on a joint's limits</b> (doc 56 §17.6 first item, beyond UE — Unity's joint handles, Ragdoll Dynamics'): on the
- * one selected joint, a dot at each end of each limited swing on the cone's rim and at each end of the twist's fan. Dragging
+ * Handles on a joint's limits (doc 56 §17.6 first item, beyond UE — Unity's joint handles, Ragdoll Dynamics'): on the one
+ * selected joint, a dot at each end of each limited swing on the cone's rim and at each end of the twist's fan. Dragging
  * one sets that limit to where the cursor is about the joint — a swing's limit is both ways at once; a twist end moves the
  * other end with it, the middle staying, and with Alt only the end dragged moves (as the size handles). Worked out on the
  * plane the limit turns in, in the joint's parent frame as it stood when the drag began.

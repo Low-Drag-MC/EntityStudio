@@ -22,40 +22,29 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A document editor for one input asset.</b> Double-click opens it, edits are yours until you
- * press Save, and closing without saving throws them away.
+ * A document editor for one input asset. Double-click opens it, edits are the author's until Save, and closing
+ * without saving throws them away.
  *
- * <h2>⚠️ Why this is a view again, after two rounds of not being one</h2>
- *
- * <p>The version this replaces put the asset straight into the editor's shared Inspector panel and
- * wrote it back on <b>every keystroke</b>. That is the whole objection, and it is not about taste:
+ * <p>A view, not the editor's shared Inspector panel written back on every keystroke, which is what it replaced:
  *
  * <ul>
- *   <li><b>There is no such thing as cancelling.</b> The file is already written by the time you
- *       decide the number was wrong, so "close without saving" cannot exist and neither can a dirty
- *       marker — there is nothing to be dirty.</li>
- *   <li><b>A built-in cannot be shown safely.</b> The Inspector edits the object it is handed, and a
- *       built-in is a shared constant every prefab in the game reads by identity. The last version
- *       worked around that by handing it a copy with hit-testing switched off — which looks exactly
- *       like an editable panel that has stopped responding.</li>
- *   <li><b>It fights the panel.</b> The Inspector shows whatever is selected; selecting an object in
- *       the Hierarchy silently replaces the asset you were editing.</li>
+ *   <li>nothing could be cancelled: the file is written by the time the author decides the number was wrong, so there
+ *       is no "close without saving" and no dirty marker;</li>
+ *   <li>a built-in could not be shown safely: the Inspector edits the object it is handed, and a built-in is a shared
+ *       constant every prefab reads by identity. The replaced version handed it a copy with hit testing switched off,
+ *       which looks exactly like an editable panel that has stopped responding;</li>
+ *   <li>it fought the panel: the Inspector shows whatever is selected, so selecting an object in the Hierarchy
+ *       silently replaced the asset being edited.</li>
  * </ul>
  *
- * <p>So this is {@code ClipEditorView}'s shape, which the project already had for exactly these
- * reasons: a working copy, a version counter, a Save that can fail, a {@code *} in the tab title,
- * and the same save-before-close prompt every document editor here shows.
+ * <p>So this is {@code ClipEditorView}'s shape: a working copy, a version counter, a Save that can fail, a {@code *} in
+ * the tab title, and the save-before-close prompt every document editor here shows. The Inspector widget is still used
+ * inside it, over a copy this view owns, as {@code ClipDetailsPanel} uses one: what was wrong was writing through the
+ * editor's panel, not rendering configurator rows.
  *
- * <p><b>The Inspector <i>widget</i> is still used</b>, and that is not the same thing — it is an
- * element inside this view, over a copy this view owns, exactly as {@code ClipDetailsPanel} uses
- * one. What was wrong was writing through the editor's panel, not rendering configurator rows.
- *
- * <h2>Read-only</h2>
- *
- * <p>A built-in opens, reads, and cannot be saved: the Save button is inactive, the status says so,
- * and <b>Create Editable Copy</b> is the way out — LDLib2's own "copy to" dialog, over every
- * writable provider of the type. Editing the copy is the supported way to fork one, and it is the
- * answer {@code BuiltinResourceProvider.canCopy} was written for.
+ * <p>Read-only: a built-in opens, reads, and cannot be saved. The Save button is inactive, the status says so, and
+ * Create Editable Copy (LDLib2's "copy to" dialog over every writable provider of the type, what
+ * {@code BuiltinResourceProvider.canCopy} was written for) is the supported way to fork one.
  *
  * @param <T> the asset type, which is also the editable object — see {@code InputActionDef}
  */
@@ -66,9 +55,8 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
     public static final String LIVE_WHEN_READ_ONLY = "es-live-when-read-only";
 
     /**
-     * ⚠️ <b>A detached copy, never the library's object.</b> This is what makes closing without
-     * saving mean anything: the asset the game is reading is untouched until {@link #save()} puts
-     * this one in its place.
+     * A detached copy, never the library's object: what makes closing without saving mean anything. The asset the
+     * game is reading is untouched until {@link #save()} puts this one in its place.
      */
     private final T working;
 
@@ -106,12 +94,10 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
             layout.flex(1);
         });
         addChild(inspector);
-        // One listener at the root catches every edit anywhere in the tree, including inside a
-        // trigger's own fields and inside a binding row's nested selectors.
-        // ⚠️ <b>No listener at all when it is read-only, so nothing can ever be dirty.</b> That is
-        // what makes closing a built-in close, rather than asking whether to save a document that
-        // has no Save. Guarding it in onClose instead would leave a tab titled with a "*" over an
-        // asset nobody can write.
+        // One listener at the root catches every edit anywhere in the tree, including inside a trigger's own fields
+        // and a binding row's nested selectors. None at all when read-only, so nothing can ever be dirty: closing a
+        // built-in then closes rather than asking whether to save a document that has no Save. Guarding it in onClose
+        // instead would leave a "*" in the title of an asset nobody can write.
         inspect();
         if (working instanceof StructureChanging changing) {
             // a document whose rows depend on a choice made in one of them (a material's shader):
@@ -134,16 +120,14 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
     }
 
     /**
-     * Switches an element and <b>everything under it</b> out of hit testing.
+     * Switches an element and everything under it out of hit testing.
      *
-     * <p>⚠️ <b>Recursive, and it has to be.</b> {@code UIElement.hitTest} descends into children
-     * <i>before</i> it consults {@code isAllowHitTest}, which only decides whether <i>that</i>
-     * element may be the target. Setting it on the group alone therefore blocks the group and leaves
-     * every row inside it live — which is what "read-only" meant here until somebody typed into a
-     * built-in and found the tab asking whether to save.
+     * <p>Recursive, as it has to be: {@code UIElement.hitTest} descends into children before it consults
+     * {@code isAllowHitTest}, which only decides whether that element may be the target. Set on the group alone, it
+     * blocks the group and leaves every row inside it live.
      *
-     * <p>Only the configurator group, never the Inspector: the scroller is an ancestor of this
-     * subtree, so it still takes the wheel and a long document can still be read.
+     * <p>Only the configurator group, never the Inspector: the scroller is an ancestor of this subtree, so it still
+     * takes the wheel and a long document can still be read.
      */
     private static void refuseClicks(UIElement element) {
         // a part that changes nothing in the asset — a chain preset's test rope — is there to be tried on a built-in
@@ -175,8 +159,8 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         save.setText("es.input.save").setOnClick(e -> save()).setId("es_input_save");
         save.style(style ->
                 style.tooltips(Component.translatable(writable ? "es.input.save.tips" : "es.input.save.read_only")));
-        // ⚠️ Follows the dirty flag on the row's tick rather than being set once at build time — a
-        // saved document offering a live Save button reads as "my save did nothing".
+        // follows the dirty flag on the row's tick rather than being set once at build time: a saved document offering
+        // a live Save button reads as "my save did nothing"
         row.addEventListener(UIEvents.TICK, e -> save.setActive(writable && isDirty()));
 
         Label status = new Label();
@@ -190,9 +174,8 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         status.layout(layout -> layout.flex(1).heightPercent(100));
 
         row.addChildren(save);
-        // ⚠️ Only where it means something. "Create Editable Copy" is the way OUT of a read-only
-        // asset; on one you can already edit it is a second, worse route to the panel's own Copy —
-        // and it invites the reading that saving is somehow not available here either.
+        // only where it means something: "Create Editable Copy" is the way out of a read-only asset; on one already
+        // editable it is a second, worse route to the panel's own Copy, and suggests saving is not available here
         if (!writable) {
             Button copy = new Button();
             copy.setText("es.input.make_copy")

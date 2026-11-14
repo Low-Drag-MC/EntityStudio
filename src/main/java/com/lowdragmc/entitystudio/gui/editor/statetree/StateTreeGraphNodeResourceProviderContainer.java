@@ -19,7 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Tuple;
 
 /**
- * <b>The Resources panel's page of state tree nodes written as graphs</b>: Add asks which kind first — a task, a condition,
+ * The Resources panel's page of state tree nodes written as graphs: Add asks which kind first — a task, a condition,
  * an evaluator or a consideration, Unreal's parent class picked as a Blueprint is made — and a double-click opens it in
  * {@link StateTreeGraphNodeEditorView}.
  */

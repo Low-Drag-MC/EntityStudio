@@ -40,9 +40,9 @@ import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>A curve drawn where it is used</b> — Unreal's legacy {@code SCurveEditor} ({@code UnrealEd/Private/SCurveEditor.cpp}), for
- * one rich curve: the plot of a curve field's row ({@link CurveFieldConfigurator}), as Unreal's {@code FRuntimeFloatCurve} row
- * shows one. Unreal's behaviour, gesture for gesture (doc 52 research {@code ue-curves.md} §3.2):
+ * A curve drawn where it is used — Unreal's legacy {@code SCurveEditor}, for one rich curve: the plot of a curve field's
+ * row ({@link CurveFieldConfigurator}), as Unreal's {@code FRuntimeFloatCurve} row shows one. Unreal's behaviour, gesture
+ * for gesture (doc 52 research {@code ue-curves.md} §3.2):
  *
  * <ul>
  *   <li>Left click a key or a tangent handle selects it (Ctrl or Shift adds, Ctrl on a selected one takes it out); left drag
@@ -89,7 +89,7 @@ public class InlineCurveEditor extends UIElement {
         default void gestureStarted() {}
     }
 
-    // Unreal's constants (SCurveEditor.cpp:46-53, 117)
+    // Unreal's constants (SCurveEditor's)
     private static final float KEY_SIZE = 11f;
     private static final float TANGENT_SIZE = 7f;
     private static final float CURVE_SIZE = 12f;
@@ -268,8 +268,8 @@ public class InlineCurveEditor extends UIElement {
         addEventListener(UIEvents.REMOVED, e -> endTyping());
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the
-    // owner
+    // ------------------------------------------------------------------------------------------------------------
+    // the owner
 
     @Nullable
     private RichCurve curve() {
@@ -321,8 +321,8 @@ public class InlineCurveEditor extends UIElement {
 
     /**
      * After an edit, the owner told — a drag's moves once, as it ends: one undo step and one look at the document holding the
-     * curve, not one every move (Unreal makes the drag one transaction, {@code SCurveEditor.cpp:3784-3814}). The curve is
-     * edited in place, so what draws it sees each move.
+     * curve, not one every move (Unreal makes the drag one transaction, {@code BeginDragTransaction}). The curve is edited in
+     * place, so what draws it sees each move.
      */
     private void changed() {
         if (dragState == DragState.DRAG_KEY
@@ -347,8 +347,8 @@ public class InlineCurveEditor extends UIElement {
         return y - getContentY();
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the
-    // view
+    // ------------------------------------------------------------------------------------------------------------
+    // the view
 
     /** The time axis — for a host keeping it (Unreal's {@code OnSetInputViewRange}) and a test aiming at a time. */
     public float viewMinInput() {
@@ -390,7 +390,7 @@ public class InlineCurveEditor extends UIElement {
     }
 
     /**
-     * Unreal's {@code ZoomToFitHorizontal} ({@code SCurveEditor.cpp:2591-2662}): the selected keys and their neighbours, else
+     * Unreal's {@code ZoomToFitHorizontal}: the selected keys and their neighbours, else
      * the whole curve; at least a hundredth wide; a twentieth either side. With no keys, -0.1 to 2.1.
      */
     public void zoomToFitHorizontal(boolean all) {
@@ -441,9 +441,9 @@ public class InlineCurveEditor extends UIElement {
     }
 
     /**
-     * Unreal's {@code ZoomToFitVertical} ({@code SCurveEditor.cpp:2679-2752}): the selected keys' values and their neighbours',
-     * else the curve's value range; one value takes 0 in; under a hundredth (a whole with no keys) the view as it is is
-     * widened by that much instead; a twentieth either side.
+     * Unreal's {@code ZoomToFitVertical}: the selected keys' values and their neighbours', else the curve's value range;
+     * one value takes 0 in; under a hundredth (a whole with no keys) the view as it is is widened by that much instead; a
+     * twentieth either side.
      */
     public void zoomToFitVertical(boolean all) {
         RichCurve curve = curve();
@@ -548,8 +548,8 @@ public class InlineCurveEditor extends UIElement {
         return false;
     }
 
-    // ------------------------------------------------------------------------------------------------------------ hit
-    // tests
+    // ------------------------------------------------------------------------------------------------------------
+    // hit tests
 
     /**
      * The key the press began on — Unreal's {@code HitTestKeys} at the press, the point under the mouse being LDLib2's to find
@@ -708,7 +708,7 @@ public class InlineCurveEditor extends UIElement {
         }
     }
 
-    /** Unreal's {@code TryStartDrag} ({@code SCurveEditor.cpp:1669-1797}). */
+    /** Unreal's {@code TryStartDrag}. */
     private void tryStartDrag(float x, float y) {
         float dx = x - mouseDownX;
         float dy = y - mouseDownY;
@@ -778,7 +778,7 @@ public class InlineCurveEditor extends UIElement {
         }
     }
 
-    /** Unreal's {@code ProcessDrag} ({@code SCurveEditor.cpp:1815-1895}). */
+    /** Unreal's {@code ProcessDrag}. */
     private void processDrag(float x, float y, float screenDeltaX, float screenDeltaY) {
         CurveScaleInfo scale = scaleInfo();
         float inputDeltaX = scale.pixelsPerInput == 0 ? 0 : screenDeltaX / scale.pixelsPerInput;
@@ -845,7 +845,7 @@ public class InlineCurveEditor extends UIElement {
     }
 
     /**
-     * Unreal's {@code MoveTangents} ({@code SCurveEditor.cpp:3576-3664}): the dragged handle moved by the mouse and the other
+     * Unreal's {@code MoveTangents}: the dragged handle moved by the mouse and the other
      * the opposite way, in screen space from where they were; the tangents read back off them. Not Break: both set, the key
      * User; Break: the dragged side only. Cubic either way.
      */
@@ -972,7 +972,7 @@ public class InlineCurveEditor extends UIElement {
         return tangents;
     }
 
-    /** Unreal's {@code ProcessClick} ({@code SCurveEditor.cpp:1966-2091}). */
+    /** Unreal's {@code ProcessClick}. */
     private void processClick(float x, float y, float screenX, float screenY) {
         boolean control = isCtrlDown();
         boolean shift = isShiftDown();
@@ -1056,8 +1056,8 @@ public class InlineCurveEditor extends UIElement {
     // keyboard
 
     /**
-     * Unreal's {@code OnKeyDown}: Delete deletes the selected keys; the commands' chords (CurveEditorCommands.cpp) — F fit,
-     * 1 Auto, 2 User, 3 Break, 4 Linear, 5 Constant, 0 Smart Auto, 6 Flatten.
+     * Unreal's {@code OnKeyDown}: Delete deletes the selected keys; the commands' chords ({@code FCurveEditorCommands}) —
+     * F fit, 1 Auto, 2 User, 3 Break, 4 Linear, 5 Constant, 0 Smart Auto, 6 Flatten.
      */
     private void onKeyDown(UIEvent event) {
         if (isOverlayEvent(event) || (event.modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT)) != 0) {
@@ -1265,12 +1265,12 @@ public class InlineCurveEditor extends UIElement {
         return format.format(new BigDecimal(Float.toString(value)));
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the
-    // fields
+    // ------------------------------------------------------------------------------------------------------------
+    // the fields
 
     /**
-     * Unreal's overlay ({@code SCurveEditor.cpp:322-447}): the two zoom-to-fit buttons over the plot, and the time and value
-     * fields ({@link #keyFields}, below it here); shown while hovered, or always when the UI is not hidden.
+     * Unreal's overlay (built in {@code SCurveEditor::Construct}): the two zoom-to-fit buttons over the plot, and the time
+     * and value fields ({@link #keyFields}, below it here); shown while hovered, or always when the UI is not hidden.
      */
     private void buildOverlay() {
         overlay.addClass("es-inline-curve-editor-overlay");
@@ -1298,7 +1298,7 @@ public class InlineCurveEditor extends UIElement {
         fitVertical.style(style -> style.tooltips(Component.translatable("es.curve_editor.fit_vertical")));
 
         timeLabel.setText(Component.literal(inputAxisName));
-        // ⚠️ as wide as the name: a label is otherwise as wide as its slot gives it, which here was one letter
+        // as wide as the name: a label is otherwise as wide as its slot gives it, which here was one letter
         timeLabel.textStyle(style -> style.textAlignVertical(Vertical.CENTER).adaptiveWidth(true));
         // nothing shrinks, and the fields are narrower than Unreal's 60, for the row to fit a Details row
         timeLabel.layout(layout -> layout.marginRight(3).flexShrink(0));
@@ -1358,8 +1358,8 @@ public class InlineCurveEditor extends UIElement {
 
     /** What the fields show: the selected keys' time and value when they all share it, else nothing ("Multiple Values"). */
     private void updateOverlay() {
-        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number — so it is looked
-        // at
+        // a field holding no number (emptied, a lone "-") tells no one — LDLib2 keeps its last number —
+        // so it is looked at
         if (typing
                 && ((timeField.isFocused() && timeField.isError())
                         || (valueField.isFocused() && valueField.isError()))) {
@@ -1611,7 +1611,7 @@ public class InlineCurveEditor extends UIElement {
         return Long.highestOneBit(value - 1) << 1 & 0xFFFFFFFFL;
     }
 
-    /** Unreal's {@code PaintGridLines} ({@code SCurveEditor.cpp:1135-1240}): lines and their numbers, a power of two apart. */
+    /** Unreal's {@code PaintGridLines}: lines and their numbers, a power of two apart. */
     private void paintGridLines(GuiGraphics graphics, CurveScaleInfo scale, float left, float top) {
         float gridPixelSpacing = Math.min(Math.min(scale.width, scale.height) / 1.5f, MAX_GRID_PIXEL_SPACING);
         // time
@@ -1656,7 +1656,7 @@ public class InlineCurveEditor extends UIElement {
     }
 
     /**
-     * Unreal's {@code PaintCurve} ({@code SCurveEditor.cpp:858-938}): flat lines before the first key and after the last
+     * Unreal's {@code PaintCurve}: flat lines before the first key and after the last
      * whatever the extrapolation; with fewer than two keys one flat line at the value at 0; each segment by its first key's
      * interpolation ({@code CreateLinesForSegment}: Constant a step, Linear a line, Cubic the curve a pixel at a time, None
      * nothing). One line through all of it, so that it bends at its keys rather than being segments laid end to end.

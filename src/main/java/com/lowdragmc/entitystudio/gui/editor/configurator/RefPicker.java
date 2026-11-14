@@ -26,7 +26,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What an object or component reference points at</b>, picked from the prefab's own tree: None first, then the
+ * What an object or component reference points at, picked from the prefab's own tree: None first, then the
  * Hierarchy as it stands. For a component, an object is only a way through to the components on it that the field
  * takes, and an object with none of those anywhere under it is left out. A search keeps the tree's shape — what matches
  * with everything above it — and a component matches by its object's name too, so typing a bone's name lists what is on

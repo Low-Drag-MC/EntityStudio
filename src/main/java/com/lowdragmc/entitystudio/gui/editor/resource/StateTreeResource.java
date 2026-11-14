@@ -12,9 +12,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>A state tree</b> — Unreal's {@code UStateTree} asset (doc 52): a plain {@link Resource} over the file's payload, as
- * {@link SenseResource} is, so the runtime's "saved again" check by identity holds; a double-click opens the three-pane
- * editor ({@link StateTreeResourceProviderContainer}).
+ * A state tree: Unreal's {@code UStateTree} asset (doc 52). A plain {@link Resource} over the file's payload, as
+ * {@link SenseResource} is, so the runtime's "saved again" check by identity holds; a double-click opens the
+ * three-pane editor ({@link StateTreeResourceProviderContainer}).
  */
 public class StateTreeResource extends Resource<CompoundTag> {
 

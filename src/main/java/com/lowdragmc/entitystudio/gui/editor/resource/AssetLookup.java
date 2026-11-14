@@ -10,11 +10,10 @@ import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Name-based asset lookup that REFRESHES the providers before searching (throttled).
- * Providers normally rescan only when their panel ticks ({@code ResourceProviderContainer
- * .screenTick}) — components resolving references must not depend on a panel being open
- * (the "imported but nothing renders until I click the mesh tab" bug). Photon's
- * MeshResource does the same refresh-before-list dance.
+ * Asset lookup that refreshes the providers before searching (throttled). Providers otherwise rescan only when their
+ * panel ticks ({@code ResourceProviderContainer.screenTick}), and components resolving references must not depend on
+ * a panel being open (an import rendered nothing until the mesh tab was clicked). Photon's MeshResource refreshes
+ * before listing too.
  */
 public final class AssetLookup {
     private static final long REFRESH_INTERVAL_NANOS = 500_000_000L;
@@ -23,10 +22,10 @@ public final class AssetLookup {
     private AssetLookup() {}
 
     /**
-     * Resolves an asset reference. The canonical form is a serialized {@link IResourcePath}
-     * ({@code "type(path)"}): direct provider lookup, no duplicate-name ambiguity. A reference
-     * that doesn't parse as a path is treated as a legacy display-name reference (pre-path
-     * saves, PrefabBuilder output) and falls back to an entry scan.
+     * Resolves an asset reference. The canonical form is a serialized {@link IResourcePath} ({@code "type(path)"}):
+     * direct provider lookup, no duplicate-name ambiguity. A reference that doesn't parse as a path is treated as a
+     * legacy display-name reference (saves from before path references, and {@code PrefabBuilder.materialRef} when the
+     * cache file is missing) and falls back to an entry scan.
      */
     @Nullable
     public static <T> T findByRef(Resource<T> resource, @Nullable String ref) {
@@ -56,15 +55,13 @@ public final class AssetLookup {
     }
 
     /**
-     * <b>Where a reference points</b> — its path, found without reading the asset or anything else in the
-     * library: the path form is its own answer, a legacy name is the first entry listed under it, as
-     * {@link #findByRef} resolves them.
+     * Where a reference points: its path, found without reading the asset or anything else in the library. The path
+     * form is its own answer, a legacy name is the first entry listed under it, as {@link #findByRef} resolves them.
      *
-     * <p>⚠️⚠️⚠️ <b>Not {@code ResourceInstance.findResourcePath(value)}</b>, which answers a different
-     * question — where a <i>value</i> lives — by reading every entry until one is the same object. With the
-     * providers reading lazily that is the whole library off disk, on the render thread: opening her big
-     * laser's montage read all 46 of the library's clips and the import cache's 300-odd behind them — 16.7 s
-     * — to find the path of a clip whose reference already was that path.
+     * <p>Use this, not {@code ResourceInstance.findResourcePath(value)}, which answers where a value lives by reading
+     * every entry until one is the same object. With the providers reading lazily that is the whole library off disk,
+     * on the render thread: opening one montage once read the library's clips and the import cache's 300-odd behind
+     * them (16.7 s) to find the path of a clip whose reference already was that path.
      */
     @Nullable
     public static <T> IResourcePath pathOf(Resource<T> resource, @Nullable String ref) {
@@ -83,11 +80,9 @@ public final class AssetLookup {
     }
 
     /**
-     * Says out loud that a name reference had more than one candidate.
-     *
-     * <p>This is the failure the path form exists to prevent, and it is invisible from the outside:
-     * the asset resolves, the model renders, and it is the wrong one. Once per (type, name) — it is
-     * reached from resolve paths that run every frame.
+     * Says out loud that a name reference had more than one candidate: the failure the path form exists to prevent,
+     * invisible from outside (the asset resolves, the model renders, and it is the wrong one). Once per (type, name):
+     * it is reached from resolve paths that run every frame.
      */
     private static void warnAmbiguous(Resource<?> resource, String ref, int matches) {
         WarnOnce.warn(
@@ -102,32 +97,31 @@ public final class AssetLookup {
     /**
      * Human-readable name of a reference: path form → its resource name; legacy names as-is.
      *
-     * <p>The cache writes derived assets as {@code <name>.es_animation.nbt}, and a file path only
-     * strips the LAST extension — so the raw resource name still trails an {@code .es_<type>}
-     * marker that says nothing the surrounding UI does not (the row is already labelled "Clip").
-     * It is dropped here, once, for every place that shows an asset reference.
+     * <p>The cache writes derived assets as {@code <name>.es_animation.nbt}, and a file path only strips the last
+     * extension, so the raw resource name still trails an {@code .es_<type>} marker that says nothing the surrounding
+     * UI does not (the row is already labelled "Clip"). It is dropped here, once, for every place that shows an asset
+     * reference.
      */
     public static String displayName(@Nullable String ref) {
         return assetName(ref);
     }
 
-    /** The same for a path in hand — what a tab's title asks every frame, without writing the path out to parse it back. */
+    /**
+     * The same for a path in hand: what a tab's title asks every frame, without writing the path out to parse it back.
+     */
     public static String displayName(IResourcePath path) {
         return stripAssetTypeSuffix(path.getResourceName());
     }
 
     /**
-     * The name an asset's own PATH spells — {@code cache/<uuid>/animation/idle.es_animation.nbt}
-     * is {@code idle}, whoever else in the library is also called that.
+     * The name an asset's own path spells: {@code cache/<uuid>/animation/idle.es_animation.nbt} is {@code idle},
+     * whoever else in the library is also called that.
      *
-     * <p>⚠️ <b>This, not the name a listing hands back, is what code matches a wanted asset
-     * against.</b> The name in a listing is the name the PANEL shows, and the cache provider
-     * renames colliding plain names for the panel: the first source in uuid order keeps
-     * {@code idle} and every later one becomes {@code "idle (spider)"}. An equality test against
-     * the listed name therefore finds the asset of whichever model happens to sort first and
-     * nothing at all for the others — which is a build of the spider example failing with "the
-     * spider import has no clip called 'idle'" on a library whose spider folder has exactly that
-     * file. The path name is unaffected by who else is in the library.
+     * <p>This, not the name a listing hands back, is what code matches a wanted asset against. A listing's name is
+     * the one the panel shows, and the cache provider renames colliding plain names for the panel: the first source in
+     * uuid order keeps {@code idle} and every later one becomes {@code "idle (<source>)"}. An equality test against
+     * the listed name finds the asset of whichever model sorts first and nothing for the others. The path name is
+     * unaffected by who else is in the library.
      */
     public static String assetName(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) return "";
@@ -140,7 +134,7 @@ public final class AssetLookup {
         return dot > 0 && name.startsWith("es_", dot + 1) ? name.substring(0, dot) : name;
     }
 
-    /** All assets as (serialized path, display name) pairs — dropdown candidates. */
+    /** All assets as (serialized path, display name) pairs: dropdown candidates. */
     public static List<Map.Entry<String, String>> listRefs(Resource<?> resource) {
         refresh(resource);
         List<Map.Entry<String, String>> refs = new ArrayList<>();
@@ -151,12 +145,9 @@ public final class AssetLookup {
     }
 
     /**
-     * All assets as (path, value) pairs — refreshed first, like everything else here.
-     *
-     * <p>The path rather than the display name, because a caller that wants to know <i>where</i> an
-     * asset came from cannot ask its name: names collide across source models by design (the cache
-     * provider even has a whole display-name override map for it), and the path is the only thing
-     * that is unique.
+     * All assets as (path, value) pairs, refreshed first like everything else here. The path rather than the display
+     * name: names collide across source models by design (the cache provider has a display-name override map for
+     * it), and the path is the only thing that is unique.
      */
     public static <T> List<Map.Entry<IResourcePath, T>> listEntries(Resource<T> resource) {
         refresh(resource);
@@ -171,22 +162,22 @@ public final class AssetLookup {
     }
 
     /**
-     * All entries of the resource, refreshed first, each with the provider holding it — what a listing that says where an
-     * asset comes from (built-in or a library folder) and what the panel calls it ({@code getResourceName}) reads.
+     * All entries of the resource, refreshed first, each with the provider holding it: what a listing reads that says
+     * where an asset comes from (built-in or a library folder) and what the panel calls it ({@code getResourceName}).
      */
     public static <T> List<ResourceInstance.ResourceEntry<T>> listResourceEntries(Resource<T> resource) {
         refresh(resource);
         return resource.getResourceInstance().listAllResourceEntries();
     }
 
-    /** @deprecated legacy name-only lookup — use {@link #findByRef} (accepts both forms). */
+    /** @deprecated legacy name-only lookup; use {@link #findByRef} (accepts both forms). */
     @Deprecated
     @Nullable
     public static <T> T findByName(Resource<T> resource, @Nullable String name) {
         return findByRef(resource, name);
     }
 
-    /** All display names of the resource's assets (refreshed first) — dropdown candidates. */
+    /** All display names of the resource's assets (refreshed first): dropdown candidates. */
     public static List<String> listNames(Resource<?> resource) {
         refresh(resource);
         List<String> names = new ArrayList<>();
@@ -205,13 +196,11 @@ public final class AssetLookup {
     }
 
     /**
-     * Forgets when the providers last rescanned, so the very next lookup really does look.
-     *
-     * <p>The throttle below exists because resolving references happens every frame; it also means
-     * that for half a second after something WRITES assets to disk, the library still answers from
-     * before the write. That is invisible in the editor — the panel ticks, the half second passes —
-     * and fatal to code that imports and then immediately builds from what it imported, which is
-     * exactly what {@code /entitystudio_example} does. Callers that wrote assets say so here.
+     * Forgets when the providers last rescanned, so the very next lookup really does look. The throttle exists
+     * because resolving references happens every frame, and it means that for half a second after something writes
+     * assets to disk the library still answers from before the write: invisible in the editor, fatal to code that
+     * imports and then immediately builds from what it imported ({@code /entitystudio_example}). Callers that wrote
+     * assets say so here.
      */
     public static synchronized void invalidate() {
         LAST_REFRESH.clear();

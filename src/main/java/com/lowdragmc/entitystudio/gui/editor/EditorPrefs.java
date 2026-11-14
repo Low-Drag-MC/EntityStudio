@@ -9,21 +9,18 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The editor's own settings, kept for the next time it opens</b> — which viewport options are on,
- * and anything else that is about how an author works rather than about what they are working on.
+ * The editor's own settings, kept for the next time it opens: which viewport options are on, and anything else about
+ * how an author works rather than what they are working on.
  *
- * <p>One file for the whole editor, beside LDLib2's {@code editor_layouts}: a view option is not a
- * property of a clip or of a montage (see {@code ClipEditorState}), so it does not belong in either
- * file, and it is not per-project either — "draw the bones" means the same thing in every project.
- * Unreal keeps the same class of setting in {@code UPersonaOptions}, a config object saved per user.
+ * <p>One file for the whole editor, beside LDLib2's {@code editor_layouts}: a view option is not a property of a clip
+ * or a montage (see {@code ClipEditorState}), and not per project either — "draw the bones" means the same in every
+ * project. Unreal keeps this class of setting in {@code UPersonaOptions}, a config object saved per user.
  *
- * <p><b>Read-through, not copied.</b> Every editor state asks this on every read, so two tabs open on
- * two assets never disagree and a tick in one is a tick in the other. The file is small enough that
- * writing it on each change costs nothing worth measuring.
+ * <p>Read through, not copied: every editor state asks this on every read, so two tabs on two assets never disagree.
+ * The file is small enough to write on each change.
  *
- * <p>⚠️ Every file operation is guarded: a JUnit test builds editor documents with no game directory
- * at all, and a setting that cannot be saved is not a reason to fail an editor. The values then live
- * for the session and go no further.
+ * <p>Every file operation is guarded: a JUnit test builds editor documents with no game directory at all, and a
+ * setting that cannot be saved is no reason to fail an editor. The values then live for the session only.
  */
 public final class EditorPrefs {
 

@@ -24,7 +24,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Profiles</b> — UE's Profiles tab ({@code PhysicsAssetDetailsCustomization.cpp}): the physical animation profiles, then
+ * Profiles — UE's Profiles tab ({@code PhysicsAssetDetailsCustomization.cpp}): the physical animation profiles, then
  * the constraint profiles, each with the one being edited (UE's Current Profile), its name, New / Duplicate / Delete, and
  * Assign / Unassign / Select for what is selected. Which one is being edited belongs to the editor, not the asset — UE keeps
  * it transient — so choosing one is no undo step; everything else is one.

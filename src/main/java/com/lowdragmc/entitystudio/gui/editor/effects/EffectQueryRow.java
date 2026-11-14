@@ -17,7 +17,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * <b>One effect query, while an author is editing it</b> — an immunity's or a "removes other effects" component's
+ * One effect query, while an author is editing it — an immunity's or a "removes other effects" component's
  * ({@link EffectQuery}, Unreal's {@code FGameplayEffectQuery}): the four tag queries, the attribute and the definition,
  * which is what Unreal's details panel lets an asset say. A source object and handles to ignore are a running game's.
  */

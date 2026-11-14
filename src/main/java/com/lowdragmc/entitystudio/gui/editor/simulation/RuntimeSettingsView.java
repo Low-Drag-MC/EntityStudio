@@ -63,7 +63,7 @@ public final class RuntimeSettingsView extends View {
         return shown;
     }
 
-    /** ⚠️ Looked for again at once after a respawn, not on the server's player being removed: dead, it is, till then. */
+    /** Looked for again at once after a respawn, not on the server's player being removed: dead, it is, till then. */
     private void follow() {
         if (!SimulationState.active()) {
             letGo();
@@ -89,7 +89,7 @@ public final class RuntimeSettingsView extends View {
         }
     }
 
-    /** ⚠️ Not only when shown: held, the server's player and sandbox keep a closed sandbox's whole level alive. */
+    /** Not only when shown: held, the server's player and sandbox keep a closed sandbox's whole level alive. */
     public void letGo() {
         idleAs(
                 SimulationState.active() && !Minecraft.getInstance().hasSingleplayerServer()

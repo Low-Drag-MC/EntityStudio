@@ -13,17 +13,15 @@ import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * A prefab script — a KilaGraph blueprint a component runs.
+ * A prefab script: a KilaGraph blueprint a component runs.
  *
- * <p>One graph type, several possible hosts: the first is {@code PlayerInputComponent}, which enters
- * it once per simulation tick to author a movement request. See {@code EsScriptGraph} for why that
- * is one type rather than one per host.
+ * <p>One graph type, several possible hosts ({@code ScriptComponent}, and the script notifies, {@code es:script} and {@code es:script_state}); see
+ * {@code EsScriptGraph} for why that is one type rather than one per host.
  *
- * <p><b>A {@link GraphResource}, so the editor comes with it.</b> Double-clicking one opens LDLib2's
- * standard graph editor — breadcrumb, subgraph dives, node library, save-back — with no bespoke
- * container. The Animation Blueprint has one of its own because an ABP is a <i>document</i> with
- * several graphs and a variable table beside them; a script is one graph, so the stock path is not
- * merely adequate, it is the right shape.
+ * <p>A {@link GraphResource}, so the editor comes with it: double-clicking one opens LDLib2's standard graph editor
+ * (breadcrumb, subgraph dives, node library, save-back) with no bespoke container. The Animation Blueprint has one of
+ * its own because an ABP is a document with several graphs and a variable table beside them; a script is one graph,
+ * so the stock path is the right shape.
  */
 public class ScriptResource extends GraphResource<EsScriptGraph> {
 
@@ -42,18 +40,16 @@ public class ScriptResource extends GraphResource<EsScriptGraph> {
     }
 
     /**
-     * A new script starts <b>empty</b>.
-     *
-     * <p>There is no fixed entry to inject: a script is entered from an event, and which events it
-     * answers is the author's first decision rather than a node the framework put there. An empty
-     * graph runs nothing, which is exactly what a script nobody has authored yet should do.
+     * A new script starts empty. There is no fixed entry to inject: a script is entered from an event, and which events
+     * it answers is the author's first decision rather than a node the framework put there. An empty graph runs
+     * nothing, which is what a script nobody has authored yet should do.
      */
     @Override
     public EsScriptGraph createGraph() {
         return new EsScriptGraph();
     }
 
-    /** The canvas with every script member in its menu — see {@code ScriptGraphView}. */
+    /** The canvas with every script member in its menu ({@code ScriptGraphView}). */
     @Override
     public Supplier<? extends GraphView> getGraphViewFactory() {
         return ScriptGraphView::new;

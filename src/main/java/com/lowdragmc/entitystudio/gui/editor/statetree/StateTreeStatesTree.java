@@ -8,11 +8,11 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * <b>The States view's and the Outliner's tree</b>: a drag of the other one's rows is taken as its own — Unreal's two views
- * share one drag of the selected states ({@code SCompactTreeEditorView.cpp:269-334}, {@code StateTreeDragDrop.cpp:13-65}):
- * above, onto or below a row, the same checks and the same move. (LDLib2's tree takes only drags it started; the rows are the
- * same states in both, a row being its state's chain of ids.) Only the views of one document share: Unreal moves its own
- * view model's selection ({@code StateTreeViewModel.cpp:2437-2446}), never another asset's states.
+ * The States view's and the Outliner's tree: a drag of the other one's rows is taken as its own, as Unreal's two views
+ * share one drag of the selected states ({@code FStateTreeSelectedDragDrop}): above, onto or below a row, the same checks
+ * and the same move. (LDLib2's tree takes only drags it started; the rows are the same states in both, a row being its
+ * state's chain of ids.) Only the views of one document share: Unreal moves its own view model's selection, never another
+ * asset's states.
  */
 final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
 
@@ -33,8 +33,7 @@ final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
 
     /**
      * Unreal's views pass on only the selections a user makes: a fold drops the rows it hides from the tree's selection as a
-     * selection by code ({@code ESelectInfo::Direct}), which neither view reports ({@code SStateTreeView.cpp:582-586},
-     * {@code SCompactTreeView.cpp:212-222}) — the states stay selected.
+     * selection by code ({@code ESelectInfo::Direct}), which neither view reports — the states stay selected.
      */
     @Override
     public TreeList<StateTreeStateNode> setOnSelectedChanged(Consumer<Set<StateTreeStateNode>> listener) {
@@ -55,7 +54,7 @@ final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
         }
     }
 
-    /** The rows shown, top to bottom — what Ctrl+A selects, as Unreal's list does ({@code SListView.h:704-716}). */
+    /** The rows shown, top to bottom — what Ctrl+A selects, as Unreal's list does ({@code SListView}). */
     List<StateTreeStateNode> shownRows() {
         List<StateTreeStateNode> out = new ArrayList<>();
         if (getRoot() != null) {

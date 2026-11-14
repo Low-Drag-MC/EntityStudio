@@ -15,12 +15,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.util.Tuple;
 
 /**
- * <b>Curve assets are made and opened here</b> — Unreal's curve asset factory and {@code FCurveAssetEditor}: {@code +} in the
+ * Curve assets are made and opened here — Unreal's curve asset factory and {@code FCurveAssetEditor}: {@code +} in the
  * panel makes one (Unreal's bare new {@code UCurveFloat}: no keys), a double-click opens it in its own tab
  * ({@link CurveAssetEditorView}), and Save writes the tab's copy back.
  *
  * <p>{@code InputAssetContainer}'s shape, for the reasons its javadoc gives: a detached copy in the tab, one open editor per
- * asset, a read-only asset opening to be read with <i>Create Editable Copy</i>, a rename carrying the tab with it.
+ * asset, a read-only asset opening to be read with Create Editable Copy, a rename carrying the tab with it.
  */
 public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
 
@@ -40,7 +40,7 @@ public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
                     CurveFloat curve = resourceProvider.getResource(path);
                     return curve == null ? null : curve.floatCurve;
                 }))));
-        // ⚠️ canOpen, not canEdit: a built-in is looked at even though it cannot be saved
+        // canOpen, not canEdit: a built-in is looked at even though it cannot be saved
         setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }

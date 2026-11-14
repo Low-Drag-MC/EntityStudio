@@ -21,58 +21,40 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The skeleton editor's viewport: the rig, with every bone drawn in the colour of the weight the
- * selected table gives it.
+ * The skeleton editor's viewport: the rig, every bone drawn in the colour of the weight the selected table gives it.
+ * A list describes a mask; "did I get the whole left arm, and the clavicle" is a question about a shape, and Unreal
+ * answers it the same way, by colouring the skeleton in its Skeleton editor's viewport.
  *
- * <p><b>This is the half of the editor that cannot be replaced by a list.</b> A table of bone names
- * and numbers is a perfectly good description of a mask and a very poor way to tell whether it is
- * the mask you meant — "did I get the whole left arm, and did I get the clavicle" is a question
- * about a shape, and the answer is a picture. Unreal answers it the same way, by colouring the
- * skeleton in the viewport of its Skeleton editor.
+ * <p>The subject is deliberately the reference pose, standing still: an empty blueprint (one unwired Output Pose,
+ * which evaluates to bind pose), because a table is a fact about the rig rather than any animation, and motion would
+ * only make the colours harder to read. A real {@link AnimPreviewPanel} rather than a special case, so framing, the
+ * ground grid and rig instantiation are the ones every other viewport uses.
  *
- * <p>The subject is deliberately <b>the reference pose, standing still</b>. The panel runs an empty
- * blueprint — one unwired Output Pose, which evaluates to bind pose — because a table is a fact
- * about the rig rather than about any animation, and a moving subject would make the coloured bones
- * harder to read for no information gained. It is a real {@link AnimPreviewPanel} rather than a
- * special case, so camera framing, the ground grid and the rig instantiation are the ones every
- * other viewport here uses.
- *
- * <h2>Two rigs, and only one of them is the document</h2>
- *
- * <p>The bones it <b>draws</b> are the previewed model's, because those are the ones that have a
- * transform on screen. The weights it draws them <b>in</b> are the edited skeleton's, expanded by
- * {@link SkeletonEditorState#weightOf} — so choosing a Preview Model changes what body the rig is
- * seen on and changes nothing about the rig.
- *
- * <p>The two are matched <b>by joint name</b>, which is also the only honest way to match them: a
- * preview model may be a different rig entirely, and a bone of it the edited skeleton has never
- * heard of is painted {@link #FOREIGN_COLOR} rather than given a weight it has no claim to.
+ * <p>Two rigs, one of them the document. The bones drawn are the previewed model's (they have a transform on screen);
+ * the weights are the edited skeleton's ({@link SkeletonEditorState#weightOf}), so choosing a Preview Model changes
+ * the body, not the rig. The two are matched by joint name, the only way to match them since the preview may be a
+ * different rig entirely; a bone the edited skeleton does not have is painted {@link #FOREIGN_COLOR} rather than
+ * given a weight.
  */
 public class SkeletonPreviewPanel extends UIElement {
 
     private final BoneObjects boneObjects = new BoneObjects();
 
     /**
-     * Weight 0 — the bone takes no part.
-     *
-     * <p>⚠️ Cold, not <i>dark</i>. It used to be {@code #3A4A6A}, which against this viewport's
-     * {@code #151515} is barely a line at all — so an empty mask looked like an overlay that had
-     * failed rather than like a mask with nothing in it, and there was no way to tell "excluded"
-     * from "not drawn". Legibility is the floor; the cold/warm difference carries the meaning.
+     * Weight 0, the bone takes no part. Cold, not dark: a dark colour against this viewport's {@code #151515} made an
+     * empty mask look like an overlay that failed to draw. The cold/warm difference carries the meaning.
      */
     private static final int COLD_COLOR = PreviewSkeletonLines.BONE_COLOR;
-    /** Weight 1 — the bone is fully the layer's. */
+    /** Weight 1, the bone is fully the layer's. */
     private static final int HOT_COLOR = 0xFF5AE08A;
     /** Above 1: only a Weight Factor table can get here, and it is worth seeing that it did. */
     private static final int OVER_COLOR = 0xFFFFD24A;
     /** The bone the tree and the details pane are on. */
     private static final int FOCUS_COLOR = PreviewSkeletonLines.FOCUS_COLOR;
     /**
-     * A bone of the previewed model that the edited skeleton does not have.
-     *
-     * <p>Its own colour rather than "cold", because the two mean opposite things: cold is a bone
-     * this table deliberately leaves out, and this is a bone the table could never mention. A whole
-     * limb in this colour is how an author finds out the Preview Model is a different rig.
+     * A bone of the previewed model that the edited skeleton does not have. Not "cold", which is a bone the table
+     * leaves out; this is a bone the table could never mention. A whole limb in it says the Preview Model is a
+     * different rig.
      */
     private static final int FOREIGN_COLOR = 0xFFC05A72;
 
@@ -97,9 +79,8 @@ public class SkeletonPreviewPanel extends UIElement {
             preview = null;
             return;
         }
-        // ⚠️ Its own View button id: this editor puts a preview on screen while the blueprint editor
-        // has one of its own open behind it, and two buttons under one name is a UI test pressing
-        // whichever it happens to find first.
+        // its own View button id: the blueprint editor's preview can be open behind this one, and two buttons under
+        // one id is a UI test pressing whichever it finds first
         preview = new AnimPreviewPanel(previewBlueprint, false, "es_skeleton_view_options");
         preview.layout(l -> l.widthPercent(100).flex(1));
         preview.setOverlayRenderer(this::drawBoneWeights);
@@ -118,12 +99,9 @@ public class SkeletonPreviewPanel extends UIElement {
     // ------------------------------------------------------------------ the previewed body
 
     /**
-     * The rig <b>on screen</b> — the preview model's, not the document's. Null while nothing
-     * resolves.
-     *
-     * <p>⚠️ Named for what it is. Nothing about the document is derived from it: it exists so the
-     * viewport can find bone objects to draw and so the details pane can say when the previewed body
-     * is a different rig from the one being edited.
+     * The rig on screen: the preview model's, not the document's; null while nothing resolves. Nothing about the
+     * document is derived from it: it lets the viewport find bone objects to draw and the details pane say when the
+     * previewed body is a different rig.
      */
     @Nullable
     public Skeleton previewedSkeleton() {
@@ -141,7 +119,7 @@ public class SkeletonPreviewPanel extends UIElement {
         return preview == null ? null : preview.previewRoot();
     }
 
-    /** Hands this viewport's rig back when the document closes — see {@code AnimPreviewPanel.dispose}. */
+    /** Hands this viewport's rig back when the document closes; see {@code AnimPreviewPanel.dispose}. */
     public void dispose() {
         if (preview != null) {
             preview.dispose();
@@ -155,14 +133,9 @@ public class SkeletonPreviewPanel extends UIElement {
     private List<String> foreign = List.of();
 
     /**
-     * Joints of the previewed body that the edited skeleton does not have.
-     *
-     * <p>Empty for the ordinary case — a rig previewed on the model it was imported from. It fills
-     * up when the Preview Model is a different character, which is worth saying out loud rather than
-     * leaving an author to wonder why half the skeleton refuses to take a weight.
-     *
-     * <p>Cached on the previewed rig alone: the edited one cannot change, because this editor never
-     * edits joints. The details pane polls this every tick to know when to say so.
+     * Joints of the previewed body that the edited skeleton does not have: empty for a rig previewed on the model it
+     * was imported from, filled when the Preview Model is a different character. Cached on the previewed rig alone
+     * (this editor never edits joints); the details pane polls it every tick.
      */
     public List<String> previewOnlyBones() {
         Skeleton shown = previewedSkeleton();
@@ -191,14 +164,10 @@ public class SkeletonPreviewPanel extends UIElement {
     /**
      * One line per bone, from its parent's world position to its own, coloured by weight.
      *
-     * <p>⚠️ Bone objects are read out of the driver's baked {@code bones[]} array, which is indexed
-     * by the <b>previewed</b> rig's joints, rather than looked up by name in the tree. The importer
-     * wrote that array while it held both halves; matching objects by name here would be a second
-     * and guessing answer to a question that already has a stated one — and it would silently
-     * disagree with it on any rig that has two objects of one name.
-     *
-     * <p>The <i>weight</i> for a joint is looked up by name, because that crosses from one rig to
-     * the other and a name is all the two have in common.
+     * <p>Bone objects come from the driver's baked {@code bones[]} (indexed by the previewed rig's joints), which the
+     * importer wrote while it held both halves; matching objects by name would guess, and disagree on any rig with two
+     * objects of one name. The weight is looked up by name, because it crosses from one rig to the other and a name is
+     * all the two have in common.
      */
     private void drawBoneWeights(PoseStack poseStack, MultiBufferSource buffers) {
         AnimationBlueprintComponent driver = driver();
@@ -210,14 +179,9 @@ public class SkeletonPreviewPanel extends UIElement {
         var bones = driver.bones();
         Skeleton edited = state.skeleton();
         String focused = state.focusedBone();
-        // ⚠️ noDepthLines, not RenderType.lines() — inside PreviewSkeletonLines. A rig lives INSIDE
-        // its mesh, so a depth-tested skeleton is drawn perfectly and hidden completely — the first
-        // run of this panel rendered a fox with no visible bones at all and looked like an overlay
-        // that was never wired up.
-        // ⚠️ And "no depth" is only true if the pass that flushes these has the test OFF — see
-        // PrefabSceneAdapter.drawOverlay, which is where the second such fox came from.
-        // Unreal's skeleton view is x-ray for the same reason. It is also 3px rather than hairline,
-        // which is what makes a weight colour readable at all.
+        // x-ray, as Unreal's skeleton view is: a rig lives inside its mesh, so a depth-tested skeleton is hidden
+        // completely. PreviewSkeletonLines uses noDepthLines, and that only holds if the pass that flushes them has the
+        // depth test off (PrefabSceneAdapter.drawOverlay). 3px rather than hairline, so a weight colour is readable.
         PreviewSkeletonLines.draw(
                 poseStack,
                 buffers,
@@ -233,11 +197,9 @@ public class SkeletonPreviewPanel extends UIElement {
     }
 
     /**
-     * Cold → hot across {@code [0, 1]}, and a distinct colour above it.
-     *
-     * <p>Over 1 is its own colour rather than more of the same, because it is only reachable from a
-     * Weight Factor table and it means something a gradient cannot say: this bone is being asked to
-     * blend harder than the transition itself, which the two-pose lerp then clamps.
+     * Cold to hot across {@code [0, 1]}, and a distinct colour above it: over 1 is only reachable from a Weight Factor
+     * table and means something a gradient cannot say, that the bone is asked to blend harder than the transition
+     * itself, which the two-pose lerp then clamps.
      */
     public static int colorFor(float weight) {
         if (weight > 1f + 1e-4f) {

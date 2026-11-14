@@ -20,16 +20,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.util.Tuple;
 
 /**
- * <b>Materials are created and edited here</b>, the way input assets are: {@code +} in the panel
- * makes one, a double-click opens it in its own tab, and Save writes the copy back.
+ * Materials are created and edited here, the way input assets are: {@code +} in the panel makes one, a double-click
+ * opens it in its own tab, and Save writes the copy back. Without it the only materials were the ones an import wrote
+ * into its cache, which a reimport overwrites, so "this slot is the wearer's skin" needed code.
  *
- * <p>Before this, the only materials in a project were the ones an import wrote into its cache,
- * which a reimport overwrites — so there was no way to say "this slot is the wearer's skin" without
- * writing code. Now it is a material in the project like any other, dragged onto the renderer's slot.
- *
- * <p>The shape is {@code InputAssetContainer}'s, for the reasons its javadoc gives: a detached copy
- * in the tab, one open editor per asset, and a read-only asset (an import's) opens to be read and
- * offers <i>Create Editable Copy</i>.
+ * <p>The shape is {@code InputAssetContainer}'s, for the reasons its javadoc gives: a detached copy in the tab, one
+ * open editor per asset, and a read-only asset (an import's) opens to be read and offers Create Editable Copy.
  */
 public class MaterialAssetContainer extends ResourceProviderContainer<Material> {
 
@@ -105,7 +101,7 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
         return true;
     }
 
-    /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */
+    /** A rename (and its undo and redo) carries the open tab with it: its title and where its Save writes. */
     @Override
     protected void onResourceMoved(IResourcePath from, IResourcePath to) {
         for (var opened : OPEN_VIEWS.values()) {

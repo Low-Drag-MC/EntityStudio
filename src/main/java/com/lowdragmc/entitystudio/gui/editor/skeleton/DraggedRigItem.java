@@ -4,22 +4,17 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Something picked up from a skeleton tree and carried to a field that wants it — a bone from any
- * {@link SkeletonTreePanel} (the blueprint's, the clip's, the montage's), or a blend profile from
- * the blueprint's Skeleton pane.
+ * Something dragged from a skeleton tree to a field that wants it: a bone from any {@link SkeletonTreePanel} (the
+ * blueprint's, the clip's, the montage's), or a blend profile from the blueprint's Skeleton pane.
  *
- * <p>A <b>name</b>, not an asset reference — which is the whole point. A bone and a blend profile
- * are both identified on the rig by name and resolved at bind time against whatever skeleton the
- * graph, clip or montage is bound to, so a drag that carried a path would be carrying something
- * the asset cannot store (see {@code BlendProfileOptions}). {@code DraggedAsset} exists for the
- * other kind.
+ * <p>A name, not an asset reference: bones and blend profiles are identified on the rig by name and resolved at bind
+ * time against whatever skeleton the graph, clip or montage is bound to, so a path is something the asset cannot store
+ * (see {@code BlendProfileOptions}). {@code DraggedAsset} is for assets.
  *
- * @param kind what was picked up, so a drop target can refuse the wrong one instead of writing a
- *             bone name into a field that wants a table
+ * @param kind what was picked up, so a drop target can refuse a bone where a table is wanted
  * @param name the bone or table name
- * @param mode for {@link Kind#PROFILE}, the table's mode — so a mask can be refused where a
- *             transition profile is wanted and the other way round, which is the mistake that
- *             produces a plausible-looking pose and no message at all
+ * @param mode for {@link Kind#PROFILE}, the table's mode, so a mask can be refused where a transition profile is
+ *             wanted and the other way round: that mistake gives a plausible pose and no message
  */
 public record DraggedRigItem(Kind kind, String name, @Nullable BlendProfileMode mode) {
 
@@ -46,9 +41,8 @@ public record DraggedRigItem(Kind kind, String name, @Nullable BlendProfileMode 
     }
 
     /**
-     * The bone name a dragged object offers a bone field, or {@code null} — the one rule every
-     * bone-taking control applies. ⚠️ A blend profile is refused: its name written into a bone
-     * field would be read as a bone no rig has — accepted, silent, and wrong.
+     * The bone name a dragged object offers a bone field, or {@code null}; every bone-taking control uses this. A blend
+     * profile is refused: its name in a bone field would silently name a bone no rig has.
      */
     @Nullable
     public static String boneOf(@Nullable Object dragged) {

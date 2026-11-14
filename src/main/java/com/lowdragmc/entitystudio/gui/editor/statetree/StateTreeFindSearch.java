@@ -32,14 +32,14 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Find's search</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): the properties whose value, or whose
+ * Find's search — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): the properties whose value, or whose
  * name, holds the query — all of it, case not minded — among the ones Details and Asset Details show (a state's, its
  * transitions' as its own, a node's settings and its data's values, the parameters, the schema's, the global tasks'
  * completion, the theme colours' names): Asset ▸ its states, nested ▸ their nodes ▸ {@code Name = Value}. A value that says
  * nothing is not looked at. (Unreal looks at every property a struct reflects, ids and folding included — doc 52 §3.9.)
  *
- * <p>Then the trees its Linked Asset states run, and theirs, each a line of its own ({@code SStateTreeFind.cpp:399-412}) —
- * each once, where Unreal's lists a tree linked twice twice (doc 52 §3.9) — as they are saved.
+ * <p>Then the trees its Linked Asset states run, and theirs, each a line of its own as in Unreal's — each once, where
+ * Unreal's lists a tree linked twice twice (doc 52 §3.9) — as they are saved.
  */
 final class StateTreeFindSearch {
 

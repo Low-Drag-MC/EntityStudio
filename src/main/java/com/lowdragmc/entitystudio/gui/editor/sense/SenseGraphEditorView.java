@@ -6,7 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
 /**
- * The graph half of the sense editor. ⚠️ Its Save writes the whole document, graph and class defaults together, as the
+ * The graph half of the sense editor. Its Save writes the whole document, graph and class defaults together, as the
  * calculation's does.
  */
 public class SenseGraphEditorView extends GraphEditorView {

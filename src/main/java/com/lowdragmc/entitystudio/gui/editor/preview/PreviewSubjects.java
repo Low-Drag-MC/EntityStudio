@@ -23,30 +23,28 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which subject to preview an asset on when the asset does not say</b> — Persona's fallback
- * chain ({@code FPersonaToolkit::GetPreviewMesh}, {@code PersonaToolkit.cpp:270-322}), in our terms:
+ * Which subject to preview an asset on when the asset does not say: Persona's fallback chain
+ * ({@code FPersonaToolkit::GetPreviewMesh}), in our terms:
  *
  * <ol>
- *   <li>what was <b>recorded</b> for the asset — in its file's editor segment (the caller checks
- *       that first, it holds the file) or in the library sidecar ({@link EditorMeta}) for an asset
- *       that cannot be written;</li>
- *   <li>what the <b>skeleton it is authored for</b> recorded — {@code USkeleton::PreviewSkeletalMesh}
- *       — when the caller names one;</li>
- *   <li>the <b>Source Model it was imported from</b>, read off its own cache path — Unreal's asset
- *       family. Exact, no guessing, and it answers with the whole model: every mesh, so a clip of a
- *       character with a body and a sword previews both;</li>
- *   <li>the source whose rig <b>knows its joint names</b> — for a clip or a rig copied out of the
- *       cache, which is the only kind that can be edited and the one that has no cache path left.</li>
+ *   <li>what was recorded for the asset — in its file's editor segment (the caller checks that first, it holds the
+ *       file) or in the library sidecar ({@link EditorMeta}) for an asset that cannot be written;</li>
+ *   <li>what the skeleton it is authored for recorded — {@code USkeleton::PreviewSkeletalMesh} — when the caller names
+ *       one;</li>
+ *   <li>the Source Model it was imported from, read off its own cache path — Unreal's asset family. Exact, and it
+ *       answers with the whole model: every mesh, so a clip of a character with a body and a sword previews both;</li>
+ *   <li>the source whose rig knows its joint names — for a clip or a rig copied out of the cache, which is the only
+ *       kind that can be edited and the one that has no cache path left.</li>
  * </ol>
  *
- * <p>The answer is a Source Model in every level but the first: inference never invents a prefab,
- * because a prefab is a choice — which of the several a source may have been built into.
+ * <p>The answer is a Source Model in every level but the first: inference never invents a prefab, because a prefab is
+ * a choice — which of the several a source may have been built into.
  *
- * <p>⚠️ Only sources <b>with geometry</b> are answers at levels three and four. An animation-only
- * export — a Mixamo {@code idle.glb} — imports a skeleton and clips and no meshes, and previewing
- * on it shows nothing; the clip that came out of it is right about where it came from and useless
- * as a subject, so the chain goes on to the rig that shares its joints. (A source with no geometry
- * still builds as a bare rig when an author names it by hand: see {@link PreviewRig}.)
+ * <p>Only sources with geometry are answers at levels three and four. An animation-only export (a Mixamo
+ * {@code idle.glb}) imports a skeleton and clips and no meshes, and previewing on it shows nothing; the clip that came
+ * out of it is right about where it came from and useless as a subject, so the chain goes on to the rig that shares
+ * its joints. (A source with no geometry still builds as a bare rig when an author names it by hand: see
+ * {@link PreviewRig}.)
  */
 public final class PreviewSubjects {
 
@@ -160,9 +158,9 @@ public final class PreviewSubjects {
     }
 
     /**
-     * What the sidecar recorded for an asset — or, once, what its file recorded under the old
-     * {@code previewSource} key, <b>moved into the sidecar</b> on sight: the codecs no longer write
-     * the key, so the next save would have dropped the author's choice.
+     * What the sidecar recorded for an asset — or, once, what its file recorded under the old {@code previewSource}
+     * key, moved into the sidecar on sight: the codecs no longer write the key, so the next save would have dropped the
+     * author's choice.
      */
     public static PreviewSubject recordedOrLegacy(@Nullable IResourcePath assetPath) {
         PreviewSubject recorded = EditorMeta.previewSubject(assetPath);
@@ -202,8 +200,8 @@ public final class PreviewSubjects {
     }
 
     /**
-     * The subject a file that recorded a bare <b>mesh</b> reference (the clip and montage editors'
-     * first shape) meant: the source that mesh was imported from, whole.
+     * The subject a file that recorded a bare mesh reference (the clip and montage editors' first shape) meant: the
+     * source that mesh was imported from, whole.
      */
     public static PreviewSubject forLegacyMesh(@Nullable String meshRef) {
         if (meshRef == null || meshRef.isEmpty()) {
@@ -255,9 +253,8 @@ public final class PreviewSubjects {
     /**
      * The skeleton that knows the most of this clip's joints, or null when none knows enough.
      *
-     * <p>Scored over <i>distinct</i> joint names: a clip keys translation, rotation and scale on the
-     * same joint, and counting tracks would let a rig that happens to have one heavily-keyed joint
-     * outrank one that has every joint but one.
+     * <p>Scored over distinct joint names: a clip keys translation, rotation and scale on the same joint, and counting
+     * tracks would let a rig that happens to have one heavily-keyed joint outrank one that has every joint but one.
      */
     @Nullable
     public static IResourcePath bestMatchingSkeletonPath(@Nullable Clip clip) {
@@ -271,10 +268,9 @@ public final class PreviewSubjects {
         IResourcePath best = null;
         float bestScore = MATCH_THRESHOLD;
         for (var entry : AssetLookup.listEntries(SkeletonResource.INSTANCE)) {
-            // ⚠️ Only a rig a source with geometry still owns. A cache folder left behind by a source
-            // that was deleted or re-imported under a new uuid holds the very same rig, sorts wherever
-            // its uuid falls, and resolves to no subject — winning the tie there was a copied clip
-            // that previewed nothing
+            // only a rig a source with geometry still owns: a cache folder left behind by a source deleted or
+            // re-imported under a new uuid holds the very same rig, sorts wherever its uuid falls, and resolves to no
+            // subject — a copied clip matched to one on a tie previewed nothing
             if (sourceWithGeometry(cacheUuidOf(entry.getKey())).isEmpty()) {
                 continue;
             }

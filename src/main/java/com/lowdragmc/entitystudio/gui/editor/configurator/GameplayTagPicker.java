@@ -27,17 +27,17 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The tag picker's popup</b> — Unreal's {@code SGameplayTagPicker}: every declared tag as a tree by its dotted
- * path, a search that keeps the path of what it found, and the chosen tag's comment beside the list.
+ * The tag picker's popup — Unreal's {@code SGameplayTagPicker}: every declared tag as a tree by its dotted path, a
+ * search that keeps the path of what it found, and the chosen tag's comment beside the list.
  *
  * <p>It is LDLib2's {@code ItemLibraryPanel}, the window the node graph and Add Component open, so it drags,
  * resizes and answers the arrow keys and Enter the same way.
  *
  * <ul>
- *   <li><b>Every row is a tag</b>, the folders too: {@code state} is as much a tag as {@code state.stunned}, and an
+ *   <li>Every row is a tag, the folders too: {@code state} is as much a tag as {@code state.stunned}, and an
  *       author looking for "any state" is looking for it.</li>
- *   <li><b>None</b> is the first row: the field is emptied.</li>
- *   <li><b>A well-formed name nobody declared</b> is offered while it is typed, so the first field that needs a new
+ *   <li>None is the first row: the field is emptied.</li>
+ *   <li>A well-formed name nobody declared is offered while it is typed, so the first field that needs a new
  *       tag can name it and a table can declare it later.</li>
  * </ul>
  */
@@ -109,8 +109,8 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
     }
 
     /**
-     * ⚠️ The tags whose names hold the word <b>with the path down to them</b>, unfolded, rather than LDLib2's flat
-     * list: a list of {@code stunned} rows from three trees cannot be told apart, and the path is what a tag means.
+     * The tags whose names hold the word, with the path down to them unfolded, rather than LDLib2's flat list: a list
+     * of {@code stunned} rows from three trees cannot be told apart, and the path is what a tag means.
      */
     @Override
     protected void onSearchWordChanged(String word) {

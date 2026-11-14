@@ -16,23 +16,18 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a camera looks like in the viewport</b>: the lens, <b>where the game puts it</b> —
- * {@link CameraComponent#restView}, the same placement the game makes, for a body standing still at
- * the prefab's origin facing the way the rig faces, as Unreal's editor assumes of a pawn with no
- * controller. The camera preview looks through the same view.
+ * What a camera looks like in the viewport: the lens where the game puts it ({@link CameraComponent#restView}, the
+ * game's placement for a body standing still at the prefab's origin facing the way the rig faces, as Unreal's editor
+ * assumes of a pawn with no controller). The camera preview looks through the same view. Drawn at its object instead,
+ * as it once was, the lens agreed with the game about nothing but the field of view.
  *
  * <ul>
- *   <li><b>The lens</b>: a small box with a nose, always; the frustum at the game's field of view and
- *       the game window's shape while selected — Unreal's camera mesh and the frustum it hides behind
- *       a flag ({@code CameraComponent.cpp:166-186}).</li>
- *   <li><b>What it hangs from</b>: on an arm, the arm ({@link SpringArmGizmo}'s drawing) — a lens on
- *       its own says nothing about why it is there. With no arm, vanilla's own arm, drawn the same
- *       way: from the object up to the eyes it offsets, then four blocks back.</li>
+ *   <li>The lens: a small box with a nose, always; the frustum at the game's field of view and the game window's
+ *       shape while selected (Unreal's camera mesh, and the frustum it hides behind a flag).</li>
+ *   <li>What it hangs from: on an arm, the arm ({@link SpringArmGizmo}'s drawing), since a lens on its own says
+ *       nothing about why it is there. With no arm, vanilla's own, drawn the same way: from the object up to the eyes
+ *       it offsets, then four blocks back.</li>
  * </ul>
- *
- * <p>⚠️ It used to be drawn at its object, pointing away from a stalk the arm's length long: the lens
- * at the pivot rather than at the end of the arm, a block and a half below the eyes, with no shoulder
- * offset and no roll. It agreed with the game about nothing but the field of view.
  */
 public class CameraGizmo implements IComponentGizmo<CameraComponent> {
 
@@ -49,8 +44,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
 
     @Override
     public void draw(CameraComponent camera, ESObject owner, GizmoContext context) {
-        // ⚠️ Back to the prefab's space: the pose stack arrives at the object, and the lens is not
-        // there — it is at the end of an arm: its own, or vanilla's from the eyes the object offsets
+        // Back to the prefab's space: the pose stack arrives at the object, and the lens is at the end of an arm
+        // (its own, or vanilla's from the eyes the object offsets)
         Matrix4f toObject = new Matrix4f(owner.transform().localToWorld()).invert();
         if (!toObject.isFinite()) {
             return; // a zero scale has no space to draw in
@@ -71,8 +66,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         pose.pushPose();
         pose.translate(view.position.x, view.position.y, view.position.z);
         pose.mulPose(view.rotation);
-        // ⚠️ The marker whenever this is drawn at all, the frustum only when selected: under Show All
-        // four cameras would otherwise be four overlapping cones, and the marker is what a click finds.
+        // The marker whenever this is drawn at all, the frustum only when selected: under Show All four cameras
+        // would otherwise be four overlapping cones, and the marker is what a click finds.
         RenderBufferUtils.drawEdges(pose, buffer, marker(), colour);
         if (context.selected()) {
             RenderBufferUtils.drawEdges(
@@ -83,10 +78,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
     }
 
     /**
-     * The always-drawn symbol, in the lens's own space: a small box with a nose down −Z, so which
-     * way it faces is legible at a glance.
-     *
-     * <p>⚠️ Sized to match {@link #pickShape}, because it <b>is</b> the thing being clicked.
+     * The always-drawn symbol, in the lens's own space: a small box with a nose down −Z, so which way it faces is
+     * legible at a glance. Sized to match {@link #pickShape}, because it is the thing being clicked.
      */
     static List<Pair<Vector3f, Vector3f>> marker() {
         float r = MARKER;
@@ -138,10 +131,8 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
     }
 
     /**
-     * A small box <b>on the lens</b> ({@link SpringArmGizmo#pickBox}), the marker's size.
-     *
-     * <p>⚠️ Not the frustum's volume: metres across at a wide FOV, it would swallow every click near the
-     * character. What an author aims at is the camera.
+     * A small box on the lens ({@link SpringArmGizmo#pickBox}), the marker's size. Not the frustum's volume: metres
+     * across at a wide FOV, it would swallow every click near the character.
      */
     @Override
     public VoxelShape pickShape(CameraComponent camera) {

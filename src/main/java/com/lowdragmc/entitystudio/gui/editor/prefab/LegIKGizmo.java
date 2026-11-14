@@ -13,8 +13,8 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>What a Leg IK solved</b>: each leg's joints joined foot to hip, and a small cross on the IK
- * foot the leg was bent onto — Unreal's {@code DrawDebugLeg} and the sphere it draws at the IK
+ * What a Leg IK solved: each leg's joints joined foot to hip, and a small cross on the IK
+ * foot the leg was bent onto, as Unreal's {@code DrawDebugLeg} and the sphere it draws at the IK
  * foot ({@code a.AnimNode.LegIK.Debug}). A leg the node dropped (too few joints) draws nothing,
  * which is itself the diagnosis.
  */

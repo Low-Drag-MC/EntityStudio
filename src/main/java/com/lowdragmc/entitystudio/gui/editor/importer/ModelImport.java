@@ -22,20 +22,19 @@ import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Bringing a model file into the project</b> — the Java API the import dialog is a face on.
+ * Bringing a model file into the project: the Java API the import dialog is a face on. Two ways, keeping different
+ * things:
  *
- * <p>Two ways, and they keep different things:
  * <ul>
- *   <li>{@link #intoSource} keeps <b>the file</b>. It is copied into the managed {@code sources/}
- *       folder and parsed into a read-only cache that follows it: change a setting, or the file, and
- *       the cache is rebuilt. Unity's model import — the file is the asset, its meshes and clips are
- *       sub-assets.</li>
- *   <li>{@link #intoFolder} keeps <b>what was in it</b>. Each chosen asset is written as an ordinary
- *       resource file, editable, and nothing ties it to the file afterwards.</li>
+ *   <li>{@link #intoSource} keeps the file. It is copied into the managed {@code sources/} folder and parsed into a
+ *       read-only cache that follows it: change a setting or the file and the cache is rebuilt. Unity's model import
+ *       (the file is the asset, its meshes and clips are sub-assets).</li>
+ *   <li>{@link #intoFolder} keeps what was in it. Each chosen asset is written as an ordinary, editable resource file,
+ *       and nothing ties it to the file afterwards.</li>
  * </ul>
  *
- * <p>Both write only what an {@link ImportSelection} picks, and both convert the whole file first
- * ({@link #scan}): what is listed, what is written and what is named are the same conversion.
+ * <p>Both write only what an {@link ImportSelection} picks, and both convert the whole file first ({@link #scan}):
+ * what is listed, what is written and what is named are the same conversion.
  */
 public final class ModelImport {
 
@@ -46,8 +45,8 @@ public final class ModelImport {
         /** Write it beside the other under a free name: {@code Walk} becomes {@code Walk_1}. */
         KEEP_BOTH,
         /**
-         * Write over the other. The path stays the same, so everything that references it gets the
-         * new one — for a source model, its identity too (see {@link #intoSource}).
+         * Write over the other. The path stays the same, so everything that references it gets the new one; for a
+         * source model, its identity too (see {@link #intoSource}).
          */
         REPLACE
     }
@@ -55,7 +54,7 @@ public final class ModelImport {
     /**
      * A converted file: everything it holds, converted with {@code settings}.
      *
-     * @param baseName the file's name without its extension — what the skeleton is written under
+     * @param baseName the file's name without its extension: what the skeleton is written under
      */
     public record Scan(File file, ImportSettings settings, ImportResult result, String baseName) {
 
@@ -99,8 +98,8 @@ public final class ModelImport {
     public record Written(@Nullable ImportedKind kind, String name, File file, boolean replaced) {}
 
     /**
-     * The file an asset of {@code kind} called {@code name} is written as in {@code folder} — the
-     * name it would be taken under, for a dialog to show before anything is written.
+     * The file an asset of {@code kind} called {@code name} is written as in {@code folder}, for a dialog to show
+     * before anything is written.
      */
     public static File target(File folder, ImportedKind kind, String name, OnConflict onConflict) {
         return free(folder, name, kind.extension(), onConflict);
@@ -110,16 +109,13 @@ public final class ModelImport {
      * Writes what {@code selection} picks out of {@code scan} into {@code folder}, each as the resource
      * file its type reads, and each asset's textures beside it.
      *
-     * <p>⚠️ <b>A material's textures are bound by path.</b> Inside a source's cache a texture is found
-     * by its name, and the only place names are looked for is the caches: a material written out here
-     * and bound by name would draw untextured. Bound to the file written next to it, it finds exactly
-     * that file wherever it is, and two models that both call their texture {@code texture} stay two
-     * textures. A texture file already there with the same bytes is used as it is instead of written
-     * again, so importing the parts of one model in two goes does not leave copies.
+     * <p>A material's textures are bound by path. A texture name is only looked up in the caches, so a material
+     * written out here and bound by name would draw untextured; bound to the file written next to it, it finds that
+     * file wherever it is, and two models that both call their texture {@code texture} stay two textures. A texture
+     * file already there with the same bytes is reused, so importing one model's parts in two goes leaves no copies.
      *
-     * <p>The files are referenced by their path, so they work wherever they are. Whether the panels and pickers
-     * list them is the author's choice, asked in the dialog: {@code listFolder} makes the folder a provider of
-     * every type written into it, the way a panel's "New → file" makes one.
+     * <p>Whether the panels and pickers list the files is the author's choice, asked in the dialog: {@code listFolder}
+     * makes the folder a provider of every type written into it, the way a panel's "New → file" makes one.
      *
      * @param issues what went wrong on the way is added here
      * @return what was written, in the order it was
@@ -140,8 +136,8 @@ public final class ModelImport {
                     .distinct()
                     .forEach(kind -> ResourceFolders.at(kind.resource(), folder));
         }
-        // the libraries answer from what they last read: a file written under a known path, or one
-        // they looked for and did not find a moment ago, is only seen after they forget
+        // the libraries answer from what they last read: a file written under a known path, or one they looked for
+        // and did not find a moment ago, is only seen after they forget
         for (ImportedKind kind : ImportedKind.values()) {
             kind.resource().getResourceInstance().clearCache();
         }
@@ -156,8 +152,8 @@ public final class ModelImport {
     /**
      * {@link #intoFolder}'s files, before the libraries are told about them.
      *
-     * @param textureRef how a material names a texture file it was written with — a path reference,
-     *                   which only exists inside a running game
+     * @param textureRef how a material names a texture file it was written with: a path reference, which only exists
+     *                   inside a running game
      */
     static List<Written> writeAssets(
             Scan scan,
@@ -243,7 +239,7 @@ public final class ModelImport {
     /**
      * What {@link #intoSource} did.
      *
-     * @param name     the name to list the source under — its file's name without the extension
+     * @param name     the name to list the source under: its file's name without the extension
      * @param replaced the library entry that was written over, or null when the source is new and the
      *                 caller still has to add it
      */
@@ -275,15 +271,14 @@ public final class ModelImport {
     /**
      * Copies {@code picked} into the managed {@code sources/} folder and parses it into its cache.
      *
-     * <p>{@link OnConflict#REPLACE} with a source of that file already in the library writes over it
-     * <b>and keeps its identity</b>: same file name, same uuid, so the cache folder every prefab and
-     * blueprint points into is the one that is rebuilt, and the new file simply takes the old one's
-     * place — Unity's answer when a model is exported over the one in Assets/. The library entry is
-     * rewritten with {@code settings}. Anything else is a new source beside the others, under a free
-     * file name, and the caller adds its entry ({@link SourceImport#replaced} is null).
+     * <p>{@link OnConflict#REPLACE} with a source of that file already in the library writes over it and keeps its
+     * identity: same file name, same uuid, so the cache folder every prefab and blueprint points into is the one
+     * rebuilt, and the new file takes the old one's place (Unity's answer when a model is exported over the one in
+     * {@code Assets/}). The library entry is rewritten with {@code settings}. Anything else is a new source beside the
+     * others under a free file name, and the caller adds its entry ({@link SourceImport#replaced} is null).
      *
-     * <p>A new source that fails to parse is taken out again, file and cache. A replaced one is not
-     * put back: its old file is gone, and the report says why the new one did not import.
+     * <p>A new source that fails to parse is taken out again, file and cache. A replaced one is not put back: its old
+     * file is gone, and the report says why the new one did not import.
      */
     public static SourceImport intoSource(File picked, ImportSettings settings, OnConflict onConflict)
             throws IOException {
@@ -302,7 +297,7 @@ public final class ModelImport {
             return new SourceImport(
                     source, AssetLookup.assetName(existing.getKey().getPathWithType()), existing.getKey(), issues);
         }
-        // managed copy: rename-safe, machine-portable, packagable (Unity Assets/ analog)
+        // managed copy: rename-safe, machine-portable, packagable (Unity's Assets/)
         String managed = managedName(picked);
         String stem = ModelImporter.baseName(managed);
         String extension = managed.substring(stem.length());

@@ -19,30 +19,21 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
- * The bone tree with a weight beside every row — this editor's main surface, and Unreal's Skeleton
- * Tree with the blend-profile column its {@code +} menu turns on.
+ * The bone tree with a weight beside every row: this editor's main surface, and Unreal's Skeleton Tree with the
+ * blend-profile column its {@code +} menu turns on.
  *
- * <p>Three things share one row and each answers a different question:
+ * <p>Each row has a swatch in the colours the viewport paints the skeleton in (so list and picture cannot disagree);
+ * the number the runtime will use (the bone's own entry, or what it inherits from an ancestor's
+ * {@code includeChildren} or the mode's default); and the bone name, brightened when the bone carries an entry of its
+ * own, so "authored here" reads differently from "arrived from elsewhere".
  *
- * <ul>
- *   <li>a <b>swatch</b> in the same colours the viewport paints the skeleton in, so the list and the
- *       picture cannot be read as two different answers;</li>
- *   <li>the <b>number</b>, which is what the runtime will use — the bone's own entry, or the mode's
- *       default inherited from an ancestor's {@code includeChildren} or from the mode itself;</li>
- *   <li>the bone <b>name</b>, brightened when this bone carries an entry of its own. That is the
- *       difference between "this value was authored here" and "this value arrived from somewhere
- *       else", and without it a table of five entries looks the same as one of fifty.</li>
- * </ul>
- *
- * <p>⚠️ The rows are the <b>edited rig's own joints</b> — {@code state.skeleton()}. They used to be
- * the previewed model's, which made picking a Preview Model appear to edit the skeleton: the bone
- * list changed under the author, and every weight beside it was then a claim about a different rig
- * from the one being saved. A skeleton asset is its joint hierarchy; the preview only chooses a body
- * to look at it on.
+ * <p>The rows are the edited rig's own joints ({@code state.skeleton()}), not the previewed model's: that used to make
+ * picking a Preview Model look like editing the skeleton, with every weight then describing a different rig from the
+ * one being saved. The preview only chooses a body to look at the rig on.
  */
 public class BoneWeightTreePanel extends UIElement {
 
-    /** This bone carries an entry of its own — the value beside it was written here. */
+    /** This bone carries an entry of its own. */
     private static final int AUTHORED_COLOR = 0xFFFFFFFF;
     /** The value arrived from an ancestor's subtree entry or from the mode's default. */
     private static final int INHERITED_COLOR = 0xFF9A9A9A;
@@ -54,17 +45,15 @@ public class BoneWeightTreePanel extends UIElement {
     /** Wraps a mutation as one undo step; set by the view. */
     private BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
     /**
-     * How to reach the shell, for the context menu. A supplier rather than the owning {@code View}:
-     * this panel needs exactly one thing from it, and holding the view would let it reach the
-     * document, the other panes and its own parent.
+     * The shell, for the context menu. A supplier rather than the owning {@code View}: holding the view would let this
+     * panel reach the document, the other panes and its own parent.
      */
     private Supplier<Editor> editorHost = () -> null;
 
-    /** Document version the rows were built at — every value on screen depends on it. */
+    /** What the rows were built from: document version, profile and search query. */
     private int builtVersion = -1;
-    /** And which table, because that decides every number and every colour. */
+
     private String builtProfile = " ";
-    /** And what is being searched for — see {@link BoneTreeNode}. */
     private String builtQuery = " ";
 
     private final TextField search = new TextField();
@@ -79,9 +68,9 @@ public class BoneWeightTreePanel extends UIElement {
         });
 
         tree.setNodeUISupplier(this::buildRow);
-        // ⚠️ An EMPTY selection is still a click on a bone: TreeList removes an already-selected
-        // node and then fires this anyway, so dropping the empty case would make clicking the bone
-        // you are already on do nothing — see ClipSkeletonTreePanel, which learned it first.
+        // An empty selection is still a click on a bone: TreeList deselects an already-selected node and fires this
+        // anyway, so ignoring the empty case would make clicking the current bone do nothing (as in
+        // ClipSkeletonTreePanel).
         tree.setOnSelectedChanged(selected -> {
             String bone =
                     selected.stream().findFirst().map(BoneTreeNode::getKey).orElseGet(state::focusedBone);
@@ -99,8 +88,7 @@ public class BoneWeightTreePanel extends UIElement {
             }
         });
 
-        // ⚠️ A search box, because this tree opens fully expanded on purpose and the library holds
-        // rigs of several hundred bones (mixamorig_*, Rigify DEF-*). See BoneTreeNode.
+        // the tree opens fully expanded on purpose, so big rigs need a search (see BoneTreeNode)
         search.setId("es_skeleton_bone_search");
         search.style(style -> style.tooltips(Component.translatable("es.skeleton.search.tip")));
         search.layout(l -> l.widthPercent(100).flexShrink(0).marginBottom(2));
@@ -158,10 +146,8 @@ public class BoneWeightTreePanel extends UIElement {
         // the colour is per-bone data, so it is a style on the element rather than a stylesheet rule
         swatch.style(style -> style.backgroundTexture(new ColorRectTexture(SkeletonPreviewPanel.colorFor(weight))));
 
-        // ⚠️ Not ColorPattern.DARK_GRAY / GRAY, which are #444444 and #666666. Against this panel's
-        // #1E1E1E they are almost the background, and they were carrying the "inherited" half of the
-        // one distinction this column exists to make — so half the rig was unreadable rather than
-        // secondary. Dimmed, not hidden.
+        // Not ColorPattern.DARK_GRAY / GRAY (#444444 / #666666): against this panel's #1E1E1E they are almost the
+        // background, and made the inherited half of the rig unreadable. Dimmed, not hidden.
         Label value = new Label();
         value.addClass("es-skeleton-value");
         value.setValue(Component.literal(profile == null ? "-" : format(weight)));
@@ -197,27 +183,21 @@ public class BoneWeightTreePanel extends UIElement {
         builtVersion = state.document.version();
         builtProfile = key;
         builtQuery = query;
-        // ⚠️ The rig itself is not part of the staleness key, because it cannot change: this editor
-        // never edits joints, and the Preview Model no longer decides which ones there are.
+        // The rig is not part of the staleness key: this editor never edits joints, and the Preview Model does not
+        // decide which there are.
         BoneTreeNode root = BoneTreeNode.rootOf(state.skeleton(), query);
         tree.setRoot(root);
         if (root != null) {
-            // ⚠️ The WHOLE rig, not just the root's children. Every bone here carries a value the
-            // author has to be able to see and set, and a tree that opens showing two rows makes a
-            // 25-bone rig look like a two-bone one. Unreal's Skeleton Tree opens expanded for the
-            // same reason. A deep rig is then a long scrolling list, which is the correct trade —
-            // the alternative is clicking down a chain to find out whether anything is in the mask.
+            // The whole rig, not just the root's children: every bone carries a value the author has to see, and the
+            // alternative is clicking down a chain to find out whether anything is in the mask (see BoneTreeNode).
             tree.expandAllNodesIf(root, node -> true);
         }
     }
 
     /**
-     * The quick actions, which are what makes this a mask editor rather than a table.
-     *
-     * <p>"Include with children" is one click because it is the shape almost every mask is made of —
-     * Unreal gives {@code SetBoneBlendScale} a {@code bRecurse} flag for the same reason
-     * ({@code BlendProfile.h:148}). It sets one entry rather than one per descendant, so the table
-     * still means "the whole arm" on a rig with more finger joints.
+     * The quick actions. "Include with children" is one click because almost every mask is that shape (Unreal's
+     * {@code SetBoneBlendScale} has {@code bRecurse} for the same reason). It sets one entry rather than one per
+     * descendant, so the table still means "the whole arm" on a rig with more finger joints.
      */
     private void openMenu(String bone, float x, float y) {
         var editorUi = editorHost.get();
@@ -238,9 +218,8 @@ public class BoneWeightTreePanel extends UIElement {
 
     // ------------------------------------------------------------------ the actions themselves
     //
-    // Named methods rather than lambdas inside the menu, so the autotest harness can perform one
-    // without driving a context menu — and, more to the point, so that when it does it performs the
-    // SAME action a click does. A test that wrote the entry itself would pass with the menu unwired.
+    // Named methods rather than menu lambdas, so a test can perform the same action a click does without driving a
+    // context menu.
 
     /** Includes a bone and everything below it: one entry, expanded against whatever rig it meets. */
     public void includeSubtree(String bone) {
@@ -267,10 +246,8 @@ public class BoneWeightTreePanel extends UIElement {
     }
 
     /**
-     * Drops the bone's entry.
-     *
-     * <p>⚠️ Not "set it to the mode's default". Removing the entry is what lets an ancestor's
-     * subtree entry reach this bone again, and the two differ everywhere it matters.
+     * Drops the bone's entry. Not "set it to the mode's default": removing the entry lets an ancestor's subtree entry
+     * reach this bone again.
      */
     public void clearBone(String bone) {
         String profile = state.selectedProfile();
@@ -278,7 +255,4 @@ public class BoneWeightTreePanel extends UIElement {
             editor.accept("es.skeleton.edit.clear", () -> state.document.remove(profile, bone));
         }
     }
-
-    // ------------------------------------------------------------------ tree model
-
 }

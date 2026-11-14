@@ -24,25 +24,19 @@ import org.jetbrains.annotations.NotNull;
 import org.joml.Vector2f;
 
 /**
- * <b>The attribute picker</b> — type part of a name and every attribute the project has is offered,
- * whoever declared it.
+ * The attribute picker: type part of a name and every attribute the project has is offered, whoever declared it.
  *
- * <p>⚠️⚠️ <b>It was a dropdown.</b> A {@code SelectorConfigurator} is a fixed list you scroll, which
- * is fine for six operators and wrong for attributes: a project declares as many as it likes, and
- * the built-ins alone are already nine. The tag field next to it has been a search box all along —
- * an author should not have to learn that two fields of the same shape behave differently because
- * of how many entries each happened to have when it was written.
+ * <p>A search box, not a dropdown (it was one): a fixed list to scroll suits six operators, not attributes, which a
+ * project declares as many of as it likes. The tag field beside it is a search box too, and two fields of the same
+ * shape should not behave differently because of how many entries each had when it was written.
  *
- * <p>⚠️ The <b>field</b> shows the plain id and the <b>list</b> explains it — which set declares it,
- * what it starts at. The field holds the value, the list explains the choices; a field that held
- * "es:health — Vitals, 20" would be a field you cannot type into.
+ * <p>The field shows the plain id and the list explains it (which set declares it, what it starts at): a field that
+ * held "es:health — Vitals, 20" could not be typed into.
  *
- * <p>⚠️ An id nothing declares is still offered as itself, the same rule the tag picker follows: an
- * effect naming an attribute whose set has not been written yet says what it says rather than
- * blanking, and an author can write the two in either order.
+ * <p>An id nothing declares is still offered as itself, as in the tag picker, so an effect naming an attribute whose
+ * set has not been written yet keeps it rather than blanking, and the two can be written in either order.
  *
- * <p>An {@code es_attribute_set} can also be <b>dragged from the resource panel onto the field</b> —
- * see {@link #onDragPerform}.
+ * <p>An {@code es_attribute_set} can also be dragged from the resource panel onto the field ({@link #onDragPerform}).
  */
 public class AttributeConfigurator extends SearchComponentConfigurator<String> {
 
@@ -61,12 +55,10 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
     }
 
     /**
-     * @param offered which ids this particular field may offer — Unreal's
-     *                {@code InvalidScopedModifierAttributes}, which exists so that a formula can
-     *                <b>capture</b> an attribute for its own arithmetic while refusing to let an
-     *                effect reach in and move it. The predicate is consulted on every search rather
-     *                than a list being snapshotted, because which formula the row names can change
-     *                while the row is open.
+     * @param offered which ids this field may offer — Unreal's {@code InvalidScopedModifierAttributes}, so a formula
+     *                can capture an attribute for its own arithmetic while refusing to let an effect move it. Asked on
+     *                every search rather than snapshotted, because which formula the row names can change while the
+     *                row is open.
      */
     public AttributeConfigurator(
             String name,
@@ -90,10 +82,7 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
                         "", () -> value.getValue() instanceof String id ? id : "", value::setValue, true, true))));
     }
 
-    /**
-     * What a <b>list row</b> reads: the id and what it is. Public for the same reason the tag
-     * picker's {@link GameplayTagConfigurator#describe} is — the field/list split is the rule.
-     */
+    /** What a list row reads: the id and what it is. Public, as {@link GameplayTagConfigurator#describe} is. */
     public static Component describe(String id) {
         if (id.isEmpty()) {
             return Component.literal("<none>");
@@ -108,14 +97,11 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
     // ---- dropping an attribute set on the field --------------------------------------------
 
     /**
-     * ⚠️ <b>An attribute set can be dropped here.</b> A set is a <i>group</i> of attributes, so the
-     * drop is only unambiguous when the set declares one; when it declares several, the drop asks
-     * which — a menu at the pointer, the same one a right-click would raise — rather than silently
-     * taking the first, which would be a coin toss dressed up as a feature.
+     * An attribute set can be dropped here. A set declaring several attributes asks which, with a menu at the pointer,
+     * rather than silently taking the first.
      *
-     * <p>A bare {@code String} is still droppable, which is what dragging one attribute field onto
-     * another gives you; that is {@link com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator}'s
-     * own behaviour and it is kept.
+     * <p>A bare {@code String} (another attribute field dragged onto this one) is still droppable, as
+     * {@link com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator}'s own behaviour.
      */
     @Override
     protected boolean canDropObject(Object object) {
@@ -182,13 +168,13 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
             return "";
         }
 
-        /** What the <b>field</b> shows: the id, and nothing else, because it is the value. */
+        /** What the field shows: the id, and nothing else, because it is the value. */
         @Override
         public String resultText(@NotNull String value) {
             return value;
         }
 
-        /** What a <b>list row</b> shows: the id and where it comes from. */
+        /** What a list row shows: the id and where it comes from. */
         @Override
         public Component mapping(@NotNull String value) {
             return describe(value);
@@ -207,8 +193,8 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
                     exact |= id.equals(wanted);
                 }
             }
-            // what was typed, as an id of its own — for a set that has not been written yet.
-            // ⚠️ Still filtered: a refused attribute must not come back through the free-text door.
+            // what was typed, as an id of its own, for a set not written yet. Still filtered: a refused attribute must
+            // not come back through free text
             if (!exact && !wanted.isEmpty() && offered.test(wanted)) {
                 handler.acceptResult(wanted);
             }

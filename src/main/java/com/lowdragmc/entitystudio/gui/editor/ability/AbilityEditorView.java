@@ -22,7 +22,7 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The Gameplay Ability editor</b> — Unreal's ability Blueprint editor, in the two panes that
+ * The Gameplay Ability editor — Unreal's ability Blueprint editor, in the two panes that
  * matter (doc 33 §13.8):
  *
  * <pre>
@@ -37,7 +37,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>The Details pane holds the ability's class defaults — the asset's properties, not a node's —
  * beside the graph, as Unreal's does.
  *
- * <p>⚠️ One Save, for both halves: {@link AbilityGraphEditorView#serializeGraph()} writes the whole
+ * <p>One Save, for both halves: {@link AbilityGraphEditorView#serializeGraph()} writes the whole
  * document, so an edit on the right dirties the same button a moved node does.
  */
 public class AbilityEditorView extends View {
@@ -81,8 +81,8 @@ public class AbilityEditorView extends View {
         dock(detailsWindow, pane("es.ability.details.title", Icons.SETTINGS, inspector));
         addChild(rootWindow);
 
-        // Belt and braces on top of the view filter: a drop no inner window claims keeps bubbling,
-        // and the editor's own centre window would happily take one of our panes.
+        // on top of the view filter: a drop no inner window claims keeps bubbling, and the editor's own
+        // centre window would take one of our panes
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();

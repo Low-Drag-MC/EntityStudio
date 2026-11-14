@@ -19,7 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Tuple;
 
 /**
- * <b>The Resources panel's page of state trees</b>: Add makes a new tree ({@link StateTreeDocument#newPayload}), and a
+ * The Resources panel's page of state trees: Add makes a new tree ({@link StateTreeDocument#newPayload}), and a
  * double-click opens it in {@link StateTreeEditorView} — a read-only one to be looked at.
  */
 public class StateTreeResourceProviderContainer extends ResourceProviderContainer<CompoundTag> {
@@ -46,7 +46,7 @@ public class StateTreeResourceProviderContainer extends ResourceProviderContaine
     }
 
     /**
-     * Add — Unreal's factory ({@code StateTreeFactory.cpp:58-112}): with more than one kind of tree registered, the kind is
+     * Add — Unreal's factory ({@code UStateTreeFactory}): with more than one kind of tree registered, the kind is
      * picked first (Unreal's "Pick Schema for State Tree"); with only the built-in one there is nothing to pick.
      */
     @Override

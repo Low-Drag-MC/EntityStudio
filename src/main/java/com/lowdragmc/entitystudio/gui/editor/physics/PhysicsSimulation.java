@@ -36,7 +36,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>Simulate</b> — UE PhAT's (doc 56 §17.13; {@code PhysicsAssetEditorSharedData::EnableSimulation}): the preview model's
+ * Simulate — UE PhAT's (doc 56 §17.13; {@code PhysicsAssetEditorSharedData::EnableSimulation}): the preview model's
  * own physics — its pose source's, as UE uses its skeletal mesh component's — in a scene of the editor's, stepped once a
  * drawn frame after the animation and blended into the pose before it is drawn. Every body as its type says, or only the
  * selected ones and those below them (UE's Simulate Selected, without changing the asset's types as UE does for the run);
@@ -45,8 +45,8 @@ import org.joml.Vector3fc;
  * takes away a body or a joint makes them again from where they are.
  *
  * <p>Each frame, as UE's edit mode ticks: the options onto the bodies, the profile being edited pulling them toward the
- * animation (UE's physical animation component, {@code PhysicsAssetEditorEditMode.cpp:628-646}). The hand's tools: a poke,
- * a grab on a spring (UE's), and ours — a body pinned where it is, every body pulled back to the animation while asked.
+ * animation (UE's physical animation component). The hand's tools: a poke, a grab on a spring (UE's), and ours — a body
+ * pinned where it is, every body pulled back to the animation while asked.
  */
 public final class PhysicsSimulation {
 
@@ -237,9 +237,8 @@ public final class PhysicsSimulation {
     }
 
     public void stop() {
-        // the bodies first: after a refused step, letting go is all their world may still be asked (MineBox3D's faults)
-        // —
-        // not carried home or woken on the way out
+        // the bodies first: after a refused step, letting go is all their world may still be asked (MineBox3D's
+        // faults), not carried home or woken on the way out
         if (simulated != null) {
             simulated.physics().term();
         }
@@ -348,7 +347,7 @@ public final class PhysicsSimulation {
             return;
         }
         long now = System.nanoTime();
-        // ⚠️ a tab out of sight draws no frames: coming back is not half a minute of walking in one step
+        // a tab out of sight draws no frames: coming back is not half a minute of walking in one step
         float seconds = Math.min((now - lastFrame) / 1e9f * rate, PreviewPhysicsScene.MAX_CATCH_UP);
         lastFrame = now;
         PoseSourceComponent driver = source.get();
@@ -368,8 +367,8 @@ public final class PhysicsSimulation {
             moved = null;
             begin(driver);
         } else {
-            // edited while running — a drag too, which writes the asset frame by frame: the bodies take it where they
-            // are
+            // edited while running — a drag too, which writes the asset frame by frame:
+            // the bodies take it where they are
             driver.physics().refresh();
             if (driver.physics().instance() == null) {
                 // a body or a joint came or went: made again from where they had got to
@@ -396,7 +395,7 @@ public final class PhysicsSimulation {
             if (!safely(() -> running.advance(seconds))) {
                 return;
             }
-            // what the asset costs, as measured: the viewport's counts show it while simulating (2e-4)
+            // what the asset costs, as measured: the viewport's counts show it while simulating
             stepMillis += ((System.nanoTime() - stepping) / 1e6f - stepMillis) * 0.1f;
             time += seconds;
         }
@@ -455,8 +454,7 @@ public final class PhysicsSimulation {
         keepHolds(physics);
     }
 
-    // ---- the transport (ours; UE's PhAT has none): pause, a tick at a time, slower or faster, the last ten seconds
-    // ----
+    // ---- the transport (ours; UE's PhAT has none): pause, a tick at a time, slower or faster, the last 10 s ----
 
     public boolean isPaused() {
         return paused;
@@ -732,8 +730,7 @@ public final class PhysicsSimulation {
         }
     }
 
-    // ---- the hand's tools (UE's sim interaction, PhysicsAssetSimInteraction.cpp, and ours)
-    // ----------------------------
+    // ---- the hand's tools (UE's sim interaction, PhysicsAssetSimInteraction.cpp, and ours) ----
 
     /** The body on {@code bone} while it simulates, else null: what the hand can move. */
     @Nullable
@@ -893,8 +890,7 @@ public final class PhysicsSimulation {
         }
     }
 
-    // ---- the options
-    // ---------------------------------------------------------------------------------------------------
+    // ---- the options ----
 
     /** UE's No Gravity Simulation, the other way round. */
     public static boolean gravity() {
@@ -911,7 +907,7 @@ public final class PhysicsSimulation {
         return EditorPrefs.flag(FLOOR, true);
     }
 
-    /** ⚠️ The bodies are woken: one asleep on a floor taken away would hang in the air. */
+    /** The bodies are woken: one asleep on a floor taken away would hang in the air. */
     public void setFloor(boolean on) {
         EditorPrefs.setFlag(FLOOR, on);
         if (scene != null) {
@@ -930,7 +926,7 @@ public final class PhysicsSimulation {
     public void optionsChanged() {
         OPTIONS.save();
         if (scene != null) {
-            // ⚠️ Box3D only stores a new gravity: a body asleep stays where it is unless woken (UE wakes it)
+            // Box3D only stores a new gravity: a body asleep stays where it is unless woken (UE wakes it)
             scene.setGravity(OPTIONS.gravity(gravity()));
             if (simulated != null) {
                 simulated.physics().wakeAllRigidBodies();

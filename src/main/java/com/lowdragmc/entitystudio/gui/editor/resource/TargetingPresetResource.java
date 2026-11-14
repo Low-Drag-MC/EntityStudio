@@ -13,8 +13,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The Targeting Preset asset — Unreal's {@code UTargetingPreset}, as a browsable library resource (doc 41
- * §10.6): an ordered list of targeting tasks, edited in its own tab the way an input action is.
+ * The Targeting Preset asset: Unreal's {@code UTargetingPreset}, as a browsable library resource (doc 41 §10.6). An
+ * ordered list of targeting tasks, edited in its own tab the way an input action is.
  */
 public class TargetingPresetResource extends Resource<TargetingPreset> {
 
@@ -32,7 +32,7 @@ public class TargetingPresetResource extends Resource<TargetingPreset> {
         return TargetingPresetCodec.TYPE;
     }
 
-    /** Double-click opens the preset's task list in its own tab — see {@link InputAssetContainer}. */
+    /** Double-click opens the preset's task list in its own tab ({@link InputAssetContainer}). */
     @Override
     public ResourceProviderContainer<TargetingPreset> createResourceProviderContainer(
             IResourceProvider<TargetingPreset> provider) {

@@ -17,14 +17,9 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What an import said</b>, as a dialog: a summary, then every finding.
- *
- * <p>It used to be a stock dialog, 150 wide, with one unwrapped label per finding — and a finding is
- * a sentence with a file name, a joint name and a reason in it, so every one of them ran out of the
- * box, and the file name in the title did too. Some findings are also made per channel or per key, so
- * a rig with a few dozen animated helpers filled the screen with the same sentence. Here the text
- * wraps inside a box sized for sentences, the list scrolls, and a finding made more than once is one
- * line that says how many times.
+ * What an import said, as a dialog: a summary, then every finding. A finding is a sentence with a file name, a joint
+ * name and a reason in it, so the text wraps inside a box sized for sentences and the list scrolls; and some findings
+ * are made per channel or per key, so one made more than once is a single line that says how many times.
  */
 public final class ImportReport {
 
@@ -36,7 +31,7 @@ public final class ImportReport {
     /**
      * Findings of one severity and code, in the order they were first made.
      *
-     * @param message the first one's text — the others differ only in which clip or joint they name
+     * @param message the first one's text; the others differ only in which clip or joint they name
      */
     public record Line(ImportIssue.Severity severity, String code, String message, int count) {
 
@@ -62,7 +57,7 @@ public final class ImportReport {
     /**
      * Shows the report over {@code ui}.
      *
-     * @param summary what happened, one line each — "Imported 3 clips into …", or why nothing was
+     * @param summary what happened, one line each ("Imported 3 clips into …"), or why nothing was
      */
     public static Dialog show(
             @Nullable ModularUI ui, Component title, List<Component> summary, List<ImportIssue> issues) {

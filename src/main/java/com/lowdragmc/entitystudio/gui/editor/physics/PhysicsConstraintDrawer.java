@@ -23,15 +23,15 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A physics asset's constraints in the editor viewport</b> — UE's {@code FConstraintInstance::DrawConstraintImp}
- * ({@code PhysDrawing.cpp:1721-1860}): at the parent frame the swing limit's cone (a sphere when both swings are free), the
- * twist's fan about its x axis, the child's x as the swing it has and its y laid on the fan as the twist it has, a mark where
- * one is past its limit, and both frames' axes. Over everything, as the bodies' outlines are: a joint sits inside the mesh.
+ * A physics asset's constraints in the editor viewport — UE's {@code FConstraintInstance::DrawConstraintImp}: at the
+ * parent frame the swing limit's cone (a sphere when both swings are free), the twist's fan about its x axis, the child's
+ * x as the swing it has and its y laid on the fan as the twist it has, a mark where one is past its limit, and both
+ * frames' axes. Over everything, as the bodies' outlines are: a joint sits inside the mesh.
  *
  * <p>Ours over UE's: the cone is the limit the joint holds ({@link ConstraintShapes}) — an ellipse or a rectangle on the
  * swing's rotation vector — and the fan runs from the lower twist limit to the upper, which need not be even.
  *
- * <p>⚠️ Every joint is drawn every frame (hundreds in a big asset). What stands still in a joint's parent frame — its limit
+ * <p>Every joint is drawn every frame (hundreds in a big asset). What stands still in a joint's parent frame — its limit
  * shapes, that frame's axes, its marker — is kept on the GPU a set of limits ({@link Shape}) and drawn under one matrix a
  * joint; only what moves with the child, and the joints selected or under the cursor, are written each frame.
  */
@@ -277,7 +277,7 @@ final class PhysicsConstraintDrawer {
 
     /**
      * A joint's standing parts at unit size about its parent frame, as a fill mesh and a line mesh (either may be null).
-     * ⚠️ Uses {@link #parentFrame} and {@link #joint}: only after the frame's joints are gathered.
+     * Uses {@link #parentFrame} and {@link #joint}: only after the frame's joints are gathered.
      */
     private VertexBuffer[] bakeMeshes(@Nullable Shape shape) {
         pen = baking;
@@ -574,8 +574,8 @@ final class PhysicsConstraintDrawer {
     }
 
     /**
-     * Joints' primitives gathered into reused arrays and written a buffer at a time. ⚠️ A buffer source hands out one buffer
-     * at once: asking it for another type ends the one before, so a joint's fill and lines written in turn crashed the frame
+     * Joints' primitives gathered into reused arrays and written a buffer at a time. A buffer source hands out one buffer at
+     * once: asking it for another type ends the one before, so a joint's fill and lines written in turn crashed the frame
      * ("Not building").
      */
     private static final class Pen {

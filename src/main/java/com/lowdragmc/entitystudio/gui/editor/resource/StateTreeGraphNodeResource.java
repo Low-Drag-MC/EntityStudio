@@ -12,9 +12,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * <b>A state tree task, condition, evaluator or consideration written as a graph</b> — Unreal's Blueprint StateTree node
- * (doc 52 §4.1), as an asset: a plain {@link Resource} over the payload, as {@link SenseResource} is, so a compiled tree's
- * "saved again" check by identity holds; a double-click opens the two-pane editor
+ * A state tree task, condition, evaluator or consideration written as a graph: Unreal's Blueprint StateTree node
+ * (doc 52 §4.1), as an asset. A plain {@link Resource} over the payload, as {@link SenseResource} is, so a compiled
+ * tree's "saved again" check by identity holds; a double-click opens the two-pane editor
  * ({@link StateTreeGraphNodeResourceProviderContainer}).
  */
 public class StateTreeGraphNodeResource extends Resource<CompoundTag> {

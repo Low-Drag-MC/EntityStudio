@@ -16,12 +16,12 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Makes a {@link NavCapabilitySet} field render as a checkbox per <b>registered</b> capability (doc 50 §5.10) — built
- * when the row is drawn, so a capability an add-on registers is ticked on a body the way swimming is.
+ * Makes a {@link NavCapabilitySet} field render as a checkbox per registered capability (doc 50 §5.10), built when the
+ * row is drawn, so a capability an add-on registers is ticked on a body the way swimming is.
  *
- * <p>⚠️ Written in place, as {@link GameplayTagContainerAccessor}: the set on the field is ticked, then handed back.
+ * <p>Written in place, as {@link GameplayTagContainerAccessor}: the set on the field is ticked, then handed back.
  *
- * <p>⚠️ An id the set holds and nothing registered gets a row of its own, ticked, for {@link ChannelNameAccessor}'s
+ * <p>An id the set holds and nothing registered gets a row of its own, ticked, for {@link ChannelNameAccessor}'s
  * reason: the asset keeps it, and the author sees it is there.
  */
 @LDLRegisterClient(name = "es_nav_capability_set", registry = "ldlib2:configurator_accessor")

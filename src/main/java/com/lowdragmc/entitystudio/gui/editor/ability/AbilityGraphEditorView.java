@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 /**
  * The graph half of the ability editor.
  *
- * <p>⚠️ Its Save writes the whole document, graph and class defaults together, as
+ * <p>Its Save writes the whole document, graph and class defaults together, as
  * {@code AbpGraphEditorView} does.
  *
  * <p>On the script canvas, whose menu holds the script members: an ability graph has every script node,

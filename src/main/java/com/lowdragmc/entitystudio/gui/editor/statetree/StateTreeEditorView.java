@@ -68,7 +68,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The State Tree editor</b> — Unreal's StateTree asset editor ({@code StateTreeEditor.cpp}, research {@code ue-editor.md}
+ * The State Tree editor — Unreal's StateTree asset editor ({@code StateTreeEditor.cpp}, research {@code ue-editor.md}
  * §1), its default layout kept:
  *
  * <pre>
@@ -84,15 +84,13 @@ import org.lwjgl.glfw.GLFW;
  * Compiler Results when a compile fails; Save on Compile is Unreal's setting (Never / On Success / Always). Saving does not
  * compile: the game compiles the saved tree when it reads it.
  *
- * <h2>Undo</h2>
- *
- * <p>Document snapshots, as the skeleton and clip editors: one edit is one step, whatever it touched, and the selection is
- * no step (Unreal's is not transacted either).
+ * <p>Undo is document snapshots, as in the skeleton and clip editors: one edit is one step, whatever it touched, and the
+ * selection is no step (Unreal's is not transacted either).
  */
 public class StateTreeEditorView extends View {
 
     private static final String VIEW_NAME = "es.state_tree.editor.title";
-    /** Unreal's Save on Compile: 0 never, 1 on success only, 2 always ({@code StateTreeEditorSettings.h:38-40}). */
+    /** Unreal's Save on Compile: 0 never, 1 on success only, 2 always. */
     static final String SAVE_ON_COMPILE = "state_tree.save_on_compile";
 
     private final StateTreeDocument document;
@@ -134,7 +132,7 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * <b>The editor the state tree debugger shows a body's tree in</b> (doc 55) — read only, attached to its run, as Unreal
+     * The editor the state tree debugger shows a body's tree in (doc 55) — read only, attached to its run, as Unreal
      * debugs a tree in its asset editor: no toolbar (nothing to compile, save or make), the Outliner and the States view lit
      * by the run, Details, and the debugger's own tabs under the States view ({@link #dockBelowStates}), where Unreal's
      * Debugger tab is.
@@ -168,7 +166,7 @@ public class StateTreeEditorView extends View {
         }
 
         SplittableWindow root = new SplittableWindow().setImmortal(true);
-        // ⚠️ flex(1), not the 100% height a SplittableWindow gives itself: the toolbar row is above it
+        // flex(1), not the 100% height a SplittableWindow gives itself: the toolbar row is above it
         root.layout(l -> l.heightAuto().flex(1));
         root.setViewFilter(panes::contains);
         var columns = root.splitStyle(
@@ -196,9 +194,8 @@ public class StateTreeEditorView extends View {
                 "es.state_tree.editor.pane.outliner", Icons.WIDGET_GROUP, new StateTreeOutlinerPanel(this, states));
         if (debugSource == null) {
             dock(left, assetPane);
-            // Unreal's left stack: Asset Details in front, Outliner and Statistics behind it
-            // (StateTreeEditor.cpp:184-190);
-            // its Outliner shares the States tab's icon
+            // Unreal's left stack: Asset Details in front, Outliner and Statistics behind it; its Outliner shares the
+            // States tab's icon
             dock(left, outliner);
             dock(left, pane("es.state_tree.editor.pane.statistics", Icons.SORT, new StateTreeStatisticsPanel(this)));
         } else {
@@ -210,7 +207,7 @@ public class StateTreeEditorView extends View {
         bottomStack = centre.getSecond().setImmortal(true);
         if (debugSource == null) {
             dock(bottomStack, resultsPane);
-            // Unreal's bottom stack: Compiler Results, Find, Debugger, Bindings (:204-210)
+            // Unreal's bottom stack: Compiler Results, Find, Debugger, Bindings
             dock(bottomStack, pane("es.state_tree.editor.pane.find", Icons.FILTER, new StateTreeFindPanel(this)));
             dock(bottomStack, pane("es.state_tree.editor.pane.bindings", Icons.LINK, new StateTreeBindingsPanel(this)));
         }
@@ -245,7 +242,7 @@ public class StateTreeEditorView extends View {
             }
         });
 
-        // Unreal compiles a tree on opening when it has no good compile to show (StateTreeEditorModule.cpp:341-350)
+        // Unreal compiles a tree on opening when it has no good compile to show
         document.compile();
     }
 
@@ -268,7 +265,7 @@ public class StateTreeEditorView extends View {
 
     /**
      * A state selected — and so opened to and brought into view, as a selection of one is — where a breakpoint stopped, as
-     * Unreal's debugger selects it ({@code SStateTreeDebuggerView.cpp:1003-1008}).
+     * Unreal's debugger selects it.
      */
     public void revealState(UUID state) {
         if (document.data().findState(state) != null) {
@@ -354,7 +351,6 @@ public class StateTreeEditorView extends View {
         options.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.save_on_compile")));
 
         // Unreal's New Task / New Condition / New Consideration, after the compile section
-        // (StateTreeEditorModeToolkit.cpp:326-438)
         Button newTask = newNodeButton(
                 StateTreeNodeTypes.Kind.TASK,
                 "es_state_tree_new_task",
@@ -379,7 +375,7 @@ public class StateTreeEditorView extends View {
                 document.writable ? "es.state_tree.editor.save.tips" : "es.state_tree.editor.read_only")));
         row.addEventListener(UIEvents.TICK, e -> {
             save.setActive(document.writable && isDirty());
-            // each while the schema allows a node of its kind written as a graph (:336-353)
+            // each while the schema allows a node of its kind written as a graph
             newTask.setDisplay(allows(StateTreeGraphTask.class));
             newCondition.setDisplay(allows(StateTreeGraphCondition.class));
             newConsideration.setDisplay(allows(StateTreeGraphConsideration.class));
@@ -412,10 +408,10 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Unreal's New Task / Condition / Consideration picked ({@code StateTreeEditorModeToolkit.cpp:537-587}): saved where the
-     * author says — the tree's folder and "{@code <base>_New}" to begin with, a name already taken refused — and opened in
-     * its editor; the tree is left as it is. ⚠️ Unreal first picks the parent class among the base and its Blueprint
-     * children; a graph has no parent but its kind, so there is nothing to pick.
+     * Unreal's New Task / Condition / Consideration picked: saved where the author says — the tree's folder and
+     * "{@code <base>_New}" to begin with, a name already taken refused — and opened in its editor; the tree is left as it
+     * is. Unreal first picks the parent class among the base and its Blueprint children; a graph has no parent but its
+     * kind, so there is nothing to pick.
      */
     private void newNodeGraph(StateTreeNodeTypes.Kind kind) {
         Editor editor = getEditor();
@@ -492,8 +488,7 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Unreal's Create New Asset on a Linked Asset row ({@code SPropertyMenuAssetPicker.cpp:406-445}) with its factory's schema
-     * preset ({@code StateTreeStateDetails.cpp:247-251}; {@code StateTreeFactory.cpp:59-150}): a new tree of {@code schema}'s
+     * Unreal's Create New Asset on a Linked Asset row with its factory's schema preset: a new tree of {@code schema}'s
      * kind — its own schema, as that kind makes one, and one top state named Root — saved as {@link #saveNewAsset} says,
      * Unreal's name for it ({@code NewStateTree}) in this tree's folder to begin with, and {@code made} handed its reference.
      * Not opened, as Unreal's is not. A kind this game does not have makes one of the built-in kind.
@@ -527,7 +522,7 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Unreal's Edit on a Linked Asset row ({@code SPropertyMenuAssetPicker.cpp:112-120}, its thumbnail's double click): the tree
+     * Unreal's Edit on a Linked Asset row (its thumbnail's double click): the tree
      * {@code ref} opened in its own editor, as a double click on it in the Resources panel opens it — the tab it already has
      * brought forward.
      */
@@ -579,13 +574,13 @@ public class StateTreeEditorView extends View {
      * again — a bag node's data made its node's new layout, what no author changed at its new defaults, bindings following
      * renamed properties — every panel shown again and the compile out of date. No step of its own, as reinstancing is no
      * transaction; unsaved only when the tree itself changed: its file, which keeps a node's values only where they differ
-     * from the defaults, says something else now. Compared node by node: one that came or went is the tree's own edit, and one made from another object that
-     * says the same — its file read again, nobody having changed it — no save; an edit between a save and its follow takes
-     * nothing down, so it cannot swallow the follow.
+     * from the defaults, says something else now. Compared node by node: one that came or went is the tree's own edit, and
+     * one made from another object that says the same — its file read again, nobody having changed it — no save; an edit
+     * between a save and its follow takes nothing down, so it cannot swallow the follow.
      *
      * <p>The same for a Linked Asset state's tree compiled anew — saved again, or found now: its parameters made the tree's
-     * again by the validation, Unreal's {@code OnTreeCompiled} ({@code StateTreeState.cpp:117-123}); another tree picked is
-     * an edit of the tree's own. That alone leaves a saved tree saved: Unreal's re-sync does not {@code Modify} the asset.
+     * again by the validation, Unreal's {@code OnTreeCompiled}; another tree picked is an edit of the tree's own. That alone
+     * leaves a saved tree saved: Unreal's re-sync does not {@code Modify} the asset.
      */
     private void followSavedAssets() {
         Map<UUID, Object> now = StateTreeEditorValidation.sourceAssets(document.data());
@@ -651,9 +646,8 @@ public class StateTreeEditorView extends View {
                     () -> EditorPrefs.setNumber(SAVE_ON_COMPILE, choice));
         }
         menu.crossLine();
-        // Unreal's File ▸ Developer ▸ Settings ▸ Display Nodes IDs (StateTreeEditor.cpp:401-462): the asset editor's
-        // own menu,
-        // here its compile menu; always there (Unreal's only with an IDE installed)
+        // Unreal's File ▸ Developer ▸ Settings ▸ Display Nodes IDs: the asset editor's own menu, here its compile
+        // menu; always there (Unreal's only with an IDE installed)
         menu.branch(
                 "es.state_tree.editor.developer",
                 sub -> sub.leaf(
@@ -683,8 +677,8 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Unreal's {@code BringNodeToFocus} ({@code StateTreeViewModel.cpp:1538-1542}): {@code stateId} the one state selected, its
-     * node or transition {@code itemId} brought into view in Details and lit.
+     * Unreal's {@code BringNodeToFocus}: {@code stateId} the one state selected, its node or transition {@code itemId}
+     * brought into view in Details and lit.
      */
     void focusItem(UUID stateId, UUID itemId) {
         document.select(List.of(stateId));
@@ -693,8 +687,8 @@ public class StateTreeEditorView extends View {
 
     /**
      * {@link #focusFound(UUID, UUID)} for a line Find found in {@code tree}, a tree this one links: that tree opened in a tab of
-     * its own — the one it has brought forward — and the line focused there. ⚠️ Unreal's brings it into focus in that tree's
-     * view model and opens nothing (D6).
+     * its own — the one it has brought forward — and the line focused there. Unlike Unreal's, which brings it into focus in
+     * that tree's view model and opens nothing (D6).
      */
     void focusFound(@Nullable String tree, @Nullable UUID stateId, @Nullable UUID nodeId) {
         if (tree == null) {
@@ -717,7 +711,7 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Find's double-click — Unreal's {@code BringNodeToFocus} ({@code SStateTreeFind.cpp:570-599}): the state selected — none
+     * Find's double-click — Unreal's {@code BringNodeToFocus}: the state selected — none
      * for what is global, which clears the selection — and the node, if there is one, lit in Details (a global one in Asset
      * Details).
      */
@@ -736,8 +730,7 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Unreal's {@code BringBindingPathToFocus} ({@code StateTreeViewModel.cpp:1544-1556}; the handler
-     * {@code StateTreeEditorMode.cpp:544-973}): a struct of a state selects that state and brings the property into view in
+     * Unreal's {@code BringBindingPathToFocus}: a struct of a state selects that state and brings the property into view in
      * Details; a global one leaves the selection as it is and brings it into view in Asset Details; a context's gets nothing.
      * A new request puts out the last one's light in both panels first.
      */
@@ -809,8 +802,7 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Unreal's Compile ({@code StateTreeEditorMode.cpp:421-474}): the results listed, their pane brought forward when the
-     * compile failed, then Save on Compile.
+     * Unreal's Compile: the results listed, their pane brought forward when the compile failed, then Save on Compile.
      */
     public boolean compile() {
         boolean ok = document.compile();

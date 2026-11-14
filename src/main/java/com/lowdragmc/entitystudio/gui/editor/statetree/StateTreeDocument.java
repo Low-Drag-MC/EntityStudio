@@ -23,14 +23,14 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An {@code es_state_tree} while an author edits it</b> — the edited tree (Unreal's {@code UStateTreeEditorData}) with the
+ * An {@code es_state_tree} while an author edits it — the edited tree (Unreal's {@code UStateTreeEditorData}) with the
  * editor's own bookkeeping: its version, which the dirty flag and the compile status are measured against; the selected
  * states (Unreal's view-model selection — ids, so an undo that rebuilds the tree keeps it, and no undo step of its own); and
  * what the last compile said.
  */
 public final class StateTreeDocument {
 
-    /** Unreal's toolbar compile icon ({@code StateTreeEditorMode.cpp:210-236}) — there is no warning state. */
+    /** Unreal's toolbar compile icon — there is no warning state. */
     public enum CompileStatus {
         /** Edited since it was last compiled. */
         UNKNOWN,
@@ -41,9 +41,9 @@ public final class StateTreeDocument {
     /**
      * Where the trees its Linked Asset states name are found while it is edited — the client's library, which is the
      * editor's: each as compiled from what is saved of it (D12 — Unreal's state follows the other asset's last compile).
-     * ⚠️ Not the server's, as a node's graph payload is: a compile there from this thread holds that library's lock on the
+     * Not the server's, as a node's graph payload is: a compile there from this thread holds that library's lock on the
      * tree while it asks for the trees it links, and the server thread compiling the other side of a loop of linked trees
-     * holds theirs.
+     * holds theirs (a deadlock).
      */
     private static final StateTreeAssets LIBRARY = ref -> ESAssets.client().get(ESAssetKinds.COMPILED_STATE_TREE, ref);
 
@@ -97,8 +97,7 @@ public final class StateTreeDocument {
     }
 
     /**
-     * What a new asset holds — Unreal's factory ({@code StateTreeFactory.cpp:119-149}): the schema picked, and one top state
-     * named Root.
+     * What a new asset holds — Unreal's factory ({@code UStateTreeFactory}): the schema picked, and one top state named Root.
      */
     public static CompoundTag newPayload(StateTreeSchema schema) {
         StateTreeEditorData data = new StateTreeEditorData();
@@ -182,8 +181,8 @@ public final class StateTreeDocument {
     // ---- compiling ----
 
     /**
-     * Unreal's manual compile ({@code StateTreeEditorMode.cpp:421-474}): the tree as it would be saved — read back from its
-     * payload, so what compiles is what the game will — and what the compiler said kept for the Compiler Results.
+     * Unreal's manual compile: the tree as it would be saved — read back from its payload, so what compiles is what the game
+     * will — and what the compiler said kept for the Compiler Results.
      *
      * @return whether it compiled
      */
@@ -191,9 +190,8 @@ public final class StateTreeDocument {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree;
         try {
-            // validated first, as Unreal's compile is (StateTreeCompilerManager.cpp:348) and the game's: a tree it
-            // links
-            // saved a moment ago, not yet followed here, is read as it is now
+            // validated first, as Unreal's compile is and the game's: a tree it links saved a moment ago, not yet
+            // followed here, is read as it is now
             StateTreeEditorData compiling = read(toPayload());
             StateTreeEditorValidation.validate(compiling);
             tree = new StateTreeCompiler(log).compile(compiling);

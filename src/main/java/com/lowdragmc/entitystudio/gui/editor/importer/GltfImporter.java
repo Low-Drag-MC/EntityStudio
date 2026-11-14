@@ -40,38 +40,25 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * glTF 2.0 -> internal asset group conversion (design doc 02). Pure function of
- * (file, settings): all validation findings become {@link ImportIssue}s, coordinate
- * bakes (scale, facing) happen here once, and the runtime never sees glTF again.
+ * glTF 2.0 -> internal asset group conversion (design doc 02). Pure function of (file, settings): all validation
+ * findings become {@link ImportIssue}s, coordinate bakes (scale, facing) happen here once, and the runtime never sees
+ * glTF again.
  */
 public final class GltfImporter implements ModelImporter {
 
     /**
-     * Bumped whenever this importer would write different files for the same source and settings,
-     * so that {@link SourceCache} re-parses what it already has. 2: the root motion joint is the
-     * translated joint heading the weighted hierarchy (IK targets and a Blender armature beside or
-     * above the root no longer hide it). 3: a mesh that is neither skinned nor under a joint is a
-     * scene prop and is left out of a skeletal import. 4: material slots are numbered per mesh, not
-     * across the file. 5: the import brings the model to a height in blocks
-     * ({@code ImportSettings.fitHeight}) instead of leaving it in the exporter's units. 6: that scale
-     * is <b>distributed</b> — into every joint's translation, the inverse binds and the vertices —
-     * rather than left on the root joint, so the rig's own numbers are in blocks and a length typed
-     * anywhere in the editor means what it says. 7: the root motion joint has to <b>travel</b> rather
-     * than merely carry a translation channel ({@link Conversion#travels}), so a fully sampled export
-     * no longer hands the travel-free armature object the job. 8: a file with no skin builds its
-     * skeleton from the nodes it animates instead of dropping every clip, and a mesh with no skin
-     * that hangs under a joint is bound to that joint instead of standing still at its bind position.
-     * 9: the root motion joint is chosen once for the whole file, not clip by clip — a clip whose root
-     * stands still has no root motion, instead of having a lower joint's sway and turn lifted out of it.
-     * 10: the heading is lifted through the root's parent basis read as the scaled matrix it is — under
-     * a Mixamo Armature (Z-up, 0.01) a quarter turn used to come out as 2° and stay in the pose.
-     *
-     * <p>Every cache written before the current number holds geometry, bind poses and clips at the
-     * wrong scale and has to be built again, which is exactly what bumping this does.
+     * Bumped whenever this importer would write different files for the same source and settings, so that
+     * {@link SourceCache} re-parses what it already has. 2: the root motion joint heads the weighted hierarchy.
+     * 3: scene props are left out of a skeletal import. 4: material slots are numbered per mesh. 5: fit to a height in
+     * blocks. 6: the scale is distributed into every joint's translation, the inverse binds and the vertices rather
+     * than left on the root joint. 7: the root motion joint has to travel ({@link Conversion#travels}). 8: a file with
+     * no skin builds its skeleton from the animated nodes, and an unskinned mesh under a joint is bound to it. 9: the
+     * root motion joint is chosen once per file. 10: the heading is lifted through the root's parent basis read
+     * unnormalized.
      */
     public static final int FORMAT_VERSION = 10;
     /**
-     * The skeleton's own bound — a sanity one. What draws is bounded by a mesh's joint table ({@link BoneChunks#MAX}, a
+     * The skeleton's own bound, a sanity one. What draws is bounded by a mesh's joint table ({@link BoneChunks#MAX}: a
      * vertex names its joints in a byte), and a mesh weighting more is split into pieces that are not.
      */
     public static final int MAX_JOINTS = 4096;
@@ -111,25 +98,20 @@ public final class GltfImporter implements ModelImporter {
     }
 
     /**
-     * The scale that brings this model to {@link ImportSettings#fitHeight} blocks.
+     * The scale that brings this model to {@link ImportSettings#fitHeight} blocks, measured by converting it at a scale
+     * of one and reading the geometry ({@link PrefabBuilder#measureHeight}).
      *
-     * <p>⚠️ Measured by converting it <b>at a scale of one</b> and reading the geometry, which is the
-     * only measurement that means the same thing for a skinned model and a static one: the import
-     * bakes the scale into the vertices of a static mesh but onto the <i>root joint</i> of a skinned
-     * one, so "how tall did that come out" answers two different questions at any other scale.
+     * <p>A whole extra conversion to ask one number, and worth it: the alternative is scaling the finished result, and
+     * the scale reaches vertices, bind locals, translation tracks and root motion, so a rescale that forgets one makes
+     * a model the right size that animates at the wrong one. Converting again is the same code with a different
+     * number. Import is a one-time authoring action and the file is parsed once either way.
      *
-     * <p>A whole extra conversion to ask one number, and it is worth it: the alternative is scaling
-     * the finished result, and the scale reaches vertices, bind locals, translation tracks and root
-     * motion — a rescale that forgets one of them makes a model the right size that animates at the
-     * wrong one. Converting again cannot forget; it is the same code with a different number. Import
-     * is a one-time authoring action and the file is parsed once either way.
-     *
-     * <p>A source with no geometry — an animation-only import — is left exactly as asked: its clips
-     * are in the rig's units and there is nothing to say what those are.
+     * <p>A source with no geometry (an animation-only import) is left exactly as asked: its clips are in the rig's
+     * units and there is nothing to say what those are.
      */
     private static float fittedScale(GltfModel model, ImportSettings settings) {
-        // the clips have nothing to say about how tall the model is, and on a rig with a hundred
-        // takes they are most of what a conversion costs
+        // the clips say nothing about how tall the model is, and on a rig with a hundred takes they are most of what
+        // a conversion costs
         ImportResult probe = new Conversion(model, settings.withScale(1f), new ArrayList<>(), false).run();
         if (!probe.success()) {
             return settings.scale();
@@ -165,33 +147,33 @@ public final class GltfImporter implements ModelImporter {
         boolean[] jointIsRoot = new boolean[0];
         Skeleton skeleton;
         /**
-         * Whether {@link #skeleton} came from the animated nodes of a file with no skin rather than
-         * from a skin — and so whether a mesh outside it is a scene prop. With a skin, the joints are
-         * what the exporter bound the character to and anything beside them is the scene it was
-         * made in; without one there is no such line to draw, and a static part of a node-animated
-         * model is as much the model as the parts that move.
+         * Whether {@link #skeleton} came from the animated nodes of a file with no skin, and so whether a mesh outside
+         * it is a scene prop. With a skin, the joints are what the exporter bound the character to and anything beside
+         * them is the scene it was made in; without one, a static part of a node-animated model is as much the model
+         * as the parts that move.
          */
         boolean skeletonFromNodes;
         /** Model-space bind matrices of {@link #skeleton}'s joints, built on first use. */
         @Nullable
         ModelPose bindModel;
         /**
-         * Topological indices of every joint some vertex is weighted to — the deform hierarchy.
-         * Filled by {@link #convertMeshes}, read by {@link #rootMotionJoint}: a rig's IK targets,
-         * aim helpers and pole vectors sit at the top level next to the real root and are animated
-         * in every clip, and they must not be allowed to decide where the character's travel is.
+         * Topological indices of every joint some vertex is weighted to: the deform hierarchy. Filled by
+         * {@link #convertMeshes}, read by {@link #rootMotionJoint}: a rig's IK targets, aim helpers and pole vectors
+         * sit at the top level next to the real root, animated in every clip, and must not decide where the
+         * character's travel is.
          */
         final Set<Integer> deformJoints = new HashSet<>();
 
-        // bake: applied to roots and static vertices; identity when disabled
+        // bake: the rotation goes on root joints and static vertices, the scale through every joint, inverse bind and
+        // vertex (see buildSkeleton); identity when disabled
         final Quaternionf bakeRotation;
         final float bakeScale;
         final boolean hasBake;
 
         final List<Mesh> meshes = new ArrayList<>();
-        /** Per mesh, the material name behind each of its own slots — see {@link ImportResult#meshMaterials}. */
+        /** Per mesh, the material name behind each of its own slots; see {@link ImportResult#meshMaterials}. */
         final Map<String, List<String>> meshMaterials = new LinkedHashMap<>();
-        /** A skinned primitive's joints as the file numbers them, kept where its skin has more than a byte names */
+        /** A skinned primitive's joints as the file numbers them, kept where its skin has more than a byte names. */
         final Map<SubMesh, int[]> rawJointsOf = new IdentityHashMap<>();
 
         final List<MaterialData> materials = new ArrayList<>();
@@ -220,8 +202,8 @@ public final class GltfImporter implements ModelImporter {
         ImportResult run() {
             convertSkeleton();
             convertMeshes();
-            // every clip, whatever the source writes: what is written is ImportSelection's business,
-            // and a listing of what the file holds has to see the ones that are left out too
+            // every clip, whatever the source writes: what is written is ImportSelection's business, and a listing of
+            // what the file holds has to see the ones left out too
             if (convertClips) {
                 convertAnimations();
             }
@@ -261,18 +243,14 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * <b>A file with no skin still has a skeleton when it animates nodes</b>: every animated node
-         * and every node above one is a joint.
+         * A file with no skin still has a skeleton when it animates nodes: every animated node and every node above
+         * one is a joint. Otherwise an armature exported with its takes and no skinned mesh (the usual way to ship
+         * animations on their own) would import as a static model and drop every clip, and so would a model of rigid
+         * parts animated node by node (how Blockbench and most prop animation exports look).
          *
-         * <p>⚠️ Without this the skeleton came only from a skin, so an export of an armature and its
-         * takes with no skinned mesh beside it — the usual way to ship animations on their own —
-         * imported as a static model and <b>dropped every clip</b>, with one warning in the report. So
-         * did a model built from rigid parts that the file animates node by node, which is how
-         * Blockbench and most prop animation exports look: no skin, just nodes that move.
-         *
-         * <p>Unity treats every transform as a bone, and this is the same idea cut down to the nodes
-         * the file actually moves. A node nothing animates and nothing animated hangs from is not a
-         * joint; the geometry under it stays where it is, which is where the file put it.
+         * <p>Unity treats every transform as a bone; this is the same idea cut down to the nodes the file moves. A node
+         * nothing animates and nothing animated hangs from is not a joint; the geometry under it stays where the file
+         * put it.
          */
         void convertSkeletonFromAnimatedNodes() {
             Set<NodeModel> animated = new HashSet<>();
@@ -306,13 +284,11 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * {@code nodes} and every ancestor of each, each chain root first.
-         *
-         * <p>ANCESTOR CLOSURE: every ancestor node of a joint (e.g. Mixamo's "Armature" carrying
-         * scale 0.01 / rotation) becomes a skeleton joint too. Folding ancestors into the root
-         * joint's bind local is WRONG — animation tracks overwrite that local with the node's raw
-         * values, silently dropping the folded transform (giant/rotated playback). With the closure,
-         * bind locals are each node's OWN local TRS and stay consistent under animation.
+         * {@code nodes} and every ancestor of each, each chain root first. Every ancestor of a joint (e.g. Mixamo's
+         * "Armature" carrying scale 0.01 and a rotation) becomes a joint too. Folding ancestors into the root joint's
+         * bind local is wrong: animation tracks overwrite that local with the node's raw values, silently dropping the
+         * folded transform (giant or rotated playback). With the closure, bind locals are each node's own local TRS
+         * and stay consistent under animation.
          */
         List<NodeModel> ancestorClosure(List<NodeModel> nodes) {
             List<NodeModel> closure = new ArrayList<>();
@@ -378,16 +354,14 @@ public final class GltfImporter implements ModelImporter {
                 nodeNames.put(node, jointNames[i]);
                 jointArray[i] = new Joint(jointNames[i], parentIndex);
 
-                // bind local = the node's OWN local transform (no folding, see closure note)
+                // bind local = the node's own local transform (no folding, see ancestorClosure)
                 decompose(localOf(node), t, r, s);
                 if (hasBake) {
-                    // ⚠️⚠️ EVERY joint's translation, and no scale on the root. The scale used to go
-                    // on the root joint alone, which draws the model at the right size and leaves the
-                    // rig's own numbers in the exporter's units — so a bone was 18 units long, a
-                    // collider radius typed as 0.3 came out seven millimetres, and every consumer
-                    // needed a conversion it could get wrong. Distributed, bone space IS block space:
-                    // Unreal's ImportUniformScale lands in the skeleton the same way, which is why a
-                    // UE skeleton's bones are in centimetres rather than 100 on a scaled root.
+                    // Every joint's translation, and no scale on the root. On the root alone the model draws at the
+                    // right size but the rig's own numbers stay in the exporter's units (a collider radius typed as
+                    // 0.3 came out seven millimetres), and every consumer needs a conversion it can get wrong.
+                    // Distributed, bone space is block space: Unreal's ImportUniformScale lands in the skeleton the
+                    // same way, which is why a UE skeleton's bones are in centimetres rather than under a scaled root.
                     t.mul(bakeScale);
                     if (jointIsRoot[i]) {
                         bakeRotation.transform(t);
@@ -402,7 +376,7 @@ public final class GltfImporter implements ModelImporter {
             return true;
         }
 
-        /** Where a joint of {@link #skeleton} is in the bind pose, in model space — after the bake. */
+        /** Where a joint of {@link #skeleton} is in the bind pose, in model space, after the bake. */
         Matrix4f bindMatrix(int joint) {
             if (bindModel == null) {
                 LocalPose bind = new LocalPose(skeleton.jointCount());
@@ -416,9 +390,9 @@ public final class GltfImporter implements ModelImporter {
         // ---- meshes -------------------------------------------------------------------
 
         void convertMeshes() {
-            // a mesh is pure geometry: submesh material SLOTS are global indices into the
-            // import's material list; the slot->material-name binding is emitted separately
-            // (ImportResult.materials order) and recorded by the cache manifest, never on the mesh
+            // a mesh is pure geometry: a submesh's material slot is its mesh's own (numbered below); the
+            // slot->material-name binding is emitted separately (meshMaterials) and recorded by the cache manifest,
+            // never on the mesh
             for (NodeModel node : model.getNodeModels()) {
                 for (MeshModel meshModel : node.getMeshModels()) {
                     boolean skinned = node.getSkinModel() != null && skeleton != null;
@@ -426,15 +400,11 @@ public final class GltfImporter implements ModelImporter {
                         issues.add(ImportIssue.warning(
                                 "skin_skipped", "Mesh node references a skin but no skeleton was imported."));
                     }
-                    // ⚠️ A skeletal file's unskinned meshes are of two kinds, and the difference is
-                    // where they hang. One parented under a joint is a rigid attachment — a helmet on
-                    // the head bone — and rides with the character: it is bound to that joint below.
-                    // One beside the armature is the scene the animator worked in: the floor, a
-                    // reference cube, a camera target. Blender exports the whole scene, and a
-                    // character imported with a 15×15 floor under its feet is not what anybody asked
-                    // for. Unreal's skeletal import leaves such geometry out; so does this, and says
-                    // so — unless the skeleton is the animated nodes of a file with no skin, where
-                    // there is no armature to be beside (see skeletonFromNodes).
+                    // A skeletal file's unskinned meshes are of two kinds, by where they hang. One under a joint is a
+                    // rigid attachment (a helmet on the head bone) and is bound to that joint below. One beside the
+                    // armature is the scene the animator worked in (the floor, a reference cube): Blender exports the
+                    // whole scene. Unreal's skeletal import leaves such geometry out; so does this, and says so,
+                    // unless the skeleton is the animated nodes of a file with no skin (see skeletonFromNodes).
                     NodeModel rigidJoint = skinned ? null : jointAtOrAbove(node);
                     if (skeleton != null && !skinned && rigidJoint == null && !skeletonFromNodes) {
                         issues.add(ImportIssue.info(
@@ -445,15 +415,13 @@ public final class GltfImporter implements ModelImporter {
                         continue;
                     }
                     List<SubMesh> submeshes = new ArrayList<>();
-                    // ⚠️ Slots are THIS mesh's, numbered from zero in order of first use. The
-                    // material list is the file's, interned once across every mesh — but a mesh
-                    // whose primitives use the file's second and third materials has two slots,
-                    // not three with an empty first. Numbering slots by the file's list gave the
-                    // weapon of hf_man a phantom first slot that nothing filled.
+                    // Slots are this mesh's, numbered from zero in order of first use. The material list is the
+                    // file's, interned once across every mesh, but a mesh whose primitives use the file's second and
+                    // third materials has two slots, not three with a phantom first that nothing fills.
                     Map<Integer, Integer> localSlotOf = new LinkedHashMap<>();
                     List<String> slotMaterials = new ArrayList<>();
-                    // the shapes' names are the MESH's, not the primitive's — glTF has nowhere else
-                    // to put them, so every primitive of this mesh shares the list (doc 31 §2.2)
+                    // the shapes' names are the mesh's, not the primitive's: glTF has nowhere else to put them, so
+                    // every primitive of this mesh shares the list (doc 31 §2.2)
                     List<String> morphNames = morphTargetNames(meshModel);
                     for (MeshPrimitiveModel primitive : meshModel.getMeshPrimitiveModels()) {
                         int global = materialSlotOf(primitive.getMaterialModel());
@@ -471,8 +439,8 @@ public final class GltfImporter implements ModelImporter {
                     String name = uniqueName(nameOf(meshModel, nameOf(node, "mesh_" + meshes.size())));
                     meshMaterials.put(name, List.copyOf(slotMaterials));
                     if (skinned) {
-                        // the mesh's local joint table is the SKIN's joints in skin order —
-                        // JOINTS_0 bytes index it raw, invBind aligns with it (glTF layout)
+                        // the mesh's local joint table is the skin's joints in skin order: JOINTS_0 bytes index it raw,
+                        // invBind aligns with it (glTF layout)
                         List<NodeModel> skinJoints = skin.getJoints();
                         String[] table = new String[skinJoints.size()];
                         for (int i = 0; i < table.length; i++) {
@@ -522,9 +490,9 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * The nearest skeleton joint at or above the node — the armature node included — or null
-         * when it hangs under none. A joint may carry a mesh itself (glTF allows it; rigid-part rigs
-         * do it), and that mesh is the character's as much as one parented under the joint.
+         * The nearest skeleton joint at or above the node (the armature node included), or null when it hangs under
+         * none. A joint may carry a mesh itself (glTF allows it; rigid-part rigs do it), and that mesh is the
+         * character's as much as one parented under the joint.
          */
         @Nullable
         NodeModel jointAtOrAbove(NodeModel node) {
@@ -560,13 +528,11 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * Puts an inverse bind matrix into the scaled rig's space.
-         *
-         * <p>The import scale is distributed through the joints, so every joint's global transform
-         * has its translation multiplied by {@code bakeScale} — {@code S·M·S⁻¹} for a uniform S. For
-         * {@code jointGlobal · inverseBind · v} to come out scaled rather than scrambled, the inverse
-         * bind has to be conjugated the same way and the vertices scaled; {@code S·[R|t]·S⁻¹} is
-         * {@code [R|k·t]}, which is this one line.
+         * Puts an inverse bind matrix into the scaled rig's space. The import scale is distributed through the joints,
+         * so every joint's global transform has its translation multiplied by {@code bakeScale}: {@code S·M·S⁻¹} for a
+         * uniform S. For {@code jointGlobal · inverseBind · v} to come out scaled rather than scrambled, the inverse
+         * bind has to be conjugated the same way and the vertices scaled; {@code S·[R|t]·S⁻¹} is {@code [R|k·t]}, this
+         * one line.
          */
         void scaleInverseBind(Matrix4f matrix) {
             if (!hasBake || bakeScale == 1f) {
@@ -576,10 +542,10 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * @param rigid whether the mesh is bound whole to one joint (see {@link #convertMeshes}): its
-         *              vertices are baked into model space like a static mesh's, and every one of them
-         *              weighs fully on joint 0 of its one-entry table
-         * @param slot  the primitive's material slot <b>within its mesh</b> — see {@link #convertMeshes}
+         * @param rigid whether the mesh is bound whole to one joint (see {@link #convertMeshes}): its vertices are
+         *              baked into model space like a static mesh's, and every one weighs fully on joint 0 of its
+         *              one-entry table
+         * @param slot  the primitive's material slot within its mesh; see {@link #convertMeshes}
          */
         SubMesh convertPrimitive(
                 NodeModel node,
@@ -685,7 +651,7 @@ public final class GltfImporter implements ModelImporter {
                     }
                 }
             } else {
-                // static mesh: bake node transform (and the global orientation/scale bake) into vertices
+                // static mesh: bake node transform (and the global orientation / scale bake) into vertices
                 Matrix4f bake = staticBakeMatrix(node);
                 bakeVertices(bake, positions, normals);
                 if (rigid) {
@@ -697,20 +663,18 @@ public final class GltfImporter implements ModelImporter {
                 }
             }
             if (skinned && hasBake && bakeScale != 1f) {
-                // ⚠️ A skinned mesh's vertices are in the skin's own space and the node transform
-                // does NOT apply to them — but the import scale does, now that it is distributed
-                // through the joints rather than sitting on the root. Skinning is
-                // `jointGlobal · inverseBind · v`: scaling the joints scales the first, so the other
-                // two have to follow or the model comes out the right size inside out. The inverse
-                // binds are scaled in readInverseBind, and this is the vertices.
+                // A skinned mesh's vertices are in the skin's own space and the node transform does not apply to
+                // them, but the import scale does, since it is distributed through the joints. Skinning is
+                // `jointGlobal · inverseBind · v`: scaling the joints scales the first, so the other two have to
+                // follow or the model comes out the right size inside out. The inverse binds are scaled in
+                // readInverseBind; this is the vertices.
                 for (int i = 0; i < positions.length; i++) {
                     positions[i] *= bakeScale;
                 }
             }
-            // ⚠️⚠️ …and so do its morph deltas, for the same reason: a delta is a displacement of
-            // those same vertices, so a shape authored on a rig the import scales would move the
-            // face by the unscaled amount. A skinned mesh takes the scale ALONE (its node transform
-            // is not its own), a static one takes the whole bake.
+            // ...and so do its morph deltas: a delta is a displacement of those same vertices, so a shape on a rig the
+            // import scales would otherwise move the face by the unscaled amount. A skinned mesh takes the scale alone
+            // (its node transform is not its own), a static one the whole bake.
             MorphTarget[] morphTargets = readMorphTargets(
                     primitive,
                     vertexCount,
@@ -727,18 +691,16 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * The primitive's morph targets — glTF's {@code targets}, Unreal's morph targets, Blender's
-         * shape keys (doc 31 §3.1). Empty when the file has none, which costs the import nothing.
+         * The primitive's morph targets: glTF's {@code targets}, Unreal's morph targets, Blender's shape keys (doc 31
+         * §3.1). Empty when the file has none, which costs the import nothing.
          *
-         * <p>⚠️⚠️ <b>Deltas are transformed as vectors, not points.</b> glTF stores displacements, so
-         * a static mesh's bake must go through {@code transformDirection} — rotation and scale, never
-         * the translation. Adding the translation would move every shape by the whole node offset,
-         * which looks like the mesh exploding the moment a weight goes above zero. A skinned mesh's
-         * vertices are not baked at all (the bake lives on the rig's root joint), so its deltas are
-         * not either — {@code bake} is null for them.
+         * <p>Deltas are transformed as vectors, not points. glTF stores displacements, so the bake must go through
+         * {@code transformDirection} (rotation and scale, never the translation): adding the translation would move
+         * every shape by the whole node offset, the mesh exploding the moment a weight goes above zero. A skinned
+         * mesh's {@code bake} is the import scale alone, or null when there is none (see {@link #convertPrimitive}).
          *
-         * <p>⚠️ Stored <b>sparsely</b>: only the vertices a target actually moves. A shape that moves
-         * nothing at all is reported and dropped — it is usually an export that lost the shape.
+         * <p>Stored sparsely: only the vertices a target actually moves. A shape that moves nothing is reported and
+         * dropped; it is usually an export that lost the shape.
          */
         MorphTarget[] readMorphTargets(
                 MeshPrimitiveModel primitive, int vertexCount, List<String> names, @Nullable Matrix4f bake) {
@@ -823,16 +785,15 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * A morph delta below this in every component is not stored. One ten-thousandth of a glTF
-         * unit is a tenth of a millimetre at human scale — below what any shape means and above what
-         * an exporter's float noise produces.
+         * A morph delta below this in every component is not stored: a tenth of a millimetre at human scale, below
+         * what any shape means and above an exporter's float noise.
          */
         static final float MORPH_EPS = 1e-4f;
 
         /**
-         * The names glTF puts in {@code mesh.extras.targetNames} — the convention every exporter
-         * that names its shapes follows, because the spec has nowhere else to put them. Absent for
-         * a file whose shapes were never named, and then the targets are {@code morph_0..n}.
+         * The names in {@code mesh.extras.targetNames}: the convention every exporter that names its shapes follows,
+         * since the spec has nowhere else to put them. Absent when the shapes were never named, and then the targets
+         * are {@code morph_0..n}.
          */
         static List<String> morphTargetNames(MeshModel mesh) {
             Object extras = mesh.getExtras();
@@ -925,8 +886,8 @@ public final class GltfImporter implements ModelImporter {
                 issues.add(ImportIssue.warning("material_version", "Non-glTF-2.0 material '" + name + "' defaulted."));
                 return MaterialData.defaultMaterial(name);
             }
-            // a lit material with exactly the overrides the file states; a factor at the shader's
-            // default (white, no glow, MASK) is agreement and is not written — see MaterialData
+            // a lit material with exactly the overrides the file states; a factor at the shader's default (white, no
+            // glow, MASK) is agreement and is not written (see MaterialData)
             MaterialData material = MaterialData.defaultMaterial(name);
             String baseColorTex = textureNameOf(v2.getBaseColorTexture());
             if (!baseColorTex.isEmpty()) {
@@ -1003,14 +964,10 @@ public final class GltfImporter implements ModelImporter {
                     translated.addAll(clip.translatedJoints());
                 }
             }
-            // ⚠️ ONE joint for the whole file, as Unreal takes every clip's root motion from the skeleton's
-            // root bone (AnimSequence.cpp:2234). It used to be chosen clip by clip, and a clip whose
-            // root stands still then had the next joint down chosen for it: on a rig whose centre of
-            // mass sits under the root, every in-place clip — idle, the walks, a stance, a laser held on
-            // the spot — had that joint's sway and turn lifted out of its pose as travel. Played with root
-            // motion, the body kept facing the camera while the pose lost its turn; the block turned
-            // right, snapped front at its loop and ended facing left. Now such a clip has no root
-            // motion, and its pose is as authored
+            // One joint for the whole file, as Unreal takes every clip's root motion from the skeleton's root bone
+            // (UAnimSequence::ExtractRootTrackTransform reads bone 0). Chosen clip by clip, a clip whose root stands
+            // still got the next joint down, and every in-place clip had that joint's sway and turn lifted out of its
+            // pose as travel. Now such a clip has no root motion, and its pose is as authored.
             String rootJoint = rootMotionJoint(animated, translated);
             if (settings.bakeHelperJoints()) {
                 bakeHelperJoints(read, rootJoint);
@@ -1029,20 +986,18 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * {@link ImportSettings#bakeHelperJoints}: every helper joint's animation moved onto the
-         * joints under it, clip by clip, so that each helper stands at its bind pose in all of them.
+         * {@link ImportSettings#bakeHelperJoints}: every helper joint's animation moved onto the joints under it, clip
+         * by clip, so each helper stands at its bind pose in all of them.
          *
-         * <p>A helper is a joint no vertex is weighted to that has weighted joints below it. For a
-         * helper {@code H} and a child {@code C}, the child's new local transform at each key is
-         * {@code bind(H)⁻¹ · H(t) · C(t)} — what puts it where it was, under a parent that no longer
-         * moves. Helpers are visited root first, so one under another (the Wither Queen's Pelvis
-         * under her {@code Bone001_All}) hands the motion it has just been given on down — which is
-         * also why a helper no clip animates is still a candidate: it is animated once the one above
-         * it has been folded into it.
+         * <p>A helper is a joint no vertex is weighted to that has weighted joints below it. For a helper {@code H} and
+         * a child {@code C}, the child's new local transform at each key is {@code bind(H)⁻¹ · H(t) · C(t)}: where it
+         * was, under a parent that no longer moves. Helpers are visited root first, so one under another hands the
+         * motion it has just been given on down; that is also why a helper no clip animates is still a candidate: it is
+         * animated once the one above it has been folded into it.
          *
-         * <p>Before the root motion is lifted, and never the root motion joint or anything above it:
-         * what is lifted is that joint's own travel, through its ancestors' bind pose
-         * ({@link #rootParentBasis}), and folding either away would leave nothing to lift.
+         * <p>Before the root motion is lifted, and never the root motion joint or anything above it: what is lifted is
+         * that joint's own travel, through its ancestors' bind pose ({@link #rootParentBasis}), and folding either away
+         * would leave nothing to lift.
          */
         void bakeHelperJoints(List<ReadClip> read, @Nullable String rootJoint) {
             int root = rootJoint == null ? -1 : skeleton.indexOf(rootJoint);
@@ -1076,10 +1031,9 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * One helper of one clip — see {@link #bakeHelperJoints}. Keyed at every time either curve
-         * has a key, and every sixtieth of a second where one of them is not linear: the product of
-         * two curves between their keys is only what linear keys say it is when the keys are dense,
-         * and a stepped or cubic curve's shape is not in its keys at all.
+         * One helper of one clip; see {@link #bakeHelperJoints}. Keyed at every time either curve has a key, and every
+         * sixtieth of a second where one of them is not linear: the product of two curves between their keys is only
+         * what linear keys say when the keys are dense, and a stepped or cubic curve's shape is not in its keys at all.
          *
          * @return whether this clip animated the helper at all
          */
@@ -1112,8 +1066,8 @@ public final class GltfImporter implements ModelImporter {
                     unbind.mulAffine(parent, parent).mulAffine(local, local);
                     local.getTranslation(t);
                     local.getScale(s);
-                    // ⚠️ UNnormalized: JOML's "normalized" means it assumes unit columns, and her
-                    // skulls are scaled 1.65 — read that way their turn came out 12° wrong
+                    // unnormalized: JOML's "normalized" assumes unit columns, and a joint scaled 1.65 read that way
+                    // turned 12° wrong
                     local.getUnnormalizedRotation(q);
                     translation[k * 3] = t.x;
                     translation[k * 3 + 1] = t.y;
@@ -1243,8 +1197,8 @@ public final class GltfImporter implements ModelImporter {
             String name = uniqueName(nameOf(animation, "clip_" + index));
             List<Track> tracks = new ArrayList<>();
             float duration = 0;
-            // every joint this clip animates, in topological (root-first) order — the root motion
-            // joint is picked from them afterwards
+            // every joint this clip animates, in topological (root-first) order; the root motion joint is picked from
+            // them afterwards
             Set<Integer> animatedJoints = new TreeSet<>();
             // and the ones it moves, not merely turns: only those can be where the travel is
             Set<Integer> translatedJoints = new HashSet<>();
@@ -1295,10 +1249,9 @@ public final class GltfImporter implements ModelImporter {
                     if (jointIsRoot[topoIndex]) {
                         bakeRootTrack(path, interp, values);
                     } else if (path == TrackPath.TRANSLATION) {
-                        // ⚠️ …and every other joint's travel too, for the same reason the bind pose
-                        // gets it: a track overwrites the bind local, so a rig whose bind pose is in
-                        // blocks and whose animation is in the exporter's units explodes the moment
-                        // anything with translated joints plays.
+                        // ...and every other joint's translation too, as the bind pose gets it: a track overwrites
+                        // the bind local, so a bind pose in blocks with animation in the exporter's units explodes
+                        // the moment anything with translated joints plays.
                         for (int i = 0; i < values.length; i++) {
                             values[i] *= bakeScale;
                         }
@@ -1322,40 +1275,29 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * The joint whose travel is the character's travel — design doc 05's "first animated node on
-         * the scene's root chain". Concretely: the topmost animated joint that heads the <b>deform</b>
-         * hierarchy — no ancestor of it carries skin weight, and every animated joint that does
-         * carry weight hangs below it.
+         * The joint whose travel is the character's travel: design doc 05's "first animated node on the scene's root
+         * chain". Concretely, the topmost animated joint that heads the deform hierarchy: no ancestor of it carries
+         * skin weight, and every animated joint that does carry weight hangs below it.
          *
-         * <p>Not simply "a parentless joint": a Mixamo rig's parentless joint is the Armature, which
-         * carries the export's scale/orientation and is never animated, while the thing that walks is
-         * the Hips one level down. Requiring the candidate to head the weighted hierarchy is what
-         * keeps a partial-body clip (an arm-only take, say) from having its shoulder mistaken for the
-         * character root: the shoulder has weighted ancestors.
+         * <p>Not simply "a parentless joint": a Mixamo rig's parentless joint is the Armature, which carries the
+         * export's scale and orientation and is never animated, while what walks is the Hips one level down. Heading
+         * the weighted hierarchy keeps a partial-body clip (an arm-only take) from having its shoulder mistaken for
+         * the character root: the shoulder has weighted ancestors.
          *
-         * <p>⚠️ And only the <i>weighted</i> joints have to hang below it. A game rig keeps its IK
-         * targets, aim helpers and pole vectors at the top level next to the real root, and every
-         * exported clip animates them; the earlier rule — "every animated joint descends from the
-         * candidate" — took one look at {@code Leg_ik_L} sitting beside {@code Root} and returned
-         * null, so <b>no clip of such a rig ever had its root motion extracted</b>, silently, and a
-         * dodge that travels two blocks in its animation moved the body not at all. A rig with no
-         * skin at all (an animation-only file) still uses the strict rule, having nothing better.
+         * <p>Only the weighted joints have to hang below it. A game rig keeps its IK targets, aim helpers and pole
+         * vectors at the top level next to the real root, animated in every clip; requiring every animated joint to
+         * descend from the candidate returned null for such a rig ({@code Leg_ik_L} beside {@code Root}), so no clip
+         * had its root motion extracted, silently. A rig with no skin (an animation-only file) still uses that strict
+         * rule, having nothing better.
          *
-         * <p>⚠️ And it has to be a joint the clip <b>moves</b>. A Blender export carries the armature
-         * object as a joint above the real root and gives it a static rotation channel in some
-         * clips and not others; it heads the whole hierarchy, so without this it would be chosen
-         * for exactly those clips, and having no translation to lift, they would come out with no
-         * root motion at all while their siblings had it. A root that only turns has nothing to
-         * extract anyway.
+         * <p>It has to be a joint the clip moves. A Blender export carries the armature object as a joint above the
+         * real root, with a static rotation channel in some clips; it heads the whole hierarchy, so it would be chosen
+         * for those clips and, with no translation to lift, give them no root motion while their siblings had it.
+         * "Moves" means the values change, not that the channel exists ({@link #travels}): exported with Always
+         * Sample Animations, that armature object gets a constant-zero translation channel in every clip.
          *
-         * <p>⚠️⚠️ <b>"Moves" means the values change, not that the channel is there</b> — see
-         * {@link #travels}. Exported with <b>Always Sample Animations</b>, that same armature object
-         * gets a translation channel of constant zero in <i>every</i> clip, which satisfied the
-         * weaker test and put the travel-free node back in charge of every clip rather than some.
-         *
-         * <p>⚠️⚠️ <b>Asked once, of every clip of the file together</b> ({@link #convertAnimations}):
-         * the joint the file moves anywhere, not the joint each clip moves. See there for what asking
-         * it clip by clip did.
+         * <p>Asked once, of every clip of the file together ({@link #convertAnimations}): the joint the file moves
+         * anywhere, not the joint each clip moves.
          *
          * @param translatedJoints the animated joints whose translation actually changes
          * @return the joint name, or null when no animated joint heads the deform hierarchy
@@ -1375,8 +1317,8 @@ public final class GltfImporter implements ModelImporter {
                 return jointNames[candidate];
             }
             for (int candidate : animatedJoints) { // topological: the topmost qualifying joint wins
-                // heads a weighted hierarchy: nothing weighted above it, something weighted below —
-                // an IK target has neither, and is animated in every clip
+                // heads a weighted hierarchy: nothing weighted above it, something weighted below (an IK target has
+                // neither, and is animated in every clip)
                 if (!translatedJoints.contains(candidate)
                         || hasWeightedAncestor(candidate)
                         || !headsSomethingWeighted(candidate)) {
@@ -1426,27 +1368,22 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * Lifts the root joint's horizontal travel out of the clip (design doc 05 §4): the returned
-         * track carries it, and the track left in {@code tracks} is pinned in place. Vertical motion
-         * stays behind — a jump's height is how the character is posed, not where it stands —
-         * <b>unless the source asks for it</b> ({@code ImportSettings.extractVerticalRootMotion}):
-         * then the whole translation goes, as Unreal's root motion is the whole of it, and the pose
-         * keeps the root where the clip's first frame had it (Unreal's Root Motion Root Lock at
-         * Anim First Frame, the same lock the horizontal has always had here).
+         * Lifts the root joint's horizontal travel out of the clip (design doc 05 §4): the returned track carries it,
+         * and the track left in {@code tracks} is pinned in place. Vertical motion stays behind (a jump's height is how
+         * the character is posed, not where it stands) unless the source asks for it
+         * ({@code ImportSettings.extractVerticalRootMotion}): then the whole translation goes, as Unreal's root motion
+         * is the whole of it, and the pose keeps the root where the clip's first frame had it (Unreal's Root Motion
+         * Root Lock at Anim First Frame, the lock the horizontal has here too).
          *
-         * <p>"Horizontal" is decided in MODEL space, never in the joint's own axes. A Mixamo rig
-         * hangs its Hips under an Armature that is Z-up and scaled 0.01, so the joint's local Y is
-         * the direction of travel and its local Z is height; splitting on local X/Z there pins the
-         * height and leaves the walk in the pose — the exact opposite of the intent. The parent
-         * chain is a constant because the importer only picks a joint whose ancestors this clip does
-         * not animate, so one matrix converts both ways.
+         * <p>"Horizontal" is decided in model space, never in the joint's own axes. A Mixamo rig hangs its Hips under a
+         * Z-up Armature scaled 0.01, so the joint's local Y is the direction of travel and its local Z is height;
+         * splitting on local X/Z pins the height and leaves the walk in the pose. The parent chain is taken as a
+         * constant, its bind pose ({@link #rootParentBasis}), so one matrix converts both ways.
          *
-         * <p>The heading is extracted the same way — see {@link #extractHeading}, which is the
-         * swing-twist split about the model's up axis (NOT the joint's local Y, as above). Doing
-         * that naively removes whatever rest offset the rig carries and visibly breaks the pose,
-         * which is why the twist is put back into the first key rather than simply taken out.
+         * <p>The heading is extracted the same way by {@link #extractHeading}: the swing-twist split about the model's
+         * up axis, not the joint's local Y.
          *
-         * @param rootJoint the animated root, or null when this clip animates no single hierarchy
+         * @param rootJoint the file's root motion joint ({@link #rootMotionJoint}), or null when it has none
          * @return the extracted motion, or null when there is nothing (or nothing safe) to extract
          */
         @Nullable
@@ -1467,8 +1404,8 @@ public final class GltfImporter implements ModelImporter {
             }
             Track translation = tracks.get(translationIndex);
             if (translation.interp() == Interpolation.CUBIC) {
-                // splitting a cubic curve means splitting its tangents too; rather than mangle them
-                // silently, leave this clip alone and say so
+                // splitting a cubic curve means splitting its tangents too; rather than mangle them silently, leave
+                // this clip alone and say so
                 issues.add(ImportIssue.warning(
                         "root_motion_cubic",
                         "'" + clipName + "': root joint translates with CUBIC keys; root motion left in the pose."));
@@ -1488,8 +1425,8 @@ public final class GltfImporter implements ModelImporter {
             for (int k = 0; k < times.length; k++) {
                 int base = k * 3;
                 toModel.transformPosition(v.set(local[base], local[base + 1], local[base + 2]));
-                // the lifted curve is exactly what leaves the pose: horizontal, at a fixed height —
-                // or all of it, when the source lifts the height too
+                // the lifted curve is exactly what leaves the pose: horizontal at a fixed height, or all of it when the
+                // source lifts the height too
                 float height = v.y;
                 travel[base] = v.x;
                 travel[base + 1] = vertical ? height : pinnedY;
@@ -1512,18 +1449,14 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * <b>The heading, lifted out of the root's rotation</b> — the rotational half of what
-         * {@link #extractRootMotion} does to the translation, and doc 05's open question closed.
+         * The heading, lifted out of the root's rotation: the rotational half of what {@link #extractRootMotion} does
+         * to the translation.
          *
-         * <h2>Why it is a swing–twist split and not "read the Y euler"</h2>
-         *
-         * <p>A root rotation is not only a heading: an animator leans the hips, and that lean has to
-         * <b>stay in the pose</b> exactly as the vertical translation does. What leaves is the turn
-         * about the <b>model's</b> up axis, which is not the joint's local Y — a Mixamo rig hangs its
-         * Hips under a Z-up Armature, and splitting about the joint's own Y would take the rig's rest
-         * offset with it and visibly break every frame.
-         *
-         * <p>So the same basis the translation uses does the work here:
+         * <p>A swing-twist split, not "read the Y euler": a root rotation is not only a heading. An animator leans the
+         * hips, and that lean has to stay in the pose as the vertical translation does. What leaves is the turn about
+         * the model's up axis, which is not the joint's local Y (a Mixamo rig hangs its Hips under a Z-up Armature),
+         * and splitting about the joint's own Y would take the rig's rest offset with it and visibly break every
+         * frame. So the basis the translation uses does the work here:
          *
          * <pre>{@code
          * Q      = parentRotation · qLocal          // the root's rotation in MODEL space
@@ -1531,23 +1464,20 @@ public final class GltfImporter implements ModelImporter {
          * swing  = twist⁻¹ · Q                      // everything else: the lean, the tilt
          * }</pre>
          *
-         * <p>and the two halves are handed out as {@code Q = twist · swing} — the heading applied
-         * <i>outermost</i>, which is what makes the split reconstructible:
+         * <p>and the two halves are handed out as {@code Q = twist · swing}, the heading applied outermost, which makes
+         * the split reconstructible:
          *
          * <ul>
-         *   <li>the <b>lifted curve</b> gets {@code twist}, and {@code RootMotionTrack.deltaYawBetween}
-         *       takes differences of it, so whatever rest heading the rig carries cancels out;</li>
-         *   <li>the <b>pose</b> gets {@code twist₀ · swing}, so at t=0 it is exactly the original
-         *       rotation and the rest offset is untouched. Dropping that {@code twist₀} is the
-         *       "visibly breaks the pose" the old note warned about, and it is one factor.</li>
+         *   <li>the lifted curve gets {@code twist}, and {@code RootMotionTrack.deltaYawBetween} takes differences of
+         *       it, so whatever rest heading the rig carries cancels out;</li>
+         *   <li>the pose gets {@code twist₀ · swing}, so at t=0 it is exactly the original rotation and the rest offset
+         *       is untouched. Dropping that {@code twist₀} is what visibly breaks the pose.</li>
          * </ul>
          *
-         * <p>⚠️ <b>A clip that does not turn produces no track at all</b>, which keeps every asset
-         * already imported byte-identical and keeps {@code hasRootMotion} meaning what it meant.
+         * <p>A clip that does not turn produces no heading track at all.
          *
-         * @param toModel the root joint's parent's bind-pose model matrix — the same one the
-         *                translation is lifted through, so the two halves cannot disagree about
-         *                which way is up
+         * @param toModel the root joint's parent's bind-pose model matrix, the one the translation is lifted through,
+         *                so the two halves cannot disagree about which way is up
          * @return the heading curve, or null when this clip has no root rotation or never turns
          */
         @Nullable
@@ -1564,16 +1494,16 @@ public final class GltfImporter implements ModelImporter {
             }
             Track rotation = tracks.get(rotationIndex);
             if (rotation.interp() == Interpolation.CUBIC) {
-                // the same reason the translation bails: splitting a cubic means splitting its
-                // tangents, and mangling them silently is worse than leaving the turn in the pose
+                // as for the translation: splitting a cubic means splitting its tangents, and mangling them silently is
+                // worse than leaving the turn in the pose
                 issues.add(ImportIssue.warning(
                         "root_motion_cubic",
                         "'" + clipName + "': root joint rotates with CUBIC keys; its heading is left in the pose."));
                 return null;
             }
 
-            // ⚠️ unnormalized — see decompose: a Mixamo Armature's basis is a hundredth the size, and
-            // read as unit columns its quarter turn came out as 2°, so no heading was ever lifted
+            // unnormalized (see decompose): a Mixamo Armature's basis is a hundredth the size, and read as unit
+            // columns its quarter turn came out as 2°, so no heading was lifted
             Quaternionf parentRot = toModel.getUnnormalizedRotation(new Quaternionf());
             Quaternionf parentInv = new Quaternionf(parentRot).conjugate();
             float[] times = rotation.copyTimes();
@@ -1596,8 +1526,8 @@ public final class GltfImporter implements ModelImporter {
                 if (firstTwist == null) {
                     firstTwist = new Quaternionf(twist);
                 } else if (!turns) {
-                    // ⚠️ dot rather than component compare: q and −q are the same rotation, and an
-                    // exporter is free to flip the sign between keys.
+                    // dot rather than component compare: q and −q are the same rotation, and an exporter is free to
+                    // flip the sign between keys
                     turns = Math.abs(twist.dot(firstTwist)) < 1f - 1e-6f;
                 }
                 lifted[base] = twist.x;
@@ -1620,13 +1550,9 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * The component of {@code q} about the model's up axis, normalized — the standard
-         * swing–twist projection, with +Y as the axis.
-         *
-         * <p>⚠️ The degenerate case is real: a rotation of exactly 180° about a horizontal axis has
-         * {@code y} and {@code w} both zero, and normalizing that is a division by nothing. Identity
-         * is the right answer there — such a rotation has no heading component — and it is what
-         * every implementation of this returns.
+         * The component of {@code q} about the model's up axis, normalized: the standard swing-twist projection, with
+         * +Y as the axis. The degenerate case is real: a rotation of exactly 180° about a horizontal axis has
+         * {@code y} and {@code w} both zero. Identity is the answer there, as such a rotation has no heading component.
          */
         private static void twistAboutUp(Quaternionf q, Quaternionf out) {
             float y = q.y;
@@ -1639,7 +1565,7 @@ public final class GltfImporter implements ModelImporter {
             out.set(0f, y / length, 0f, w / length);
         }
 
-        /** Bind-pose model matrix of the root motion joint's parent — identity when it has none. */
+        /** Bind-pose model matrix of the root motion joint's parent; identity when it has none. */
         Matrix4f rootParentBasis(String rootJoint) {
             int index = skeleton.indexOf(rootJoint);
             int parent = index < 0 ? -1 : skeleton.joint(index).parent();
@@ -1647,25 +1573,19 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * <b>Whether a translation track actually goes anywhere</b>, rather than merely existing.
+         * Whether a translation track actually goes anywhere, rather than merely existing: the difference between
+         * {@link #rootMotionJoint}'s "a joint the clip moves" working and silently picking the wrong joint. A Blender
+         * export with Always Sample Animations bakes translation, rotation and scale onto every node of every clip, so
+         * the armature object above the real root gets a constant-zero translation channel; it heads the whole
+         * hierarchy, satisfies every other condition and beat the real root, producing a root motion track with no
+         * motion in it.
          *
-         * <p>⚠️⚠️ <b>This is the difference between {@code rootMotionJoint}'s rule working and
-         * silently picking the wrong joint.</b> That method's "it has to be a joint the clip
-         * <i>moves</i>" was implemented as "it has a translation channel", and those are not the
-         * same test for a Blender export with <b>Always Sample Animations</b> on: that setting bakes
-         * translation, rotation and scale onto <i>every</i> node of <i>every</i> clip, so the
-         * armature object above the real root gets a translation channel that is constant zero. It
-         * heads the whole hierarchy and so satisfies every other condition, and it beat the real root
-         * one level below it — producing a root motion track containing no motion.
+         * <p>Downstream, nothing points here: the clip has a track, {@code enableRootMotion} is true, the montage
+         * reports {@code hasRootMotion}, the mover queues a {@code MontageRootMotionMove} and the move advances, and
+         * the body does not move.
          *
-         * <p>What that looks like downstream is worth writing down, because none of it points here:
-         * the clip has a track, {@code enableRootMotion} is true, the montage reports
-         * {@code hasRootMotion}, the mover queues a {@code MontageRootMotionMove} and the move
-         * advances — and the body does not move a millimetre. Every check but the last one passes.
-         *
-         * <p>The tolerance is in blocks (the bake has already been applied): a tenth of a millimetre
-         * of float noise across a baked constant is not travel, and any real displacement is orders
-         * of magnitude above it.
+         * <p>The tolerance is in blocks (the bake has already been applied): a tenth of a millimetre of float noise
+         * across a baked constant is not travel.
          */
         static boolean travels(float[] values) {
             for (int axis = 0; axis < 3; axis++) {
@@ -1679,7 +1599,7 @@ public final class GltfImporter implements ModelImporter {
             return false;
         }
 
-        /** See {@link #travels} — a tenth of a millimetre, in blocks. */
+        /** See {@link #travels}: a tenth of a millimetre, in blocks. */
         static final float TRAVEL_EPSILON = 1e-4f;
 
         /** Drops keys with non-increasing times (some exporters emit duplicates). */
@@ -1739,7 +1659,7 @@ public final class GltfImporter implements ModelImporter {
             }
         }
 
-        /** Applies the orientation/scale bake to a root joint's animation values. */
+        /** Applies the orientation / scale bake to a root joint's animation values. */
         void bakeRootTrack(TrackPath path, Interpolation interp, float[] values) {
             int comps = path.components();
             Vector3f v = new Vector3f();
@@ -1762,7 +1682,7 @@ public final class GltfImporter implements ModelImporter {
                         values[base + 3] = q.w;
                     }
                     case SCALE -> {
-                        /* local scale is orientation-independent; global scale enters via root T/S */
+                        /* local scale is orientation-independent; the import scale goes into translations */
                     }
                 }
             }
@@ -1784,10 +1704,9 @@ public final class GltfImporter implements ModelImporter {
         static void decompose(Matrix4f matrix, Vector3f t, Quaternionf r, Vector3f s) {
             matrix.getTranslation(t);
             matrix.getScale(s);
-            // setFromUnnormalized handles a SCALED basis. JOML's getNormalizedRotation does NOT
-            // ("normalized" is a precondition on the matrix, not an action) — using it on
-            // Mixamo's RotX(-90)*S(0.01) Armature mangled the rotation AND leaked |q|^2 as an
-            // extra shrink (the lying-down quarter-size model bug).
+            // setFromUnnormalized handles a scaled basis. JOML's getNormalizedRotation does not ("normalized" is a
+            // precondition on the matrix, not an action): on Mixamo's RotX(-90)*S(0.01) Armature it mangled the
+            // rotation and leaked |q|^2 as an extra shrink (a model lying down at a quarter size).
             r.setFromUnnormalized(matrix);
         }
 

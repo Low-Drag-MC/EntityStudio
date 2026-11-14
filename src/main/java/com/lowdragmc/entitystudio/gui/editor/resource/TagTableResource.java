@@ -14,13 +14,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The gameplay tag table asset — {@code .es_tags.nbt} files, the project's tag vocabulary as
- * something an author edits in a tab and a pack ships.
+ * The gameplay tag table asset ({@code .es_tags.nbt} files): the project's tag vocabulary as something an author
+ * edits in a tab and a pack ships.
  *
- * <p>Opening one edits a copy ({@link InputAssetContainer}'s shape, for its reasons); saving writes
- * it back and the library re-reads it, and <b>re-reading declares its tags</b> — so a tag typed
- * into a table is pickable the moment the table is saved, without a restart, on this side. The
- * server reads every table off disk when it starts ({@code TagTables}), which is the other side.
+ * <p>Opening one edits a copy ({@link InputAssetContainer}'s shape, for its reasons); saving writes it back and the
+ * library re-reads it, and re-reading declares its tags, so a tag typed into a table is pickable the moment the table
+ * is saved, without a restart, on this side. The server reads every table off disk when it starts
+ * ({@code TagTables}), which is the other side.
  */
 public class TagTableResource extends Resource<TagTableDocument> {
 
@@ -46,22 +46,21 @@ public class TagTableResource extends Resource<TagTableDocument> {
     }
 
     /**
-     * Written = declared. Every way a table enters the library goes through here — the Add button,
-     * a Save, a fixture's {@code addResource} — and the provider keeps the object it was handed
-     * rather than re-reading the file, so the read side alone would leave a table saved in this
-     * session undeclared until the next start.
+     * Written = declared. Every way a table enters the library goes through here (the Add button, a Save, a
+     * fixture's {@code addResource}), and the provider keeps the object it was handed rather than re-reading the file,
+     * so the read side alone would leave a table saved in this session undeclared until the next start.
      */
     @Override
     public Tag serializeResource(TagTableDocument value, HolderLookup.Provider provider) {
         GameplayTagTable table = value.toTable();
         table.applyTo("library");
-        // ⚠️ After the table, not before: a row renamed since the last write turns into a redirect
-        // inside toTable(), and this is the moment its new name becomes the one the NEXT rename is
-        // measured against. Stamping first would mean no rename is ever seen.
+        // After the table, not before: a row renamed since the last write turns into a redirect inside toTable(),
+        // and this is the moment its new name becomes the one the next rename is measured against. Stamping first
+        // would mean no rename is ever seen.
         //
-        // ⚠️⚠️ This covers a document written straight into the library (an example, a fixture). The
-        // editor's Save hands the provider a COPY, so the tab's own document is stamped where it is
-        // reachable — InputAssetContainer, once the write has landed.
+        // This covers a document written straight into the library (an example, a fixture). The editor's Save hands
+        // the provider a copy, so the tab's own document is stamped where it is reachable: InputAssetContainer, once
+        // the write has landed.
         value.markSaved();
         return TagTableCodec.write(table);
     }

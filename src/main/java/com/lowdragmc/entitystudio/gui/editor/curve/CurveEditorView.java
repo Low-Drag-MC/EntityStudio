@@ -24,11 +24,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The plot of the curve asset editor</b> — Unreal's {@code SInteractiveCurveEditorView} in Absolute mode
- * ({@code CurveEditor/Private/Views/SInteractiveCurveEditorView.cpp}) together with what its container
- * ({@code SCurveEditorViewContainer.cpp}) does, for the one curve of a {@link CurveEditorPanel}; what it works out without
- * drawing is {@link CurveViewGeometry}'s, what it changes {@link CurveEditor}'s. Unreal's behaviour, gesture for gesture
- * (doc 52 research {@code ue-curve-editor.md} §1–§3):
+ * The plot of the curve asset editor — Unreal's {@code SInteractiveCurveEditorView} in Absolute mode together with what
+ * its container ({@code SCurveEditorViewContainer}) does, for the one curve of a {@link CurveEditorPanel}; what it works
+ * out without drawing is {@link CurveViewGeometry}'s, what it changes {@link CurveEditor}'s. Unreal's behaviour, gesture
+ * for gesture (doc 52 research {@code ue-curve-editor.md} §1–§3):
  *
  * <ul>
  *   <li>Left on a key or a handle selects it (Shift adds, Alt takes away, Ctrl toggles; a part of a selected key widens the
@@ -178,8 +177,8 @@ public class CurveEditorView extends UIElement {
         addEventListener(UIEvents.HOVER_TOOLTIPS, this::onHoverTooltips);
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the
-    // space
+    // ------------------------------------------------------------------------------------------------------------
+    // the space
 
     private double localX(float x) {
         return x - getContentX();
@@ -239,7 +238,7 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * Unreal's {@code ZoomToFitInternal} ({@code CurveEditor.cpp:694-927}) for the one curve: {@code keys} — or with none the
+     * Unreal's {@code ZoomToFitInternal} for the one curve: {@code keys} — or with none the
      * curve's time range and its value range — padded by 50 pixels of the view's height on both axes; a range of one value keeps
      * the zoom and centres on it.
      */
@@ -280,9 +279,9 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * The first time the view has a size, the curve framed if Auto Frame is on (Unreal's first panel tick,
-     * {@code SCurveEditorPanel.cpp:519-531}); afterwards a wider or narrower view keeps its scale, the time range growing or
-     * shrinking at its end ({@code SCurveEditorViewContainer.cpp:496-511}).
+     * The first time the view has a size, the curve framed if Auto Frame is on (Unreal's first
+     * {@code SCurveEditorPanel::Tick}); afterwards a wider or narrower view keeps its scale, the time range growing or
+     * shrinking at its end ({@code SCurveEditorViewContainer::ExpandInputBounds}).
      */
     private void followSize() {
         double width = getContentWidth();
@@ -333,9 +332,8 @@ public class CurveEditorView extends UIElement {
     // hover
 
     /**
-     * Unreal's {@code UpdateCurveProximities} ({@code SInteractiveCurveEditorView.cpp:1188-1267}): whether the curve is hovered,
-     * and then the hover text — its name, the snapped time under the mouse and the value there. Frozen while a press is being
-     * followed.
+     * Unreal's {@code UpdateCurveProximities}: whether the curve is hovered, and then the hover text — its name, the
+     * snapped time under the mouse and the value there. Frozen while a press is being followed.
      */
     private void updateHover(DrawParams params, double x, double y) {
         if (gesture != Gesture.NONE) {
@@ -364,9 +362,9 @@ public class CurveEditorView extends UIElement {
     // mouse
 
     /**
-     * Unreal's {@code OnMouseButtonDown} ({@code SInteractiveCurveEditorView.cpp:1611-1782}) and the container's: middle (not
-     * with Alt) edits — inserting a key on the hovered curve, else dragging the selection; Alt+right zooms; right and Alt+middle
-     * pan; left on a point selects it and arms a drag of it; left elsewhere a marquee.
+     * Unreal's {@code OnMouseButtonDown} and the container's: middle (not with Alt) edits — inserting a key on the hovered
+     * curve, else dragging the selection; Alt+right zooms; right and Alt+middle pan; left on a point selects it and arms a
+     * drag of it; left elsewhere a marquee.
      */
     private void onMouseDown(UIEvent event) {
         if (event.button < 0 || event.button > 2 || gesture != Gesture.NONE) {
@@ -392,8 +390,8 @@ public class CurveEditorView extends UIElement {
         cardinalKey = null;
         changeName = null;
         changeOpen = false;
-        // the point pressed — Unreal's HitPoint, the nearest of those under the mouse (CurvePoints), the one marked —
-        // taken now
+        // the point pressed, taken now — Unreal's HitPoint: the nearest of those under the mouse
+        // (CurvePoints), the one marked
         CurvePoints.Point point = editor.editable() ? points.pressed(event.target, (float) x, (float) y) : null;
         pressedKey = point == null ? null : point.key();
         pressedType = point == null ? 0 : point.type();
@@ -430,7 +428,7 @@ public class CurveEditorView extends UIElement {
         event.stopPropagation();
     }
 
-    /** Unreal's {@code CreateTransactionTitle} ({@code KeyDragOperationUtils.cpp:37-49}): "Move Keys", "Drag Tangent", … */
+    /** Unreal's {@code CreateTransactionTitle}: "Move Keys", "Drag Tangent", … */
     private Component dragName(int pointType) {
         boolean one = editor.selection.count() == 1;
         if (pointType == CurveEditorSelection.KEY) {
@@ -563,9 +561,9 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * Unreal's {@code FCurveEditorDragOperation_MoveKeys::UpdateFromDrag} ({@code CurveEditorDragOperation_MoveKeys.cpp:142-219}):
-     * every key from where it started by the mouse's travel — the time delta first put on the snapping grid for the key that
-     * was grabbed — each key's time and value then snapped on its own.
+     * Unreal's {@code FCurveEditorDragOperation_MoveKeys::UpdateFromDrag}: every key from where it started by the mouse's
+     * travel — the time delta first put on the snapping grid for the key that was grabbed — each key's time and value then
+     * snapped on its own.
      */
     private void moveKeys(double mouseX, double mouseY) {
         Space space = space();
@@ -593,7 +591,7 @@ public class CurveEditorView extends UIElement {
         }
     }
 
-    /** Unreal's {@code FCurveEditorDragOperation_Zoom::OnDrag} ({@code CurveEditorDragOperation_Zoom.cpp:47-98}). */
+    /** Unreal's {@code FCurveEditorDragOperation_Zoom::OnDrag}. */
     private void zoomDrag(double x, double y) {
         Space space = space();
         double pixelDeltaX = x - downX;
@@ -677,9 +675,9 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * A press let go without a drag — Unreal's {@code OnMouseButtonUp} ({@code SInteractiveCurveEditorView.cpp:1799-1906}) and
-     * the container's: left on the curve but no point selects all its keys; left on nothing with no modifier clears the
-     * selection; right selects the point under it as a left press would and opens the menu.
+     * A press let go without a drag — Unreal's {@code OnMouseButtonUp} and the container's: left on the curve but no point
+     * selects all its keys; left on nothing with no modifier clears the selection; right selects the point under it as a
+     * left press would and opens the menu.
      */
     private void click(double x, float screenX, float screenY) {
         boolean shift = isShiftDown();
@@ -714,7 +712,7 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * Unreal's {@code OnMouseWheel} ({@code SInteractiveCurveEditorView.cpp:1384-1430}): both axes zoomed about the mouse,
+     * Unreal's {@code OnMouseWheel}: both axes zoomed about the mouse,
      * {@code 1 − clamp(0.1·delta, ±0.9)}; while panning, the pan's start moved with it.
      */
     private void onMouseWheel(UIEvent event) {
@@ -736,7 +734,7 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * Escape on a marquee, a pan or a zoom — the container's own drags ({@code SCurveEditorViewContainer.cpp:206-212}) — ends it
+     * Escape on a marquee, a pan or a zoom — the container's own drags ({@code SCurveEditorViewContainer::OnKeyDown}) — ends it
      * where it is, selecting nothing; the rest of the press is ignored.
      */
     boolean cancelViewDrag() {
@@ -762,9 +760,9 @@ public class CurveEditorView extends UIElement {
     // menus
 
     /**
-     * Unreal's context menu ({@code CurveEditorContextMenu.cpp:71-300}): with keys selected and (no curve hovered, or a point
+     * Unreal's context menu ({@code FCurveEditorContextMenu::BuildMenu}): with keys selected and (no curve hovered, or a point
      * clicked) the key menu; else over the curve the curve's; else "All Curves". A paste from it starts where it was opened.
-     * This editor leaves out the buffered curves and the Euler filter (doc 52 §4.18).
+     * This editor leaves out the buffered curves and the Euler filter (doc 52 §4.18.6).
      */
     private void openContextMenu(boolean pointClicked, double x, float screenX, float screenY) {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
@@ -894,7 +892,7 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * Unreal's {@code DrawGridLines} ({@code SInteractiveCurveEditorView.cpp:293-784}): the time lines with their labels along the
+     * Unreal's {@code DrawGridLines}: the time lines with their labels along the
      * top, the value lines with theirs along the left, a labelled major line starting just past its label; the labels brighter
      * while the curve is hovered or has keys selected.
      */
@@ -961,7 +959,7 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * Unreal's value indicators ({@code SInteractiveCurveEditorView.cpp:952-1083}): with only keys selected, dashed lines across
+     * Unreal's value indicators ({@code DrawValueIndicatorLines}): with only keys selected, dashed lines across
      * at the lowest and the highest of them — one for one key or one value.
      */
     private void drawValueIndicators(GuiGraphics graphics, Space space, float left, float top) {
@@ -1009,7 +1007,7 @@ public class CurveEditorView extends UIElement {
     }
 
     /**
-     * Unreal's {@code DrawCurves} points ({@code SInteractiveCurveEditorView.cpp:850-898}): each handle's line from its rim to
+     * Unreal's {@code DrawCurves} points: each handle's line from its rim to
      * its key, under everything; the handles; then the keys, the selected ones on top — white when selected, else the curve's
      * colour brightened. Each, on a curve that takes edits, an element to grab ({@link CurvePoints}), placed in the order drawn
      * so that of two as near the mouse the one on top is the one taken; the one the mouse is over marked in its own shape.
@@ -1110,7 +1108,7 @@ public class CurveEditorView extends UIElement {
         };
     }
 
-    /** Unreal's caption ({@code SCurveEditorViewAbsolute.cpp:19-33}): the curve's name at the top right, in its colour. */
+    /** Unreal's caption ({@code SCurveEditorViewAbsolute::Construct}): the curve's name at the top right, in its colour. */
     private void drawCaption(GuiGraphics graphics, Space space, float left, float top, int color) {
         String name = editor.curveName();
         float width = Minecraft.getInstance().font.width(name) * LABEL_SCALE;

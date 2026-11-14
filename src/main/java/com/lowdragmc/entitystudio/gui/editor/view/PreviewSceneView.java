@@ -58,14 +58,13 @@ public class PreviewSceneView extends View {
         // renderer — an FX Player component on the prefab plays into it (PreviewPhotonFx)
         effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
-        // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
-        // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
+        // before, never after: Scene.createScene has claimed the after-slot for the pass that draws and
+        // advances every scene object (see ClipPreviewPanel for what taking it costs)
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
         sceneEditor.scene.setRenderedCore(List.of(INVISIBLE_CORE));
         sceneEditor.scene.setZoom(FRAMING_ZOOM);
-        // ⚠️ After the gizmos have registered, and that is why it is built here rather than in a
-        // field initialiser: the menu's entries ARE the registry, so one built before
-        // ESEditorGizmos.register() ran would be permanently empty.
+        // built here, not in a field initialiser: the menu's entries are the registry, so one built before
+        // ESEditorGizmos.register() ran would be permanently empty
         var gizmos = GizmoOptions.button();
         if (gizmos != null) {
             sceneEditor.topBar.addChild(gizmos);
@@ -101,9 +100,8 @@ public class PreviewSceneView extends View {
     /**
      * Attaches the document's tree to the scene (replacing the previous one); null clears.
      *
-     * <p>Takes the tree rather than its root, and does not build one: a tree has exactly one owner,
-     * so if each view adopted the root it was handed, the second would silently take it from the
-     * first. {@code ESEditor} builds it once.
+     * <p>Takes the tree rather than its root, and does not build one: a tree has exactly one owner, so a second view
+     * adopting the root would silently take it from the first. {@code ESEditor} builds it once.
      */
     public void showPrefab(@Nullable PrefabInstance tree) {
         if (tree != null) {

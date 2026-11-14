@@ -14,17 +14,16 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>What the curve asset editor does, without its widgets</b> — Unreal's {@code FCurveEditor} ({@code CurveEditor.cpp}) with
- * the commands its panel binds ({@code SCurveEditorPanel.cpp:349-493}) and its view's key and selection handling
- * ({@code SInteractiveCurveEditorView.cpp}), for one curve: the selection and how a click, a marquee or a command changes it,
- * the snapping, and every command — interpolation, weighted tangents, flatten, straighten, delete, copy, cut, paste, Smart Snap,
- * pre/post-infinity, adding a key, the filters, the key fields. {@link CurveEditorPanel} and {@link CurveEditorView} are its
- * widgets.
+ * What the curve asset editor does, without its widgets — Unreal's {@code FCurveEditor} with the commands its panel binds
+ * ({@code SCurveEditorPanel::BindCommands}) and its view's key and selection handling ({@code SInteractiveCurveEditorView}),
+ * for one curve: the selection and how a click, a marquee or a command changes it, the snapping, and every command —
+ * interpolation, weighted tangents, flatten, straighten, delete, copy, cut, paste, Smart Snap, pre/post-infinity, adding a
+ * key, the filters, the key fields. {@link CurveEditorPanel} and {@link CurveEditorView} are its widgets.
  *
  * <p>As Unreal has it but stated: commands that need a selection — Pre/Post-Infinity, Weighted Tangents, Flatten, Straighten —
  * do nothing with none, while an interpolation with none selected goes to every key; a curve that takes no edit has nothing
  * selectable. Unlike Unreal, choosing what is selected is not an undo step, and an emptied selection is no selection
- * (doc 52 §4.18).
+ * (doc 52 §4.18.6).
  */
 public final class CurveEditor {
 
@@ -43,7 +42,7 @@ public final class CurveEditor {
         void endChange(Component name);
     }
 
-    /** Unreal's interpolation commands ({@code CurveEditorCommands.cpp:30-35}), in the order its menus list them. */
+    /** Unreal's interpolation commands ({@code FCurveEditorCommands::RegisterCommands}), in the order its menus list them. */
     public enum Interpolation {
         AUTO(
                 RichCurveInterpMode.CUBIC,
@@ -142,7 +141,7 @@ public final class CurveEditor {
     public final CurveEditorModel model;
     public final CurveEditorSelection selection = new CurveEditorSelection();
 
-    // Unreal's FCurveEditor attributes: this editor's own, afresh each time it opens (CurveEditor.cpp:93-95)
+    // Unreal's FCurveEditor attributes, as its constructor sets them: this editor's own, afresh each time it opens
     private boolean timeSnap = true;
     private boolean valueSnap = true;
     private double timeSnapRate = 10.0;
@@ -160,8 +159,8 @@ public final class CurveEditor {
         this.model = new CurveEditorModel(curve, () -> !host.canEdit());
     }
 
-    // ------------------------------------------------------------------------------------------------------------ the
-    // state
+    // ------------------------------------------------------------------------------------------------------------
+    // the state
 
     public RichCurve curve() {
         return curve;
@@ -328,10 +327,9 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code HandleDirectKeySelectionByMouse} ({@code SInteractiveCurveEditorView.cpp:1497-1609}) — a press on a key
-     * or a handle: Shift adds, Alt takes away, Ctrl toggles; plainly, a part of a key already selected some way widens the
-     * selection to that part of every selected key (so they turn together) — a key part keeps the whole selection — and anything
-     * else is selected alone.
+     * Unreal's {@code HandleDirectKeySelectionByMouse} — a press on a key or a handle: Shift adds, Alt takes away, Ctrl
+     * toggles; plainly, a part of a key already selected some way widens the selection to that part of every selected key
+     * (so they turn together) — a key part keeps the whole selection — and anything else is selected alone.
      */
     public void selectByClick(RichCurveKey key, int type, boolean shift, boolean alt, boolean control) {
         if (shift) {
@@ -373,8 +371,8 @@ public final class CurveEditor {
     }
 
     /**
-     * A click on the curve away from its points ({@code SInteractiveCurveEditorView.cpp:1822-1885}): all its keys — Shift adds
-     * them, Alt takes them away, Ctrl toggles them, plainly they alone.
+     * A click on the curve away from its points (Unreal's {@code SInteractiveCurveEditorView::OnMouseButtonUp}): all its keys —
+     * Shift adds them, Alt takes them away, Ctrl toggles them, plainly they alone.
      */
     public void selectCurveByClick(boolean shift, boolean alt, boolean control) {
         if (!shift && !alt && !control) {
@@ -394,7 +392,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's marquee release ({@code CurveEditorDragOperation_Marquee.cpp:184-251}) over the points it found: no modifier
+     * Unreal's marquee release ({@code FCurveEditorDragOperation_Marquee::OnEndDrag}) over the points it found: no modifier
      * replaces the selection; keys are preferred to handles unless the selection being added to holds only handles; Shift adds
      * (dropping whichever of keys and handles is not preferred), Alt takes away, Ctrl toggles.
      */
@@ -458,8 +456,8 @@ public final class CurveEditor {
     // commands
 
     /**
-     * The common attributes — Unreal's {@code UpdateCommonCurveInfo} ({@code AttributeAccumulationUtils.cpp:12-97}): of the
-     * selected keys, or of every key when none is; each attribute kept only where every key has it the same.
+     * The common attributes — Unreal's {@code UpdateCommonCurveInfo}: of the selected keys, or of every key when none is; each
+     * attribute kept only where every key has it the same.
      */
     CurveEditorModel.KeyAttributes commonKeyAttributes() {
         CurveEditorModel.KeyAttributes common = null;
@@ -505,8 +503,8 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code HandleSetKeyAttributesCommand} ({@code SCurveEditorPanel.cpp:974-1017}): the selected keys — or every key
-     * when none is — given the interpolation and the mode in one go, the tangents worked out once. "Set Interp Auto", …
+     * Unreal's {@code HandleSetKeyAttributesCommand}: the selected keys — or every key when none is — given the
+     * interpolation and the mode in one go, the tangents worked out once. "Set Interp Auto", …
      */
     public void setKeyInterpolation(Interpolation entry) {
         if (!canSetKeyInterpolation()) {
@@ -543,7 +541,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code ToggleWeightedTangents} ({@code SCurveEditorPanel.cpp:1066-1118}), Ctrl+W: on the selected keys only —
+     * Unreal's {@code ToggleWeightedTangents}, Ctrl+W: on the selected keys only —
      * weights on both sides if any cubic one has none, else off.
      */
     public void toggleWeightedTangents() {
@@ -573,7 +571,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code FlattenSelection} ({@code CurveEditor.cpp:2065-2135}), 6: each selected key with tangents — both made 0,
+     * Unreal's {@code FlattenSelection}, 6: each selected key with tangents — both made 0,
      * Auto made User; a weighted one turned unweighted and back, its weights seeded afresh.
      */
     public void flattenSelection() {
@@ -610,8 +608,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code StraightenSelection} ({@code CurveEditor.cpp:2137-2180}): each selected key with both tangents given their
-     * mean, Auto made User.
+     * Unreal's {@code StraightenSelection}: each selected key with both tangents given their mean, Auto made User.
      */
     public void straightenSelection() {
         List<RichCurveKey> keys = new ArrayList<>();
@@ -637,7 +634,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code DeleteSelection} ({@code CurveEditor.cpp:2036-2063}), Delete: every selected key — a handle selected is
+     * Unreal's {@code DeleteSelection}, Delete: every selected key — a handle selected is
      * its key — the value at 0 kept as the default when none is left; the selection cleared.
      */
     public void deleteSelection() {
@@ -655,8 +652,8 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code SetCurveAttributes} ({@code SCurveEditorPanel.cpp:1019-1034}): the extrapolation set on the curves with
-     * keys selected — so with none selected, nothing happens.
+     * Unreal's {@code SetCurveAttributes}: the extrapolation set on the curves with keys selected — so with none selected,
+     * nothing happens.
      */
     public void setExtrapolation(RichCurveExtrapolation mode, boolean pre) {
         if (selection.isEmpty() || !canSetKeyInterpolation() || !editable()) {
@@ -688,7 +685,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code AddKeyAtTime} ({@code SInteractiveCurveEditorView.cpp:2244-2346}) — "Add Key", Enter: at the snapped time,
+     * Unreal's {@code AddKeyAtTime} — "Add Key", Enter: at the snapped time,
      * the curve's value there, snapped; a key already within a ten-thousandth of a second is selected instead; a new one takes
      * the interpolation of the key before it (cubic only ever Auto: Unreal's branch for a User or Break one needs its
      * off-by-default "Cubic Add Key Prefers User Tangent" preference, not offered here). It alone selected.
@@ -726,10 +723,10 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's middle-button insert ({@code SInteractiveCurveEditorView.cpp:1639-1711}): at the snapped time and the snapped
-     * value — {@code keepCurve} (Ctrl) keeps the curve, the value read off it and the tangents estimated, User; a curve of one
-     * value takes that value — with the interpolation of the key before it; it alone selected. The change it begins is left open
-     * for the drag that follows: the caller ends it.
+     * Unreal's middle-button insert (in {@code SInteractiveCurveEditorView::OnMouseButtonDown}): at the snapped time and
+     * the snapped value — {@code keepCurve} (Ctrl) keeps the curve, the value read off it and the tangents estimated, User;
+     * a curve of one value takes that value — with the interpolation of the key before it; it alone selected. The change it
+     * begins is left open for the drag that follows: the caller ends it.
      */
     public RichCurveKey insertKey(double time, double value, boolean keepCurve) {
         CurveEditorModel.InterpolationMode modes =
@@ -757,8 +754,8 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code GetTangentValue} ({@code SInteractiveCurveEditorView.cpp:1469-1495}): the slope from {@code time} a tenth
-     * of a second to one side, halved until it settles or ten times.
+     * Unreal's {@code GetTangentValue}: the slope from {@code time} a tenth of a second to one side, halved until it settles or
+     * ten times.
      */
     double tangentValue(double time, double value, double deltaTime) {
         double target = curve.eval((float) (time + deltaTime));
@@ -817,7 +814,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code SmartSnapSelection} ({@code CurveEditor.cpp:2202-2220}), Ctrl+H: the keys selected as keys snapped to whole
+     * Unreal's {@code SmartSnapSelection}, Ctrl+H: the keys selected as keys snapped to whole
      * frames of the time snapping rate ({@link CurveEditorFilters#smartSnap}); those moved left selected.
      */
     public void smartSnapSelection() {
@@ -840,10 +837,10 @@ public final class CurveEditor {
     // clipboard
 
     /**
-     * Unreal's {@code CopySelection} ({@code CurveEditor.cpp:1423-1530}) as text for the clipboard: the selected keys from the
-     * earliest at 0, with the attributes set on them and not those worked out; none selected, the whole curve where it is
-     * (Unreal's curve selected in the tree, its attributes worked out too — not here, so that pasting it does not turn its Auto
-     * keys User). Null when there is no key to copy.
+     * Unreal's {@code CopySelection} as text for the clipboard: the selected keys from the earliest at 0, with the
+     * attributes set on them and not those worked out; none selected, the whole curve where it is (Unreal's curve selected
+     * in the tree, its attributes worked out too — not here, so that pasting it does not turn its Auto keys User). Null
+     * when there is no key to copy.
      */
     @Nullable
     public String copySelection() {
@@ -878,7 +875,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code PasteKeys} ({@code CurveEditor.cpp:1799-2034}, {@code CopyBufferCurveToCurveID} :1748-1797) — Paste (Ctrl+V),
+     * Unreal's {@code PasteKeys} and {@code CopyBufferCurveToCurveID} — Paste (Ctrl+V),
      * Paste &amp; Merge (Ctrl+Shift+V), Paste Relative (Alt+V): keys copied from 0 start at {@code time}, Unreal's scrubber, here
      * the time under the mouse snapped (with none, where they were copied from, as Unreal's asset editor pastes); a whole curve
      * where it was. Relative, their values are moved so that the first lands on the last key at or before that time — or on the
@@ -974,7 +971,7 @@ public final class CurveEditor {
     }
 
     /**
-     * Unreal's {@code FRichCurveKeyProxy} commit ({@code RichCurveKeyProxy.h:50-76}): each selected key in turn given the typed
+     * Unreal's {@code FRichCurveKeyProxy} commit ({@code PostEditChangeProperty}): each selected key in turn given the typed
      * time (or value) and its own value (or time), moved, its tangents worked out — keys may stack. "Edit Time" / "Edit Value".
      */
     public void setSelectedKeys(boolean time, float typed) {

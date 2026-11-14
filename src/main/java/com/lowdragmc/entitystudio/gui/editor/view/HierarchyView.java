@@ -129,8 +129,8 @@ public class HierarchyView extends View {
                     return true;
                 })
                 .setOnReorder(this::reparent)
-                // external drop targets receive the ESObject itself — plain prefab data now, not a
-                // scene object (design doc 17 §3'.4)
+                // external drop targets receive the ESObject itself: plain prefab data, not a scene object
+                // (doc 17 §3'.4)
                 .setDragPayloadFactory(node -> node.getKey())
                 .setNodeUISupplier(node -> {
                     UIElement container = new UIElement().layout(layout -> {
@@ -139,10 +139,8 @@ public class HierarchyView extends View {
                         layout.height(10);
                         layout.flex(1);
                     });
-                    // the row's icon is its first component's, which is a thing the author can now
-                    // change by moving one to the top of the Inspector. It used to be
-                    // `getComponent(SkinnedMeshRendererComponent.class) != null ? MESH : MODEL` — a
-                    // hard-coded class check, i.e. one kind of component the Hierarchy had heard of
+                    // the row's icon is its first component's, which the author changes by moving one to the top
+                    // of the Inspector, rather than a check for the one component class the Hierarchy knew of
                     UIElement icon = new UIElement()
                             .layout(layout -> {
                                 layout.setAspectRatio(1);
@@ -209,9 +207,8 @@ public class HierarchyView extends View {
                                 layout.width(7);
                                 layout.height(7);
                             });
-                    // addressable, so a UI test can press the ACTUAL button rather than call what
-                    // it is supposed to be wired to — which would pass just as happily if somebody
-                    // rewired it back to the saved flag
+                    // addressable, so a UI test presses the actual button rather than calling what it should be
+                    // wired to, which would still pass if it were rewired back to the saved flag
                     eyeButton.setId("es_eye_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
                     // toggling visibility must not select the row (as in Unity)
                     eyeButton.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
@@ -564,9 +561,8 @@ public class HierarchyView extends View {
             return;
         }
         var object = node.getKey();
-        // NOTE: no component menu here — components are added and removed in the Inspector, on the
-        // component's own header bar (Unity-style: the "..." menu, and the "Add Component" row that
-        // opens the searchable library). See ESObjectInspector.
+        // no component menu here: components are added and removed in the Inspector, as in Unity (the header's
+        // "..." menu, and the "Add Component" row). See ESObjectInspector
         ESEditor owner = editor;
         var menu = TreeBuilder.Menu.start();
         if (!isStandIn(object)) {

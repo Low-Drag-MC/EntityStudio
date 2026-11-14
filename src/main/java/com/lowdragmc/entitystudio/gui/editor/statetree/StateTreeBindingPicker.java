@@ -36,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>What to bind a property to</b> — Unreal's binding menu ({@code SPropertyBinding::OnGenerateDelegateMenu},
+ * What to bind a property to — Unreal's binding menu ({@code SPropertyBinding::OnGenerateDelegateMenu},
  * {@code 52-research/ue-binding-ui.md} §2) as a searchable list: Remove Binding under "Bindings" when the row is bound; Promote
  * to Parameter (a destination per section, or one entry when the row can read one struct); then a section per place — Global,
  * a state's path, its enter conditions, a transition — holding each struct that can be bound whole or has a member that fits,
@@ -97,8 +97,8 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         tree.setFlattenRoot(true);
         TreeNode<Entry, Void> root = build(null);
         tree.setRoot(root);
-        // headings and Promote open, structs closed (Unreal's submenus) — the root first, or nothing under it is
-        // reached
+        // headings and Promote open, structs closed (Unreal's submenus) — the root first, or nothing under it
+        // is reached
         tree.expandAllNodesIf(
                 root,
                 node -> node.getKey().kind == Kind.ROOT
@@ -185,8 +185,8 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
     }
 
     /**
-     * The last section — Unreal's "Property Functions" ({@code StateTreeBindingExtension.cpp:469-528}): each function that
-     * fits, filed in its category's folders, a level each; picked whole, or by an Output or what is under one.
+     * The last section — Unreal's "Property Functions": each function that fits, filed in its category's folders, a level
+     * each; picked whole, or by an Output or what is under one.
      */
     private void addFunctions(TreeBuilder<Entry, Void> builder, @Nullable String words) {
         if (functions.isEmpty()) {

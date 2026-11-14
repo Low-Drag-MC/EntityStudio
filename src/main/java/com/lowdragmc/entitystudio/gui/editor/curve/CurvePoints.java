@@ -13,7 +13,7 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The keys and tangent handles of a curve plot, as elements of their own</b> — as Photon's curve graph has them — so that the
+ * The keys and tangent handles of a curve plot, as elements of their own — as Photon's curve graph has them — so that the
  * mouse being over one, a press on one and a double-click on one are LDLib2's to find: a double-click on a point is kept off the
  * plot (where it opens the curve editor window), and a field drawn over the plot takes what is under it.
  *

@@ -34,10 +34,10 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A combo graph's own tab</b> (doc 57 §11.6): the graph on a canvas ({@link ComboGraphCanvas} — moves as boxes, the
+ * A combo graph's own tab (doc 57 §11.6): the graph on a canvas ({@link ComboGraphCanvas} — moves as boxes, the
  * ways from one to the next as arrows, the entry's from the Entry pill), the selected move or way in the Details pane
  * beside it ({@link ComboGraphDetails}), and this project's document bar above — Save, whether it is saved, and for a
- * read-only graph <i>Create Editable Copy</i>.
+ * read-only graph Create Editable Copy.
  *
  * <p>Edits are the tab's until Save — a detached copy, as every asset tab here has — and each one is a step of the
  * editor's undo history: the graph as it was and as it is, written out ({@link #commit}), so an undo puts the whole graph
@@ -47,7 +47,7 @@ public class ComboGraphEditorView extends View {
 
     private static final String VIEW_NAME = "es.combo_graph_editor";
 
-    /** ⚠️ A detached copy, replaced whole by an undo: everything here reads it through {@link #graph()}. */
+    /** A detached copy, replaced whole by an undo: everything here reads it through {@link #graph()}. */
     private ComboGraph working;
 
     private final boolean writable;
@@ -143,7 +143,7 @@ public class ComboGraphEditorView extends View {
     }
 
     /**
-     * <b>An edit was made</b> — one step of the editor's undo history, named {@code nameKey}: the graph as the last edit
+     * An edit was made — one step of the editor's undo history, named {@code nameKey}: the graph as the last edit
      * left it and as it is now. Nothing when nothing changed, so an edit that is asked to say so twice records once.
      *
      * @param source what made it — a Details row: its run of changes is one step (the history merges a step with the one

@@ -15,18 +15,16 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The edit-time form of a {@link Skeleton}.
  *
- * <p><b>The joints are not editable and are not meant to be.</b> A rig's hierarchy and bind pose are
- * import products — Unreal's Skeleton editor does not edit them either, and the plugin that does
- * (Skeletal Mesh Editing Tools) has to rewrite every mesh's inverse bind matrices to do it. What is
- * editable here is what Unreal's Skeleton asset owns: the per-bone tables, and which model to look
- * at them on.
+ * <p>The joints are not editable, on purpose: a rig's hierarchy and bind pose are import products. Unreal's Skeleton
+ * editor does not edit them either (the plugin that does, Skeletal Mesh Editing Tools, has to rewrite every mesh's
+ * inverse bind matrices). What is editable is what Unreal's Skeleton asset owns: the per-bone tables, and which model
+ * to look at them on.
  *
- * <p>Held as a base {@link Skeleton} plus a mutable table map, rather than as a pile of copied
- * fields, so the immutable half cannot drift: {@link #toAsset()} is the base with the tables
- * swapped in.
+ * <p>A base {@link Skeleton} plus a mutable table map rather than copied fields, so the immutable half cannot drift:
+ * {@link #toAsset()} is the base with the tables swapped in.
  *
- * <p>{@link #version()} / {@link #snapshot()} / {@link #restore} are the clip editor's undo
- * contract: history entries are whole-document snapshots rather than inverse operations.
+ * <p>{@link #version()} / {@link #snapshot()} / {@link #restore} are the clip editor's undo contract: history entries
+ * are whole-document snapshots rather than inverse operations.
  */
 public class SkeletonDocument {
 
@@ -49,11 +47,9 @@ public class SkeletonDocument {
         public final List<Entry> entries = new ArrayList<>();
 
         /**
-         * This table in its immutable asset form.
-         *
-         * <p>⚠️ Per table, not per document. Asking {@link #toAsset()} for one table rebuilt the
-         * whole rig around it — every joint re-validated and cloned and a fresh bind pose copied —
-         * on a path that runs once per keystroke.
+         * This table in its immutable asset form. Per table, not per document: going through {@link #toAsset()} for
+         * one table rebuilt the whole rig around it (joints re-validated and cloned, bind pose copied) on a path that
+         * runs once per keystroke.
          */
         BlendProfile toAsset(String name) {
             List<BlendProfile.Entry> boneEntries = new ArrayList<>(entries.size());
@@ -73,9 +69,9 @@ public class SkeletonDocument {
     /** Name → table, insertion-ordered because the editor lists them and a graph names them. */
     private final Map<String, Profile> profiles = new LinkedHashMap<>();
     /**
-     * What the editor shows this rig on. <b>Not part of the asset</b> and not part of undo: a view
-     * setting the library's editor sidecar keeps ({@code EditorMeta}), filled on open and written
-     * through on change — so choosing it does not dirty the document.
+     * What the editor shows this rig on. Not part of the asset and not part of undo: a view setting the library's
+     * editor sidecar keeps ({@code EditorMeta}), filled on open and written through on change, so choosing it does not
+     * dirty the document.
      */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
     /** Bumped by every mutation; the editor's dirty flag and undo both compare it. */
@@ -92,7 +88,7 @@ public class SkeletonDocument {
         }
     }
 
-    /** The rig itself — what the bone tree lists and what a table expands against. */
+    /** The rig itself: what the bone tree lists and what a table expands against. */
     public Skeleton skeleton() {
         return base;
     }
@@ -120,9 +116,8 @@ public class SkeletonDocument {
     }
 
     /**
-     * ⚠️ Through the codec rather than a hand-written copy. The codec is the one description of what
-     * a skeleton <i>is</i>, so a field added later cannot be forgotten here and start silently
-     * surviving undo.
+     * Through the codec rather than a hand-written copy: the codec is the one description of a skeleton, so a field
+     * added later cannot be forgotten here and silently survive undo.
      */
     public CompoundTag snapshot() {
         return SkeletonCodec.write(toAsset());
@@ -151,7 +146,7 @@ public class SkeletonDocument {
         return previewSubject;
     }
 
-    /** Fills the preview subject in only when none is set yet — opening a tab; see {@link #previewSubject}. */
+    /** Fills the preview subject in only when none is set yet (opening a tab); see {@link #previewSubject}. */
     public void setPreviewSubjectIfUnset(@Nullable PreviewSubject subject) {
         if (previewSubject.isEmpty() && subject != null) {
             previewSubject = subject;
@@ -186,8 +181,8 @@ public class SkeletonDocument {
      */
     public String addProfile(String wanted, BlendProfileMode mode) {
         String name = wanted == null || wanted.isBlank() ? "Profile" : wanted.trim();
-        // ⚠️ Uniqueness matters more here than it looks: a graph names a table, so two tables of one
-        // name would make which one a layer reads depend on map order.
+        // unique because a graph names a table: with two of one name, which one a layer reads would depend on map
+        // order
         if (profiles.containsKey(name)) {
             int suffix = 2;
             while (profiles.containsKey(name + " " + suffix)) {
@@ -207,12 +202,9 @@ public class SkeletonDocument {
     }
 
     /**
-     * Renames a table, keeping its position in the list.
-     *
-     * <p>⚠️ <b>Graphs name these.</b> Renaming one here does not follow into the blueprints that
-     * reference it — they will report "blend profile not on this skeleton" at bind time, which is
-     * the honest outcome but not a silent one. Refused when the new name is taken, so a rename can
-     * never merge two tables into one.
+     * Renames a table, keeping its position in the list. Graphs name these, and the rename does not follow into the
+     * blueprints that reference it: they report "blend profile not on this skeleton" at bind time. Refused when the new
+     * name is taken, so a rename can never merge two tables.
      *
      * @return true when the rename happened
      */
@@ -221,8 +213,7 @@ public class SkeletonDocument {
         if (next.isEmpty() || from.equals(next) || !profiles.containsKey(from) || profiles.containsKey(next)) {
             return false;
         }
-        // rebuilt rather than put/remove: a LinkedHashMap would move the entry to the end, and the
-        // order is what the editor lists and what an author navigates by
+        // rebuilt rather than put/remove, which would move the entry to the end; the order is what the editor lists
         Map<String, Profile> rebuilt = new LinkedHashMap<>();
         for (var entry : profiles.entrySet()) {
             rebuilt.put(entry.getKey().equals(from) ? next : entry.getKey(), entry.getValue());
@@ -249,7 +240,7 @@ public class SkeletonDocument {
         if (profile == null) {
             return null;
         }
-        // the LAST one, because that is the one expand() ends up applying to the bone itself
+        // the last one, which is the one expand() ends up applying to the bone itself
         Entry found = null;
         for (Entry entry : profile.entries) {
             if (entry.bone.equals(bone)) {
@@ -274,11 +265,8 @@ public class SkeletonDocument {
     }
 
     /**
-     * Gives a bone a value, adding an entry or updating the one it already has.
-     *
-     * <p>Updating in place rather than appending: appending would work — a later entry wins — but a
-     * table would then grow one entry per edit, and an author who set the same bone five times would
-     * save five entries whose first four do nothing.
+     * Gives a bone a value, adding an entry or updating the one it already has. In place rather than appending (which
+     * would work, since a later entry wins), or the table would grow one dead entry per edit.
      */
     public void set(String profileName, String bone, float scale, boolean includeChildren) {
         Profile profile = profiles.get(profileName);
@@ -315,14 +303,10 @@ public class SkeletonDocument {
         if (entry == null) {
             Profile profile = profiles.get(profileName);
             if (profile != null) {
-                // ⚠️⚠️ At the weight this bone ALREADY HAS, not at the mode's default. A bone with
-                // no entry of its own is not necessarily at the default — it inherits from an
-                // ancestor's subtree entry, and the details pane says so in words ("Not in this
-                // profile — it inherits 1"). Creating at the default meant ticking "Include
-                // Children" on such a bone in a mask appended an entry at 0, and since later
-                // entries win in BlendProfile.expand, the bone and its whole subtree dropped from
-                // 1 to 0. The author asked to INCLUDE the children and got them excluded, with the
-                // box they had just ticked as the only visible cause.
+                // At the weight the bone already has, not the mode's default: a bone with no entry may inherit from
+                // an ancestor's subtree entry. Creating at the default made ticking "Include Children" on such a
+                // bone in a mask append an entry at 0, which (later entries win) dropped the bone and its whole
+                // subtree from 1 to 0.
                 set(profileName, bone, weightOf(profileName, bone), includeChildren);
             }
             return;
@@ -334,11 +318,8 @@ public class SkeletonDocument {
     }
 
     /**
-     * The weight this bone currently ends up with under a table — what the editor draws beside it.
-     *
-     * <p>Through the same {@link BlendProfile#expand} the runtime binds with, so "what it shows" and
-     * "what it is" cannot be two different answers. The mode's default is only right for a bone that
-     * inherits nothing.
+     * The weight this bone ends up with under a table, what the editor draws beside it. Through the same
+     * {@link BlendProfile#expand} the runtime binds with, so what it shows and what it is cannot differ.
      */
     public float weightOf(String profileName, String bone) {
         Profile profile = profiles.get(profileName);
@@ -349,7 +330,7 @@ public class SkeletonDocument {
         return profile.toAsset(profileName).expand(base, null)[joint];
     }
 
-    /** Drops every entry naming this bone, so it falls back to the mode's default. */
+    /** Drops every entry naming this bone, so it inherits again (an ancestor's subtree entry or the mode's default). */
     public void remove(String profileName, String bone) {
         Profile profile = profiles.get(profileName);
         if (profile != null && profile.entries.removeIf(entry -> entry.bone.equals(bone))) {
@@ -358,10 +339,8 @@ public class SkeletonDocument {
     }
 
     /**
-     * Moves an entry one place later, so it wins over the one it passed.
-     *
-     * <p>Exposed because the order <i>is</i> the semantics and an author who cannot see or change it
-     * has no way to express "the arm, except the hand".
+     * Moves an entry one place later, so it wins over the one it passed. Exposed because order is the semantics:
+     * without it there is no way to express "the arm, except the hand".
      */
     public void moveLater(String profileName, Entry entry) {
         move(profileName, entry, 1);

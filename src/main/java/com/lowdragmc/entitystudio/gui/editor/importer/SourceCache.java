@@ -24,11 +24,11 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The derived-resource cache — Unity Library/ analog. Each {@link SourceModel} parses into
- * {@code cache/<uuid>/{skeleton|mesh|material|animation|physics|textures}/}; each type's folders are
- * exposed to the matching resource panel through ONE {@link CacheResourceProvider} spanning
- * ALL uuids (READ-ONLY, reference-only). Validity = (source content hash, settings hash)
- * recorded in manifest.nbt.
+ * The derived-resource cache, Unity's {@code Library/}. Each {@link SourceModel} parses into
+ * {@code cache/<uuid>/{skeleton|mesh|material|animation|physics|textures}/}; each type's folders are exposed to the
+ * matching resource panel through one read-only {@link CacheResourceProvider} spanning all uuids. Validity is (source
+ * content hash, settings hash) recorded in manifest.nbt, where the settings hash also covers the importer's format
+ * version and this class's layout.
  */
 public final class SourceCache {
     private static volatile boolean initialized;
@@ -36,36 +36,31 @@ public final class SourceCache {
     private SourceCache() {}
 
     /**
-     * One-time (idempotent) attach of the single read-only cache provider of each resource type.
-     * The providers rescan the cache folders themselves ({@code checkAndUpdateResourceProvider},
-     * polled by the resource containers), so no per-uuid registration is ever needed.
+     * One-time (idempotent) attach of the single read-only cache provider of each resource type. The providers rescan
+     * the cache folders themselves ({@code checkAndUpdateResourceProvider}, polled by the resource containers), so no
+     * per-uuid registration is needed.
      */
     public static void init() {
         if (initialized) return;
         synchronized (SourceCache.class) {
             if (initialized) return;
-            // Claim initialization BEFORE attaching. This runs from
-            // SourceModelResource.buildBuiltin, i.e. while that resource's lazy ResourceInstance
-            // getter is still on the stack; attaching builds the other resources' instances, and
-            // CacheResourceProvider reads source-model entries, which re-enters the unset lazy
-            // getter — the getter then re-runs its initializer and recurses until the stack dies.
-            // Short-circuiting the re-entrant init() is what breaks that cycle.
+            // Claim initialization before attaching. This runs from SourceModelResource.buildBuiltin, while that
+            // resource's lazy ResourceInstance getter is still on the stack; attaching builds the other resources'
+            // instances, and CacheResourceProvider reads source-model entries, which re-enters the unset getter and
+            // recurses until the stack dies. Short-circuiting the re-entrant init() breaks the cycle.
             initialized = true;
-            // ⚠️ Timed and said out loud, once. Attaching is not a registration: each provider's
-            // constructor scans every source's cache folder and DECODES every file of its kind, so
-            // this call is where a library's whole weight lands — on whichever thread first asks for
-            // an asset, which in a world is the render thread drawing a character. It is the only
-            // stall of its size in the mod and it had no number anywhere.
+            // Timed and logged once. Attaching is not just a registration: each provider's constructor scans every
+            // source's cache folder (files are decoded on demand, see CacheResourceProvider), on whichever thread first
+            // asks for an asset, which in a world is the render thread drawing a character.
             long started = System.nanoTime();
             for (ImportedKind kind : ImportedKind.values()) {
                 attach(kind.resource(), kind.folder);
             }
             EntityStudio.LOGGER.info(
                     "[studio] asset library built in {} ms", (System.nanoTime() - started) / 1_000_000);
-            // prefabs are deliberately NOT here: they are not a browsable resource but the editor's
-            // document, opened through File > Open and named by a ResourceLocation (PrefabLoader).
-            // They were a resource because the project used to be something else, and the cost was
-            // that only the editor's browser could find one — see EditorAssetBridge.
+            // prefabs are deliberately not here: they are not a browsable resource but the editor's document, opened
+            // through File > Open and named by a ResourceLocation (PrefabLoader). As a resource only the editor's
+            // browser could find one (see EditorAssetBridge).
         }
     }
 
@@ -101,28 +96,22 @@ public final class SourceCache {
         return new File(cacheRoot(), uuid);
     }
 
-    /** Where every source's cache folder is — the one {@code cache} folder that is ours to rebuild. */
+    /** Where every source's cache folder is: the one {@code cache} folder that is ours to rebuild. */
     public static File cacheRoot() {
         return new File(LDLib2.getAssetsDir(), "entitystudio/cache");
     }
 
     /**
-     * Every source in the library checked against its file, and re-parsed where the file changed —
-     * Unreal's auto-reimport, done at the moments a person would expect the library to be current:
-     * opening the editor, building an example.
+     * Every source in the library checked against its file, and re-parsed where the file changed: Unreal's
+     * auto-reimport, at the moments a person expects the library to be current (opening the editor, building an
+     * example). Before this the check only ran on a double-click of the source tile, so a corrected model on disk went
+     * unseen by every character built from the library.
      *
-     * <p>⚠️ Without this the check only ran when the source panel was asked (a double-click on the
-     * tile), and nothing else ever asked: a corrected {@code hf_man.glb} sat on disk for an evening
-     * while every character built from the library kept the old file's feet, and the scenarios,
-     * which do ask, stayed green.
-     *
-     * <p>⚠️⚠️ <b>A stamp, not a hash.</b> {@link #ensureParsed} decides by content, which means
-     * reading every byte of every model — tens to hundreds of megabytes across a real library, on
-     * the thread that is drawing the editor. Here the file's length and timestamp, and the settings
-     * it was imported with, are compared against what the cache recorded when it was built, and only
-     * a source whose stamp moved is opened at all. A cache written before the stamp existed has none,
-     * and is read once to gain one. Editing a file without moving either is the case this misses, and
-     * the source panel's own double-click is still there for it.
+     * <p>A stamp, not a hash: {@link #ensureParsed} decides by content, which reads every byte of every model (tens to
+     * hundreds of megabytes) on the thread drawing the editor. Here the file's length and timestamp and the settings
+     * hash are compared against what the cache recorded, and only a source whose stamp moved is opened. A cache with
+     * no stamp always takes the full check. Editing a file without moving length or timestamp is missed; the source
+     * panel's double-click still covers it.
      *
      * @return how many sources were checked
      */
@@ -138,13 +127,10 @@ public final class SourceCache {
     }
 
     /**
-     * Whether the source file is the same length and age the cache was built from, and the cache was
-     * built with the same settings by the same importer — the cheap half of {@link #ensureParsed}'s
-     * question, answered without opening the model.
-     *
-     * <p>⚠️ The settings too, and they cost nothing to ask: without them a changed default (the
-     * height a source lifts), or a fix to the importer, reached no library until somebody
-     * double-clicked each source — the settings said one thing and every clip was the other.
+     * Whether the source file is the same length and age the cache was built from, and the cache was built with the
+     * same settings by the same importer: the cheap half of {@link #ensureParsed}'s question, without opening the
+     * model. The settings too, at no cost: without them a changed default or an importer fix reached no library until
+     * somebody double-clicked each source.
      */
     private static boolean stampMatches(SourceModel source) {
         init();
@@ -178,9 +164,8 @@ public final class SourceCache {
     }
 
     /**
-     * Parses (or re-parses when stale) a source into its cache. Writes no prefab: dragging the source
-     * into a Hierarchy builds its tree ({@link PrefabBuilder}), and the author saves that as a prefab if
-     * they want one.
+     * Parses (or re-parses when stale) a source into its cache. Writes no prefab: dragging the source into a Hierarchy
+     * builds its tree ({@link PrefabBuilder}), and the author saves that as a prefab if they want one.
      */
     public static List<ImportIssue> ensureParsed(SourceModel source) {
         init(); // first import must show up too, even before the source panel was built
@@ -192,10 +177,7 @@ public final class SourceCache {
         }
         File dir = cacheDir(source.uuid());
         String sourceHash = hash(file);
-        // ⚠️ The importer's own version is part of the key: a cache is only "still valid" if the
-        // same importer would write the same files. Without it, a fix to what the importer lifts
-        // (the root motion joint, say) leaves every already-imported source silently on the old
-        // answer until somebody deletes its folder by hand.
+        // the importer's own version is part of the key (see ModelImporter.formatVersion)
         ModelImporter importer = ModelImporter.forFile(file);
         if (importer == null) {
             issues.add(ImportIssue.error("source_format", "Nothing can import " + file.getName() + "."));
@@ -205,15 +187,13 @@ public final class SourceCache {
         if (!isValid(dir, sourceHash, settingsHash)) {
             deleteRecursively(dir);
             issues.addAll(parse(importer, source, file, dir, sourceHash, settingsHash));
-            // derived data changed: every render cache is keyed on the identity of a mesh or a
-            // texture that has just been rebuilt, so all of them are stale — not only the textures,
-            // which is all this dropped before ESRenderCaches gathered them into one call
+            // derived data changed: every render cache is keyed on the identity of a mesh or texture that has just been
+            // rebuilt, so all of them are stale, not only the textures
             ESRenderCaches.releaseAll();
         }
-        // new/changed files are picked up by the cache providers' own rescan (container-polled) —
-        // but a lookup in the next half second would be answered from the index as it was BEFORE
-        // this parse (AssetLookup's refresh throttle), and "import, then build from the import" is
-        // one command away from here
+        // new / changed files are picked up by the cache providers' own rescan, but a lookup in the next half second
+        // would be answered from the index as it was before this parse (AssetLookup's refresh throttle), and "import,
+        // then build from the import" is one command away
         AssetLookup.invalidate();
         return issues;
     }
@@ -225,8 +205,8 @@ public final class SourceCache {
         if (file.isFile() && !file.delete()) {
             EntityStudio.LOGGER.warn("Could not delete managed source file {}", file);
         }
-        // the cache providers drop the deleted folder's entries on their next rescan, which the
-        // throttle must not hold off until after whoever deleted this has asked again
+        // the cache providers drop the deleted folder's entries on their next rescan, which the throttle must not hold
+        // off until after whoever deleted this has asked again
         AssetLookup.invalidate();
     }
 
@@ -253,9 +233,8 @@ public final class SourceCache {
         String base = ModelImporter.baseName(source.fileName());
         ImportResult result = source.settings().selection().apply(converted, base);
         try {
-            // ⚠️ The textures first, so each material can be bound to its own source's file by path — by
-            // name it went looking through every cache, and two models with a texture of the same name
-            // drew whichever cache was listed first (doc 45 §6)
+            // textures first, so each material can be bound to its own source's file by path: by name it searched every
+            // cache, and two models with a same-named texture drew whichever cache was listed first (doc 45 §6)
             File texturesDir = new File(dir, "textures");
             Map<String, String> textureRefs = new HashMap<>();
             for (var texture : result.textures()) {
@@ -279,11 +258,11 @@ public final class SourceCache {
             // the stamp {@link #checkAll} looks at before it decides to read the file at all
             manifest.putLong("fileLength", file.length());
             manifest.putLong("fileModified", file.lastModified());
-            // per-mesh material binding (slot -> material asset name): import metadata, NOT
-            // part of the mesh asset — meshes are pure geometry. Consumed by PrefabBuilder.
+            // per-mesh material binding (slot -> material asset name): import metadata, not part of the mesh asset
+            // (meshes are pure geometry). Consumed by PrefabBuilder.
             CompoundTag bindings = new CompoundTag();
             for (var mesh : result.meshes()) {
-                // the mesh's OWN slots, in its own order — the importer numbers them per mesh
+                // the mesh's own slots, in its own order: the importer numbers them per mesh
                 List<String> names = result.meshMaterials().getOrDefault(mesh.name(), List.of());
                 ListTag slotNames = new ListTag();
                 for (int slot = 0; slot < mesh.materialSlotCount(); slot++) {
@@ -302,8 +281,8 @@ public final class SourceCache {
     }
 
     /**
-     * Everything the file holds, per kind, <b>whether or not the source writes it</b> — so a source's
-     * Inspector can offer back what was left out without converting the model again to find out.
+     * Everything the file holds, per kind, whether or not the source writes it, so a source's Inspector can offer back
+     * what was left out without converting the model again.
      */
     private static CompoundTag contentsTag(ImportResult converted, String baseName) {
         CompoundTag contents = new CompoundTag();
@@ -316,9 +295,8 @@ public final class SourceCache {
     }
 
     /**
-     * What the source's file held the last time it was imported, per kind, in import order —
-     * including what its selection leaves out. Empty when the source has not been imported by an
-     * editor that records it.
+     * What the source's file held the last time it was imported, per kind, in import order, including what its
+     * selection leaves out. Empty when the source has not been imported by an editor that records it.
      */
     public static Map<ImportedKind, List<String>> contentsOf(SourceModel source) {
         Map<ImportedKind, List<String>> contents = new EnumMap<>(ImportedKind.class);

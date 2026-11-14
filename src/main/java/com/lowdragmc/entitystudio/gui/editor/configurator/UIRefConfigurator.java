@@ -12,13 +12,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The UI row: LDLib2's UI library <b>plus</b> the interfaces registered in Java.
- *
- * <p>{@link BlueprintRefConfigurator}'s answer to the same problem, for the same reason. A
- * {@link WorldUIProviders} entry is a factory, not a {@link UITemplate}: it has no file and no value
- * the library dialog could map back to a path, and it exists precisely because what it builds cannot
- * be a serialised template. Without this row the built-in health bar showed in the Inspector as a
- * reference the picker could neither offer nor resolve.
+ * The UI row: LDLib2's UI library plus the interfaces registered in Java ({@link BlueprintRefConfigurator}'s answer,
+ * for the same reason). A {@link WorldUIProviders} entry is a factory, not a {@link UITemplate}: it has no file and no
+ * value the library dialog could map back to a path, and exists because what it builds cannot be a serialised
+ * template. Without this row the built-in health bar showed as a reference the picker could neither offer nor resolve.
  */
 public class UIRefConfigurator extends AssetRefConfigurator<UITemplate> {
 

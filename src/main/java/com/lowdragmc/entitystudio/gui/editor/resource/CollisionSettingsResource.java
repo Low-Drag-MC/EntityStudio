@@ -17,17 +17,17 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The collision settings asset — {@code .es_collision_settings.nbt} files: a project's own channels,
- * profiles and redirects (doc 41 §3.6), as something an author edits in a tab and a pack ships.
+ * The collision settings asset ({@code .es_collision_settings.nbt} files): a project's own channels, profiles and
+ * redirects (doc 41 §3.6), as something an author edits in a tab and a pack ships.
  *
- * <p>⚠️⚠️ <b>Written = declared, read = declared</b>, as a tag table is ({@code TagTableResource} says
- * why at length): every way a table enters the library comes through here, so a profile saved in
- * this session is in every collider's preset dropdown without a restart. A Save then reads the whole
- * library again, so what the registries hold is exactly what is on disk.
+ * <p>Written = declared, read = declared, as a tag table is ({@code TagTableResource} says why): every way a table
+ * enters the library comes through here, so a profile saved in this session is in every collider's preset dropdown
+ * without a restart. A Save then reads the whole library again, so what the registries hold is exactly what is on
+ * disk.
  *
- * <p>What Java defined is offered as a built-in table, read-only — the collision half of "Java is the
- * first channel": a mod's {@code CollisionProfiles.register} shows up here beside the tables authors
- * wrote, the way a Java-registered effect shows up among the effect assets.
+ * <p>What Java defined is offered as a built-in table, read-only, the collision half of "Java is the first channel":
+ * a mod's {@code CollisionProfiles.register} shows up here beside the tables authors wrote, as a Java-registered
+ * effect shows up among the effect assets.
  */
 public class CollisionSettingsResource extends Resource<CollisionSettingsDocument> {
 
@@ -49,8 +49,8 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     }
 
     /**
-     * The Java table, re-read whenever what Java declared changes — its one id never does, so the
-     * provider is told to compare the table itself ({@link CollisionSettings} is a value).
+     * The Java table, re-read whenever what Java declared changes: its one id never does, so the provider is told to
+     * compare the table itself ({@link CollisionSettings} is a value).
      */
     @Override
     public void buildBuiltin(ResourceInstance<CollisionSettingsDocument> instance) {
@@ -76,11 +76,10 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     /**
      * Written = declared, under {@link CollisionSettingsTables#EDITOR}.
      *
-     * <p>⚠️ One source for every table the editor handles — this class is handed a table's contents,
-     * not its path — so it only ever <b>adds</b> ({@link CollisionSettings#addTo}): replacing would take
-     * one table's profiles away whenever another was written. What that leaves behind (a row deleted
-     * from the table) is squared by the read of the whole library a Save ends with
-     * ({@code CollisionSettingsDocument.markSaved}), which takes this source back.
+     * <p>One source for every table the editor handles (this class is handed a table's contents, not its path), so it
+     * only ever adds ({@link CollisionSettings#addTo}): replacing would take one table's profiles away whenever
+     * another was written. What that leaves behind (a row deleted from the table) is squared by the read of the whole
+     * library a Save ends with ({@code CollisionSettingsDocument.markSaved}), which takes this source back.
      */
     @Override
     public Tag serializeResource(CollisionSettingsDocument value, HolderLookup.Provider provider) {

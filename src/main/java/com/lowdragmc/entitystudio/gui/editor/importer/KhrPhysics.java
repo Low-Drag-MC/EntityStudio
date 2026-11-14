@@ -29,13 +29,13 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>The physics a glTF file carries</b> (doc 56 §29): {@code KHR_physics_rigid_bodies} with {@code KHR_implicit_shapes}, read
+ * The physics a glTF file carries (doc 56 §29): {@code KHR_physics_rigid_bodies} with {@code KHR_implicit_shapes}, read
  * into a physics asset on the import's skeleton.
  *
- * <p>A motion is a body on the joint at or above its node. A collider joins the motion at or above it; with none it is a
- * kinematic body on its joint, which the animation moves as the extension has an animated static collider move. A joint is a
- * constraint between the bodies holding its two nodes, the one higher in the skeleton its parent. What a physics asset cannot
- * hold is left out and reported; what it holds only approximately is reported too.
+ * <p>A motion is a body on the joint at or above its node. A collider joins the motion at or above it; with none it is
+ * a kinematic body on its joint, which the animation moves as the extension has an animated static collider move. A
+ * joint is a constraint between the bodies holding its two nodes, the one higher in the skeleton its parent. What a
+ * physics asset cannot hold is left out and reported; what it holds only approximately is reported too.
  */
 final class KhrPhysics {
 
@@ -565,9 +565,10 @@ final class KhrPhysics {
     }
 
     /**
-     * The file's axis a constraint's twist turns about — its X, the axis its swing cone is around: the axis a 2D angular limit
-     * leaves; else the one a 1D angular limit holds unevenly (only the twist has a lower and an upper); else the one axis an
-     * angular drive turns about (the swing drive turns both swings); else the one axis 1D angular limits hold; else X.
+     * The file's axis a constraint's twist turns about (its X, the axis its swing cone is around): the axis a 2D
+     * angular limit leaves; else the one a 1D angular limit holds unevenly (only the twist has a lower and an upper);
+     * else the one axis an angular drive turns about (the swing drive turns both swings); else the one axis 1D angular
+     * limits hold; else X.
      */
     private static int twistAxis(List<?> limits, List<?> drives) {
         int uneven = -1;
@@ -594,7 +595,7 @@ final class KhrPhysics {
         return uneven >= 0 ? uneven : driven >= 0 ? driven : Math.max(limited, 0);
     }
 
-    /** The one axis {@code entries} name under {@code key} — 1D lists or single numbers — or -1 for none or several. */
+    /** The one axis {@code entries} name under {@code key} (1D lists or single numbers), or -1 for none or several. */
     private static int single(List<?> entries, String key) {
         int found = -1;
         for (Object entry : entries) {
@@ -614,7 +615,7 @@ final class KhrPhysics {
         return found;
     }
 
-    /** Turns a constraint's axes onto the file's, its X onto {@code twistAxis} — a cyclic turn, so it stays right-handed. */
+    /** Turns a constraint's axes onto the file's, its X onto {@code twistAxis}: a cyclic turn, so it stays right-handed. */
     private static Quaternionf axesFor(int twistAxis) {
         Matrix3f columns = new Matrix3f();
         for (int ours = 0; ours < 3; ours++) {
@@ -673,8 +674,7 @@ final class KhrPhysics {
                     }
                 }
                 if (half > EPSILON) {
-                    // ⚠️ one distance for all the ranged axes together: two ranges side by side are a box or a
-                    // cylinder,
+                    // one distance for all the ranged axes together: two ranges side by side are a box or a cylinder,
                     // which this makes a circle or a sphere
                     approximated |= linear >= 0;
                     linear = Math.max(linear, half);

@@ -20,7 +20,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A new chain, asked for in one place</b>: where it starts (the bones selected in the tree to begin with), which preset's
+ * A new chain, asked for in one place: where it starts (the bones selected in the tree to begin with), which preset's
  * settings it takes and its name — and, while it cannot be made, why, said under them rather than in a greyed button's hover.
  */
 final class NewChainDialog {
@@ -46,7 +46,7 @@ final class NewChainDialog {
         dialog.setId("es_physics_chain_new_dialog");
         dialog.setTitle("es.physics.chain.new_dialog.title");
         UIElement root = ui.ui.rootElement;
-        // as tall as what it holds, so centred upright only once laid out. ⚠️ Added before windowMode: LDLib2 runs the
+        // as tall as what it holds, so centred upright only once laid out. Added before windowMode: LDLib2 runs the
         // last added listener first, and windowMode's places the window on its first layout too
         dialog.addEventListener(UIEvents.LAYOUT_CHANGED, e -> {
             dialog.overlay.getLayout().top((root.getSizeHeight() - dialog.overlay.getSizeHeight()) / 2);
@@ -59,10 +59,10 @@ final class NewChainDialog {
                 WIDTH,
                 HEIGHT);
         dialog.overlay.getLayout().heightAuto();
-        // ⚠️ unset, not 0: any flex shorthand makes the basis 0, and the window then shrinks its own parts away
+        // unset, not 0: any flex shorthand makes the basis 0, and the window then shrinks its own parts away
         dialog.contentContainer.getLayout().flex(Float.NaN);
         dialog.allowInteraction();
-        // ⚠️ allowInteraction centres the dialog's own box, but windowMode places the window from the parent's origin:
+        // allowInteraction centres the dialog's own box, but windowMode places the window from the parent's origin:
         // back to the origin, or it opens at the right edge; and its own box, no longer the window's, takes no clicks
         dialog.getLayout().alignSelf(AlignItems.FLEX_START);
         dialog.setAllowHitTest(false);
@@ -146,7 +146,7 @@ final class NewChainDialog {
         };
         // now as well: the first layout is what it is centred on
         refresh.run();
-        // ⚠️ from the body's tick, not the button's: LDLib2 does not tick an element that is not active
+        // from the body's tick, not the button's: LDLib2 does not tick an element that is not active
         body.addEventListener(UIEvents.TICK, e -> refresh.run());
         dialog.addButton(create);
         dialog.addButton(cancel);
@@ -158,8 +158,7 @@ final class NewChainDialog {
             if (open == dialog) {
                 open = null;
             }
-            // the keys back to the document: shown on the root, the dialog took them out of it. ⚠️ The document, not
-            // the
+            // the keys back to the document: shown on the root, the dialog took them out of it. The document, not the
             // panel that opened it: a panel holding the focus does not rebuild, and the new chain would not be listed
             UIElement document = from;
             while (document != null && !(document instanceof PhysicsAssetEditorView)) {

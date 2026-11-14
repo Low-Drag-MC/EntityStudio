@@ -19,12 +19,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Library container for {@link Clip} assets — {@code .es_animation.nbt} files, whose extension is
- * derived from {@link #getName()} by {@link Resource#getFileExtension()}.
+ * Library container for {@link Clip} assets: {@code .es_animation.nbt} files, whose extension is derived from
+ * {@link #getName()} by {@link Resource#getFileExtension()}.
  *
- * <p>Most of them are import products under {@code cache/<uuid>/animation/} and are therefore
- * read-only; {@link ClipProviderContainer} is where "double-click opens it, and a copy is how you
- * edit one" lives.
+ * <p>Most of them are import products under {@code cache/<uuid>/animation/} and so read-only;
+ * {@link ClipProviderContainer} is where "double-click opens it, and a copy is how you edit one" lives.
  */
 public class ClipResource extends Resource<Clip> {
     public static final ClipResource INSTANCE = new ClipResource();
@@ -57,7 +56,7 @@ public class ClipResource extends Resource<Clip> {
         return new ClipProviderContainer(provider);
     }
 
-    /** Clip files, and model files — whose animations the import dialog writes out as clips. */
+    /** Clip files, and model files, whose animations the import dialog writes out as clips. */
     @Override
     public boolean canImportFile(File file) {
         return super.canImportFile(file) || ModelImport.canImport(file);

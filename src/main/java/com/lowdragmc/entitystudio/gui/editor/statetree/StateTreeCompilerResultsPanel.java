@@ -13,7 +13,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Compiler Results</b> — Unreal's message log for the compiler ({@code ue-editor.md} §8.4): one line per message, its
+ * Compiler Results — Unreal's message log for the compiler ({@code ue-editor.md} §8.4): one line per message, its
  * severity, the state it is about — click it to select that state — the node or transition, and the text. Brought forward
  * by a compile that fails.
  */

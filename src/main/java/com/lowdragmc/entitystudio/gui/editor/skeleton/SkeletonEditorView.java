@@ -33,14 +33,13 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The <b>Skeleton</b> editor — Unreal's, and the per-bone blend profile authoring it does inside it.
+ * The Skeleton editor: Unreal's, with the per-bone blend profile authoring it does inside it.
  *
- * <p>The document is a {@link com.lowdragmc.entitystudio.core.skeleton.Skeleton} and nothing else.
- * Its joints are import products and are shown but never edited; what is editable is what
- * {@code USkeleton} owns and this project's {@code Skeleton} now owns too — the per-bone tables
- * ({@code Skeleton.profiles}, Unreal's {@code USkeleton::BlendProfiles}). Which model to look at
- * them on (Unreal's {@code PreviewSkeletalMesh}) is a view setting the library's editor sidecar
- * keeps, not part of the rig — see {@code SkeletonDocument.previewSubject}.
+ * <p>The document is a {@link com.lowdragmc.entitystudio.core.skeleton.Skeleton} and nothing else. Its joints are
+ * import products, shown but never edited; what is editable is what {@code USkeleton} owns: the per-bone tables
+ * ({@code Skeleton.profiles}, Unreal's {@code USkeleton::BlendProfiles}). Which model to look at them on (Unreal's
+ * {@code PreviewSkeletalMesh}) is a view setting the library's editor sidecar keeps, not part of the rig; see
+ * {@code SkeletonDocument.previewSubject}.
  *
  * <pre>
  * ┌──────────────┬────────────────────────────┬──────────────┐
@@ -50,21 +49,18 @@ import org.lwjgl.glfw.GLFW;
  * └──────────────┴────────────────────────────┴──────────────┘
  * </pre>
  *
- * <p>Three real {@link View}s in a {@link SplittableWindow}, like the clip and blueprint editors, so
- * every pane can be re-docked, maximised and floated without this class knowing how.
+ * <p>Three real {@link View}s in a {@link SplittableWindow}, like the clip and blueprint editors, so every pane can be
+ * re-docked, maximised and floated without this class knowing how.
  *
- * <h2>Undo</h2>
- *
- * <p>Document <i>snapshots</i>, not inverse operations — the clip editor's contract, for the same
- * reason: one click here can add an entry, change a mode and reorder the list, and hand-written
- * inverses for that are how an undo stack comes to disagree with the document it is undoing.
+ * <p>Undo is document snapshots, not inverse operations, as in the clip editor: one click can add an entry, change a
+ * mode and reorder the list, and hand-written inverses for that drift from the document they undo.
  */
 public class SkeletonEditorView extends View {
 
     private static final String VIEW_NAME = "es.skeleton.title";
 
     private final SkeletonEditorState state;
-    /** @return true when the profile reached disk — a failed save must not clear the dirty flag. */
+    /** @return true when the rig reached disk; a failed save must not clear the dirty flag. */
     private final Predicate<SkeletonDocument> onSave;
 
     private final Runnable onCreateCopy;
@@ -92,8 +88,8 @@ public class SkeletonEditorView extends View {
         this.savedVersion = state.document.version();
 
         this.preview = new SkeletonPreviewPanel(state);
-        // ⚠️ The tree is handed the STATE, not the viewport. Its rows are the document's own joints;
-        // a tree that could reach the preview is a tree that can be made to list somebody else's rig.
+        // The tree gets the state, not the viewport: its rows are the document's own joints, and a tree that could
+        // reach the preview could be made to list somebody else's rig.
         this.boneTree = new BoneWeightTreePanel(state);
         this.details = new SkeletonDetailsPanel(state, preview);
         boneTree.setEditor(this::edit).setOnBonePicked(details::refresh).setEditorHost(this::getEditor);
@@ -102,9 +98,8 @@ public class SkeletonEditorView extends View {
         addChild(buildToolbar());
 
         SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
-        // ⚠️ flex(1), not the 100% height a SplittableWindow gives itself: the toolbar row is above
-        // it, so "as tall as the whole view" makes the two of them 18px taller than the space they
-        // are in and the bottom falls outside the editor. Same trap the clip editor documents.
+        // flex(1), not the 100% height a SplittableWindow gives itself: with the toolbar above, 100% puts the bottom
+        // 18px outside the editor (see ClipEditorView).
         rootWindow.layout(l -> l.heightAuto().flex(1));
         // only our own panes may dock in here, or a pane of the surrounding editor could be dropped
         // in and would then be destroyed with this document
@@ -125,8 +120,8 @@ public class SkeletonEditorView extends View {
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
         addChild(rootWindow);
 
-        // belt and braces on top of the viewFilter: a drop no inner window claims keeps bubbling,
-        // and the shell's centre window would happily take our pane
+        // on top of the viewFilter: a drop no inner window claims keeps bubbling, and the shell's centre window would
+        // take our pane
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();
@@ -155,10 +150,10 @@ public class SkeletonEditorView extends View {
         }
     }
 
-    /** Hands this document's panes — and its viewport's rig — back once the document is gone. */
+    /** Hands this document's panes, and its viewport's rig, back once the document is gone. */
     private void releasePanes() {
-        // told rather than dropped: an undestroyed tree gets no onDisable and no onDestroy, and its
-        // pose source never hands its bones back. See AnimPreviewPanel.dispose.
+        // told rather than dropped: an undestroyed tree gets no onDisable or onDestroy, and its pose source never hands
+        // its bones back (see AnimPreviewPanel.dispose)
         preview.dispose();
         for (View pane : panes) {
             DocumentPanes.release(pane);
@@ -177,13 +172,11 @@ public class SkeletonEditorView extends View {
             l.paddingHorizontal(3);
         });
 
-        // ⚠️ No layout override on any button. Button's constructor already sets height 14, padding
-        // 2 and adaptiveWidth on its text, so a bare Button is "14 tall, as wide as its label".
+        // no layout override on the buttons: Button's constructor already makes it 14 tall and as wide as its label
         saveButton.setText("es.skeleton.save").setOnClick(e -> saveDocument()).setId("es_skeleton_save");
         saveButton.style(style -> style.tooltips(
                 Component.translatable(state.writable ? "es.skeleton.save.tips" : "es.skeleton.save.read_only")));
-        // follows the dirty flag on the ROW's tick: a saved document offering a live Save button
-        // reads as "it is still dirty, my save did nothing"
+        // follows the dirty flag: a live Save button on a saved document reads as "my save did nothing"
         row.addEventListener(UIEvents.TICK, e -> saveButton.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
@@ -227,12 +220,10 @@ public class SkeletonEditorView extends View {
     }
 
     /**
-     * The library path this rig was opened from; also the title of its tab.
-     *
-     * <p>⚠️ Nothing is written into the document here. A rig has no name of its own — the file it
-     * lives in is its name — so a rename is not an edit and must not touch the version the dirty
-     * flag is measured against. The clip and blend profile editors <i>do</i> carry a name field, and
-     * taking a rename into one of those marked a dirty document clean and threw the edits away.
+     * The library path this rig was opened from; also the title of its tab. Nothing is written into the document: a rig
+     * has no name of its own (the file is its name), so a rename is not an edit and must not touch the version the
+     * dirty flag is measured against. Taking a rename into a document that carries a name once marked a dirty
+     * document clean and threw the edits away.
      */
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
@@ -252,7 +243,7 @@ public class SkeletonEditorView extends View {
         return Component.literal(isDirty() ? name + " *" : name);
     }
 
-    /** Writes the document back to wherever it came from. No-op for a read-only profile. */
+    /** Writes the document back to wherever it came from. No-op for a read-only rig. */
     public boolean saveDocument() {
         if (!state.writable) {
             return false;
@@ -270,11 +261,9 @@ public class SkeletonEditorView extends View {
     }
 
     /**
-     * ⚠️ The bone tree is <b>not</b> here. Its rows depend only on the rig and the document version,
-     * and it already compares both on its own tick — so a refresh call would be a second way of
-     * asking the same question, and the kind that goes stale when only one of them is updated. The
-     * details pane is here because it also depends on the <i>selection</i>, which no version change
-     * accompanies.
+     * The bone tree is not refreshed here: it compares what its rows depend on on its own tick, and a second way of
+     * asking the same question goes stale when only one is updated. The details pane is, because it also depends on
+     * the selection, which no version change accompanies.
      */
     private void onStateChanged() {
         details.refresh();
@@ -321,14 +310,14 @@ public class SkeletonEditorView extends View {
 
     private void applySnapshot(CompoundTag snapshot) {
         state.document.restore(snapshot);
-        // reloaded, not merely changed: every value in every configurator row moved behind its back,
-        // so the panes built out of them have to be rebuilt rather than redrawn
+        // reloaded, not merely changed: every configurator row's value moved behind its back, so the panes have to be
+        // rebuilt rather than redrawn
         state.notifyReloaded();
     }
 
     // ------------------------------------------------------------------ closing
 
-    /** Unsaved edits are the author's to keep — the same prompt every document editor here shows. */
+    /** Unsaved edits are the author's to keep: the same prompt every document editor here shows. */
     @Override
     protected void onClose() {
         if (!isDirty()) {

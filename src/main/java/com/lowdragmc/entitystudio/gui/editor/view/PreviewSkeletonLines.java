@@ -13,17 +13,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>The previewed rig, drawn as lines through the body</b> — one segment per bone from its
- * parent's world position to its own, a small cross at every joint, x-ray.
+ * The previewed rig, drawn as lines through the body: one segment per bone from its parent's world position to its
+ * own, a small cross at every joint, x-ray.
  *
- * <p>The skeleton editor has always drawn this to show a weight table; the clip and montage
- * editors draw it while a bone is selected in their Skeleton tree, so "which bone did I click" is
- * answered on the model and not only in a list — Unreal's Skeleton Tree highlights the selected
- * bone in the viewport the same way. One drawer, three viewports; the colour rule is the caller's.
+ * <p>The skeleton editor draws it to show a weight table; the clip and montage editors draw it while a bone is
+ * selected in their Skeleton tree, so "which bone did I click" is answered on the model, as Unreal's Skeleton Tree
+ * highlights the selected bone in the viewport. One drawer, three viewports; the colour rule is the caller's.
  *
- * <p>Mounted through {@code PrefabSceneAdapter.setOverlay}, which flushes what this queues with the
- * depth test <b>off</b>: a rig lives inside its mesh, and a depth-tested skeleton is drawn perfectly
- * and hidden completely. The lines shader reads the vertex normal as the line's direction.
+ * <p>Mounted through {@code PrefabSceneAdapter.setOverlay}, which flushes what this queues with the depth test off: a
+ * rig lives inside its mesh, and a depth-tested skeleton is hidden completely. The lines shader reads the vertex normal
+ * as the line's direction.
  */
 public final class PreviewSkeletonLines {
 
@@ -50,15 +49,12 @@ public final class PreviewSkeletonLines {
     /**
      * Draws {@code rig}, with the bones {@code emphasise} names in a heavier line.
      *
-     * <p>{@code boneObject} answers the object a joint drives — the driver's baked {@code bones[]} by
-     * <b>index</b>, which is the importer's own statement of which object is which joint; matching by
-     * name would be a second, guessing answer that disagrees on any rig with two objects of one name.
-     * A joint with no object is skipped, and so is the segment to a child of it.
+     * <p>{@code boneObject} answers the object a joint drives: the driver's baked {@code bones[]} by index, the
+     * importer's own statement of which object is which joint. Matching by name would guess, and disagree on any rig
+     * with two objects of one name. A joint with no object is skipped, and so is the segment to a child of it.
      *
-     * <p>⚠️ Colour alone was not enough. The selected bone is white against a blue rig, which reads
-     * at a glance on a hand but not on a finger — a one-pixel white line inside a mesh is a
-     * one-pixel white line. Unreal draws the selected bone thicker for the same reason, and it is
-     * the one thing a viewport can say about a selection that a list cannot.
+     * <p>Thicker as well as coloured: a white bone against a blue rig reads on a hand but not on a finger, where it is
+     * a one-pixel line inside a mesh. Unreal draws the selected bone thicker for the same reason.
      */
     public static void draw(
             PoseStack poseStack,
@@ -67,10 +63,9 @@ public final class PreviewSkeletonLines {
             IntFunction<@Nullable ESObject> boneObject,
             JointColour colour,
             Predicate<String> emphasise) {
-        // ⚠️ TWO PASSES, and the second buffer is asked for only after the first one is finished
-        // with. A MultiBufferSource.BufferSource has one builder: getBuffer for a second render type
-        // ENDS the batch the first one was writing into, so holding both at once crashes the frame
-        // with "Not building!" the moment the older consumer is written to again. It did.
+        // two passes, the second buffer asked for only after the first is finished with: a
+        // MultiBufferSource.BufferSource has one builder, and getBuffer for a second render type ends the
+        // first one's batch, so writing to the older consumer again crashes the frame with "Not building!".
         // Where each joint is, once for both passes: each is a child once and a parent many times
         int count = rig.jointCount();
         float[] at = new float[count * 3];
@@ -118,17 +113,16 @@ public final class PreviewSkeletonLines {
             }
             int color = colour.of(joint, name);
             to.set(at[joint * 3], at[joint * 3 + 1], at[joint * 3 + 2]);
-            // A marker at every joint, whether or not it has a segment leading to it. Without it the
-            // root and every chain tip — the hand, the head, the toes — would have no colour of
-            // their own on screen.
+            // a marker at every joint, or the root and every chain tip (hand, head, toes) would have no
+            // colour of their own on screen
             marker(consumer, pose, to, color);
             int parent = rig.joint(joint).parent();
             if (parent < 0 || !placed[parent]) {
                 continue; // a root joint has no segment of its own to draw
             }
             from.set(at[parent * 3], at[parent * 3 + 1], at[parent * 3 + 2]);
-            // ⚠️ The segment belongs to the CHILD joint, which is what a bone is in the tree: the
-            // row an author clicked is the row this segment leads to.
+            // the segment belongs to the child joint, which is what a bone is in the tree: the row an author
+            // clicked is the row this segment leads to
             segment(consumer, pose, from, to, color);
         }
     }
@@ -151,7 +145,7 @@ public final class PreviewSkeletonLines {
         }
     }
 
-    /** ⚠️ The lines shader reads the normal as the line DIRECTION — see {@code PreviewGrid.vertex}. */
+    /** The lines shader reads the normal as the line direction (see {@code PreviewGrid.vertex}). */
     public static void segment(VertexConsumer consumer, PoseStack.Pose pose, Vector3f from, Vector3f to, int color) {
         Vector3f direction = new Vector3f(to).sub(from);
         if (direction.lengthSquared() < 1e-12f) {

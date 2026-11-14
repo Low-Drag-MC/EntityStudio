@@ -14,8 +14,8 @@ import org.jetbrains.annotations.Nullable;
  * companion of {@link ChannelNameAccessor}, and the reason a tag is a type on a field rather than
  * a {@code String}: every field that names a tag gets the picker, and none builds its own row.
  *
- * <p>A name the picker cannot parse is refused by {@link GameplayTag#of} and the field keeps its
- * value; the picker only offers well-formed names, so that path is a hand-edited file's.
+ * <p>A name that does not parse is refused ({@link GameplayTag#tryOf} gives null) and the field keeps its value; the
+ * picker only offers well-formed names, so that path is a hand-edited file's.
  */
 @LDLRegisterClient(name = "es_gameplay_tag", registry = "ldlib2:configurator_accessor")
 public class GameplayTagAccessor extends TypesAccessor<GameplayTag> {

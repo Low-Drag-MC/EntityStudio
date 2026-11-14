@@ -13,27 +13,22 @@ import org.joml.Vector3f;
 import oshi.util.tuples.Pair;
 
 /**
- * <b>The three directions an Orientation Warp is arguing about</b> — Unreal's own debug draw
- * ({@code a.AnimNode.OrientationWarping.Debug}), which draws exactly these three arrows and a ring
- * at the end of each:
+ * The three directions an Orientation Warp is arguing about: Unreal's own debug draw
+ * ({@code a.AnimNode.OrientationWarping.Debug}), these three arrows with a ring at the end of each.
  *
  * <ul>
- *   <li><b>red</b> — where the body is <i>travelling</i> (the locomotion direction);</li>
- *   <li><b>blue</b> — where the <i>animation</i> is travelling (the root motion direction), drawn
- *       only in Graph mode, because in Manual mode there is no measured direction to draw — the
- *       angle came off a pin;</li>
- *   <li><b>green</b> — where the lower body was actually turned to, which is the blue one (or the
- *       rig's own forward) rotated by the angle the node applied.</li>
+ *   <li>red: where the body is travelling (the locomotion direction);</li>
+ *   <li>blue: where the animation is travelling (the root motion direction), only in Graph mode, since in Manual
+ *       mode the angle came off a pin and there is no measured direction;</li>
+ *   <li>green: where the lower body was actually turned to, the blue one (or the rig's own forward) rotated by the
+ *       angle the node applied.</li>
  * </ul>
  *
- * <p>⚠️ <b>Red and green apart is the node working; red and green apart with a flat blue is the
- * node being lied to.</b> That is the whole diagnostic: if the animation is going where the body is
- * going there is nothing to warp, and a warp that appears anyway means the locomotion angle being
- * fed in does not match the body's real travel. Reading it off two numbers in a log cannot show
- * that; three arrows from the same point can.
+ * <p>Red and green apart is the node working; red and green apart with a flat blue is the node being lied to: if the
+ * animation goes where the body goes there is nothing to warp, so a warp means the locomotion angle fed in does not
+ * match the body's real travel. Three arrows from one point show that; two numbers in a log cannot.
  *
- * <p>The arrows are stacked a little higher than each other, as Unreal stacks them, so two that
- * agree do not draw over each other and read as one.
+ * <p>The arrows are stacked a little above each other, as Unreal stacks them, so two that agree do not read as one.
  */
 public class OrientationWarpingGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
 

@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>An {@code es_ability_set} while an author is editing it</b> — the abilities a body is given, each
+ * An {@code es_ability_set} while an author is editing it — the abilities a body is given, each
  * with the input that starts it.
  */
 public class AbilitySetDocument implements IConfigurable {
