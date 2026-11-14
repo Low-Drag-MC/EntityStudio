@@ -779,7 +779,6 @@ public final class StateTreeDebugSection extends UIElement
         return editor;
     }
 
-    /** For a test: the timeline. */
     public StateTreeTimelineView timelineForTests() {
         return timeline;
     }

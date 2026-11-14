@@ -98,6 +98,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -138,6 +140,8 @@ public class SimulationScenario implements UIScenario {
     private static final String HAT = "es.sim.hat";
     /** The body the empty prefab was dropped as, by id: wearing nothing it carries nothing to be found by. */
     private static final String EMPTY_BODY = "es.sim.empty_body";
+
+    private static final String PIG = "es.sim.pig";
 
     private static final String BEFORE_DEATH = "es.sim.before_death";
     private static final String BODY = "es.sim.body";
@@ -1479,9 +1483,7 @@ public class SimulationScenario implements UIScenario {
                         ctx -> EsUiTest.editor(ctx).runtime.filter().isEmpty()
                                 && runtimeRowShown(ctx, carrying(ctx, EMPTY))
                                 && runtimeRowShown(ctx, firstBody(ctx)))
-                // the one prefab a body dropped into the world wears comes off from its row's menu, the body left
-                // wearing
-                // nothing and listed still; then the body deleted from its own row's menu (doc 63 §11.24)
+                // its one mount taken off: the body stays, wearing nothing, listed still (doc 63 §11.25)
                 .step(
                         "note the empty body",
                         ctx -> ctx.put(EMPTY_BODY, carrying(ctx, EMPTY).getId()))
@@ -1515,10 +1517,7 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "the menu takes it out", ctx -> ctx.mc().level.getEntity(ctx.<Integer>get(EMPTY_BODY)) == null);
 
-        // ---- a prefab dropped on a body is put on it (doc 63 §11.24): on its row in the Runtime pane, asked how
-        // first;
-        // the same id again said to replace, and worn as asked; taken off from its row's menu. Dropped on no row, put
-        // down where the camera looks; dragged over a body in the picture, that body boxed and asked about
+        // ---- prefabs dropped onto bodies, and onto nothing (doc 63 §11.24)
         dropPrefab(s, "drop the hat on the first body's row", HAT, ctx -> runtimeRowXY(ctx, firstBody(ctx)), null);
         s.timeoutMs(5_000)
                 .waitUntil(
@@ -1623,7 +1622,6 @@ public class SimulationScenario implements UIScenario {
                             && hat.position().subtract(GameSelection.cameraAt()).dot(new Vec3(GameSelection.look())) > 0
                             && EsUiTest.editor(ctx).runtime.selectedEntity() == hat;
                 })
-                // a body's row deleted from its right-click menu, as the Delete key does
                 .step("right-click its row", ctx -> rightClickRuntimeRow(ctx, carrying(ctx, HAT)));
         EsUiTest.clickMenuLeaf(s, "delete it from the menu", "Delete Body");
         s.timeoutMs(10_000).waitUntil("the menu takes it out", ctx -> carrying(ctx, HAT) == null);
@@ -1669,6 +1667,99 @@ public class SimulationScenario implements UIScenario {
                             .anyMatch(entity -> IESEntity.of(entity).esMounts().stream()
                                     .noneMatch(m -> m.prefab().equals(hat))));
                 });
+        // two dropped together: asked about in turn; cancelling the second keeps the first
+        dropPrefabs(
+                s,
+                "drop the hat and the empty prefab together on the first body's row",
+                List.of(HAT, EMPTY),
+                ctx -> runtimeRowXY(ctx, firstBody(ctx)),
+                null);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "asked about the hat first",
+                        ctx -> asking(ctx) != null && asking(ctx).prefab().equals(ctx.get(HAT)))
+                .step("put it on", ctx -> press(ctx, "#es_simulation_mount_confirm"))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "then about the empty one, on the same body",
+                        ctx -> asking(ctx) != null
+                                && asking(ctx).prefab().equals(ctx.get(EMPTY))
+                                && asking(ctx).onto() == firstBody(ctx))
+                .step("cancel it", ctx -> press(ctx, "#es_simulation_mount_cancel"))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000)
+                .waitUntil("the hat on it on the server, the empty one not", ctx -> {
+                    UUID first = firstBody(ctx).getUUID();
+                    ResourceLocation empty = ctx.get(EMPTY);
+                    var server = ctx.mc().getSingleplayerServer();
+                    return asking(ctx) == null
+                            && serverSays(ctx, () -> Sandboxes.all(server).stream()
+                                    .map(sandbox -> sandbox.getEntity(first))
+                                    .filter(Objects::nonNull)
+                                    .anyMatch(entity -> IESEntity.of(entity).esMounts().stream()
+                                                    .anyMatch(m -> m.id().equals("uitest_simulation_hat"))
+                                            && IESEntity.of(entity).esMounts().stream()
+                                                    .noneMatch(m -> m.prefab().equals(empty))));
+                })
+                .step(
+                        "the hat off again",
+                        ctx -> ClientSimulation.requestUnmount(firstBody(ctx).getId(), "uitest_simulation_hat"))
+                .timeoutMs(5_000)
+                .waitUntil("off", ctx -> hatRow(ctx) == null);
+        // a vanilla mob is put on as well, and listed once it wears something
+        s.server("a pig in front of the player, standing still", sc -> {
+            var player = sc.player();
+            Vec3 ahead = Vec3.directionFromRotation(0f, player.getYRot()).scale(5);
+            Pig pig = EntityType.PIG.create(player.level());
+            if (pig == null) {
+                throw new IllegalStateException("no pig");
+            }
+            pig.setNoAi(true);
+            pig.moveTo(player.getX() + ahead.x, player.getY(), player.getZ() + ahead.z, 0f, 0f);
+            player.level().addFreshEntity(pig);
+            sc.put(PIG, pig.getId());
+        });
+        s.timeoutMs(5_000).waitUntil("the pig here, in the picture, not listed", ctx -> {
+            Entity pig = ctx.mc().level.getEntity(ctx.<Integer>get(PIG));
+            return pig != null
+                    && GameSelection.toPicture(pig.getBoundingBox().getCenter()) != null
+                    && !DebugHierarchyNode.lists(pig, DebugHierarchyNode.Listing.EVERYTHING);
+        });
+        dropPrefab(
+                s,
+                "drag the hat onto the pig in the picture",
+                HAT,
+                ctx -> {
+                    double[] at = GameSelection.toPicture(ctx.mc()
+                            .level
+                            .getEntity(ctx.<Integer>get(PIG))
+                            .getBoundingBox()
+                            .getCenter());
+                    return pictureXY(ctx, at[0], at[1]);
+                },
+                held -> held.timeoutMs(5_000)
+                        .waitUntil(
+                                "the pig boxed",
+                                ctx -> EsUiTest.editor(ctx).gameView.dropTarget()
+                                        == ctx.mc().level.getEntity(ctx.<Integer>get(PIG))));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "asked about putting it on the pig",
+                        ctx -> asking(ctx) != null
+                                && asking(ctx).onto() == ctx.mc().level.getEntity(ctx.<Integer>get(PIG))
+                                && mountDialogSays(ctx, "uitest_simulation_hat", MountPreset.ADDITIVE))
+                .step("put it on", ctx -> press(ctx, "#es_simulation_mount_confirm"))
+                .timeoutMs(10_000)
+                .waitUntil("the pig wears it, listed now and selected", ctx -> {
+                    Entity pig = ctx.mc().level.getEntity(ctx.<Integer>get(PIG));
+                    return pig != null
+                            && IESEntity.of(pig).esMounts().stream()
+                                    .anyMatch(m -> m.prefab().equals(ctx.get(HAT)))
+                            && EsUiTest.editor(ctx).runtime.selectedEntity() == pig;
+                })
+                .step("the pig away", ctx -> ClientSimulation.requestRemove(ctx.<Integer>get(PIG)))
+                .timeoutMs(5_000)
+                .waitUntil("gone", ctx -> ctx.mc().level.getEntity(ctx.<Integer>get(PIG)) == null);
 
         // ---- played inside the Game view: clicked into, the game has the mouse and the keyboard; Esc gives them back
         s.step("the window has the focus, as under a player's hand", ctx -> {
@@ -2084,9 +2175,7 @@ public class SimulationScenario implements UIScenario {
                         "open the body's controls in a live tab",
                         ctx -> EsUiTest.editor(ctx).runtime.openForTests(controls(ctx)))
                 .check("open", ctx -> ctx.<ESEditor>get(EDITOR).runtime.hasTabs())
-                // floated from its tab's menu into a window of its own, updated there; docked back beside the
-                // Inspector,
-                // not into the Scene's pane (Editor#redockView's choice for a view it did not place)
+                // docked back beside the Inspector, not into the Scene's pane (Editor#redockView's default)
                 .step("right-click its tab", ctx -> {
                     var header = ElementBounds.of(
                             EsUiTest.editor(ctx).runtime.tabHeaderForTests(ComponentAddress.of(controls(ctx))));
@@ -3418,9 +3507,25 @@ public class SimulationScenario implements UIScenario {
             String prefabKey,
             Function<TestContext, float[]> to,
             @Nullable Consumer<ScenarioBuilder> held) {
+        dropPrefabs(s, label, List.of(prefabKey), to, held);
+    }
+
+    private static void dropPrefabs(
+            ScenarioBuilder s,
+            String label,
+            List<String> prefabKeys,
+            Function<TestContext, float[]> to,
+            @Nullable Consumer<ScenarioBuilder> held) {
         float[] start = new float[2];
         float[] end = new float[2];
-        s.step(label + " :arm", ctx -> EsUiTest.armFileDrag(ctx, PrefabLoader.fileFor(ctx.get(prefabKey)), "prefab"));
+        s.step(
+                label + " :arm",
+                ctx -> EsUiTest.armFilesDrag(
+                        ctx,
+                        prefabKeys.stream()
+                                .map(key -> PrefabLoader.fileFor(ctx.<ResourceLocation>get(key)))
+                                .toList(),
+                        "prefab"));
         s.step(label + " :aim", ctx -> {
             var source = ElementBounds.of(element(ctx, EsUiTest.DRAG_SOURCE));
             start[0] = source.centerX();
@@ -3502,7 +3607,6 @@ public class SimulationScenario implements UIScenario {
         return (BooleanConfigurator) element(ctx, "#es_simulation_mount_" + flag);
     }
 
-    /** The preset the running mount's Inspector shows. */
     @SuppressWarnings("unchecked")
     private static MountPreset mountPreset(TestContext ctx) {
         return ((SelectorConfigurator<MountPreset>) element(ctx, "#es_runtime_mount_preset")).getValue();

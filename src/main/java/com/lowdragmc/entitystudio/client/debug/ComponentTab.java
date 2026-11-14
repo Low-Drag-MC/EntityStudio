@@ -256,7 +256,6 @@ final class ComponentTab extends View {
      * selected is the tab's own answer; its pane folding or another maximising happened frames ago.
      */
     boolean isShowing() {
-        // a tab floated into a window of its own is in a pane there, and asked the same
         if (getViewContainer() == null || !getViewContainer().isViewSelected(this) || inMinimisedWindow()) {
             return false;
         }

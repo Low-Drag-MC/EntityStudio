@@ -22,7 +22,6 @@ public enum MountPreset {
         this.flags = flags;
     }
 
-    /** The preset these flags are exactly, or Custom. */
     public static MountPreset of(int flags) {
         for (MountPreset preset : values()) {
             if (preset.flags == flags) {

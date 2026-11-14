@@ -25,6 +25,8 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.ServerWideValues;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
@@ -244,10 +246,77 @@ public final class SimulationGameTest {
     }
 
     /**
-     * What the editor drops wears what its dialog said (doc 63 §11.24): a body put down under the id and the way asked
-     * for; a prefab put on a body in the sandbox, or on the player themselves, the same id again worn otherwise and not
-     * twice; taken off again, never the body's own. Nothing outside the sandbox, and no id an author could not have
-     * meant.
+     * What a client sends amiss through the editor's change packet is let go of, never thrown and never half done (doc
+     * 63 §11.24): an empty id that {@code ESMount} itself refuses, a prefab nobody has, a body of another level, a
+     * mount not worn, a place out of reach. A good one after them still does what it says.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void whatAnEditorSendsAmissIsLetGoOf(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        Entity outside = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "the start's own body",
+                        1,
+                        placed(sandbox, StudioEntity.class).size()))
+                .thenExecute(() -> {
+                    try {
+                        op(player);
+                        Entity body = placed(sandbox, StudioEntity.class).getFirst();
+                        List<ESMount> before = List.copyOf(IESEntity.of(body).esMounts());
+                        ResourceLocation nobodys = ResourceLocation.fromNamespaceAndPath("estest", "no_such_prefab");
+                        for (var amiss : List.of(
+                                SimulationPayloads.Change.place(EMPTY, sandbox.start(), "", ESMountFlags.ADDITIVE),
+                                SimulationPayloads.Change.place(
+                                        EMPTY, sandbox.start().add(500, 0, 0), "far", ESMountFlags.ADDITIVE),
+                                SimulationPayloads.Change.place(nobodys, sandbox.start(), "x", ESMountFlags.ADDITIVE),
+                                SimulationPayloads.Change.mount(body.getId(), EMPTY, "", ESMountFlags.ADDITIVE),
+                                SimulationPayloads.Change.mount(body.getId(), nobodys, "x", ESMountFlags.ADDITIVE),
+                                SimulationPayloads.Change.mount(outside.getId(), EMPTY, "x", ESMountFlags.ADDITIVE),
+                                SimulationPayloads.Change.unmount(body.getId(), "not worn"),
+                                SimulationPayloads.Change.unmount(outside.getId(), ESMount.BODY))) {
+                            SimulationNetwork.apply(player, amiss);
+                        }
+                        assertEq(
+                                helper,
+                                "nothing put down",
+                                1,
+                                placed(sandbox, StudioEntity.class).size());
+                        assertEq(
+                                helper,
+                                "nothing changed on the body",
+                                before,
+                                IESEntity.of(body).esMounts());
+                        assertTrue(
+                                helper,
+                                "nothing on the pig outside",
+                                IESEntity.of(outside).esMounts().isEmpty());
+                        SimulationNetwork.apply(
+                                player, SimulationPayloads.Change.mount(body.getId(), EMPTY, "hat", ESMountFlags.SKIN));
+                        assertTrue(
+                                helper,
+                                "a good one after them",
+                                IESEntity.of(body).esMounts().contains(new ESMount("hat", EMPTY, ESMountFlags.SKIN)));
+                        Simulations.stop(player);
+                    } finally {
+                        deop(player);
+                        outside.discard();
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
+    /**
+     * What the editor drops wears what its dialog said (doc 63 §11.24, §11.25): a body put down under the id and the way
+     * asked for; a prefab put on a body in the sandbox, or on the player themselves, the same id again worn otherwise and
+     * not twice; taken off again, a body's own too, the body staying. Nothing outside the sandbox, and no id an author
+     * could not have meant.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)

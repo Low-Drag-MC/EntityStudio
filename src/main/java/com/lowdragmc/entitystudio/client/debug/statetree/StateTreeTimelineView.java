@@ -76,13 +76,9 @@ public final class StateTreeTimelineView extends UIElement {
     private static final long FIRST_SPAN = 200;
 
     private final Host host;
-    /** What the run is drawn on — all of it but the scrollbar. */
     private final UIElement canvas = new UIElement();
-
     private final Scroller scrollbar = new Scroller.Horizontal();
-    /** What the scrollbar was last set to — see {@link #updateScrollbar}. */
     private float lastRange = Float.NaN;
-
     private float lastThumb = Float.NaN;
     private boolean settingScrollbar;
     /** The view: its first tick and how many ticks it spans. */
@@ -225,11 +221,17 @@ public final class StateTreeTimelineView extends UIElement {
         // a range set smaller than the value clamps it and says so, as if somebody had scrolled
         settingScrollbar = true;
         try {
-            if (range != lastRange) {
+            boolean rangeChanged = range != lastRange;
+            if (rangeChanged) {
                 lastRange = range;
                 scrollbar.setRange(0, range);
             }
             if (scrollbar.getValue() != value) {
+                scrollbar.setValue(value, false);
+            } else if (rangeChanged) {
+                // LDLib2's setRange moves the thumb only when it clamps the value, and the same value on another range
+                // is somewhere else: once the thumb is at its least size nothing else moved it
+                scrollbar.setValue(value == 0 ? range : 0, false);
                 scrollbar.setValue(value, false);
             }
         } finally {
@@ -241,7 +243,6 @@ public final class StateTreeTimelineView extends UIElement {
         }
     }
 
-    /** Where the moment looked at and the breakpoint's are, along the whole recording. */
     private void drawMarks(
             GuiGraphics graphics, float mouseX, float mouseY, float x, float y, float w, float h, float partialTicks) {
         double from = scrollFrom();
@@ -409,7 +410,6 @@ public final class StateTreeTimelineView extends UIElement {
         return ColorUtils.HSBtoRGB((int) (random * 255f) / 256f, 196 / 255f, 196 / 255f, 1f);
     }
 
-    /** For a test: the first tick in view. */
     public double viewStartForTests() {
         return viewStart;
     }
@@ -418,12 +418,11 @@ public final class StateTreeTimelineView extends UIElement {
         return viewSpan;
     }
 
-    /** For a test: whether, live, the view follows the run. */
     public boolean followingForTests() {
         return following;
     }
 
-    /** For a test: zoomed to {@code span} ticks, its start kept — what Ctrl and the wheel do, without the notches. */
+    /** Ctrl and the wheel without the notches: the span set, its start kept. */
     public void zoomForTests(double span) {
         viewSpan = span;
     }

@@ -113,8 +113,8 @@ public final class DebugPanels {
     private DebugHierarchyNode revealing;
 
     private boolean revealNotifies = true;
-    /** When {@link #revealing} was asked for — see {@link #keepRevealing}. */
     private long revealingSince;
+    private boolean revealSelected;
 
     private static final long WEARS_WAIT_MILLIS = 1000;
 
@@ -221,6 +221,7 @@ public final class DebugPanels {
         revealing = row;
         revealNotifies = notify;
         revealingSince = System.currentTimeMillis();
+        revealSelected = false;
         if (revealing == null) {
             hierarchy.setSelected(List.of(), notify);
         } else {
@@ -268,9 +269,17 @@ public final class DebugPanels {
         if (body) {
             hierarchy.expandAllNodesIf(row, DebugPanels::unfoldedOnReveal);
         }
-        if (!hierarchy.isNodeSelected(row) || hierarchy.getSelected().size() != 1) {
+        boolean selectedAlone =
+                hierarchy.isNodeSelected(row) && hierarchy.getSelected().size() == 1;
+        if (revealSelected && !selectedAlone) {
+            // selected once, and something else picked since: theirs, not taken back
+            revealing = null;
+            return;
+        }
+        if (!selectedAlone) {
             hierarchy.setSelected(List.of(row), revealNotifies);
         }
+        revealSelected = true;
         if (!body || allUnfolded(row)) {
             // a studio body arrives before what it wears does: wearing nothing yet, it is waited for a moment, or
             // its rows come under it folded
@@ -851,7 +860,6 @@ public final class DebugPanels {
         return tab == null ? List.of() : tab.sectionsForTests();
     }
 
-    /** One component's tab, or null. */
     @Nullable
     public View tabForTests(ComponentAddress address) {
         return tabs.get(address);

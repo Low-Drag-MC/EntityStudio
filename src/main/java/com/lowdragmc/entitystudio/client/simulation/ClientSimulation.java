@@ -126,7 +126,6 @@ public final class ClientSimulation {
         }
     }
 
-    /** The mount {@code id} taken off a body (doc 63 §11.24). */
     public static void requestUnmount(int entity, String id) {
         if (SimulationState.active() && canRequest()) {
             PacketDistributor.sendToServer(SimulationPayloads.Change.unmount(entity, id));

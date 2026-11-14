@@ -37,13 +37,21 @@ public final class SimulationNetwork {
                 (placed, context) -> SimulationState.placed(placed.entity()));
     }
 
-    /** What the editor changes in its player's sandbox, and nothing outside it (doc 63 §11.12, §11.24). */
     private static void onChange(SimulationPayloads.Change change, IPayloadContext context) {
-        SandboxLevel sandbox = context.player() instanceof ServerPlayer player ? Simulations.ownSandbox(player) : null;
+        if (context.player() instanceof ServerPlayer player) {
+            apply(player, change);
+        }
+    }
+
+    /**
+     * What the editor changes in its player's sandbox, and nothing outside it (doc 63 §11.12, §11.24). Whatever a client
+     * sends: anything it should not ask is let go of, never thrown.
+     */
+    public static void apply(ServerPlayer player, SimulationPayloads.Change change) {
+        SandboxLevel sandbox = Simulations.ownSandbox(player);
         if (sandbox == null) {
             return;
         }
-        ServerPlayer player = (ServerPlayer) context.player();
         switch (change.kind()) {
             case PLACE -> {
                 if (Simulations.canRead(change.prefab())

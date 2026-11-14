@@ -155,9 +155,8 @@ public final class GameView extends View {
     };
     /** The body a drop put down, until it is selected or given up on. */
     private int placing = -1;
-    /** What a prefab being dragged over the picture would be put on — see {@link #dropTarget()}. */
-    @Nullable
-    private Entity dropTarget;
+    /** By id: a drag ending anywhere else does not clear it, and a body held here would hold its whole level. */
+    private int dropTarget = -1;
 
     private int placingTicks;
     private int shownFor = -1;
@@ -340,14 +339,12 @@ public final class GameView extends View {
                 flying = false;
             }
         });
-        // a prefab dragged in from the Resources panel (doc 63 §11.12, §11.24): put on the body under the cursor, or
-        // with
-        // none, put down where it is dropped — in the sandbox alone, as the dialog then says
+        // doc 63 §11.12, §11.24: put on the body under the cursor, or with none put down where it is dropped
         frame.addEventListener(UIEvents.DRAG_PERFORM, e -> {
             List<ResourceLocation> prefabs = prefabsIn(e.dragHandler.getDraggingObject());
             float[] picture = picture();
-            dropTarget = null;
-            if (!SimulationState.active() || prefabs.isEmpty() || picture == null) {
+            dropTarget = -1;
+            if (!mayDrop() || prefabs.isEmpty() || picture == null) {
                 return;
             }
             double u = (e.x - picture[0]) / picture[2], v = (e.y - picture[1]) / picture[3];
@@ -364,10 +361,12 @@ public final class GameView extends View {
         });
         UIEventListener dragOver = e -> {
             float[] picture = picture();
-            dropTarget = picture == null
+            Entity target = picture == null
+                            || !mayDrop()
                             || prefabsIn(e.dragHandler.getDraggingObject()).isEmpty()
                     ? null
                     : GameSelection.wearerAt((e.x - picture[0]) / picture[2], (e.y - picture[1]) / picture[3]);
+            dropTarget = target == null ? -1 : target.getId();
         };
         frame.addEventListener(UIEvents.DRAG_ENTER, dragOver);
         frame.addEventListener(UIEvents.DRAG_UPDATE, dragOver);
@@ -805,7 +804,6 @@ public final class GameView extends View {
                 && ui.getDragHandler().getDraggingObject() == what;
     }
 
-    /** The prefabs among what is being dragged: the Resources panel's files that are prefabs. */
     public static List<ResourceLocation> prefabsIn(@Nullable Object dragged) {
         if (!(dragged instanceof AssetBrowser.DraggedAssets assets)) {
             return List.of();
@@ -829,10 +827,19 @@ public final class GameView extends View {
         ModularUI ui = frame.getModularUI();
         // asked as it is drawn: a drag let go of or gone elsewhere leaves the last one set
         boolean over = ui != null
+                && dropTarget >= 0
+                && mayDrop()
                 && ui.getDragHandler().isDragging()
                 && frame.isSelfOrChildHover()
                 && !prefabsIn(ui.getDragHandler().getDraggingObject()).isEmpty();
-        return over && dropTarget != null && dropTarget.isAlive() ? dropTarget : null;
+        var level = Minecraft.getInstance().level;
+        Entity target = over && level != null ? level.getEntity(dropTarget) : null;
+        return target != null && target.isAlive() ? target : null;
+    }
+
+    /** What a drop needs to do anything: a simulation running, and this client one who may change it. */
+    private static boolean mayDrop() {
+        return SimulationState.active() && ClientSimulation.canRequest();
     }
 
     /** Selects a body in the Runtime pane once it is listed there — one a prefab was just put on may not be yet. */

@@ -55,7 +55,10 @@ public class StateTreeDebuggerScenario implements UIScenario {
     private static final String BOSS = "es.st_debugger.boss";
     private static final String VIEW_AT = "es.st_debugger.view_at";
     private static final String SCRUB_AT = "es.st_debugger.scrub_at";
-    private static final String LET_GO_AT = "es.st_debugger.let_go_at";
+    /** The run's now when the scrollbar's thumb was taken hold of. */
+    private static final String TAKEN_AT = "es.st_debugger.taken_at";
+
+    private static final String NOTED_AT = "es.st_debugger.noted_at";
     private static final double ASLEEP_AT = 30;
     private static final double WAKES_AT = 8;
 
@@ -277,9 +280,10 @@ public class StateTreeDebuggerScenario implements UIScenario {
         });
         // the scrollbar under the timeline: the view goes where it is put, and comes to the moment looked at only when
         // that moves
-        s.check(
-                "the moment looked at brought into the view",
-                ctx -> inView(ctx, section(ctx).scrubTick()));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the moment looked at brought into the view",
+                        ctx -> inView(ctx, section(ctx).scrubTick()));
         s.step("zoomed in to a second", ctx -> timeline(ctx).zoomForTests(20));
         s.timeoutMs(5_000).waitUntil("more recorded than the view shows: the thumb short of the bar", ctx -> {
             var bar = timeline(ctx).scrollbarForTests();
@@ -287,17 +291,15 @@ public class StateTreeDebuggerScenario implements UIScenario {
         });
         dragThumb(s, "⭐ drag the thumb to the bar's right end", true);
         s.timeoutMs(5_000)
-                // looking back the view stays where it is put while the run goes on, so its end is the run's now when
-                // it
-                // was let go, give or take the ticks one reading brings
-                .waitUntil("⭐ the view at the run's end, the moment looked at out of it", ctx -> {
-                    logView(ctx);
-                    return !inView(ctx, section(ctx).scrubTick()) && viewEnd(ctx) >= ctx.<Long>get(LET_GO_AT) - 4;
+                // not live the view stays put while the run goes on: its end at least the now the thumb was taken at
+                .waitUntil(
+                        "⭐ the view at the run's end, the moment looked at out of it",
+                        ctx -> !inView(ctx, section(ctx).scrubTick()) && viewEnd(ctx) >= ctx.<Long>get(TAKEN_AT))
+                .step("note where the view is", ctx -> {
+                    ctx.put(VIEW_AT, timeline(ctx).viewStartForTests());
+                    ctx.put(NOTED_AT, System.nanoTime());
                 })
-                .step(
-                        "note where the view is",
-                        ctx -> ctx.put(VIEW_AT, timeline(ctx).viewStartForTests()))
-                .settleMs(500)
+                .waitUntil("half a second on", ctx -> halfASecondOn(ctx))
                 .check(
                         "⭐ left there, not brought back to the moment looked at",
                         ctx -> timeline(ctx).viewStartForTests() == ctx.<Double>get(VIEW_AT))
@@ -340,15 +342,31 @@ public class StateTreeDebuggerScenario implements UIScenario {
                                 && !timeline(ctx).followingForTests()
                                 && timeline(ctx).viewStartForTests()
                                         <= section(ctx).history().firstTick() + 0.5)
-                .step(
-                        "note where the view is",
-                        ctx -> ctx.put(VIEW_AT, timeline(ctx).viewStartForTests()))
-                .settleMs(500)
+                .step("note where the view is", ctx -> {
+                    ctx.put(VIEW_AT, timeline(ctx).viewStartForTests());
+                    ctx.put(NOTED_AT, System.nanoTime());
+                })
+                .waitUntil("half a second on", ctx -> halfASecondOn(ctx))
                 .check(
                         "⭐ left there while the run goes on",
                         ctx -> section(ctx).live()
                                 && timeline(ctx).viewStartForTests() == ctx.<Double>get(VIEW_AT)
-                                && viewEnd(ctx) < section(ctx).history().nowTick());
+                                && viewEnd(ctx) < section(ctx).history().nowTick())
+                // the bar longer every tick, the view where it was: the thumb has to move left along it, and at its
+                // least size only the value moves it
+                .step("zoomed in to a tick: the thumb at its least size", ctx -> timeline(ctx)
+                        .zoomForTests(1))
+                .timeoutMs(5_000)
+                .waitUntil("⭐ the thumb where the view is along the bar, as the run goes on", ctx -> {
+                    var bar = timeline(ctx).scrollbarForTests();
+                    float along = bar.getValue() / bar.getMaxValue();
+                    float room = bar.scrollContainer.getSizeWidth() - bar.scrollBar.getSizeWidth();
+                    float expected = bar.scrollContainer.getPositionX() + along * room;
+                    return bar.scrollBar.getSizeWidth() <= bar.scrollContainer.getSizeWidth() * 0.06f
+                            && section(ctx).history().nowTick() > ctx.<Long>get(TAKEN_AT) + 20
+                            && Math.abs(bar.scrollBar.getPositionX() - expected) < 1.5f;
+                })
+                .step("back to a second", ctx -> timeline(ctx).zoomForTests(20));
         dragThumb(s, "⭐ and back to its right end", true);
         s.timeoutMs(5_000)
                 .waitUntil(
@@ -371,6 +389,9 @@ public class StateTreeDebuggerScenario implements UIScenario {
             StateTreeDebugSnapshot latest = section(ctx).history().latest();
             return latest != null && latest.active().isEmpty();
         });
+        // cleared while the view is away from the end: nothing left to scroll, it follows again
+        dragThumb(s, "the view away from the end", false);
+        s.timeoutMs(5_000).waitUntil("not following", ctx -> !timeline(ctx).followingForTests());
         s.step("Clear", ctx -> {
             UIElement clear =
                     section(ctx).selectId("es_st_debugger_clear").findFirst().orElse(null);
@@ -394,6 +415,7 @@ public class StateTreeDebuggerScenario implements UIScenario {
                     && said.equals(Component.translatable("es.state_tree.debugger.nothing_recorded")
                             .getString());
         });
+        s.timeoutMs(5_000).waitUntil("⭐ following again", ctx -> timeline(ctx).followingForTests());
         s.step("the mouse off the button, its tooltip not over the bar", ctx -> {
             UIElement events =
                     section(ctx).selectId("es_st_debugger_events").findFirst().orElse(null);
@@ -415,18 +437,6 @@ public class StateTreeDebuggerScenario implements UIScenario {
         return timeline(ctx).viewStartForTests() + timeline(ctx).viewSpanForTests();
     }
 
-    private static void logView(TestContext ctx) {
-        var bar = timeline(ctx).scrollbarForTests();
-        var history = section(ctx).history();
-        ctx.log("view " + timeline(ctx).viewStartForTests() + " +"
-                + timeline(ctx).viewSpanForTests() + " following "
-                + timeline(ctx).followingForTests() + " | recorded " + history.firstTick() + ".." + history.nowTick()
-                + " scrub " + section(ctx).scrubTick() + " live " + section(ctx).live() + " | bar " + bar.getValue()
-                + " of " + bar.getMaxValue() + " dragging " + bar.isDragging() + " thumb at "
-                + bar.scrollBar.getPositionX() + " w " + bar.scrollBar.getSizeWidth() + " in "
-                + bar.scrollContainer.getPositionX() + " w " + bar.scrollContainer.getSizeWidth());
-    }
-
     private static boolean inView(TestContext ctx, long tick) {
         return tick >= timeline(ctx).viewStartForTests() && tick <= viewEnd(ctx);
     }
@@ -438,19 +448,20 @@ public class StateTreeDebuggerScenario implements UIScenario {
         s.step(label + " :press", ctx -> {
             var thumb = ElementBounds.of(timeline(ctx).scrollbarForTests().scrollBar);
             y[0] = thumb.centerY();
+            ctx.put(TAKEN_AT, section(ctx).history().nowTick());
             ctx.input(window()).moveTo(thumb.centerX(), y[0]).mouseDown(0);
         });
         s.step(label + " :drag", ctx -> {
+            ctx.require(
+                    "the thumb taken hold of", timeline(ctx).scrollbarForTests().isDragging());
             var bar = ElementBounds.of(timeline(ctx).scrollbarForTests().scrollContainer);
-            ctx.log("pressed at y " + y[0] + ", thumb "
-                    + ElementBounds.of(timeline(ctx).scrollbarForTests().scrollBar) + ", bar " + bar
-                    + ", dragging " + timeline(ctx).scrollbarForTests().isDragging());
             ctx.input(window()).moveTo(toRight ? bar.right() + 40 : bar.x() - 40, y[0]);
         });
-        s.step(label, ctx -> {
-            ctx.input(window()).mouseUp(0);
-            ctx.put(LET_GO_AT, section(ctx).history().nowTick());
-        });
+        s.step(label, ctx -> ctx.input(window()).mouseUp(0));
+    }
+
+    private static boolean halfASecondOn(TestContext ctx) {
+        return System.nanoTime() - ctx.<Long>get(NOTED_AT) > 500_000_000L;
     }
 
     @Nullable

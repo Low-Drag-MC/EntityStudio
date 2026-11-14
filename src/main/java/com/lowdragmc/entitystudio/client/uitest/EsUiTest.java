@@ -1074,8 +1074,13 @@ public final class EsUiTest {
      * ({@code AssetBrowser.DraggedAssets}) — a prefab dragged out of the browser onto the Hierarchy.
      */
     public static void armFileDrag(TestContext ctx, File file, String label) {
-        armDrag(ctx, new AssetBrowser.DraggedAssets(List.of(file)), label);
-        ctx.log(label + " drag source armed with " + file);
+        armFilesDrag(ctx, List.of(file), label);
+    }
+
+    /** Several files at once, as a selection of tiles dragged together. */
+    public static void armFilesDrag(TestContext ctx, List<File> files, String label) {
+        armDrag(ctx, new AssetBrowser.DraggedAssets(files), label);
+        ctx.log(label + " drag source armed with " + files);
     }
 
     /**

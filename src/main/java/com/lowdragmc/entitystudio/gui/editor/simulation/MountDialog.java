@@ -46,16 +46,15 @@ public final class MountDialog {
     public record Drop(ResourceLocation prefab, @Nullable Entity onto, @Nullable Vec3 at) {}
 
     private static final float WIDTH = 260, HEIGHT = 200;
-    /** One open at a time: a second drop while one is asked about waits for nobody. */
+    /** One open at a time: a drop while one is open is let go of. */
     @Nullable
     private static Dialog open;
-    /** What the open one asks about. */
+
     @Nullable
     private static Drop asking;
 
     private MountDialog() {}
 
-    /** For a test: what the dialog on screen asks about, or null with none. */
     @Nullable
     public static Drop askingForTests() {
         return open != null && open.getModularUI() != null ? asking : null;
@@ -118,7 +117,6 @@ public final class MountDialog {
         for (Configurator row : wornRows(() -> flags[0], v -> flags[0] = v, () -> true, "es_simulation_mount_")) {
             body.addChild(row);
         }
-        // a sentence or two, with an id and a prefab in it: wrapped, as tall as it takes
         Label said = new Label();
         said.setId("es_simulation_mount_said");
         said.textStyle(style -> style.adaptiveWidth(false).adaptiveHeight(true).textWrap(TextWrap.WRAP));
@@ -170,7 +168,6 @@ public final class MountDialog {
         body.addEventListener(UIEvents.TICK, e -> refresh.run());
         dialog.addButton(confirm);
         dialog.addButton(cancel);
-        // gone with what it was dropped on: the editor closing, the simulation ending under it
         body.addEventListener(UIEvents.TICK, e -> {
             if (from.getModularUI() == null || !SimulationState.active() || onto != null && !onto.isAlive()) {
                 dialog.close();
@@ -261,7 +258,6 @@ public final class MountDialog {
         return null;
     }
 
-    /** A line as wide as the window, cut there and rolling while hovered when it is longer. */
     private static Label oneLine(Component text) {
         Label line = new Label();
         line.setText(text);

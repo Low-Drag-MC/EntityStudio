@@ -60,7 +60,7 @@ public final class Simulations {
 
     /** The id the prefab is worn under in {@link SimulationMode#PLAY}. */
     public static final String MOUNT_ID = "simulation";
-    /** The longest mount id the editor puts on a body. */
+
     public static final int MOUNT_ID_MAX = 64;
 
     private static final double PLACE_DISTANCE = 5;
@@ -323,7 +323,6 @@ public final class Simulations {
                 mount);
     }
 
-    /** A mount id the editor may give: some text, at most {@link #MOUNT_ID_MAX} long, no space round it. */
     public static boolean isMountId(String id) {
         return !id.isBlank() && id.length() <= MOUNT_ID_MAX && id.equals(id.strip());
     }
