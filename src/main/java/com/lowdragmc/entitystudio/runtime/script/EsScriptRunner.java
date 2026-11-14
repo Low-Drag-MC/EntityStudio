@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
-import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -22,8 +21,8 @@ import org.jetbrains.annotations.Nullable;
  * per side. None of the sealing and worker machinery {@code EventGraphExecution} needs applies: no script runs on a
  * worker.
  *
- * <p>Deserialised privately rather than through a shared cache for the same reason: one holder, and an editor that
- * may be saving over the asset while it runs.
+ * <p>The graph a saved one is read into is shared by every runner over it on that thread ({@link SharedScriptGraphs});
+ * an editor saving over the asset makes a new tag, which is read afresh.
  */
 public final class EsScriptRunner {
 
@@ -131,11 +130,7 @@ public final class EsScriptRunner {
             return null;
         }
         try {
-            // straight to the graph model rather than through GraphResource: the resource API's signatures name
-            // editor GUI types, and a prefab carrying a script has to load (and run) on a dedicated server too
-            EsScriptGraph graph = factory.get();
-            graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
-            return new EsScriptRunner(graph, new EsScriptEnv(), "a prefab script");
+            return new EsScriptRunner(SharedScriptGraphs.get(graphTag, factory), new EsScriptEnv(), "a prefab script");
         } catch (Exception | LinkageError e) {
             // once for this saved graph and the place it broke: what carries it may ask again — an ability's grant
             // asks at each start — and a node class that is not there is not there the next time either

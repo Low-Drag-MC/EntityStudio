@@ -52,7 +52,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      */
     private final Map<IResourcePath, T> contents = new ConcurrentHashMap<>();
 
-    private final Map<File, Long> resourcesLastModified = new LinkedHashMap<>();
+    /** Concurrent as {@link #contents} is: a read on a worker (a preload) checks it while the scan writes it. */
+    private final Map<File, Long> resourcesLastModified = new ConcurrentHashMap<>();
     /**
      * Every file of this kind, in scan order: what exists, as opposed to what has been decoded. An immutable snapshot
      * replaced by the scan, so a reader on another thread never walks a map the scan is writing to.
@@ -65,7 +66,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      * plain name, so name references stay valid, and later ones show as {@code "name (source model)"}. All coexist as
      * resources (unique paths).
      */
-    private final Map<IResourcePath, String> displayNames = new LinkedHashMap<>();
+    private final Map<IResourcePath, String> displayNames = new ConcurrentHashMap<>();
     /** uuid dir → source model display name, rebuilt lazily on misses. */
     private final Map<String, String> sourceNamesByUuid = new HashMap<>();
     /** Whether {@link #sourceName} has already paid for a full listing during this scan. */
@@ -135,13 +136,21 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         if (file == null) {
             return null;
         }
+        Long stamp = resourcesLastModified.get(file);
         T read = readResourceFromFile(file);
         if (read == null) {
             forget(path, file);
             return null;
         }
         T raced = contents.putIfAbsent(path, read);
-        return raced != null ? raced : read;
+        if (raced != null) {
+            return raced;
+        }
+        // the scan saw the file rewritten while it was being read: what was read may be the old bytes
+        if (!Objects.equals(stamp, resourcesLastModified.get(file))) {
+            contents.remove(path, read);
+        }
+        return read;
     }
 
     /**
@@ -272,7 +281,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      * @return true if anything changed (the container then reloads its UI).
      */
     @Override
-    public boolean checkAndUpdateResourceProvider() {
+    public synchronized boolean checkAndUpdateResourceProvider() {
         try {
             sourceNamesListedThisScan = false;
             var changed = false;
@@ -313,9 +322,9 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                             continue;
                         }
                         // new, or rewritten on disk: forget what was decoded from the old bytes. Nothing is read
-                        // here (see `contents`).
-                        contents.remove(path);
+                        // here (see `contents`). The stamp first: a read in flight checks it after publishing.
                         resourcesLastModified.put(file, stamp);
+                        contents.remove(path);
                         changed = true;
                     }
                 }
@@ -364,7 +373,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      * Drops a file that would not decode, so nothing lists or re-reads it (see {@link #getResource}). The next scan
      * re-adds it if it changes on disk.
      */
-    private void forget(IResourcePath path, File file) {
+    private synchronized void forget(IResourcePath path, File file) {
         var paths = new LinkedHashMap<IResourcePath, File>(known);
         if (paths.remove(path) == null) {
             return;

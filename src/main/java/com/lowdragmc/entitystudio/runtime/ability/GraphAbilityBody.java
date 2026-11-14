@@ -53,28 +53,66 @@ public final class GraphAbilityBody implements AbilityBody {
     public GraphAbilityBody(EsScriptRunner runner, AbilityDef ability, String side) {
         this.runner = runner;
         runner.keepFailuresInTheirFlow(ability.id(), ability, side);
-        EsScriptGraph graph = runner.graph();
-        activateEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivate.class);
-        activateFromEventEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivateFromEvent.class);
-        editSpecValuesEntries = graph.entriesOf(EsAbilityGraphNodes.EditSpecValues.class);
-        endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
-        commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
-        respondEntries = graph.entriesOf(EsAbilityGraphNodes.ShouldRespondToEvent.class);
-        canActivateEntries = graph.entriesOf(EsAbilityGraphNodes.CanActivateAbility.class);
-        comboMoveStartingEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveStarting.class);
-        comboMoveStartedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveStarted.class);
-        comboMoveNotifyEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveNotify.class);
-        comboMoveEndedEntries = graph.entriesOf(EsAbilityGraphNodes.OnComboMoveEnded.class);
-        Map<String, List<NodeModel>> events = new HashMap<>();
-        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
-            if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
-                    && !event.eventName().isEmpty()) {
-                events.computeIfAbsent(event.eventName(), key -> new ArrayList<>())
-                        .add(node);
+        // once per graph, not per start: every instance of an ability shares its graph
+        Entries entries = runner.graph().derived(Entries.class, Entries::of);
+        activateEntries = entries.activate;
+        activateFromEventEntries = entries.activateFromEvent;
+        editSpecValuesEntries = entries.editSpecValues;
+        endEntries = entries.end;
+        commitEntries = entries.commit;
+        respondEntries = entries.respond;
+        canActivateEntries = entries.canActivate;
+        comboMoveStartingEntries = entries.comboMoveStarting;
+        comboMoveStartedEntries = entries.comboMoveStarted;
+        comboMoveNotifyEntries = entries.comboMoveNotify;
+        comboMoveEndedEntries = entries.comboMoveEnded;
+        customScriptEvents = entries.customScriptEvents;
+    }
+
+    private record Entries(
+            List<NodeModel> activate,
+            List<NodeModel> activateFromEvent,
+            List<NodeModel> editSpecValues,
+            List<NodeModel> end,
+            List<NodeModel> commit,
+            List<NodeModel> respond,
+            List<NodeModel> canActivate,
+            List<NodeModel> comboMoveStarting,
+            List<NodeModel> comboMoveStarted,
+            List<NodeModel> comboMoveNotify,
+            List<NodeModel> comboMoveEnded,
+            Map<String, List<NodeModel>> customScriptEvents) {
+
+        static Entries of(EsScriptGraph graph) {
+            Map<String, List<NodeModel>> events = new HashMap<>();
+            for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
+                if (node instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
+                        && !event.eventName().isEmpty()) {
+                    events.computeIfAbsent(event.eventName(), key -> new ArrayList<>())
+                            .add(node);
+                }
             }
+            Map<String, List<NodeModel>> frozen = new HashMap<>();
+            events.forEach((name, nodes) -> frozen.put(name, List.copyOf(nodes)));
+            return new Entries(
+                    entries(graph, EsAbilityGraphNodes.OnActivate.class),
+                    entries(graph, EsAbilityGraphNodes.OnActivateFromEvent.class),
+                    entries(graph, EsAbilityGraphNodes.EditSpecValues.class),
+                    entries(graph, EsAbilityGraphNodes.OnEnd.class),
+                    entries(graph, EsAbilityGraphNodes.OnCommitExecute.class),
+                    entries(graph, EsAbilityGraphNodes.ShouldRespondToEvent.class),
+                    entries(graph, EsAbilityGraphNodes.CanActivateAbility.class),
+                    entries(graph, EsAbilityGraphNodes.OnComboMoveStarting.class),
+                    entries(graph, EsAbilityGraphNodes.OnComboMoveStarted.class),
+                    entries(graph, EsAbilityGraphNodes.OnComboMoveNotify.class),
+                    entries(graph, EsAbilityGraphNodes.OnComboMoveEnded.class),
+                    frozen.isEmpty() ? Map.of() : Map.copyOf(frozen));
         }
-        customScriptEvents = events.isEmpty() ? Map.of() : events;
+
+        private static List<NodeModel> entries(EsScriptGraph graph, Class<?> type) {
+            return List.copyOf(graph.entriesOf(type));
+        }
     }
 
     /**

@@ -21,10 +21,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -1336,6 +1338,47 @@ public class ESObject implements ESTarget, Destroyable {
      */
     @Nullable
     public ESObject copy(CopyPlan plan) {
+        return copy(plan, ESComponent::serialize);
+    }
+
+    /**
+     * A template's component data, serialized once for every copy made of it ({@link #copyTemplate}). A baked template
+     * is shared and never changed ({@code PrefabTemplates}), so what it serializes to never goes stale.
+     */
+    @Nullable
+    private volatile Map<ESComponent, CompoundTag> templateData;
+
+    /**
+     * {@link #copy()} of a baked template — what every spawn makes: its components serialized the first time, and each
+     * copy reading a copy of that, rather than serializing the whole tree again on every spawn. Only for a tree nobody
+     * changes.
+     */
+    public ESObject copyTemplate() {
+        Map<ESComponent, CompoundTag> data = templateData;
+        if (data == null) {
+            Map<ESComponent, CompoundTag> made = new IdentityHashMap<>();
+            collectComponentData(made);
+            data = made;
+            templateData = made;
+        }
+        Map<ESComponent, CompoundTag> saved = data;
+        return copy(CopyPlan.SAME_IDS, component -> {
+            CompoundTag tag = saved.get(component);
+            return tag != null ? tag.copy() : component.serialize();
+        });
+    }
+
+    private void collectComponentData(Map<ESComponent, CompoundTag> into) {
+        for (ESComponent component : components) {
+            into.put(component, component.serialize());
+        }
+        for (ESObject child : children) {
+            child.collectComponentData(into);
+        }
+    }
+
+    @Nullable
+    private ESObject copy(CopyPlan plan, Function<ESComponent, CompoundTag> data) {
         if (!plan.keeps(this)) {
             return null;
         }
@@ -1352,13 +1395,13 @@ public class ESObject implements ESTarget, Destroyable {
                 // dropping it made an instance lose what its template kept
                 clone = placeholderFor(component.type());
             }
-            clone.deserialize(plan.componentData(this, component, component.serialize()));
+            clone.deserialize(plan.componentData(this, component, data.apply(component)));
             // before addComponent: its server-side stand-in swap takes the id it finds
             clone.setId(plan.componentIdOf(this, component));
             copy.addComponent(clone);
         }
         for (ESObject child : children) {
-            ESObject childCopy = child.copy(plan);
+            ESObject childCopy = child.copy(plan, data);
             if (childCopy != null) {
                 copy.addChild(childCopy);
             }

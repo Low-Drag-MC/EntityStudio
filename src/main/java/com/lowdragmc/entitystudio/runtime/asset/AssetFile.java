@@ -9,10 +9,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -32,6 +32,9 @@ public final class AssetFile {
 
     private static final String FILE_PREFIX = "file(./ldlib2/assets/";
     private static final String FILE_SUFFIX = ")";
+
+    /** How many asset files this process has written ({@link #write}): what makes a {@link Cache} look again at once. */
+    private static final AtomicInteger WRITES = new AtomicInteger();
 
     private AssetFile() {}
 
@@ -71,6 +74,7 @@ public final class AssetFile {
         nbt.putString("type", type);
         try {
             NbtIo.write(nbt, file.toPath());
+            WRITES.incrementAndGet();
             return true;
         } catch (IOException e) {
             EntityStudio.LOGGER.error("[es] could not write the {} asset {}", type, file, e);
@@ -139,13 +143,20 @@ public final class AssetFile {
     /**
      * Decoded assets by reference, re-read when the file's timestamp moves — so an edit saved
      * while an integrated server runs is picked up, and a crowd of a thousand reads one file once.
+     *
+     * <p>The timestamp is looked at no more often than once a tick per asset ({@link #RECHECK_NANOS}), unless this
+     * process wrote an asset file since ({@link #write}): every script component asks for its graph every tick, which
+     * was two file stats per component per tick. Safe from any thread, and a file is read outside any lock, so a preload
+     * reading a large clip on a worker holds up nobody else's lookups.
      */
     public static final class Cache<T> {
-        private record Entry<T>(long modified, T asset) {}
+        private static final long RECHECK_NANOS = 50_000_000L;
+
+        private record Entry<T>(long modified, T asset, long checkedAt, int writes) {}
 
         private final String type;
         private final BiFunction<String, CompoundTag, T> decode;
-        private final Map<String, Entry<T>> parsed = new HashMap<>();
+        private final Map<String, Entry<T>> parsed = new ConcurrentHashMap<>();
 
         public Cache(String type, Function<CompoundTag, T> decode) {
             this(type, (ref, data) -> decode.apply(data));
@@ -162,25 +173,35 @@ public final class AssetFile {
         }
 
         @Nullable
-        public synchronized T get(String ref) {
+        public T get(String ref) {
+            long now = System.nanoTime();
+            int writes = WRITES.get();
+            Entry<T> known = parsed.get(ref);
+            if (known != null && known.writes() == writes && now - known.checkedAt() < RECHECK_NANOS) {
+                return known.asset();
+            }
             File file = fileFor(ref);
             if (file == null || !file.isFile()) {
+                parsed.remove(ref);
                 return null;
             }
             long modified = file.lastModified();
-            Entry<T> known = parsed.get(ref);
             if (known != null && known.modified() == modified) {
+                parsed.replace(ref, known, new Entry<>(modified, known.asset(), now, writes));
                 return known.asset();
             }
             CompoundTag data = read(file, type);
             T asset = data == null ? null : decode.apply(ref, data);
-            if (asset != null) {
-                parsed.put(ref, new Entry<>(modified, asset));
+            if (asset == null) {
+                return null;
             }
-            return asset;
+            Entry<T> mine = new Entry<>(modified, asset, now, writes);
+            // another thread that read the same version first keeps its value: one asset, one instance
+            return parsed.compute(ref, (key, was) -> was != null && was.modified() == modified ? was : mine)
+                    .asset();
         }
 
-        public synchronized void clear() {
+        public void clear() {
             parsed.clear();
         }
     }

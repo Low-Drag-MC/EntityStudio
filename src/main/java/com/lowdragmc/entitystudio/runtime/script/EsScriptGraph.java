@@ -24,6 +24,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -262,6 +265,43 @@ public class EsScriptGraph extends BlueprintGraph {
             }
         }
         return found;
+    }
+
+    /** Set once the graph is read for sharing ({@link SharedScriptGraphs}): nothing edits it from then on. */
+    private volatile boolean shared;
+
+    @Nullable
+    private volatile Map<Object, Object> derived;
+
+    void markShared() {
+        shared = true;
+    }
+
+    /** Whether the graph is a shared one ({@link SharedScriptGraphs}), whose shape never changes. */
+    public boolean isShared() {
+        return shared;
+    }
+
+    /**
+     * What {@code make} works out from the graph — its entries, say — kept with a shared graph, so every runner over it
+     * pays once; made afresh on a graph that may still be edited.
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T derived(Object key, Function<? super EsScriptGraph, T> make) {
+        if (!shared) {
+            return make.apply(this);
+        }
+        Map<Object, Object> kept = derived;
+        if (kept == null) {
+            synchronized (this) {
+                kept = derived;
+                if (kept == null) {
+                    kept = new ConcurrentHashMap<>();
+                    derived = kept;
+                }
+            }
+        }
+        return (T) kept.computeIfAbsent(key, k -> make.apply(this));
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.core.util.IdentityWeakCache;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -31,7 +33,8 @@ public final class AssetPickers {
             Resource<R> resource,
             Class<R> storedClass,
             BiFunction<String, R, ? extends T> load,
-            Function<String, IGuiTexture> preview) {
+            Function<String, IGuiTexture> preview,
+            @Nullable IdentityWeakCache<R, Map<String, T>> loaded) {
 
         Configurator row(String name, Supplier<String> getter, Consumer<String> setter) {
             return new AssetRefConfigurator<>(name, getter, setter, resource, storedClass, preview);
@@ -40,7 +43,24 @@ public final class AssetPickers {
         @Nullable
         T find(String ref) {
             R stored = AssetLookup.findByRef(resource, ref);
-            return stored == null ? null : load.apply(ref, stored);
+            if (stored == null) {
+                return null;
+            }
+            if (loaded == null) {
+                return load.apply(ref, stored);
+            }
+            // once per saved object and reference: an editor tab edits a copy and a save puts a new object in the
+            // library (InputAssetContainer), so the object asked for is never changed under what was made of it
+            Map<String, T> byRef = loaded.get(stored, key -> new ConcurrentHashMap<>());
+            T made = byRef.get(ref);
+            if (made == null) {
+                made = load.apply(ref, stored);
+                if (made != null) {
+                    T won = byRef.putIfAbsent(ref, made);
+                    made = won != null ? won : made;
+                }
+            }
+            return made;
         }
     }
 
@@ -60,15 +80,16 @@ public final class AssetPickers {
     private AssetPickers() {}
 
     public static <T> void register(ESAssetKind<T> kind, Resource<T> resource, Function<String, IGuiTexture> preview) {
-        register(kind, resource, kind.valueClass(), (ref, stored) -> stored, preview);
+        PICKERS.put(kind, new Picker<>(resource, kind.valueClass(), (ref, stored) -> stored, preview, null));
     }
 
     /**
      * For a resource that holds the editor's form of an asset rather than the kind's (an effect's document):
      * {@code load} turns what the library holds into what the kind's callers get.
      *
-     * <p>Called on every ask, so what an author edits in place is seen at once; the result is a new instance each
-     * time, which a caller that watches identity sees as an edit on every call.
+     * <p>Called once per object the library holds and reference asked by, and the result kept while that object is:
+     * the same asset unchanged is the same instance ({@code AssetSource}'s contract), and a save — a new object — is
+     * made afresh.
      */
     public static <R, T> void register(
             ESAssetKind<T> kind,
@@ -76,7 +97,7 @@ public final class AssetPickers {
             Class<R> storedClass,
             BiFunction<String, R, ? extends T> load,
             Function<String, IGuiTexture> preview) {
-        PICKERS.put(kind, new Picker<>(resource, storedClass, load, preview));
+        PICKERS.put(kind, new Picker<>(resource, storedClass, load, preview, new IdentityWeakCache<>()));
     }
 
     /**

@@ -242,7 +242,7 @@ public final class PrefabInstance {
             ESObject tree = BuiltInPrefabs.instantiate(ref);
             if (tree == null) {
                 ESObject template = assets.get(ESAssetKinds.PREFAB, ref.toString());
-                tree = template == null ? null : template.copy();
+                tree = template == null ? null : template.copyTemplate();
             }
             return tree == null ? null : new PrefabInstance(ref, tree, this);
         }

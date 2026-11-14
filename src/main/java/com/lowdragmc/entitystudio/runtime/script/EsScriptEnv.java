@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
@@ -21,18 +22,43 @@ import org.jetbrains.annotations.Nullable;
  * node one level down would answer zero, silently — the lesson {@code EsEvalEnvironment} records from the Event
  * Graph.
  */
-public final class EsScriptEnv extends EvaluationEnvironment implements BindableRunEnvironment {
+public final class EsScriptEnv extends EvaluationEnvironment implements BindableRunEnvironment, MemberCallScope.Holder {
 
     @Nullable
     private ScriptContext context;
 
+    /** The run that entered this subgraph, or null for the runner's own. */
+    @Nullable
+    private final EsScriptEnv parent;
+
+    /**
+     * This runner's calls of the graph's member nodes, made on first use: the graph may be shared by many runners
+     * ({@link SharedScriptGraphs}), so a node's own call state would be every runner's at once.
+     */
+    @Nullable
+    private MemberCallScope memberCalls;
+
     public EsScriptEnv() {
         super(new VariableStore(), OptionalLong.empty());
+        this.parent = null;
     }
 
     private EsScriptEnv(VariableStore variables, EsScriptEnv parent) {
         super(variables, parent.seed());
         this.context = parent.context;
+        this.parent = parent;
+    }
+
+    /** A subgraph's run keeps them with the run that entered it, whose environment is made on every call. */
+    @Override
+    public MemberCallScope memberCalls() {
+        if (parent != null) {
+            return parent.memberCalls();
+        }
+        if (memberCalls == null) {
+            memberCalls = new MemberCallScope();
+        }
+        return memberCalls;
     }
 
     @Override
