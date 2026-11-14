@@ -221,17 +221,11 @@ public final class StateTreeTimelineView extends UIElement {
         // a range set smaller than the value clamps it and says so, as if somebody had scrolled
         settingScrollbar = true;
         try {
-            boolean rangeChanged = range != lastRange;
-            if (rangeChanged) {
+            if (range != lastRange) {
                 lastRange = range;
                 scrollbar.setRange(0, range);
             }
             if (scrollbar.getValue() != value) {
-                scrollbar.setValue(value, false);
-            } else if (rangeChanged) {
-                // LDLib2's setRange moves the thumb only when it clamps the value, and the same value on another range
-                // is somewhere else: once the thumb is at its least size nothing else moved it
-                scrollbar.setValue(value == 0 ? range : 0, false);
                 scrollbar.setValue(value, false);
             }
         } finally {
