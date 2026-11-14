@@ -3,15 +3,16 @@ package com.lowdragmc.entitystudio.client.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -83,19 +84,30 @@ public final class GameSelection {
         if (selected != null
                 && !(selected == minecraft.getCameraEntity()
                         && minecraft.options.getCameraType().isFirstPerson())) {
-            box(event, minecraft.renderBuffers().bufferSource(), selected);
+            // Unreal's selection colour
+            box(event, minecraft.renderBuffers().bufferSource(), selected, 1f, 0.6f, 0.1f);
+        }
+        // what a prefab dragged over the picture would be put on: a colour of its own, the selection's may be there too
+        Entity target = editor == null || !editor.isShown() ? null : editor.gameView.dropTarget();
+        if (target != null) {
+            box(event, minecraft.renderBuffers().bufferSource(), target, 0.2f, 0.8f, 1f);
         }
     }
 
-    /** Unreal's selection colour. */
-    private static void box(RenderLevelStageEvent event, MultiBufferSource.BufferSource buffers, Entity entity) {
+    private static void box(
+            RenderLevelStageEvent event,
+            MultiBufferSource.BufferSource buffers,
+            Entity entity,
+            float red,
+            float green,
+            float blue) {
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 at = entity.getPosition(partialTick).subtract(entity.position());
         AABB box = entity.getBoundingBox().move(at).move(cameraAt.reverse());
         // vanilla's own pending lines go out first, as they would have without us
         buffers.endBatch(RenderType.lines());
         LevelRenderer.renderLineBox(
-                event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, 1f, 0.6f, 0.1f, 1f);
+                event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, red, green, blue, 1f);
         buffers.endBatch(RenderType.lines());
     }
 
@@ -105,6 +117,30 @@ public final class GameSelection {
      */
     @Nullable
     public static Entity at(double u, double v) {
+        // only what the Runtime pane lists: anything else could be picked and never shown there
+        return nearest(u, v, entity -> DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING));
+    }
+
+    /**
+     * What a prefab dropped at the picture's {@code (u, v)} would be put on (doc 63 §11.24): as {@link #at}, but any
+     * living body, not only those the Runtime pane lists — a mount is what makes a vanilla mob listed; the player
+     * themselves, never another.
+     */
+    @Nullable
+    public static Entity wearerAt(double u, double v) {
+        Player self = Minecraft.getInstance().player;
+        return nearest(
+                u,
+                v,
+                entity -> !entity.isSpectator()
+                        && (!(entity instanceof Player) || entity == self)
+                        && (entity instanceof LivingEntity
+                                || DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING)));
+    }
+
+    /** The nearest body {@code takes} whose box the ray through {@code (u, v)} meets before a block does. */
+    @Nullable
+    private static Entity nearest(double u, double v, Predicate<Entity> takes) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         if (!seen || level == null) {
@@ -123,13 +159,8 @@ public final class GameSelection {
         Entity viewer = minecraft.options.getCameraType().isFirstPerson() ? minecraft.getCameraEntity() : null;
         Entity nearest = null;
         double best = Double.MAX_VALUE;
-        for (ESEntityRuntime handle : ESLevelRuntime.tracked(level)) {
-            Entity entity = handle.entity();
-            // only what the Runtime pane lists: anything else could be picked and never shown there
-            if (entity == null
-                    || entity == viewer
-                    || !entity.isAlive()
-                    || !DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING)) {
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity == viewer || !entity.isAlive() || !takes.test(entity)) {
                 continue;
             }
             Optional<Vec3> hit =

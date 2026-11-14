@@ -243,6 +243,120 @@ public final class SimulationGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * What the editor drops wears what its dialog said (doc 63 §11.24): a body put down under the id and the way asked
+     * for; a prefab put on a body in the sandbox, or on the player themselves, the same id again worn otherwise and not
+     * twice; taken off again, never the body's own. Nothing outside the sandbox, and no id an author could not have
+     * meant.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void whatTheEditorDropsWearsWhatItWasAsked(GameTestHelper helper) {
+        register();
+        ServerPlayer player = player(helper);
+        Entity outside = EntityType.PIG.create(helper.getLevel());
+        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "the start's own body",
+                        1,
+                        placed(sandbox, StudioEntity.class).size()))
+                .thenExecute(() -> {
+                    try {
+                        Entity dropped = Simulations.placeAt(
+                                sandbox,
+                                new ESMount("shell", EMPTY, ESMountFlags.SKIN),
+                                sandbox.start().add(3, 0, 0),
+                                player.getEyePosition());
+                        assertEq(
+                                helper,
+                                "put down wearing it as asked, nothing else",
+                                List.of(new ESMount("shell", EMPTY, ESMountFlags.SKIN)),
+                                IESEntity.of(dropped).esMounts());
+
+                        Entity body = placed(sandbox, StudioEntity.class).stream()
+                                .filter(e -> e != dropped)
+                                .findFirst()
+                                .orElseThrow();
+                        assertTrue(
+                                helper,
+                                "nothing for one who may not simulate",
+                                !Simulations.wear(player, body, new ESMount("wings", EMPTY, ESMountFlags.ADDITIVE)));
+                        op(player);
+                        assertTrue(
+                                helper,
+                                "put on a body",
+                                Simulations.wear(player, body, new ESMount("wings", EMPTY, ESMountFlags.ADDITIVE)));
+                        assertTrue(
+                                helper,
+                                "the same id again",
+                                Simulations.wear(player, body, new ESMount("wings", EMPTY, ESMountFlags.LOGIC)));
+                        assertEq(
+                                helper,
+                                "worn otherwise, once",
+                                List.of(new ESMount("wings", EMPTY, ESMountFlags.LOGIC)),
+                                IESEntity.of(body).esMounts().stream()
+                                        .filter(m -> m.id().equals("wings"))
+                                        .toList());
+                        // an empty one no mount can have at all
+                        assertTrue(helper, "no empty id", !Simulations.isMountId(""));
+                        for (String id : List.of("  ", " wings", "x".repeat(Simulations.MOUNT_ID_MAX + 1))) {
+                            assertTrue(
+                                    helper,
+                                    "no mount '" + id + "'",
+                                    !Simulations.wear(player, body, new ESMount(id, EMPTY, ESMountFlags.ADDITIVE)));
+                        }
+                        assertTrue(
+                                helper,
+                                "nothing of an unknown prefab",
+                                !Simulations.wear(
+                                        player,
+                                        body,
+                                        new ESMount(
+                                                "nothing",
+                                                ResourceLocation.fromNamespaceAndPath("estest", "no_such_prefab"),
+                                                ESMountFlags.ADDITIVE)));
+                        assertTrue(
+                                helper,
+                                "on themselves",
+                                Simulations.wear(player, player, new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE)));
+                        assertTrue(
+                                helper,
+                                "nothing outside the sandbox",
+                                outside != null
+                                        && !Simulations.wear(
+                                                player, outside, new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE)));
+
+                        assertTrue(helper, "not the body's own", !Simulations.takeOff(player, body, ESMount.BODY));
+                        assertTrue(
+                                helper,
+                                "which it still wears",
+                                IESEntity.of(body).esMounts().stream().anyMatch(m -> m.id().equals(ESMount.BODY)));
+                        assertTrue(helper, "taken off", Simulations.takeOff(player, body, "wings"));
+                        assertTrue(
+                                helper,
+                                "gone",
+                                IESEntity.of(body).esMounts().stream().noneMatch(m -> m.id().equals("wings")));
+                        assertTrue(helper, "not twice", !Simulations.takeOff(player, body, "wings"));
+                        assertTrue(helper, "off themselves", Simulations.takeOff(player, player, "hat"));
+                        // "body" on what is not a studio body is a name like any, and comes off as any
+                        assertTrue(
+                                helper,
+                                "a 'body' on themselves",
+                                Simulations.wear(
+                                        player, player, new ESMount(ESMount.BODY, EMPTY, ESMountFlags.ADDITIVE)));
+                        assertTrue(helper, "comes off", Simulations.takeOff(player, player, ESMount.BODY));
+                        Simulations.stop(player);
+                    } finally {
+                        deop(player);
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void aLivingPlacementIsAStudioLiving(GameTestHelper helper) {
@@ -1427,7 +1541,9 @@ public final class SimulationGameTest {
                     try {
                         assertTrue(
                                 helper,
-                                "a copy where the pig is",
+                                "a copy where the pig is (copy at " + copy[0].position() + ", the pig at "
+                                        + pig.position() + ", ticked " + copy[0].tickCount + " / " + pig.tickCount
+                                        + ")",
                                 copy[0] != pig && copy[0].position().distanceTo(pig.position()) < 1e-3);
                         sandbox.setBlockAndUpdate(marker, Blocks.AIR.defaultBlockState());
                         copy[0].discard();

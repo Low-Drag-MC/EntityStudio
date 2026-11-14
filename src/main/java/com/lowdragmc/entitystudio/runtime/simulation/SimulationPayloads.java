@@ -64,17 +64,33 @@ public final class SimulationPayloads {
     private static final StreamCodec<ByteBuf, Vec3> VEC3 = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, Vec3::x, ByteBufCodecs.DOUBLE, Vec3::y, ByteBufCodecs.DOUBLE, Vec3::z, Vec3::new);
 
-    /** A change to what is in the sandbox, made from the editor's Game view (doc 63 §11.12). */
-    public record Change(Kind kind, ResourceLocation prefab, int entity, Vec3 position, float yaw, float pitch)
+    /**
+     * A change to what is in the sandbox, made from the editor's Game view or Runtime pane (doc 63 §11.12, §11.24).
+     *
+     * @param mount the id of the mount placed, put on or taken off; {@code flags} how it is worn
+     */
+    public record Change(
+            Kind kind,
+            ResourceLocation prefab,
+            int entity,
+            Vec3 position,
+            float yaw,
+            float pitch,
+            String mount,
+            int flags)
             implements CustomPacketPayload {
 
         public enum Kind {
-            /** The prefab put down at the position. */
+            /** A body wearing the prefab as the mount put down at the position. */
             PLACE,
             /** The entity taken out. */
             REMOVE,
             /** The entity put at the position, facing the yaw and the pitch. */
-            MOVE;
+            MOVE,
+            /** The prefab put on the entity as the mount: a new one, or one of that id worn otherwise. */
+            MOUNT,
+            /** The mount taken off the entity. */
+            UNMOUNT;
 
             public static final StreamCodec<ByteBuf, Kind> STREAM_CODEC =
                     ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
@@ -83,31 +99,46 @@ public final class SimulationPayloads {
         public static final Type<Change> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_change"));
 
-        public static final StreamCodec<ByteBuf, Change> STREAM_CODEC = StreamCodec.composite(
-                Kind.STREAM_CODEC,
-                Change::kind,
-                ResourceLocation.STREAM_CODEC,
-                Change::prefab,
-                ByteBufCodecs.VAR_INT,
-                Change::entity,
-                VEC3,
-                Change::position,
-                ByteBufCodecs.FLOAT,
-                Change::yaw,
-                ByteBufCodecs.FLOAT,
-                Change::pitch,
-                Change::new);
+        // by hand: more fields than StreamCodec.composite takes
+        public static final StreamCodec<ByteBuf, Change> STREAM_CODEC = StreamCodec.of(
+                (buffer, change) -> {
+                    Kind.STREAM_CODEC.encode(buffer, change.kind);
+                    ResourceLocation.STREAM_CODEC.encode(buffer, change.prefab);
+                    ByteBufCodecs.VAR_INT.encode(buffer, change.entity);
+                    VEC3.encode(buffer, change.position);
+                    ByteBufCodecs.FLOAT.encode(buffer, change.yaw);
+                    ByteBufCodecs.FLOAT.encode(buffer, change.pitch);
+                    ByteBufCodecs.STRING_UTF8.encode(buffer, change.mount);
+                    ByteBufCodecs.VAR_INT.encode(buffer, change.flags);
+                },
+                buffer -> new Change(
+                        Kind.STREAM_CODEC.decode(buffer),
+                        ResourceLocation.STREAM_CODEC.decode(buffer),
+                        ByteBufCodecs.VAR_INT.decode(buffer),
+                        VEC3.decode(buffer),
+                        ByteBufCodecs.FLOAT.decode(buffer),
+                        ByteBufCodecs.FLOAT.decode(buffer),
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
+                        ByteBufCodecs.VAR_INT.decode(buffer)));
 
-        public static Change place(ResourceLocation prefab, Vec3 at) {
-            return new Change(Kind.PLACE, prefab, -1, at, 0f, 0f);
+        public static Change place(ResourceLocation prefab, Vec3 at, String mount, int flags) {
+            return new Change(Kind.PLACE, prefab, -1, at, 0f, 0f, mount, flags);
         }
 
         public static Change remove(int entity) {
-            return new Change(Kind.REMOVE, NO_PREFAB, entity, Vec3.ZERO, 0f, 0f);
+            return new Change(Kind.REMOVE, NO_PREFAB, entity, Vec3.ZERO, 0f, 0f, "", 0);
         }
 
         public static Change move(int entity, Vec3 at, float yaw, float pitch) {
-            return new Change(Kind.MOVE, NO_PREFAB, entity, at, yaw, pitch);
+            return new Change(Kind.MOVE, NO_PREFAB, entity, at, yaw, pitch, "", 0);
+        }
+
+        public static Change mount(int entity, ResourceLocation prefab, String mount, int flags) {
+            return new Change(Kind.MOUNT, prefab, entity, Vec3.ZERO, 0f, 0f, mount, flags);
+        }
+
+        public static Change unmount(int entity, String mount) {
+            return new Change(Kind.UNMOUNT, NO_PREFAB, entity, Vec3.ZERO, 0f, 0f, mount, 0);
         }
 
         @Override

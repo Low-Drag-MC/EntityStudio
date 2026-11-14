@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
@@ -109,10 +110,26 @@ public final class ClientSimulation {
         }
     }
 
-    /** {@code prefab} put down in the sandbox at {@code at}, from the Game view (doc 63 §11.12). */
-    public static void requestPlace(ResourceLocation prefab, Vec3 at) {
+    /** A body wearing {@code mount} put down in the sandbox at {@code at}, from the editor (doc 63 §11.12, §11.24). */
+    public static void requestPlace(ESMount mount, Vec3 at) {
         if (SimulationState.active() && canRequest()) {
-            PacketDistributor.sendToServer(SimulationPayloads.Change.place(prefab, at));
+            PacketDistributor.sendToServer(
+                    SimulationPayloads.Change.place(mount.prefab(), at, mount.id(), mount.flags()));
+        }
+    }
+
+    /** {@code mount} put on a body, or one it wears worn otherwise (doc 63 §11.24). */
+    public static void requestMount(int entity, ESMount mount) {
+        if (SimulationState.active() && canRequest()) {
+            PacketDistributor.sendToServer(
+                    SimulationPayloads.Change.mount(entity, mount.prefab(), mount.id(), mount.flags()));
+        }
+    }
+
+    /** The mount {@code id} taken off a body (doc 63 §11.24). */
+    public static void requestUnmount(int entity, String id) {
+        if (SimulationState.active() && canRequest()) {
+            PacketDistributor.sendToServer(SimulationPayloads.Change.unmount(entity, id));
         }
     }
 

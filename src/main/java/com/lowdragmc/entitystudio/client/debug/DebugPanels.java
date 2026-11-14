@@ -78,6 +78,11 @@ public final class DebugPanels {
         default boolean openMenu(DebugHierarchyNode row, UIEvent event) {
             return false;
         }
+
+        /** Something dragged in and let go of on a row, or on no row; whether it was taken. */
+        default boolean dropped(@Nullable DebugHierarchyNode row, UIEvent event) {
+            return false;
+        }
     }
 
     /**
@@ -145,6 +150,11 @@ public final class DebugPanels {
                     }
                 },
                 true);
+        hierarchyContent.addEventListener(UIEvents.DRAG_PERFORM, event -> {
+            if (host.dropped(rowOf(event.target), event)) {
+                event.stopPropagation();
+            }
+        });
         LIVE.add(this);
     }
 

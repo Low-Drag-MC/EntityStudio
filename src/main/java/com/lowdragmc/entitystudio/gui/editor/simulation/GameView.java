@@ -28,6 +28,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
@@ -40,7 +41,9 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -152,6 +155,9 @@ public final class GameView extends View {
     };
     /** The body a drop put down, until it is selected or given up on. */
     private int placing = -1;
+    /** What a prefab being dragged over the picture would be put on — see {@link #dropTarget()}. */
+    @Nullable
+    private Entity dropTarget;
 
     private int placingTicks;
     private int shownFor = -1;
@@ -334,26 +340,37 @@ public final class GameView extends View {
                 flying = false;
             }
         });
-        // a prefab dragged in from the Resources panel, put down where it is dropped — in the sandbox alone
+        // a prefab dragged in from the Resources panel (doc 63 §11.12, §11.24): put on the body under the cursor, or
+        // with
+        // none, put down where it is dropped — in the sandbox alone, as the dialog then says
         frame.addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (!SimulationState.active()
-                    || !(e.dragHandler.getDraggingObject() instanceof AssetBrowser.DraggedAssets assets)) {
-                return;
-            }
+            List<ResourceLocation> prefabs = prefabsIn(e.dragHandler.getDraggingObject());
             float[] picture = picture();
-            Vec3 at = picture == null
-                    ? null
-                    : GameSelection.dropAt((e.x - picture[0]) / picture[2], (e.y - picture[1]) / picture[3]);
-            if (at == null) {
+            dropTarget = null;
+            if (!SimulationState.active() || prefabs.isEmpty() || picture == null) {
                 return;
             }
-            for (File file : assets.files()) {
-                ResourceLocation prefab = PrefabLoader.idFor(file);
-                if (prefab != null) {
-                    ClientSimulation.requestPlace(prefab, at);
-                }
+            double u = (e.x - picture[0]) / picture[2], v = (e.y - picture[1]) / picture[3];
+            Entity onto = GameSelection.wearerAt(u, v);
+            Vec3 at = onto == null ? GameSelection.dropAt(u, v) : null;
+            if (onto != null || at != null) {
+                MountDialog.show(
+                        editor,
+                        frame,
+                        prefabs.stream()
+                                .map(prefab -> new MountDialog.Drop(prefab, onto, at))
+                                .toList());
             }
         });
+        UIEventListener dragOver = e -> {
+            float[] picture = picture();
+            dropTarget = picture == null
+                            || prefabsIn(e.dragHandler.getDraggingObject()).isEmpty()
+                    ? null
+                    : GameSelection.wearerAt((e.x - picture[0]) / picture[2], (e.y - picture[1]) / picture[3]);
+        };
+        frame.addEventListener(UIEvents.DRAG_ENTER, dragOver);
+        frame.addEventListener(UIEvents.DRAG_UPDATE, dragOver);
 
         // the Scene's gizmo bar, the same tools: the Scene's gizmo is what they set
         var tools = new Toggle.ToggleGroup().setAllowEmpty(true);
@@ -786,6 +803,42 @@ public final class GameView extends View {
         return ui != null
                 && ui.getDragHandler().isDragging()
                 && ui.getDragHandler().getDraggingObject() == what;
+    }
+
+    /** The prefabs among what is being dragged: the Resources panel's files that are prefabs. */
+    public static List<ResourceLocation> prefabsIn(@Nullable Object dragged) {
+        if (!(dragged instanceof AssetBrowser.DraggedAssets assets)) {
+            return List.of();
+        }
+        List<ResourceLocation> prefabs = new ArrayList<>();
+        for (File file : assets.files()) {
+            ResourceLocation prefab = PrefabLoader.idFor(file);
+            if (prefab != null) {
+                prefabs.add(prefab);
+            }
+        }
+        return prefabs;
+    }
+
+    /**
+     * The body a prefab dragged over the picture would be put on, boxed in a colour of its own while it is (doc 63
+     * §11.24); null when nothing would be, or nothing is being dragged over it.
+     */
+    @Nullable
+    public Entity dropTarget() {
+        ModularUI ui = frame.getModularUI();
+        // asked as it is drawn: a drag let go of or gone elsewhere leaves the last one set
+        boolean over = ui != null
+                && ui.getDragHandler().isDragging()
+                && frame.isSelfOrChildHover()
+                && !prefabsIn(ui.getDragHandler().getDraggingObject()).isEmpty();
+        return over && dropTarget != null && dropTarget.isAlive() ? dropTarget : null;
+    }
+
+    /** Selects a body in the Runtime pane once it is listed there — one a prefab was just put on may not be yet. */
+    public void selectOnceListed(int entity) {
+        placing = entity;
+        placingTicks = SELECT_PLACED_TICKS;
     }
 
     /** The body a drop put down, selected once it has arrived and the Runtime pane can list it, as Unreal's is. */

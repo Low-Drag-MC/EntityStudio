@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugPanels;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
@@ -11,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
 import com.lowdragmc.entitystudio.gui.editor.simulation.PlayButton;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
@@ -32,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
@@ -67,11 +70,13 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -119,17 +124,56 @@ public class ESEditor extends Editor {
             inspectRunning(row);
         }
 
+        /**
+         * A body's row: Delete, as its key does — not a player's. A mount's row: taken off — not a studio body's own,
+         * which is the body, and on a player only on themselves (doc 63 §11.24).
+         */
         @Override
         public boolean openMenu(DebugHierarchyNode row, UIEvent event) {
-            Entity body = row.kind() == DebugHierarchyNode.Kind.ENTITY ? row.resolveEntity() : null;
-            // what the Delete key takes, from its row
-            if (body == null || body instanceof Player || !SimulationState.active() || !ClientSimulation.canRequest()) {
+            Entity body = row.resolveEntity();
+            if (body == null || !SimulationState.active() || !ClientSimulation.canRequest()) {
                 return false;
             }
             int id = body.getId();
             var menu = TreeBuilder.Menu.start();
-            menu.leaf(Icons.REMOVE_FILE, "es.runtime.delete", () -> ClientSimulation.requestRemove(id));
+            if (row.kind() == DebugHierarchyNode.Kind.ENTITY && !(body instanceof Player)) {
+                menu.leaf(Icons.REMOVE_FILE, "es.runtime.delete", () -> ClientSimulation.requestRemove(id));
+            } else if (row.kind() == DebugHierarchyNode.Kind.MOUNT
+                    && !Simulations.isOwnBody(body, row.mountId())
+                    && (!(body instanceof Player) || body == Minecraft.getInstance().player)) {
+                String mount = row.mountId();
+                menu.leaf(Icons.REMOVE_FILE, "es.runtime.unmount", () -> ClientSimulation.requestUnmount(id, mount));
+            } else {
+                return false;
+            }
             ESEditor.this.openMenu(runtime.hierarchyContent(), event.x, event.y, menu);
+            return true;
+        }
+
+        /**
+         * Prefabs dropped on a body's row, or a row under it: put on that body. Elsewhere in the pane: put down where
+         * the camera looks, as the middle of the Game view's picture would take them (doc 63 §11.24).
+         */
+        @Override
+        public boolean dropped(@Nullable DebugHierarchyNode row, UIEvent event) {
+            List<ResourceLocation> prefabs = GameView.prefabsIn(event.dragHandler.getDraggingObject());
+            if (prefabs.isEmpty() || !SimulationState.active() || !ClientSimulation.canRequest()) {
+                return false;
+            }
+            Entity onto = row == null ? null : row.resolveEntity();
+            if (onto instanceof Player && onto != Minecraft.getInstance().player) {
+                return false;
+            }
+            Vec3 at = onto == null ? GameSelection.dropAt(0.5, 0.5) : null;
+            if (onto == null && at == null) {
+                return false;
+            }
+            MountDialog.show(
+                    ESEditor.this,
+                    runtime.hierarchyContent(),
+                    prefabs.stream()
+                            .map(prefab -> new MountDialog.Drop(prefab, onto, at))
+                            .toList());
             return true;
         }
     });

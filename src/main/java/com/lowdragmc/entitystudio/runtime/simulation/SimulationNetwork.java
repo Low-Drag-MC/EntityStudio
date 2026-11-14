@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -36,7 +37,7 @@ public final class SimulationNetwork {
                 (placed, context) -> SimulationState.placed(placed.entity()));
     }
 
-    /** What the editor's Game view changes in its player's sandbox, and nothing outside it (doc 63 §11.12). */
+    /** What the editor changes in its player's sandbox, and nothing outside it (doc 63 §11.12, §11.24). */
     private static void onChange(SimulationPayloads.Change change, IPayloadContext context) {
         SandboxLevel sandbox = context.player() instanceof ServerPlayer player ? Simulations.ownSandbox(player) : null;
         if (sandbox == null) {
@@ -45,10 +46,28 @@ public final class SimulationNetwork {
         ServerPlayer player = (ServerPlayer) context.player();
         switch (change.kind()) {
             case PLACE -> {
-                if (Simulations.canRead(change.prefab()) && change.position().distanceTo(player.position()) <= REACH) {
-                    Entity placed =
-                            Simulations.placeAt(sandbox, change.prefab(), change.position(), player.getEyePosition());
+                if (Simulations.canRead(change.prefab())
+                        && Simulations.isMountId(change.mount())
+                        && change.position().distanceTo(player.position()) <= REACH) {
+                    Entity placed = Simulations.placeAt(
+                            sandbox,
+                            new ESMount(change.mount(), change.prefab(), change.flags()),
+                            change.position(),
+                            player.getEyePosition());
                     ESPackets.sendTo(player, new SimulationPayloads.Placed(placed.getId()));
+                }
+            }
+            case MOUNT -> {
+                Entity entity = sandbox.getEntity(change.entity());
+                // no reach: a body of one's own sandbox, as Delete and taking a mount off — the editor lists it
+                if (entity != null && Simulations.isMountId(change.mount())) {
+                    Simulations.wear(player, entity, new ESMount(change.mount(), change.prefab(), change.flags()));
+                }
+            }
+            case UNMOUNT -> {
+                Entity entity = sandbox.getEntity(change.entity());
+                if (entity != null) {
+                    Simulations.takeOff(player, entity, change.mount());
                 }
             }
             case REMOVE -> {

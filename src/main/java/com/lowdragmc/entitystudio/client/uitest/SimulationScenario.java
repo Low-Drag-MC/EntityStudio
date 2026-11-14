@@ -16,6 +16,8 @@ import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountPreset;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeMountInspector;
@@ -53,6 +55,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
@@ -130,6 +133,9 @@ public class SimulationScenario implements UIScenario {
     private static final String MOVER = "es.sim.mover";
     private static final String EMPTY = "es.sim.empty";
     private static final String DRIVEN = "es.sim.driven";
+    /** A prefab put on bodies, not put down: {@link #carrying} the empty one stays the empty body. */
+    private static final String HAT = "es.sim.hat";
+
     private static final String BEFORE_DEATH = "es.sim.before_death";
     private static final String BODY = "es.sim.body";
     private static final String HISTORY = "es.sim.history";
@@ -232,7 +238,7 @@ public class SimulationScenario implements UIScenario {
                 });
         EsUiTest.restorePlayerOnTeardown(s);
         s.teardown("delete the prefabs this wrote, and the mode remembered for them", ctx -> {
-            for (String key : List.of(PREFAB, MOVER, EMPTY, DRIVEN)) {
+            for (String key : List.of(PREFAB, MOVER, EMPTY, DRIVEN, HAT)) {
                 ResourceLocation id = ctx.get(key);
                 if (id == null) {
                     continue;
@@ -263,6 +269,11 @@ public class SimulationScenario implements UIScenario {
                     ResourceLocation id = EsFixtures.writePrefab("uitest_simulation_empty", new ESObject("Empty"));
                     forgetMode(id);
                     ctx.put(EMPTY, id);
+                })
+                .step("and one to put on a body", ctx -> {
+                    ResourceLocation id = EsFixtures.writePrefab("uitest_simulation_hat", new ESObject("Hat"));
+                    forgetMode(id);
+                    ctx.put(HAT, id);
                 })
                 .step("and one worn that moves who wears it", ctx -> {
                     ESObject root = new ESObject("Driven");
@@ -940,6 +951,12 @@ public class SimulationScenario implements UIScenario {
                     return new float[] {source.centerX(), source.centerY()};
                 },
                 ctx -> pictureXY(ctx, 0.5, 0.8));
+        // asked how first (doc 63 §11.24): as before unless told otherwise — the new body's own, replacing
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "asked how it goes in: as the body's own, Replace",
+                        ctx -> mountDialogSays(ctx, ESMount.BODY, MountPreset.REPLACE))
+                .step("put it in", ctx -> press(ctx, "#es_simulation_mount_confirm"));
         s.timeoutMs(10_000)
                 .waitUntil("a second body there, selected in the Runtime pane", ctx -> {
                     Entity dropped = dropped(ctx);
@@ -971,15 +988,36 @@ public class SimulationScenario implements UIScenario {
                                 ctx,
                                 DebugHierarchyNode.of(droppedRoot(ctx), DebugHierarchyNode.Listing.EVERYTHING)
                                         .getParent()))
-                .waitUntil("which prefab it wears there, and how, none of it to be changed", ctx -> {
+                .waitUntil("which prefab it wears there, and how, to be changed here", ctx -> {
                     var shown = EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable();
                     return shown instanceof RuntimeMountInspector mount
                             && mount.mount().prefab().equals(ctx.get(MOVER))
                             && mountFlag(ctx, "control").getValue()
-                            && !mountFlag(ctx, "control").inlineContainer.isActive()
+                            && mountFlag(ctx, "control").inlineContainer.isActive()
                             && !mountFlag(ctx, "fit_host").getValue();
                 })
                 .screenshot("a mount in the Inspector")
+                // changed there, on the server, its tree kept (doc 63 §11.24)
+                .step("note its tree's root", ctx -> ctx.put(BUILT, droppedRoot(ctx)))
+                .step("tick As Tall as the Body", ctx -> clickBox(ctx, mountFlag(ctx, "fit_host")))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "worn so on the server, Custom now; the same tree here",
+                        ctx -> serverWears(
+                                        ctx,
+                                        dropped(ctx).getUUID(),
+                                        ESMount.BODY,
+                                        ESMountFlags.REPLACE | ESMountFlags.FIT_HOST)
+                                && mountPreset(ctx) == MountPreset.CUSTOM
+                                && droppedRoot(ctx) == ctx.get(BUILT))
+                .step("untick it", ctx -> clickBox(ctx, mountFlag(ctx, "fit_host")))
+                .step("ask the server again", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "Replace again",
+                        ctx -> serverWears(ctx, dropped(ctx).getUUID(), ESMount.BODY, ESMountFlags.REPLACE)
+                                && mountPreset(ctx) == MountPreset.REPLACE)
                 .step(
                         "click its tree's root's row",
                         ctx -> clickRow(
@@ -1398,6 +1436,9 @@ public class SimulationScenario implements UIScenario {
                     return new float[] {source.centerX(), source.centerY()};
                 },
                 ctx -> pictureXY(ctx, 0.5, 0.8));
+        s.timeoutMs(5_000)
+                .waitUntil("asked how", ctx -> mountDialogSays(ctx, ESMount.BODY, MountPreset.REPLACE))
+                .step("put it in", ctx -> press(ctx, "#es_simulation_mount_confirm"));
         s.timeoutMs(10_000)
                 .waitUntil("there, listed and selected in the Runtime pane, itself in the Inspector", ctx -> {
                     Entity empty = carrying(ctx, EMPTY);
@@ -1444,6 +1485,149 @@ public class SimulationScenario implements UIScenario {
                 .step("right-click the empty body's row", ctx -> rightClickRuntimeRow(ctx, carrying(ctx, EMPTY)));
         EsUiTest.clickMenuLeaf(s, "delete it from the menu", "Delete Body");
         s.timeoutMs(10_000).waitUntil("the menu takes it out", ctx -> carrying(ctx, EMPTY) == null);
+
+        // ---- a prefab dropped on a body is put on it (doc 63 §11.24): on its row in the Runtime pane, asked how
+        // first;
+        // the same id again said to replace, and worn as asked; taken off from its row's menu. Dropped on no row, put
+        // down where the camera looks; dragged over a body in the picture, that body boxed and asked about
+        dropPrefab(s, "drop the hat on the first body's row", HAT, ctx -> runtimeRowXY(ctx, firstBody(ctx)), null);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "asked how it goes on the first body: under its own name, drawn over it",
+                        ctx -> asking(ctx) != null
+                                && asking(ctx).onto() == firstBody(ctx)
+                                && mountDialogSays(ctx, "uitest_simulation_hat", MountPreset.ADDITIVE))
+                .screenshot("the mount dialog")
+                .step("put it on", ctx -> press(ctx, "#es_simulation_mount_confirm"))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "worn so on the server, and listed here under the body",
+                        ctx -> serverWears(
+                                        ctx, firstBody(ctx).getUUID(), "uitest_simulation_hat", ESMountFlags.ADDITIVE)
+                                && EsUiTest.editor(ctx).runtime.showsRowForTests(hatRow(ctx)));
+        dropPrefab(s, "drop it on the same row again", HAT, ctx -> runtimeRowXY(ctx, firstBody(ctx)), null);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "a name of its own this time, nothing said to be replaced",
+                        ctx -> mountDialogSays(ctx, "uitest_simulation_hat_2", MountPreset.ADDITIVE)
+                                && !element(ctx, "#es_simulation_mount_said").isDisplayed())
+                .typeInto("#es_simulation_mount_id_field", "uitest_simulation_hat")
+                .waitUntil("said to replace the one it wears", ctx -> {
+                    UIElement said = element(ctx, "#es_simulation_mount_said");
+                    return said.isDisplayed()
+                            && said instanceof Label label
+                            && label.getText().getString().contains("uitest_simulation_hat");
+                })
+                .step("as its skin", ctx -> presetRow(ctx).selector.setSelected(MountPreset.SKIN, true))
+                .waitUntil(
+                        "Skin: its own model hidden, nothing driven",
+                        ctx -> mountDialogSays(ctx, "uitest_simulation_hat", MountPreset.SKIN)
+                                && dialogFlag(ctx, "hide_host_render").getValue()
+                                && !dialogFlag(ctx, "control").getValue())
+                .step("put it on", ctx -> press(ctx, "#es_simulation_mount_confirm"))
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "the one worn as a skin now, still one",
+                        ctx -> serverWears(ctx, firstBody(ctx).getUUID(), "uitest_simulation_hat", ESMountFlags.SKIN))
+                .step("right-click its row", ctx -> rightClickRow(ctx, hatRow(ctx)));
+        EsUiTest.clickMenuLeaf(s, "take it off from the menu", "Remove Mount");
+        s.step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000)
+                .waitUntil("off on the server, its row gone here; the body itself still there", ctx -> {
+                    UUID first = firstBody(ctx).getUUID();
+                    var server = ctx.mc().getSingleplayerServer();
+                    return !EsUiTest.editor(ctx).runtime.showsRowForTests(hatRow(ctx))
+                            && serverSays(ctx, () -> Sandboxes.all(server).stream()
+                                    .map(sandbox -> sandbox.getEntity(first))
+                                    .filter(Objects::nonNull)
+                                    .anyMatch(entity -> IESEntity.of(entity).esMounts().stream()
+                                                    .noneMatch(m -> m.id().equals("uitest_simulation_hat"))
+                                            && !IESEntity.of(entity).esMounts().isEmpty()));
+                });
+        dropPrefab(
+                s,
+                "drop the hat on no row of the Runtime pane",
+                HAT,
+                ctx -> {
+                    // below the last row, whatever is unfolded
+                    var pane = ElementBounds.of(EsUiTest.editor(ctx).runtime.hierarchyContent());
+                    float last = pane.y();
+                    for (UIElement row : EsUiTest.editor(ctx)
+                            .runtime
+                            .hierarchyForTests()
+                            .getNodeUIs()
+                            .values()) {
+                        if (row.isDisplayed()) {
+                            last = Math.max(last, ElementBounds.of(row).bottom());
+                        }
+                    }
+                    ctx.require("room below the rows", last + 12 < pane.bottom());
+                    return new float[] {pane.centerX(), (last + pane.bottom()) / 2};
+                },
+                null);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "asked how it goes into the world: the body's own, Replace",
+                        ctx -> asking(ctx) != null
+                                && asking(ctx).onto() == null
+                                && mountDialogSays(ctx, ESMount.BODY, MountPreset.REPLACE))
+                .step("put it in", ctx -> press(ctx, "#es_simulation_mount_confirm"))
+                .timeoutMs(10_000)
+                .waitUntil("a body wearing it, ahead of the camera, selected", ctx -> {
+                    Entity hat = carrying(ctx, HAT);
+                    return hat != null
+                            && hat.position().subtract(GameSelection.cameraAt()).dot(new Vec3(GameSelection.look())) > 0
+                            && EsUiTest.editor(ctx).runtime.selectedEntity() == hat;
+                })
+                .step(
+                        "take it out again",
+                        ctx -> ClientSimulation.requestRemove(carrying(ctx, HAT).getId()))
+                .timeoutMs(10_000)
+                .waitUntil("gone", ctx -> carrying(ctx, HAT) == null);
+        dropPrefab(
+                s,
+                "drag the hat over the first body in the picture",
+                HAT,
+                ctx -> {
+                    double[] at = GameSelection.toPicture(
+                            firstBody(ctx).getBoundingBox().getCenter());
+                    ctx.require("the first body in the picture", at != null);
+                    return pictureXY(ctx, at[0], at[1]);
+                },
+                held -> held.timeoutMs(5_000)
+                        .waitUntil(
+                                "boxed in the drop colour while over it",
+                                ctx -> EsUiTest.editor(ctx).gameView.dropTarget() == firstBody(ctx)
+                                        && dropTargetPixels(ctx) > 20)
+                        .screenshot("a body boxed for the drop"));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "let go there, asked about putting it on that body",
+                        ctx -> asking(ctx) != null && asking(ctx).onto() == firstBody(ctx))
+                .check(
+                        "no box once let go",
+                        ctx -> EsUiTest.editor(ctx).gameView.dropTarget() == null)
+                .step("cancel", ctx -> {
+                    press(ctx, "#es_simulation_mount_cancel");
+                    ctx.put(SINCE, System.nanoTime());
+                })
+                .waitUntil("closed", ctx -> asking(ctx) == null)
+                // long enough for a request sent anyway to have arrived; then asked of the server, not this copy
+                .waitUntil("half a second on", ctx -> millisSince(ctx) > 500)
+                .step("ask the server", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(5_000)
+                .waitUntil("nothing put on it on the server", ctx -> {
+                    UUID first = firstBody(ctx).getUUID();
+                    ResourceLocation hat = ctx.get(HAT);
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> Sandboxes.all(server).stream()
+                            .map(sandbox -> sandbox.getEntity(first))
+                            .filter(Objects::nonNull)
+                            .anyMatch(entity -> IESEntity.of(entity).esMounts().stream()
+                                    .noneMatch(m -> m.prefab().equals(hat))));
+                });
 
         // ---- played inside the Game view: clicked into, the game has the mouse and the keyboard; Esc gives them back
         s.step("the window has the focus, as under a player's hand", ctx -> {
@@ -3179,6 +3363,126 @@ public class SimulationScenario implements UIScenario {
                             && Math.abs(Mth.wrapDegrees(entity.getYRot() - faced)) > 45
                             && Math.abs(Mth.wrapDegrees(mover.state().yaw - entity.getYRot())) < 1;
                 }));
+    }
+
+    /**
+     * A prefab's file dragged from a source like the Resources panel's onto {@code to} and let go of there; {@code held},
+     * if any, run while it is held over it.
+     */
+    private static void dropPrefab(
+            ScenarioBuilder s,
+            String label,
+            String prefabKey,
+            Function<TestContext, float[]> to,
+            @Nullable Consumer<ScenarioBuilder> held) {
+        float[] start = new float[2];
+        float[] end = new float[2];
+        s.step(label + " :arm", ctx -> EsUiTest.armFileDrag(ctx, PrefabLoader.fileFor(ctx.get(prefabKey)), "prefab"));
+        s.step(label + " :aim", ctx -> {
+            var source = ElementBounds.of(element(ctx, EsUiTest.DRAG_SOURCE));
+            start[0] = source.centerX();
+            start[1] = source.centerY();
+            System.arraycopy(to.apply(ctx), 0, end, 0, 2);
+            ctx.input().moveTo(start[0], start[1]);
+        });
+        s.step(label + " :press", ctx -> ctx.input().mouseDown(start[0], start[1], Keys.MOUSE_LEFT));
+        s.step(label + " :nudge", ctx -> ctx.input().dragTo(start[0] + 1, start[1] + 1, Keys.MOUSE_LEFT));
+        for (float t : new float[] {0.35f, 0.75f, 1f}) {
+            s.step(label + " :move " + t, ctx -> ctx.input()
+                    .dragTo(Mth.lerp(t, start[0], end[0]), Mth.lerp(t, start[1], end[1]), Keys.MOUSE_LEFT));
+        }
+        // a jitter there, so the target hears a drag over it and not only the entering
+        s.step(label + " :settle", ctx -> ctx.input().dragTo(end[0] + 1, end[1], Keys.MOUSE_LEFT));
+        if (held != null) {
+            held.accept(s);
+        }
+        s.step(label, ctx -> ctx.input().mouseUp(end[0] + 1, end[1], Keys.MOUSE_LEFT));
+        s.step(label + " :source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE)
+                .removeSelf());
+    }
+
+    private static float[] runtimeRowXY(TestContext ctx, Entity body) {
+        var row = ElementBounds.of(
+                EsUiTest.editor(ctx).runtime.rowForTests(runtimeRoot().entity(body.getId())));
+        return new float[] {row.centerX(), row.centerY()};
+    }
+
+    /** The row of the hat the first body wears, while it does. */
+    @Nullable
+    private static DebugHierarchyNode hatRow(TestContext ctx) {
+        Entity first = firstBody(ctx);
+        if (first == null) {
+            return null;
+        }
+        for (DebugHierarchyNode row : runtimeRoot().entity(first.getId()).getChildren()) {
+            if (row.kind() == DebugHierarchyNode.Kind.MOUNT && row.mountId().equals("uitest_simulation_hat")) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static MountDialog.Drop asking(TestContext ctx) {
+        return MountDialog.askingForTests();
+    }
+
+    /** Whether the mount dialog is open, saying the id and the preset. */
+    private static boolean mountDialogSays(TestContext ctx, String id, MountPreset preset) {
+        if (asking(ctx) == null) {
+            return false;
+        }
+        var idField = (TextField) element(ctx, "#es_simulation_mount_id_field");
+        return idField.getValue().equals(id) && presetRow(ctx).getValue() == preset;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static SelectorConfigurator<MountPreset> presetRow(TestContext ctx) {
+        return (SelectorConfigurator<MountPreset>) element(ctx, "#es_simulation_mount_preset");
+    }
+
+    private static BooleanConfigurator dialogFlag(TestContext ctx, String flag) {
+        return (BooleanConfigurator) element(ctx, "#es_simulation_mount_" + flag);
+    }
+
+    /** The preset the running mount's Inspector shows. */
+    @SuppressWarnings("unchecked")
+    private static MountPreset mountPreset(TestContext ctx) {
+        return ((SelectorConfigurator<MountPreset>) element(ctx, "#es_runtime_mount_preset")).getValue();
+    }
+
+    /** Whether the server's copy of a body wears {@code id} once, worn so. */
+    private static boolean serverWears(TestContext ctx, UUID body, String id, int flags) {
+        var server = ctx.mc().getSingleplayerServer();
+        return serverSays(ctx, () -> Sandboxes.all(server).stream()
+                .map(sandbox -> sandbox.getEntity(body))
+                .filter(Objects::nonNull)
+                .anyMatch(entity -> {
+                    List<ESMount> worn = IESEntity.of(entity).esMounts().stream()
+                            .filter(mount -> mount.id().equals(id))
+                            .toList();
+                    return worn.size() == 1 && worn.getFirst().flags() == flags;
+                }));
+    }
+
+    /** How much of the Game view on screen is the drop target's box colour. */
+    private static int dropTargetPixels(TestContext ctx) {
+        var found = ctx.query().select("#" + GameView.ID + "_frame").list();
+        if (found.isEmpty()) {
+            return -1;
+        }
+        int count = 0;
+        for (int[] row : EsUiTest.pixelRows(found.getFirst().element())) {
+            for (int abgr : row) {
+                int r = abgr & 0xFF;
+                int g = abgr >> 8 & 0xFF;
+                int b = abgr >> 16 & 0xFF;
+                if (r < 110 && g > 160 && b > 210) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     /** How much of the Game view on screen is the selection box's orange — nothing else in a superflat sandbox is. */

@@ -43,6 +43,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentHolder;
@@ -59,6 +60,8 @@ public final class Simulations {
 
     /** The id the prefab is worn under in {@link SimulationMode#PLAY}. */
     public static final String MOUNT_ID = "simulation";
+    /** The longest mount id the editor puts on a body. */
+    public static final int MOUNT_ID_MAX = 64;
 
     private static final double PLACE_DISTANCE = 5;
     /** How far a body dropped into the air comes down to a floor; beyond that it is left where it was dropped. */
@@ -301,22 +304,76 @@ public final class Simulations {
                 BlockPos.containing(
                         start.x + forward.x * PLACE_DISTANCE, start.y, start.z + forward.z * PLACE_DISTANCE),
                 16);
-        return put(sandbox, prefab, alive, Vec3.atBottomCenterOf(at), sandbox.startYaw() + 180f);
+        return put(sandbox, alive, Vec3.atBottomCenterOf(at), sandbox.startYaw() + 180f, ESMount.body(prefab));
     }
 
     /**
-     * {@code prefab} dropped into the sandbox from the editor's Game view (doc 63 §11.12): set down on the floor under
-     * {@code at}, facing {@code viewer} — as living as Play would put it, a prop when it would be watched as one.
+     * A body wearing {@code mount} dropped into the sandbox from the editor (doc 63 §11.12, §11.24): set down on the
+     * floor under {@code at}, facing {@code viewer} — as living as Play would put its prefab, a prop when it would be
+     * watched as one.
      */
-    static Entity placeAt(SandboxLevel sandbox, ResourceLocation prefab, Vec3 at, Vec3 viewer) {
+    public static Entity placeAt(SandboxLevel sandbox, ESMount mount, Vec3 at, Vec3 viewer) {
         BlockPos floor = ground(sandbox, BlockPos.containing(at), PLACE_FALL);
         float facing = (float) Math.toDegrees(Math.atan2(-(viewer.x - at.x), viewer.z - at.z));
         return put(
                 sandbox,
-                prefab,
-                recommend(prefab) != SimulationMode.PLACE_PROP,
+                recommend(mount.prefab()) != SimulationMode.PLACE_PROP,
                 new Vec3(at.x, floor.getY(), at.z),
-                facing);
+                facing,
+                mount);
+    }
+
+    /** Whether the mount {@code id} is {@code entity}'s own prefab — a studio body's {@link ESMount#BODY}. */
+    public static boolean isOwnBody(Entity entity, String id) {
+        return entity instanceof StudioBodied && ESMount.BODY.equals(id);
+    }
+
+    /** A mount id the editor may give: some text, at most {@link #MOUNT_ID_MAX} long, no space round it. */
+    public static boolean isMountId(String id) {
+        return !id.isBlank() && id.length() <= MOUNT_ID_MAX && id.equals(id.strip());
+    }
+
+    /**
+     * Whether {@code player}'s editor may change what {@code entity} wears (doc 63 §11.24): a body in their own
+     * sandbox, or themselves; never another player.
+     */
+    public static boolean mayChangeMounts(ServerPlayer player, Entity entity) {
+        return entity.isAlive()
+                && entity.level() == ownSandbox(player)
+                && (entity == player || !(entity instanceof Player));
+    }
+
+    /**
+     * {@code mount} put on {@code entity} from {@code player}'s editor (doc 63 §11.24) — a mount of the same id replaced,
+     * which is also how one already worn is worn otherwise: its tree kept, as {@code ESEntityRuntime} keeps a tree
+     * whose prefab did not change.
+     *
+     * @return whether it was
+     */
+    public static boolean wear(ServerPlayer player, Entity entity, ESMount mount) {
+        if (!mayChangeMounts(player, entity) || !isMountId(mount.id()) || !canRead(mount.prefab())) {
+            return false;
+        }
+        IESEntity.of(entity).addESMount(mount);
+        return true;
+    }
+
+    /**
+     * The mount {@code id} taken off {@code entity} from {@code player}'s editor (doc 63 §11.24). Not a studio body's
+     * own: that is the body, which Delete takes away. On anything else "body" is a name like any.
+     *
+     * @return whether it was
+     */
+    public static boolean takeOff(ServerPlayer player, Entity entity, String id) {
+        if (!mayChangeMounts(player, entity) || isOwnBody(entity, id)) {
+            return false;
+        }
+        IESEntity es = IESEntity.of(entity);
+        if (es.esMounts().stream().noneMatch(mount -> mount.id().equals(id))) {
+            return false;
+        }
+        es.removeESMount(id);
+        return true;
     }
 
     /**
@@ -366,7 +423,7 @@ public final class Simulations {
         return mover != null ? mover.state().pitch : entity.getXRot();
     }
 
-    private static Entity put(SandboxLevel sandbox, ResourceLocation prefab, boolean alive, Vec3 at, float facing) {
+    private static Entity put(SandboxLevel sandbox, boolean alive, Vec3 at, float facing, ESMount mount) {
         StudioBodied body = alive
                 ? ESEntities.STUDIO_LIVING.get().create(sandbox)
                 : ESEntities.STUDIO_ENTITY.get().create(sandbox);
@@ -381,7 +438,7 @@ public final class Simulations {
         }
         sandbox.addFreshEntity(self);
         // after it is in the world: a mount is a synced attachment, and one set before reaches nobody
-        body.setPrefabRef(prefab);
+        IESEntity.of(self).addESMount(mount);
         return self;
     }
 
