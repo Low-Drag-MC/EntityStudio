@@ -31,11 +31,11 @@ public final class MineBox3DGameTest {
     private MineBox3DGameTest() {}
 
     /**
-     * ⭐ <b>A hurt box is a sensor in the level's physics</b>: a box falling onto it goes through, where one falling
-     * onto a solid box of its size stays on it; and MineBox3D's own questions for terrain do not meet it, while one in
-     * its category does.
+     * A hurt box is a sensor in the level's physics: a box falling onto it goes through, where one falling onto a
+     * solid box of its size stays on it; and MineBox3D's own questions for terrain do not meet it, while one in its
+     * category does.
      *
-     * <p>⚠️ Its category is one MineBox3D handed out, not ES's own bit: ES numbers its channels from bit 0, MineBox3D's
+     * <p>Its category is one MineBox3D handed out, not ES's own bit: ES numbers its channels from bit 0, MineBox3D's
      * terrain is bit 1, and a hurt box made with ES's bits was terrain to anyone asking MineBox3D for terrain.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -101,9 +101,9 @@ public final class MineBox3DGameTest {
     }
 
     /**
-     * ⭐ <b>A volume sleeps, moved or not</b> (doc 56 §19.9): written each tick it moves without being woken, and
-     * switched back on asleep — awake, every volume that moved was stepped three times a tick for nothing a query needs —
-     * while a query meets it where it was last put all the same.
+     * A volume sleeps, moved or not (doc 56 §19.9): written each tick it moves without being woken, and switched back
+     * on asleep (awake, every volume that moved was stepped three times a tick for nothing a query needs), while a
+     * query meets it where it was last put all the same.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)

@@ -22,8 +22,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>Timers that run a script's event, as a script sets them</b> — {@link TimerLibrary} with {@code Create Event}:
- * Unreal's rules for Set Timer by Event and Set Timer by Function Name, each where it is easy to get wrong.
+ * Timers that run a script's event, as a script sets them — {@link TimerLibrary} with {@code Create Event}: Unreal's
+ * rules for Set Timer by Event and Set Timer by Function Name, each where it is easy to get wrong.
  *
  * <p>Each script counts its event's firings on the fixture's {@code bump}; the counts are read after a known number of
  * ticks. Begin Play sets the timers on the run's first tick, and the timers count from the tick after it.
@@ -65,8 +65,8 @@ public final class TimerLibraryGameTest {
     }
 
     /**
-     * ⭐ Setting a timer for an event that has one replaces it, as Unreal's finds the delegate's timer and sets it
-     * again ({@code KismetSystemLibrary.cpp:752-753}): two loops on one event are one loop, at the second's rate.
+     * Setting a timer for an event that has one replaces it, as Unreal's {@code K2_SetTimerDelegate} finds the
+     * delegate's timer and sets it again: two loops on one event are one loop, at the second's rate.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -88,7 +88,7 @@ public final class TimerLibraryGameTest {
     }
 
     /**
-     * ⭐ The first firing waits Time + Initial Start Delay ({@code KismetSystemLibrary.cpp:753}): a one-shot of a tenth
+     * The first firing waits Time + Initial Start Delay (Unreal's {@code K2_SetTimerDelegate}): a one-shot of a tenth
      * of a second, delayed a further half second, has not fired when the tenth is long past.
      */
     @GameTest(template = "empty")
@@ -108,7 +108,7 @@ public final class TimerLibraryGameTest {
         helper.succeed();
     }
 
-    /** ⭐ Set Timer for Next Tick by Event runs the event on the next tick, once. */
+    /** Set Timer for Next Tick by Event runs the event on the next tick, once. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aNextTickTimerRunsTheEventOnceOnTheNextTick(GameTestHelper helper) {
@@ -131,8 +131,8 @@ public final class TimerLibraryGameTest {
     }
 
     /**
-     * ⭐ Set Timer by Function Name runs an object's event by name — and refuses one with parameters, as Unreal refuses a
-     * function that takes any ({@code KismetSystemLibrary.cpp:697-705}): no timer, no handle.
+     * Set Timer by Function Name runs an object's event by name — and refuses one with parameters, as Unreal's
+     * {@code K2_SetTimer} refuses a function that takes any: no timer, no handle.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

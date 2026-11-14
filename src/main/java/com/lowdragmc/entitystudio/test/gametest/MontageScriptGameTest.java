@@ -112,7 +112,7 @@ public final class MontageScriptGameTest {
         NodeModel setCurrent = setFrom(model, "current", currentSection, MemberNodes.RESULT, 800, 1500);
         wire(model, setPosition, "next", setCurrent, "trigger");
 
-        // ⚠️ The pull beside the Begin/End entries above: "am I inside that window right now", which is
+        // The pull beside the Begin/End entries above: "am I inside that window right now", which is
         // what an interruptible recovery is read with. Both a name that exists and one that does not,
         // because a node that answered yes to everything would satisfy the first on its own.
         NodeModel inWindow =
@@ -150,13 +150,11 @@ public final class MontageScriptGameTest {
     private static int frames;
 
     /**
-     * Ticks until {@code done}, for at most {@code limit} <b>more</b> frames.
+     * Ticks until {@code done}, for at most {@code limit} more frames.
      *
-     * <p>⚠️ The budget is relative — a deadline read off the shared counter — and it used to be
-     * compared against that counter directly. Every call made after the count had passed the number
-     * was therefore a budget of <i>zero</i>: the loop never ran once, and the assertion tested a
-     * condition nothing had been given the chance to make true. One call site was hand-adjusted
-     * with {@code frames + 12} to work around it; the rest were quietly waiting for nothing.
+     * <p>The budget is relative, a deadline read off the shared counter. Compared against the counter directly, every
+     * call made after the count had passed the number got a budget of zero: the loop never ran, and the assertion
+     * tested a condition nothing had a chance to make true.
      */
     private static void until(GameTestHelper helper, Entity pig, String what, BooleanSupplier done, int limit) {
         int deadline = frames + limit;
@@ -193,7 +191,8 @@ public final class MontageScriptGameTest {
         assertTrue(helper, "the script rides beside the blueprint", scripted != null);
         frames = 0;
 
-        // Begin Play runs on the first tick; the frame after it advances what it played
+        // Begin Play runs on the first tick; the ticks after it advance what it played (a server entity's montages run
+        // on the tick)
         until(
                 helper,
                 pig,
@@ -210,21 +209,18 @@ public final class MontageScriptGameTest {
                 component.montages().isPlaying(montage));
 
         until(helper, pig, "the instant blend-in reported blended-in", () -> runner.variable("blendedIn") != null, 6);
-        // ⚠️ Every limit below is in TICKS (0.05 s each), because a GameTest entity is a server
-        // entity and its montages advance on the tick. They used to be 0.2 s × 60 and friends,
-        // sized for the frame clock — 3.4× slack, enough for a montage running at half speed to
-        // still arrive "on time".
+        // Every limit below is in ticks (0.05 s each): a GameTest entity is a server entity and its montages advance
+        // on the tick. Limits sized for the frame clock gave enough slack for a montage at half speed to arrive "on
+        // time".
         until(
                 helper,
                 pig,
                 "the damage window opened at 0.2 s",
                 () -> "DamageWindow".equals(runner.variable("window")),
                 6);
-        // A server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four
-        // advances. ⚠️ Three COUNTED ticks, because one of the four can happen before the count
-        // starts: the fixture mounts the prefab with a tick of its own, and the component is on its
-        // tree from that tick rather than from a second one adopted afterwards. What pins the 0.2 s
-        // is the position assertion below, which reads the montage's own clock instead of the test's.
+        // 0.2 s is four advances of a twentieth. Three counted ticks, because one of the four can happen before the
+        // count starts: the fixture mounts the prefab with a tick of its own, and the component is on its tree from
+        // that tick. What pins the 0.2 s is the position assertion below, which reads the montage's own clock.
         assertTrue(helper, "not before its instant: " + frames, frames >= 3);
         assertTrue(helper, "Tick reads the montage as playing", Boolean.TRUE.equals(runner.variable("playing")));
         assertTrue(
@@ -268,27 +264,25 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A montage stopped from inside a window closes that window</b>, and that is the whole
-     * reason the runtime answers this question rather than a graph variable.
+     * A montage stopped from inside a window closes that window, which is the whole reason the runtime answers this
+     * question rather than a graph variable.
      *
-     * <p>Interrupting a montage part-way is the feature ({@code Montage In Window}): a recovery marks
-     * itself interruptible, something cuts in, and the montage goes away <i>while its window is
-     * open</i>. A graph keeping the same state in a boolean has to clear it on every path out — the
-     * end, a section jump, a stop, an interruption, the entity unloading — and the one it forgets
-     * leaves the character permanently interruptible, with nothing to see and nothing logged. Here the
+     * <p>Interrupting a montage part-way is the feature ({@code Is Montage Window Open}): a recovery marks itself
+     * interruptible, something cuts in, and the montage goes away while its window is open. A graph keeping the same
+     * state in a boolean has to clear it on every path out (the end, a section jump, a stop, an interruption, the
+     * entity unloading), and the one it forgets leaves the character permanently interruptible, silently. Here the
      * close is the same code that ends the notify.
      *
-     * <p>⚠️ Asserted on <b>both</b> the runtime's own answer and the graph's variable: the player could
-     * be right while the node read the wrong tree, and the node could be right while the player leaked
-     * the count.
+     * <p>Asserted on both the runtime's own answer and the graph's variable: the player could be right while the node
+     * read the wrong tree, and the node could be right while the player leaked the count.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMontageCutShortInsideAWindowClosesIt(GameTestHelper helper) {
         CompoundTag script = attackScript();
-        // ⚠️ A long window — 0.2 s to 0.8 s — and not {@link #attack}'s 0.2 s one, so that the close
-        // asserted below cannot be the window simply running out on its own: the montage is stopped
-        // around 0.25 s and the check is given four ticks, while this window's own end is eleven away.
+        // A long window, 0.2 s to 0.8 s, not attack()'s 0.2 s one, so the close asserted below cannot be the window
+        // running out on its own: the montage is stopped around 0.25 s and the check is given four ticks, while this
+        // window's own end is eleven away.
         Montage montage = ESGameTestHelpers.montageOf(
                 "attack",
                 "swing",
@@ -332,8 +326,8 @@ public final class MontageScriptGameTest {
 
         // cut it short where it stands, which is what a light attack over a recovery does
         component.montages().stop(0f, montage);
-        // ⚠️ Given a few ticks rather than asserted on the spot: a stop asks for a blend-out, and the
-        // instance — and with it its windows — goes on the advance after the blend finishes.
+        // Given a few ticks rather than asserted on the spot: a stop asks for a blend-out, and the instance, and with
+        // it its windows, goes on the advance after the blend finishes.
         until(
                 helper,
                 pig,
@@ -359,15 +353,15 @@ public final class MontageScriptGameTest {
 
     /**
      * The target pin (design doc 24 §12.3), in the one shape that tells "the owner" from "the
-     * first blueprint on the tree": the character's root has a blueprint <b>and</b> a child
+     * first blueprint on the tree": the character's root has a blueprint and a child
      * {@code weapon} has its own, with a script on each.
      *
      * <ul>
      *   <li>The character's script aims Play Montage at the weapon through
-     *       {@code Get Owner → Get Object("weapon")}: the montage plays on the weapon's
+     *       {@code Get Owner → Find Object("weapon")}: the montage plays on the weapon's
      *       blueprint, not the character's. A target wired to nothing plays nowhere.</li>
-     *   <li>The weapon's script plays with the target <b>unwired</b>: that lands on the weapon —
-     *       its owner — and not on the tree's first blueprint, which is the character's.</li>
+     *   <li>The weapon's script plays with the target unwired: that lands on the weapon (its
+     *       owner), not on the tree's first blueprint, which is the character's.</li>
      *   <li>Each script hears its own object's montages: the weapon's On Montage Started heard
      *       the plays on the weapon; the character's stayed silent until a montage was played on
      *       the character itself, which the weapon's then did not hear.</li>
@@ -405,8 +399,8 @@ public final class MontageScriptGameTest {
                     root.addChild(weapon);
                 });
         component.setUpdateRateOptimization(false);
-        // ⚠️ the live one, not the one built above: giveBody instantiates the tree from what the
-        // supplier returned, so the objects in it are copies — the helper fetches its own the same way
+        // the live one, not the one built above: giveBody instantiates the tree from what the supplier returned, so
+        // the objects in it are copies (the helper fetches its own the same way)
         ESObject weapon = component.owner().findByName("weapon");
         AnimationBlueprintComponent weaponBlueprint =
                 resolveLive(weapon.getComponent(AnimationBlueprintComponent.class));
@@ -483,15 +477,15 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * A <b>component</b> in the target pin, which is what {@code ESTarget} bought. Two plays, one for
-     * each half of {@code ScriptTargets.component}:
+     * A component in the target pin, which is what {@code ESTarget} bought. Two plays, one for each half of
+     * {@code ScriptTargets.component}:
      *
      * <ul>
-     *   <li>Aimed at the weapon's <b>blueprint component</b> ({@code Get ESComponent}): that exact
-     *       player, with no search at all. Before this the finest aim available was the object, and a
-     *       tree with two blueprints could only be reached through whichever one a walk found first.</li>
-     *   <li>Aimed at the owner's <b>script component</b> — not a blueprint at all: the object it sits
-     *       on, searched as usual, so it lands on the character's own player. A component names a
+     *   <li>Aimed at the weapon's blueprint component ({@code Get ESComponent}): that exact player, with no search at
+     *       all. Aiming at the object instead reaches a tree with two blueprints only through whichever one a walk
+     *       finds first.</li>
+     *   <li>Aimed at the owner's script component, not a blueprint at all: the object it sits on, searched as usual,
+     *       so it lands on the character's own player. A component names a
      *       place as well as a behaviour (Unity's rule); it is not an error to name the wrong one.</li>
      * </ul>
      */
@@ -554,18 +548,16 @@ public final class MontageScriptGameTest {
     private static final String OTHER_MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/other.es_montage.nbt)";
 
     /**
-     * <b>Which montages an entry hears.</b> Two montages that share a name and a notify — the case
-     * the old filter could not tell apart, because it compared the montage's free-text {@code name}
-     * field and nothing else. Each of the three ways of naming a set is asserted on both:
+     * Which montages an entry hears. Two montages that share a name and a notify, which a filter comparing only the
+     * montage's free-text {@code name} cannot tell apart. Each of the three ways of naming a set is asserted on both:
      *
      * <ul>
-     *   <li>by <b>reference</b>: the one asset, and not the other one called the same;</li>
-     *   <li>by <b>tag</b>: every montage carrying it, whatever it is called;</li>
-     *   <li>by <b>name</b>: what every saved graph does, still both of them — which is the reason
-     *       the other two exist.</li>
+     *   <li>by reference: the one asset, and not the other one called the same;</li>
+     *   <li>by tag: every montage carrying it, whatever it is called;</li>
+     *   <li>by name: what every saved graph does, still both of them, which is the reason the other two exist.</li>
      * </ul>
      *
-     * <p>And the notify entry's new montage restriction: a {@code DamageWindow} on one montage only.
+     * <p>And the notify entry's montage restriction: a {@code DamageWindow} on one montage only.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -603,9 +595,9 @@ public final class MontageScriptGameTest {
         frames = 0;
         until(helper, pig, "the script is running", () -> scripted.runner() != null, 3);
         EsScriptRunner runner = scripted.runner();
-        // ⚠️ And that it is LISTENING. A montage event is raised synchronously inside play(), so a
-        // play made before the component has subscribed is not late — it is never heard at all.
-        // Subscribing happens on the component's tick, one after the runner appears.
+        // And that it is listening: a montage event is raised synchronously inside play(), so a play made before the
+        // component has subscribed is never heard at all. Subscribing happens on the component's tick, one after the
+        // runner appears.
         int subscribed = frames + 2;
         until(helper, pig, "the component subscribed to the player", () -> frames >= subscribed, 3);
 
@@ -664,8 +656,8 @@ public final class MontageScriptGameTest {
         setFilter(window, "notify", "DamageWindow");
         setFilter(window, "montage", MONTAGE_REF);
         wire(model, window, "next", setFrom(model, "window", window, "name", 300, 600), "trigger");
-        // the same window's END, restricted by TAG — so it can only run if the delivery still knows
-        // which montage it came from. Writes the ref pin, which is the other half of that.
+        // the same window's END, restricted by tag, so it can only run if the delivery still knows which montage it
+        // came from. Writes the ref pin, which is the other half of that.
         NodeModel closed = addEvent(model, MontageEvents.NOTIFY_END, new Vector2f(0, 800));
         setFilter(closed, "notify", "DamageWindow");
         setFilter(closed, "montage", MontageFilter.forTag("attack"));
@@ -674,16 +666,15 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * <b>{@code MontageFilter}'s copy of LDLib2's resource-path pattern has not drifted.</b>
+     * {@code MontageFilter}'s copy of LDLib2's resource-path pattern has not drifted.
      *
-     * <p>A filter has to tell a library <b>reference</b> from a montage <b>name</b>, and the answer
-     * is the serialisation contract {@code IResourcePath.getPathWithType()} writes. The runtime
-     * layer may not import that class — it lives in LDLib2's editor package and
-     * {@code ArchitectureGuardTest} forbids the dependency, because these classes also run on a
-     * dedicated server — so the pattern is copied, and this is what keeps the copy honest.
+     * <p>A filter has to tell a library reference from a montage name, and the answer is the serialisation contract
+     * {@code IResourcePath.getPathWithType()} writes. The runtime layer may not import that class (it lives in LDLib2's
+     * editor package and {@code ArchitectureGuardTest} forbids the dependency, because these classes also run on a
+     * dedicated server), so the pattern is copied, and this keeps the copy honest.
      *
-     * <p>⚠️ A GameTest and not a unit test: {@code IResourcePath}'s own initialiser builds codecs
-     * against the game's registries, and loading it without a game throws.
+     * <p>A GameTest and not a unit test: {@code IResourcePath}'s own initialiser builds codecs against the game's
+     * registries, and loading it without a game throws.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -697,24 +688,21 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * <b>A window closed by its montage <i>ending</i> still reaches the entry that filtered for it.</b>
+     * A window closed by its montage ending still reaches the entry that filtered for it.
      *
-     * <p>The case the filtering test above does not reach: its window closes in the middle of the
-     * play. This one is still open when the play ends, so its END is the leftover kind — and a
-     * review round argued those arrive after {@code MontagePlayer.advance} has dropped the instance
-     * the delivery is filtered against, which would make every montage filter refuse and the entry
-     * never run. This says it does run; the ordering is safe. Written down as a test rather than as
-     * a reply, because "it happens to be safe" is the kind of thing a later change quietly breaks.
+     * <p>The case the filtering test above does not reach: this window is still open when the play ends, so its END is
+     * the leftover kind. Those could arrive after {@code MontagePlayer.advance} has dropped the instance the delivery is
+     * filtered against, which would make every montage filter refuse and the entry never run. This pins that the
+     * ordering is safe, because "it happens to be safe" is what a later change quietly breaks.
      *
-     * <p>⚠️ The filter is a <b>tag</b> on purpose: a tag can only be tested against the montage
-     * object itself, so this fails if the delivery loses it — an assertion on the notify's name
-     * alone would pass either way.
+     * <p>The filter is a tag on purpose: a tag can only be tested against the montage object itself, so this fails if
+     * the delivery loses it; an assertion on the notify's name alone would pass either way.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aWindowClosedByTheMontageEndingStillReachesItsEntry(GameTestHelper helper) {
-        // the window OUTLASTS the montage, so its END is the leftover kind — closed because the play
-        // ended under it rather than because the playhead reached its end
+        // the window outlasts the montage, so its END is the leftover kind: closed because the play ended under it,
+        // not because the playhead reached its end
         Montage attack = taggedMontageOf(
                 "twin",
                 "swing",
@@ -797,9 +785,9 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * The fallback in {@code playerOn}: a script on the root, whose object has <b>no</b> blueprint
+     * The fallback in {@code playerOn}: a script on the root, whose object has no blueprint
      * component; the mesh and its blueprint sit on a child. Play Montage with the target unwired
-     * lands on the child's blueprint — the first below the owner — rather than on nothing.
+     * lands on the child's blueprint (the first below the owner) rather than on nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -937,7 +925,7 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * ⭐ <b>Montage Play</b> — Unreal's {@code Montage_Play}, the play without callbacks (what a notify's script, which holds
+     * Montage Play, Unreal's {@code Montage_Play}: the play without callbacks (what a notify's script, which holds
      * no task, plays with): the montage plays on the script's own blueprint, and hands back its duration at the rate it
      * was given when asked for that.
      */
@@ -1144,11 +1132,9 @@ public final class MontageScriptGameTest {
                 6);
         assertEq(helper, "each with its own id", runner.variable("playedA"), runner.variable("interruptedA"));
         assertEq(helper, "each with its own id (B)", runner.variable("playedB"), runner.variable("interruptedB"));
-        // ⚠️ Waited on the player, not on the frame counter. This used to read
-        // `until(..., () -> frames >= 12, 12)`, whose condition IS the loop's own limit: it could
-        // not fail, ran no matter what the montages did, and would have been just as green with
-        // the stop removed. What makes "neither reported Completed" mean anything is that both
-        // instances are gone — after which no callback of any kind can still arrive.
+        // Waited on the player, not on the frame counter: a condition that is the loop's own limit cannot fail and
+        // would be just as green with the stop removed. What makes "neither reported Completed" mean anything is that
+        // both instances are gone, after which no callback can still arrive.
         until(
                 helper,
                 pig,
@@ -1169,7 +1155,7 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * A montage as an exposed <b>variable</b> (design doc 24 §12.9): the script declares
+     * A montage as an exposed variable (design doc 24 §12.9): the script declares
      * {@code attack} of the montage asset type with no default, the instance is given the asset in
      * the Inspector (here through the same call), and Play Montage plays whatever the variable
      * names. Unset, it plays nothing.
@@ -1232,13 +1218,12 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * <b>Montage Set Play Rate / Get Montage Play Rate</b> on a montage that is already playing —
-     * Unreal's {@code Montage_SetPlayRate} / {@code Montage_GetPlayRate} (both BlueprintCallable,
-     * {@code AnimInstance.h:681-719}). {@code Play Montage}'s own rate pin can only decide the speed
-     * at the start; this is the pair that changes it afterwards.
+     * Montage Set Play Rate / Get Montage Play Rate on a montage that is already playing: Unreal's
+     * {@code Montage_SetPlayRate} / {@code Montage_GetPlayRate}, both BlueprintCallable. {@code Play Montage}'s own
+     * rate pin can only decide the speed at the start; this is the pair that changes it afterwards.
      *
-     * <p>⚠️ The rate read back is not the whole assertion — a getter echoing a setter proves nothing
-     * about the montage. What is asserted after it is that <b>the playhead moves at the new rate</b>.
+     * <p>The rate read back is not the whole assertion, since a getter echoing a setter proves nothing about the
+     * montage: what is asserted after it is that the playhead moves at the new rate.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1274,8 +1259,8 @@ public final class MontageScriptGameTest {
         var instance = component.montages().instances().get(0);
         assertEq(helper, "and the instance itself is at that rate", 0.5f, instance.playRate());
 
-        // ⚠️ The part a getter cannot fake: eight frames at 0.5 must cover about half of what rate
-        // 1 would — and a quarter of the 2 it was played at.
+        // The part a getter cannot fake: eight frames at 0.5 must cover about half of what rate 1 would, and a
+        // quarter of the 2 it was played at.
         float before = instance.position();
         for (int i = 0; i < 8; i++) {
             frameThenTick(pig);
@@ -1340,7 +1325,7 @@ public final class MontageScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>On Completed wired back into its own Play Montage plays the montage again</b> — the callback came back
+     * On Completed wired back into its own Play Montage plays the montage again: the callback came back
      * in a run that still carried it, and a node that took it a second time fired On Completed at once instead of
      * playing. The Do Once in the loop is what makes that a failure rather than a hung server.
      */

@@ -17,10 +17,10 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A level's limit on moving ragdolls</b> (doc 56 §20.13): past it, the slowest of those down a while is held where it
+ * A level's limit on moving ragdolls (doc 56 §20.13): past it, the slowest of those down a while is held where it
  * lies, and of those all just down the first to fall — static, still, still drawn where they lie, weighing what they did —
  * a body with only an arm simulating is no ragdoll and never held, a push lets a held one go, down again as the newest, so
- * the next oldest is held instead, and room again lets the held one go. ⚠️ A batch each: the limit is the level's, and
+ * the next oldest is held instead, and room again lets the held one go. A batch each: the limit is the level's, and
  * the ragdolls of tests running beside it in the same level would be counted and held too.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -42,7 +42,7 @@ public final class RagdollLimitGameTest {
     }
 
     /**
-     * ⭐ Two may move; three fall one after another, beside a fourth with only an arm let go. The first is held — its root
+     * Two may move; three fall one after another, beside a fourth with only an arm let go. The first is held — its root
      * body static, its pose still — the arm never; pushed, the first moves again and the second is held instead.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
@@ -89,7 +89,7 @@ public final class RagdollLimitGameTest {
                             bodies.body(bodies.indexOf("body")).type() == BodyType.STATIC
                                     && first.physics.isSimulatingPhysics(null)
                                     && first.physics.isBlending());
-                    // ⚠️ static, Box3D weighs it nothing: what a script reads of it is its rest mass
+                    // static, Box3D weighs it nothing: what a script reads of it is its rest mass
                     assertTrue(
                             helper,
                             "held, it weighs what it did: " + mass[0] + " kg, now " + first.physics.mass(),
@@ -151,7 +151,7 @@ public final class RagdollLimitGameTest {
     }
 
     /**
-     * ⭐ Down over a second, the slowest is held, not the first added: three drift without gravity at 6, 3 and 1 a
+     * Down over a second, the slowest is held, not the first added: three drift without gravity at 6, 3 and 1 a
      * second; with room for three, a fourth falls — slower still in its first tick, but new, so it falls on.
      */
     @GameTest(template = "empty", batch = BATCH + "_speed", timeoutTicks = 200)
@@ -220,7 +220,7 @@ public final class RagdollLimitGameTest {
     }
 
     /**
-     * ⭐ A held ragdoll that stops being one by a path that does not let it go first — Update Joints From Animation on, its
+     * A held ragdoll that stops being one by a path that does not let it go first — Update Joints From Animation on, its
      * joints driven to an angle: an active ragdoll, one getting up — is let go, not left static for good.
      */
     @GameTest(template = "empty", batch = BATCH + "_none", timeoutTicks = 100)

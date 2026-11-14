@@ -36,14 +36,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The debugger's collider reading</b> — {@link ColliderReading}, taken off a volume on a real body in a real
+ * The debugger's collider reading — {@link ColliderReading}, taken off a volume on a real body in a real
  * level: whether it is on and why, whether it is in the world and why not, what it overlaps and ignores.
  *
  * <p>A GameTest for the reason {@code ColliderGameTest} is one: the reasons a volume is out of the world are
  * decided by its tick against a pose, a body and a collision world, and a unit test would be testing stubs of
  * all three. What the debugger then says of a reading is {@code ColliderDebuggerTest}'s.
  *
- * <p>⚠️ The ones that need a query skip without the natives, as {@code ColliderGameTest}'s do — except the first,
+ * <p>The ones that need a query skip without the natives, as {@code ColliderGameTest}'s do — except the first,
  * because "no backend" is itself a reason a reading has to give.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -96,7 +96,7 @@ public final class ColliderDebugGameTest {
     }
 
     /**
-     * ⭐ A hurt box as authored: its profile and type, on by its own switch, reporting nothing, in the world —
+     * A hurt box as authored: its profile and type, on by its own switch, reporting nothing, in the world —
      * or, on a machine with no collision backend (a supported state, doc 41 §3.4), out of it and saying so.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -130,7 +130,7 @@ public final class ColliderDebugGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A blade an attack window borrows reads as borrowed</b> — on, with its switch still off and its
+     * A blade an attack window borrows reads as borrowed — on, with its switch still off and its
      * profile untouched — and a write during the borrow reads as overruling it. "On" alone is what a blade that
      * hits outside its window would say too.
      */
@@ -185,7 +185,7 @@ public final class ColliderDebugGameTest {
     }
 
     /**
-     * ⭐⭐ <b>What a volume holds is listed</b>: another entity's body and that entity's volume, each by what it
+     * What a volume holds is listed: another entity's body and that entity's volume, each by what it
      * is — and an entity it is told to ignore leaves the first list for the second.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -235,7 +235,7 @@ public final class ColliderDebugGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Out of the world, and why</b> — switched off, on a bone nothing poses (a dedicated server's every
+     * Out of the world, and why — switched off, on a bone nothing poses (a dedicated server's every
      * joint outside a montage window), its body taking no part — and back in, with nothing to say, when the
      * reason goes.
      */
@@ -298,14 +298,14 @@ public final class ColliderDebugGameTest {
     }
 
     /**
-     * ⚠️ <b>Fifteen fields written by hand</b> — {@code StreamCodec.composite} stops at six — through the
+     * Fifteen fields written by hand — {@code StreamCodec.composite} stops at six — through the
      * envelope the server sends, found by the address the client watches. A borrowed blade ignoring a pig, so the
      * lists and the counts have something in them.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aReadingSurvivesTheWire(GameTestHelper helper) {
-        // ⚠️ asked, not done here: registering it in the test passed with the bootstrap line gone
+        // asked, not done here: registering it in the test would pass with the bootstrap line gone
         assertTrue(
                 helper,
                 "the common setup registers the collider's reading",

@@ -36,7 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
 
 /**
- * <b>How a body on a base is carried</b> (doc 58-2): the base settled at the end of the tick along the body's down,
+ * How a body on a base is carried (doc 58-2): the base settled at the end of the tick along the body's down,
  * the carry after the level's tick for a base that moves after its rider, what a body leaving takes along, a replay
  * catching up with a base that has moved on, the server comparing a claim on the base it is made on, and a watcher
  * drawing a rider on the base as it sees the base.
@@ -49,7 +49,7 @@ public final class BaseCarryGameTest {
     private static final TestPlatforms PLATFORMS = TestPlatforms.KIND;
 
     /**
-     * ⭐ <b>A lift going down faster than a body falls keeps its rider.</b> The base used to be looked for at the top of
+     * A lift going down faster than a body falls keeps its rider. The base used to be looked for at the top of
      * the tick, before the carry, in 0.08 under the feet: a lift down faster than that per tick had gone from under the
      * body by the time it looked, and the body fell after it. Found at the end of the tick, after the carry took the
      * body down with it, the lift is under the feet.
@@ -82,7 +82,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A base that moves after its rider's tick carries the rider before the tick is out</b> — and only once: the
+     * A base that moves after its rider's tick carries the rider before the tick is out — and only once: the
      * rider's own next tick finds nothing left to carry. What a rigid body stepped after the entities, or an entity
      * ticking after the rider, used to leave a tick behind.
      */
@@ -119,7 +119,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐ <b>A body leaving a base takes along what the base says a point of it goes at</b> — Unreal's jump off a moving
+     * A body leaving a base takes along what the base says a point of it goes at — Unreal's jump off a moving
      * platform, at the feet: a kind that knows its speed (a rigid body) is asked, whichever way round it and the body
      * tick. Here it moves after the body, so the tick of the jump itself carries nothing.
      */
@@ -155,7 +155,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body running two frames in one tick leaves an entity base at its speed, once</b> — a server's copy of a
+     * A body running two frames in one tick leaves an entity base at its speed, once — a server's copy of a
      * client's body runs none in one tick and two in the next. The speed is the entity's own last tick, which does not
      * care; the carry since the body's last frame was the base's travel over two ticks, and read as one tick's it sent
      * the body off at twice the boat's speed.
@@ -195,7 +195,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐ <b>A boat moved outside its own tick still gives its speed</b> — rowed by another player, it is moved when that
+     * A boat moved outside its own tick still gives its speed — rowed by another player, it is moved when that
      * player's packet is handled and its own tick sees it stand still ({@code xo} is where it already was). Measured
      * between the ends of the level's ticks, the jump takes the boat's speed all the same.
      */
@@ -232,7 +232,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐ <b>A jump far from a big deck's middle is still a jump on the deck</b> — "off the deck" is measured from where
+     * A jump far from a big deck's middle is still a jump on the deck — "off the deck" is measured from where
      * the body left it, not from the deck's middle: twenty blocks out on a long ship, the jump is still measured against
      * the ship.
      */
@@ -263,7 +263,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐ <b>A base made again under the same key keeps its rider</b> — a rigid body's replica is rebuilt when its shapes
+     * A base made again under the same key keeps its rider — a rigid body's replica is rebuilt when its shapes
      * change (building on a ship): the handle held goes invalid, and the base is looked up again by its key rather than
      * fallen off for a tick (the client not carried while the server is, a correction after).
      */
@@ -303,7 +303,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body teleported off a turning base after its tick is not swung about it</b> — the carry after the level's
+     * A body teleported off a turning base after its tick is not swung about it — the carry after the level's
      * tick would measure it against the base from where the teleport put it, and swing it about the base's pivot with
      * the teleport's distance for a lever. It is left where it was put, and its next tick asks what it stands on.
      */
@@ -337,7 +337,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A correction with nothing to replay, on a boat that has moved on</b> — the restore puts the body where the
+     * A correction with nothing to replay, on a boat that has moved on — the restore puts the body where the
      * server saw the boat, and the next tick carries it to where this side has the boat, rather than asking what it
      * stands on there (nothing, in mid-air where the boat was) and falling off. On a LAN the correction mostly names
      * the newest move, so there is nothing to replay.
@@ -384,7 +384,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐ <b>A replay re-reads a request made on a turning deck against the deck as it is turned now</b> — Unreal converts
+     * A replay re-reads a request made on a turning deck against the deck as it is turned now — Unreal converts
      * at simulation time and does not rewind bases. Pushed "forward on the deck" while it faced one way, replayed after
      * a quarter turn, the push goes the deck's new forward.
      */
@@ -432,7 +432,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A correction on a base that has moved on since</b> — bases are not rewound (Unreal's reconcile): the state
+     * A correction on a base that has moved on since — bases are not rewound (Unreal's reconcile): the state
      * is put back where the server measured it on the base, the first replayed tick catches the body up with all the
      * base's travel since, and the rest carry nothing. The correction arrives as bytes, with no live base behind it, as
      * one from a server does: the replay finds the base again by its reference. A replay that did not carry left the
@@ -480,7 +480,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The server compares a claim made on a base on that base</b> — Unreal's reconcile on the relative location.
+     * The server compares a claim made on a base on that base — Unreal's reconcile on the relative location.
      * The client sees the base somewhere else in the world (a round trip and an interpolation apart), so the same place
      * on the deck is a different place in the world: compared in the world, every move on a moving base would be
      * corrected. A claim made on another base, or none, is compared in the world.
@@ -579,7 +579,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A claim made in the air off a deck is compared on the deck it left</b>, till the body comes down: the two
+     * A claim made in the air off a deck is compared on the deck it left, till the body comes down: the two
      * ends put the body in the air off the deck each sees, and have it go the same way from the same spot on it. A claim
      * on a base the body did not leave is compared in the world.
      */
@@ -689,7 +689,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A correction made in the air off a deck puts the body off the deck as this end sees it</b>: the server's
+     * A correction made in the air off a deck puts the body off the deck as this end sees it: the server's
      * place relative to its deck, on this end's deck — not the server's world position, which off a deck the two ends
      * see apart is off this end's deck by that much, and would come down elsewhere on it.
      */
@@ -737,7 +737,7 @@ public final class BaseCarryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A watcher draws a rider on the base as the watcher sees the base</b>, not where the server saw it: the two
+     * A watcher draws a rider on the base as the watcher sees the base, not where the server saw it: the two
      * are a round trip and an interpolation apart, and a rider placed by the server's capture slides about on the deck
      * it is drawn on (Unreal's does, doc 58 UE §7 #26).
      */

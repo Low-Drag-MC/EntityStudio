@@ -45,14 +45,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A boss bar</b> (doc 52 §4.18.7): Minecraft's own, on the screens of the players a body's {@link BossBarComponent}
+ * A boss bar (doc 52 §4.18.7): Minecraft's own, on the screens of the players a body's {@link BossBarComponent}
  * shows it to — how full it is, what it says, and who sees it.
  *
  * <p>Read where a player reads it. Each player here is a real one in the level, over a connection whose packets the test
  * reads back, and what its screen draws is what those packets say: the client's half, {@code BossHealthOverlay.update},
  * replayed ({@link Screen}). The bodies are pigs with the bar on a prefab.
  *
- * <p>⚠️ Every test but one does its whole work inside its first tick — the body's tree ticked by hand, then the server's
+ * <p>Every test but one does its whole work inside its first tick — the body's tree ticked by hand, then the server's
  * pass over the bars ({@link #tick}) — and takes its players and its pig out of the level before it ends, passed or
  * failed: GameTest lays these one-block tests a few blocks apart, so a player left standing would be within a neighbour's
  * radius. The one that needs the server's own ticks — the players a body is sent to — has a batch to itself.
@@ -86,7 +86,7 @@ public class BossBarGameTest {
     }
 
     /**
-     * <b>One player's screen</b>: the bars its client draws, from the boss bar packets its connection was handed — the
+     * One player's screen: the bars its client draws, from the boss bar packets its connection was handed — the
      * client's {@code BossHealthOverlay.update}, which keeps one bar per id an add gave it and takes it away on a remove.
      *
      * <p>An update for a bar the client was never given is a crash there ({@code events.get(id)} is null), so it is a
@@ -320,7 +320,7 @@ public class BossBarGameTest {
     // ---- how full ----
 
     /**
-     * ⭐ <b>A body's health over its ceiling</b>, read off its ability system: three quarters at fifteen of twenty, to the
+     * A body's health over its ceiling, read off its ability system: three quarters at fifteen of twenty, to the
      * players who see it — and a tick in which nothing changed tells them nothing.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -350,7 +350,7 @@ public class BossBarGameTest {
         });
     }
 
-    /** <b>Any two attributes</b>: stamina over its ceiling, for a bar that is not health. */
+    /** Any two attributes: stamina over its ceiling, for a bar that is not health. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void itShowsAnyPairOfAttributes(GameTestHelper helper) {
@@ -373,7 +373,7 @@ public class BossBarGameTest {
     }
 
     /**
-     * <b>No ability system: the body's own health over its own ceiling</b>, which a living body has of itself — and a
+     * No ability system: the body's own health over its own ceiling, which a living body has of itself — and a
      * pair there is nothing to read for leaves the bar where it was rather than emptying it.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -402,7 +402,7 @@ public class BossBarGameTest {
     // ---- who sees it ----
 
     /**
-     * ⭐ <b>Those within the radius</b>, and only those — 3.6 blocks off is in a radius of four, 4.5 is not: one stepping
+     * Those within the radius, and only those — 3.6 blocks off is in a radius of four, 4.5 is not: one stepping
      * in sees it at the next tick, one stepping out stops — the server's pass alone, with the body not ticked at all, as
      * one beyond simulation distance is not.
      */
@@ -436,7 +436,7 @@ public class BossBarGameTest {
     }
 
     /**
-     * ⭐ <b>Those a script added</b>, whichever the audience — a script-only bar shows to nobody else — at once, until
+     * Those a script added, whichever the audience — a script-only bar shows to nobody else — at once, until
      * taken back; taking back one the audience holds anyway leaves it on their screen, untouched. Anything that is not a
      * player is no-one.
      */
@@ -489,7 +489,7 @@ public class BossBarGameTest {
     }
 
     /**
-     * ⭐ <b>An added player keeps it through a respawn</b> — a respawn makes them a new player object (with the old one's
+     * An added player keeps it through a respawn — a respawn makes them a new player object (with the old one's
      * entity id, so the two are equal to Minecraft), and Minecraft's own {@code /bossbar} keeps its players by who they
      * are. The bar is shown to the new object, not left on the removed one.
      */
@@ -528,7 +528,7 @@ public class BossBarGameTest {
     }
 
     /**
-     * ⭐ <b>An added player who leaves and comes back sees it again</b> — the same player on a new connection, as
+     * An added player who leaves and comes back sees it again — the same player on a new connection, as
      * Minecraft's own {@code /bossbar} shows its players again when they join.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -563,7 +563,7 @@ public class BossBarGameTest {
     // ---- what it says ----
 
     /**
-     * ⭐ <b>The body's name, until it is given a title</b> — its name tag's when it gets one, at the next tick; a title is a
+     * The body's name, until it is given a title — its name tag's when it gets one, at the next tick; a title is a
      * language key, translated on the client; an empty one is the name again. The look and Minecraft's three switches go
      * out as set on the prefab, and as a script changes them.
      */
@@ -638,7 +638,7 @@ public class BossBarGameTest {
     // ---- on and off ----
 
     /**
-     * ⭐ <b>Hidden, it keeps who it is shown to</b> — Minecraft's {@code setVisible}: off every screen, and one stepping into
+     * Hidden, it keeps who it is shown to — Minecraft's {@code setVisible}: off every screen, and one stepping into
      * the radius meanwhile is held but shown nothing; shown again, on every screen it holds.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -673,7 +673,7 @@ public class BossBarGameTest {
     }
 
     /**
-     * ⭐ <b>Switched off, it is off every screen</b>; switched back on, it is back on the audience's and on those a script
+     * Switched off, it is off every screen; switched back on, it is back on the audience's and on those a script
      * had added — they were not forgotten — and hidden while it was off, it comes back hidden, holding them all.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -722,7 +722,7 @@ public class BossBarGameTest {
     }
 
     /**
-     * ⭐ <b>A dead body's bar is empty</b>, and stays on the screen while the body is there to see; when Minecraft takes the
+     * A dead body's bar is empty, and stays on the screen while the body is there to see; when Minecraft takes the
      * body away, the bar goes with it.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -751,12 +751,12 @@ public class BossBarGameTest {
     }
 
     /**
-     * ⭐ <b>The players the body is sent to</b> — the wither's bar, and the default: a player near enough to be sent the body
+     * The players the body is sent to — the wither's bar, and the default: a player near enough to be sent the body
      * sees it, one it is not sent to does not — however near, with the radius at 512 — and one that walks out of range
      * stops. While it is sent the body, the other two audiences still decide: script only, it is not shown; a radius of
      * one, it is not either.
      *
-     * <p>⚠️ The server's own ticks, the only test here that needs them: being sent a body waits for the chunk it stands in
+     * <p>The server's own ticks, the only test here that needs them: being sent a body waits for the chunk it stands in
      * to reach the player's client, and that client acknowledging it. The players here acknowledge each batch of chunks as a
      * client does, and are moved as their client's move would.
      */
@@ -830,7 +830,7 @@ public class BossBarGameTest {
 
     // ---- saved ----
 
-    /** <b>What an author set is saved and read back</b>, the attribute pair and the vanilla enums with it. */
+    /** What an author set is saved and read back, the attribute pair and the vanilla enums with it. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void whatAnAuthorSetIsSavedAndReadBack(GameTestHelper helper) {

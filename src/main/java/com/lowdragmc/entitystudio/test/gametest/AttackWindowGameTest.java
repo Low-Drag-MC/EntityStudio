@@ -50,7 +50,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A swing that hits</b> — {@code AttackNotify} on a server, against real bodies in a real level
+ * A swing that hits — {@code AttackNotify} on a server, against real bodies in a real level
  * (design doc 32 §5): the window opens, the blade is swept from tick to tick, the body it passes
  * through is hit once, and the part is named.
  *
@@ -59,7 +59,7 @@ import org.joml.Vector3f;
  * <p>Three pigs in a row along x, a block apart — their boxes are 0.9 wide, so they do not touch
  * and vanilla never pushes them. The middle one attacks: its prefab has a {@code Hand} bound to
  * the rig's {@code spine} joint carrying an {@code es:attack} sphere of {@link #HAND_RADIUS}, and
- * the montage's clip raises that joint <b>straight up</b> by four blocks a second. Vertical on
+ * the montage's clip raises that joint straight up by four blocks a second. Vertical on
  * purpose: a spawned pig faces wherever it likes, and nothing here may depend on that.
  *
  * <p>The neighbours carry hurt spheres of {@link #HURT_RADIUS}. Reach is
@@ -74,13 +74,12 @@ import org.joml.Vector3f;
  *   <tr><td>High, left pig</td><td>4.0</td><td>3.337</td><td>tick 16 — after the window closed</td></tr>
  * </table>
  *
- * <p>⚠️ <b>The chest is at 2.06 and not at 2.0</b>: the hand moves 0.2 of a block per tick, and
- * 2.06 puts the moment it comes into reach in the <i>middle</i> of tick six's step (1.3 → 1.5)
- * rather than four centimetres from its edge. Which tick a hit lands on is an assertion this file
- * makes on purpose (see {@link #aSwingHitsTheBodyOnceNamesThePartAndSeesThisTicksPose}), so the
+ * <p>The chest is at 2.06 and not at 2.0: the hand moves 0.2 of a block per tick, and 2.06 puts the moment it comes
+ * into reach in the middle of tick six's step (1.3 → 1.5) rather than four centimetres from its edge. Which tick a hit
+ * lands on is asserted on purpose (see {@link #aSwingHitsTheBodyOnceNamesThePartAndSeesThisTicksPose}), so the
  * fixture must not leave it near a boundary.
  *
- * <p>⚠️ Skips when the natives are absent, like every query test — see
+ * <p>Skips when the natives are absent, like every query test — see
  * {@link CollisionBackendGameTest}.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -121,7 +120,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * The spine <b>stands still and then jumps two blocks in one tick</b>, from below everything
+     * The spine stands still and then jumps two blocks in one tick, from below everything
      * the fixture can hit to above it: 0.9 until 0.2 s, 2.9 at 0.25 s, and there for the rest.
      * Two blocks a tick is what a sweep is for — see {@link #aFastBladeTunnelsPastTheBodyUnlessItIsSwept}.
      */
@@ -192,12 +191,11 @@ public final class AttackWindowGameTest {
     private static Attacker attacker(
             GameTestHelper helper, BlockPos at, Clip clip, Montage montage, int handJoint, float handRadius) {
         Pig pig = pig(helper, at);
-        // ⚠️ The rig is wired HERE, in the template, and not on the live tree afterwards — because
-        // that is the path a real prefab takes. A prefab is instantiated by copying its template:
-        // the bone array is restored through the persisted field (the copy keeps the ids, so it
-        // names the copy's own bones), and setBones is never called on the component that ends up
-        // running. So this is the only arrangement in which binding has to happen where it really
-        // happens — when the component is enabled.
+        // The rig is wired here, in the template, not on the live tree afterwards, because that is the path a real
+        // prefab takes: it is instantiated by copying its template, the bone array is restored through the persisted
+        // field (the copy keeps the ids, so it names the copy's own bones), and setBones is never called on the
+        // component that ends up running. So binding has to happen where it really happens: when the component is
+        // enabled.
         var instance = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("attacker");
             AnimationBlueprintComponent abp = new AnimationBlueprintComponent();
@@ -214,10 +212,9 @@ public final class AttackWindowGameTest {
             return root;
         });
         assertTrue(helper, "the attacker's tree built", instance != null);
-        // ⚠️⚠️ Everything from the INSTANCE. What the builder returned is a template: it is
-        // deep-copied with fresh ids, and the objects it made are never ticked, never posed and
-        // never in the collision world. Held on to by mistake, every sign of life reads false while
-        // the body next to it swings perfectly well — which cost this file an afternoon.
+        // Everything from the instance. What the builder returned is a template: it is deep-copied with fresh ids, and
+        // the objects it made are never ticked, posed or in the collision world. Held on to by mistake, every sign of
+        // life reads false while the body next to it swings perfectly well.
         ColliderComponent blade = part(instance.root(), "Hand");
         var animation = instance.root().getComponent(AnimationBlueprintComponent.class);
         PrefabInstance.in(clipLibrary(
@@ -265,16 +262,14 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * Plays the montage and ticks the attacker {@code ticks} times, collecting the hits this
-     * scene's swing landed <b>on this scene's bodies</b>.
+     * Plays the montage and ticks the attacker {@code ticks} times, collecting the hits this scene's swing landed on
+     * this scene's bodies.
      *
-     * <p>⚠️⚠️ Subscribed on the attacker's own body, so the swing in the structure next door — the
-     * tests of a batch share one level and run inside one server tick — cannot arrive here. The
-     * target filter is still needed: the neighbours' bodies are in the same collision world a few
-     * blocks away, carrying {@code es:hurt} volumes of their own — {@code ColliderGameTest}'s pig has
-     * one called {@code HurtBox} — so a blade of ours can meet one of theirs. Measured, not guessed:
-     * before this, the shape-on-a-bone test reported a hit on {@code HurtBox}, which is a name this
-     * file never uses.
+     * <p>Subscribed on the attacker's own body, so the swing in the structure next door — the tests of a batch share
+     * one level and run inside one server tick — cannot arrive here. The target filter is still needed: the
+     * neighbours' bodies are in the same collision world a few blocks away, carrying {@code es:hurt} volumes of their
+     * own, so a blade of ours can meet one of theirs. Measured, not guessed: the shape-on-a-bone test once reported a
+     * hit on {@code HurtBox} ({@code ColliderGameTest}'s pig's), a name this file never uses.
      */
     private static Swing swing(GameTestHelper helper, Scene scene, int ticks) {
         Attacker attacker = scene.attacker();
@@ -292,9 +287,8 @@ public final class AttackWindowGameTest {
             for (int i = 0; i < ticks; i++) {
                 swing.ticks++;
                 tick(attacker.pig());
-                // ⚠️ Kept, because it is what made the two defects above findable at all: "no hit"
-                // says nothing about whether the pose ran, whether the joint is bound, or where the
-                // blade actually was. tick:joints:handY, and a ! for a blade out of the world.
+                // Kept for the failure message: "no hit" says nothing about whether the pose ran, whether the joint
+                // is bound, or where the blade was. tick:joints:handY, and a ! for a blade out of the world.
                 var transform = attacker.handObject().transform();
                 swing.trace
                         .append(swing.ticks)
@@ -323,20 +317,18 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The swing hits the body once, names the part, and sees this tick's pose.</b>
+     * The swing hits the body once, names the part, and sees this tick's pose.
      *
-     * <p>Twenty ticks of a one-second montage whose window is open from 0.2 s to 0.6 s: the hand
-     * passes the right pig's chest and then its head, and the left pig's volume only after the
-     * window has closed. One hit, on the chest — the part met first — and nothing on the
-     * attacker's own belly, which the hand is inside the whole time.
+     * <p>Twenty ticks of a one-second montage whose window is open from 0.2 s to 0.6 s: the hand passes the right
+     * pig's chest and then its head, and the left pig's volume only after the window has closed. One hit, on the chest
+     * — the part met first — and nothing on the attacker's own belly, which the hand is inside the whole time.
      *
-     * <p>⚠️⚠️ <b>Tick six, not seven.</b> The chest comes into reach at hand height 1.397, and the
-     * sweep of tick six runs from the pose of tick five (1.3) to the pose of tick six (1.5). A
-     * server that delivered its notifies <i>before</i> evaluating the tick's pose would sweep 1.1
-     * to 1.3 on tick six and only find the chest on tick seven — a blade one tick behind the
-     * animation, on every swing, for ever. That was the order this component had until doc 32:
-     * {@code advanceMontagesAlone} now poses between advancing and dispatching, as Unreal's
-     * {@code TickComponent} refreshes bones before it dispatches queued anim events.
+     * <p>Tick six, not seven. The chest comes into reach at hand height 1.397, and the sweep of tick six runs from the
+     * pose of tick five (1.3) to the pose of tick six (1.5). A server that delivered its notifies before evaluating the
+     * tick's pose would sweep 1.1 to 1.3 on tick six and find the chest only on tick seven — a blade one tick behind
+     * the animation on every swing, which was this component's order until doc 32. {@code advanceMontagesAlone} poses
+     * between advancing and dispatching, as Unreal's {@code TickComponent} refreshes bones before it dispatches queued
+     * anim events.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -345,7 +337,7 @@ public final class AttackWindowGameTest {
             helper.succeed();
             return;
         }
-        // ⚠️ What the author put in the window's actions, so that the one link between "typed in the
+        // What the author put in the window's actions, so that the one link between "typed in the
         // Details pane" and "the hit carries it" is asserted on a real swing — a window that dropped
         // it would land hits that did nothing, and nothing else here would notice
         Scene scene = scene(
@@ -416,16 +408,13 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A blade that crosses a body between two ticks still hits it.</b>
+     * A blade that crosses a body between two ticks still hits it — the reason the sweep exists (doc 32 §3.2). The
+     * hand stands at 0.9, below everything this scene can reach, and jumps to 2.9, above it, in the single tick at
+     * 0.25 s: it is never at a height from which the chest is in reach, but the segment between the two crosses it.
      *
-     * <p>The reason the sweep exists (doc 32 §3.2). The hand stands at 0.9, below everything this
-     * scene can reach, and jumps to 2.9, above it, in the single tick at 0.25 s: it is never
-     * <i>at</i> a height from which the chest is in reach. The segment between the two crosses it.
-     *
-     * <p>⚠️ Its other half — the same jump with Sweep off, which must hit nothing — is the test
-     * below and not two swings here. Two scenes in one test put two attackers at the same spot in
-     * one structure, and the second one's blade hits the <i>first</i> one's belly: a different
-     * entity, so no exclusion applies to it, and the hit is perfectly real.
+     * <p>Its other half — the same jump with Sweep off, which must hit nothing — is the test below and not a second
+     * swing here: two scenes in one test put two attackers at the same spot in one structure, and the second one's
+     * blade hits the first one's belly — a different entity, so no exclusion applies, and the hit is real.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -465,10 +454,10 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * <b>A re-hit interval hits the same body again</b> as the blade travels on through it, which
+     * A re-hit interval hits the same body again as the blade travels on through it, which
      * once per window (the default, asserted above) never does.
      *
-     * <p>How many depends on the backend's answer for a cast that <i>starts</i> inside a volume,
+     * <p>How many depends on the backend's answer for a cast that starts inside a volume,
      * which this file deliberately does not pin: what is asserted is that there is more than one,
      * that they are all on the body the blade is in, that they are a tick or more apart, and that
      * only the first calls itself the first.
@@ -512,8 +501,8 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * <b>The swinger is left out</b> — its belly is around the hand the whole time — unless the
-     * window says Hit Self, and then the belly is hit <b>the moment the window opens</b>: a target
+     * The swinger is left out — its belly is around the hand the whole time — unless the
+     * window says Hit Self, and then the belly is hit the moment the window opens: a target
      * the volume is already inside is an overlap at fraction zero, not a sweep that has to travel
      * to it.
      */
@@ -565,7 +554,7 @@ public final class AttackWindowGameTest {
         helper.succeed();
     }
 
-    /** <b>Max Hits</b> ends the window: the belly is hit at once, and with a cap of one the chest never is. */
+    /** Max Hits ends the window: the belly is hit at once, and with a cap of one the chest never is. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void maxHitsEndsTheWindowAfterThatMany(GameTestHelper helper) {
@@ -613,13 +602,13 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A window swings only the volumes under the object it names</b> — the answer to "全身上下
+     * A window swings only the volumes under the object it names — the answer to the user's "全身上下
      * 所有的 collider 都可以了？至少也要可以指定哪个 bone 下的 collider 吧".
      *
-     * <p>Both halves are needed and the second is the one that bites: naming the hand changes nothing
-     * (the blade is the only attack volume this body has), so a build that ignored the field would
-     * pass that on its own. Naming an object that carries no attack volume must therefore hit
-     * <b>nothing</b> — and does, because the search starts there rather than at the prefab's root.
+     * <p>Both halves are needed and the second is the one that bites: naming the hand changes nothing (the blade is
+     * the only attack volume this body has), so a build that ignored the field would pass that on its own. Naming an
+     * object that carries no attack volume must hit nothing, because the search starts there rather than at the
+     * prefab's root.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -640,7 +629,7 @@ public final class AttackWindowGameTest {
         assertEq(helper, "on the chest", "Chest", hit.hits.getFirst().targetPartName());
         assertEq(helper, "on tick six", 6, hit.onTick.getFirst());
 
-        // ⚠️ The Belly object is real and carries a volume — a hurt box, on the hurt channel, which is
+        // The Belly object is real and carries a volume — a hurt box, on the hurt channel, which is
         // not what this window swings. Naming it must find nothing rather than fall back to the root.
         Scene elsewhere = scene(helper, notify -> {
             notify.setSourceUnder("Belly");
@@ -655,18 +644,15 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An open window is findable, with its volume where the blade is — and is gone when it
-     * closes.</b>
+     * An open window is findable, with its volume where the blade is, and is gone when it closes.
      *
-     * <p>This is what F3+B draws ({@code ColliderOutlines.drawOpenWindows} through
-     * {@link OpenAttackWindows}), and it is the only way to see the volume of a window in <i>Shape</i>
-     * mode at all: that shape is on no collider and exists for exactly as long as the window does. A
-     * registry that leaked would draw a sword swinging in mid-air for ever; one that never registered
-     * would look exactly like the feature not existing.
+     * <p>This is what F3+B draws ({@code ColliderOutlines.drawOpenWindows} through {@link OpenAttackWindows}), and the
+     * only way to see the volume of a window in Shape mode at all: that shape is on no collider and exists only as long
+     * as the window does. A registry that leaked would draw a sword swinging in mid-air forever; one that never
+     * registered would look exactly like the feature not existing.
      *
-     * <p>⚠️ <b>The blade's own height is what the volume is checked against</b>, not merely "somewhere
-     * near the pig": the drawing's whole job is to say <i>where</i>, so a volume reported at the body's
-     * origin — the shape of the bug doc 32 §7.3 found — has to fail here.
+     * <p>The volume is checked against the blade's own height, not merely "somewhere near the pig": the drawing's whole
+     * job is to say where, so a volume reported at the body's origin — the bug doc 32 §7.3 found — has to fail here.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -692,9 +678,9 @@ public final class AttackWindowGameTest {
         open.eachVolume(
                 (shape, x, y, z, rotation) -> volumes.add(new float[] {(float) x, (float) y, (float) z, shape.radius}));
         assertEq(helper, "one volume: the blade", 1, volumes.size());
-        // ⚠️ The collider's ABSOLUTE position, not the hand object's transform: a sample is in level
-        // space, because that is the space a drawing subtracts the camera from. Comparing against the
-        // object's own (model-space, ~1.1) passed the whole floor's worth of Y as an error.
+        // The collider's absolute position, not the hand object's transform: a sample is in level space, the space a
+        // drawing subtracts the camera from. Compared against the object's own (model space, ~1.1), the whole floor's
+        // worth of Y showed up as an error.
         Vec3 blade = attacker.hand().worldPositionAbsolute();
         assertEq(
                 helper,
@@ -725,7 +711,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The window's own shape on a bone hits the same as a collider there</b>: the same
+     * The window's own shape on a bone hits the same as a collider there: the same
      * sphere on the same joint, authored on the montage instead of on the prefab.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -741,7 +727,7 @@ public final class AttackWindowGameTest {
             notify.shape().shape.radius = HAND_RADIUS;
             notify.shape().bone = BoneName.of("spine");
         });
-        // ⚠️ And the collider on the hand is taken off the attack channel, so a hit can only have
+        // And the collider on the hand is taken off the attack channel, so a hit can only have
         // come from the window's own shape
         scene.attacker().hand().setObjectType(CollisionChannels.TRIGGER_ID);
         // one tick first, so the prefab's own volumes are registered and only the window's can change
@@ -752,7 +738,7 @@ public final class AttackWindowGameTest {
 
         Swing swing = swing(helper, scene, 20);
 
-        // ⚠️⚠️ Counted, not asked of the volume: returning the window's borrow already switches it off
+        // Counted, not asked of the volume: returning the window's borrow already switches it off
         // and out of isInWorld(), so a window that never discarded it would pass every other reading
         // here — while the level kept one more dead volume for every swing ever made
         assertEq(
@@ -791,7 +777,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Shape is a volume in the world while its window is open</b> (doc 41 §7.2): a trigger on
+     * A Shape is a volume in the world while its window is open (doc 41 §7.2): a trigger on
      * the target hears the window's own shape arrive, exactly as it would a lit blade of the prefab's,
      * and hears it leave when the window ends — which is what lets a shield or a parry zone see a swing
      * authored on the montage at all.
@@ -884,7 +870,7 @@ public final class AttackWindowGameTest {
     private static final float LONG_REACH = 1.5f;
 
     /**
-     * ⭐⭐⭐ <b>A blade does not cut through a wall</b> — the C3 gate's "刀不能隔墙打人". The shape is long
+     * A blade does not cut through a wall — the C3 gate's "刀不能隔墙打人". The shape is long
      * enough to reach the chest behind the wall, and its centre never crosses the wall, so nothing in
      * the sweep itself stops it; what does is that the attacker cannot see the point it struck.
      */
@@ -904,7 +890,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⚠️⚠️ And the pair that makes the one above mean something: the same blade in the open hits the
+     * And the pair that makes the one above mean something: the same blade in the open hits the
      * chest, so the reach is real and it is the wall that stopped it.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -924,7 +910,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⚠️ And with {@link com.lowdragmc.entitystudio.runtime.combat.AttackRules#lineOfSight} off the wall
+     * And with {@link com.lowdragmc.entitystudio.runtime.combat.AttackRules#lineOfSight} off the wall
      * is the author's business — a ghost's claw, a sweep through a hedge.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -965,7 +951,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⚠️ The one absence an author can fix and would never guess: with the server not posing
+     * The one absence an author can fix and would never guess: with the server not posing
      * montages, a collider on a joint has no place to be, so the window swings nothing. The source
      * logs why; this pins that it is silent rather than wrong — a blade at the reference pose
      * would hit whatever happens to be near the body's middle.
@@ -991,7 +977,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⭐ <b>A source of Java's own swings as a volume does</b> (doc 41 §14): a bolt's head, a sphere a mod
+     * A source of Java's own swings as a volume does (doc 41 §14): a bolt's head, a sphere a mod
      * moves itself, carried down through a pig in one tick and swept between the two places it reported.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1174,9 +1160,9 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A blade swung round the shoulder meets the body half way round</b> — 150° in one tick, the body on the
-     * arc between: the sweep's pieces follow the pose ({@code followPose}, the default) and go round through it. The
-     * snow sword's war art drew its blade through a man and the straight sweep passed him by (2026-10-03).
+     * A blade swung round the shoulder meets the body half way round — 150° in one tick, the body on the arc between:
+     * the sweep's pieces follow the pose ({@code followPose}, the default) and go round through it. The snow sword's
+     * war art once drew its blade through a man while the straight sweep passed him by.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1190,7 +1176,7 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * ⚠️⚠️ And the pair that makes the one above mean something: swept straight, the same swing's chord passes 1.1
+     * And the pair that makes the one above mean something: swept straight, the same swing's chord passes 1.1
      * blocks inside the arc, and the body standing on it is passed by.
      */
     @GameTest(template = "empty", batch = BATCH)

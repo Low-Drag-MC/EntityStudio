@@ -16,13 +16,12 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Where an inventory renderer's stack comes from</b> — the half of the feature that is not a
- * picture.
+ * Where an inventory renderer's stack comes from: the half of the feature that is not a picture.
  *
- * <p>GameTests rather than JUnit for a harder reason than usual: {@code ItemStack.EMPTY} cannot even
- * be <i>named</i> in a plain JUnit JVM (see {@code ESComponent}), and the answers here come from a
- * real {@code LivingEntity} and a real capability lookup. What is worth pinning is the two
- * addressing schemes agreeing with the entity, and the boundaries between them.
+ * <p>GameTests rather than JUnit for a harder reason than usual: {@code ItemStack.EMPTY} cannot even be named in a
+ * plain JUnit JVM (see {@code ESComponent}), and the answers here come from a real {@code LivingEntity} and a real
+ * capability lookup. What is worth pinning is the two addressing schemes agreeing with the entity, and the boundaries
+ * between them.
  *
  * <p>The picture is pinned separately, by the {@code es_item_render} scenario.
  */
@@ -39,12 +38,11 @@ public final class ItemRendererGameTest {
     }
 
     /**
-     * The equipment slots read what the entity is wearing — <b>including on a mob</b>.
+     * The equipment slots read what the entity is wearing, including on a mob.
      *
-     * <p>⚠️ And the index means something different there, which is why the named slots exist. The
-     * container assertion below started life as "a mob exposes no container" and <b>failed</b>:
-     * NeoForge registers a fallback handler for every living entity, so a zombie has one — six slots
-     * of hands and armour, nothing like the forty-one a player has.
+     * <p>And the index means something different there, which is why the named slots exist. The container assertion
+     * below started life as "a mob exposes no container" and failed: NeoForge registers a fallback handler for every
+     * living entity, so a zombie has one, six slots of hands and armour, nothing like the forty-one a player has.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -84,12 +82,11 @@ public final class ItemRendererGameTest {
     }
 
     /**
-     * {@link EntityItemSlot#CONTAINER} indexes the entity's own inventory, through the NeoForge
-     * capability — for a player, the 41 slots {@code PlayerInvWrapper} exposes.
+     * {@link EntityItemSlot#CONTAINER} indexes the entity's own inventory, through the NeoForge capability: for a
+     * player, the 41 slots {@code PlayerInvWrapper} exposes.
      *
-     * <p>⚠️ Slot 40 is asserted as well as slot 5, because the two come from different wrappers
-     * inside the combined one, and an off-by-one in how they are chained would still answer
-     * correctly for everything in the first.
+     * <p>Slot 40 is asserted as well as slot 5 because the two come from different wrappers inside the combined one,
+     * and an off-by-one in how they are chained would still answer correctly for everything in the first.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -120,8 +117,8 @@ public final class ItemRendererGameTest {
                 helper,
                 "and an index nothing has is empty too",
                 reading(EntityItemSlot.CONTAINER, 999).stackFor(player).isEmpty());
-        // ⚠️ Clamped on the way IN, not merely tolerated on the way out: both draw nothing, so the
-        // clamp is invisible from the picture, but it is what keeps a typo out of the saved prefab.
+        // Clamped on the way in, not merely tolerated on the way out: both draw nothing, so the clamp is invisible from
+        // the picture, but it is what keeps a typo out of the saved prefab.
         InventoryRendererComponent clamped = reading(EntityItemSlot.CONTAINER, -3);
         assertEq(helper, "a negative index is clamped when it is set", 0, clamped.containerSlot());
         assertTrue(helper, "and reads empty", clamped.stackFor(player).isEmpty());
@@ -133,12 +130,11 @@ public final class ItemRendererGameTest {
     }
 
     /**
-     * A container entity with a <b>real</b> inventory behind it, and the index that is past its end.
+     * A container entity with a real inventory behind it, and the index that is past its end.
      *
-     * <p>⚠️ This test exists because a mutation survived without it. Deleting the bounds check in
-     * {@link EntityItemSlot} changes nothing for a player or a mob — both are backed by
-     * {@code CombinedInvWrapper}, which answers EMPTY for an out-of-range index — while a chest
-     * minecart's {@code InvWrapper} indexes a list, and throws out of a draw.
+     * <p>Without this test, deleting the bounds check in {@link EntityItemSlot} went unnoticed: a player and a mob are
+     * both backed by {@code CombinedInvWrapper}, which answers EMPTY for an out-of-range index, while a chest
+     * minecart's {@code InvWrapper} indexes a list and throws out of a draw.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -162,7 +158,7 @@ public final class ItemRendererGameTest {
         helper.succeed();
     }
 
-    /** No host — the editor before its substitution, and a tree that is nowhere. */
+    /** No host: the editor before its substitution, and a tree that is nowhere. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void withoutAHostEverySlotIsEmpty(GameTestHelper helper) {
@@ -188,8 +184,8 @@ public final class ItemRendererGameTest {
     /**
      * Every constant maps to the vanilla slot its name says, and {@code container} maps to none.
      *
-     * <p>⚠️ The mapping is what a saved prefab means, and getting one pair crossed would show as a
-     * helmet on a hand rather than as anything failing.
+     * <p>The mapping is what a saved prefab means, and getting one pair crossed would show as a helmet on a hand rather
+     * than as anything failing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

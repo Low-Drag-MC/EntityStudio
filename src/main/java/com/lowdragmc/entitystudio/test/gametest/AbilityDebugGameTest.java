@@ -30,12 +30,12 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The debugger's ability-system reading</b> — {@link AbilitySystemReading} and {@link AbilityDebugSnapshot}.
+ * The debugger's ability-system reading: {@link AbilitySystemReading} and {@link AbilityDebugSnapshot}.
  *
- * <p>⚠️⚠️ <b>A GameTest and not a unit test, because the whole point is what only the server has.</b>
- * The three things the debugger exists to show — the terms in an aggregator, an effect's clock, a
- * tag in the local layer — are exactly the three a client is never told, so a test that could run
- * without a world would be testing the half that was never the problem.
+ * <p>A GameTest and not a unit test, because the whole point is what only the server has: the local tag layer and
+ * meta attributes a client is never sent, and the effects (their clocks, their terms in an aggregator) that under
+ * Minimal, or Mixed to anyone but the owner, a client does not hold at all. A test that could run without a world would
+ * be testing the half that was never the problem.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class AbilityDebugGameTest {
@@ -68,11 +68,11 @@ public class AbilityDebugGameTest {
     // ---- what only the server has ------------------------------------------------------------
 
     /**
-     * ⭐ <b>The headline.</b> An attribute whose current is not its base, with the term that made it
-     * so, naming the effect it came from — the question "why is this number 25" answered end to end.
+     * The headline: an attribute whose current is not its base, with the term that made it so, naming the effect it
+     * came from. The question "why is this number 25" answered end to end.
      *
-     * <p>⚠️ None of this crosses the wire on its own: the aggregator is not replicated at all, so on
-     * a client {@code current} equals {@code base} for every attribute in the game.
+     * <p>None of this crosses the wire as such: a client is sent the base and works the current out from the effects it
+     * holds, which under Minimal is none.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -100,8 +100,8 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * ⚠️ The effect's clock, which is the other half of "what is happening to this body" and is also
-     * not replicated — a client's effect list is empty, always.
+     * The effect's clock, the other half of "what is happening to this body"; under Minimal, or Mixed to anyone but
+     * the owner, a client holds no effects at all.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -121,9 +121,9 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The marker that keeps the panel honest.</b> An effect grants into the <b>local</b> tag
-     * layer, which is not replicated — so this is a tag the body really has and no client has ever
-     * heard of. A debugger that showed it without saying so would be claiming the client knew.
+     * The marker that keeps the panel honest. An effect grants into the local tag layer, which is not replicated, so
+     * this is a tag the body really has and no client is ever sent. A debugger that showed it without saying so would
+     * be claiming the client was told.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -163,8 +163,8 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * ⚠️ A meta attribute is marked, because a non-zero one <b>between</b> executions is a bug and
-     * the panel is where it would be seen.
+     * A meta attribute is marked, because a non-zero one between executions is a bug and the panel is where it would
+     * be seen.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -184,10 +184,10 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * ⭐ <b>A reading is of the component it addresses</b>: the ability system's reading comes off the
-     * ability system and nothing else on the body — the blueprint beside it on the same object gets no
-     * ability reading, however ability-shaped its body is. The old debugger read "the body's ability
-     * system", and a second one could never be shown.
+     * A reading is of the component it addresses: the ability system's reading comes off the ability system and
+     * nothing else on the body; the blueprint beside it on the same object gets no ability reading, however
+     * ability-shaped its body is. The old debugger read "the body's ability system", and a second one could never be
+     * shown.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -255,8 +255,8 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * ⭐⭐ <b>What an ability is doing</b>, as Unreal's {@code showdebug abilitysystem} says it
-     * ({@code AbilitySystemComponent.cpp:2987-3062}): pressed on its input it runs — once, its input held, and the run
+     * What an ability is doing, as Unreal's {@code showdebug abilitysystem} says it
+     * ({@code UAbilitySystemComponent::Debug_Internal}): pressed on its input it runs — once, its input held, and the run
      * says what it waits on, its task describing itself; another says its cooldown, and its input is blocked; and while
      * the first runs, what it blocks is counted.
      */
@@ -322,8 +322,7 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * ⭐⭐ <b>What an effect is doing</b>, as Unreal lists it under each ({@code AbilitySystemComponent.cpp:2917-2941}): its
-     * level, what it grants and what each of its modifiers is worth at that level — and what it keeps from starting,
+     * What an effect is doing, as the same Unreal display lists it under each: its level, what it grants and what each of its modifiers is worth at that level — and what it keeps from starting,
      * counted, as an effect's; and the ability it granted names it.
      */
     @GameTest(template = "empty")
@@ -371,7 +370,7 @@ public class AbilityDebugGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>The server's ability cheats</b>, as the reading was taken — off, and on. */
+    /** The server's ability cheats, as the reading was taken: off, and on. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aReadingSaysWhichCheatsAreOn(GameTestHelper helper) {
@@ -407,13 +406,13 @@ public class AbilityDebugGameTest {
     // ---- the wire ----------------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️ <b>The codec is written by hand and nothing checks the field order at compile time.</b>
-     * {@code StreamCodec.composite} stops at six fields; the attribute record has eight, the effect record twelve and
-     * the ability record eleven, so all three are read and written by hand — and two fields in the wrong order decode
-     * into a reading that is <i>plausible</i> rather than one that throws.
+     * The codec is written by hand and nothing checks the field order at compile time. {@code StreamCodec.composite}
+     * stops at six fields; the attribute record has eight, the effect record twelve and the ability record eleven, so
+     * all three are read and written by hand, and two fields in the wrong order decode into a reading that is plausible
+     * rather than one that throws.
      *
-     * <p>⚠️ So every pair of neighbours of one type is made to differ before the round trip — time is let pass, levels,
-     * stacks and inputs are told apart — or a swap would come back equal to what went.
+     * <p>So every pair of neighbours of one type is made to differ before the round trip (time is let pass, levels,
+     * stacks and inputs are told apart), or a swap would come back equal to what went.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -500,7 +499,7 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * ⭐ <b>A task that says too much, or nothing, costs its own line and nothing more</b>: cut short, or named — the
+     * A task that says too much, or nothing, costs its own line and nothing more: cut short, or named — the
      * reading is still taken, and still crosses the wire.
      */
     @GameTest(template = "empty")

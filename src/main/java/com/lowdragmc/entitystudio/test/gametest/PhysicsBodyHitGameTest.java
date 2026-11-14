@@ -44,7 +44,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The level's rigid bodies in our queries</b> (doc 56 §19, batch 4b): a crate is met as {@code es:physics_body} on
+ * The level's rigid bodies in our queries (doc 56 §19): a crate is met as {@code es:physics_body} on
  * {@code es:physics_actor}'s table — a swing stops at it and counts it a hit, sight stops at it, Minecraft's aim does not
  * meet it — and a script pushes it where it was struck.
  */
@@ -106,7 +106,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>A crate that is a rigid body component</b> (doc 56 §21.7): struck through its collider, its entity is the
+     * A crate that is a rigid body component (doc 56 §21.7): struck through its collider, its entity is the
      * target and the hit's body is the crate's own, the one a handler pushes; not simulating, it is no crate to push.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 60)
@@ -148,7 +148,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>A swing stops at a crate and counts it as the hit</b>: the pig behind is not cut, the crate is named on the
+     * A swing stops at a crate and counts it as the hit: the pig behind is not cut, the crate is named on the
      * hit with nobody as its target, and blocked (doc 56 §19.4 #1, #2). Gone, the pig is cut.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -213,7 +213,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>A crate hides what is behind it</b> — from sight, perception's and the windows' alike (doc 56 §19.4 #4) — but
+     * A crate hides what is behind it — from sight, perception's and the windows' alike (doc 56 §19.4 #4) — but
      * not from Minecraft's aim, which meets crates as MineBox3D has it (§19.4 #3), nor itself when it is what is looked at.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -262,7 +262,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>Add Impulse At Location pushes a crate where it is struck</b>: off its middle it turns as well; with Vel
+     * Add Impulse At Location pushes a crate where it is struck: off its middle it turns as well; with Vel
      * Change its weight is left out — Unreal's {@code AddImpulseAtLocation} and {@code AddImpulse}.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 60)
@@ -300,7 +300,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>A crate the blade only grazes is struck and stops nothing</b>: as a wall, a crate stops a swing along its
+     * A crate the blade only grazes is struck and stops nothing: as a wall, a crate stops a swing along its
      * middle line alone (doc 56 §19.8) — a crate at the feet does not end every low swing — and is still a hit.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -337,7 +337,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>A deck is no crate</b>: a kinematic body — a moving platform, a ship's deck — is Unreal's WorldDynamic, not
+     * A deck is no crate: a kinematic body — a moving platform, a ship's deck — is Unreal's WorldDynamic, not
      * its PhysicsBody, and a swing through it cuts the pig beyond as if it were not there. Met as a crate, a low swing by
      * somebody standing on a deck was cut where it started.
      */
@@ -377,7 +377,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>A blade that starts inside a crate pushes it away from itself</b>: an overlap's normal faces back at the blade,
+     * A blade that starts inside a crate pushes it away from itself: an overlap's normal faces back at the blade,
      * as a sweep's does — from the target to it, it pulled the crate in.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -410,7 +410,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>Pushes leave a kinematic body be</b> — Unreal's {@code IsBodyDynamic} — <b>while a velocity may be set on it</b>,
+     * Pushes leave a kinematic body be — Unreal's {@code IsBodyDynamic} — while a velocity may be set on it,
      * Unreal's {@code IsRigidBody}: pushed by a velocity change, a kinematic deck drifted at it for good.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -449,7 +449,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * ⭐ <b>A crate between the blade and a reported point is found</b> — what refuses a client's report through a crate
+     * A crate between the blade and a reported point is found — what refuses a client's report through a crate
      * the client never had ({@code AttackWindow.admit}): an unsynced crate is the server's alone.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -483,7 +483,7 @@ public final class PhysicsBodyHitGameTest {
     }
 
     /**
-     * <b>A hit on a synced crate goes over the network as the crate</b>, by MineBox3D's number for it, as Unreal sends a
+     * A hit on a synced crate goes over the network as the crate, by MineBox3D's number for it, as Unreal sends a
      * physics actor; one nobody else has goes as only where it was met.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 40)

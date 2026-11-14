@@ -24,17 +24,16 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>Somebody else's mover, seen from here.</b>
+ * Somebody else's mover, seen from here.
  *
- * <p>A copy that is not simulating anything is <b>told</b>: drawn as the server had it at a frame of
- * the one timeline every watched body is on ({@code ProxyTimeline}, Unreal's interpolated simulated
- * proxy) — the position, the velocity, the floor and the mode all that frame's — and never guessed
- * past what it was told. A mover that only watches its host reads the host instead and pushes
- * nothing.
+ * <p>A copy that is not simulating anything is told: drawn as the server had it at a frame of the one timeline every
+ * watched body is on ({@code ProxyTimeline}, Unreal's interpolated simulated proxy) — the position, the velocity, the
+ * floor and the mode all that frame's — and never guessed past what it was told. A mover that only watches its host
+ * reads the host instead and pushes nothing.
  *
- * <p>⚠️ These run on the GameTest server, where a proxy is made by hand: a client copy is the same
- * class taking the same path, but a client is not something a GameTest has. What arrives is what a
- * real message carries ({@link ESGameTestHelpers#tellProxy}).
+ * <p>These run on the GameTest server, where a proxy is made by hand: a client copy is the same class taking the same
+ * path, but a GameTest has no client. What arrives is what a real message carries
+ * ({@link ESGameTestHelpers#tellProxy}).
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementProxyGameTest {
@@ -62,11 +61,9 @@ public final class MovementProxyGameTest {
     }
 
     /**
-     * <b>A watched body is drawn as the server had it at the timeline's frame</b> — two behind the
-     * newest it heard — with that frame's velocity and facing, and the next tick the next frame.
-     *
-     * <p>Nothing of this copy's own goes into it: input pushed in locally is dropped, as a proxy is
-     * not steered from here.
+     * A watched body is drawn as the server had it at the timeline's frame — two behind the newest it heard — with
+     * that frame's velocity and facing, and the next tick the next frame. Input pushed in locally is dropped: a proxy
+     * is not steered from here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -121,11 +118,9 @@ public final class MovementProxyGameTest {
     }
 
     /**
-     * <b>Out of frames, a watched body stays at the newest — it is not carried on past it.</b>
-     *
-     * <p>Unreal's interpolation never extrapolates: "if we under run an interpolation buffer we just
-     * use latest state ('cap at 100%')". The copy this replaced carried a body on by its last velocity
-     * for ten ticks and then stopped it, and the first packet back took it all back.
+     * Out of frames, a watched body stays at the newest; it is not carried on past it. Unreal's interpolation never
+     * extrapolates: "if we under run an interpolation buffer we just use latest state ('cap at 100%')". An earlier
+     * copy carried a body on by its last velocity for ten ticks, and the first packet back took it all back.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -169,9 +164,8 @@ public final class MovementProxyGameTest {
     }
 
     /**
-     * <b>A body the server put more than five blocks away is drawn there, not slid there</b> —
-     * Unreal's teleport threshold for an interpolated body; a step of an ordinary size is lerped as
-     * every drawn body is.
+     * A body the server put more than five blocks away is drawn there, not slid there — Unreal's teleport threshold
+     * for an interpolated body; a step of an ordinary size is lerped as every drawn body is.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -206,17 +200,13 @@ public final class MovementProxyGameTest {
     }
 
     /**
-     * <b>A mover that does not own its body reads it and does not push it.</b>
+     * A mover that does not own its body reads it and does not push it.
      *
-     * <p>The configuration is real and reachable: {@code character_movement} is a registered prefab
-     * component, so it can be authored into a prefab and mounted on a pig — and it is <i>meant</i> to
-     * be, because that is how an animation graph on that prefab gets a first-hand velocity instead of
-     * differencing an interpolated position.
-     *
-     * <p>What that mover must not do is move the pig, which is already being moved by its own AI on
-     * the server and by vanilla's interpolation on every client — a second thing pushing the same
-     * body, and the symptom is an entity travelling at roughly twice the speed its legs are animating
-     * at. Nothing throws.
+     * <p>A real configuration: {@code character_movement} is a registered prefab component, so it can be authored
+     * into a prefab mounted on a pig, and is meant to be — that is how an animation graph on that prefab gets a
+     * first-hand velocity instead of differencing an interpolated position. It must not move the pig, which its own AI
+     * moves on the server and vanilla's interpolation on every client: a second pusher shows only as an entity
+     * travelling at roughly twice the speed its legs animate at. Nothing throws.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -225,10 +215,9 @@ public final class MovementProxyGameTest {
         ESCommonComponents.register();
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
 
-        // Through the real path, not by setting a flag: a prefab whose root carries a mover, built
-        // in an environment whose host entity is the pig. Nothing here tells the mover it is a
-        // passenger — it has to work that out from having been given a host rather than a target,
-        // which is the only signal the prefab pump can give it.
+        // Through the real path, not by setting a flag: a prefab whose root carries a mover, built with the
+        // pig as its host. The mover has to work out it is a passenger from having been given a host rather
+        // than a target, the only signal the prefab pump can give it.
         var template = new ESObject("wings");
         template.addComponent(new CharacterMovementComponent());
         var instance = PrefabInstance.in(ESAssets.builder()
@@ -267,18 +256,16 @@ public final class MovementProxyGameTest {
     }
 
     /**
-     * <b>A proxy is told about the ground; it does not read vanilla's copy of it.</b>
+     * A proxy is told about the ground; it does not read vanilla's copy of it.
      *
-     * <p>{@code onGround} does ride in every movement packet. The problem is <i>when</i>:
-     * {@code ServerLevel.tick()} runs {@code ChunkMap.tick()} — where vanilla broadcasts position,
-     * rotation and {@code onGround} — <b>before</b> it ticks the entities that the mode and the ground
-     * normal come out of. So vanilla's answer is one tick older than the two values it would be read
-     * beside, and a landing seen as "walking, not grounded" for a tick is a blend that pops.
+     * <p>{@code onGround} does ride in every movement packet, but {@code ServerLevel.tick()} runs
+     * {@code ChunkMap.tick()} — where vanilla broadcasts position, rotation and {@code onGround} — before it ticks the
+     * entities the mode and the ground normal come out of. So vanilla's answer is a tick older than the two values it
+     * would be read beside, and a landing seen as "walking, not grounded" for a tick is a blend that pops.
      *
-     * <p>All three arrive on the mover's own channel, in one frame. The one that could not have come
-     * from anywhere else is the normal: a proxy that allocated the floor block by writing
-     * {@code grounded} into it defeated the "no floor state, assume straight up" fallback, and every
-     * proxy in the game reported a <b>zero vector</b> as the direction of the ground under it.
+     * <p>All three arrive on the mover's own channel, in one frame. The normal could come from nowhere else: a proxy
+     * that allocated the floor block by writing {@code grounded} into it once defeated the "no floor state, assume
+     * straight up" fallback, and every proxy reported a zero vector as the direction of the ground under it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -323,14 +310,12 @@ public final class MovementProxyGameTest {
     }
 
     /**
-     * <b>Vanilla's position packet moves no driven body</b> — not the one steering it, and not one
-     * watching it.
+     * Vanilla's position packet moves no driven body — not the one steering it, and not one watching it.
      *
-     * <p>An autonomous copy computed its own position this tick; the server's is a round trip old,
-     * and applying it drags the body backwards every time a packet lands. A watching copy is drawn
-     * from the server's frames, which the packet is a frame older than. What the packet still carries
-     * that nothing of ours does is where the body is <b>looking</b>, and a watching copy eases toward
-     * that over the steps it asks for.
+     * <p>An autonomous copy computed its own position this tick; the server's is a round trip old, and applying it
+     * drags the body backwards every time a packet lands. A watching copy is drawn from the server's frames, which the
+     * packet is a frame older than. What the packet carries that nothing of ours does is where the body is looking,
+     * and a watching copy eases toward that over the steps it asks for.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -411,13 +396,10 @@ public final class MovementProxyGameTest {
     }
 
     /**
-     * A mover exists on the client too, so the animation has something to ask.
-     *
-     * <p>Asserted here as "an entity given a profile has a mover before anything simulated it",
-     * because the client's own path — {@code tick()} behind an {@code isClientSide} guard — has no
-     * server to run on. What it protects is the change that makes every other client-side number
-     * first-hand: while {@code esMovement()} was null on a client, every question about speed, mode
-     * or ground was answered by estimating.
+     * A mover exists on the client too, so the animation has something to ask. Asserted as "an entity given a profile
+     * has a mover before anything simulated it", because the client's own path ({@code tick()} behind an
+     * {@code isClientSide} guard) cannot run on a GameTest server. While {@code esMovement()} was null on a client,
+     * every question about speed, mode or ground was answered by estimating.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

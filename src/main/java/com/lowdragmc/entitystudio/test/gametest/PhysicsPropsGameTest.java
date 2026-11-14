@@ -32,7 +32,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The physics example's props</b> (doc 56 §21.11.3): what each is for happens — the lamp post stays bent where it was
+ * The physics example's props (doc 56 §21.11.3): what each is for happens — the lamp post stays bent where it was
  * pushed, the turnstile turns at its motor's speed.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -91,7 +91,7 @@ public final class PhysicsPropsGameTest {
     }
 
     /**
-     * ⭐ The lamp post: standing, it stands; knocked over hard, the plastic one stays leaning where it came to rest — and
+     * The lamp post: standing, it stands; knocked over hard, the plastic one stays leaning where it came to rest — and
      * says so — while the same post without plasticity stands up again.
      */
     @GameTest(template = "empty", batch = BATCH + "_post", timeoutTicks = 140)
@@ -150,7 +150,7 @@ public final class PhysicsPropsGameTest {
         });
     }
 
-    /** ⭐ The turnstile: its motor turns it about the upright at its speed, and nothing else moves it. */
+    /** The turnstile: its motor turns it about the upright at its speed, and nothing else moves it. */
     @GameTest(template = "empty", batch = BATCH + "_turnstile", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void theTurnstileTurnsAtItsMotorsSpeed(GameTestHelper helper) {
@@ -179,7 +179,7 @@ public final class PhysicsPropsGameTest {
     }
 
     /**
-     * ⭐ The turnstile held by a block in its arms' way stops against it — and asleep there, a motor does not wake a body —
+     * The turnstile held by a block in its arms' way stops against it — and asleep there, a motor does not wake a body —
      * and turns again at its speed once the block is gone (the user, 11-08: 「没东西挡的话都转」).
      */
     @GameTest(template = "empty", batch = BATCH + "_turnstile_block", timeoutTicks = 200)
@@ -210,7 +210,7 @@ public final class PhysicsPropsGameTest {
     }
 
     /**
-     * ⭐ The turnstile held by a body that does not simulate — a player's proxy is one — stops against it, and turns again
+     * The turnstile held by a body that does not simulate — a player's proxy is one — stops against it, and turns again
      * at its speed once the body moves off.
      */
     @GameTest(template = "empty", batch = BATCH + "_turnstile_held", timeoutTicks = 200)
@@ -247,7 +247,7 @@ public final class PhysicsPropsGameTest {
     }
 
     /**
-     * ⭐ The seesaw (doc 61): standing on one end, a body the physics moves tips it down; a body the default mover moves
+     * The seesaw (doc 61): standing on one end, a body the physics moves tips it down; a body the default mover moves
      * stands on it as on a wall, and it stays level.
      */
     @GameTest(template = "empty", batch = BATCH + "_seesaw", timeoutTicks = 200)

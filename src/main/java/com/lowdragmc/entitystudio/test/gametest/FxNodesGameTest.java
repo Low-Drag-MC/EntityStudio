@@ -51,9 +51,8 @@ import org.joml.Vector3f;
  * and, with a stand-in {@link FxPlayback} installed as a client would install its own, they hand
  * the playback exactly what the script said and find it back by its tag.
  *
- * <p>What is pinned here is the seam the nodes go through and the split
- * the design promises: a server-side script that plays an effect gets a null handle, not an
- * exception and not a silent half-effect.
+ * <p>What is pinned here is the seam the nodes go through and the split the design promises: a server-side script that
+ * plays an effect gets a null handle, not an exception and not a silent half-effect.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class FxNodesGameTest {
@@ -62,9 +61,9 @@ public final class FxNodesGameTest {
     private static final String TAG = "swing";
 
     /**
-     * What the script tells {@code Spawn FX} to place the effect with. ⚠️ None of it is a default
-     * and none of it survives being truncated to an int: a node that dropped the fraction, forgot
-     * the rotation or forgot the scale would be caught by exactly one of these numbers.
+     * What the script tells {@code Spawn FX} to place the effect with. None of it is a default and none of it survives
+     * being truncated to an int: a node that dropped the fraction, forgot the rotation or forgot the scale would be
+     * caught by exactly one of these numbers.
      */
     private static final Vector3f OFFSET = new Vector3f(0.25f, 1.5f, -0.5f);
 
@@ -321,9 +320,9 @@ public final class FxNodesGameTest {
     /**
      * A playback that remembers what the nodes asked of it, and keeps the one handle it hands out.
      *
-     * <p>⚠️ The vectors are recorded <b>verbatim</b>. They used to be truncated to int, which made
-     * every offset between −1 and 1 read as {@code (0,0,0)} — a node that dropped the fraction, or
-     * one that handed the playback a zero vector, would have passed.
+     * <p>The vectors are recorded verbatim. They used to be truncated to int, which made every offset between −1 and 1
+     * read as {@code (0,0,0)}: a node that dropped the fraction, or one that handed the playback a zero vector, would
+     * have passed.
      */
     private static final class Recording implements FxPlayback {
         final Handle handle = new Handle();

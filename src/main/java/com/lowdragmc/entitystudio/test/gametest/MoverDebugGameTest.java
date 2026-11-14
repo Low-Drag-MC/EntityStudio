@@ -43,7 +43,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>The debugger's mover readings</b> — {@link MoverReading}, {@link CharacterMoverReading} and what
+ * The debugger's mover readings — {@link MoverReading}, {@link CharacterMoverReading} and what
  * they carry, taken off the one component an address names.
  *
  * <p>A GameTest for the reason {@code AbilityDebugGameTest} is one: the reading is the server's, and
@@ -84,7 +84,7 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⭐ The questions asked first: which mode, is it one this mover has, and what could take it out of
+     * The questions asked first: which mode, is it one this mover has, and what could take it out of
      * it — the table's rules for the mode as well as the mode's own.
      */
     @GameTest(template = "empty")
@@ -132,7 +132,7 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⭐ What is carrying the body and what is slowing it — the two answers to "why is it going at that
+     * What is carrying the body and what is slowing it — the two answers to "why is it going at that
      * speed" that its mode cannot give — each with its clock and its tags.
      */
     @GameTest(template = "empty")
@@ -177,7 +177,7 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⚠️ Every state block, <b>by the names its schema gives its fields</b> — the walk that shows a block
+     * Every state block, by the names its schema gives its fields — the walk that shows a block
      * a mod registers without this reading knowing it exists. Checked against the live block, so the
      * value is the one the mover holds rather than a plausible one.
      */
@@ -210,7 +210,7 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * A mover that only <b>watches</b> a body something else moves says so — the answer to "why does
+     * A mover that only watches a body something else moves says so — the answer to "why does
      * nothing I set on it do anything".
      */
     @GameTest(template = "empty")
@@ -237,7 +237,7 @@ public final class MoverDebugGameTest {
     // ---- several movers on one body ---------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>Two movers on one body are two readings</b> — the thing the old debugger could not do. The
+     * Two movers on one body are two readings — the thing the old debugger could not do. The
      * outer prefab's mover drives; the one in the prefab nested on its socket only watches. Each address
      * reads its own component, and the two readings disagree exactly where the two movers do.
      */
@@ -296,7 +296,7 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⭐ <b>One prefab mounted twice</b> — the same object and component ids on both trees, so the mount is
+     * One prefab mounted twice — the same object and component ids on both trees, so the mount is
      * what tells them apart. A layered move queued on one shows on its reading and not on the other's.
      */
     @GameTest(template = "empty")
@@ -304,7 +304,7 @@ public final class MoverDebugGameTest {
     public static void thePrefabMountedTwiceIsTwoAddresses(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
-        // ⚠️ ONE template, as a prefab file is: its ids are written down, and every instance copies
+        // One template, as a prefab file is: its ids are written down, and every instance copies
         // them. A library that built the tree afresh on each ask would give the two mounts different
         // ids, and the test would be about two prefabs rather than one prefab twice.
         ESObject[] template = new ESObject[1];
@@ -352,7 +352,7 @@ public final class MoverDebugGameTest {
     // ---- the class chain ------------------------------------------------------------------------
 
     /**
-     * ⭐ A character mover is read by the mover's reading <b>and</b> its own, base class first — the
+     * A character mover is read by the mover's reading and its own, base class first — the
      * server half of "a subclass shows its parent's section too". A plain mover gets only the base one.
      */
     @GameTest(template = "empty")
@@ -361,7 +361,7 @@ public final class MoverDebugGameTest {
         List<ComponentReading<?, ?>> character = ComponentReadings.forClass(CharacterMovementComponent.class);
         int base = character.indexOf(MoverReading.INSTANCE);
         int own = character.indexOf(CharacterMoverReading.INSTANCE);
-        // ⚠️ relative, not absolute: another test registers a reading on MovementComponent too, and
+        // relative, not absolute: another test registers a reading on MovementComponent too, and
         // GameTests share one registry in whatever order the batch runs them
         assertTrue(helper, "both readings, base first: " + character, base >= 0 && own > base);
         List<ComponentReading<?, ?>> plain = ComponentReadings.forClass(MovementComponent.class);
@@ -474,7 +474,7 @@ public final class MoverDebugGameTest {
     // ---- the wire ---------------------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️ <b>Four of the records are written by hand</b>, because {@code StreamCodec.composite} stops at
+     * Four of the records are written by hand, because {@code StreamCodec.composite} stops at
      * six fields — and two floats in the wrong order decode into a reading that is plausible rather than
      * one that throws. The whole envelope, both readings, both ways.
      */
@@ -506,7 +506,7 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⚠️ A reading this side never registered is <b>skipped</b>, and the ones after it still decode.
+     * A reading this side never registered is skipped, and the ones after it still decode.
      * Without the length in front of each there would be no way past it, and a payload that fails to
      * decode drops the connection — for a debugging aid.
      */
@@ -541,7 +541,7 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⚠️ A reading that throws costs its own entry and nothing else — it runs inside the server tick,
+     * A reading that throws costs its own entry and nothing else — it runs inside the server tick,
      * and one mod's broken debugger must not take the others' readings, or the tick, with it.
      */
     @GameTest(template = "empty")
@@ -558,7 +558,7 @@ public final class MoverDebugGameTest {
         } finally {
             BROKEN.set(null);
         }
-        // ⚠️ that it RAN, not only that it is absent: absent is also what a reading that never applied
+        // that it ran, not only that it is absent: absent is also what a reading that never applied
         // (a stale cache, a wrong target) looks like
         assertTrue(
                 helper,
@@ -571,9 +571,8 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⚠️ A reading whose <b>codec</b> throws is left out of the message, and the rest of it is whole. Written
-     * as it went, the exception escaped the packet encoder — on a remote connection, the operator
-     * disconnected.
+     * A reading whose codec throws is left out of the message, and the rest of it is whole. The exception once
+     * escaped the packet encoder and, on a remote connection, disconnected the operator.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -619,7 +618,7 @@ public final class MoverDebugGameTest {
 
     private static final AtomicInteger THROWN = new AtomicInteger();
     /**
-     * ⚠️ Throws for one mover only: the registry is global and GameTests share it, so a reading that threw
+     * Throws for one mover only: the registry is global and GameTests share it, so a reading that threw
      * for every mover would be in every other mover test's readings — absent only because it throws.
      */
     private static final ComponentReading<MovementComponent, MoverDebugSnapshot> THROWS = ComponentReading.of(

@@ -37,7 +37,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>Latent functions</b> (doc 47) — a {@code @ScriptCallable} taking a {@code LatentInfo}, Unreal's
+ * Latent functions (doc 47): a {@code @ScriptCallable} taking a {@code LatentInfo}, Unreal's
  * {@code meta=(Latent)}: placed as {@code MemberNodes.CallLatent}, whose run stops at it and goes on from
  * {@code Completed} when the action the function started finishes. The waits {@code Delay} and its kin are three of
  * them ({@link FlowControlLibrary}); {@link Fixture#waitForSignal} is one of another mod's, with an action of its own
@@ -49,7 +49,7 @@ public final class LatentFunctionsGameTest {
     private LatentFunctionsGameTest() {}
 
     /**
-     * ⭐ <b>The run stops at the node, and comes back at Completed when the action finishes</b> — and the function
+     * The run stops at the node, and comes back at Completed when the action finishes; and the function
      * decides what reaching the node again while it waits means: this one keeps its wait and takes the newer
      * argument. An action that is no longer the node's — finished, or let go with the graph — finishes nothing.
      */
@@ -118,7 +118,7 @@ public final class LatentFunctionsGameTest {
     }
 
     /**
-     * <b>A latent function's node</b>: Trigger in, Completed out — no Then, no Return Value, no pin for the
+     * A latent function's node: Trigger in, Completed out — no Then, no Return Value, no pin for the
      * {@code LatentInfo} — and only that node: a plain call naming it is a missing one, since it would go on at once
      * and then again. It is offered where a run can wait, and nowhere else, as Unreal offers no latent node in a
      * function graph.
@@ -157,7 +157,7 @@ public final class LatentFunctionsGameTest {
 
         assertTrue(helper, "offered in a script", offers(EsScriptGraph.class, ref));
         // Unreal offers a latent call in every ubergraph, an Animation Blueprint's event graph too
-        // (EdGraphSchema_K2.cpp:713-718); its blueprint is the host its wait comes back through (doc 14 §8)
+        // (CanFunctionBeUsedInGraph); its blueprint is the host its wait comes back through (doc 14 §8)
         assertTrue(helper, "and in an event graph, whose blueprint hosts the wait", offers(EsEventGraph.class, ref));
         helper.succeed();
     }
@@ -174,9 +174,9 @@ public final class LatentFunctionsGameTest {
     }
 
     /**
-     * <b>Retriggerable Delay counts its whole Duration again from the latest time it is reached</b> — Unreal's
-     * resets {@code TimeRemaining} to the new {@code Duration} ({@code KismetSystemLibrary.cpp:2664-2680}): reached
-     * at 0 s and again at 0.1 s, a 0.2 s wait completes at 0.3 s, not 0.2 s.
+     * Retriggerable Delay counts its whole Duration again from the latest time it is reached, as Unreal's
+     * {@code RetriggerableDelay} resets {@code TimeRemaining} to the new {@code Duration}: reached at 0 s and again at
+     * 0.1 s, a 0.2 s wait completes at 0.3 s, not 0.2 s.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -207,7 +207,7 @@ public final class LatentFunctionsGameTest {
     }
 
     /**
-     * ⚠️ <b>A latent node whose function is gone stops</b>, where a missing plain call goes on: its way on means later,
+     * A latent node whose function is gone stops, where a missing plain call goes on: its way on means later,
      * and a Delay whose Completed leads back into it would otherwise go round at once, for ever, on the server thread.
      */
     @GameTest(template = "empty")
@@ -231,7 +231,7 @@ public final class LatentFunctionsGameTest {
     }
 
     /**
-     * ⭐ <b>A wait that finishes inside a run comes back once</b>, however often the run reaches its node before it
+     * A wait that finishes inside a run comes back once, however often the run reaches its node before it
      * does: the finished wait stays the node's until the node has gone on, as Unreal's stays in its manager until the
      * manager runs it — reached again, the function finds it there rather than starting a second.
      */
@@ -259,7 +259,7 @@ public final class LatentFunctionsGameTest {
     }
 
     /**
-     * <b>A wait End Play starts is let go as it starts</b> — the graph's waits were swept before End Play ran, and one
+     * A wait End Play starts is let go as it starts: the graph's waits were swept before End Play ran, and one
      * kept after would be held by nothing that could take it back.
      */
     @GameTest(template = "empty")
@@ -278,8 +278,8 @@ public final class LatentFunctionsGameTest {
     }
 
     /**
-     * <b>A run with nothing to wait under says so once and stops</b> — a notify script, a standalone run: nothing
-     * would ever run the node again, so the function is not called and nothing after Completed runs.
+     * A run with nothing to wait under (a notify script, a standalone run) says so once and stops: nothing would
+     * ever run the node again, so the function is not called and nothing after Completed runs.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

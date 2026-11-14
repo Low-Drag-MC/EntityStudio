@@ -67,8 +67,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector2f;
 
 /**
- * <b>The ability tasks doc 33 §37.5 adds (37a2)</b> — Unreal 5.8's Start Ability State with the ability's End Ability
- * State, Spawn Actor and Visualize Targeting, each against its source.
+ * The ability tasks doc 33 §37.5 adds: Unreal 5.8's Start Ability State with the ability's End Ability State, Spawn
+ * Actor and Visualize Targeting, each against its source.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AbilityStateTasksGameTest {
@@ -137,14 +137,15 @@ public final class AbilityStateTasksGameTest {
         return task;
     }
 
-    // ---- Start Ability State / End Ability State (AbilityTask_StartAbilityState.cpp, GameplayAbility.cpp:1688-1696)
+    // ---- Start Ability State / End Ability State (AbilityTask_StartAbilityState.cpp,
+    // UGameplayAbility::EndAbilityState)
     // ----
 
     /**
-     * ⭐⭐ <b>A state ends by its name, with every state, when a new one ends the current ones, and as the ability
-     * ends</b> — {@code On State Ended} each time, and the task with it; as the ability ends, the last started first, as
-     * Unreal walks its tasks ({@code GameplayAbility.cpp:852}), and a timer what one says sets under the run is cleared
-     * with the Per Execution instance, which Unreal marks garbage ({@code AbilitySystemComponent_Abilities.cpp:1282}).
+     * A state ends by its name, with every state, when a new one ends the current ones, and as the ability ends:
+     * {@code On State Ended} each time, and the task with it. As the ability ends, the last started first, as Unreal's
+     * {@code EndAbility} walks its tasks; and a timer what one says sets under the run is cleared with the Per Execution
+     * instance, which Unreal's {@code NotifyAbilityEnded} marks garbage.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -173,8 +174,8 @@ public final class AbilityStateTasksGameTest {
         state(run, "b", false, heard);
         assertTrue(helper, "started without ending the current one, both run", heard.isEmpty());
         run.endAbilityState("");
-        // ⚠️ the first started first: our delegates call the first added first, Unreal's native ones the last
-        // (MulticastDelegateBase.h:299-300) — the listener order still to be settled (doc 33 §37.7)
+        // the first started first: our delegates call the first added first, Unreal's native ones the last
+        // (TMulticastDelegateBase::Broadcast) — the listener order still to be settled (doc 33 §37.7)
         assertEq(helper, "⭐ no name ends every state", List.of("a ended", "b ended"), heard);
 
         heard.clear();
@@ -200,8 +201,8 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A cancel interrupts the state</b>, and so does cancelling the task by name; ended or confirmed by name it
-     * says neither — Unreal's own gap ({@code AbilityTask_StartAbilityState.h:18} promises one of the two).
+     * A cancel interrupts the state, and so does cancelling the task by name; ended or confirmed by name it says
+     * neither. Unreal's own gap: its header promises one of the two.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -245,9 +246,9 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Per Actor instance lets go of each run's states with the run</b> — what the next run of the same instance
-     * ends or cancels reaches only its own: the task takes its listeners off the ability as it goes, as Unreal's
-     * {@code OnDestroy} removes its handles ({@code AbilityTask_StartAbilityState.cpp:50-54}). A timer what a state said
+     * A Per Actor instance lets go of each run's states with the run: what the next run of the same instance ends or
+     * cancels reaches only its own. The task takes its listeners off the ability as it goes, as Unreal's
+     * {@code OnDestroy} removes its handles. A timer what a state said
      * as the run ended set under the instance is kept, as the instance is.
      */
     @GameTest(template = "empty")
@@ -347,9 +348,9 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A graph's state says how it ended as the ability ends</b> — its chain runs though the ability is no longer
-     * active, as Unreal's {@code OnDestroy} asks whether its ability is still there rather than whether it is active
-     * ({@code AbilityTask_StartAbilityState.cpp:46-74}); ended, or cancelled.
+     * A graph's state says how it ended as the ability ends, ended or cancelled: its chain runs though the ability is no
+     * longer active, as Unreal's {@code OnDestroy} asks whether its ability is still there rather than whether it is
+     * active.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -420,7 +421,7 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A graph starts and ends its states in its own flow</b> — a state started ending the one before, End Ability
+     * A graph starts and ends its states in its own flow: a state started ending the one before, End Ability
      * State's node ending one by name, and End Ability reached in the same flow ending the one left, its chain run from
      * inside that flow.
      */
@@ -482,8 +483,8 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A state's last word as the ability ends reads what its run published</b> — the event that started it, after
-     * an {@code On End} whose flow came first, and in every chain the sweep runs, not only the first: Unreal's ubergraph
+     * A state's last word as the ability ends reads what its run published: the event that started it, after an
+     * {@code On End} whose flow came first, and in every chain the sweep runs, not only the first. Unreal's ubergraph
      * frame outlives the end. What the run published used to be let go as soon as the run was marked ended, and the
      * chain read no event. A Per Actor instance, twice: each run's chains read that run's event.
      */
@@ -522,11 +523,11 @@ public final class AbilityStateTasksGameTest {
         helper.succeed();
     }
 
-    // ---- Spawn Actor (AbilityTask_SpawnActor.cpp:16-85) ----
+    // ---- Spawn Actor (AbilityTask_SpawnActor.cpp) ----
 
     /**
-     * ⭐⭐ <b>Spawn Actor puts the prefab where the target data's first entry says</b> — a hit's place, an end point's,
-     * else the body's — on the server; a client's copy, or no class, does not spawn.
+     * Spawn Actor puts the prefab where the target data's first entry says (a hit's place, an end point's, else the
+     * body's) on the server; a client's copy, or no class, does not spawn.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -604,9 +605,8 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Spawn Actor faces as the end point does, else as the body does, and sets the class's parameters on what it
-     * spawns</b> — {@code FinishSpawningActor}'s end point transform, or the owner's
-     * ({@code AbilityTask_SpawnActor.cpp:49-75}); what it hands back is the prefab's root. (That they are set before
+     * Spawn Actor faces as the end point does, else as the body does, and sets the class's parameters on what it
+     * spawns: {@code FinishSpawningActor}'s end point transform, or the owner's; what it hands back is the prefab's root. (That they are set before
      * Begin Play is Spawn Prefab's, whose script node goes the same way: {@code SpawnPrefabGameTest}.)
      */
     @GameTest(template = "empty")
@@ -678,11 +678,11 @@ public final class AbilityStateTasksGameTest {
         return root[0];
     }
 
-    // ---- Visualize Targeting (AbilityTask_VisualizeTargeting.cpp:12-175) ----
+    // ---- Visualize Targeting (AbilityTask_VisualizeTargeting.cpp) ----
 
     /**
-     * ⭐⭐ <b>Visualize Targeting puts up a target actor that aims until its time is up</b> — started, listed, never
-     * confirmed; {@code Time Elapsed} and the actor taken down as the task goes.
+     * Visualize Targeting puts up a target actor that aims until its time is up: started, listed, never confirmed;
+     * {@code Time Elapsed} and the actor taken down as the task goes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -730,9 +730,9 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐ <b>Visualize Targeting with no class, or one with no target actor at its root, says so and ends</b> — as Wait
-     * Target Data's does; Unreal's {@code check} on the class and {@code CastChecked} of its default object are crashes
-     * ({@code AbilityTask_VisualizeTargeting.cpp:121,127}).
+     * Visualize Targeting with no class, or one with no target actor at its root, says so and ends, as Wait Target
+     * Data's does; Unreal's {@code check} on the class and {@code CastChecked} of its default object
+     * ({@code ShouldSpawnTargetActor}) are crashes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -767,8 +767,8 @@ public final class AbilityStateTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An actor handed in is started where it should be up, taken down where it should not</b> — and taken down as
-     * the task goes; none handed in ends the task.
+     * An actor handed in is started where it should be up, taken down where it should not, and taken down as the task
+     * goes; none handed in ends the task.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -848,7 +848,7 @@ public final class AbilityStateTasksGameTest {
     // ---- the nodes ----
 
     /**
-     * ⭐ <b>Each is a task node in an ability's graph and not a character script's</b> — an output per delegate and per
+     * Each is a task node in an ability's graph and not a character script's: an output per delegate and per
      * payload field, the task's own, no pin for the ability it runs in; a class picked on the node, its parameters the
      * pins in its place.
      */

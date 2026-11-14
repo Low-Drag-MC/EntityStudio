@@ -51,7 +51,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>Move windows, end to end</b> (doc 57): the spans of a move's montage that say what the body may do — walk, jump,
+ * Move windows, end to end (doc 57): the spans of a move's montage that say what the body may do — walk, jump,
  * turn, be cut short — each crossed by a real play on a real body, or asked of a real ability system, with nothing
  * fired by hand.
  */
@@ -266,8 +266,9 @@ public final class MoveWindowsGameTest {
     // ---- the input lock ----
 
     /**
-     * ⭐ <b>"攻击的时候不可以一边打一边跳"</b>: for the length of the window the body neither walks nor jumps, whatever
-     * its input asks; when it closes the walk comes straight back, and a jump held through it waits to be let go of.
+     * The user's "攻击的时候不可以一边打一边跳" (no jumping while attacking): for the length of the window the body
+     * neither walks nor jumps, whatever its input asks; when it closes the walk comes straight back, and a jump held
+     * through it waits to be let go of.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -332,7 +333,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>Walking out of the tail of a swing, with no script</b>: once the window has passed, the first request to
+     * Walking out of the tail of a swing, with no script: once the window has passed, the first request to
      * move ends the ability playing the montage — and before it has passed, a push does not.
      */
     @GameTest(template = "empty")
@@ -390,8 +391,9 @@ public final class MoveWindowsGameTest {
     // ---- the turn window ----
 
     /**
-     * ⭐ <b>"放 laser 的时候鼠标转就直接控制角色转向"</b>: a body whose input asks for no facing at all — withered standing
-     * still — turns after where it looks inside the window, at the window's rate, and stops where the window closes.
+     * The user's "放 laser 的时候鼠标转就直接控制角色转向" (while firing the laser the mouse turns the character): a
+     * body whose input asks for no facing at all — withered standing still — turns after where it looks inside the
+     * window, at the window's rate, and stops where the window closes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -433,7 +435,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>The body does not turn back to where its player was heading before the window</b>: a producer that keeps
+     * The body does not turn back to where its player was heading before the window: a producer that keeps
      * facing the last push (Unreal's maintain-last-orientation, our player's default) forgets it while a window
      * overrules it — or the tick the window closed, the body would swing back to it.
      */
@@ -473,7 +475,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>A tick nobody steers still holds the window</b>: an AI that says nothing — no request applied — under a
+     * A tick nobody steers still holds the window: an AI that says nothing — no request applied — under a
      * Locked override does not turn for what else asks it to face, and once the override is gone it does at once (the
      * held request carries no stale override).
      */
@@ -505,7 +507,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>"The keys steer the swing, but may not walk"</b>: a turn following the push inside a lock on the push turns
+     * "The keys steer the swing, but may not walk": a turn following the push inside a lock on the push turns
      * the body toward the push — the facing is read off the request before the lock takes the push out — and the body
      * stays where it is.
      */
@@ -530,7 +532,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>Steered By</b>: a window for a player's body passes a body nobody steers by, and one for a body no player
+     * Steered By: a window for a player's body passes a body nobody steers by, and one for a body no player
      * steers holds it — what lets the worn queen's laser follow the mouse and leave the boss's to its brain.
      */
     @GameTest(template = "empty")
@@ -556,7 +558,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>An Input Context Window is the local player's keys only</b>: crossed on a body the server steers, it asks
+     * An Input Context Window is the local player's keys only: crossed on a body the server steers, it asks
      * for nothing — as Unreal's local player subsystem is only on the machine with the keyboard. (The player's own client
      * adding it for the window's span is the snow sword scenario's.)
      */
@@ -642,7 +644,7 @@ public final class MoveWindowsGameTest {
                 () -> run -> {});
     }
 
-    // ⚠️ Defined as each test asks, not in static fields: the Java ability registry is the running game's, and a
+    // Defined as each test asks, not in static fields: the Java ability registry is the running game's, and a
     // definition made as the class loads is gone by the time the server runs the test
     private static AbilityDef attack() {
         return ability("attack", "estest.mw.attack", List.of(), 0f);
@@ -686,7 +688,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>GAS's two sides, joined</b>: the dodge says it cancels attacks; the attack's montage says when — outside its
+     * GAS's two sides, joined: the dodge says it cancels attacks; the attack's montage says when — outside its
      * window the dodge is refused, inside it the dodge starts and cuts the attack short. What no window lists (a hit
      * reaction) is refused all through; what cancels nothing (a buff) is never asked.
      */
@@ -752,8 +754,9 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>"可以配置，比如是否缓冲，缓冲多久"</b>: a dodge that buffers, pressed during the blow, comes out the tick the
-     * recovery opens; one whose buffer runs out first never does.
+     * The user's "可以配置，比如是否缓冲，缓冲多久" (configurable: whether to buffer, and for how long): a dodge that
+     * buffers, pressed during the blow, comes out the tick the recovery opens; one whose buffer runs out first never
+     * does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -793,8 +796,8 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>A play blending out at its end, its run still the one animating, still says who may cut it, until it is
-     * over</b>: a swing committed to its end refuses the waiting dodge while it blends out as all through it, and the dodge
+     * A play blending out at its end, its run still the one animating, still says who may cut it, until it is
+     * over: a swing committed to its end refuses the waiting dodge while it blends out as all through it, and the dodge
      * comes out once the play is over. The run keeps the body through the blend here by playing the montage itself, as Play
      * Montage And Wait's Allow Interrupt After Blend Out keeps it — the queen's parry, committed to the end of its swing.
      */
@@ -823,7 +826,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>What waits for a window is not tried while another run is starting</b> — its own first steps included. A
+     * What waits for a window is not tried while another run is starting, its own first steps included. A
      * parry cuts the attack a move waits behind; between that and the parry's own play, the parry taking its place in the
      * queue changes a tag, and a press tried then found nothing playing, started, and cut the half-started parry. Tried
      * once the parry is playing, it waits for the parry.
@@ -918,7 +921,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>On the player's own client</b>: the press waits there, and its request goes to the server at once, under a
+     * On the player's own client: the press waits there, and its request goes to the server at once, under a
      * key of its own — the server holds it too. The tick the recovery opens on the client's play, it comes out predicted
      * under that key, and is not asked for again.
      */
@@ -955,7 +958,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The client follows the server's word on a press it sent as it waited</b>: let in there first (its
+     * The client follows the server's word on a press it sent as it waited: let in there first (its
      * allowance), it starts here at once, in the blow, under the key it was sent with — even when its own time here had
      * run out; refused there, it waits here no longer. Given up here, the server holding it is told.
      */
@@ -1019,7 +1022,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The server holds a client's press that waits</b>: told the client waits on it, it counts no lead — a press
+     * The server holds a client's press that waits: told the client waits on it, it counts no lead — a press
      * 0.15 s short of the window is not let in early, as the client did not let it in either — and holds it, neither
      * answered nor acknowledged. It starts the tick the server's own recovery opens, as the client's did on its play,
      * under the client's key, answered and acknowledged then. One whose time runs out first is refused then; one its
@@ -1109,7 +1112,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A held request waits for nothing else, and nothing else waits for it</b>: what the client asks meanwhile is
+     * A held request waits for nothing else, and nothing else waits for it: what the client asks meanwhile is
      * answered as it comes, as Unreal's server answers every request — a buff, which cancels nothing, starts at once — and
      * a newer request that waits too is held beside the first, not in place of it (the client says which presses it gave
      * up on). As the window opens both start, in the order asked.
@@ -1148,8 +1151,8 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A client heard acting under a held request has started it</b> — its play let it in a little before the
-     * server's — so the server starts it too, before reading what it heard: here the end of the client's run, which then
+     * A client heard acting under a held request has started it (its play let it in a little before the server's),
+     * so the server starts it too, before reading what it heard: here the end of the client's run, which then
      * ends the server's. Without that the end would find nothing, and its window would acknowledge the key early.
      */
     @GameTest(template = "empty")
@@ -1223,7 +1226,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Both sides, joined by a wire with a delay</b>: the player presses the dodge in the blow; the client waits
+     * Both sides, joined by a wire with a delay: the player presses the dodge in the blow; the client waits
      * and tells the server at once, the server holds it — and each starts it as its own play reaches the recovery, the
      * server's behind, under one key. Nobody is refused, and the attack is cut on both.
      */
@@ -1268,12 +1271,12 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A press right after a waiting one does not push it out on the server</b>: the client's dodge came out as its
-     * recovery opened, and the player presses a leap at once — it starts here, the attack already cut. The wire got
+     * A press right after a waiting one does not push it out on the server: the client's dodge came out as its
+     * recovery opened, and the player presses a leap at once; it starts here, the attack already cut. The wire got
      * faster meanwhile, so the server, further behind, still holds the dodge when the leap arrives: the leap is answered
-     * as it comes, the dodge stays held until it starts, and both run there. The dodge is not refused (review, doc 57
-     * §10.6). ⚠️ Not in the order pressed: the client's cut of the attack arrives first, which lets the leap in there at
-     * once, and the dodge starts on the next tick — as Unreal's server answers each request as it comes.
+     * as it comes, the dodge stays held until it starts, and both run there. The dodge is not refused (doc 57 §10.6).
+     * Not in the order pressed: the client's cut of the attack arrives first, which lets the leap in there at once, and
+     * the dodge starts on the next tick, as Unreal's server answers each request as it comes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1348,7 +1351,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>A press of one the server runs is sent at once, and waits there</b>: Unreal's client asks Can Activate before
+     * A press of one the server runs is sent at once, and waits there: Unreal's client asks Can Activate before
      * it sends such a press, and the window says no — so it is sent all the same, with no key, as a press that waits, and
      * nothing waits here. One that does not wait is not sent: refused here, as Unreal's client refuses it.
      */
@@ -1376,7 +1379,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>The server holds a client's press of one it runs that waits</b> — it comes with no key — and starts it as its
+     * The server holds a client's press of one it runs that waits (it comes with no key), and starts it as its
      * own play lets it in; one the client asked to start (not waiting) has the allowance of its lead.
      */
     @GameTest(template = "empty")
@@ -1421,7 +1424,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ <b>A press waiting for the recovery goes before what waits on the swing's committed part</b>: the recovery opens
+     * A press waiting for the recovery goes before what waits on the swing's committed part: the recovery opens
      * where the committed part ends, which is also when a move queued behind the swing is let go — and the dodge made to
      * take that move back has to be running by then, as it was before it had to wait. Tried again as the tags change,
      * before anyone hears them.
@@ -1432,7 +1435,7 @@ public final class MoveWindowsGameTest {
         waitingPressGoesFirst(helper, false);
     }
 
-    /** ⭐ The same of a client's request the server holds: what runs it on the server goes first there too. */
+    /** The same of a client's request the server holds: what runs it on the server goes first there too. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aHeldRequestGoesBeforeWhatWaitsOnTheCommittedPart(GameTestHelper helper) {
@@ -1489,7 +1492,7 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The server gives a client's press the slack of its lead</b>: the client started the swing first, so a dodge
+     * The server gives a client's press the slack of its lead: the client started the swing first, so a dodge
      * it pressed as the recovery opened finds the server's playhead a little short of it — accepted within
      * {@link AbilitySystemSettings#interruptWindowSlackSeconds}, refused beyond.
      */
@@ -1523,7 +1526,7 @@ public final class MoveWindowsGameTest {
     // ---- where they are offered ----
 
     /**
-     * ⭐ The editor's Add Notify offers all four on a montage, and on a clip all but the interruptible window — which is
+     * The editor's Add Notify offers all four on a montage, and on a clip all but the interruptible window — which is
      * read off a montage's own track only (a clip is played by several moves).
      */
     @GameTest(template = "empty")
@@ -1559,7 +1562,7 @@ public final class MoveWindowsGameTest {
 
     // ---- what is saved ----
 
-    /** ⭐ The buffer is saved with the ability, and nothing is written for none. */
+    /** The buffer is saved with the ability, and nothing is written for none. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theBufferIsSaved(GameTestHelper helper) {
@@ -1591,8 +1594,8 @@ public final class MoveWindowsGameTest {
     }
 
     /**
-     * ⭐ Every new window keeps what it was set to across a save — and the tag window, whose fields moved into the base it
-     * now shares with the combo window, still does.
+     * Every new window keeps what it was set to across a save, and so does the tag window, whose fields are in the
+     * base it shares with the combo window.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

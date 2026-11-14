@@ -53,7 +53,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>A clip played as a montage</b> — doc 33 §37.9 (37a3): the montage a library makes of a clip, the ability system
+ * A clip played as a montage (doc 33 §37.9): the montage a library makes of a clip, the ability system
  * playing one ({@code PlaySlotAnimationAsDynamicMontage}), every other copy making the same montage of its own clip, the
  * client's requests naming it by the clip, and Play Anim And Wait on top — each against Unreal 5.8's
  * {@code AbilitySystemComponent_Abilities.cpp}, {@code AnimMontage.cpp} and {@code AbilityTask_PlayAnimAndWait.cpp}.
@@ -77,7 +77,7 @@ public final class AbilityPlayAnimGameTest {
     /** A montage asset in a group of its own: it plays beside one. */
     private static final String UPPER = "estest:anim_upper";
 
-    // ⚠️ one instance each, as a library hands back the same one until it changes: a montage made of a clip is made
+    // one instance each, as a library hands back the same one until it changes: a montage made of a clip is made
     // once per instance of the clip
     private static final Clip SWING_CLIP = constX(SWING, "spine", 1f, 1f, false);
     private static final Clip KICK_CLIP = constX(KICK, "spine", 2f, 0.5f, false);
@@ -235,7 +235,7 @@ public final class AbilityPlayAnimGameTest {
     // ---- the montage a library makes of a clip ----
 
     /**
-     * ⭐⭐ <b>A library makes the montage a clip played as one names, once</b> — the same one asked again, made again only
+     * A library makes the montage a clip played as one names, once: the same one asked again, made again only
      * once the clip has changed, and another side's library makes its own; nothing of a clip it has not got, of a
      * reference that is no recipe, or of a recipe spelled as nobody writes one.
      */
@@ -291,8 +291,8 @@ public final class AbilityPlayAnimGameTest {
     // ---- the ability system playing one ----
 
     /**
-     * ⭐⭐ <b>An ability plays a clip as the body's current montage</b> — Unreal's {@code PlaySlotAnimationAsDynamicMontage}
-     * and its {@code _WithFractionalLoops} ({@code AbilitySystemComponent_Abilities.cpp:3741-3770}): the montage's
+     * An ability plays a clip as the body's current montage, as Unreal's {@code PlaySlotAnimationAsDynamicMontage} and
+     * its {@code _WithFractionalLoops}: the montage's
      * reference back, the ability the one animating, as fast and from where it was told, a fraction of a play included;
      * in the default group, so a montage of the default group cuts it off and one of its own plays beside it.
      */
@@ -344,9 +344,9 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐ <b>What no montage can be made of plays nothing, and says why</b> — Unreal makes none without a slot named, for a
-     * play count of 0 or less, or of no animation ({@code AnimMontage.cpp:3169-3172, 3222-3235}); and none of a clip this
-     * side has not got. The current montage and the ability animating are left as they were.
+     * What no montage can be made of plays nothing, and says why: Unreal's {@code CreateSlotAnimationAsDynamicMontage*}
+     * makes none without a slot named, for a play count of 0 or less, or of no animation; and none is made of a clip
+     * this side has not got. The current montage and the ability animating are left as they were.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -391,10 +391,10 @@ public final class AbilityPlayAnimGameTest {
     // ---- another copy ----
 
     /**
-     * ⭐⭐⭐ <b>Every copy that watches the body makes the same montage of its own clip</b> — what Unreal sends of a dynamic
-     * montage is what to make it of ({@code GameplayAbilityRepAnimMontage.h:27-53}), and a simulated proxy makes it
-     * ({@code AbilitySystemComponent_Abilities.cpp:3343-3361}): here the blueprint's records name it by its reference,
-     * and the watcher's library makes it. Its ability system answers for it as the current montage.
+     * Every copy that watches the body makes the same montage of its own clip. What Unreal sends of a dynamic montage is
+     * what to make it of ({@code FGameplayAbilityRepAnimMontage}), and a simulated proxy makes it in
+     * {@code OnRep_ReplicatedAnimMontage}; here the blueprint's records name it by its reference, and the watcher's
+     * library makes it. Its ability system answers for it as the current montage.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -429,9 +429,8 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A client's request names a clip played as a montage by the clip</b> — Unreal sends a dynamic montage's first
-     * animation ({@code AbilitySystemComponent_Abilities.cpp:3570, 3592, 3628}) and the server compares that
-     * ({@code :3644-3645}): another recipe of the same clip, or the clip itself, names the current one; another clip, or a
+     * A client's request names a clip played as a montage by the clip. Unreal's {@code CurrentMontage*} calls send a
+     * dynamic montage's first animation and {@code ServerCurrentMontage*} compares that: another recipe of the same clip, or the clip itself, names the current one; another clip, or a
      * montage asset, does not. The client asks with what it plays.
      */
     @GameTest(template = "empty")
@@ -488,10 +487,10 @@ public final class AbilityPlayAnimGameTest {
     // ---- Play Anim And Wait ----
 
     /**
-     * ⭐⭐⭐ <b>Play Anim And Wait says its montage blended in, began blending out and played to its end</b> — Unreal's
-     * {@code OnMontageBlendedIn}, {@code OnMontageBlendingOut} and {@code OnMontageEnded}
-     * ({@code AbilityTask_PlayAnimAndWait.cpp:13-82}): the ability let go of as the one animating as it blends out, the
-     * task waiting on for the end, then gone.
+     * Play Anim And Wait says its montage blended in, began blending out and played to its end, as Unreal's
+     * {@code UAbilityTask_PlayAnimAndWait}'s {@code OnMontageBlendedIn}, {@code OnMontageBlendingOut} and
+     * {@code OnMontageEnded}: the ability let go of as the one animating as it blends out, the task waiting on for the
+     * end, then gone. The task's other functions named below are that class's.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -518,7 +517,7 @@ public final class AbilityPlayAnimGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>It plays as fast and from where it is told</b> — the factory's rate and start time, Unreal's {@code :126}. */
+    /** It plays as fast and from where it is told: the factory's rate and start time, as Unreal's {@code Activate}. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void playAnimAndWaitPlaysAsFastAndFromWhereItIsTold(GameTestHelper helper) {
@@ -533,8 +532,8 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>It hears its own play and no other</b> — Unreal binds its delegates to the montage it made
-     * ({@code :138-145}): another montage beside it blending out and ending is not this one's, nor lets the ability go.
+     * It hears its own play and no other: Unreal's {@code Activate} binds its delegates to the montage it made. Another
+     * montage beside it blending out and ending is not this one's, nor lets the ability go.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -557,9 +556,9 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Its blend-out lets the ability go only while its montage is the ability's current one</b> — Unreal's
-     * {@code Ability->GetCurrentMontage() == Montage} ({@code :15}): once the ability has played another after it, that
-     * one keeps the ability animating.
+     * Its blend-out lets the ability go only while its montage is the ability's current one, as Unreal's
+     * {@code OnMontageBlendingOut} checks {@code Ability->GetCurrentMontage() == Montage}: once the ability has played
+     * another after it, that one keeps the ability animating.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -581,8 +580,8 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Its montage is its own while its ability animates it, and is made of its clip</b> — Unreal's
-     * {@code StopPlayingMontage} ({@code :231-232}): another ability playing the same clip is not its to stop; and an older
+     * Its montage is its own while its ability animates it, and is made of its clip, as Unreal's
+     * {@code StopPlayingMontage}: another ability playing the same clip is not its to stop; and an older
      * task of its own ability, ending with it, stops a newer play of the same clip, as Unreal knows its own by the clip.
      */
     @GameTest(template = "empty")
@@ -613,8 +612,8 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Cut off by another montage it says so, and goes when its montage has ended</b> — {@code OnInterrupted} from
-     * the blend-out, no {@code OnCompleted} from the end ({@code :35-41, 71-82}).
+     * Cut off by another montage it says so, and goes when its montage has ended: {@code OnInterrupted} from the
+     * blend-out, no {@code OnCompleted} from the end ({@code OnMontageBlendingOut}, {@code OnMontageEnded}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -635,11 +634,11 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A cancel stops its montage and says it was interrupted; an ability that ends stops it only when told
-     * to</b> — Unreal's {@code OnMontageInterrupted} on the ability's cancel ({@code :59-69}), whatever it was told for
-     * an end ("It is always stopped when the ability is explicitly cancelled", {@code .h:51}), and {@code OnDestroy}'s
-     * {@code bStopWhenAbilityEnds} ({@code :188-205}), which stops it saying nothing. Only a montage made of its clip is
-     * its own to stop: once the ability plays a montage asset after it, neither touches that ({@code :231-232}).
+     * A cancel stops its montage and says it was interrupted; an ability that ends stops it only when told to. Unreal's
+     * {@code OnMontageInterrupted} on the ability's cancel, whatever it was told for an end ("It is always stopped when
+     * the ability is explicitly cancelled", the factory's header comment), and {@code OnDestroy}'s
+     * {@code bStopWhenAbilityEnds}, which stops it saying nothing. Only a montage made of its clip is its own to stop:
+     * once the ability plays a montage asset after it, neither touches that ({@code StopPlayingMontage}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -687,8 +686,8 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐ <b>Cancelled by name it says so and leaves its montage playing</b> — Unreal's {@code ExternalCancel}
-     * ({@code :179-186}), which ends the task without stopping it.
+     * Cancelled by name it says so and leaves its montage playing: Unreal's {@code ExternalCancel}, which ends the task
+     * without stopping it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -710,8 +709,8 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐ <b>One that cannot play says it was cancelled, and waits on</b> — Unreal's {@code Activate} with no montage
-     * played ({@code :167-176}): {@code OnCancelled}, the task kept until the ability ends; for no slot named — the
+     * One that cannot play says it was cancelled, and waits on: Unreal's {@code Activate} with no montage played,
+     * {@code OnCancelled}, the task kept until the ability ends; for no slot named — the
      * node's own default — no clip this side has, or no plays.
      */
     @GameTest(template = "empty")
@@ -768,8 +767,8 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A graph plays a clip with the node's defaults and hears it through</b> — a quarter-second blend each way, at
-     * its own rate, once (the factory's defaults, {@code AbilityTask_PlayAnimAndWait.h:66}).
+     * A graph plays a clip with the node's defaults and hears it through: a quarter-second blend each way, at its own
+     * rate, once (Unreal's {@code CreatePlayAnimAndWaitProxy} defaults).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -798,7 +797,7 @@ public final class AbilityPlayAnimGameTest {
     }
 
     /**
-     * ⭐ <b>A task node in an ability's graph and not a character script's</b> — an output per delegate, Unreal's pins
+     * A task node in an ability's graph and not a character script's: an output per delegate, Unreal's pins
      * less {@code AnimRootMotionTranslationScale}, and no pin for the ability it plays in.
      */
     @GameTest(template = "empty")

@@ -51,12 +51,12 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>Unreal's shipped layered moves, queued by name from a script</b> — {@link BuiltInMoveGraphs}.
+ * Unreal's shipped layered moves, queued by name from a script — {@link BuiltInMoveGraphs}.
  *
  * <p>The author's surface, the way {@code MovementModifierNodesGameTest} holds the modifier node to
  * it: every move Unreal ships is there and is its own Java class, picking one grows its pins, what
  * the pins carry reaches the move — an untouched one sending its declared default rather than its
- * type's zero — and it runs on a body with <b>no library behind it</b>, which is the whole reason it
+ * type's zero — and it runs on a body with no library behind it, which is the whole reason it
  * is a built-in and not a graph asset.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -159,10 +159,10 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Every move Unreal ships is offered, and each one is the Java class itself</b> — with
+     * Every move Unreal ships is offered, and each one is the Java class itself — with
      * nothing in the library, which is the difference between a built-in and a graph asset.
      *
-     * <p>⚠️ Read through the reference an author's script stores, so a registry that answered the ids
+     * <p>Read through the reference an author's script stores, so a registry that answered the ids
      * but not the strings would fail here and not on somebody's saved script.
      */
     @GameTest(template = "empty")
@@ -212,7 +212,7 @@ public final class BuiltInMoveGraphsGameTest {
                 assertEq(helper, ref + " has exactly one " + base + " pin, as every layered move does", 1L, count);
             }
         }
-        // ⭐ and each starts where a fresh move of its kind is, as Unreal's Make node starts at the
+        // and each starts where a fresh move of its kind is, as Unreal's Make node starts at the
         // struct's constructor — not at the first constant of the enum
         assertEq(
                 helper,
@@ -248,11 +248,11 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Every pin lands on the field Unreal's property of that name is</b>, each set to something
+     * Every pin lands on the field Unreal's property of that name is, each set to something
      * that is not its default — so a pin wired to the wrong field, or to none, cannot pass by
      * coincidence.
      *
-     * <p>⚠️ The two moves that start where the body stands are given a real one: Unreal's Blueprint
+     * <p>The two moves that start where the body stands are given a real one: Unreal's Blueprint
      * wires {@code StartLocation} from the actor, and a move that started at the origin would cross
      * the world to get anywhere.
      */
@@ -424,7 +424,7 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Picking one grows the pins its class declares</b>, named as Unreal's struct names them. That a save keeps
+     * Picking one grows the pins its class declares, named as Unreal's struct names them. That a save keeps
      * them on a machine that cannot resolve the move — an add-on's built-in, without the add-on — is every expanded
      * parameter's, and {@code PinExpansionGameTest} holds it.
      */
@@ -498,9 +498,9 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A script launches a body with no library behind it</b>, at the speed on the pin.
+     * A script launches a body with no library behind it, at the speed on the pin.
      *
-     * <p>⚠️ The move is read back before any tick, so a pin that never reached it fails on the value
+     * <p>The move is read back before any tick, so a pin that never reached it fails on the value
      * and not on a physics outcome something else could have produced.
      */
     @GameTest(template = "empty")
@@ -531,12 +531,12 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An untouched pin sends the declared default, not its type's zero.</b>
+     * An untouched pin sends the declared default, not its type's zero.
      *
      * <p>An input pin nothing is wired to reads back as its type's zero, so a default that is not on
      * the pin never arrives — the mistake that once flew a knock-up at half the height it asked for.
      * Jump To is the one to hold it to: a jump of zero distance, zero height and zero duration is a
-     * move that silently does nothing, and {@code Use Actor Rotation} is declared <b>true</b>, which
+     * move that silently does nothing, and {@code Use Actor Rotation} is declared true, which
      * a missing default would turn into false.
      */
     @GameTest(template = "empty")
@@ -555,7 +555,7 @@ public final class BuiltInMoveGraphsGameTest {
         assertEq(helper, "the declared height", 1.5f, jump.jumpHeight, EPS);
         assertEq(helper, "the declared duration", 1f, jump.duration, EPS);
         assertTrue(helper, "and a flag declared true arrives true", jump.useBodyYaw);
-        // ⚠️ an enum pin with no default on it would arrive as the enum's first constant, which for the
+        // an enum pin with no default on it would arrive as the enum's first constant, which for the
         // mix mode is ADDITIVE_VELOCITY — a Jump To that stops overriding and falls under gravity
         assertEq(helper, "the mix mode Jump To has of its own", MoveMixMode.OVERRIDE_VELOCITY, jump.mixMode);
         assertEq(helper, "and the finish", FinishVelocity.Mode.MAINTAIN, jump.finish.mode);
@@ -563,7 +563,7 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⭐ <b>From Java too, a parameter left out is what the move declares</b> — {@code LayeredMoveClass.of}, the value
+     * From Java too, a parameter left out is what the move declares — {@code LayeredMoveClass.of}, the value
      * Queue Layered Move takes, with nothing set: Jump To's own distance, height and duration, not zeros.
      */
     @GameTest(template = "empty")
@@ -584,10 +584,10 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The properties every layered move has go through the node, through a save and a load</b>:
+     * The properties every layered move has go through the node, through a save and a load:
      * the dropdowns as the enum they show, the numbers as numbers.
      *
-     * <p>⚠️ Through {@code queueScript}, which serialises the graph and hands the bytes to the runner —
+     * <p>Through {@code queueScript}, which serialises the graph and hands the bytes to the runner —
      * an enum a pin could hold but not write would load back as nothing and read as the move's own.
      */
     @GameTest(template = "empty")

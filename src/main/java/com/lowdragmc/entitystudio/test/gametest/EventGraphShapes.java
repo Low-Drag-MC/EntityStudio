@@ -31,18 +31,15 @@ import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector2f;
 
 /**
- * <b>A real locomotion Event Graph, and a crowd of instances over it</b> — the fixture
- * {@code EventGraphParallelGameTest} measures parallel evaluation against.
+ * A real locomotion Event Graph, and a crowd of instances over it: the fixture {@code EventGraphParallelGameTest}
+ * measures parallel evaluation against.
  *
- * <p>⚠️ Not a test: it holds no {@code @GameTest}. It used to, as {@code EventGraphBenchGameTest} —
- * a benchmark that answered "where does the Event Graph's time go" (the answer: a crowd is a
- * thousand <b>cold</b> executors where KilaGraph's own benchmark reused one hot one). That question
- * is answered and written up; what was left was eight runs of 102,000 updates on every
- * {@code runGameTestServer}, under a single assertion — {@code !isNaN(params[i])} — that a fresh
- * instance satisfies with the graph never executing at all.
+ * <p>Not a test: it holds no {@code @GameTest}. It was {@code EventGraphBenchGameTest}, a benchmark of where the Event
+ * Graph's time goes (a crowd is a thousand cold executors where KilaGraph's own benchmark reused one hot one). Once
+ * that was answered, what was left was eight runs of 102,000 updates on every {@code runGameTestServer} under one
+ * assertion, {@code !isNaN(params[i])}, that a fresh instance satisfies with the graph never executing.
  *
- * <p>The graph shapes are worth keeping: hand-rolling a stand-in would exercise none of the node
- * kinds a real one does.
+ * <p>The graph shapes are worth keeping: a hand-rolled stand-in would exercise none of the node kinds a real one does.
  */
 public final class EventGraphShapes {
 
@@ -98,7 +95,7 @@ public final class EventGraphShapes {
         return blueprint;
     }
 
-    /** The shape a real locomotion graph has — the same one the client benchmark runs. */
+    /** The shape a real locomotion graph has, the same one the client benchmark runs. */
     static void wireLocomotion(AnimationBlueprint blueprint) {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();

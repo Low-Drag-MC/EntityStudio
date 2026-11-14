@@ -35,10 +35,10 @@ import org.joml.Vector3f;
  * work: which filter each family asks with, a shape's size and turn reaching the query, the overlaps' place, who is
  * left out. That a graph reaches them is {@code CollisionNodesGameTest}'s.
  *
- * <p>⚠️ Turns are asserted through the overlaps, which stand on their object's place in doubles: a trace's ends are
+ * <p>Turns are asserted through the overlaps, which stand on their object's place in doubles: a trace's ends are
  * vector pins, floats, a block apart where a game test is put, so the traces only ask a target too big to miss.
  *
- * <p>⚠️ By membership throughout: a shape this size reaches the next scene's bodies now and then.
+ * <p>By membership throughout: a shape this size reaches the next scene's bodies now and then.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionLibraryGameTest {
@@ -99,7 +99,7 @@ public final class CollisionLibraryGameTest {
     }
 
     /**
-     * ⭐ The three families of a sphere on the caster, Sphere Pos left at zero: For Objects finds bodies of the types
+     * The three families of a sphere on the caster, Sphere Pos left at zero: For Objects finds bodies of the types
      * ticked, By Channel whoever answers it, By Profile whoever answers the profile — and Ignore Self, Actors To Ignore
      * and an Only Object Types naming nothing registered each leave out what they say.
      */
@@ -201,7 +201,7 @@ public final class CollisionLibraryGameTest {
     }
 
     /**
-     * ⭐ A box and a capsule are the size and the turn their pins say: long along x they reach the pig two blocks along
+     * A box and a capsule are the size and the turn their pins say: long along x they reach the pig two blocks along
      * x; turned a quarter about up (a box) or laid along x by a roll (a capsule, standing on its own up), they do or do
      * not — Orientation's x, y, z are pitch, yaw, roll in degrees.
      */
@@ -366,7 +366,7 @@ public final class CollisionLibraryGameTest {
     }
 
     /**
-     * ⭐ Component Overlap Actors with object types listed finds whoever is one of them, from the volume's own shape
+     * Component Overlap Actors with object types listed finds whoever is one of them, from the volume's own shape
      * where it stands; a type nothing near is finds none of ours.
      */
     @GameTest(template = "empty")
@@ -397,7 +397,7 @@ public final class CollisionLibraryGameTest {
     // ---- traces ----
 
     /**
-     * ⭐ Every trace shape in every family, straight down through the pig that wears a hurt volume: For Objects meets
+     * Every trace shape in every family, straight down through the pig that wears a hurt volume: For Objects meets
      * it and counts it a block; By Channel (attack, hurt only) and By Profile (an attack volume's) meet it only to
      * overlap it, so nothing blocked — Hit is "something blocked".
      */

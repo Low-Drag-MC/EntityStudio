@@ -48,9 +48,9 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Physics constraints, and the rest of a rigid body's functions</b> (doc 56 §21.7 #8, 6b-2): the example's lid turns
- * about its hinge alone; a joint to the world holds a pendulum at its length; a breakable one breaks and says so; a script
- * joins two entities' bodies; a radial push reaches every simulating body; and Unreal's setters do what they say. ⚠️ A batch
+ * Physics constraints, and the rest of a rigid body's functions (doc 56 §21.7 #8): the example's lid turns about its
+ * hinge alone; a joint to the world holds a pendulum at its length; a breakable one breaks and says so; a script joins
+ * two entities' bodies; a radial push reaches every simulating body; and Unreal's setters do what they say. A batch
  * each: the prefab a body is given is the server's one test prefab.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -93,7 +93,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * Where a point in {@code body}'s frame is in the level, in doubles: ⚠️ a float level matrix is half a block out at a
+     * Where a point in {@code body}'s frame is in the level, in doubles: a float level matrix is half a block out at a
      * game test's millions of blocks.
      */
     private static Vector3d place(RigidBodyComponent body, float x, float y, float z) {
@@ -107,7 +107,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ The example's barrel with a lid: its hinge made (the references found in the instance), the lid flung open turns
+     * The example's barrel with a lid: its hinge made (the references found in the instance), the lid flung open turns
      * about the hinge's edge alone — the edge where the barrel's top edge is, its axis the barrel's.
      */
     @GameTest(template = "empty", batch = BATCH + "_lid", timeoutTicks = 120)
@@ -118,7 +118,7 @@ public final class PhysicsConstraintGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity crate = carrying(helper, new BlockPos(3, 2, 3), () -> PhysicsAssetExample.lidCrate("LidCrate"));
-        // ⚠️ each tick, over the whole swing: a lid flung open falls shut again within a fraction of a second, and
+        // each tick, over the whole swing: a lid flung open falls shut again within a fraction of a second, and
         // where it is at one tick says nothing
         float[] widest = {1};
         float[] lowestBarrelUp = {1};
@@ -145,10 +145,10 @@ public final class PhysicsConstraintGameTest {
                     helper,
                     "the hinge's joint is made, its references found in the instance",
                     hinge != null && hinge.joint() != null && !hinge.isBroken());
-            // flicked open as a hand would: its far edge pushed up — ⚠️ not spun about its own middle, which drove its
+            // flicked open as a hand would: its far edge pushed up — not spun about its own middle, which drove its
             // back half into the barrel's top and lost most of it there; and its far edge in its own frame, not the
-            // level's: the entity's turn is the tree's
-            // ⚠️ the level's gravity is Minecraft's, some three times the Earth's (measured: a flick of 8 at the edge
+            // level's: the entity's turn is the tree's.
+            // The level's gravity is Minecraft's, some three times the Earth's (measured: a flick of 8 at the edge
             // opened it 20°): 16 swings it well past half open
             RigidBodyComponent lid = component(root, "Lid", RigidBodyComponent.class);
             Vector3d edge = place(lid, 0, 0, 0.5f);
@@ -203,7 +203,7 @@ public final class PhysicsConstraintGameTest {
         return root;
     }
 
-    /** ⭐ Held to the world, the bob swings down and stays a block and a half from the pivot. */
+    /** Held to the world, the bob swings down and stays a block and a half from the pivot. */
     @GameTest(template = "empty", batch = BATCH + "_pendulum", timeoutTicks = 120)
     @PrefixGameTestTemplate(false)
     public static void aJointToTheWorldHoldsAPendulumAtItsLength(GameTestHelper helper) {
@@ -223,7 +223,7 @@ public final class PhysicsConstraintGameTest {
                 furthest[0] = Math.max(furthest[0], Math.abs(at.distance(pivot.x, pivot.y, pivot.z) - 1.5));
             }
         });
-        // ⚠️ over a swing, not at a tick: where in its swing it is at one depends on how it started
+        // over a swing, not at a tick: where in its swing it is at one depends on how it started
         helper.runAfterDelay(40, () -> {
             assertTrue(helper, "it swung down through the bottom: " + lowest[0], lowest[0] < -1.3);
             assertTrue(helper, "never further than its length allows: off by " + furthest[0], furthest[0] < 0.05);
@@ -253,7 +253,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Unreal's Angular Rotation Offset: Frame 2 turned from the component's own frame, what the joint holds the child to
+     * Unreal's Angular Rotation Offset: Frame 2 turned from the component's own frame, what the joint holds the child to
      * is turned with it — a bob locked every way is held turned the offset about the pivot from one with none, at its
      * length, in the plane the offset turns in.
      */
@@ -315,7 +315,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Unreal's Scale Linear Limits, on by default: on a component twice the size, a bob hanging on its linear limit hangs
+     * Unreal's Scale Linear Limits, on by default: on a component twice the size, a bob hanging on its linear limit hangs
      * a block down, twice the half block it says; turned off, the half block.
      */
     @GameTest(template = "empty", batch = BATCH + "_scaled_limit", timeoutTicks = 80)
@@ -367,7 +367,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Component 2 a pose source and Constraint Bone 2 its right arm, set as the Inspector sets them — no script, and
+     * Component 2 a pose source and Constraint Bone 2 its right arm, set as the Inspector sets them — no script, and
      * nothing having asked for the humanoid's bodies: they are made for the joint, as a skeletal mesh's always are in
      * Unreal, and the weight hangs from the arm's body where it was, not on the floor.
      */
@@ -391,7 +391,7 @@ public final class PhysicsConstraintGameTest {
         PrefabInstance tree = MoverPrefabs.giveBody(
                 holder, ESMountFlags.CONTROL_ONLY, library, PhysicsConstraintGameTest::weightOnAnArm);
         assertTrue(helper, "the tree built", tree != null);
-        // ⚠️ a server poses nothing of its own (doc 56 §20), and bodies on bones are only where there is a pose: given
+        // a server poses nothing of its own (doc 56 §20), and bodies on bones are only where there is a pose: given
         // one here as a script's Play gives it
         component(root(holder), null, AnimationComponent.class).play();
         double floor = holder.getY();
@@ -408,7 +408,7 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(40, () -> {
             PhysicsConstraintComponent tie = component(root(holder), "Tie", PhysicsConstraintComponent.class);
             AnimationComponent rig = component(root(holder), null, AnimationComponent.class);
-            // ⚠️ before asking for the arm's body, which makes them
+            // before asking for the arm's body, which makes them
             assertTrue(
                     helper,
                     "the humanoid's bodies were made for it",
@@ -428,7 +428,7 @@ public final class PhysicsConstraintGameTest {
         });
     }
 
-    /** ⭐ Breakable at a newton, it breaks under the bob's weight: Constraint Broken is heard, and the bob falls. */
+    /** Breakable at a newton, it breaks under the bob's weight: Constraint Broken is heard, and the bob falls. */
     @GameTest(template = "empty", batch = BATCH + "_break", timeoutTicks = 120)
     @PrefixGameTestTemplate(false)
     public static void aBreakableJointBreaksAndSaysSo(GameTestHelper helper) {
@@ -439,7 +439,7 @@ public final class PhysicsConstraintGameTest {
         StudioEntity holder = carrying(helper, new BlockPos(3, 6, 3), () -> pendulum(true));
         Vec3 pivot = holder.position();
         List<PhysicsConstraintComponent.ConstraintBroken> heard = new ArrayList<>();
-        // ⚠️ at once: it breaks in the first step after it is made, which a listener a tick later missed
+        // at once: it breaks in the first step after it is made, which a listener a tick later missed
         PhysicsConstraintComponent.ON_CONSTRAINT_BROKEN.listen(
                 component(root(holder), "Pivot", PhysicsConstraintComponent.class), heard::add);
         helper.runAfterDelay(40, () -> {
@@ -457,7 +457,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ A script joins two entities' crates (Set Constrained Components); one shoved, the other comes along. And a radial
+     * A script joins two entities' crates (Set Constrained Components); one shoved, the other comes along. And a radial
      * push reaches each simulating body from where it is.
      */
     @GameTest(template = "empty", batch = BATCH + "_script", timeoutTicks = 120)
@@ -474,7 +474,7 @@ public final class PhysicsConstraintGameTest {
             tie.addComponent(new PhysicsConstraintComponent());
             root.addChild(tie);
             // a block beside the crate's middle; no force while enabled, only Fire Impulse — and nothing living
-            // asked for (affectsNonLiving left off): a rigid body is reached anyway (review M5)
+            // asked for (affectsNonLiving left off): a rigid body is reached anyway
             ESObject blast = new ESObject("Blast");
             blast.transform().localPosition(-1f, 0.5f, 0f);
             blast.addComponent(
@@ -494,7 +494,7 @@ public final class PhysicsConstraintGameTest {
             from[1] = b.position();
             RigidBodyComponent bodyA = component(root(a), null, RigidBodyComponent.class);
             RigidBodyComponent bodyB = component(root(b), null, RigidBodyComponent.class);
-            // ⚠️ floating: nothing pressing them on the floor, no friction to say how far a shove goes
+            // floating: nothing pressing them on the floor, no friction to say how far a shove goes
             bodyA.setEnableGravity(false);
             bodyB.setEnableGravity(false);
             component(root(a), "Tie", PhysicsConstraintComponent.class).setConstrainedComponents(bodyA, "", bodyB, "");
@@ -568,7 +568,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ The angular drives (Unreal's): SLERP toward a quarter turn about the twist axis gets there, and Get Current Twist
+     * The angular drives (Unreal's): SLERP toward a quarter turn about the twist axis gets there, and Get Current Twist
      * reads it; switched to Twist and Swing with those two off, nothing pulls — the SLERP drive's setter did not pick the
      * mode — until the twist and swing drives are turned on and pull it back.
      */
@@ -585,10 +585,9 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(3, () -> {
             PhysicsConstraintComponent joint = constraint(holder);
             assertTrue(helper, "made", joint.joint() != null);
-            // ⚠️ both, as Unreal's: the damping acts through the velocity drive (toward no spin) — the position drive
-            // alone
-            // is a spring without it, and swings about the target (measured: ±70° at 2.5 Hz, still going after two
-            // seconds)
+            // both, as Unreal's: the damping acts through the velocity drive (toward no spin) — the position drive
+            // alone is a spring without it, and swings about the target (measured: ±70° at 2.5 Hz, still going after
+            // two seconds)
             joint.setOrientationDriveSLERP(true);
             joint.setAngularVelocityDriveSLERP(true);
             joint.setAngularOrientationTarget(new Vector3f(90, 0, 0));
@@ -625,7 +624,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Set Constrained Components given the same two again joins them where they are now (Unreal's: it works the frames
+     * Set Constrained Components given the same two again joins them where they are now (Unreal's: it works the frames
      * out again) — a box let go and moved two blocks is held there, not pulled back to where it was first joined.
      */
     @GameTest(template = "empty", batch = BATCH + "_rejoin", timeoutTicks = 100)
@@ -637,7 +636,7 @@ public final class PhysicsConstraintGameTest {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity holder = carrying(helper, new BlockPos(3, 3, 3), () -> floating(joint -> {}));
         Vector3d[] moved = new Vector3d[1];
-        // ⚠️ given by a script twice, the same two: the first call alone changes what it holds (references → given)
+        // given by a script twice, the same two: the first call alone changes what it holds (references → given)
         helper.runAfterDelay(3, () -> constraint(holder)
                 .setConstrainedComponents(component(root(holder), null, RigidBodyComponent.class), "", null, ""));
         helper.runAfterDelay(6, () -> {
@@ -668,7 +667,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ A linear velocity drive (Unreal's Set Linear Velocity Drive / Target) moves the child along the parent's X at the
+     * A linear velocity drive (Unreal's Set Linear Velocity Drive / Target) moves the child along the parent's X at the
      * target speed — the parent being the world, its frame where the constraint was when it was made.
      */
     @GameTest(template = "empty", batch = BATCH + "_linear", timeoutTicks = 100)
@@ -709,8 +708,8 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Unreal's order: Component 1 is the child, Component 2 the parent — with Parent Dominates, a shove on the child does
-     * not move the parent. (Ours had them the other way round: the parent was dragged along.)
+     * Unreal's order: Component 1 is the child, Component 2 the parent — with Parent Dominates, a shove on the child does
+     * not move the parent. (Ours once had them the other way round: the parent was dragged along.)
      */
     @GameTest(template = "empty", batch = BATCH + "_order", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -754,7 +753,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Set Constraint Reference Position on the world's end (Frame 2, in the level) moves where the joint holds the child
+     * Set Constraint Reference Position on the world's end (Frame 2, in the level) moves where the joint holds the child
      * at once: the anchor a block higher, the box is pulled up a block. And Get Constrained Components says what it holds.
      */
     @GameTest(template = "empty", batch = BATCH + "_frame", timeoutTicks = 100)
@@ -774,8 +773,8 @@ public final class PhysicsConstraintGameTest {
                     helper,
                     "it holds its body and the world: " + held,
                     held.component1() == body && held.component2() == null);
-            // ⚠️ in doubles, as a level position is everywhere a script hands one: floats are a whole block apart out
-            // at a game test's eight million blocks (the first version of this test was half a block off)
+            // in doubles, as a level position is everywhere a script hands one: floats are a whole block apart out
+            // at a game test's eight million blocks (this test was once half a block off)
             anchor[0] = body.currentBody().position(new Vector3d()).add(0, 1, 0);
             joint.setConstraintReferencePosition(PhysicsConstraintComponent.ConstraintFrame.FRAME2, anchor[0]);
         });
@@ -792,7 +791,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Projection (Unreal's Set Projection Enabled): a child moved two blocks off a joint locked in place is put back on
+     * Projection (Unreal's Set Projection Enabled): a child moved two blocks off a joint locked in place is put back on
      * it after the next step; with projection off, the joint alone has not pulled it back by then.
      */
     @GameTest(template = "empty", batch = BATCH + "_projection", timeoutTicks = 100)
@@ -814,7 +813,7 @@ public final class PhysicsConstraintGameTest {
                             && !constraint(left).isProjectionEnabled());
             int i = 0;
             for (StudioEntity entity : List.of(projected, left)) {
-                // ⚠️ a soft joint, one that lags as a long chain's or a heavy body's does: a stiff one pulls two blocks
+                // a soft joint, one that lags as a long chain's or a heavy body's does: a stiff one pulls two blocks
                 // back by itself within a tick, and there is nothing left to project
                 constraint(entity).joint().setConstraintTuning(0.5f, 1f);
                 var body =
@@ -822,7 +821,7 @@ public final class PhysicsConstraintGameTest {
                 anchors[i++] = body.position(new Vector3d());
                 Vector3d to = body.position(new Vector3d()).add(0, 2, 0);
                 body.setTransform(to.x, to.y, to.z, body.rotation(new Quaternionf()));
-                // ⚠️ awake: a body floating still has gone to sleep, and a sleeping joint is not solved
+                // awake: a body floating still has gone to sleep, and a sleeping joint is not solved
                 component(root(entity), null, RigidBodyComponent.class).wakeRigidBody();
             }
         });
@@ -864,7 +863,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Angular plasticity (Unreal's): spun hard against its SLERP drive, a joint that may stay bent keeps much of the
+     * Angular plasticity (Unreal's): spun hard against its SLERP drive, a joint that may stay bent keeps much of the
      * turn, and says so (On Plastic Deformation); the same joint without it is pulled back to where it was.
      */
     @GameTest(template = "empty", batch = BATCH + "_plastic_angular", timeoutTicks = 100)
@@ -908,9 +907,9 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Linear plasticity, Free (Unreal's): shoved along a joint free on X with a position drive just hard enough to pass a
+     * Linear plasticity, Free (Unreal's): shoved along a joint free on X with a position drive just hard enough to pass a
      * tenth of the joint's length once, the target follows it there and it stays about that far along; without it the drive
-     * pulls it back. ⚠️ Shoved hard it flows (the target reset every time it passes the threshold again — 7.5 blocks at
+     * pulls it back. Shoved hard it flows (the target reset every time it passes the threshold again — 7.5 blocks at
      * 10 a second): that is plasticity, not a fault.
      */
     @GameTest(template = "empty", batch = BATCH + "_plastic_linear", timeoutTicks = 100)
@@ -942,11 +941,9 @@ public final class PhysicsConstraintGameTest {
                 RigidBodyComponent body = component(root(entity), null, RigidBodyComponent.class);
                 PhysicsConstraintComponent joint = component(root(entity), "Pivot", PhysicsConstraintComponent.class);
                 assertTrue(helper, "joined", joint.joint() != null);
-                // ⚠️ in physical units from its mass: 2 Hz, no swing past. In frequency units (acceleration mode) the
-                // drive
-                // is scaled by the mass felt at the joint, a block above a small box's middle — mostly its resistance
-                // to
-                // turning — and was measured a 0.4 Hz spring that swung 1.5 blocks out
+                // in physical units from its mass: 2 Hz, no swing past. In frequency units (acceleration mode) the
+                // drive is scaled by the mass felt at the joint, a block above a small box's middle — mostly its
+                // resistance to turning — and was measured a 0.4 Hz spring that swung 1.5 blocks out
                 float mass = body.getMass();
                 float omega = (float) (2 * Math.PI * 2);
                 joint.setLinearDriveParams(SpringSetting.physical(mass * omega * omega, 2 * mass * omega), 0);
@@ -978,7 +975,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Projection's semi-physical part (Unreal's Set Projection Params): a box hanging from a soft joint sags under its
+     * Projection's semi-physical part (Unreal's Set Projection Params): a box hanging from a soft joint sags under its
      * weight; with the linear alpha at 1 it is put back on the joint each tick, at 0 (ours by default) it sags. The
      * tolerance set out of reach, so no teleport does it instead.
      */
@@ -1024,7 +1021,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ An angular velocity drive (Unreal's Set Angular Velocity Drive SLERP / Target, revolutions a second) turns the child
+     * An angular velocity drive (Unreal's Set Angular Velocity Drive SLERP / Target, revolutions a second) turns the child
      * a quarter turn a second about the twist axis; a box hanging from its joint pulls on it with its weight, as Get
      * Constraint Force reads.
      */
@@ -1063,7 +1060,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Set on a running joint (Unreal's setters): a twist limit of 30° holds a child spun hard; with its twist locked and
+     * Set on a running joint (Unreal's setters): a twist limit of 30° holds a child spun hard; with its twist locked and
      * breakable at a newton-metre, the same spin breaks it, and says so.
      */
     @GameTest(template = "empty", batch = BATCH + "_limits", timeoutTicks = 60)
@@ -1104,7 +1101,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Linear plasticity's Shrink and Grow (Unreal's): shoved along a free axis from a target at the joint, Grow takes
+     * Linear plasticity's Shrink and Grow (Unreal's): shoved along a free axis from a target at the joint, Grow takes
      * where it went — further than the target — and Shrink never does: nothing is nearer than a target of nothing.
      */
     @GameTest(template = "empty", batch = BATCH + "_plastic_types", timeoutTicks = 100)
@@ -1165,7 +1162,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Projection's angular alpha (Unreal's Set Projection Params): spun against a soft locked twist, at 1 the child is
+     * Projection's angular alpha (Unreal's Set Projection Params): spun against a soft locked twist, at 1 the child is
      * turned back onto it each tick; at 0 the soft lock alone lets it twist.
      */
     @GameTest(template = "empty", batch = BATCH + "_projection_angular", timeoutTicks = 60)
@@ -1185,7 +1182,7 @@ public final class PhysicsConstraintGameTest {
                 () -> floating(joint -> joint.profile().twistMotion = JointMotion.LOCKED));
         helper.runAfterDelay(3, () -> {
             for (StudioEntity entity : List.of(projected, loose)) {
-                // ⚠️ a soft joint: a stiff one holds its lock by itself, and there is nothing left to project
+                // a soft joint: a stiff one holds its lock by itself, and there is nothing left to project
                 constraint(entity).joint().setConstraintTuning(0.5f, 1f);
                 RigidBodyComponent body = component(root(entity), null, RigidBodyComponent.class);
                 body.setPhysicsAngularVelocityInDegrees(axis(body, 1, 0, 0).mul(400), false);
@@ -1211,7 +1208,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ Plasticity runs only on a joint the solver runs (Chaos's): between bodies none of which simulates — a box that
+     * Plasticity runs only on a joint the solver runs (Chaos's): between bodies none of which simulates — a box that
      * follows its object, held to the world — turned well past the threshold, it never bends, and says nothing.
      */
     @GameTest(template = "empty", batch = BATCH + "_plastic_kinematic", timeoutTicks = 40)
@@ -1256,7 +1253,7 @@ public final class PhysicsConstraintGameTest {
     }
 
     /**
-     * ⭐ A projected child is drawn moving there, not snapped: a box swinging on a soft joint, put back on it each tick by a
+     * A projected child is drawn moving there, not snapped: a box swinging on a soft joint, put back on it each tick by a
      * linear alpha of 1, is drawn from where the tick began — a teleport would draw it where it is at every partial.
      */
     @GameTest(template = "empty", batch = BATCH + "_projection_drawn", timeoutTicks = 60)
@@ -1292,7 +1289,7 @@ public final class PhysicsConstraintGameTest {
         });
     }
 
-    /** ⭐ Unreal's setters on a rigid body: a mass scale doubles its weight, its angular velocity reads back. */
+    /** Unreal's setters on a rigid body: a mass scale doubles its weight, its angular velocity reads back. */
     @GameTest(template = "empty", batch = BATCH + "_setters", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)
     public static void unrealsSettersDoWhatTheySay(GameTestHelper helper) {

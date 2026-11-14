@@ -41,9 +41,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A montage's root motion on an entity that has a mover (doc 24 §4.4): the travel becomes a
- * {@link MontageRootMotionMove} in the mover's state and carries the <b>entity</b>, and the mesh
- * does not also walk off inside its prefab. Where the P4 test ({@code MontageGameTest}) moved the
- * tree's transform, this moves the body.
+ * {@link MontageRootMotionMove} in the mover's state and carries the entity, and the mesh does not also walk off
+ * inside its prefab. Where {@code MontageGameTest} moves the tree's transform, this moves the body.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class MontageMoverGameTest {
@@ -74,12 +73,11 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * A 1 s clip that lunges four blocks out and comes all the way back, in <b>one</b> segment.
+     * A 1 s clip that lunges four blocks out and comes all the way back, in one segment.
      *
-     * <p>⚠️ One segment and one section on purpose: a dodge that steps back at the end does it
-     * inside its own clip, not in a separate section, so the section clamp — which is what stops a
-     * move walking into the <i>next</i> stage's opening — has nothing to say about it. This is the
-     * shape a player described as "翻滚完会往回闪现一小段".
+     * <p>One segment and one section on purpose: a dodge that steps back at the end does it inside its own clip, so
+     * the section clamp (which stops a move walking into the next stage's opening) has nothing to say about it. This
+     * is the shape of the reported "a roll snaps back a little at its end".
      */
     private static Clip outAndBack(String name, float dx) {
         var travel =
@@ -149,12 +147,9 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * The whole lunge, carried by the mover: four blocks in the direction the body faces, the
-     * transform untouched, and the move gone once the montage has nothing left to give.
-     *
-     * <p>The test driver runs a 1/60 s frame and a 1/20 s tick per call, so the move (ticks)
-     * outpaces the montage (frames) — which is fine: the move is a function of its own elapsed
-     * time by design, and what is asserted is the travel it produced.
+     * The whole lunge, carried by the mover: four blocks in the direction the body faces, the transform untouched,
+     * and the move gone once the montage has nothing left to give. The move is a function of its own elapsed time by
+     * design, and what is asserted is the travel it produced.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -186,10 +181,9 @@ public class MontageMoverGameTest {
         // ten ticks = half a second of a four-block-per-second lunge, pointing where the body faces
         double dx = pigOf.getX() - x0;
         double dz = pigOf.getZ() - z0;
-        // ⚠️ Where it went, not just how far. A magnitude is the one thing this test could measure
-        // that MontageRootMotionMoveTest cannot — whether the yaw the move is handed is the BODY's
-        // — and it is exactly what a magnitude throws away: a lunge in any direction is 2 blocks.
-        // Facing +z (yaw 0), the model's +x points along the world's −x.
+        // Where it went, not just how far: what this can check that MontageRootMotionMoveTest cannot is whether the
+        // yaw the move is handed is the body's, and a magnitude throws that away (a lunge in any direction is 2
+        // blocks). Facing +z (yaw 0), the model's +x points along the world's −x.
         assertEq(
                 helper,
                 "half a second of a four-block-per-second lunge, along −x because the body faces +z",
@@ -208,9 +202,8 @@ public class MontageMoverGameTest {
             frameThenTick(pigOf);
         }
         assertEq(helper, "the whole lunge, and no more", -4f, (float) (pigOf.getX() - x0), 0.3f);
-        // ⚠️ This montage has auto blend-out off, so it PARKS at its end rather than ending — the
-        // bridge's cancel never runs here. What empties the group is the move's own duration, and
-        // that is what this line proves. The bridge's cancel has its own test below.
+        // This montage has auto blend-out off, so it parks at its end rather than ending and the bridge's cancel never
+        // runs: what empties the group is the move's own duration. The bridge's cancel has its own test below.
         assertTrue(
                 helper,
                 "the montage is parked at its end, not ended",
@@ -227,7 +220,7 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A clip played as a montage carries the body through its mover too</b> — the move finds the montage by its
+     * A clip played as a montage carries the body through its mover too: the move finds the montage by its
      * reference, as it finds any, and the library makes it of the clip (doc 33 §37.9): half a play of a four-block
      * lunge is two blocks, and the move is gone once it has carried all of it.
      */
@@ -261,17 +254,11 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * A montage ends where its section chain ends, not where its asset does — and its move has to
-     * go with it. Four unlinked one-second sections over four lunges, the example's dodge in
-     * miniature: the first plays out at a second and the montage ends, while the move's own
-     * duration — the asset's four seconds — has three to run. Left to expire on that, it played the
-     * other sections' travel into a body nobody was steering: a player's forward roll was followed
-     * by a backward, a left and a right one on their own (reported from a real session).
-     *
-     * <p>The driver advances the montage a sixtieth per call and the move a twentieth, so the
-     * move's clock runs three times faster than the montage's: at the montage's end the move has
-     * used about three of its four seconds — still running, which is what makes the leftover
-     * observable here at all.
+     * A montage ends where its section chain ends, not where its asset does, and its move has to go with it. Four
+     * unlinked one-second sections over four lunges, the example's dodge in miniature: the first plays out at a second
+     * and the montage ends, while the move's own duration (the asset's four seconds) has three to run. Left to expire
+     * on that, it played the other sections' travel into a body nobody was steering: a player's forward roll was
+     * followed by a backward, a left and a right one on their own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -354,11 +341,11 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * <b>A jump and a stop before one advance: the stop wins</b>, whichever the montage reports first. Its events are
-     * queued and flushed blend-outs first, so the bridge hears the cut and then the section change — and re-anchoring
-     * on that put the jumped-to section's travel back on a montage already blending out. Unreal's stopped instance
-     * stops being the one root motion comes from at once ({@code AnimInstance.cpp:3722-3723}). Measured on the snow
-     * sword's block (2026-10-03): let go, it jumps to its lowering, which steps back, and walking stops it.
+     * A jump and a stop before one advance: the stop wins, whichever the montage reports first. Its events are queued
+     * and flushed blend-outs first, so the bridge hears the cut and then the section change, and re-anchoring on that
+     * put the jumped-to section's travel back on a montage already blending out. Unreal's stopped instance stops being
+     * the one root motion comes from at once ({@code UAnimInstance::OnMontageInstanceStopped}). Seen on the snow
+     * sword's block: let go, it jumps to its lowering, which steps back, and walking stops it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -410,10 +397,9 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * A play that starts at the second section carries THAT section's travel. The move is anchored
-     * where the play starts; a play that began at the first section for one instant and jumped
-     * carried the first section's travel — a dodge started at its backward section lunged forward,
-     * and a second later was dragged back by the section it was actually playing.
+     * A play that starts at the second section carries that section's travel. The move is anchored where the play
+     * starts; one anchored at the first section carried the first section's travel: a dodge started at its backward
+     * section lunged forward, and a second later was dragged back by the section it was actually playing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -482,19 +468,18 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * <b>Changing the play rate re-anchors the move at the new rate.</b>
+     * Changing the play rate re-anchors the move at the new rate.
      *
-     * <p>⚠️⚠️ The last of the three ways the travel and the playhead can come apart, and the one
-     * nothing covered: the move reads {@code startPosition + elapsed × rate}, so a rate written onto
-     * the instance and not onto the move is an animation at half speed carrying a body at full
-     * speed. The other two — a section jumped to, and a section running out — are the tests above
-     * and {@link MontageRootMotionMove}'s own section clamp.
+     * <p>The third of the ways the travel and the playhead can come apart: the move reads
+     * {@code startPosition + elapsed × rate}, so a rate written onto the instance and not onto the move is an
+     * animation at half speed carrying a body at full speed. The other two (a section jumped to, a section running
+     * out) are the tests above and {@link MontageRootMotionMove}'s own section clamp.
      *
-     * <p>⚠️ Unreal does neither: {@code Montage_SetPlayRate} broadcasts nothing and Mover's
+     * <p>Unreal does neither: {@code Montage_SetPlayRate} broadcasts nothing and Mover's
      * {@code FMoverAnimMontageState.PlayRate} is written once when the montage is played.
      *
-     * <p>Measured as travel rather than as a field, because the field being right is not the claim:
-     * half the rate has to move the body half as far over the same ticks.
+     * <p>Measured as travel rather than as a field, because the field being right is not the claim: half the rate has
+     * to move the body half as far over the same ticks.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -520,8 +505,8 @@ public class MontageMoverGameTest {
                 .orElse(null);
         assertTrue(helper, "one move, re-anchored: " + mover.state().layered.moves(), move != null);
         assertEq(helper, "carrying the new rate", 0.25f, move.playRate, 1e-4f);
-        // ⚠️ And anchored where the playhead IS. A move that kept the old anchor and only took the
-        // new rate would read the montage from the beginning again at a quarter speed.
+        // And anchored where the playhead is: a move that kept the old anchor and only took the new rate would read
+        // the montage from the beginning again at a quarter speed.
         assertTrue(
                 helper,
                 "and anchored at the playhead, not back at 0: " + move.startPosition,
@@ -541,20 +526,16 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * <b>A montage START asked for on a tick survives a CANCEL asked for on the same one.</b>
+     * A montage START asked for on a tick survives a CANCEL asked for on the same one.
      *
-     * <p>⚠️⚠️⚠️ One request carries at most one montage decision, so two in a tick have to resolve,
-     * and last-writer-wins was chosen because the sequence anyone thought about is CANCEL then START
-     * — a montage interrupted by the next one's play — where the START cancels first anyway. The
-     * reverse sequence exists and nothing covered it: a montage cut short by its own <b>cancel
-     * window</b> reports that it ended <i>after</i> the montage that cut it has already started, so
-     * the new travel went in and the old montage's exit wiped it.
+     * <p>One request carries at most one montage decision, so two in a tick have to resolve; a START now beats any
+     * CANCEL except one keyed to the same play. Last-writer-wins, the rule before it, handled CANCEL then START (a
+     * montage interrupted by the next one's play, where the START cancels first anyway), but not the reverse: a montage cut short by its own cancel window reports that it ended after the montage that cut it
+     * has started, so the new travel went in and the old montage's exit wiped it.
      *
-     * <p>What that costs is not a montage, it is the travel. The owner had the body carried and the
-     * server did not, so the server's walking mode turned the player's held key into movement the
-     * owner never made and the correction pushed it onto them. Reported from a held direction, a dodge
-     * and a mashed attack: hold a direction so the dodge is cut by its cancel window, and mash
-     * so an attack lands on that exact tick.
+     * <p>What that cost was the travel: the owner had the body carried and the server did not, so the server's walking
+     * mode turned the held key into movement the owner never made and the correction pushed it onto them. Reproduced
+     * by holding a direction so a dodge is cut by its cancel window, and mashing so an attack lands on that tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -564,10 +545,9 @@ public class MontageMoverGameTest {
         Montage montage = lungeThenRetreat(lunge, retreat);
         var component = onAMovingPig(helper, montage, lunge, retreat);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
-        // ⚠️ A mover that rides its own request stream AND has something producing input: those are
-        // both halves of what requestMontageMove answers for, and the shape a driving player has.
-        // Without the producer it declines and the caller queues the move itself — a different code
-        // path, and the one this test is not about.
+        // A mover that rides its own request stream and has something producing input, the shape a driving player
+        // has. Without the producer requestMontageMove declines and the caller queues the move itself, a different
+        // code path.
         component.owner().addComponent(new WalkForwardComponent());
         mover.assumeRole(MovementRole.AUTONOMOUS);
 
@@ -586,8 +566,7 @@ public class MontageMoverGameTest {
                         + mover.state().layered.moves(),
                 montageMove(mover) != null);
 
-        // ⚠️ and a CANCEL on a tick of its own still ends it — the rule is about one tick, not
-        // about cancels being ignored
+        // and a CANCEL on a tick of its own still ends it: the rule is about one tick, not about cancels being ignored
         assertTrue(helper, "a cancel of its own", mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f));
         tick(pigOf);
         assertTrue(helper, "which ended it", montageMove(mover) == null);
@@ -595,15 +574,14 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * <b>…unless the CANCEL is for the very play that START names</b> — the same reference under the
-     * same key: the play was started or re-anchored and then cut before one gather. Measured on the
-     * snow sword's block (2026-10-03): let go, it jumps to its lowering — a re-anchor — and the walk
-     * out stops it before the next tick; the START won, and the lowering's step back carried a body
-     * already walking for the length of the blend-out. Unreal's stopped instance stops being the one
-     * root motion comes from at once ({@code AnimInstance.cpp:3722-3723}).
+     * …unless the CANCEL is for the very play that START names (the same reference under the same key): the play was
+     * started or re-anchored and then cut before one gather. On the snow sword's block, let go, it jumps to its
+     * lowering (a re-anchor) and the walk out stops it before the next tick; when the START won, the lowering's step
+     * back carried a body already walking for the length of the blend-out. Unreal's stopped instance stops being the
+     * one root motion comes from at once ({@code UAnimInstance::OnMontageInstanceStopped}).
      *
-     * <p>⚠️ And then nothing of a montage's carries the body, the travel running before the START
-     * included: a START cut at once is no START, and what it would have replaced is not spared by it.
+     * <p>And then nothing of a montage's carries the body, the travel running before the START included: a START cut
+     * at once is no START, and what it would have replaced is not spared by it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -633,7 +611,7 @@ public class MontageMoverGameTest {
                         + mover.state().layered.moves(),
                 montageMove(mover) == null);
 
-        // ⚠️ the control: a cut of another play — another key — still gives way to the START
+        // the control: a cut of another play — another key — still gives way to the START
         mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f, 0f, 9);
         mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, MONTAGE_REF, 0f, 1f, 0f, 8);
         tick(pigOf);
@@ -646,15 +624,13 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A START runs once, on the tick it was asked for — from a driver who then does nothing
-     * as much as from one who keeps walking.</b>
+     * A START runs once, on the tick it was asked for, from a driver who then does nothing as much as from one who
+     * keeps walking.
      *
-     * <p>⚠️⚠️⚠️ Found by {@code es_mp_forged_travel}, which was looking for something else. The mover
-     * holds the last request's blocks between ticks, so that a driver whose producers went quiet
-     * keeps asking for what it asked last — and a driver standing still the tick after its START
-     * did exactly that, running the START again every tick. Its travel restarted each time and went
-     * nowhere, while the server, which applies every request it simulates, ran it once and carried
-     * the body; every correction then dragged the owner along after it.
+     * <p>The mover holds the last request's blocks between ticks, so a driver whose producers went quiet keeps asking
+     * for what it asked last; a driver standing still the tick after its START ran the START again every tick. Its
+     * travel restarted each time and went nowhere, while the server ran it once and carried the body, and every
+     * correction dragged the owner after it. Found by {@code es_mp_forged_travel}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -685,19 +661,16 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * <b>A montage's exit arriving a tick late does not take the next montage's travel.</b>
+     * A montage's exit arriving a tick late does not take the next montage's travel.
      *
-     * <p>⚠️⚠️⚠️ The same invariant as {@link #aMontageEndingTakesOnlyTheTravelItAnchored}, one layer
-     * down: that one is about the copy that queued a move itself, this one is about the request
-     * stream, where a CANCEL used to name nothing at all and so ended whatever was running.
+     * <p>The same invariant as {@link #aMontageEndingTakesOnlyTheTravelItAnchored}, one layer down: that one is about
+     * the copy that queued a move itself, this one about the request stream, where a CANCEL used to name nothing and
+     * so ended whatever was running. It goes wrong identically on both ends (the same request), so no correction is
+     * issued and the movement logs show nothing; a player sees an attack with no lunge that their held key walks them
+     * through.
      *
-     * <p>It is the half of the walking-through-an-attack report that survived every earlier fix, precisely
-     * because it goes wrong <b>identically on both ends</b> — the request is the same request, so
-     * the two agree, no correction is issued, and nothing in the movement logs shows it. What a
-     * player sees is an attack with no lunge that their held key walks them through.
-     *
-     * <p>The sequence: a dodge is cut short by its cancel window on the tick the attack starts, so
-     * the attack's START rides tick N and the dodge's own exit is reported on N+1.
+     * <p>The sequence: a dodge is cut short by its cancel window on the tick the attack starts, so the attack's START
+     * rides tick N and the dodge's own exit is reported on N+1.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -713,7 +686,7 @@ public class MontageMoverGameTest {
         MontageRootMotionMove attack = montageMove(mover);
         assertTrue(helper, "the attack's travel is carrying the body", attack != null);
 
-        // and now the dodge — a DIFFERENT montage — reports that it ended, one tick late
+        // and now the dodge, a different montage, reports that it ended, one tick late
         MoveIntent late = new MoveIntent(2);
         late.block(MontageMoveIntentBlock.TYPE).cancel("some_other_dodge");
         tickWith(mover, late);
@@ -723,7 +696,7 @@ public class MontageMoverGameTest {
                         + mover.state().layered.moves(),
                 montageMove(mover) != null);
 
-        // ⚠️ and the attack's OWN exit still ends it, or this would be a fix that never cancels
+        // and the attack's own exit still ends it, or this would be a fix that never cancels
         MoveIntent mine = new MoveIntent(3);
         mine.block(MontageMoveIntentBlock.TYPE).cancel(MONTAGE_REF);
         tickWith(mover, mine);
@@ -732,22 +705,16 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * <b>A montage ending takes the travel it anchored, and nothing else.</b>
+     * A montage ending takes the travel it anchored, and nothing else.
      *
-     * <p>⚠️⚠️⚠️ Found in a player's log, not by reading. The server stands down from carrying a
-     * montage the owner predicts — but only while {@code isSteeredByRequests()} is true at the
-     * instant it starts. Miss that instant (the first request has not arrived, or the stream went
-     * quiet for ten ticks) and the server carries that one itself. Its copy then ends {@code k}
-     * ticks after the owner's, and what it ran on the way out was
-     * {@code cancelLayeredMoves(MontageRootMotionMove.TYPE)} — <b>whatever montage move is running,
-     * not the one it anchored</b>. By then the owner has usually started the next attack and the
-     * request stream has already installed its travel, so the old montage's exit killed the new
-     * montage's move: the server walked the body with the player's held keys while the client had
-     * it carried, so the body walked through its own attack, and the correction pushed that walk onto
-     * the client.
-     *
-     * <p>It is also why an attack sometimes played on the spot and why a chain broke mid-combo —
-     * same cancel, landing during a section hand-over.
+     * <p>The server stands down from carrying a montage the owner predicts only while {@code isSteeredByRequests()}
+     * is true at the instant it starts. Miss that instant (the first request has not arrived, or the stream went quiet
+     * for ten ticks) and the server carries that one itself. Its copy then ends {@code k} ticks after the owner's, and
+     * on the way out it ran {@code cancelLayeredMoves(MontageRootMotionMove.TYPE)}: whatever montage move was running,
+     * not the one it anchored. By then the owner has usually started the next attack and its travel is installed, so
+     * the old exit killed the new move: the server walked the body with the held keys while the client had it
+     * carried, and the correction pushed that walk onto the client. The same cancel landing during a section
+     * hand-over played an attack on the spot or broke a chain mid-combo.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -925,12 +892,10 @@ public class MontageMoverGameTest {
                 helper,
                 "the montage has run out",
                 component.montages().instances().isEmpty());
-        // ⚠️⚠️⚠️ And the travel is STILL THERE, on purpose. This used to assert the opposite — the
-        // montage's absence ended the move — and that is the bug this file's subject was rewritten
-        // for: the mesh's montage is not the same clock on the two ends, so ending on it made one
-        // end run a tick of root motion the other did not. What matters to a player is not whether
-        // the move object exists but whether it MOVES them, and the section clamp answers that: the
-        // body has been standing still ever since section F's edge.
+        // And the travel is still there, on purpose: the mesh's montage is not the same clock on the two ends, so
+        // ending on it made one end run a tick of root motion the other did not (see
+        // cuttingTheMeshsMontageDoesNotChangeWhereTheBodyGoes). What matters is whether the move carries the body,
+        // and the section clamp answers that: the body has stood still since section F's edge.
         assertTrue(helper, "the travel outlives the mesh's montage", montageMove(mover) != null);
         double parked = pigOf.getX();
         for (int seq = 27; seq < 33; seq++) {
@@ -949,25 +914,20 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>What is on the mesh cannot change what the body does</b> — Unreal's
-     * {@code FLayeredMove_AnimRootMotion_SimDriven} ({@code AnimRootMotionLayeredMove.h:79}) and its
-     * own sentence for why it exists: "the simulation is authoritative over root motion position
-     * and blend-out timing".
+     * What is on the mesh cannot change what the body does: Unreal's {@code FLayeredMove_AnimRootMotion_SimDriven},
+     * whose own reason for existing is that "the simulation is authoritative over root motion position and blend-out
+     * timing".
      *
-     * <p>⚠️⚠️⚠️ <b>This test used to assert the exact opposite</b>, and that is worth keeping in
-     * view. It asserted that cutting the mesh's montage ended the travel with no cancel having
-     * arrived — Unreal's <i>game-thread</i> variant, transcribed. Unreal can afford that question
-     * because there the montage and the move are queued in one call on one machine; here the same
-     * question has a different answer on each copy, because <b>a client advances its montages on
-     * the frame and a server on the tick</b>. So the two ends ended their travel a fraction of a
-     * tick apart, one ran a tick of root motion the other did not, and the server corrected the
-     * owner for the difference — measured on master at 0.243 of a block a roll, and reported as
-     * <i>"翻滚完会闪回一段距离"</i>. The old assertion was the bug, written down as a requirement.
+     * <p>This test once asserted the opposite: that cutting the mesh's montage ended the travel with no cancel having
+     * arrived, Unreal's game-thread variant transcribed. Unreal can ask that because there the montage and the move
+     * are queued in one call on one machine; here the answer differs per copy, because a client advances its montages
+     * on the frame and a server on the tick. The two ends ended their travel a fraction of a tick apart and the server
+     * corrected the owner for the difference (about a quarter of a block a roll, reported as the roll snapping back).
+     * Do not bring that assertion back.
      *
-     * <p>So: the mesh is cut here and <b>nothing about the body changes</b>. The lunge is a constant
-     * rate and the whole run stays inside section F, so the five ticks before the cut and the eight
-     * after it must cover the same distance <i>per tick</i> — which is a stronger statement than any
-     * threshold on a total, and the right shape for a failure that is exactly one tick.
+     * <p>So the mesh is cut here and nothing about the body changes. The lunge is a constant rate and the whole run
+     * stays inside section F, so the five ticks before the cut and the eight after it must cover the same distance
+     * per tick: stronger than any threshold on a total, and the right shape for a failure that is exactly one tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -990,7 +950,7 @@ public class MontageMoverGameTest {
         double perTickBefore = (beforeTheCut - x0) / 5.0;
         assertTrue(helper, "which is carrying the body: " + (beforeTheCut - x0), beforeTheCut - x0 < -0.2);
 
-        // cut, the way a combo cuts the swing before it — and no cancel request is ever sent
+        // cut, the way a combo cuts the swing before it, and no cancel request is ever sent
         assertTrue(helper, "the montage is cut", component.montages().stopInstance(id, 0.2f));
         for (int seq = 8; seq < 16; seq++) {
             receiveAndTick(mover, new MoveIntent(seq));
@@ -1018,18 +978,16 @@ public class MontageMoverGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A montage that is CUT stops carrying the body at the cut.</b>
+     * A montage that is cut stops carrying the body at full strength: its travel fades out with the blend the cut
+     * asked for ({@code MontageRootMotionMove.fadeFrom}) and then stops.
      *
-     * <p>The last piece of the reported "hf_man 按住方向键，翻滚完会往回闪现一小段再继续走". The
-     * travel is deliberately not scaled by the montage's weight while it blends out, so between the
-     * cut and the blend-out finishing the body went on receiving the clip's motion at <b>full
-     * strength while the animation faded</b>. A dodge that ends by stepping back — which this clip
-     * is, out and back inside one segment — therefore played exactly that step back into a body
-     * whose player had already gone back to walking. The animation nobody saw; the displacement
-     * everybody did.
+     * <p>When the travel was not scaled while the montage blended out, the body went on receiving the clip's motion at
+     * full strength while the animation faded, so a dodge that ends by stepping back (this clip, out and back inside
+     * one segment) played that step back into a body whose player had gone back to walking: the reported "holding a
+     * direction, a roll snaps back a little before walking on".
      *
-     * <p>⚠️ Cut at the FAR point, which is the whole test: everything after the cut in this clip is
-     * backwards, so "did the cut take" and "did the body come back" are the same measurement.
+     * <p>Cut at the far point, which is the whole test: everything after it in this clip is backwards, so "did the cut
+     * take" and "did the body come back" are the same measurement.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1054,29 +1012,24 @@ public class MontageMoverGameTest {
         for (int i = 0; i < 12; i++) {
             frameThenTick(pigOf);
         }
-        // ⚠️ The travel FADES with the picture rather than ending at the cut — see
-        // MontageRootMotionMove.fadeFrom — so what must be true once the blend is over is that it
-        // has gone, on its own clock, through the group's one door.
+        // The travel fades with the picture rather than ending at the cut (MontageRootMotionMove.fadeFrom), so what
+        // must be true once the blend is over is that it has gone, on its own clock, through the group's one door.
         assertTrue(
                 helper,
                 "the travel outlived its own fade: " + mover.state().layered.moves(),
                 mover.state().layered.moves().isEmpty());
         /*
-         * ⭐⭐⭐ <b>The fade has to ATTENUATE the rest of the clip, not deliver it.</b>
+         * The fade has to attenuate the rest of the clip, not deliver it. Everything after the far point is
+         * backwards, so the travel the body receives after the cut measures the fade directly. Un-faded, FADE
+         * seconds of it is 8 b/s × FADE; a linear fade halves that. The bound is the midpoint of the two, so it fails
+         * whichever way it goes wrong.
          *
-         * Everything after the far point in this clip is backwards, so the travel the body receives
-         * after the cut measures the fade directly. Un-faded, {@code FADE} seconds of it is
-         * {@code 8 b/s × FADE}; a linear fade halves that. The bound below is the midpoint of the
-         * two, so it fails whichever way it goes wrong.
+         * Both ways have shipped. Full strength through the blend played a dodge's backward tail into a walking body;
+         * stopping dead at the cut handed the body to the movement keys while the attack was still on screen, and the
+         * transition became a jump.
          *
-         * ⚠️⚠️ Both ways have shipped. Full strength through the blend played a dodge's backward
-         * tail into a walking body — "翻滚完会往回闪现一小段". Stopping dead at the cut handed the
-         * body to the movement keys while the attack was still on screen, and the transition became
-         * a jump — "闪身取消后的动画直接跳到走路,没有插值".
-         *
-         * ⚠️ And it must then STOP, rather than coasting on the clip's last velocity:
-         * {@code LayeredMoveGroup.cancel} once removed a move without collecting its
-         * {@link FinishVelocity}, which is a block of backwards slide on its own.
+         * And it must then stop rather than coast on the clip's last velocity: LayeredMoveGroup.cancel once removed a
+         * move without collecting its {@link FinishVelocity}, a block of backwards slide on its own.
          */
         float unfaded = 8f * FADE;
         double afterTheCut = Math.abs(pigOf.getX() - atTheFarPoint);
@@ -1184,14 +1137,12 @@ public class MontageMoverGameTest {
     // ---- the server's check on the travel a client asks for (MontageClaims)
 
     /**
-     * ⭐⭐⭐ <b>A START the server is not playing runs on the client's word for half a second at most</b>
-     * — then the server takes the travel back, and from then on runs no START its own play does not
-     * bear out on arrival.
+     * A START the server is not playing runs on the client's word for half a second at most; then the server takes
+     * the travel back, and from then on runs no START its own play does not bear out on arrival.
      *
-     * <p>The half second is for an honest client whose play's RPC reaches the server after the
-     * request: without it, that client would be pulled back every time. Ours send the RPC first and
-     * never need it — which is what the MP scenarios' {@code EsMpStage.checkMontageClaims} holds them
-     * to.
+     * <p>The half second is for an honest client whose play's RPC reaches the server after the request: without it,
+     * that client would be pulled back every time. Ours send the RPC first and never need it, which the MP scenarios'
+     * {@code EsMpStage.checkMontageClaims} holds them to.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1218,7 +1169,7 @@ public class MontageMoverGameTest {
                 "taken back once the grace ran out: " + mover.state().layered.moves(),
                 montageMove(mover) == null);
         assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
-        // ⚠️ the body being pulled back is all a player would see; the log is where it says why
+        // the body being pulled back is all a player would see; the log is where it says why
         assertTrue(helper, "and it said why", WarnOnce.said("montage-travel:NOT_PLAYED"));
         double atTakeBack = pigOf.getX();
         receiveAndTick(mover, new MoveIntent(seq++));

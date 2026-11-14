@@ -30,12 +30,12 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Ground an add-on adds</b> (doc 50 §5.10): an area registered from Java, given to a block by its tag — the
+ * Ground an add-on adds (doc 50 §5.10): an area registered from Java, given to a block by its tag — the
  * dev-only data file {@code entitystudio:nav_area/gametest_mire}, magenta glazed terracotta — and needing a capability
  * the add-on registered too. What the cells say, what the search does with it by body and by filter, and the body's
  * capabilities on its nav mover, ticked and saved.
  *
- * <p>⚠️ Registered by the test, not as the class loads: NeoForge loads every {@code @GameTestHolder} in every dev run
+ * <p>Registered by the test, not as the class loads: NeoForge loads every {@code @GameTestHolder} in every dev run
  * — a dev client's too — and the mire would be in every dev world. Registered after the block table is built, as an
  * add-on registering late is: its tag is read when the table is built again, which the test does.
  */
@@ -71,11 +71,11 @@ public final class NavAreaGameTest {
     }
 
     /**
-     * ⭐ <b>A strip of mire across a field</b>, the only way over: ordinary ground until the block table is built again
+     * A strip of mire across a field, the only way over: ordinary ground until the block table is built again
      * after the area is registered; then never for a body that cannot wade, whatever the filter; at five times the time
      * for one that can, unless its filter says otherwise or keeps it out.
      *
-     * <p>⚠️ Building the table again marks every level's sections stale: the only other test in this batch builds no
+     * <p>Building the table again marks every level's sections stale: the only other test in this batch builds no
      * navigation, and batches run one after another. Magenta glazed terracotta stays mire for the rest of the run —
      * nothing else stands on it.
      */
@@ -176,7 +176,7 @@ public final class NavAreaGameTest {
     }
 
     /**
-     * <b>A body's capabilities are its nav mover's checkboxes</b>, one per registered capability: an add-on's is ticked
+     * A body's capabilities are its nav mover's checkboxes, one per registered capability: an add-on's is ticked
      * the way swimming is, saved by id, and an id nothing registered is kept and gives nothing.
      */
     @GameTest(template = "empty", batch = "navigation_areas")

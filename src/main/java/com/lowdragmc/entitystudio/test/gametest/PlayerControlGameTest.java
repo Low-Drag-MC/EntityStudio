@@ -28,13 +28,11 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The server simulating a body from what a client asked for, and vanilla staying out of it.</b>
+ * The server simulating a body from what a client asked for, and vanilla staying out of it.
  *
- * <p>What these cannot reach is the half that needs a second machine — a real client predicting, a
- * real correction crossing the wire, and what a <i>third</i> player sees. Doc 21 Phase 4 says so
- * plainly and this file does not pretend otherwise: the pieces below are the server's arithmetic and
- * the mixin gates, each provable on one machine, and the end-to-end look is checked by hand with two
- * clients.
+ * <p>Not covered: the half that needs a second machine — a real client predicting, a correction crossing the wire,
+ * what a third player sees (doc 21 Phase 4). These are the server's arithmetic and the mixin gates; the end-to-end look
+ * is checked by hand with two clients.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PlayerControlGameTest {
@@ -42,18 +40,13 @@ public final class PlayerControlGameTest {
     private PlayerControlGameTest() {}
 
     /**
-     * <b>Players' velocity is broadcast now.</b> Vanilla withholds it, and a mover watching one
-     * reads zero.
+     * Players' velocity is broadcast. Vanilla withholds it ({@code EntityType.defaultTrackDeltasSupplier()} opens with
+     * {@code this != PLAYER}, so {@code ServerEntity.sendChanges} skips the motion packet), and a remote player computes
+     * none locally either ({@code LivingEntity.travel}'s body is inside {@code isControlledByLocalInstance()}): a mover
+     * watching one reads zero, and a blend space plays idle over a running body with nothing logged.
      *
-     * <p>{@code EntityType.defaultTrackDeltasSupplier()} opens with {@code this != PLAYER}, so
-     * {@code ServerEntity.sendChanges} skips the motion packet entirely — and a remote player
-     * computes no velocity locally either, because {@code LivingEntity.travel}'s body sits inside
-     * {@code isControlledByLocalInstance()}. The result is a blend space mixing an idle over a body
-     * that is visibly running, with nothing logged, because zero looks exactly like standing still.
-     *
-     * <p>Asserted rather than trusted because the write is a mixin against a {@code final} field
-     * set from a builder: a rename upstream turns it into a no-op, and this is the only thing that
-     * would say so.
+     * <p>Asserted because the write is a mixin against a {@code final} field set from a builder: a rename upstream turns
+     * it into a no-op, and this is the only thing that would say so.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -64,14 +57,10 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * A body an EntityStudio mover drives is not also integrated by vanilla.
+     * A body an EntityStudio mover drives is not also integrated by vanilla. Two things moving one body neither throws
+     * nor logs; it shows as an entity travelling at about twice the speed it animates at.
      *
-     * <p>Two things moving one body does not throw and does not log; it presents as an entity
-     * travelling at roughly twice the speed it animates at. The check is direct: call
-     * {@code travel} on a body in mid-air and see whether gravity was applied to its velocity.
-     *
-     * <p>Both halves are asserted, because a gate that is always true and a gate that is always
-     * false are equally green against the first half alone.
+     * <p>Both halves are asserted: each alone is passed by a gate stuck one way (never driven, or always driven).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -97,13 +86,9 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * A prefab attached as decoration does <b>not</b> take movement over.
-     *
-     * <p>A mount without {@code ESMountFlags.CONTROL} says in as many words that nothing about the
-     * host changes.
-     * If the suppression gate asked "does this entity have a mover" instead of "does it have one
-     * that drives it", a pair of wings would stop a pig walking — and the pig would stand there
-     * flapping, which is a bug report about the wings.
+     * A prefab attached as decoration does not take movement over: a mount without {@code ESMountFlags.CONTROL} changes
+     * nothing about the host. A gate asking "has a mover" instead of "has one that drives it" would let a pair of wings
+     * stop a pig walking.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -139,11 +124,9 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * <b>The server moves the body from the request, not from a reported position.</b>
-     *
-     * <p>Which is the whole milestone in one assertion. The queue is what makes the mover run from
-     * a client's moves rather than from local producers: {@code MovementComponent.updateTick} routes
-     * to it as soon as one exists, so the first message is also the handover.
+     * The server moves the body from the request, not from a reported position. The queue is what makes the mover run
+     * from a client's moves rather than local producers: {@code MovementComponent.updateTick} routes to it as soon as one
+     * exists, so the first message is also the handover.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -168,12 +151,10 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * A burst of requests is spent at a bounded rate, and the queue still drains.
-     *
-     * <p>The failure this guards is invisible from anywhere else: with one move per tick and moves
-     * arriving at the rate they are consumed, the queue is a random walk with a floor — it grows on
-     * every hiccup and never recovers, so the entity's path stays perfectly right and happens
-     * permanently late. Every position assertion still passes; only other players notice.
+     * A burst of requests is spent at a bounded rate, and the queue still drains. Guards a failure invisible elsewhere:
+     * with one move per tick and moves arriving as fast as they are consumed, the queue is a random walk with a floor —
+     * it grows on every hiccup and never recovers, so the path stays right and permanently late. Every position
+     * assertion still passes; only other players notice.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -186,11 +167,9 @@ public final class PlayerControlGameTest {
         }
         ServerPrediction prediction = mover.prediction();
 
-        // ⚠️ The BOUND is asserted rather than its value. It used to be "no more than four", which
-        // is the same number written twice — once in ServerPrediction and once here — so tuning it
-        // broke this test without telling anyone anything. What matters is that a client which
-        // never stops talking cannot make the queue grow without limit; the depth that happens to
-        // be is ServerPrediction's business, and it changed once already.
+        // that there is a bound is asserted, not its value: the depth is ServerPrediction's business (it has changed),
+        // and a copy of the number here broke on every retune. What matters is that a client that never stops talking
+        // cannot grow the queue without limit.
         for (int seq = 0; seq < 40; seq++) {
             prediction.receive(batch(entity, forward(seq)));
         }
@@ -207,9 +186,9 @@ public final class PlayerControlGameTest {
                 "one tick does not spend it all in one go, left " + prediction.backlog(),
                 prediction.backlog() > 0 && prediction.backlog() < queued);
 
-        // generously more than the depth, because draining is the property and how long it takes is
-        // MAX_CREDIT's business. ⚠️ Longer than the driver may stay quiet (ServerPrediction.SILENCE_TICKS):
-        // a queue Unreal's size outlasts it, and going quiet must not leave what was received unrun
+        // generously more than the depth: draining is the property, how long it takes is MAX_CREDIT's business. Longer
+        // than the driver may stay quiet (ServerPrediction.SILENCE_TICKS) on purpose: a queue Unreal's size outlasts
+        // it, and going quiet must not leave what was received unrun
         for (int i = 0; i < queued * 2 + 4; i++) {
             ESGameTestHelpers.tick(entity);
         }
@@ -218,11 +197,9 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * The server corrects a client that claims to be somewhere it is not — and only then.
-     *
-     * <p>Agreement is the normal case and a correction for a move the client got right is pure cost:
-     * bandwidth out, and a rollback, a replay and a visual offset in, all to arrive where the entity
-     * already was.
+     * The server corrects a client that claims to be somewhere it is not, and only then: a correction for a move the
+     * client got right is pure cost — bandwidth, a rollback, a replay and a visual offset, to arrive where it already
+     * was.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -235,9 +212,8 @@ public final class PlayerControlGameTest {
         }
         ServerPrediction prediction = mover.prediction();
 
-        // a claim that matches wherever the server ends up: sent before the tick, measured after,
-        // which is exactly what a client does — so the two agree to within a tick of walking. Ask
-        // for nothing, so a tick of walking is zero.
+        // a claim sent before the tick and measured after, as a client's is, agrees to within a tick of walking; asking
+        // for nothing makes that zero
         prediction.receive(batch(entity, MoveIntent.NONE.withSeq(0)));
         ESGameTestHelpers.tick(entity);
         assertTrue(helper, "nothing to correct", prediction.correctionFor(mover, entity) == null);
@@ -260,9 +236,8 @@ public final class PlayerControlGameTest {
             return;
         }
         assertEq(helper, "which names the move it is about", 1, correction.seq());
-        // ⚠️ Where the body is is inside the encoded state now, not three doubles beside it, so the
-        // only honest way to ask is to decode the thing a client would decode. Measured before, so
-        // the comparison could not become a tautology if decoding ever moved the entity again.
+        // the position is inside the encoded state, so it is asked by decoding what a client would. Measured before
+        // decoding, so the comparison cannot become a tautology if decoding moves the entity.
         double serverX = entity.getX();
         var restored = new MoveSnapshot();
         assertTrue(helper, "and decodes", correction.into(restored, mover, entity));
@@ -271,11 +246,10 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * ⭐ <b>And a client right about where it is but wrong about what it is running</b> — Unreal's
-     * {@code FMoverSyncState::ShouldReconcile}, which compares the mode and which modifiers are on the
-     * body beside the position ({@code MoverSimulationTypes.h:290-295}). A slow the server put on a
-     * body moves it no differently on the tick it arrives, and one that only slows a turn never
-     * moves it differently at all: judged by the position alone, the client never heard of it.
+     * A client right about where it is but wrong about what it is running is corrected too — Unreal's
+     * {@code FMoverSyncState::ShouldReconcile} compares the mode and which modifiers are on the body beside the position.
+     * A slow the server put on a body moves it no differently on the tick it arrives, and one that only slows a turn
+     * never does: judged by the position alone, the client would never hear of it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -321,9 +295,8 @@ public final class PlayerControlGameTest {
                 "a mode the server is not in is corrected",
                 modedMover.prediction().correctionFor(modedMover, moded) != null);
 
-        // the right place and mode, without the slow the server put on the body after the move.
-        // Still queued, and that counts too: Unreal compares the queued list beside the active one
-        // (MovementModifier.cpp:557-578)
+        // the right place and mode, without the slow the server put on the body after the move. Still queued, and that
+        // counts too: Unreal's FMovementModifierGroup::ShouldReconcile compares the queued list beside the active one
         slowedMover.prediction().receive(batch(slowed, MoveIntent.NONE.withSeq(4)));
         ESGameTestHelpers.tick(slowed);
         slowedMover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f));
@@ -335,10 +308,10 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * ⭐ A client that starts predicting over — its mover switched off and on, a new copy on a new
-     * player — numbers its requests from zero again, and the server runs them from there: the session
-     * they arrive under says the old numbers are done with. Without it every request of the new
-     * session at or below the old session's last was taken for one already run.
+     * A client that starts predicting over — its mover switched off and on, a new copy on a new player — numbers its
+     * requests from zero again, and the server runs them from there: the session they arrive under says the old numbers
+     * are done with. Without it every request of the new session at or below the old session's last was taken for one
+     * already run.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -407,14 +380,10 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * <b>The upstream message survives a round trip, blocks and all.</b>
-     *
-     * <p>The schema does the fields — {@code MoveIntentTest} proves that, including for a block this
-     * package has never heard of. What {@link MoveBatch} adds on top is what is asserted here: the
-     * sequence number lives <i>outside</i> the schema because it names the request rather than being
-     * part of it, and the shape header is written once for the whole message rather than once per
-     * move. Both are easy to get subtly wrong in a way that still decodes — a seq read after the
-     * fields instead of before still produces numbers, just not these ones.
+     * The upstream message survives a round trip, blocks and all. The schema's fields are {@code MoveIntentTest}'s; this
+     * asserts what {@link MoveBatch} adds: the sequence number outside the schema (it names the request rather than being
+     * part of it) and the shape header written once per message, not per move. Both can go wrong in a way that still
+     * decodes — a seq read after the fields instead of before still produces numbers, just not these.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -454,10 +423,9 @@ public final class PlayerControlGameTest {
                         && MoveFlags.has(arrived.flags, MoveFlags.TOGGLE_FLY));
         assertEq(helper, "and the position claim", 1.5f, (float) back.clientX(), 1e-6f);
         assertEq(helper, "and its Z", -3.5f, (float) back.clientZ(), 1e-6f);
-        // ⚠️ The three beside the position, because they are what says WHY two sides disagreed, and
-        // a wire field nothing reads back is a field that can be silently dropped. Each is a
-        // different width — a float, a string and a float — so a misordered read shows up here
-        // rather than as a mysterious correction months later.
+        // the claims beside the position say why two sides disagreed, and a wire field nothing reads back can be
+        // silently dropped. Their widths differ, so a misordered read shows here rather than as a mysterious correction
+        // later.
         assertEq(helper, "the facing it ended in", -42.25f, back.clientYaw(), 1e-6f);
         assertEq(helper, "the mode it was in", "es:falling", back.clientMode());
         assertEq(helper, "and how far into the montage carrying it", 0.375f, back.clientTrack(), 1e-6f);
@@ -466,23 +434,14 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A stance the server was never configured for, arriving as a bit it decoded off the
-     * wire.</b>
+     * A stance the server was never configured for, arriving as a bit it decoded off the wire. The script that decides
+     * to go prone runs on the client only, so a server with a crawling body did it from the request alone. Nothing is
+     * special-cased for prone: it is a bit in the character block's buttons like any other, turned into a stance by
+     * {@code CharacterMoveBlock} and a speed by {@code WalkingMode}.
      *
-     * <p>This is the far end of the demonstration the input refactor exists for, and it is the half
-     * that cannot be faked: the script that decides to go prone runs on the <b>client</b> and nowhere
-     * else, so a server that ends up with a crawling body did it from the request alone. Nothing here
-     * is special-cased for prone — the character block's Prone field is a bit in its buttons like any
-     * other, turned into a stance by {@code CharacterMoveBlock} and into a speed by {@code WalkingMode}.
-     *
-     * <p><b>Two bodies, one request apart.</b> A single body crawling proves nothing on its own: a
-     * mover can be slow because the floor is wrong, because it never got going, or because the batch
-     * was dropped. The plain one is the control, and it is fed the identical request with the bit
-     * cleared.
-     *
-     * <p>The UI scenario asserts the same thing through a real keyboard and a real connection. This
-     * one runs headless and deterministically, which is what makes it the version that fails on
-     * somebody else's machine.
+     * <p>Two bodies, one request apart: a single slow body proves nothing (wrong floor, never got going, batch dropped),
+     * so the plain one is the control, fed the identical request with the bit cleared. The UI scenario asserts the same
+     * through a real keyboard and connection; this one is headless and deterministic.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -501,9 +460,8 @@ public final class PlayerControlGameTest {
         double walkStart = walker.getZ();
 
         for (int seq = 0; seq < 20; seq++) {
-            // ⚠️ Through the codec, not handed over as an object. The claim is that the server
-            // learns the stance from the message, and a request passed straight to the queue would
-            // hold just as true if the bit never survived being written down.
+            // through the codec, not handed over as an object: a request passed straight to the queue would pass even
+            // if the bit never survived being written down
             crawlMover.prediction().receive(overTheWire(batch(crawler, forward(seq, prone))));
             walkMover.prediction().receive(overTheWire(batch(walker, forward(seq, MoveFlags.NONE))));
             ESGameTestHelpers.tick(crawler);
@@ -530,17 +488,13 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * ⚠️ <b>A message written against a shape this side does not share is dropped, not decoded.</b>
+     * A message written against a shape this side does not share is dropped, not decoded: a block registered on one end
+     * and not the other shifts every field after it, and the decode yields plausible numbers in the wrong slots. The
+     * decoder here is the server, which never runs a producer and so is the end most likely to miss a block;
+     * {@code MoveIntentBlocks.bootstrap()} prevents that, and this proves the fallback is a refusal rather than a guess.
      *
-     * <p>This is the guard the state side had to learn the hard way: a block registered on one end
-     * and not the other shifts every field after it, and the decode produces perfectly plausible
-     * numbers in the wrong slots. On this side the decoder is the <i>server</i>, which never runs a
-     * producer, so it is the end most likely to be missing a block —
-     * {@code MoveIntentBlocks.bootstrap()} is what stops that happening and this is what proves the
-     * fallback is a refusal rather than a guess.
-     *
-     * <p>Dropping the whole message is safe: another follows next tick, and the server reusing the
-     * last request it accepted is what a dropped packet already does.
+     * <p>Dropping the whole message is safe: another follows next tick, and reusing the last accepted request is what a
+     * dropped packet already does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -570,10 +524,8 @@ public final class PlayerControlGameTest {
     }
 
     /**
-     * The same, somewhere else on the floor — for the tests that need a control to compare against.
-     *
-     * <p>The floor {@code buildFloor} lays runs to x = 8, so two bodies four blocks apart both have
-     * ground under them and neither is standing where the other will walk.
+     * The same, somewhere else on the floor, for tests that need a control. {@code buildFloor}'s floor runs to x = 8, so
+     * two bodies four blocks apart both have ground under them and neither stands where the other will walk.
      */
     private static StudioEntity drivable(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
@@ -611,9 +563,7 @@ public final class PlayerControlGameTest {
 
     /** One message, claiming the entity is exactly where the server currently has it. */
     private static MoveBatch batch(StudioEntity entity, MoveIntent move) {
-        // ⚠️ The state is mirrored from the mover rather than made up, so that this really is the
-        // "we agree about everything" message its name says: a claim carrying a made-up mode is a
-        // disagreement, and would read as one the moment anything looks at why a correction fired.
+        // the state is mirrored from the mover, not made up: a claim carrying a made-up mode is a disagreement
         return batch(1, entity, move);
     }
 

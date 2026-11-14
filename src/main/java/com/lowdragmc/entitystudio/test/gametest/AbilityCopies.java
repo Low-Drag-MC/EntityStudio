@@ -17,11 +17,11 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Client copies of an ability system, for a GameTest</b> — which has no client. A copy says it is not the
- * authority, and is told what a client would be: the shared fields, then the owner's if it is the owner's copy.
+ * Client copies of an ability system, for a GameTest, which has no client. A copy says it is not the authority, and
+ * is told what a client would be: the shared fields, then the owner's if it is the owner's copy.
  *
- * <p>⚠️ What is under test with these is what a client does with what it is sent; that the fields reach the
- * right connections is {@code ESStateSync}'s, and {@code OwnerStateGameTest}'s.
+ * <p>What is under test with these is what a client does with what it is sent; that the fields reach the right
+ * connections is {@code ESStateSync}'s, and {@code OwnerStateGameTest}'s.
  */
 final class AbilityCopies {
 
@@ -137,7 +137,7 @@ final class AbilityCopies {
      * from elsewhere; with no entity behind its tree what it sends the owner would run here ({@code ESRpc.call}), and
      * this answers by writing it down instead of acting as the owner's client.
      *
-     * <p>⚠️ {@link #remoteEndOrCancelAbility} is also where the server's own handling of the owner's end and cancel goes
+     * <p>{@link #remoteEndOrCancelAbility} is also where the server's own handling of the owner's end and cancel goes
      * ({@code serverEndAbility}, {@code serverCancelAbility}): told those, this copy writes them down instead of ending
      * anything — nothing here sends it either.
      */
@@ -306,7 +306,7 @@ final class AbilityCopies {
     /**
      * The server's copy of a {@link Link}, steered from the client: what it would tell its owner goes down the wire.
      *
-     * <p>⚠️ {@link #remoteEndOrCancelAbility} is both the server's handling of the owner's end and cancel and what its own
+     * <p>{@link #remoteEndOrCancelAbility} is both the server's handling of the owner's end and cancel and what its own
      * end and cancel would run on the owner; it tells them apart by where the call came from.
      */
     static final class LinkedServer extends AbilitySystemComponent {

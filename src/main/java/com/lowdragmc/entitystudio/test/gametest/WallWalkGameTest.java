@@ -35,7 +35,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>A body that stands on a wall, in a real world</b> (doc 43, R9.4): pulled toward +x, it falls
+ * A body that stands on a wall, in a real world (doc 43, R9.4): pulled toward +x, it falls
  * against a wall of stone, lands on it, walks along it and walks off its edge — swept by its own box
  * stood along its up, against the blocks {@code Entity.move} would have collided with.
  *
@@ -56,7 +56,7 @@ public final class WallWalkGameTest {
     /**
      * A wall of {@code block} at {@code x}, from y = 3 to 7 and three wide about {@code z}.
      *
-     * <p>⚠️ <b>Everything a wall test puts a body near starts at y = 3</b>, above the barriers
+     * <p>Everything a wall test puts a body near starts at y = 3, above the barriers
      * GameTest rings every structure with at y = 1..2 — this test's own at x = ±1, z = ±1, and the
      * next row's, seven blocks on in z, at our z = 6..8. A soul sand wall about z = 6 whose body hung
      * down to y = 2.5 landed on the next row's barrier at x = 1, a block short of the wall, and read
@@ -88,11 +88,10 @@ public final class WallWalkGameTest {
      * A body pulled at a wall of {@code block} on the -x side, about {@code z}: its up is +x and its
      * feet land on the wall's face at x = 1.
      *
-     * <p>⚠️ <b>The side the tests about the ground under a turned body have to use.</b> On the +x
-     * wall the feet are on its face at x = 4, and flooring 4.0 lands in the wall — so whatever reads
-     * "the block under the feet" the world's way up finds the wall there by accident, and a mover
-     * that never told its sampler which way was up passed every such test. Here flooring lands in
-     * the air beside the wall, and only the body's own down reaches it.
+     * <p>The side the tests about the ground under a turned body have to use. On the +x wall the feet are on its face
+     * at x = 4, and flooring 4.0 lands in the wall — so whatever reads "the block under the feet" the world's way up
+     * finds the wall there by accident, and a mover that never told its sampler which way was up passed every such
+     * test. Here flooring lands in the air beside the wall, and only the body's own down reaches it.
      */
     private static StudioEntity pulledWestAtAWallOf(GameTestHelper helper, int z, Block block) {
         buildWall(helper, 0, z, block);
@@ -112,7 +111,7 @@ public final class WallWalkGameTest {
         return helper.absolutePos(new BlockPos(4, 0, 0)).getX();
     }
 
-    /** ⭐ It falls against the wall and stands there: feet on the face, walking. */
+    /** It falls against the wall and stands there: feet on the face, walking. */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aBodyPulledAtAWallStandsOnIt(GameTestHelper helper) {
@@ -167,10 +166,10 @@ public final class WallWalkGameTest {
     }
 
     /**
-     * ⭐ A long fall onto the ceiling hurts on landing, as a long fall onto a floor does — the
+     * A long fall onto the ceiling hurts on landing, as a long fall onto a floor does — the
      * distance counted along the body's down, which is up (doc 43, R9.5).
      *
-     * <p>⚠️ Up at a ceiling rather than across at a wall: a fall long enough to hurt needs room, and
+     * <p>Up at a ceiling rather than across at a wall: a fall long enough to hurt needs room, and
      * the tests either side of this one are a few blocks away — straight up is the room nobody shares.
      */
     @GameTest(template = "empty", timeoutTicks = 300)
@@ -200,7 +199,7 @@ public final class WallWalkGameTest {
         MovementComponent mover = MoverPrefabs.give(pig);
         mover.setGravityOverride(true, new Vector3f(0f, MoveEnv.VANILLA_GRAVITY, 0f));
         float before = pig.getHealth();
-        // ⚠️ Off the ground first: a pig spawned on the world's floor starts out walking, and "walking"
+        // Off the ground first: a pig spawned on the world's floor starts out walking, and "walking"
         // is only the answer once it has fallen and landed again
         boolean fell = false;
         for (int i = 0; i < 100; i++) {
@@ -246,7 +245,7 @@ public final class WallWalkGameTest {
     }
 
     /**
-     * ⭐ What a body on a wall walks on is the wall (doc 43, R9.5): the block its friction and its
+     * What a body on a wall walks on is the wall (doc 43, R9.5): the block its friction and its
      * speed come from is the one under its feet along its down, and the block it stands in is the
      * one up its up from them — which on a ceiling is not the block {@code blockPosition()} floors
      * its feet to, the ceiling itself.
@@ -288,7 +287,7 @@ public final class WallWalkGameTest {
         MoveEnvSampler.sample(pig, env, settings, down);
         assertTrue(helper, "a pig on the ceiling as well", env.climbable);
 
-        // ⚠️ And a living body through NeoForge's ladder hook, which is more than the climbable tag:
+        // And a living body through NeoForge's ladder hook, which is more than the climbable tag:
         // an open trapdoor over a ladder facing its way is a ladder there (TrapDoorBlock.isLadder), and
         // is not in the tag — so only the hook, asked about the block the feet are in, can say so
         helper.setBlock(new BlockPos(5, 6, 3), Blocks.STONE);
@@ -353,7 +352,7 @@ public final class WallWalkGameTest {
      * And the entity says so to vanilla: what it stands on ({@code getOnPos}, behind every "what is
      * under this entity" question) is the wall.
      *
-     * <p>⚠️ On the -x wall ({@link #pulledWestAtAWallOf}), and about z = 5, clear of the barriers
+     * <p>On the -x wall ({@link #pulledWestAtAWallOf}), and about z = 5, clear of the barriers
      * GameTest rings the structure with at x = ±1, z = ±1 and y = 1..2 — at z = 1 the body landed on
      * the one at x = 1 instead.
      */
@@ -398,7 +397,7 @@ public final class WallWalkGameTest {
     }
 
     /**
-     * ⭐ A body on a wall jumps off it as high as a body on the floor jumps off that — not one tick of
+     * A body on a wall jumps off it as high as a body on the floor jumps off that — not one tick of
      * its jump and then nothing. Its sweep used to leave it a skin inside the wall it had landed on,
      * and the push back out read as a head meeting a ceiling ({@code BoxCast}).
      */
@@ -407,7 +406,7 @@ public final class WallWalkGameTest {
     public static void aBodyJumpsOffAWallAsHighAsOffTheFloor(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity onTheWall = pulledAtAWallOf(helper, 3, Blocks.STONE);
-        // ⚠️ Clear of every barrier ring at y = 1..2 — (6, 2, 6) is inside the diagonal neighbour's
+        // Clear of every barrier ring at y = 1..2 — (6, 2, 6) is inside the diagonal neighbour's
         StudioEntity onTheFloor = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 5));
         MoverPrefabs.give(onTheFloor);
         tick(onTheWall, 40);
@@ -434,11 +433,11 @@ public final class WallWalkGameTest {
     }
 
     /**
-     * ⭐ A body walking up a wall is heard as one walking along a floor is: the same walk makes the
+     * A body walking up a wall is heard as one walking along a floor is: the same walk makes the
      * same footsteps and the same vibrations a sculk sensor hears ({@code GameEvent.STEP}), because
      * the distance they are counted by is measured across the body's up.
      *
-     * <p>⚠️ <b>Up the wall</b>, which is up the world: a walk along the wall's length would be
+     * <p>Up the wall, which is up the world: a walk along the wall's length would be
      * horizontal the world's way too, and would be heard even if the steps were still counted by it.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -450,7 +449,7 @@ public final class WallWalkGameTest {
         MoverPrefabs.give(onTheFloor);
         tick(onTheWall, 40);
         tick(onTheFloor, 40);
-        // ⚠️ From here, not from the start: the body on the wall was turned while it fell, and carried
+        // From here, not from the start: the body on the wall was turned while it fell, and carried
         // the start of its fall across its new up into the wall — a tenth of a block it did walk
         float wallWalked = onTheWall.walkDist;
         float floorWalked = onTheFloor.walkDist;
@@ -530,7 +529,7 @@ public final class WallWalkGameTest {
         // down its down, which is -x: three blocks through the water, in one move
         new EntityMovementTarget(entity)
                 .sweep(new Vector3f(-3f, 0f, 0f), new Vector3f(1f, 0f, 0f), new MoveExecutor.SweepResult());
-        // ⚠️ and gone again before a tick lets it flow into the tests beside this one
+        // and gone again before a tick lets it flow into the tests beside this one
         helper.setBlock(new BlockPos(2, 4, 5), Blocks.AIR);
 
         assertEq(
@@ -543,7 +542,7 @@ public final class WallWalkGameTest {
     }
 
     /**
-     * ⭐ A sneaking player on a wall does not walk off its edge — {@code Player.maybeBackOffFromEdge}
+     * A sneaking player on a wall does not walk off its edge — {@code Player.maybeBackOffFromEdge}
      * along the body's down: walking at the edge it stops with its feet still over the wall, where
      * one that is not sneaking walks off and falls ({@link #aBodyWalksOffTheWallsEdge}).
      *

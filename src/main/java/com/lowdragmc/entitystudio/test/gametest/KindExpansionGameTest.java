@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A kind with fields no shipped kind has</b> — a colour's {@code int}, a {@code char}, a {@code short}, a vector
+ * A kind with fields no shipped kind has — a colour's {@code int}, a {@code char}, a {@code short}, a vector
  * with a setter of its own, a field on the base class — through a {@link KindExpansion} of its own registry, so the
  * shipped registries are left as they are. What another mod's modifier or effect may declare, each written and each
  * defaulted as it says.
@@ -88,7 +88,7 @@ public final class KindExpansionGameTest {
     }
 
     /**
-     * ⭐ Each field written as it is declared — a colour through its conversion, a {@code char} as itself, a vector
+     * Each field written as it is declared — a colour through its conversion, a {@code char} as itself, a vector
      * through its own setter rather than copied past it — and each pin opening on what a fresh one holds.
      */
     @GameTest(template = "empty")
@@ -138,7 +138,7 @@ public final class KindExpansionGameTest {
         helper.succeed();
     }
 
-    /** ⭐ A kind registered after a node first asked for it is found then — not remembered as missing. */
+    /** A kind registered after a node first asked for it is found then — not remembered as missing. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aKindRegisteredLateIsFoundOnceItIs(GameTestHelper helper) {

@@ -58,7 +58,7 @@ public final class ColorGameTest {
                         && Math.abs(c.w - a) < 1e-4f);
     }
 
-    /** ⭐ Made and taken apart as FLinearColor's four floats — past 1 included, which the HDR colour keeps. */
+    /** Made and taken apart as FLinearColor's four floats — past 1 included, which the HDR colour keeps. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aColourIsItsFourFloatsPastOneIncluded(GameTestHelper helper) {
@@ -81,7 +81,7 @@ public final class ColorGameTest {
         helper.succeed();
     }
 
-    /** ⭐ HSV both ways, on Unreal's formulas: the hue wraps, and Lerp Using HSV goes round the short way. */
+    /** HSV both ways, on Unreal's formulas: the hue wraps, and Lerp Using HSV goes round the short way. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void hsvGoesBothWaysAndRoundTheShortWay(GameTestHelper helper) {
@@ -195,7 +195,7 @@ public final class ColorGameTest {
     }
 
     /**
-     * ⭐ A colour's pin is LDLib2's colour handle whatever the Java side keeps it as — an HDRColor, four floats, an ARGB
+     * A colour's pin is LDLib2's colour handle whatever the Java side keeps it as — an HDRColor, four floats, an ARGB
      * int — and a colour default is written one way for all three.
      */
     @GameTest(template = "empty")
@@ -242,7 +242,7 @@ public final class ColorGameTest {
     }
 
     /**
-     * ⭐⭐ Unreal's three colour autocasts, as KilaGraph reads a number into any number: a vector or a number wires
+     * Unreal's three colour autocasts, as KilaGraph reads a number into any number: a vector or a number wires
      * straight into a colour, a colour straight into a vector — in a script and in an ABP event graph — and a colour
      * does not wire into a number.
      */
@@ -282,7 +282,7 @@ public final class ColorGameTest {
         helper.succeed();
     }
 
-    /** ⭐ And read on arrival as Unreal's conversions read them: a script running the three wires. */
+    /** And read on arrival as Unreal's conversions read them: a script running the three wires. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aWiredVectorNumberOrColourIsReadAsTheConversionReadsIt(GameTestHelper helper) {

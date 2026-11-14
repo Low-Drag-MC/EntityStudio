@@ -29,13 +29,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 
 /**
- * <b>A query drawing itself</b> (doc 41 §13.3): what a trace and an overlap put into the level's debug
+ * A query drawing itself (doc 41 §13.3): what a trace and an overlap put into the level's debug
  * lines when asked to, in Unreal's colours and for Unreal's lifetimes, and what a trace tag does.
  *
  * <p>The lines are read back from {@link DebugDraw} — what the client draws is the same list, and
  * whether it is drawn is {@code es_collision_debug_draw}'s.
  *
- * <p>⚠️ Scenes share one level, and so one list of lines: every assertion here reads only the lines
+ * <p>Scenes share one level, and so one list of lines: every assertion here reads only the lines
  * in this test's own colours, and — where a colour is shared, as the trace-tag colours are — only
  * those in this test's own column. Every ray is vertical, over this scene's own floor.
  */
@@ -75,7 +75,7 @@ public final class CollisionDebugGameTest {
     }
 
     /**
-     * ⭐ <b>A single trace that is blocked</b>: the way up to the block in the trace colour, on from it
+     * A single trace that is blocked: the way up to the block in the trace colour, on from it
      * in the hit colour, and a point where it was blocked — {@code DrawDebugLineTraceSingle}.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -135,7 +135,7 @@ public final class CollisionDebugGameTest {
     }
 
     /**
-     * <b>A multi trace marks every hit</b> — an overlap in the hit colour, the blocker in the trace
+     * A multi trace marks every hit — an overlap in the hit colour, the blocker in the trace
      * colour — {@code DrawDebugLineTraceMulti}.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -202,7 +202,7 @@ public final class CollisionDebugGameTest {
     }
 
     /**
-     * ⭐ <b>How long a line lasts</b> — Unreal's three: one frame (a tick here), the draw time, until
+     * How long a line lasts — Unreal's three: one frame (a tick here), the draw time, until
      * flushed.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 120)
@@ -258,7 +258,7 @@ public final class CollisionDebugGameTest {
     }
 
     /**
-     * <b>An overlap asked to draw</b> (ours — Unreal's overlap nodes have no debug pins): the shape in
+     * An overlap asked to draw (ours — Unreal's overlap nodes have no debug pins): the shape in
      * the hit colour because it found something, and a line to the body it found — the trace colour,
      * since a body blocks its own channel.
      */
@@ -299,7 +299,7 @@ public final class CollisionDebugGameTest {
     }
 
     /**
-     * <b>A trace tag</b> — Unreal's {@code TraceTag}: a query tagged with the tag that is switched on
+     * A trace tag — Unreal's {@code TraceTag}: a query tagged with the tag that is switched on
      * draws itself in the scene-query colours, with no debug of its own; switched off, it does not.
      */
     @GameTest(template = "empty", batch = BATCH)

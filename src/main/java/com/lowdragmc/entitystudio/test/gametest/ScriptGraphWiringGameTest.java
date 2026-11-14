@@ -30,31 +30,19 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>A script graph accepts the wires KilaGraph's own nodes are built to accept.</b>
+ * A script graph accepts the wires KilaGraph's own nodes are built to accept.
  *
- * <h2>⚠️ Why: composing a node library does not compose its typing rules</h2>
+ * <p>Composing a node library does not compose its typing rules: those live in {@code KGGraphModel.canAssignTo}, not
+ * in the nodes. {@code EsScriptGraph} once offered KilaGraph's library while leaving {@code createGraphModel()} at
+ * LDLib2's default, so the editor offered the nodes and refused to wire them — a {@code Vector2f} into Break Vector's
+ * any-width {@code VECTOR} (reported as "vector2/vector3 nodes cannot connect to break vector"), an int into a float —
+ * with nothing logged.
  *
- * <p>{@code EsScriptGraph} offers KilaGraph's whole blueprint library alongside its own nodes, and
- * for a while it did that while leaving {@code createGraphModel()} at LDLib2's default. Every rule
- * that makes those nodes connectable lives in {@code KGGraphModel.canAssignTo} — <b>not in the
- * nodes</b> — so the editor offered them and then refused to wire them:
+ * <p>Asserted through {@code canAssignTo}, which the editor asks before it draws a wire, not by checking the model is
+ * a {@code KGGraphModel}: that would pass a subclass that made the rules strict again, and say nothing about which
+ * wires an author can make.
  *
- * <ul>
- *   <li>Break Vector's {@code in} is the any-width {@code VECTOR}; a {@code Vector2f} would not go
- *       in. Reported as "vector2/vector3 nodes cannot connect to break vector".</li>
- *   <li>An int output would not go into a float input.</li>
- * </ul>
- *
- * <p>Nothing logged and nothing failed. The graph loaded, the library was full, and the wires simply
- * did not take — which reads as KilaGraph being broken rather than as one absent override.
- *
- * <p><b>Asserted through {@code canAssignTo}, which is what the editor asks</b> before it draws a
- * wire, rather than by checking that the model is a {@code KGGraphModel}. A class-identity check
- * would pass against a subclass that overrode the rules back to strict, and it would say nothing
- * about which wires an author can actually make.
- *
- * <p>A GameTest rather than a unit test because building a graph model resolves type handles through
- * the registries, and those exist once the game does.
+ * <p>A GameTest because building a graph model resolves type handles through the registries.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ScriptGraphWiringGameTest {
@@ -62,11 +50,9 @@ public final class ScriptGraphWiringGameTest {
     private ScriptGraphWiringGameTest() {}
 
     /**
-     * The reported one: a 2D vector into the any-width pin of Break Vector.
-     *
-     * <p>Both widths, because {@code VEC3} into {@code VECTOR} happens to satisfy plain assignability
-     * in a way {@code VEC2} does not — so a test that only tried the 3D case would have passed
-     * against the broken model and said the feature worked.
+     * The reported one: a 2D vector into the any-width pin of Break Vector. Both widths, because {@code VEC3} into
+     * {@code VECTOR} satisfies plain assignability where {@code VEC2} does not: the 3D case alone passed against the
+     * broken model.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -88,12 +74,9 @@ public final class ScriptGraphWiringGameTest {
     }
 
     /**
-     * The other half of the same omission, and the one nobody would have connected to it.
-     *
-     * <p>KilaGraph relaxes any {@code Number} into any other, because its nodes coerce at evaluate
-     * time ({@code EvalContext.coerce}). Without the model that says so, an {@code int} output was
-     * refused by a {@code float} input inside a script — in a graph whose whole arithmetic library
-     * is KilaGraph's.
+     * The other half of the same omission: KilaGraph relaxes any {@code Number} into any other, because its nodes coerce
+     * at evaluate time ({@code EvalContext.coerce}). Without the model that says so, a script's {@code float} input
+     * refused an {@code int} output.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -119,11 +102,9 @@ public final class ScriptGraphWiringGameTest {
      * and must not be able to aim a transform at by accident; it is not an {@code ESTarget}, so the
      * refusal is Java's, not a rule written twice.
      *
-     * <p>⚠️ It used to be typed {@code ESObject} and this test asserted that a component is
-     * <b>refused</b>. That was the reason the FX nodes carried a second pin and the montage nodes
-     * could not be aimed at one exact blueprint: with one type per pin, refusing the component meant
-     * every node needing one had to be handed its object and search for it. The rule inverted on
-     * purpose; see {@link com.lowdragmc.entitystudio.runtime.prefab.ESTarget}.
+     * <p>Inverted on purpose: typed {@code ESObject}, the pin refused a component, so every node needing one had to be
+     * handed its object and search for it (why the FX nodes carried a second pin and the montage nodes could not be
+     * aimed at one exact blueprint); see {@link com.lowdragmc.entitystudio.runtime.prefab.ESTarget}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -198,15 +179,12 @@ public final class ScriptGraphWiringGameTest {
     }
 
     /**
-     * <b>Set Var writes a declaration, not a spelling.</b> Reading a variable has always been a node
-     * that holds the declaration's uid, takes its pin type from it and follows a rename; writing one
-     * held a bare string with an {@code UNKNOWN} pin, so the same variable was two different things
-     * depending on the direction of the data.
+     * Set Var writes a declaration, not a spelling. A variable's reader holds the declaration's uid, takes its pin type
+     * from it and follows a rename; its writer once held a bare string with an {@code UNKNOWN} pin.
      *
-     * <p>Three things, which are one cause: the pin types itself from the declaration; a save records
-     * which declaration that was, so a <b>rename</b> carries the write with it; and a load types the
-     * pin from the mirror, because deserialization builds nodes before variables and a pin that came
-     * back {@code UNKNOWN} would have dropped the constant and the wire on it.
+     * <p>Three things, one cause: the pin types itself from the declaration; a save records which declaration, so a
+     * rename carries the write with it; and a load types the pin from the mirror, because deserialization builds nodes
+     * before variables and a pin back as {@code UNKNOWN} would drop the constant and the wire on it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -230,9 +208,8 @@ public final class ScriptGraphWiringGameTest {
         }
         // ...so renaming the variable carries the write with it
         ((VariableDeclarationModelBase) speed).setName("velocity");
-        // ⚠️ Something ON the pin before the save. The claim is that a typed pin keeps what was on
-        // it; with the pin coming back UNKNOWN the constant is dropped and the wire parked on a
-        // placeholder, and an assertion on the pin's type alone cannot see either.
+        // something on the pin before the save: with the pin back UNKNOWN the constant is dropped and the wire parked
+        // on a placeholder, which an assertion on the pin's type alone cannot see
         GraphAuthoring.setInputConstant(set, "value", 2.5f);
         var saved = model.serializeNBT(provider);
         if (!"velocity".equals(optionOf(set, SetVarNode.NAME_OPTION))) {
@@ -270,16 +247,13 @@ public final class ScriptGraphWiringGameTest {
     }
 
     /**
-     * <b>A node's declared pins come before the ones it defines dynamically</b> — {@code trigger} and
-     * {@code next} at the top, an rpc's declared parameters under them.
+     * A node's declared pins come before the ones it defines dynamically — {@code trigger} and {@code next} at the top,
+     * an rpc's declared parameters under them.
      *
-     * <p>⚠️ Asserted here because the order is <b>not</b> the order the code reads in.
-     * {@code NodeMetadata.applyPorts} emits exec ports first and data ports second, but it left every
-     * builder for {@code PortDefinitionContext.finish()} to close — and that runs <i>after</i>
-     * {@code onDefineDynamicPorts}. A port takes its place when it is <b>built</b>, so every dynamic
-     * pin landed above every declared one and the loop's whole purpose was thrown away. Fixed in
-     * KilaGraph by building each one as it is applied; nothing in this repository can keep it fixed,
-     * which is exactly why the assertion lives here.
+     * <p>Not the order the code reads in: {@code NodeMetadata.applyPorts} emits exec ports, then data ports, but once
+     * left every builder for {@code PortDefinitionContext.finish()} to close, which runs after
+     * {@code onDefineDynamicPorts}; a port takes its place when built, so every dynamic pin landed above every declared
+     * one. Fixed in KilaGraph, which nothing in this repository can keep fixed, hence the assertion here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -40,7 +40,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A body's death</b> (doc 52 §4.18.7): the ability system on a body that dies marks it {@code state.dead} and tells it
+ * A body's death (doc 52 §4.18.7): the ability system on a body that dies marks it {@code state.dead} and tells it
  * {@code event.death} from its killer; a dead body something on it still holds — a death ability holding
  * {@code state.dying} — stays in the world, for no longer than {@link BodyDeaths#MAX_HOLD_TICKS} past Minecraft's second.
  *
@@ -116,7 +116,7 @@ public class BodyDeathGameTest {
     // ---- told ----
 
     /**
-     * ⭐ <b>Dead, and told who killed it and how</b> — Lyra's {@code GameplayEvent.Death}: the killer as instigator and the
+     * Dead, and told who killed it and how — Lyra's {@code GameplayEvent.Death}: the killer as instigator and the
      * killer's tags as its tags, the body as target and what it was wearing as it died, the killing blow as Minecraft took
      * it, through the armour, as the magnitude. {@code state.dead} — replicated — is held before the event goes, and is not
      * among what the body was wearing; the AI controller before the ability system was told too.
@@ -191,7 +191,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * ⭐ <b>An effect taking the last of the health is a death too</b> — a plain −1000 modifier on {@code es:health}, not a
+     * An effect taking the last of the health is a death too — a plain −1000 modifier on {@code es:health}, not a
      * hit: Minecraft's {@code setHealth(0)} alone would leave the body to vanish a second later, unmarked and untold. Told by
      * the effect's instigator, in the effect's context, the modifier as the blow; its controller lets it go.
      */
@@ -223,7 +223,7 @@ public class BodyDeathGameTest {
         helper.succeed();
     }
 
-    /** <b>A death nobody caused</b> — a fall, the void, {@code /kill} — is told all the same, with no instigator. */
+    /** A death nobody caused — a fall, the void, {@code /kill} — is told all the same, with no instigator. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aDeathNobodyCausedIsToldAllTheSame(GameTestHelper helper) {
@@ -244,7 +244,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * <b>Killed by an effect of ours</b>: the instigator's tags are what the attack captured as it was made — not what the
+     * Killed by an effect of ours: the instigator's tags are what the attack captured as it was made — not what the
      * killer holds now — and the context is the attack's.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -276,7 +276,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * <b>A death something refuses is no death</b>: another mod's revive — a death event cancelled before it arrives, the
+     * A death something refuses is no death: another mod's revive — a death event cancelled before it arrives, the
      * body given its health back — leaves it unmarked and untold. The revive listens at LOW: anything but the last to hear
      * of a death would hear one it then refuses.
      */
@@ -307,7 +307,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * ⭐ <b>{@code es:clear_on_death} tears down before the death ability starts</b>: the ability running is cancelled and the
+     * {@code es:clear_on_death} tears down before the death ability starts: the ability running is cancelled and the
      * effect is gone, and the death ability the event triggers — cancellable, as an ability is — runs on: started after the
      * teardown, not swept up by it. What the body wore as it died is what it wore before the teardown took it off.
      */
@@ -355,7 +355,7 @@ public class BodyDeathGameTest {
 
     // ---- held ----
 
-    /** <b>Nothing holding it, a dead body goes when Minecraft takes it</b>: there at tick 18, gone by tick 21. */
+    /** Nothing holding it, a dead body goes when Minecraft takes it: there at tick 18, gone by tick 21. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aDeadBodyNothingHoldsGoesAsMinecraftsDoes(GameTestHelper helper) {
@@ -372,7 +372,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A death ability keeps its body until it ends</b> — past Minecraft's second, for as long as it holds
+     * A death ability keeps its body until it ends — past Minecraft's second, for as long as it holds
      * {@code state.dying}, though the AI controller before the ability system holds nothing; ended, the body goes on the
      * next tick.
      */
@@ -399,7 +399,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * <b>A death ability ends itself on a dead body</b>: its wait goes on ticking while the body is dead — two seconds, past
+     * A death ability ends itself on a dead body: its wait goes on ticking while the body is dead — two seconds, past
      * Minecraft's one — and its end lets the body go, nobody ending it by hand.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
@@ -430,7 +430,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * <b>Held too long, it goes anyway</b>: a death ability that never ends keeps its body {@link BodyDeaths#MAX_HOLD_TICKS}
+     * Held too long, it goes anyway: a death ability that never ends keeps its body {@link BodyDeaths#MAX_HOLD_TICKS}
      * past Minecraft's second and no longer.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 800)

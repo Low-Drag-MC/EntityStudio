@@ -58,14 +58,13 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The mover's tags, from a graph an author could draw</b> — R10's functions ({@code MovementComponent}'s script
- * members, doc 47) on a real entity: the events through the script component that hosts them, the loose tags a
- * script adds, and ending features by tag.
+ * The mover's tags, from a graph an author could draw — the tag functions ({@code MovementComponent}'s script members,
+ * doc 47) on a real entity: the events through the script component that hosts them, the loose tags a script adds,
+ * and ending features by tag.
  *
- * <p>{@code MoverTagsTest} and {@code MoverGameplayTagsTest} hold what the tags are and when they
- * are announced. What is in question here is only what those cannot see: that a script on the body
- * is actually subscribed, that each function reaches the mover it is aimed at, and that a tag a script
- * adds is one the simulation reads.
+ * <p>{@code MoverTagsTest} and {@code MoverGameplayTagsTest} hold what the tags are and when they are announced. Here
+ * only what those cannot see: that a script on the body is actually subscribed, that each function reaches the mover
+ * it is aimed at, and that a tag a script adds is one the simulation reads.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MoverTagNodesGameTest {
@@ -120,7 +119,7 @@ public final class MoverTagNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Every function is in the menu a script graph offers</b> — behaviour and reachability are two properties,
+     * Every function is in the menu a script graph offers — behaviour and reachability are two properties,
      * and only the menu's list answers the second.
      */
     @GameTest(template = "empty")
@@ -263,11 +262,11 @@ public final class MoverTagNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A jump is heard by the script as the air tag arriving, and landing as it going</b> —
+     * A jump is heard by the script as the air tag arriving, and landing as it going —
      * Unreal's {@code OnGameplayTagAdded/Removed} on the mover, through the component that hosts the
      * entries, with nothing fired by hand.
      *
-     * <p>⚠️ The loose tag Begin Play adds is heard <b>at once</b> — inside Begin Play's run, as the
+     * <p>The loose tag Begin Play adds is heard at once — inside Begin Play's run, as the
      * tag is added, the listener already attached — and marked external; the air tag the simulation
      * gives is not.
      */
@@ -336,7 +335,7 @@ public final class MoverTagNodesGameTest {
 
     /** Ticks until the body stops moving vertically; how far it came down. */
     private static double fallToRest(GameTestHelper helper, StudioEntity entity) {
-        // ⚠️ Came to rest on whatever is under it, not "reached the stone floor": GameTest's barrier
+        // Came to rest on whatever is under it, not "reached the stone floor": GameTest's barrier
         // box can be the first thing below a body spawned in the air, and what this is about is
         // a floor being met, not which one
         double start = entity.getY();
@@ -354,8 +353,8 @@ public final class MoverTagNodesGameTest {
     }
 
     /**
-     * ⭐ <b>A modifier a graph queued carrying {@code mover.disable_landing} holds the body in the
-     * air</b>: it reaches the floor, rests on it in the air mode, and lands once a graph cancels the
+     * A modifier a graph queued carrying {@code mover.disable_landing} holds the body in the
+     * air: it reaches the floor, rests on it in the air mode, and lands once a graph cancels the
      * modifier by that tag. The tag reaches the modifier through Queue Movement Modifier's own pin.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -399,7 +398,7 @@ public final class MoverTagNodesGameTest {
     }
 
     /**
-     * ⚠️ <b>Added from outside, {@code mover.disable_landing} holds nothing</b> — ChaosMover's landing
+     * Added from outside, {@code mover.disable_landing} holds nothing — ChaosMover's landing
      * asks the simulation's own tags — though the body holds it; and the add and remove functions, one and
      * several at a time.
      */
@@ -429,7 +428,7 @@ public final class MoverTagNodesGameTest {
     // ---- where the events come from ----
 
     /**
-     * ⚠️ <b>Switched off and on again, a script still hears its body.</b> Switching a component
+     * Switched off and on again, a script still hears its body. Switching a component
      * changes no tree's shape, and the subscription was memoised on it: the entries went dead for
      * good, with Begin Play running again on the way back as if nothing were wrong.
      */
@@ -448,7 +447,7 @@ public final class MoverTagNodesGameTest {
         s.script.setEnabled(false);
         ESGameTestHelpers.tick(s.body);
         s.script.setEnabled(true);
-        // ⚠️ Ticked, not waited for: the variables outlive the switch, so "reads the body standing"
+        // Ticked, not waited for: the variables outlive the switch, so "reads the body standing"
         // is already true and a wait would take no tick — and the subscription is made on the
         // component's tick, as the first one was
         ESGameTestHelpers.tick(s.body);
@@ -466,7 +465,7 @@ public final class MoverTagNodesGameTest {
     private static final ResourceLocation FX = ResourceLocation.fromNamespaceAndPath("estest", "mover_tag_fx");
 
     /**
-     * ⚠️ <b>A script on another mount hears the body's mover</b> — the one its unwired tag functions aim
+     * A script on another mount hears the body's mover — the one its unwired tag functions aim
      * at — even when that mount is attached after the script's own. Memoised on its own tree's
      * shape, it looked once, found no mover and never looked again.
      */
@@ -512,7 +511,7 @@ public final class MoverTagNodesGameTest {
                 "the body's mover arrived and stands",
                 mover != null && mover.hasGameplayTag(MoverTags.IS_ON_GROUND, true));
         EsScriptRunner runner = component.runner();
-        // ⚠️ standing, not merely "not in the air": before the mover arrived the call had nothing to be made on and
+        // standing, not merely "not in the air": before the mover arrived the call had nothing to be made on and
         // answered false, which is also what a body off the ground answers
         until(
                 helper,
@@ -535,7 +534,7 @@ public final class MoverTagNodesGameTest {
     }
 
     /**
-     * <b>Has and Cancel Features With Tag reach a running move and a running modifier</b> — a parent
+     * Has and Cancel Features With Tag reach a running move and a running modifier — a parent
      * found loosely, the very tag ended exactly, and both gone the moment they are cancelled.
      */
     @GameTest(template = "empty", timeoutTicks = 200)

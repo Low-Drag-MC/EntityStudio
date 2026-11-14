@@ -57,11 +57,11 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>Hits into abilities</b> (doc 41 §10, C5): target data as a list with a hit per body, an effect context per
- * body, the wait that hears every hit, the four commit nodes, and Wait Overlap.
+ * Hits into abilities (doc 41 §10): target data as a list with a hit per body, an effect context per body, the wait
+ * that hears every hit, the four commit nodes, and Wait Overlap.
  *
- * <p>⭐ The gate is {@link #aSwingPaysItsCostOnlyWhenItLands}: an ability that checks its cost to start,
- * swings, and pays from the hit — a miss costs nothing, three bodies cost once, each body is hurt.
+ * <p>The gate is {@link #aSwingPaysItsCostOnlyWhenItLands}: an ability that checks its cost to start, swings, and pays
+ * from the hit — a miss costs nothing, three bodies cost once, each body is hurt.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class AbilityTargetGameTest {
@@ -152,7 +152,7 @@ public class AbilityTargetGameTest {
         return body.system.attribute(MARKS);
     }
 
-    /** ⚠️ Taken away at the end: they stand outside the one-block structure, which the runner does not clear. */
+    /** Taken away at the end: they stand outside the one-block structure, which the runner does not clear. */
     private static void gone(Body... bodies) {
         for (Body body : bodies) {
             body.pig.discard();
@@ -162,11 +162,11 @@ public class AbilityTargetGameTest {
     // ---- target data and context ----------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>Each body gets its own context, holding its own hit</b> — Unreal's {@code ApplyGameplayEffectSpec}
-     * copies the context per target and writes that entry onto it ({@code GameplayAbilityTargetTypes.cpp:31–66}).
+     * Each body gets its own context, holding its own hit: Unreal's
+     * {@code FGameplayAbilityTargetData::ApplyGameplayEffectSpec} copies the context per target and writes that entry
+     * onto it.
      *
-     * <p>⚠️ Also the causer: it used to be written as the <b>victim</b> — every area effect credited to the
-     * one it hurt.
+     * <p>Also the causer: it used to be written as the victim, every area effect credited to the one it hurt.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -218,7 +218,7 @@ public class AbilityTargetGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The C5 gate: a swing that pays only when it lands.</b>
+     * The gate: a swing that pays only when it lands.
      *
      * <pre>
      *   [Activate] → Wait Gameplay Event(hit) ─received→ Apply Gameplay Effect To Target(payload's target data, damage)
@@ -310,7 +310,7 @@ public class AbilityTargetGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A hit event's payload carries the hit in its context</b>: {@code Break Gameplay Event Data} →
+     * A hit event's payload carries the hit in its context: {@code Break Gameplay Event Data} →
      * {@code Break Effect Context} reads {@code Has Hit Result} true for an attack's event and false for a bare
      * one — the reading a graph branches a headshot on.
      */
@@ -370,7 +370,7 @@ public class AbilityTargetGameTest {
     // ---- the wait ----------------------------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>Unreal's two defaults.</b> It keeps answering ({@code OnlyTriggerOnce = false}) and hears the tag
+     * Unreal's two defaults. It keeps answering ({@code OnlyTriggerOnce = false}) and hears the tag
      * itself only ({@code OnlyMatchExact = true}); both turned over, it hears a child tag once and stops.
      */
     @GameTest(template = "empty")
@@ -427,7 +427,7 @@ public class AbilityTargetGameTest {
     // ---- commit ----------------------------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>The commit, in parts and whole</b> — Unreal's {@code CommitAbilityCost} / {@code CommitAbilityCooldown}
+     * The commit, in parts and whole: Unreal's {@code CommitAbilityCost} / {@code CommitAbilityCooldown}
      * alone, and {@code CommitAbility}: cooldown, then cost, then {@code Event Commit Execute}, then the
      * body's committed listeners.
      */
@@ -494,7 +494,7 @@ public class AbilityTargetGameTest {
     // ---- wait overlap ------------------------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>Wait Overlap waits for an overlap</b> — deliberately not Unreal's, which binds blocking hits and
+     * Wait Overlap waits for an overlap, deliberately not Unreal's, which binds blocking hits and
      * says so in its header. A pig walking into the body's trigger resumes it once, handing the pig over as
      * one entry.
      */
@@ -526,7 +526,7 @@ public class AbilityTargetGameTest {
         visitor.moveTo(body.pig.getX(), body.pig.getY(), body.pig.getZ());
         ticks(3, body.pig, visitor);
         assertEq(helper, "⭐ it answered the first time, once — the wait is over after it", 1f, marks(body), EPS);
-        // ⚠️ Gone before the next batch lays its triggers on this spot: a pig left standing outside the
+        // Gone before the next batch lays its triggers on this spot: a pig left standing outside the
         // structure is not cleared, and the next batch's trigger would meet it
         visitor.discard();
         body.pig.discard();
@@ -549,7 +549,7 @@ public class AbilityTargetGameTest {
     // ---- Wait Target Data (doc 41 §17.10 H) ------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>Wait Target Data marks everyone inside the circle</b>: picking the Radius class gives the node its
+     * Wait Target Data marks everyone inside the circle: picking the Radius class gives the node its
      * settings as pins, and {@code Valid Data} carries who was inside to {@code Apply Effect To Target} — the
      * caster among them, as Unreal's radius counts it.
      */
@@ -579,10 +579,10 @@ public class AbilityTargetGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A wait whose Cancelled leads back into itself starts again</b>: a Custom Multi wait ends only on a
-     * cancel, and the node reached again from its own pin starts a new task — the delegate's resume is taken once,
-     * so the second arrival is a new start rather than the same answer again (which went round for ever) — while
-     * the cancelled one ends right after, taking its actor down, as Unreal's broadcasts and then ends.
+     * A wait whose Cancelled leads back into itself starts again: a Custom Multi wait ends only on a cancel, and the
+     * node reached again from its own pin starts a new task. The delegate's resume is taken once, so the second arrival
+     * is a new start rather than the same answer again (which went round for ever), while the cancelled one ends right
+     * after, taking its actor down, as Unreal's broadcasts and then ends.
      */
     @GameTest(template = "empty", batch = "ability_net")
     @PrefixGameTestTemplate(false)
@@ -616,7 +616,7 @@ public class AbilityTargetGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A node after a second wait reads what the first wait handed back</b> — Unreal's ubergraph frame keeps
+     * A node after a second wait reads what the first wait handed back: Unreal's ubergraph frame keeps
      * every node's outputs for as long as the ability runs. Ours kept them only while a {@code Delay} was pending,
      * so the chain a task resumed read nothing that came before it: the example's blast searched round the
      * world's origin and hurt nobody.

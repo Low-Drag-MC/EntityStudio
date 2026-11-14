@@ -52,9 +52,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The state tree debugger's server half</b> (doc 55): what a reading of a running tree carries, that a glance at it records
- * nothing and the debugger's Record does, that a recording nobody reads is let go, and that a breakpoint freezes the world
- * where it hits and Resume lets it go on.
+ * The state tree debugger's server half (doc 55): what a reading of a running tree carries, that a glance at it records
+ * nothing and the debugger's Record does, that a recording nobody reads is let go, and that a breakpoint freezes the
+ * world where it hits and Resume lets it go on.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class StateTreeDebugGameTest {
@@ -111,9 +111,9 @@ public final class StateTreeDebugGameTest {
     }
 
     /**
-     * {@code step} on each server tick until it says it is done, or the test would long have timed out. ⚠️ On the server's
-     * tick, not the test's: a frozen world runs no game test. And gone by itself, not unregistered by the test's last step: a
-     * test that fails before it would leave it acting on the tests after.
+     * {@code step} on each server tick until it says it is done, or the test would long have timed out. On the server's
+     * tick, not the test's: a frozen world runs no game test. And gone by itself, not unregistered by the test's last
+     * step: a test that fails before it would leave it acting on the tests after.
      */
     private static void onServerTicks(GameTestHelper helper, Predicate<ServerTickEvent.Post> step) {
         long until = helper.getLevel().getServer().getTickCount() + 2000L;
@@ -264,8 +264,8 @@ public final class StateTreeDebugGameTest {
 
     /**
      * Unreal's breakpoint on entering a state: hit as B is entered, the world frozen there — as Unreal pauses play — and
-     * Resume letting it go on. ⚠️ Resumed from the server's own tick by the test, standing in for the debugger's button: a
-     * frozen world runs no game test, and one left frozen would never finish.
+     * Resume letting it go on. Resumed by the test from the server's own tick ({@link #onServerTicks}), standing in for
+     * the debugger's button; one left frozen would never finish.
      */
     @GameTest(template = "empty", batch = "state_tree_debug_freeze", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -311,11 +311,11 @@ public final class StateTreeDebugGameTest {
     }
 
     /**
-     * ⚠️ A body gone at a breakpoint — killed, its prefab saved again, unloaded as its player walked off — does not keep the
-     * world frozen: its component destroyed lets its recording go and the freeze with it, and one only unloaded is let go
-     * when nobody holds its recording any more. ⚠️ The way out the test keeps for itself (unfreezing after twice the wait) is
-     * what it asserts was not needed: a frozen world runs no game test, and one the fix failed would otherwise hang the run
-     * rather than fail it.
+     * A body gone at a breakpoint — killed, its prefab saved again, unloaded as its player walked off — does not keep
+     * the world frozen: its component destroyed lets its recording go and the freeze with it, and one only unloaded is
+     * let go when nobody holds its recording any more. The way out the test keeps for itself (unfreezing after twice
+     * the wait) is what it asserts was not needed: without it, a fix that failed would hang the run rather than fail
+     * it.
      */
     @GameTest(template = "empty", batch = "state_tree_debug_freeze_gone", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -367,10 +367,10 @@ public final class StateTreeDebugGameTest {
     }
 
     /**
-     * ⚠️ A recording goes on into a run started under it — the first Start of a tree recorded before it ran, a save over its
-     * asset: the run's instance data is made anew, and the recording went with the old one, its breakpoints and a freeze one
-     * of them made too, the world frozen for good. Here a breakpoint on entering A, set before the tree ever ran, stops its
-     * first start.
+     * A recording goes on into a run started under it — the first Start of a tree recorded before it ran, a save over
+     * its asset. The run's instance data is made anew, and the recording used to go with the old one, its breakpoints
+     * and a freeze one of them made too, the world frozen for good. Here a breakpoint on entering A, set before the
+     * tree ever ran, stops its first start.
      */
     @GameTest(template = "empty", batch = "state_tree_debug_freeze_start", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)

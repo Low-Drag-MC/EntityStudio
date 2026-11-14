@@ -25,7 +25,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>An agent is what its body is</b> (doc 50 §4.10 ③, doc 59 §9.4): {@link NavAgents#of} reads the size, the step and
+ * An agent is what its body is (doc 50 §4.10 ③, doc 59 §9.4): {@link NavAgents#of} reads the size, the step and
  * the fall from the body, the speeds and the jump from what its mover says, and a body that changes one of them changes
  * what navigation plans for it.
  */
@@ -114,7 +114,7 @@ public final class NavAgentsGameTest {
     }
 
     /**
-     * <b>Change the body and the agent changes with it</b> (G3a review N4, N9): a mover that does not climb out of
+     * Change the body and the agent changes with it: a mover that does not climb out of
      * water, one without a swimming mode, a body nothing pulls down, a body twice its size.
      */
     @GameTest(template = "empty")
@@ -177,7 +177,7 @@ public final class NavAgentsGameTest {
     }
 
     /**
-     * <b>Whatever the mover, it answers for itself</b> (doc 59 §9.4): a mover of its own, no character's, says only how
+     * Whatever the mover, it answers for itself (doc 59 §9.4): a mover of its own, no character's, says only how
      * fast it goes; numbers set on the nav mover win over its mover's, and the rest stay its mover's.
      */
     @GameTest(template = "empty")

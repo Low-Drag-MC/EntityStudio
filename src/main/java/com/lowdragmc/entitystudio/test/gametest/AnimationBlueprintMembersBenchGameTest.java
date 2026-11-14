@@ -33,19 +33,19 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>What a script member costs in an Animation Blueprint's Event Graph</b> (doc 47 §12) — which runs every frame for
- * every entity, so it is where a member read has to cost what the hand-written node it replaced did.
+ * What a script member costs in an Animation Blueprint's Event Graph (doc 47 §12), which runs every frame for every
+ * entity, so a member read there has to cost what the hand-written node it replaced did.
  *
  * <p>Each blueprint's update is a chain of {@value #CHAIN} Set Variables, each pulling its own node of one kind; every
- * figure is per node after the same chain setting a constant is taken off. The mover reads are wired the way the
- * examples wire them, from one {@code Get Owning Movement} each Target shares — a pure node, so it is asked again for
- * every Set that pulls a read. The hand-written Get Variable is the reference a read is held to. Measured as
+ * figure is per node, with the same chain setting a constant taken off. The mover reads are wired as the examples wire
+ * them, from one {@code Get Owning Movement} each Target shares — a pure node, so it is asked again for every Set that
+ * pulls a read. The hand-written Get Variable is the reference a read is held to. Measured as
  * {@code ScriptMembersBenchGameTest} measures: warmed together, timed in turns, allocation in a pass of its own.
  *
- * <p>⚠️ Time is logged, never asserted. Allocation is: a read of a number allocates nothing beyond what setting a
- * constant does, and a read of a vector no more than the hand-written Get Variable of a vector and the one vector the
- * member hands over — its own result, which a {@code Vector3f} is by value, as Unreal's {@code FVector} is, before the
- * wire copies it. Its own batch, so nothing runs beside it.
+ * <p>Time is logged, never asserted. Allocation is asserted: a read of a number allocates nothing beyond setting a
+ * constant, and a read of a vector no more than the hand-written Get Variable of a vector plus the one vector the
+ * member hands over (its own result, a {@code Vector3f} by value as Unreal's {@code FVector} is, before the wire
+ * copies it). Its own batch, so nothing runs beside it.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AnimationBlueprintMembersBenchGameTest {
@@ -176,7 +176,7 @@ public final class AnimationBlueprintMembersBenchGameTest {
                 instance.internCurve(curve);
             }
             EventGraphRunner runner = instance.eventGraph();
-            // ⚠️ every mover chain really reads the mover before anything is measured, with an answer that is not its
+            // every mover chain really reads the mover before anything is measured, with an answer that is not its
             // type's zero: a read that found nothing allocates nothing either, and would pass the check below
             runner.run(instance, 1f / 60f);
             float read = instance.getParam(instance.paramIndex(chain.variable()));

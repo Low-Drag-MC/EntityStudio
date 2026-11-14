@@ -26,7 +26,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
 
 /**
- * <b>A collider with physics on</b> (doc 56 §21.7 #3–#4): with no rigid body over it, a solid that follows its object —
+ * A collider with physics on (doc 56 §21.7 #3–#4): with no rigid body over it, a solid that follows its object —
  * what it blocks bumps into it, both sides must block, an entity it blocks walks into it as a wall and its own does not,
  * and no query finds a Physics Only one.
  */
@@ -63,7 +63,7 @@ public final class SolidColliderGameTest {
     }
 
     /**
-     * ⭐ Three tables, three ragdolls dropped on them: the Physics Actor's holds its ragdoll up; one that only overlaps
+     * Three tables, three ragdolls dropped on them: the Physics Actor's holds its ragdoll up; one that only overlaps
      * the ragdoll's object type, and a query-only one, let theirs through to the floor.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
@@ -120,7 +120,7 @@ public final class SolidColliderGameTest {
         });
     }
 
-    /** ⭐ A solid blocking bodies is a wall to another entity's move, and none to its own entity's. */
+    /** A solid blocking bodies is a wall to another entity's move, and none to its own entity's. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aSolidColliderWallsOtherEntitiesButNotItsOwn(GameTestHelper helper) {
@@ -139,7 +139,7 @@ public final class SolidColliderGameTest {
         Pig other = ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 3));
         helper.runAfterDelay(3, () -> {
             assertTrue(helper, "the wall is in the physics", wall.hasSolid());
-            // ⚠️ along wherever the pig faces: the wall is 1.5 ahead of it, 0.4 thick
+            // along wherever the pig faces: the wall is 1.5 ahead of it, 0.4 thick
             Vec3 middle = wall.worldPositionAbsolute();
             Vec3 ahead = new Vec3(middle.x - own.getX(), 0, middle.z - own.getZ()).normalize();
             other.moveTo(middle.x + ahead.x * 2.5, own.getY(), middle.z + ahead.z * 2.5);
@@ -155,8 +155,8 @@ public final class SolidColliderGameTest {
     }
 
     /**
-     * ⭐ Physics Only is solid and found by no query; Query and Physics is both; Query Only drops the solid at once; a lease
-     * adds queries to a Physics Only one; a hurt box made solid blocks nothing, so is no solid at all.
+     * Physics Only is solid and found by no query; Query and Physics is both; Query Only drops the solid at once; a
+     * lease adds queries to a Physics Only one; a hurt box made solid blocks nothing, so is no solid at all.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -208,7 +208,7 @@ public final class SolidColliderGameTest {
     }
 
     /**
-     * ⭐ Driven by velocity, a solid whose collider stops driving it — its component no longer ticking, as when its entity
+     * Driven by velocity, a solid whose collider stops driving it — its component no longer ticking, as when its entity
      * is out of the ticking range — stops where it is rather than carrying on at the last tick's velocity for good.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)

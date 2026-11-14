@@ -78,7 +78,7 @@ import org.joml.Vector3f;
  * ({@code On Damage Incoming → part is Head? → Set Damage(amount × 2)}) reading the part off the
  * damage, whoever dealt it — <b>and a blast does not reach behind a wall</b>.
  *
- * <p>⚠️ The blasts each have a batch of their own: a blast reaches every body in its radius, and the
+ * <p>The blasts each have a batch of their own: a blast reaches every body in its radius, and the
  * tests of one batch stand a few blocks apart in one level, running at once. Batches run one after
  * another, but a finished test's bodies stay where they were — so a blast's victims are asserted by
  * membership, never as a whole list.
@@ -188,9 +188,9 @@ public final class DamageGameTest {
     private static float shoot(@Nullable Entity owner, Pig pig, ColliderComponent part) {
         float before = pig.getHealth();
         Vec3 at = part.worldPositionAbsolute();
-        // ⚠️ The way in cleared first: scenes are one-block templates laid a few blocks apart, each walled
+        // The way in cleared first: scenes are one-block templates laid a few blocks apart, each walled
         // in barrier, and whichever test the layout puts beside this one can have its wall where the arrow
-        // starts — it did the day tests joined other batches (2026-09-25), and the arrow sat in it, stuck
+        // starts — the arrow then sits in it, stuck
         for (double z = at.z - 1.0; z <= at.z; z += 0.5) {
             BlockPos on = BlockPos.containing(at.x, at.y, z);
             if (!pig.level().getBlockState(on).isAir()) {
@@ -209,12 +209,12 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A vanilla arrow in the head is doubled</b> — the gate's first half. Nothing of ours dealt
+     * <b>A vanilla arrow in the head is doubled</b> — the gate's first half. Nothing of ours dealt
      * this damage: Minecraft's arrow, Minecraft's {@code arrow} source, Minecraft's {@code hurt()}. The
      * part comes from where the arrow's flight met the volume ({@code ProjectileUtilMixin}), and the
      * graph reads it off the damage like any other.
      *
-     * <p>⚠️ Against the chest as well, with the same graph: a doubling that doubled everything, or a
+     * <p>Against the chest as well, with the same graph: a doubling that doubled everything, or a
      * part pin that always said Head, would pass the head half alone.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -275,7 +275,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An attack's hit on a teammate does damage only when the attack strikes allies</b> (doc 52 §4.19.20) —
+     * <b>An attack's hit on a teammate does damage only when the attack strikes allies</b> (doc 52 §4.19.20) —
      * through the whole of our side, its effect dealing the damage: refused for an attack that does not (its sweep would
      * have left the teammate out; struck anyway, the damage is still the gate's to refuse), through for one that does.
      * And damage on a hit is asked of whoever it is blamed on: a hit by a body on no team, blamed on the victim's
@@ -342,7 +342,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Our blade in the head is doubled</b> — the gate's second half, through the whole of our
+     * <b>Our blade in the head is doubled</b> — the gate's second half, through the whole of our
      * side: the attack's hit is delivered as an attack delivers it ({@link HitEvents#dispatch}), its
      * effect deals the damage, and the effect's context carries the hit onto the damage source. The
      * same graph as the arrow's, and the attack's Name comes along.
@@ -378,7 +378,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A vanilla arrow is a hit</b> (doc 41 §6.3): the body it strikes hears {@code On Take Hit} —
+     * <b>A vanilla arrow is a hit</b> (doc 41 §6.3): the body it strikes hears {@code On Take Hit} —
      * vanilla, with the part its flight met and the arrow as what struck — as it would a blade's.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -406,13 +406,13 @@ public final class DamageGameTest {
                         && "Head".equals(hit.targetPartName())
                         && hit.causer() instanceof Arrow
                         && hit.authority());
-        // ⚠️ Its query blocks at every part — that is how an arrow stops at the first — so "blocked" has to
+        // Its query blocks at every part — that is how an arrow stops at the first — so "blocked" has to
         // be asked of what the part does to a blade: a head is no shield
         assertTrue(helper, "and not blocked, a head being no shield", !hit.blocked());
         helper.succeed();
     }
 
-    /** ⭐⭐ <b>And so is a vanilla player's swing</b>, on the part they looked at. */
+    /** <b>And so is a vanilla player's swing</b>, on the part they looked at. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPlayersSwingIsAHitOnThePartTheyLookedAt(GameTestHelper helper) {
@@ -463,11 +463,11 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>A vanilla arrow from a teammate is no hit</b> (doc 52 §4.19.21): its damage is refused at the door, and no On
+     * <b>A vanilla arrow from a teammate is no hit</b> (doc 52 §4.19.21): its damage is refused at the door, and no On
      * Take Hit goes out ahead of that for a blow that does nothing — the leaving out an attack of ours does in its sweep.
      * From another team, the same arrow is a hit.
      *
-     * <p>⚠️ A pig shoots it, not a player: a mock player cannot carry a team — the team is sent to clients, and a mock's
+     * <p>A pig shoots it, not a player: a mock player cannot carry a team — the team is sent to clients, and a mock's
      * connection refuses NeoForge's attachment message — so a player's swing is not tested here; it is the same
      * {@code VanillaHits.dispatch}.
      */
@@ -505,7 +505,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A vanilla arrow into a plain body is point damage too</b> — where its flight met the box,
+     * <b>A vanilla arrow into a plain body is point damage too</b> — where its flight met the box,
      * as vanilla's own test met it (the box grown by the arrow's 0.3), and no part.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -538,10 +538,10 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A vanilla player's swing names the part the player looked at</b> — found again on the
+     * <b>A vanilla player's swing names the part the player looked at</b> — found again on the
      * server, since the client sends only which entity it hit (doc 41 §8.5).
      *
-     * <p>⚠️ And the remembered hit names only the blow it was found for: the same player's attack
+     * <p>And the remembered hit names only the blow it was found for: the same player's attack
      * landing on somebody else in the same tick — a sweep — names nothing, and neither does the next
      * tick's damage from that player with no swing behind it.
      */
@@ -582,7 +582,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Our blade through Apply Damage</b>: the attacker's {@code On Hit → Apply Damage}, nothing
+     * <b>Our blade through Apply Damage</b>: the attacker's {@code On Hit → Apply Damage}, nothing
      * wired — the second way an attack of ours deals damage. The node hurts the body the hit struck
      * with that hit on the source, so the victim's headshot doubles it just the same.
      */
@@ -641,7 +641,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An effect's damage carries only a hit that struck its own victim.</b> The context of an
+     * <b>An effect's damage carries only a hit that struck its own victim.</b> The context of an
      * effect a defender applies from inside {@code On Take Hit} holds the hit it is answering — the one
      * that struck the defender. Dealt to the attacker, that is a new blow: carried over, the attacker
      * would read the defender's part off its own damage.
@@ -689,7 +689,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The hit rides the source through Minecraft's own events</b> — any mod listening on
+     * <b>The hit rides the source through Minecraft's own events</b> — any mod listening on
      * {@code LivingIncomingDamageEvent} or {@code LivingDamageEvent.Post} reads it with
      * {@link EsDamage#hitOf}; the combat tracker keeps the same object; and the apply answers what got
      * through, as Unreal's does.
@@ -727,7 +727,7 @@ public final class DamageGameTest {
         };
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingIncomingDamageEvent.class, before);
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDamageEvent.Post.class, after);
-        // ⚠️ Doubled on the way in, so "what got through" and "what was asked for" are different numbers
+        // Doubled on the way in, so "what got through" and "what was asked for" are different numbers
         var doubling = Body.of(pig).onDamageIncoming(in -> in.setAmount(in.amount() * 2f));
         float dealt;
         try {
@@ -749,7 +749,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Point and radial damage are told before any damage</b>, as {@code AActor::TakeDamage} tells
+     * <b>Point and radial damage are told before any damage</b>, as {@code AActor::TakeDamage} tells
      * them; plain damage is only any damage.
      */
     @GameTest(template = "empty", batch = "damage_order")
@@ -820,7 +820,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A blast falls off as Unreal's does</b> ({@code ApplyRadialDamageWithFalloff}): base 8,
+     * <b>A blast falls off as Unreal's does</b> ({@code ApplyRadialDamageWithFalloff}): base 8,
      * minimum 2, radii 1 and 5, falloff exponent 2. Each victim is measured from the epicentre to its
      * nearest part — here its body's middle, since nothing on the prevention channel is in the way:
      * <ul>
@@ -831,7 +831,7 @@ public final class DamageGameTest {
      *   <li>the causer and an ignored body — nothing.</li>
      * </ul>
      *
-     * <p>⚠️ Squared rather than linear: at an exponent of 1 a falloff that ignored its exponent reads
+     * <p>Squared rather than linear: at an exponent of 1 a falloff that ignored its exponent reads
      * the same. The linear shape is {@link #aWallSheltersWhatStandsBehindIt}'s.
      */
     @GameTest(template = "empty", batch = "damage_falloff")
@@ -868,7 +868,7 @@ public final class DamageGameTest {
         assertEq(helper, "touching, but measured past the edge: the minimum", 18f, edge.getHealth(), EPS);
         assertEq(helper, "the causer is not hurt by its own blast", 20f, causer.getHealth(), EPS);
         assertEq(helper, "nor is a body it was told to leave out", 20f, ignored.getHealth(), EPS);
-        // ⚠️ Membership, not a count: a finished test's pigs stay in the level, a few blocks away
+        // Membership, not a count: see the class comment
         assertTrue(
                 helper,
                 "and those three are who it reached",
@@ -894,7 +894,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A victim is measured by its nearest part</b> (Unreal's {@code InternalTakeRadialDamage}): a
+     * <b>A victim is measured by its nearest part</b> (Unreal's {@code InternalTakeRadialDamage}): a
      * blast 1.5 above a head takes the head's distance — {@code 2 + 6 × (1 − 0.5 / 4) = 7.25} — not the
      * body's or the chest's 2.65 ({@code 5.525}).
      */
@@ -932,11 +932,11 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A wall shelters what stands behind it</b> — the gate's last line. Two pigs the same
+     * <b>A wall shelters what stands behind it</b> — the gate's last line. Two pigs the same
      * distance from the epicentre, one in the open and one behind a block: the line from the epicentre to
      * the second one's middle meets the block first (Unreal's {@code ComponentIsDamageableFrom}).
      *
-     * <p>⚠️ And with no prevention channel the same pig is reached — so it was the wall, and not the
+     * <p>And with no prevention channel the same pig is reached — so it was the wall, and not the
      * arrangement, that kept it out.
      */
     @GameTest(template = "empty", batch = "damage_wall")
@@ -956,7 +956,7 @@ public final class DamageGameTest {
                 helper.getLevel(), 8f, origin, 4f, "", List.of(), null, null, false, CollisionChannels.VISIBILITY_ID);
         assertEq(helper, "the one in the open took 8 × (1 − 2.5 / 4)", 17f, open.getHealth(), EPS);
         assertEq(helper, "the one behind the wall took nothing", 20f, walled.getHealth(), EPS);
-        // ⚠️ Membership, not the whole list: a finished test's pigs stay in the level, a few blocks away
+        // Membership, not the whole list: see the class comment
         assertTrue(helper, "and was not reached", reached.contains(open) && !reached.contains(walled));
 
         EsDamage.applyRadial(helper.getLevel(), 8f, origin, 4f, "", List.of(open), null, null, false, "");
@@ -965,7 +965,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A refused hit leaves nothing behind</b> — NeoForge pushes a damage container at the top of
+     * <b>A refused hit leaves nothing behind</b> — NeoForge pushes a damage container at the top of
      * {@code hurt()} and does not pop it when {@code LivingIncomingDamageEvent} is cancelled
      * (doc 41 §8.6). Three refusals would leave three.
      */
@@ -992,11 +992,11 @@ public final class DamageGameTest {
         helper.succeed();
     }
 
-    // ---- the review round (2026-09-25) ----
+    // ---- edge cases ----
 
     /**
-     * ⚠️ A batch of their own: these put volumes and players beside the arrow tests above, whose arrows fly
-     * five blocks and struck a neighbour's four-block capsule the day they joined the batch.
+     * A batch of their own: these put volumes and players beside the arrow tests above, whose arrows fly
+     * five blocks and once struck a neighbour's four-block capsule.
      */
     private static final String REVIEW = "damage_review";
 
@@ -1015,7 +1015,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A spectator is no body</b> — nor are the volumes it carries: vanilla leaves one out of every pick
+     * <b>A spectator is no body</b> — nor are the volumes it carries: vanilla leaves one out of every pick
      * and every projectile. One flying through a trigger opened pairs and took attack hits.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1047,12 +1047,12 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A thrown thing never meets what it starts inside</b> — vanilla's thrown test only clips
-     * ({@code ProjectileUtil.java:111–125}); the crosshair's does meet it, as vanilla's picks a box its eye
-     * is in.
+     * <b>A thrown thing never meets what it starts inside</b> — vanilla's thrown test only clips (the
+     * projectile overload of {@code ProjectileUtil.getEntityHitResult}); the crosshair's does meet it, as
+     * vanilla's picks a box its eye is in.
      *
-     * <p>⚠️ A mob firing from a socket inside its own hurt box shot itself; a snowball the client keeps
-     * moving struck again from inside the volume it had just hit.
+     * <p>Otherwise a mob firing from a socket inside its own hurt box shoots itself, and a snowball the
+     * client keeps moving strikes again from inside the volume it had just hit.
      */
     @GameTest(template = "empty", batch = REVIEW)
     @PrefixGameTestTemplate(false)
@@ -1080,9 +1080,9 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>The crosshair looks past the rider's own mount</b>, as vanilla's does
-     * ({@code ProjectileUtil.java:84}): looking down through its head, a rider picked and struck its own
-     * mount.
+     * <b>The crosshair looks past the rider's own mount</b>, as vanilla's does (the shooter overload of
+     * {@code ProjectileUtil.getEntityHitResult}): looking down through its head, a rider once picked and
+     * struck its own mount.
      */
     @GameTest(template = "empty", batch = REVIEW)
     @PrefixGameTestTemplate(false)
@@ -1115,7 +1115,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>A swing reaches a volume by its own shape</b> — vanilla's own measure, from the eyes to the
+     * <b>A swing reaches a volume by its own shape</b> — vanilla's own measure, from the eyes to the
      * nearest point. A box around the bounding sphere let a long thin capsule be struck two blocks off its side.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1150,7 +1150,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>A player's aim is their swing's</b>: thorns they deal back in the same tick land nowhere they
+     * <b>A player's aim is their swing's</b>: thorns they deal back in the same tick land nowhere they
      * looked, and a head's doubling does not double them.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1192,7 +1192,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>A dragon's head is the dragon's</b>: an arrow's aim at one of its parts names the damage the
+     * <b>A dragon's head is the dragon's</b>: an arrow's aim at one of its parts names the damage the
      * dragon takes, and a blade through two of its parts is one hit on it — not one per part.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1254,10 +1254,10 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A shield met at the same instant as the chest behind it blocks, whichever came back first</b> —
+     * <b>A shield met at the same instant as the chest behind it blocks, whichever came back first</b> —
      * a blade opening inside both, or held in both across a re-hit.
      *
-     * <p>⚠️ The first result per body was the one admitted, and at one instant an overlap sorts before a
+     * <p>The first result per body was once the one admitted, and at one instant an overlap sorts before a
      * block: blocked or not came down to the order the backend handed the two parts back in.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1364,7 +1364,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>Damage of not-a-number is not dealt</b>, from an apply or from a listener's Set Damage: a health of
+     * <b>Damage of not-a-number is not dealt</b>, from an apply or from a listener's Set Damage: a health of
      * NaN is a body that can never die.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1386,8 +1386,8 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>A blast passes by what cannot be hurt</b> — Unreal's {@code CanBeDamaged}
-     * ({@code GameplayStatics.cpp:746}), Minecraft's {@code isInvulnerableTo}: an invulnerable body is not
+     * <b>A blast passes by what cannot be hurt</b> — Unreal's {@code CanBeDamaged} (asked in
+     * {@code ApplyRadialDamageWithFalloff}), Minecraft's {@code isInvulnerableTo}: an invulnerable body is not
      * among those it reached.
      */
     @GameTest(template = "empty", batch = "damage_invulnerable")
@@ -1405,7 +1405,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>An attack that fails to open gives back what it borrowed</b> — a source throwing on its first
+     * <b>An attack that fails to open gives back what it borrowed</b> — a source throwing on its first
      * sample left the window it was opening unreturned, and every blade it had lit, lit for good.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1448,11 +1448,11 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A window closed from inside its own tick stops there</b> — a hit's listener closing it (a recoil
+     * <b>A window closed from inside its own tick stops there</b> — a hit's listener closing it (a recoil
      * that plays another montage, the attacker leaving the world): the rest of that tick samples nothing
      * and reports nothing.
      *
-     * <p>⚠️ It went on: the next source was sampled — a Shape brought back into the world it had just been
+     * <p>It once went on: the next source was sampled — a Shape brought back into the world it had just been
      * discarded from, for good — and its hits dealt.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1519,7 +1519,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A carried volume, once discarded, is out for good</b> — whoever asks where it is; and a Shape
+     * <b>A carried volume, once discarded, is out for good</b> — whoever asks where it is; and a Shape
      * whose attacker its level stops tracking goes out of the world until the window places it again.
      */
     @GameTest(template = "empty", batch = REVIEW)
@@ -1576,7 +1576,7 @@ public final class DamageGameTest {
     }
 
     /**
-     * ⭐ <b>An attack's sweep that starts inside a shield stops at the shield</b> — Unreal's multi sweep goes on
+     * <b>An attack's sweep that starts inside a shield stops at the shield</b> — Unreal's multi sweep goes on
      * past what it starts inside, and the attack cuts its answer there itself: nothing behind a raised
      * shield the blade is already in is struck.
      */

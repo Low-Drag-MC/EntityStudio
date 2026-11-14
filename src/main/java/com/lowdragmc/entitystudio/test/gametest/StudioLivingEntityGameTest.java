@@ -27,15 +27,12 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>A studio entity that is alive</b> — doc 33 §22.
+ * A studio entity that is alive — doc 33 §22.
  *
- * <h2>⚠️ Why every one of these is a world test and has to be</h2>
- *
- * <p>A registry type is the one kind of thing nothing but a running game can check. Registering an
- * {@code EntityType} whose class extends {@code LivingEntity} and forgetting its
- * {@code EntityAttributeCreationEvent} <b>compiles, loads, and then throws the first time one is
- * spawned</b> — the attribute map is read in the constructor. Nothing short of spawning one finds
- * that, which is exactly why this project's rule is that a registry type comes with a game test.
+ * <p>World tests because they have to be: registering an {@code EntityType} whose class extends {@code LivingEntity}
+ * and forgetting its {@code EntityAttributeCreationEvent} compiles, loads, and throws the first time one is spawned
+ * (the attribute map is read in the constructor). Only spawning one finds that, which is why this project's rule is
+ * that a registry type comes with a game test.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class StudioLivingEntityGameTest {
@@ -48,9 +45,8 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⭐ <b>The exit gate, and it is mostly "it exists".</b> It spawns, it has health, it has an
-     * attribute map — the three things {@link com.lowdragmc.entitystudio.runtime.entity.StudioEntity}
-     * has never had and the whole damage pipeline needs.
+     * It spawns, it has health, it has an attribute map — the three things
+     * {@link com.lowdragmc.entitystudio.runtime.entity.StudioEntity} has never had and the damage pipeline needs.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -65,9 +61,8 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>{@code hurt()} means something on it.</b> This is the sentence the whole of M3 is
-     * about: before this, a studio entity had no health for a hit to reach, so the damage pipeline
-     * ended at a number nothing in the game could see.
+     * {@code hurt()} means something on it: before this type, a studio entity had no health for a hit to reach, so the
+     * damage pipeline ended at a number nothing in the game could see.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -95,9 +90,8 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>And the whole gameplay layer works on it.</b> An ability system on its prefab, an
-     * effect that runs the shipped damage formula, and the number lands on the health bar — the
-     * chain M3 built, on a body M3 also had to build.
+     * And the whole gameplay layer works on it: an ability system on its prefab, an effect that runs the shipped damage
+     * formula, and the number lands on the health bar.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -113,7 +107,7 @@ public class StudioLivingEntityGameTest {
 
         assertEq(helper, "our reading is a view of its real health", 20f, system.attribute(AttributeSets.HEALTH), EPS);
 
-        // ⚠️ Both sides, because the shipped formula is power minus armour and a body hitting
+        // Both sides, because the shipped formula is power minus armour and a body hitting
         // itself reads both off the same container — five against two is three, and three is a
         // number neither input could produce on its own.
         system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
@@ -128,8 +122,8 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>And the attribute bridge reaches Minecraft's map.</b> A buff on {@code es:max_health}
-     * shows up as more hearts — which is only possible because there is a map to push onto.
+     * And the attribute bridge reaches Minecraft's map: a buff on {@code es:max_health} shows up as more hearts, which
+     * needs a map to push onto.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -150,17 +144,14 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Somebody else's max-health modifier does not cost the body nine health.</b>
+     * Somebody else's max-health modifier does not cost the body nine health. {@code reconcileVitals} used to read the
+     * ceiling as Minecraft's base value, which drops everybody's modifiers, not only the one we push: a body under
+     * Health Boost (or a trinket, or any mod's buff) at base 20, real maximum 28 and 28 health got
+     * {@code es:max_health} 20, its {@code es:health} clamped from 28 to 20, and an effect of a plain
+     * {@code es:health −1} wrote {@code setHealth(19)} — one point of damage, nine gone, no warning.
      *
-     * <p>{@code reconcileVitals} read the ceiling as Minecraft's <b>base</b> value, which drops
-     * <i>everybody's</i> modifiers rather than only the one we push. A body under Health Boost —
-     * or wearing a trinket, or under any mod's buff — has base 20, real maximum 28 and 28 health:
-     * {@code es:max_health} became 20, {@code es:health} was set from the true 28 and then clamped
-     * down to 20 by the vitals pair, and an effect carrying a plain {@code es:health −1} modifier
-     * wrote {@code setHealth(19)}. One point of damage, nine points gone, no warning.
-     *
-     * <p>⚠️ The reading is the health <b>lost</b>, not the attribute: an implementation that got the
-     * ceiling right and the clamp wrong would still show a plausible {@code es:max_health}.
+     * <p>The reading is the health lost, not the attribute: an implementation with the ceiling right and the clamp
+     * wrong would still show a plausible {@code es:max_health}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -173,7 +164,7 @@ public class StudioLivingEntityGameTest {
                 root -> root.addComponent(new AbilitySystemComponent()));
         AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
 
-        // ⚠️ Somebody else's, with an id that is not ours — a potion, a trinket, another mod.
+        // Somebody else's, with an id that is not ours — a potion, a trinket, another mod.
         var ceiling = body.getAttribute(Attributes.MAX_HEALTH);
         ceiling.addPermanentModifier(new AttributeModifier(
                 ResourceLocation.parse("estest:someone_else"), 8d, AttributeModifier.Operation.ADD_VALUE));
@@ -202,10 +193,9 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A body with no mover of ours still falls.</b> {@code travel} is switched off when a
-     * {@code CharacterMovementComponent} is driving — two movers on one body is the "moving at twice
-     * the speed it animates at" bug — but switching it off <b>unconditionally</b> leaves a bare
-     * studio entity hanging in the air, which reads as "the entity type is broken".
+     * A body with no mover of ours still falls. Vanilla's {@code travel} is switched off when a mover of ours drives
+     * the body — two movers on one body is the "moving at twice the speed it animates at" bug — but switched off
+     * unconditionally it leaves a bare studio entity hanging in the air, which reads as "the entity type is broken".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -223,10 +213,9 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Nor does one whose only mover observes.</b> A mover on a mount without CONTROL never
-     * moves the body, so vanilla's {@code travel} has to stay on; it was once switched off whenever
-     * any mover was found ({@code ESEntityRuntime.mover} falls back to an observing one), and the
-     * body hung in the air.
+     * Nor does one whose only mover observes. A mover on a mount without CONTROL never moves the body, so vanilla's
+     * {@code travel} has to stay on; it was once switched off whenever any mover was found
+     * ({@code ESEntityRuntime.mover} falls back to an observing one), and the body hung in the air.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -248,9 +237,9 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⚠️ It saves and loads what its components replicate, the same way {@code StudioEntity} does —
-     * the plumbing they share ({@code StudioBody}) is held by both rather than copied into both, and
-     * this is the assertion that it is still wired up on this side of the split.
+     * It carries the plumbing {@code StudioEntity} has — {@code StudioBody}, held by both rather than copied into both,
+     * which also saves and loads what the components replicate. Asserted through the blueprint override only; save and
+     * load are not exercised here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -265,15 +254,13 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An author can actually get one.</b> Until this existed the type was registered, was
-     * given its attributes, passed every test above — and <b>nothing outside a game test had ever
-     * created one</b>: {@code /es spawn} always made the other kind, and no renderer was registered
-     * for this one. That is this project's recurring shape (doc 33 §22): the rule copied, the way in
-     * not built. A type nobody can spawn is a type nobody can find broken.
+     * An author can actually get one. The type was once registered, given its attributes and green on every test above
+     * while nothing outside a game test created one: {@code /es spawn} always made the other kind, and no renderer was
+     * registered for it (doc 33 §22: the rule copied, the way in not built). A type nobody can spawn is a type nobody
+     * can find broken.
      *
-     * <p>The renderer half cannot be asserted from a server test — it is a client registration — and
-     * has no automated test. This is the half that can: the command makes the kind it was asked for,
-     * and still makes the other kind when it was not.
+     * <p>The renderer half is a client registration and has no automated test. This is the half a server can check:
+     * the command makes the kind it was asked for, and still makes the other kind when it was not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -287,12 +274,11 @@ public class StudioLivingEntityGameTest {
         server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
         server.getCommands().performPrefixedCommand(source, "es spawn estest:no_such_prefab");
 
-        // ⚠️ The prefab does not resolve on purpose. What is being asked is which CLASS the command
-        // built — a body with health versus one without — and a missing prefab leaves both of them
-        // bare rather than making one of them fail earlier than the other.
-        // ⚠️⚠️ Scoped to this test's own box: `getEntities` without one reads the WHOLE level, and
-        // the other tests in this file are standing in it. That read "expected 1, got 2" the first
-        // time, which looks exactly like the command spawning twice.
+        // The prefab does not resolve on purpose. What is asked is which CLASS the command built — a
+        // body with health versus one without — and a missing prefab leaves both bare rather than
+        // making one fail earlier than the other.
+        // Scoped to this test's own box: `getEntities` without one reads the WHOLE level, where the
+        // other tests in this file stand, and "expected 1, got 2" looks like the command spawning twice.
         var box = new AABB(helper.absoluteVec(new Vec3(0, 0, 0)), helper.absoluteVec(new Vec3(8, 8, 8)));
         assertEq(
                 helper,
@@ -312,7 +298,7 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * <b>The living body the command makes faces the way it is put down</b> — its body, not only its look. A mover
+     * The living body the command makes faces the way it is put down — its body, not only its look. A mover
      * starts from the body's facing, and a body left as constructed (at zero) is pulled by vanilla's head turn to fifty
      * degrees off the look: put down facing north, it stood at -130 and stayed there, and a boss set down facing the
      * player could not see them.

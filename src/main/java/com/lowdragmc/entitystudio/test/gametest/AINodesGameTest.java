@@ -734,7 +734,7 @@ public final class AINodesGameTest {
 
     /**
      * <b>Nothing to look at, the mover's look is let go</b> — Unreal's control rotation set to the pawn's every tick with
-     * no focal point ({@code AIController.cpp:445-466}). The mover holds the look of the last request that carried one;
+     * no focal point ({@code AAIController::UpdateControlRotation}). The mover holds the look of the last request that carried one;
      * only left out, it kept the last focus for ever, and a body turned away by something else was turned back to it
      * (the boss's step left before a turn right). Switched off, the last look stays — Unreal's control rotation is not
      * touched then either.
@@ -877,7 +877,7 @@ public final class AINodesGameTest {
                     helper.assertTrue(Boolean.TRUE.equals(body.var("rayHit")), "the ray is stopped by the wall");
                     // where it stopped, measured from here in doubles: the float a script holds is whole blocks out
                     // there, half a block off at most — the last place before the wall's face at 15 is 14.5, the
-                    // ray's end 20.5 (G3c review H1: compared in floats, it failed about one run in five)
+                    // ray's end 20.5 (compared in floats, it failed about one run in five)
                     helper.assertTrue(
                             body.var("rayAt") instanceof Vector3f r
                                     && (double) r.x
@@ -901,7 +901,7 @@ public final class AINodesGameTest {
     }
 
     /**
-     * ⭐ <b>A path a script holds is found again when the ground changes</b> — Unreal's recalculation on invalidation:
+     * <b>A path a script holds is found again when the ground changes</b> — Unreal's recalculation on invalidation:
      * Find Path to Location Synchronously, a Bind Event on its Path Updated, a wall put across it; the path says
      * Invalidated, then Updated Due To Navigation Changed with the way round — the script told the second through the
      * binding, after the path has changed (Unreal's tells it before).
@@ -1311,9 +1311,9 @@ public final class AINodesGameTest {
     }
 
     /**
-     * ⭐ <b>Get Current Path shares the move's path</b>, as Unreal's: a wall put across it, the move finds its way
+     * <b>Get Current Path shares the move's path</b>, as Unreal's: a wall put across it, the move finds its way
      * again and the path held is told — Invalidated, then Updated Due To Navigation Changed — and is that way; once the
-     * move is over it is the script's own, the way it last was, still valid (G3c review M3: a copy went stale).
+     * move is over it is the script's own, the way it last was, still valid (a copy once went stale).
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 500)
     @PrefixGameTestTemplate(false)
@@ -1423,10 +1423,10 @@ public final class AINodesGameTest {
     }
 
     /**
-     * <b>A nav invoker has navigation built round its body</b> — a body that follows no path; switched off, it builds
-     * nothing.
+     * <b>A nav invoker has navigation built round its body</b>, a body that follows no path. Switching it off is not
+     * covered here.
      *
-     * <p>⚠️ Its own batch: what is tracked is the level's, and another test's walker builds round itself too.
+     * <p>Its own batch: what is tracked is the level's, and another test's walker builds round itself too.
      */
     @GameTest(template = "nav_area", batch = "ai_nodes_invoker", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -1453,9 +1453,9 @@ public final class AINodesGameTest {
     /**
      * <b>Register Navigation Invoker has navigation built round a body</b> — a pig, nothing of its own that builds —
      * and Unregister lets it go again; registered again and then gone without a word, it is forgotten at the next look
-     * at the range, and let go of (G3c review round 2 H1: forgetting it threw, and took the server down).
+     * at the range, and let go of (forgetting it once threw, and took the server down).
      *
-     * <p>⚠️ Its own batch, as the one above.
+     * <p>Its own batch, as the one above.
      */
     @GameTest(template = "nav_area", batch = "ai_nodes_invoker_script", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -1485,7 +1485,7 @@ public final class AINodesGameTest {
      * leaves the component's building round it (Unreal keys both by the actor, and one would take the other away —
      * doc 50 §5.11 deviation 11).
      *
-     * <p>⚠️ Its own batch, as the ones above.
+     * <p>Its own batch, as the ones above.
      */
     @GameTest(template = "nav_area", batch = "ai_nodes_invoker_both", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -1519,13 +1519,13 @@ public final class AINodesGameTest {
                 .thenSucceed();
     }
 
-    // ---- review round 2 ----
+    // ---- the path being followed: edge cases ----
 
     /**
      * <b>Get Current Path's path, out of date when its move ends, is found again by itself</b> — as Unreal's, whose
      * finding again is the path's: the move stopped the tick it was told its ground changed, before its follower's
-     * search could answer (G3c review round 2 M1: it stayed not valid for good). And one asked for after it was told —
-     * it never hears that it was — the same (round 3 M1).
+     * search could answer (it once stayed not valid for good). And one asked for after it was told (it never hears
+     * that it was) the same.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -1602,7 +1602,7 @@ public final class AINodesGameTest {
 
     /**
      * <b>A path to a body that is gone is still found again when the ground changes</b> — to where that body was when
-     * it was last found, as Unreal's query keeps its end (round 1 L7: it was not found again at all).
+     * it was last found, as Unreal's query keeps its end (it once was not found again at all).
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -1652,8 +1652,8 @@ public final class AINodesGameTest {
     /**
      * <b>Set Move Block Detection takes hold of the move under way</b> — Unreal's {@code SetBlockDetectionState}: a body
      * held still (a script asks it for next to no speed every tick) is not ended Blocked with detection switched off,
-     * however long; switched on again, it is, from fresh samples (G3c review M1, and round 2 M2: only the follower's
-     * half was tested).
+     * however long; switched on again, it is, from fresh samples. Through the controller and the move under way: only
+     * the follower's half was once tested.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -1731,7 +1731,7 @@ public final class AINodesGameTest {
     /**
      * <b>Request Path Move is a push, not a velocity</b>: while path following steers, a push every tick — back the
      * way it came, and nothing at all — is not taken, as Unreal's Mover takes a velocity over an intent; the body goes
-     * on and gets there (G3c review round 2 M3: a push took over the move, and nothing stopped the body dead).
+     * on and gets there (a push once took over the move, and nothing stopped the body dead).
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)

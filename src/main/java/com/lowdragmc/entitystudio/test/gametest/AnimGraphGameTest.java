@@ -66,12 +66,10 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * GameTests for the animation graph editor stack — everything JUnit cannot reach because node
- * registration goes through the ModList annotation scan: node registries, fixed-node
- * guarantees, edit-graph → IR → compile → run behavior, and (critically) NBT round-trips of
- * the edit model. The round-trip tests exercise the exact path an undo snapshot restore
- * takes, which is where nested local subgraphs historically got dropped
- * (the acceptsSubgraphGraph gate).
+ * GameTests for the animation graph editor stack — what JUnit cannot reach because node registration goes through the
+ * ModList annotation scan: node registries, fixed-node guarantees, edit graph → IR → compile → run, and NBT
+ * round-trips of the edit model. The round-trips take the path an undo snapshot restore takes, which is where nested
+ * local subgraphs used to get dropped (the acceptsSubgraphGraph gate).
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AnimGraphGameTest {
@@ -81,15 +79,10 @@ public final class AnimGraphGameTest {
     private AnimGraphGameTest() {}
 
     /**
-     * <b>A setting an author pins becomes an input port of that setting's type</b> — Unreal's
-     * {@code Pin} dropdown (design doc 39 §8).
-     *
-     * <p>⚠️⚠️ The port's type is the ASSET KIND's, not the String the option is stored as. That is
-     * the whole point of pinning this one: a Clip variable's getter has to be connectable to it, and
-     * a String pin would accept any text box in the graph and reject the variable.
-     *
-     * <p>⚠️ Both directions. A pin switch that only ever added a port would pass the first half and
-     * leave the node with a port the author had just turned off.
+     * A setting an author pins becomes an input port of that setting's type — Unreal's {@code Pin} dropdown (design
+     * doc 39 §8). The asset kind's type, not the String the option is stored as: a Clip variable's getter has to
+     * connect to it, and a String pin would accept any text box and reject the variable. Both directions, so a switch
+     * that only ever added a port fails.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -117,16 +110,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A pinned setting's PORT value is what compiles</b> — design doc 39 §8.
-     *
-     * <p>⚠️⚠️ This is the half that makes pinning more than a picture. Once the setting is a port,
-     * the Details row is gone and the port's default is the only place an author can type — so if
-     * the translation kept reading the option, the value they typed would go nowhere and the node
-     * would play whatever it played before, silently.
-     *
-     * <p>⚠️ The two values are deliberately DIFFERENT. Seeding the port from the option is correct
-     * behaviour (see PinnableOptions), so a test that left them equal would pass whichever one the
-     * translation actually read.
+     * A pinned setting compiles from its port value (design doc 39 §8). Once pinned, the Details row is gone and the
+     * port's default is the only place an author can type; a translation that kept reading the option would silently
+     * play the old value. The two values differ on purpose: the port is seeded from the option (PinnableOptions), so
+     * equal values would pass whichever one the translation read.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -149,10 +136,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A setting pinned from the start, written through the authoring API, compiles the value written</b> — a blend
-     * list's blend times are pins by default (Unreal's {@code PinShownByDefault}), and the pin keeps the constant it
-     * was made with across the redefine a write does. The sword example wrote 0.15 s and played 0.1 until the write
-     * reached the pin as well.
+     * A setting pinned from the start, written through the authoring API, compiles the value written. A blend list's
+     * blend times are pins by default (Unreal's {@code PinShownByDefault}), and the pin keeps the constant it was made
+     * with across the redefine a write does, so the write has to reach the pin as well: the sword example wrote 0.15 s
+     * and played 0.1 until it did.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -178,13 +165,9 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A Clip variable's getter drops into a POSE graph and its pin matches the pinned port</b>
-     * — design doc 39 §8, and the three bug reports that were all this one gap.
-     *
-     * <p>⚠️⚠️⚠️ Both halves, because either alone is a trap. Creating the node was refused outright
-     * ("I dragged a Clip variable onto the graph and nothing happened"); and when it was allowed,
-     * the pin came up {@code STRING} — an asset reference IS a string underneath — which connects
-     * to every text box in the graph and to the Sequence Player's clip port not at all.
+     * A Clip variable's getter drops into a pose graph and its pin matches the pinned port (design doc 39 §8). Both
+     * halves: creating the node used to be refused outright, and once allowed its pin came up {@code STRING} (an asset
+     * reference is a string underneath), which connects to every text box and not to the Sequence Player's clip port.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -219,17 +202,11 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A Clip variable wired into a pinned clip pin actually swaps the animation</b> — design doc
-     * 39 §8, and the whole point of the pin.
-     *
-     * <p>⚠️⚠️⚠️ <b>The half that makes this a feature rather than a picture.</b> Adding the port,
-     * typing a clip into it and connecting a Clip variable's getter to it were all done and all
-     * visible, while the compiled player still read the clip its <i>setting</i> used to name —
-     * so the wire was drawn, the graph compiled, nothing was reported and the character kept
-     * playing the old animation. A wire that does nothing is worse than a pin that does not exist.
-     *
-     * <p>⚠️ Two different clips, told apart by the joint they pose. Binding the variable to the
-     * clip the setting already named would pass whichever one the runtime read.
+     * A Clip variable wired into a pinned clip pin swaps the animation at runtime (design doc 39 §8). The port, typing
+     * into it and wiring a getter to it were once all there while the compiled player still read the clip its setting
+     * named: the graph compiled, nothing was reported and the old animation kept playing. Two clips told apart by the
+     * joint they pose; binding the variable to the clip the setting already named would pass whichever one the runtime
+     * read.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -266,17 +243,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A wired numeric pin is read, and an unpinned setting still is</b> — both halves, because
-     * this is exactly where the clip pin went wrong.
-     *
-     * <p>⚠️⚠️ A setting that can be promoted to a pin has to be <b>read</b> as one. {@code
-     * startPosition} was promotable for a whole round while the compiler still read
-     * {@code floatOption}, so an author who pinned it and connected a variable got the number the
-     * Details row used to hold and no indication that the wire did nothing.
-     *
-     * <p>⚠️ The unpinned half is not padding: the fallback of an ordinary value pin is the caller's
-     * literal, so routing a pinnable setting through one carelessly makes every node that never
-     * touched the switch compile as if the author had left it at zero.
+     * A wired numeric pin is read, and an unpinned setting still is. {@code startPosition} was promotable for a round
+     * while the compiler still read {@code floatOption}, so a pinned, wired value was ignored without a word. The
+     * unpinned half matters too: an ordinary value pin's fallback is the caller's literal, so routing a pinnable
+     * setting through one carelessly makes every node that never touched the switch compile as if left at zero.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -285,10 +255,8 @@ public final class AnimGraphGameTest {
         AnimationBlueprint blueprint = blueprint(main);
         var startVar = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(startVar, "Start");
-        // ⚠️ The DEFAULT, not a value written afterwards: a start position is read when the player
-        // initialises, exactly as Unreal's is, so a number set after the instance exists cannot
-        // move a playhead that has already come in. 3 of the clip's 4 seconds, and the setting
-        // below holds 0.1 — the two cannot be confused for one another.
+        // The default, not a value written afterwards: a start position is read when the player initialises, as
+        // Unreal's is. 3 of the clip's 4 seconds, where the setting below holds 0.1, so the two cannot be confused.
         EsVariableDefaults.set(startVar, 3f);
         blueprint.refreshVariableTypedNodes();
 
@@ -331,13 +299,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A skeletal control's settings row can be pinned and wired</b> — Unreal's
-     * {@code PinHiddenByDefault} on a bone controller's property, here Look At's {@code LookAtClamp}.
-     *
-     * <p>From the editor node down: the setting starts unpinned with no port; pinned, the node grows
-     * one; wired to a variable, the compiled node reads the variable into the instance's settings —
-     * 30 from the variable where the setting itself holds 120. And Unreal's {@code PinShownByDefault}
-     * ones (Orientation Warping's Target Time and Current Anim Asset) are ports from the start.
+     * A skeletal control's setting can be pinned and wired — Unreal's {@code PinHiddenByDefault} on a bone controller
+     * property, here Look At's {@code LookAtClamp}: the instance's settings read the variable while the compiled node
+     * keeps its own. Unreal's {@code PinShownByDefault} ones (Orientation Warping's Target Time and Current Anim Asset)
+     * are ports from the start.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -387,8 +352,8 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A Rigid Body node's settings arrive, and a vector setting is a pin</b> (doc 56 §18) — its External Force is a port
-     * from the start, as Unreal's {@code PinShownByDefault} is, and wired to a vector variable the instance reads the
+     * A Rigid Body node's settings arrive, and a vector setting is a pin (doc 56 §18): External Force is a port from
+     * the start, as Unreal's {@code PinShownByDefault} is, and wired to a vector variable the instance reads the
      * variable while the compiled node keeps its own.
      */
     @GameTest(template = "empty")
@@ -444,11 +409,8 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>Promoting a setting keeps the wires the node already had</b>.
-     *
-     * <p>⚠️⚠️ Pinning re-defines the node, and a re-define rebuilds its whole port list. A wire that
-     * did not survive that is a graph silently coming apart under an author who only clicked a
-     * switch — and the node it left behind compiles to nothing while looking perfectly connected.
+     * Promoting a setting keeps the wires the node already had. Pinning re-defines the node, which rebuilds its whole
+     * port list; a wire lost there leaves a node that looks connected and compiles to nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -482,11 +444,9 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A pinned Loop decides whether the clip wraps</b> — Unreal's {@code bLoopAnimation}.
-     *
-     * <p>⚠️ The setting has three answers and the pin has two, so the two are read from different
-     * places in the IR — the one case where promoting a setting is not just "the port instead of
-     * the row". Both directions, from one variable, so a pin that were stuck either way fails.
+     * A pinned Loop decides whether the clip wraps — Unreal's {@code bLoopAnimation}. The setting has three answers
+     * and the pin two, so the two are read from different places in the IR: the one setting where promoting is not just
+     * "the port instead of the row". Both directions from one variable, so a pin stuck either way fails.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -509,8 +469,8 @@ public final class AnimGraphGameTest {
         SequencePlayerNode compiledPlayer = playerOf(compiled);
         var once = constX("once", "spine", 1f, 1f, false);
 
-        // ⚠️ Two instances, not one flipped halfway: a non-looping playhead is CLAMPED as it runs,
-        // so by the time the wire changed its mind the 2.5 seconds would already be gone.
+        // Two instances, not one flipped halfway: a non-looping playhead is clamped as it runs, so by the time the
+        // wire changed its mind the 2.5 seconds would already be gone.
         var clamped = instantiate(compiled, once);
         clamped.setFloat(clamped.paramIndex("Repeat"), 0f);
         clamped.update(2.5f);
@@ -543,18 +503,12 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>The clip an author picks for a Clip variable is the clip the graph plays</b> — with
-     * nothing writing the reference lane by hand.
-     *
-     * <p>⚠️⚠️⚠️ <b>This is the test the previous round did not have, and the bug it did not
-     * catch.</b> {@code aClipVariableDrivesThePlayerAtRuntime} calls {@code instance.setRef} itself,
-     * which proves the player reads the lane and says nothing whatsoever about anything <i>filling</i>
-     * it. Nothing did: {@code IRVariable} carried no default for a reference, on a rule written when
-     * the only references were {@code Entity} and {@code Level}. So an author set the variable,
-     * wired it in, and got the bind pose — in the preview and in the world. Reported as "完全不工作".
-     *
-     * <p>The path here is the authored one end to end: blackboard default → front-end → IR →
-     * compile → bind → a posed joint. No {@code setRef} anywhere.
+     * The clip an author picks for a Clip variable is the clip the graph plays, with nothing writing the reference
+     * lane by hand. {@code aClipVariableDrivesThePlayerAtRuntime} calls {@code instance.setRef} itself, which proves
+     * the player reads the lane and nothing about filling it. Nothing did: {@code IRVariable} carried no default for a
+     * reference, so an author set the variable, wired it in and got the bind pose, in the preview and in the world.
+     * Here the authored path end to end, with no {@code setRef}: blackboard default → front end → IR → compile → bind
+     * → a posed joint.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -574,15 +528,14 @@ public final class AnimGraphGameTest {
         wire(main.graphModel, getter, "out", player, "clip");
         wire(main.graphModel, player, "pose", findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
 
-        // ⚠️ Through the SAVED asset, not straight off the document: the world loads a baked ir
-        // segment, and a default that lived only in the editor's model would pass here and fail
-        // there — which is half of what was reported ("保存后，在世界中 mount prefab 也没动画").
+        // Through the saved asset, not straight off the document: the world loads a baked IR segment, and a default
+        // that lived only in the editor's model would pass here and fail there.
         var ir = AnimGraphIRCodec.read(AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint)));
         var result = AnimGraphCompiler.compile(ir);
         assertTrue(helper, "it compiles: " + result.report().errors(), result.success());
-        // ⚠️⚠️ And QUIETLY. The getter is reached through the asset pin, which is the one path that
-        // does not go through the expression compiler — so it was compiled correctly and then
-        // reported as an unreachable node, which tells an author their wire does nothing.
+        // And quietly. The getter is reached through the asset pin, the one path that skips the expression compiler,
+        // and it was once compiled correctly and then reported as an unreachable node, telling the author their wire
+        // does nothing.
         assertTrue(
                 helper,
                 "and says nothing about the wire: " + result.report().messages(),
@@ -593,10 +546,7 @@ public final class AnimGraphGameTest {
         helper.succeed();
     }
 
-    /**
-     * <b>The same for a Blend Space Player's asset pin</b> — the two pins are one mechanism, and a
-     * feature that only worked on one of them would be the half-done kind.
-     */
+    /** The same for a Blend Space Player's asset pin: the two pins are one mechanism and must both work. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBlendSpaceVariableDrivesThePlayerAtRuntime(GameTestHelper helper) {
@@ -656,12 +606,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>Anything else wired into the clip pin is reported, not silently ignored</b>.
-     *
-     * <p>⚠️ Forced rather than chosen: a pose graph's value pins compile to {@code ExprProgram}, a
-     * register machine over floats, and there is no register that can hold a clip. A Clip
-     * variable's getter is the one shape whose value has somewhere to live. Saying so is the whole
-     * difference between a limitation and a mystery.
+     * Anything else wired into the clip pin is reported, not silently ignored. The limit is forced rather than chosen:
+     * a pose graph's value pins compile to {@code ExprProgram}, a register machine over floats with no register that
+     * can hold a clip, so a Clip variable's getter is the one shape whose value has somewhere to live. Reporting it
+     * makes the limitation visible.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -690,17 +638,11 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>Every anim node setting lives in the Details panel, never on the node</b> — design doc 39
-     * §8, and Unreal's anim graph, where a node draws pins and a title and nothing else.
-     *
-     * <p>⚠️⚠️ Written as a sweep over the registries rather than as a list, because a list is the
-     * thing that goes stale: the flag has to be asked for per option, so the next node anyone adds
-     * gets it wrong by default and no hand-written test would have named it. This names them all,
-     * for as long as they exist.
-     *
-     * <p>⚠️ A GameTest and not a uitest on purpose — option visibility is model state, so it can be
-     * asked of a node that was never drawn, and every node class can be instantiated here. That the
-     * node element really draws no option rows is not under an automated test.
+     * Every anim node setting lives in the Details panel, never on the node (design doc 39 §8) — as in Unreal's anim
+     * graph, where a node draws pins and a title and nothing else. A sweep over the registries rather than a list: the
+     * flag has to be asked for per option, so the next node anyone adds gets it wrong by default and no hand-written
+     * list would name it. A GameTest, not a uitest: option visibility is model state, so it can be asked of a node that
+     * was never drawn. That the node element really draws no option rows is not under an automated test.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -717,15 +659,11 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>Every anim node setting has a pin decision on record</b> — the other half of doc 39 §8.
-     *
-     * <p>⚠️⚠️ A setting is either promotable to a pin or named below with the reason it is not.
-     * A new setting is neither, so it fails here until somebody decides — which is the only way
-     * "we went through every node" stays true after the round that said it.
-     *
-     * <p>The reasons are all one of two kinds: the value is consumed at <b>compile time</b> (it
-     * allocates a slot, names a table, or decides the node's own ports, so there is nothing for a
-     * per-frame wire to change), or Unreal does not expose it either and we have no case of our own.
+     * Every anim node setting has a pin decision on record (doc 39 §8): promotable to a pin, or named below with the
+     * reason it is not. A new setting is neither, so it fails here until somebody decides. The reasons are of two
+     * kinds: the value is consumed at compile time (it allocates a slot, names a table or decides the node's own
+     * ports, so a per-frame wire has nothing to change), or Unreal does not expose it either and we have no case of
+     * our own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -778,11 +716,11 @@ public final class AnimGraphGameTest {
                 Map.entry("planarLimits", "the same"),
                 Map.entry("legs", "the same"),
                 Map.entry("feet", "the same"),
-                // ⚠️ Unreal does pin these two (AngularOffsets, ControlPoints: PinHiddenByDefault) —
-                // as arrays, and a pin here is an ExprProgram over floats, which has no lane for a list
+                // Unreal does pin these two (AngularOffsets, ControlPoints: PinHiddenByDefault), as arrays, and a
+                // pin here is an ExprProgram over floats, which has no lane for a list
                 Map.entry("limits", "a list; Unreal pins its AngularOffsets array, and a pin here cannot carry one"),
                 Map.entry("controlPoints", "the same, for Unreal's ControlPoints"),
-                // ⚠️ Unreal pins it (PinShownByDefault): a name, and a pin here is an ExprProgram over numbers
+                // Unreal pins it (PinShownByDefault): a name, and a pin here is an ExprProgram over numbers
                 Map.entry("snapshotName", "a name; Unreal pins the Pose Snapshot's, and a pin here cannot carry one"));
 
         List<String> undecided = new ArrayList<>();
@@ -802,11 +740,10 @@ public final class AnimGraphGameTest {
     /**
      * Records every setting that is neither promotable to a pin nor listed as deliberately not.
      *
-     * <p>A setting generated from a settings table (Anim Dynamics, every skeletal control) carries
-     * its decision on the table's field, the way Unreal's property carries it in its metadata: a
-     * field marked {@code PinHiddenByDefault}/{@code PinShownByDefault} must have come out pinnable,
-     * and one without either never can be ({@code AnimBlueprintNodeOptionalPinManager.cpp:34-44}).
-     * Naming three hundred of them here would be a list of the same sentence.
+     * <p>A setting generated from a settings table (Anim Dynamics, every skeletal control) carries its decision on the
+     * table's field, as Unreal's property carries it in its metadata: a field marked {@code PinHiddenByDefault} /
+     * {@code PinShownByDefault} must have come out pinnable, and one without either never can be (Unreal's
+     * {@code AnimBlueprintNodeOptionalPinManager}). Naming each of them here would repeat one sentence.
      */
     private static int collectUndecidedSettings(Graph graph, Map<String, String> notPinnable, List<String> undecided) {
         int seen = 0;
@@ -874,12 +811,10 @@ public final class AnimGraphGameTest {
 
     // ---- registration & fixed nodes
 
-    // ⚠️⚠️⚠️ There is no GameTest here for "every palette node renders its description", and the
-    // attempt is worth recording: it reported all 127 nodes as blank, correctly. A description
-    // panel is assembled from TRANSLATIONS (NodeDescriptions asks LocalizationUtils.exist for every
-    // section), and a dedicated server has no language file — so on GameTestServer every node has
-    // no content and the panel is legitimately null. The property is a client one; the two halves
-    // that CAN be checked are NodeDescriptionsTest, which reads en_us.json directly.
+    // No GameTest for "every palette node renders its description": a description panel is assembled from
+    // translations (KilaGraph's NodeDescriptions asks LocalizationUtils.exist for every section), and a dedicated
+    // server has no language file, so on the GameTest server every node is legitimately blank (an attempt reported all
+    // of them so). The property is a client one; NodeDescriptionsTest checks what can be checked, from en_us.json.
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1229,18 +1164,12 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * <b>A blueprint saved before the variables moved still opens with its variables</b> — design
-     * doc 39 §6.1.
-     *
-     * <p>The old asset carried a {@code variables} list of {@code {name, type, default}}. Nothing
-     * writes it now, so this is the only thing keeping every already-shipped blueprint alive, and
-     * it is one-way: the next save writes declarations and the list is gone for good.
-     *
-     * <p>⚠️ {@code "VECTOR"} and {@code "movement"} are here because they are the two spellings that
-     * do <b>not</b> survive a plain lookup — the first is an enum constant name from before types
-     * had ids, the second is a name of ours for a type that is derived from {@code MovementView}
-     * now. A migration that quietly dropped them would take a variable off the table and leave every
-     * node reading it dangling, which is the failure this exists to prevent.
+     * A blueprint saved before the variables moved still opens with its variables (design doc 39 §6.1). The old asset
+     * carried a {@code variables} list of {@code {name, type, default}}; nothing writes it now, so this migration is
+     * all that keeps older blueprints' variables, and it is one way: the next save writes declarations and the list is
+     * gone. {@code "VECTOR"} and {@code "movement"} are the two spellings a plain lookup does not resolve — an enum
+     * constant name from before types had ids, and our name for a type now derived from {@code MovementView}. Dropping
+     * them would take a variable off the table and leave every node reading it dangling.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1318,10 +1247,9 @@ public final class AnimGraphGameTest {
     public static void blueprintRoundTrip(GameTestHelper helper) {
         AnimationBlueprint original = buildVariableDrivenBlueprint(helper);
         CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(original);
-        // ⚠️ NO variables segment: the variables are the Event Graph's blackboard now and travel
-        // inside its model (design doc 39 §6). Writing the old list beside them would be a second
-        // table, and it would be the stale one. The assertion below — that they come back — is the
-        // one that matters, and it is satisfied through the event segment.
+        // No variables segment: the variables are the Event Graph's blackboard now and travel inside its model
+        // (design doc 39 §6); the old list beside them would be a second, stale table. That they come back (below) is
+        // satisfied through the event segment.
         assertTrue(
                 helper,
                 "the retired variables segment is not written",
@@ -1458,16 +1386,12 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️ Every number an author types on a node has to survive the trip editor → IR → solver, and
-     * that trip broke silently once: {@code exportedOptions()} copied options through
-     * {@code readStringOption}, which returns its fallback for anything that is not a String, so a
-     * physics bone's whole settings block reached the IR as {@code ""} and the compiler filled in
-     * its own defaults. The tail still swung — just never the way it was authored to — and no
-     * assertion anywhere was looking at a value, only at motion.
-     *
-     * <p>So this asserts the values, on the node the compiler actually built, for <b>every option
-     * the node declares</b> and every type the route carries: floats, ints, booleans, an enum by
-     * name, two bones, three vectors and the three packed lists — Unreal's whole property table.
+     * Every number an author types on a node survives editor → IR → solver. That trip once broke silently:
+     * {@code exportedOptions()} copied options through {@code readStringOption}, which returns its fallback for
+     * anything that is not a String, so a physics bone's whole settings block reached the IR as {@code ""} and the
+     * compiler filled in its own defaults. The tail still swung, and no assertion looked at a value, only at motion.
+     * So this asserts the values on the node the compiler built, for every type the route carries: floats, ints,
+     * booleans, an enum by name, bones, three vectors and the three packed lists.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1522,9 +1446,9 @@ public final class AnimGraphGameTest {
         wire(model, seq, "pose", bone, "source");
         wire(model, bone, "pose", output, "result");
 
-        // ⚠️ Through NBT first, which is how every real graph arrives: an option typed as something
-        // the toolkit has no built-in serializer for (the bone fields) comes back EMPTY from disk
-        // unless its codec is wired in, and the in-memory graph would never show it
+        // Through NBT first, which is how every real graph arrives: an option typed as something the toolkit has no
+        // built-in serializer for (the bone fields) comes back empty from disk unless its codec is wired in, and the
+        // in-memory graph would never show it
         CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "anim dynamics options");
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
         assertTrue(
@@ -1598,18 +1522,12 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Every property an author can set is somewhere they can find it, and says what it
-     * does.</b>
-     *
-     * <p>The node was reported unusable — "three array groups and no idea what they are for, no tips
-     * on anything, no idea what any of it does" — and every part of that was true while every other
-     * test was green: a property reaches the solver (the test above proves it) without ever being
-     * reachable, or named, or explained.
-     *
-     * <p>So: every field of {@code AnimDynamicsSettings} is in exactly one of the Inspector's
-     * categories, every field of it and of {@code AnimPhysBodyDefinition} carries a {@code name} and
-     * a {@code tips} that the lang file resolves, and so does every category. Adding a property
-     * without a home or a sentence about it fails here.
+     * Every Anim Dynamics property an author can set is somewhere they can find it, and says what it does. The node
+     * was once reported unusable (array groups nobody could place, no tips on anything) while every other test was
+     * green: a property can reach the solver (the test above) without being reachable, named or explained. So every
+     * field of {@code AnimDynamicsSettings} is in exactly one Inspector category, every field of it and of
+     * {@code AnimPhysBodyDefinition} carries a {@code name} and {@code tips} the lang file resolves, and so does every
+     * category.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1643,11 +1561,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️ Every option a skeletal control declares survives editor → NBT → IR → compiled node,
-     * <b>nested ids included</b> ({@code alphaScaleBiasClamp/clampMin}): the shared alpha table is
-     * read back by reflection on both sides ({@code SettingsRows} / {@code SettingsOptions}), and
-     * a field the two walks disagree about would compile to its default without a word — the same
-     * silent failure the Anim Dynamics test above exists for.
+     * Every option a skeletal control declares survives editor → NBT → IR → compiled node, nested ids included
+     * ({@code alphaScaleBiasClamp/clampMin}): the shared alpha table is read back by reflection on both sides
+     * ({@code SettingsRows} / {@code SettingsOptions}), and a field the two walks disagree about would compile to its
+     * default without a word — the silent failure the Anim Dynamics test above exists for.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1713,7 +1630,7 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️⚠️ The same guarantee the Anim Dynamics panel has, for every skeletal control: each field of
+     * The same guarantee the Anim Dynamics panel has, for every skeletal control: each field of
      * the shared alpha table and of the node's own settings — nested tables walked — is named and
      * explained in the lang file, every enum it offers has a translated choice, every category and
      * every readout row is titled and explained, and every option id the shared table produces is
@@ -1778,7 +1695,7 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️ <b>The alpha pin follows the input type</b> — Unreal's {@code CustomizePinData}: {@code Float}
+     * The alpha pin follows the input type — Unreal's {@code CustomizePinData}: {@code Float}
      * shows {@code alpha}, {@code Bool} shows {@code enabled}, {@code Curve} shows neither (the curve
      * name is an option). Changing the type re-defines the node, which is what makes the pins move.
      * Tested on Modify Bone, the first control with an alpha at all; Observe Bone hides its own.
@@ -1818,10 +1735,9 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️ The three IK-line nodes' options — vector pin defaults included, which travel as three
-     * floats and were once dropped on the floor by the pin-constant export — survive editor → NBT →
-     * IR → compiled node. Bones typed as {@code BoneName} in a settings table, a packed list of
-     * leg rows, and the shin-tail extension all ride the same path.
+     * The three IK nodes' options survive editor → NBT → IR → compiled node, vector pin defaults included (they travel
+     * as three floats and were once dropped by the pin-constant export). Bones typed as {@code BoneName} in a settings
+     * table, a packed list of leg rows, and the shin-tail extension all ride the same path.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1933,13 +1849,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️ Each of these nodes lists its settings class's top-level fields <b>by hand</b>, while the
-     * compiler reads the same class <b>reflectively</b>. The two drift silently: add a
-     * {@code @Configurable} field and forget the list, and there is no Inspector row, the option is
-     * never persisted, and the compiler reads the default for ever — no error anywhere. Anim
-     * Dynamics has had this gate since its own round ({@code everyAnimDynamicsPropertyIsInACategoryWithTips});
-     * the six skeletal control nodes had none, and three of them carried a javadoc promising a guard
-     * test that did not exist.
+     * Each of these nodes lists its settings class's top-level fields by hand, while the compiler reads the same class
+     * reflectively. The two drift silently: add a {@code @Configurable} field and forget the list, and there is no
+     * Inspector row, the option is never persisted and the compiler reads the default forever, with no error anywhere.
+     * Anim Dynamics has its own gate ({@code everyAnimDynamicsPropertyIsInACategoryWithTips}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1964,19 +1877,13 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * The same guarantee for <b>every</b> skeletal control in the registry, found rather than listed.
+     * The same guarantee for every skeletal control in the registry, found rather than listed: the list above is what
+     * its author remembered, and an eleventh control once shipped with no row check while the suite stayed green.
      *
-     * <p>⚠️⚠️⚠️ The block above is a hand-written list of ten, and a list is what its author
-     * remembered. The eleventh control shipped with no row check at all and the suite stayed green —
-     * the same shape as the check that asked the two nodes I had wired whether they were wired
-     * (doc 36 §9.14). This walks the node registry instead, so a control cannot be added without
-     * being checked.
-     *
-     * <p>The convention it relies on is the one all of them already follow: a control with a
-     * settings table holds it in a {@code static DEFAULTS} field and lists its fields from a
-     * {@code static settingsFields()}. A control with no table (Apply Limits, which is nothing but
-     * a row list) has neither and is skipped — but a control with one and not the other is the
-     * mistake this is here to catch.
+     * <p>It relies on the convention all of them follow: a control with a settings table holds it in a
+     * {@code static DEFAULTS} field and lists its fields from a {@code static settingsFields()}. A control with no
+     * table (Apply Limits, nothing but a row list) has neither and is skipped; a control with one and not the other is
+     * the mistake this catches.
      */
     private static void assertEveryControlDiscovered(GameTestHelper helper) {
         int checked = 0;
@@ -2012,7 +1919,7 @@ public final class AnimGraphGameTest {
                 assertTrue(helper, nodeClass.getSimpleName() + " settingsFields() is readable: " + e, false);
             }
         }
-        // ⚠️ The gate: a registry that answered with nothing would pass every assertion above.
+        // A registry that answered with nothing would pass every assertion above.
         assertTrue(helper, "the registry actually held skeletal controls to check, found " + checked, checked >= 10);
     }
 
@@ -2046,8 +1953,8 @@ public final class AnimGraphGameTest {
         assertTableNamedAndExplained(helper, named, "FabrikSettings", FabrikSettings.class);
         assertTableNamedAndExplained(helper, named, "CcdIkSettings", CcdIkSettings.class);
         assertTableNamedAndExplained(helper, named, "SplineIkSettings", SplineIkSettings.class);
-        // ⚠️ The two row types have no settings class of their own, so `assertEveryFieldListed`
-        // cannot reach them — this is the only guard they get.
+        // The two row types have no settings class of their own, so `assertEveryFieldListed` cannot reach them; this
+        // is the only guard they get.
         assertTableNamedAndExplained(helper, named, "AngularRangeLimit", AngularRangeLimit.class);
         assertTableNamedAndExplained(helper, named, "SplineControlPoint", SplineControlPoint.class);
         assertTableNamedAndExplained(helper, named, "OrientationWarpingSettings", OrientationWarpingSettings.class);
@@ -2070,9 +1977,8 @@ public final class AnimGraphGameTest {
                 SplineIkEditorNode.TWIST_CATEGORY,
                 SplineIkEditorNode.POINTS_CATEGORY,
                 "es.leg_ik.leg",
-                // ⚠️ These two are the row titles the list editor turns into a tooltip key at
-                // RUNTIME (`RowListConfigurator` appends ".tips"), which the lang coverage test's
-                // literal scan cannot see. Both were missing until this guard was extended.
+                // Row titles the list editor turns into a tooltip key at runtime (`RowListConfigurator` appends
+                // ".tips"), which the lang coverage test's literal scan cannot see.
                 "es.apply_limits.limit",
                 "es.spline_ik.point",
                 "es.orientation_warping.spine_bone",
@@ -2402,8 +2308,8 @@ public final class AnimGraphGameTest {
                 assertTableNamedAndExplained(helper, named, what + "." + field.getName(), field.getType());
             }
             // an enum field's dropdown shows translated names: one key per constant, under the field's own or else
-            // the enum's — EnumLabels' two places, in its order. ⚠️ The enum's spelled out rather than asked of
-            // EnumAccessor, which answers with the bare name when the key is not loaded — and on a server none is
+            // the enum's — EnumLabels' two places, in its order. Spelled out rather than asked of EnumAccessor, which
+            // answers with the bare name when the key is not loaded, and on a server none is
             if (field.getType().isEnum() && field.getType() != AlphaBlendOption.class) {
                 var configurable = field.getAnnotation(Configurable.class);
                 for (Object constant : field.getType().getEnumConstants()) {
@@ -2453,10 +2359,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * ⚠️ Unreal's {@code bDoEval}: off, the node is a pass-through — the graph reaches it and it
-     * hands the source pose on without ever running the simulation. The one switch that turns a
-     * chain off from the ASSET rather than from a pin, and the node's own gate rather than the
-     * solver's ({@code bDoUpdate} freezes a chain that is still written; this never writes).
+     * Unreal's {@code bDoEval}: off, the node is a pass-through — the graph reaches it and it hands the source pose on
+     * without running the simulation. The one switch that turns a chain off from the asset rather than from a pin,
+     * and the node's own gate rather than the solver's ({@code bDoUpdate} freezes a chain that is still written; this
+     * never writes).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2494,7 +2400,6 @@ public final class AnimGraphGameTest {
 
     // ---- builders
 
-    /** seq(a) + seq(b) → blend(alpha=0.5) → Output Pose. */
     /** Root graph -> Blend Space Player (asset "locomotion", X pin exposed) -> Output Pose. */
     private static AnimGraph buildBlendSpaceGraph() {
         AnimGraph graph = new AnimGraph(true);
@@ -2536,6 +2441,7 @@ public final class AnimGraphGameTest {
                 .newInstance();
     }
 
+    /** seq(a) + seq(b) → blend(alpha=0.5) → Output Pose. */
     private static AnimGraph buildBlendGraph() {
         AnimGraph graph = new AnimGraph(true);
         var model = graph.graphModel;
@@ -2565,14 +2471,10 @@ public final class AnimGraphGameTest {
     }
 
     /**
-     * A State Machine node in {@code root} whose body is { Entry → Idle(idleClip),
-     * Idle → Walk(walkClip) with rule state_time &gt; 0.25 and duration 0 }. Left unwired —
-     * callers hook its pose output wherever the test needs it.
-     */
-    /**
-     * The state machine every test here shares: Idle -> Walk once {@code state_time > 0.25}, cutting
-     * over with no crossfade. The construction itself now lives in {@link ESGameTestHelpers}, since
-     * it is the only path from an author's click to the IR and more than one suite needs it.
+     * A State Machine node in {@code root} whose body is { Entry → Idle(idleClip), Idle → Walk(walkClip) once
+     * {@code state_time > 0.25}, cutting over with no crossfade }. Left unwired: callers hook its pose output wherever
+     * the test needs it. Built by {@link ESGameTestHelpers}, since that is the path from an author's click to the IR
+     * and more than one suite needs it.
      */
     private static NodeModel addStateMachineNode(
             GameTestHelper helper, AnimGraph root, String idleClip, String walkClip) {

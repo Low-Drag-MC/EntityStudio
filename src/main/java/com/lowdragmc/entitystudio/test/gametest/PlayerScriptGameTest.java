@@ -45,18 +45,14 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>A graph an author drew turning key presses into a movement request.</b>
+ * A graph an author drew turning key presses into a movement request.
  *
- * <p>This is the end-to-end assertion for the input refactor, and it is deliberately not a test of
- * any one class: it builds a script the way the editor would, hangs it on a
- * {@link PlayerInputComponent}, hands the runtime a scripted set of action states, and looks at
- * whether the body moved. Everything between — the entry node, the readers, the writers, the
- * builder, the request, the wire shape, the solver — is only visible through whether that works.
+ * <p>End to end, deliberately not a test of any one class: a script built as the editor would, hung on a
+ * {@link PlayerInputComponent}, fed scripted action states, judged by whether the body moved. Everything between —
+ * event node, readers, writers, builder, request, wire shape, solver — is only visible through that.
  *
- * <p>⚠️ <b>No keyboard, and none is needed.</b> The keys are the one part that cannot exist on a
- * server, so the test installs an {@link ActionSource} and dictates what each action is worth. That
- * is exactly the seam the design put there for the client to fill in, used the other way round.
- * What it does <i>not</i> cover is a real key reaching a real action — that needs
+ * <p>No keyboard: keys cannot exist on a server, so the test installs an {@link ActionSource} (the seam the client
+ * fills in) and dictates what each action is worth. Not covered: a real key reaching a real action — that needs
  * {@code ClientKeys.hold} and lives in the UI scenarios.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -78,8 +74,7 @@ public final class PlayerScriptGameTest {
 
     private static ActionInstance say(String actionId, InputValue value, boolean triggered) {
         ActionInstance instance = new ActionInstance();
-        // through the same evaluator a real action goes through, so the instance a node reads is
-        // built the way one is built in the world — not a hand-filled struct that could disagree
+        // through the evaluator a real action goes through, not a hand-filled struct that could disagree with it
         var def = new InputActionDef().valueType(value.type());
         var runtime = new ActionRuntime(def);
         var context = new ScriptedContext();
@@ -93,14 +88,10 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * Drives one action across several ticks, so a test can reach an event that only exists as a
-     * <b>transition</b>.
-     *
-     * <p>{@code Completed} and {@code Canceled} are not states a value can be set to: they happen on
-     * the tick a held action stops being held. So the runtime is kept between ticks and fed — or not
-     * fed — exactly as the real one is, and the events fall out of the same state machine rather
-     * than being hand-written into an instance, which is the only way this can disagree with what
-     * the world does.
+     * Drives one action across several ticks, so a test can reach an event that only exists as a transition:
+     * {@code Completed} and {@code Canceled} happen on the tick a held action stops being held. The runtime is kept
+     * between ticks and fed (or not) as the real one is, so the events come from the same state machine rather than
+     * being hand-written into an instance.
      */
     private static final class Driver {
         private final ActionRuntime runtime;
@@ -112,13 +103,9 @@ public final class PlayerScriptGameTest {
         }
 
         /**
-         * One frame with the value held, or released when {@code value} is null.
-         *
-         * <p>⚠️ There was a {@code tick()} beside this that drained a per-action latch first. The
-         * latch is gone: handlers run on the frame an action does something, and what has to reach
-         * the simulation is accumulated by {@code PlayerInputComponent} instead. A test that wants
-         * several frames inside one simulation tick simply calls this several times before calling
-         * {@code produceInput}.
+         * One frame with the value held, or released when {@code value} is null. Handlers run on the frame an action does
+         * something and {@code PlayerInputComponent} accumulates what reaches the simulation, so several frames inside
+         * one simulation tick are several calls before {@code produceInput}.
          */
         void frame(@Nullable InputValue value, float deltaSeconds) {
             runtime.beginEvaluation();
@@ -157,12 +144,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * Which perspective the scripted machine is looking through.
-     *
-     * <p>⚠️ A server has no camera, so the honest production answer here is
-     * {@link ViewPerspective#NONE} — which is exactly why a test has to be able to say otherwise. The
-     * node under test reads the installed {@link ActionSource} and nothing else, so dictating it here
-     * exercises the same path a client fills in, the same way {@link #STATES} does for keys.
+     * Which perspective the scripted machine is looking through. A server has no camera, so production answers
+     * {@link ViewPerspective#NONE} here; the node reads only the installed {@link ActionSource}, so dictating it
+     * exercises the path a client fills in, as {@link #STATES} does for keys.
      */
     private static ViewPerspective perspective = ViewPerspective.NONE;
 
@@ -181,7 +165,7 @@ public final class PlayerScriptGameTest {
         });
     }
 
-    /** ⚠️ Global state; every test that installs one has to take it away again. */
+    /** Global state: every test that installs one has to take it away again. */
     private static void uninstallSource() {
         ActionSource.Holder.install(null);
         STATES.clear();
@@ -191,8 +175,7 @@ public final class PlayerScriptGameTest {
     // ---- the script ----
 
     /**
-     * The graph an author would draw: <b>one event node per action</b>, each wired to what that
-     * action means.
+     * The graph an author would draw: one event node per action, each wired to what that action means.
      *
      * <pre>
      *   [Move]  Triggered ─▶ Set Character Input (Move ← value)
@@ -200,9 +183,9 @@ public final class PlayerScriptGameTest {
      *   [Prone] Triggered ─▶ Set Character Input (Prone)
      * </pre>
      *
-     * <p>⚠️ <b>No entry node, no Control Rotation, and no release handlers</b> — and their absence is
-     * what this test is mostly here to prove works. The look is stated by the component every tick; the
-     * request is rebuilt from nothing every tick, so not firing <i>is</i> asking for nothing.
+     * <p>No entry node, no Control Rotation and no release handlers, and that their absence works is most of what this
+     * proves: the look is stated by the component every tick, and the request is rebuilt from nothing every tick, so not
+     * firing is asking for nothing.
      */
     private static CompoundTag buildScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -236,16 +219,12 @@ public final class PlayerScriptGameTest {
      *                                                    First Person ─▶ Set Character Input (Jump)
      * </pre>
      *
-     * <p>The shape an author draws for "the left button is my light attack from behind the shoulder,
-     * and vanilla's from inside the head". Asserted as behaviour rather than as a pin value: a node
-     * whose output is read but reaches no branch would read exactly the same on a graph that does
-     * nothing with it.
+     * <p>The shape for "the left button is my light attack behind the shoulder, and vanilla's inside the head". Asserted
+     * as behaviour, not a pin value: a pin read but reaching no branch reads the same on a graph that ignores it.
      *
-     * <p>⚠️ <b>One switch fed by the event's pin and one reading the machine itself</b>, deliberately:
-     * the perspective is published on the input event (where an author is standing when the question
-     * comes up) and by an unwired switch or the {@code View Perspective} reader (for a Tick, or for a
-     * second question inside one handler). They read the same measurement through one method, and this
-     * is what says both are wired to it.
+     * <p>One switch fed by the event's pin and one reading the machine itself, deliberately: the perspective is
+     * published on the input event and by an unwired switch or the {@code View Perspective} reader (for a Tick, or a
+     * second question inside one handler). Both read one measurement through one method; this says both are wired to it.
      */
     private static CompoundTag perspectiveScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -259,9 +238,8 @@ public final class PlayerScriptGameTest {
         GraphAuthoring.wire(model, moveEvent, "triggered", byEvent, "trigger");
         GraphAuthoring.wire(model, moveEvent, "perspective", byEvent, "perspective");
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(640, 0), CharacterIntentBlock.MOVE);
-        // ⚠️ BOTH detached views into the same statement, which is how "third person" is said with a
-        // switch — and the mirror view being a third-person one is the case that would otherwise be
-        // quietly dropped
+        // both detached views into the same statement, which is how "third person" is said with a switch; the mirror
+        // view counting as third person is the case that would otherwise be quietly dropped
         GraphAuthoring.wire(model, byEvent, "thirdPersonBack", setMove, "trigger");
         GraphAuthoring.wire(model, byEvent, "thirdPersonFront", setMove, "trigger");
         GraphAuthoring.wire(
@@ -287,22 +265,17 @@ public final class PlayerScriptGameTest {
     // ---- tests ----
 
     /**
-     * ⚠️ <b>The one that says the whole chain is connected.</b>
-     *
-     * <p>An action worth (1, 0) becomes a body walking forward, through a graph, in one tick. Every
-     * link is load-bearing and none of them reports its own failure: an entry that never runs, a
-     * reader that answers zero, a writer that reaches a builder nobody reads, a request that is
-     * gathered and not applied — all of them present as a character standing still.
+     * The whole chain is connected: an action worth (1, 0) becomes a body walking forward, through a graph, in one tick.
+     * No link reports its own failure — an entry that never runs, a reader answering zero, a writer reaching a builder
+     * nobody reads, a request gathered and not applied all look like a character standing still.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aScriptTurnsAnActionIntoMovement(GameTestHelper helper) {
         installSource();
         try {
-            // ⚠️ Nothing asked for while the tree is built. The fixture's build runs a tick, so
-            // an action set beforehand would already have moved the body by the time the "standing
-            // still" assertion below runs — and that assertion is the one that makes the next line
-            // mean anything.
+            // nothing asked for while the tree is built: the build runs a tick, and an action set beforehand would move
+            // the body before the "standing still" assertion that gives the next one its meaning
             StudioEntity entity = scripted(helper);
             MovementComponent mover = ESEntityRuntime.mover(entity);
             if (mover == null) {
@@ -346,8 +319,8 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️ <b>A button a script ticks reaches the solver</b> — Prone, the one that used to be claimed by name from
-     * a pool of spare bits and is now a field of the character block like Jump.
+     * A button a script ticks reaches the solver — Prone, once claimed by name from a pool of spare bits, now a field
+     * of the character block like Jump.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -418,13 +391,13 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A block another feature declared goes from a script to the solver</b>, with no node written for it
-     * and nothing in the mod knowing its name — Unreal's {@code Add Data To Collection} with a project's own
-     * struct. And under each field's own rule: a tap that is over before the tick is taken still presses the
-     * button (every frame's), while the value is the last frame's — which, once the key is up, said nothing.
+     * A block another feature declared goes from a script to the solver, with no node written for it and nothing in the
+     * mod knowing its name — Unreal's {@code Add Data To Collection} with a project's own struct. Each field under its
+     * own rule: a tap over before the tick is taken still presses the button (every frame's), while the value is the
+     * last frame's, which once the key is up said nothing.
      *
-     * <p>⚠️ This could not have passed before the fields existed: the frame cache was handed to the request by
-     * one hand-written line per character field, so a block a script wrote never left the cache.
+     * <p>Guards the hand-copy this replaced: the frame cache reached the request by one hand-written line per character
+     * field, so a block a script wrote never left the cache.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -481,22 +454,13 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An action that did not fire does not run its handler — asserted through the real
-     * component, on a real entity.</b>
+     * An action that did not fire does not run its handler, asserted through the real component on a real entity — the
+     * claim the event redesign was made for, at the layer that turns "what fired" into "what runs".
      *
-     * <p>The claim the whole event redesign was made for, at the layer that decides it. Everything
-     * else here hands the runner an entry list; this makes {@code PlayerInputComponent} build one,
-     * which is the code that turns "what fired" into "what runs".
-     *
-     * <p>⚠️ <b>What actually enforces it is the event node, not the host's filter</b> — and finding
-     * that out is why this test exists. Deleting the filter and running every entry unconditionally
-     * leaves every assertion here green, because {@code InputActionEvent} flows no exec pin at all
-     * for an action that did not fire. The filter is pruning: it saves walking the entries, and
-     * removing it changes nothing observable. This is the assertion that says so.
-     *
-     * <p>The distinction matters because the two failures look identical from a distance and are
-     * repaired in different files: a handler running when it should not is a bug in the node's
-     * dispatch, and the host's list is only ever a question of how much work was avoided.
+     * <p>What enforces it is the event node, not the host's filter: deleting the filter and running every entry leaves
+     * every assertion here green, because {@code InputActionEvent} flows no exec pin for an action that did not fire. The
+     * filter only saves walking the entries. So a handler running when it should not is a bug in the node's dispatch,
+     * not in the host's list.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -511,8 +475,7 @@ public final class PlayerScriptGameTest {
             }
             int proneBit = MoveFlags.PRONE;
 
-            // only Move is firing. Prone's event node is in the graph and its handler would set a
-            // flag if it ran — so the flag's absence is the filter doing its job
+            // only Move is firing; Prone's handler would set a flag if it ran
             say(MOVE, InputValue.of(1f, 0f), true);
             ESGameTestHelpers.frameThenTick(entity);
             int flags = mover.consumedInput().flags;
@@ -526,8 +489,8 @@ public final class PlayerScriptGameTest {
                     !MoveFlags.has(flags, proneBit));
             assertTrue(helper, "nor from that one", !MoveFlags.has(flags, MoveFlags.JUMP));
 
-            // and the same graph does carry it the moment that action fires, so the assertion above
-            // is about the filter rather than about prone being unreachable
+            // and the same graph carries it once that action fires, so the assertion above is about the handler not
+            // running rather than prone being unreachable
             say(PRONE, InputValue.of(true), true);
             ESGameTestHelpers.frameThenTick(entity);
             assertTrue(
@@ -541,11 +504,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * The request that goes on the wire carries what the script asked for.
-     *
-     * <p>Separate from the movement assertion above because they fail differently: a body can move
-     * because something else pushed it, and a request can be built and never applied. This reads the
-     * recorded request itself.
+     * The request that goes on the wire carries what the script asked for. Separate from the movement assertion because
+     * they fail differently: a body can move because something else pushed it, and a request can be built and never
+     * applied.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -580,12 +541,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * The graph alone, with no entity and no tree — so a failure here is about the graph and a
-     * failure above is about the wiring.
-     *
-     * <p>Also the only place the <b>entry selection</b> is visible on its own: the runner is handed
-     * the entry nodes to start from, and this hands it the Move event only. A runner that ran
-     * everything regardless would set the jump flag too, and the assertion below says it does not.
+     * The graph alone, with no entity and no tree, so a failure here is about the graph and one above about the wiring.
+     * Also the only place entry selection is visible on its own: the runner is handed the Move event only, and one that
+     * ran everything regardless would set the jump flag too.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -608,8 +566,7 @@ public final class PlayerScriptGameTest {
             builder.reset(0f, 0f);
             var host = new StubHost(builder);
 
-            // ⚠️ Only the Move entry, though Jump is firing too. The host decides which entries are
-            // live; if the runner ran every entry it was given plus the rest, JUMP would be set.
+            // only the Move entry, though Jump is firing too: the host decides which entries are live
             runner.execute(host, 0.05f, entries.subList(0, 1));
             assertTrue(helper, "the runner did not throw", !runner.hasFailed());
             assertTrue(helper, "something wrote into the request", builder.touched());
@@ -625,14 +582,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Nothing pressed runs nothing at all.</b>
-     *
-     * <p>The claim the whole event redesign was made for, and the one that cannot be seen from
-     * anywhere else: with no action firing there are no live entries, so the graph is not walked.
-     * The shape this replaced ran every node in the graph twenty times a second to discover that.
-     *
-     * <p>Asserted by handing the runner an empty entry list and proving the request stayed empty —
-     * a runner that fell back to "run everything" when given nothing would set all three.
+     * Nothing pressed runs nothing at all: with no action firing there are no live entries, so the graph is not walked
+     * (the shape this replaced ran every node twenty times a second to find that out). A runner that fell back to "run
+     * everything" when handed an empty entry list would set all three.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -682,12 +634,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * <b>A frame handler turns the view, and accumulates before it does.</b>
-     *
-     * <p>Unreal's arrangement: {@code AddYawInput} adds into {@code RotationInput} and
-     * {@code UpdateRotation} spends the total once, so two handlers that both want to turn compose
-     * instead of the last one winning. Three frames here must therefore turn three times as far as
-     * one, not the same distance.
+     * A frame handler turns the view, and accumulates before it does — as Unreal's {@code AddYawInput} adds into
+     * {@code RotationInput} and {@code UpdateRotation} spends the total once, so two asks compose instead of the last
+     * one winning.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -726,14 +675,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️ <b>A camera component's pitch limits actually reach the turn.</b>
-     *
-     * <p>{@code CameraLagTest} proves the arithmetic; this proves anything calls it. The two are
-     * worth separating because the wiring is one line in {@code ControllerComponent.turn} and a version
-     * without it passes every arithmetic test there is.
-     *
-     * <p>The script asks to pitch down far past the limit, twice, so that "clamped" is told apart
-     * from "went a bit less far".
+     * A camera component's pitch limits reach the turn. {@code CameraLagTest} proves the arithmetic; this proves anything
+     * calls it — the wiring is one line in {@code ControllerComponent.turn}, and a version without it passes every
+     * arithmetic test. Asked far past the limit, twice, so "clamped" is told apart from "went a bit less far".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -768,7 +712,7 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⭐ <b>Add Control Rotation outside an input handler turns at once</b> — an ability, a Tick, a custom event: the
+     * Add Control Rotation outside an input handler turns at once — an ability, a Tick, a custom event: the
      * frame it ran on is not one the controller's input is collecting, so nothing would spend a turn left for the end
      * of it. Inside a handler it is spent at the end of the frame ({@link #aFrameHandlerTurnsTheView}).
      */
@@ -811,7 +755,7 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⭐ <b>A handler reads how long another action has been going and firing</b> — Get Action Elapsed / Triggered
+     * A handler reads how long another action has been going and firing — Get Action Elapsed / Triggered
      * Seconds, the Input Action event's own two pins for an action other than its own: Move's handler reads Jump's.
      */
     @GameTest(template = "empty")
@@ -852,7 +796,7 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⭐ <b>…from a script on another object of the tree too</b>: a handler's unwired input component is the one it runs
+     * …from a script on another object of the tree too: a handler's unwired input component is the one it runs
      * for, wherever the script is — not one at or below the script's own object, which here has none.
      */
     @GameTest(template = "empty")
@@ -933,19 +877,14 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>…but only the copy that is deciding. A body this machine merely watches is not turned
-     * by this machine's mouse.</b>
+     * …but only the copy that is deciding: a body this machine merely watches is not turned by this machine's mouse.
+     * {@link PlayerInputComponent#produceInput} is pulled by a mover, which only pulls when predicting; but
+     * {@code updateFrame} is pushed by the frame driver over every tree on every tracked entity, and {@code ActionSource}
+     * is one instance because there is one keyboard. So a client watching four other players wearing this prefab once
+     * turned all four with its mouse.
      *
-     * <p>The asymmetry that made this necessary: {@link PlayerInputComponent#produceInput} is
-     * <i>pulled</i> by a mover and a mover only pulls when it is predicting, so a component riding
-     * somebody else's player is never asked. {@code updateFrame} is <i>pushed</i>, by the frame
-     * driver, over every tree on every tracked entity — and {@code ActionSource} has one instance
-     * because there is one keyboard. So on a client watching four other players wearing this prefab,
-     * moving the mouse turned all four of them.
-     *
-     * <p>Invisible in single player, invisible in every test that holds a key, and it needs a second
-     * client <i>and</i> a mouse to see. So it is asserted here instead, by taking the one thing that
-     * distinguishes the two copies — the role — and putting it back afterwards.
+     * <p>Invisible in single player and in every test that holds a key — it needs a second client and a mouse — so it
+     * is asserted here by switching the one thing that tells the two copies apart, the role.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -971,8 +910,8 @@ public final class PlayerScriptGameTest {
                     entity.getYRot(),
                     1e-4f);
 
-            // …and the same call on a copy that IS deciding does turn it, or the check above would
-            // pass just as well against an updateFrame that had stopped working altogether
+            // the same call on a copy that is deciding does turn it, or the check above would pass against an
+            // updateFrame that had stopped working altogether
             mover.assumeRole(MovementRole.AUTHORITY);
             input.updateFrame(1f / 240f);
             assertEq(
@@ -1014,19 +953,12 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A tap that begins and ends between two simulation ticks still reaches the request.</b>
+     * A tap that begins and ends between two simulation ticks still reaches the request. Handlers run per frame, the
+     * request is assembled per tick, so a press can start, trigger and complete inside one tick; by the time the mover
+     * pulls, the action's instantaneous event is {@code NONE}.
      *
-     * <p>Handlers run on the frame an action does something; the request is assembled once a tick.
-     * A press can therefore start, trigger and complete across frames that all fall inside one tick,
-     * and by the time the mover pulls, the action's instantaneous event is {@code NONE} - a consumer
-     * reading it sees a player who pressed nothing.
-     *
-     * <p>What carries it across is {@code IntentFrames}: the union of every button any frame since the
-     * last tick pressed. This is the assertion that union exists, and it is the reason the per-action
-     * latch that used to do the same job one layer down could be deleted.
-     *
-     * <p>⚠️ Every other fixture here holds a key for whole ticks, so nothing else in the suite can
-     * tell "reads the last frame" from "reads the union".
+     * <p>What carries it is {@code IntentFrames}, the union of every button any frame since the last tick pressed. Every
+     * other fixture here holds a key for whole ticks, so only this tells "reads the last frame" from "reads the union".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1068,13 +1000,10 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The union is taken once. A tick that already read a tap must not read it again.</b>
-     *
-     * <p>Without the clear in {@code IntentFrames.drainInto}, one press would set {@code JUMP} on every
-     * request for the rest of the session - a character that jumps for ever from one tap, which no test
-     * that only looks at the tick after the press can see. (A key still held in the last frame is
-     * handed on again by a tick no frame fell in — {@link #aKeyHeldThroughATickWithNoFrameIsStillHeld};
-     * this tap was let go.)
+     * The union is taken once: a tick that already read a tap must not read it again. Without the clear in
+     * {@code IntentFrames.drainInto}, one tap jumps for ever, which no test looking only at the tick after the press can
+     * see. (A key still held in the last frame is handed on again by a tick no frame fell in —
+     * {@link #aKeyHeldThroughATickWithNoFrameIsStillHeld}; this tap was let go.)
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1112,14 +1041,10 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The push is a level: the last frame wins, and frames do not add up.</b>
-     *
-     * <p>Two frames inside one tick, each asking for a full push. The tick must see <b>one</b> full
-     * push, not two - otherwise how far a character walks would depend on the frame rate, which is
-     * the whole reason the cache is reset per frame rather than per tick.
-     *
-     * <p>Unreal assigns for the same reason ({@code CachedMoveInputIntent.X = Clamp(...)},
-     * {@code MoverExamplesCharacter.cpp:307}) rather than accumulating.
+     * The push is a level: the last frame wins and frames do not add up. Two full pushes inside one tick are one full
+     * push, or how far a character walks would depend on the frame rate — why the cache is reset per frame, not per tick.
+     * Unreal's {@code OnMoveTriggered} assigns {@code CachedMoveInputIntent} rather than accumulating, for the same
+     * reason.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1152,15 +1077,12 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️ <b>One key, two behaviours, chosen by which perspective the player is looking through.</b>
+     * One key, two behaviours, chosen by the perspective. An author gates a binding on the perspective with a context
+     * filtered to one ({@code InputContextDef.perspective}), and within a handler with this node; both read the installed
+     * {@link ActionSource}, so they cannot disagree about which perspective a frame was in.
      *
-     * <p>The graph half of the vanilla-interaction work: an author gates a binding on the perspective
-     * by putting it in a context filtered to one ({@code InputContextDef.perspective}), and gates
-     * <i>within</i> a handler with this node. Both halves read the same measurement — the installed
-     * {@link ActionSource} — so they cannot disagree about which perspective a frame was in.
-     *
-     * <p>Three perspectives, because the third is the one that would quietly not be third person: the
-     * mirror view is a detached camera and an author who said "third person" means it too.
+     * <p>Three perspectives, because the mirror view is the one that would quietly not count as third person, and an
+     * author who said "third person" means it too.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1209,15 +1131,10 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Letting go empties the request, and no release handler wrote a zero.</b>
-     *
-     * <p>The script has one wire: {@code Move triggered -> Set Character Input (Move)}. When the key comes up the
-     * action stops triggering, so that handler does not run - and the tick reads nothing because the
-     * frame cache was reset and nobody filled it, not because anything cleared it.
-     *
-     * <p>This is the property the whole "reset per frame, above the isEmpty return" shape exists for,
-     * and it is what Unreal needs {@code OnMoveCompleted} to do by hand
-     * ({@code MoverExamplesCharacter.cpp:314}).
+     * Letting go empties the request, and no release handler wrote a zero. When the key comes up the handler does not
+     * run, and the tick reads nothing because the frame cache was reset and nobody filled it. The property the "reset
+     * per frame, above the isEmpty return" shape exists for; Unreal's example needs {@code OnMoveCompleted} to zero it by
+     * hand.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1251,11 +1168,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A simulation tick that contained no frame at all keeps the last frame's push.</b>
-     *
-     * <p>Below about 20 fps this happens for real. The cache is a level and is only reset by a frame,
-     * so a tick that saw none reads the last one - a held key stays held. Clearing it per tick
-     * instead would drop input on exactly the machines that can least afford it.
+     * A simulation tick that contained no frame keeps the last frame's push — real below about 20 fps. The cache is only
+     * reset by a frame, so a held key stays held; clearing it per tick would drop input on the machines that can least
+     * afford it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1286,11 +1201,9 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>…and so does a key: held in the last frame, it is held on a tick no frame fell in.</b>
-     *
-     * <p>The level case above always worked; the buttons did not — what carried them was a union of
-     * the frames since the last tick, and a tick that had no frames had an empty one. Below 20 fps a
-     * held crouch stood up for a tick and went down again.
+     * …and so does a key: held in the last frame, it is held on a tick no frame fell in. Buttons once rode only the
+     * union of the frames since the last tick, empty on a tick with none, so below 20 fps a held crouch stood up for a
+     * tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1328,7 +1241,7 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⭐ <b>Every character field a script can tick reaches the request</b> — through one node, pins set as
+     * Every character field a script can tick reaches the request — through one node, pins set as
      * constants, the way an author sets them in the editor. Move and the buttons have tests of their own;
      * these are the rest, and Control Rotation is the one field whose value is two pins.
      */
@@ -1408,12 +1321,12 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * <b>A block the body's mover reads nothing of is said once; the character block, which every mover reads, is
-     * not.</b> The dash block is read by no mover here; a character mover's modes name the character block, and a
-     * mover that named nothing would still read it, because the base class hands it to the simulation.
+     * A block the body's mover reads nothing of is said once; the character block, which every mover reads, is not. The
+     * dash block is read by no mover here; a character mover's modes name the character block, and a mover that named
+     * nothing would still read it, because the base class hands it to the simulation.
      *
-     * <p>⚠️ Said once per session, so a run where another test wrote the dash block first already has the key;
-     * what this proves beyond the key is what the warning is decided by.
+     * <p>Said once per session, so a run where another test wrote the dash block first already has the key; what this
+     * proves beyond the key is what the warning is decided by.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1450,16 +1363,12 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The five exec pins fire on the five transitions, and only on their own.</b>
+     * The exec pins fire on their own transitions and only on them — what the node exists for: the pure node with one
+     * boolean output it replaced could not say "on release" at all. Exercised: Started, Triggered, Completed; a plain
+     * button with no triggers never goes Ongoing, so Ongoing and Canceled are not reached here.
      *
-     * <p>This is the assertion the node exists for. What it replaced was a pure node with one
-     * boolean output, so "the key went down" and "the key came up" and "the hold reached its time"
-     * were the same fact seen through a value — an author could not express "on release" at all, and
-     * the graph ran every tick to discover which of them had happened.
-     *
-     * <p>Each pin writes a <b>different flag</b>, so what ran is readable off the request. Wiring
-     * them all to one flag would pass against a node that fired every pin at once, which is the
-     * likeliest way to get this wrong.
+     * <p>Each pin writes a different flag, so what ran is readable off the request; one flag for all would pass against
+     * a node that fired every pin at once.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1505,7 +1414,7 @@ public final class PlayerScriptGameTest {
                     MoveFlags.has(released, MoveFlags.SNEAK));
             assertTrue(helper, "and stops triggering", !MoveFlags.has(released, MoveFlags.SPRINT));
 
-            // idle: nothing at all, which is the tick that used to cost a whole graph walk
+            // idle: nothing at all
             driver.frame(null);
             assertEq(helper, "and an idle tick asks for nothing", MoveFlags.NONE, flagsAfter(runner, entries));
             helper.succeed();
@@ -1527,9 +1436,8 @@ public final class PlayerScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel entry = event(model, JUMP, 0);
-        // ⚠️ TWO of them, in sequence. With one, "accumulates" and "assigns" produce the same
-        // number and a mutation between them changes nothing — which is what a first version of
-        // this fixture proved by surviving exactly that mutation.
+        // two of them, in sequence: with one, "accumulates" and "assigns" give the same number (a first version of this
+        // fixture survived exactly that mutation)
         NodeModel first = GraphAuthoring.addFunction(
                 model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 0));
         GraphAuthoring.setInputConstant(first, "look", new Vector2f(TURN_BY, 0f));
@@ -1627,8 +1535,7 @@ public final class PlayerScriptGameTest {
                     mover.horizontalSpeed() > 0.5f);
 
             jumper.setEnabled(true);
-            // one frame and tick, not two: the switch is read on the spot, a second would hide a
-            // tick of latency
+            // one frame and tick, not two: the switch is read on the spot, and a second would hide a tick of latency
             ESGameTestHelpers.frameThenTick(entity);
             assertTrue(
                     helper,
@@ -1829,9 +1736,8 @@ public final class PlayerScriptGameTest {
                 other.setScriptRef(SECOND_REF);
                 root.addComponent(other);
             }
-            // A camera too, at its defaults — which are vanilla's, so every test that does not
-            // touch it is unaffected. It is here so that the one that DOES touch it
-            // (aCamerasPitchLimitStopsTheTurn) has something to configure without a second prefab.
+            // a camera at its defaults, which are vanilla's, so tests that do not touch it are unaffected; here so
+            // aCamerasPitchLimitStopsTheTurn has something to configure without a second prefab
             root.addComponent(new CameraComponent());
             if (reshape != null) {
                 reshape.accept(root); // a test that wants the input component somewhere else

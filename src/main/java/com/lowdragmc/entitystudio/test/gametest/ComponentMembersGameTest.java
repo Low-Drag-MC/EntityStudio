@@ -109,7 +109,7 @@ public final class ComponentMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A graph zooms the arm, widens the lens, picks the slot a renderer draws and holds the clip</b> — each Set
+     * <b>A graph zooms the arm, widens the lens, picks the slot a renderer draws and holds the clip</b> — each Set
      * on the component of that kind under the script's object, read back off the component itself; and the item a
      * renderer draws comes out as a copy, so the graph holding it cannot change the picture.
      */
@@ -181,7 +181,7 @@ public final class ComponentMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A graph resizes the body it walks in</b> — Set Body Size, the step height and the collision profile,
+     * <b>A graph resizes the body it walks in</b> — Set Body Size, the step height and the collision profile,
      * each worn by the entity at once rather than at the mover's next tick, and read back through the getters,
      * the scaled one with the body's own scale in it.
      */
@@ -265,7 +265,7 @@ public final class ComponentMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A hit's run and a damage's run answer their own questions</b> — the attack's tags and Set By Caller rows
+     * <b>A hit's run and a damage's run answer their own questions</b> — the attack's tags and Set By Caller rows
      * from the hit, and Set Damage / Get Damage / Cancel Damage on the damage being offered — and nothing else's: the
      * same graph with no hit behind it answers the defaults.
      */

@@ -25,12 +25,11 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>A prediction against the world it is predicting</b>.
+ * A prediction against the world it is predicting.
  *
- * <p>{@code MovePredictorTest} proves the predictor agrees with the solver, which is the property
- * that matters and is asserted on the same floats. What only a world can add is that the thing
- * being predicted is <b>this body</b> — that the mover's own state, settings, modes and modifiers
- * are the ones run forward, rather than a fresh set that happens to look similar.
+ * <p>{@code MovePredictorTest} proves the predictor agrees with the solver, asserted on the same floats. What only a
+ * world can add is that the thing predicted is this body: the mover's own state, settings, modes and modifiers are
+ * the ones run forward, rather than a fresh set that happens to look similar.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovePredictionGameTest {
@@ -40,7 +39,7 @@ public final class MovePredictionGameTest {
     private static final float DT = 1f / 20f;
 
     /**
-     * ⭐⭐⭐ <b>A script asks where the fall ends</b> — Predict Movement, the mover's script function: the answer Java
+     * A script asks where the fall ends through Predict Movement, the mover's script function: the answer Java
      * gets from the same state, read at the end of the look ahead, and a mode that is not on the ground.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
@@ -83,14 +82,12 @@ public final class MovePredictionGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A predicted fall is where the body actually falls to.</b>
+     * A predicted fall is where the body actually falls to.
      *
-     * <p>Falling is the case a collision-free prediction can be held to: there is nothing in the
-     * way, so "every step was taken in full" is what really happens. A walking body would diverge
-     * within a step or two, and correctly — the prediction has no floor to find and says so on its
-     * mode, which the next test is about.
-     *
-     * <p>⚠️ Spawned high and dropped, so the whole comparison happens in the air.
+     * <p>Falling is the case a collision-free prediction can be held to: nothing is in the way, so "every step was
+     * taken in full" is what really happens. A walking body would diverge within a step or two, and correctly: the
+     * prediction has no floor to find and says so on its mode ({@link #aPredictionHasNoGroundAndSaysSo}). Spawned
+     * high and dropped, so the whole comparison happens in the air.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -127,12 +124,9 @@ public final class MovePredictionGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A prediction has no ground, and says so.</b>
-     *
-     * <p>This is the limitation that would otherwise be found by an author whose AI walked off a
-     * cliff it had been told it was standing on. A walking body predicted forward finds no floor —
-     * there is no world in a prediction to find one in — so it is falling within a step or two, and
-     * {@code modeAt} is where that is visible.
+     * A prediction has no ground, and says so: otherwise an author would find out from an AI walking off a cliff it
+     * had been told it was standing on. A walking body predicted forward finds no floor (a prediction has no world
+     * to find one in), so it is falling within a step or two, and {@code modeAt} is where that is visible.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -140,9 +134,8 @@ public final class MovePredictionGameTest {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
         MovementComponent mover = MoverPrefabs.give(entity);
-        // ⚠️ Landed and left standing, not driven. Walked for half a second it leaves the floor
-        // this helper builds and is genuinely falling — which fails this test for a reason that has
-        // nothing to do with prediction.
+        // Landed and left standing, not driven: walked for half a second it leaves the floor this helper builds and
+        // is genuinely falling, which fails this test for a reason that has nothing to do with prediction.
         for (int i = 0; i < 10; i++) {
             ESGameTestHelpers.tick(entity);
         }
@@ -168,12 +161,9 @@ public final class MovePredictionGameTest {
     }
 
     /**
-     * ⚠️ <b>Asking for more than last time gets more than last time.</b>
-     *
-     * <p>The trajectory is built on first use and kept, so a mover that predicted four samples once
-     * holds a four-sample buffer for ever. Without growing it, every later ask is silently truncated
-     * to whatever the first caller happened to want — and the caller reads a short path with no
-     * indication that it asked for a long one.
+     * Asking for more than last time gets more than last time. The trajectory is built on first use and kept; without
+     * growing it, every later ask is silently truncated to whatever the first caller wanted, and the caller reads a
+     * short path with no sign that it asked for a long one.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)

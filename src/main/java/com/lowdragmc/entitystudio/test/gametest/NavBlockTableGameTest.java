@@ -32,7 +32,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the navigation block table makes of real block states</b> (doc 50 §4.4) — the vanilla
+ * What the navigation block table makes of real block states (doc 50 §4.4) — the vanilla
  * classification, with the registry and the tags a server has.
  *
  * <p>The builder's rules over these infos are {@code NavSectionBuilderTest}'s; this is the other half:
@@ -102,7 +102,7 @@ public final class NavBlockTableGameTest {
     }
 
     /**
-     * ⭐ <b>The stair: two half steps from its front, one whole step from its back or sides</b> — what makes
+     * The stair: two half steps from its front, one whole step from its back or sides — what makes
      * a staircase walkable rather than hopped (doc 50 §4.9 ①).
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -371,7 +371,7 @@ public final class NavBlockTableGameTest {
     }
 
     /**
-     * <b>A mod's own path hooks are noticed</b> — the other half of "vanilla has none": a block class that
+     * A mod's own path hooks are noticed — the other half of "vanilla has none": a block class that
      * overrides one is worked out per position, inherited or not; the trapdoor's own ladder hook (the hatch
      * rule) is not, a mod trapdoor that changes it is.
      */

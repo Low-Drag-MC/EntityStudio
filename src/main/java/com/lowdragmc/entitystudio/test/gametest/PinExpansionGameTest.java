@@ -34,7 +34,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>A parameter drawn as more than one pin</b> (doc 47 §13.3, {@link PinExpansion}) — through the member nodes every
+ * A parameter drawn as more than one pin (doc 47 §13.3, {@link PinExpansion}) — through the member nodes every
  * function is placed as, on a type of this test's own, so what is asserted is the framework and nothing a gameplay type
  * adds: where the pins stand, what a new choice redraws, what a save keeps, and what the call is handed.
  */
@@ -138,7 +138,7 @@ public final class PinExpansionGameTest {
     }
 
     /**
-     * ⭐ <b>An expanded pin named as one of the function's own parameters is left out</b> — Unreal's
+     * An expanded pin named as one of the function's own parameters is left out — Unreal's
      * {@code CreatePinsForClass} skips a property whose name the node already has a pin of — and what it would have
      * carried is what the expansion has no pin for.
      */
@@ -182,7 +182,7 @@ public final class PinExpansionGameTest {
     }
 
     /**
-     * ⭐ An expanding parameter is drawn as the pins its choice gives, where it stands — between the plain parameters
+     * An expanding parameter is drawn as the pins its choice gives, where it stands — between the plain parameters
      * either side, each pin under the parameter's name — with its choice as an option named for it, and two of them
      * each keep their own.
      */
@@ -215,7 +215,7 @@ public final class PinExpansionGameTest {
         helper.succeed();
     }
 
-    /** ⭐ A new choice redraws its own parameter's pins and leaves the other's, and what was typed into them. */
+    /** A new choice redraws its own parameter's pins and leaves the other's, and what was typed into them. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aNewChoiceRedrawsOnlyItsOwnPins(GameTestHelper helper) {
@@ -257,7 +257,7 @@ public final class PinExpansionGameTest {
 
     private static final String DESCRIBED = "a|box width=4.0 height=3.0*|7|ball radius=2.0|z";
 
-    /** ⭐ The call is handed what the expansion puts together from the choice and the pins — wired or typed in. */
+    /** The call is handed what the expansion puts together from the choice and the pins — wired or typed in. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anExpandedArgumentIsPutTogetherFromItsPins(GameTestHelper helper) {
@@ -266,7 +266,7 @@ public final class PinExpansionGameTest {
         helper.succeed();
     }
 
-    /** ⭐ A saved node comes back with its choices, the pins they gave, what was typed into them and the wire. */
+    /** A saved node comes back with its choices, the pins they gave, what was typed into them and the wire. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSavedNodeComesBackWithItsChoices(GameTestHelper helper) {
@@ -294,7 +294,7 @@ public final class PinExpansionGameTest {
     }
 
     /**
-     * ⭐ A choice that cannot be read where the graph loads — what it names has not loaded on this side — keeps the pins it
+     * A choice that cannot be read where the graph loads — what it names has not loaded on this side — keeps the pins it
      * was saved with, their values and wires, writes them down again when saved, and the call is still put together.
      */
     @GameTest(template = "empty")
@@ -336,7 +336,7 @@ public final class PinExpansionGameTest {
         helper.succeed();
     }
 
-    /** ⭐ A node whose function is gone keeps its choices with its pins, ready to be pointed at another. */
+    /** A node whose function is gone keeps its choices with its pins, ready to be pointed at another. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMissingFunctionKeepsItsChoices(GameTestHelper helper) {

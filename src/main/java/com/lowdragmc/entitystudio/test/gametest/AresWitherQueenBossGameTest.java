@@ -77,7 +77,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>The Wither Queen boss's brain</b> ({@link AresWitherQueenBoss}, doc 52 §4.18.8, §4.19.10) as the example builds it —
+ * The Wither Queen boss's brain ({@link AresWitherQueenBoss}, doc 52 §4.18.8, §4.19.10) as the example builds it —
  * her tree with its three phases, her graph-written nodes, her senses, her bar, her own set and her toughness — on a body
  * with no model. Her moves are stood in for by abilities carrying their tags and holding {@code state.ares.acting} a
  * quarter of a second (the first three light stages opening the next one's window a tenth in, her ultimate started by its
@@ -95,7 +95,7 @@ public final class AresWitherQueenBossGameTest {
     private AresWitherQueenBossGameTest() {}
 
     /**
-     * Where she stands on the deck, facing south (+z) down it: the players are stood straight ahead of her. ⚠️ Every test's
+     * Where she stands on the deck, facing south (+z) down it: the players are stood straight ahead of her. Every test's
      * timing but {@link #aTargetBehindHerIsTurnedToBeforeAMoveIsPicked}'s rests on it: a player more than 30° off has her
      * go to turn before each pick — here, where she cannot turn ({@link #ROTATE_REF}), a second each.
      */
@@ -106,7 +106,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String TREE_REF = "estest:ares_boss/brain";
     private static final String NODE_REF = "estest:ares_boss/";
     /**
-     * Her Rotate To Look movement graph, as her Rotate To Face names it. ⚠️ Queued by name from the side's own library
+     * Her Rotate To Look movement graph, as her Rotate To Face names it. Queued by name from the side's own library
      * ({@code LayeredMoveClass.create}), which a test's library is not — so here she does not rotate: the rotation itself
      * is {@link #rotateToLookTurnsHerTowardWhereSheLooksNoFasterThanSheTurns}, and rotating in a world the boss
      * scenario's.
@@ -161,7 +161,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String WAKES = "ares_boss_wakes";
 
     /**
-     * ⭐ <b>Asleep until she sees a player near, then up with her bar and her eyes on them</b>: twenty blocks straight ahead
+     * Asleep until she sees a player near, then up with her bar and her eyes on them: twenty blocks straight ahead
      * — in her cone, past what she notices — she sleeps on, knows of nobody, her bar hidden, nothing started; ten blocks
      * ahead she wakes, her entrance first, her bar up, her focus on them.
      */
@@ -190,8 +190,7 @@ public final class AresWitherQueenBossGameTest {
                         boss.in(AresWitherQueenBoss.INTRO_STATE) && boss.started.equals(List.of(INTRO)),
                         "her entrance first: " + boss.states() + ", " + boss.started))
                 // shown: whose screens it is on is the bar's audience (BossBarGameTest), and a mock player is sent a
-                // body
-                // only once it acknowledges its chunks, as a client does
+                // body only once it acknowledges its chunks, as a client does
                 .thenWaitUntil(() -> helper.assertTrue(boss.bar.isVisible(), "⭐ her bar up"))
                 .thenWaitUntil(() -> helper.assertTrue(
                         boss.controller.getFocusActor() == player,
@@ -206,7 +205,7 @@ public final class AresWitherQueenBossGameTest {
 
     private static final String STRUCK = "ares_boss_struck";
 
-    /** ⭐ <b>A blow from far off wakes her</b>: a player twenty-five blocks ahead, unseen, strikes her — she wakes, on them. */
+    /** A blow from far off wakes her: a player twenty-five blocks ahead, unseen, strikes her — she wakes, on them. */
     @GameTest(template = "nav_area", batch = STRUCK, timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
     public static void aBlowFromFarOffWakesHer(GameTestHelper helper) {
@@ -238,7 +237,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String NEAR_BATCH = "ares_boss_near";
 
     /**
-     * ⭐ <b>Near, her near moves — and a move cooling down is passed over until it cools</b>: two blocks off, twenty picks
+     * Near, her near moves — and a move cooling down is passed over until it cools: two blocks off, twenty picks
      * with skills A and C cooling are never a far move, never skill B's heal (she is unhurt), never A or C; cooled, A or C
      * comes. And every light chain runs its four stages in order, each as the one before opens its window.
      */
@@ -310,7 +309,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String NEAR_LASER = "ares_boss_near_laser";
 
     /**
-     * ⭐ <b>Near, her big laser now and then too</b> (the user, 10-27: 被近战几乎不会触发大激光，我希望也有概率触发): two blocks
+     * Near, her big laser now and then too (the user, 10-27: 被近战几乎不会触发大激光，我希望也有概率触发): two blocks
      * off, skills A and C cooling, her picks — her light chain and her double slash much likelier — sooner or later
      * include it. Its score there is not nothing.
      */
@@ -336,7 +335,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String TRACKS = "ares_boss_tracks";
 
     /**
-     * ⭐ <b>Her big laser's Track is kept on whoever she is after</b>: twelve blocks off, the scythe cooling, she fires it
+     * Her big laser's Track is kept on whoever she is after: twelve blocks off, the scythe cooling, she fires it
      * — and while its state is on, her warp target {@code Track} (what its window turns her after) follows the player;
      * moves on to a second, nearer one as her senses do; is taken away once she knows of nobody, the laser still firing;
      * and is gone once the laser is over. The turning itself is the boss scenario's, in a world.
@@ -407,7 +406,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String FAR_BATCH = "ares_boss_far";
 
     /**
-     * ⭐ <b>Further off, her far moves — and her heal once she is hurt</b>: twelve of her blocks off — twelve at a
+     * Further off, her far moves — and her heal once she is hurt: twelve of her blocks off — twelve at a
      * player's height, grown with her ({@link AresWitherQueenBoss#SIZE}) — picks are only the scythe and the big laser
      * (the dash's reach ends there); with those two cooling there is nothing for her to do, not even her heal, unhurt; at
      * half her health, her heal comes. Woken nearer first: that far is past her sight, which does not grow with her.
@@ -463,14 +462,14 @@ public final class AresWitherQueenBossGameTest {
     private static final String FACES = "ares_boss_faces";
 
     /**
-     * ⭐ <b>The target behind her is turned to before a move is picked</b> — she faces west, not south, so that her facing
+     * The target behind her is turned to before a move is picked — she faces west, not south, so that her facing
      * read wrong, or not at all, answers differently (a mirrored way to the player is {@code ActorLibraryGameTest}'s).
      * Struck from 120° round and through her entrance, she picks nothing and goes to turn (Face; here she cannot turn —
      * see {@link #ROTATE_REF}). Stood 20° off, past the ten she stops turning at, she stays in Face — and a blow then
      * staggers her not: she holds what her moves hold. Stood 5° off, a move comes at once — not after the second she gives
      * a turn. Stood 20° off again, inside the 30° she picks at, the next ones come straight away, never turning.
      *
-     * <p>⚠️ Three blocks off at 5°, ten million blocks out, where a position in a graph — a float — is a whole block: in a
+     * <p>Three blocks off at 5°, ten million blocks out, where a position in a graph — a float — is a whole block: in a
      * graph's own vectors the way to the player could be some twenty degrees out, past the ten she stops turning at. Get
      * Horizontal Dot Product To works it out in doubles.
      */
@@ -532,7 +531,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String RECOVERS = "ares_boss_recovers";
 
     /**
-     * ⭐ <b>A stagger's committed part is waited out before anything is chosen</b> (Recover): fighting a player straight
+     * A stagger's committed part is waited out before anything is chosen (Recover): fighting a player straight
      * ahead, a committed window held on her — a stagger's, as one that caught her walking up holds it — and from the end
      * of the move under way she picks nothing while it is held; let go of, she picks again.
      */
@@ -568,7 +567,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String TURNS = "ares_boss_turns";
 
     /**
-     * ⭐ <b>Rotate To Look: toward where she looks, the short way, no faster than she turns, over within ten degrees</b> —
+     * Rotate To Look: toward where she looks, the short way, no faster than she turns, over within ten degrees —
      * her movement graph ({@link AresWitherQueenBoss#rotateToLook}) run as her mover runs it. Looking 120° round either
      * way, she turns at her turning rate that way, moving nowhere, and is not done; looking across the ±180° seam, she
      * turns the short way through it; five degrees off, she closes it in the tick and is done.
@@ -590,7 +589,7 @@ public final class AresWitherQueenBossGameTest {
         input.dt = 0.05f;
         MoveState state = new MoveState();
 
-        // ⚠️ with nobody's look, where she faces now — not the facing the request held: no turn back to it
+        // with nobody's look, where she faces now — not the facing the request held: no turn back to it
         state.yaw = 0f;
         input.controlYaw = 120f;
         ProposedMove still = new ProposedMove();
@@ -659,8 +658,8 @@ public final class AresWitherQueenBossGameTest {
     private static final String PHASES = "ares_boss_phases";
 
     /**
-     * ⭐ <b>At three fifths of her health she breaks off and turns to phase two, once; below a quarter she is berserk, her
-     * ultimate at the target</b> (doc 52 §4.19.10): four blocks off, the moves that would crowd it out cooling, phase one's
+     * At three fifths of her health she breaks off and turns to phase two, once; below a quarter she is berserk, her
+     * ultimate at the target (doc 52 §4.19.10): four blocks off, the moves that would crowd it out cooling, phase one's
      * picks are never her ultimate; struck to 55% in the middle of a move, she turns at once — the move cut, her turn the
      * next thing started — and is then in phase two, her turn made once however long she fights there, its picks never her
      * ultimate either; struck to a fifth, from her next move she is berserk, and her ultimate comes, sent to the player's
@@ -728,7 +727,7 @@ public final class AresWitherQueenBossGameTest {
                         "⭐ berserk: her ultimate comes — " + boss.started.subList(mark[0], boss.started.size())))
                 .thenExecute(() -> {
                     Vector3f at = boss.aimedAt.getLast();
-                    // ⚠️ as her script reads a position — a float vector: a GameTest stands some twelve million blocks
+                    // as her script reads a position — a float vector: a GameTest stands some twelve million blocks
                     // out, where a float is good to a block
                     Vector3f feet = new Vector3f((float) player.getX(), (float) player.getY(), (float) player.getZ());
                     helper.assertTrue(
@@ -754,7 +753,7 @@ public final class AresWitherQueenBossGameTest {
     }
 
     /**
-     * ⭐ <b>Her tag table declares every tag of hers</b>: each one her tree, her abilities and her team read — a row taken
+     * Her tag table declares every tag of hers: each one her tree, her abilities and her team read — a row taken
      * out of it would not have failed anything before, a tag being made on the spot by whatever names it.
      */
     @GameTest(template = "empty")
@@ -784,7 +783,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String THRESHOLDS = "ares_boss_thresholds";
 
     /**
-     * ⭐ <b>The two thresholds are their own boundaries, and the two rulings hold</b> (doc 52 §4.19.12 decisions 1 and 3):
+     * The two thresholds are their own boundaries, and the two rulings hold (doc 52 §4.19.12 decisions 1 and 3):
      * at exactly three fifths she turns (at or below); healed back over three fifths after turning she stays in phase two
      * and never turns again; at exactly a quarter she is berserk from her next move (at or below), the move she is in not
      * cut. And from her first pick to her last she never once falls back to sleep between moves — each move's state ends
@@ -800,7 +799,7 @@ public final class AresWitherQueenBossGameTest {
         player(helper, 4);
         int[] mark = new int[2];
         boolean[] slept = new boolean[1];
-        // ⚠️ exact shares: three fifths of four hundred is 240 to the float, where 0.6f × 400 is not
+        // exact shares: three fifths of four hundred is 240 to the float, where 0.6f × 400 is not
         float threeFifths = boss.body.getMaxHealth() * 3f / 5f;
         float quarter = boss.body.getMaxHealth() / 4f;
         helper.startSequence()
@@ -835,7 +834,7 @@ public final class AresWitherQueenBossGameTest {
                 .thenExecute(() -> helper.assertTrue(
                         boss.started.stream().filter(TURN::equals).count() == 1,
                         "⭐ and no second turn: " + boss.started))
-                // ⚠️ the heavy: a light stage is cut by the next one it chains into, which is no turn's doing
+                // the heavy: a light stage is cut by the next one it chains into, which is no turn's doing
                 .thenWaitUntil(() -> helper.assertTrue(
                         boss.abilities.hasTag(GameplayTag.of(AresMoves.ACTING))
                                 && "Heavy".equals(boss.started.getLast()),
@@ -869,7 +868,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String WAKES_LOW = "ares_boss_wakes_low";
 
     /**
-     * ⭐ <b>Woken below three fifths before ever turning, she turns first</b>: entered, not turned, at half her health — struck
+     * Woken below three fifths before ever turning, she turns first: entered, not turned, at half her health — struck
      * asleep by something she does not fight on — a player walking up wakes her into her turn, the first thing she starts,
      * nothing cut, and then phase two: her turn comes before phase two in the fight's order, and phase one is not hers
      * below three fifths.
@@ -903,7 +902,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String ULTIMATE_GATES = "ares_boss_ultimate_gates";
 
     /**
-     * ⭐ <b>Berserk, her ultimate waits for its cooldown and its reach</b>: in phase three with her other cooling moves
+     * Berserk, her ultimate waits for its cooldown and its reach: in phase three with her other cooling moves
      * cooling — walking up failing at once, so she picks again every tick — her ultimate does not come while it cools, nor
      * at twenty blocks (past the sixteen it reaches); cooled and eight blocks off, it does — her very next move, not a pick
      * among others.
@@ -951,7 +950,7 @@ public final class AresWitherQueenBossGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(
                         boss.started.subList(mark[0], boss.started.size()).contains(AresWitherQueenBoss.ULTIMATE),
                         "⭐ cooled and eight blocks off: it comes"))
-                // ⭐ and it is not one pick among others (the user, 10-27: 第三阶段cd有就放): whatever she picks next is it
+                // and it is not one pick among others (the user, 10-27: 第三阶段cd有就放): whatever she picks next is it
                 .thenExecute(() -> {
                     List<String> since = boss.started.subList(mark[0], boss.started.size());
                     String next = since.stream()
@@ -973,7 +972,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String WAKES_TURNED = "ares_boss_wakes_turned";
 
     /**
-     * ⭐ <b>Woken in phase two, she does not turn again</b>: entered and turned before (their tags held), at half her health, a
+     * Woken in phase two, she does not turn again: entered and turned before (their tags held), at half her health, a
      * player walking up wakes her straight into phase two — her entrance not made again, no turn, no summons.
      */
     @GameTest(template = "nav_area", batch = WAKES_TURNED, timeoutTicks = 600)
@@ -1006,7 +1005,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String WALKS = "ares_boss_walks";
 
     /**
-     * ⭐ <b>A long walk up is given up for berserk</b>: in phase two, her path following on, a player twenty-four blocks off
+     * A long walk up is given up for berserk: in phase two, her path following on, a player twenty-four blocks off
      * and every move that reaches that far cooling, she walks up; struck to a fifth on the way, she is berserk at once,
      * long before she gets there — her turn, which waits for her next move, not waiting for the walk.
      */
@@ -1067,7 +1066,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String ENTERING_BATCH = "ares_boss_entering";
 
     /**
-     * ⭐ <b>Nothing gets through to her while she makes her entrance</b>: a blow then takes none of her health and wears
+     * Nothing gets through to her while she makes her entrance: a blow then takes none of her health and wears
      * none of her poise, her entrance playing on; fighting, the same blow lands — the entrance's tag gone with it.
      */
     @GameTest(template = "nav_area", batch = ENTERING_BATCH, timeoutTicks = 400)
@@ -1121,7 +1120,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String UNFLINCHING_BATCH = "ares_boss_unflinching";
 
     /**
-     * ⭐ <b>No blow staggers her while she moves — one does while she does not</b>: asleep, not moving, a blow's hit
+     * No blow staggers her while she moves — one does while she does not: asleep, not moving, a blow's hit
      * starts her hit reaction; fighting, in the middle of a move, it does not, and the move goes on (her unflinching
      * effect, awake only while she acts, put on by her toughness script as she begins).
      */
@@ -1171,7 +1170,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String BROKEN_BATCH = "ares_boss_broken";
 
     /**
-     * ⭐ <b>Her poise worn to nothing breaks her: down, then fighting on</b>: in the middle of a move, a blow wears her
+     * Her poise worn to nothing breaks her: down, then fighting on: in the middle of a move, a blow wears her
      * poise by what got through her armour — not by the blow — and with some left she is not broken; the next, past what
      * was left, breaks her — her break the next thing started, her move cut, her tree in Broken, her eyes on nobody, no
      * move of hers started while she is down, and a blow then neither wears her poise nor staggers her; her break over,
@@ -1282,7 +1281,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String BROKEN_WALKING = "ares_boss_broken_walking";
 
     /**
-     * ⭐ <b>A walk up is given up for her break</b>: her path following on, a player twenty-four blocks off and the moves
+     * A walk up is given up for her break: her path following on, a player twenty-four blocks off and the moves
      * that reach that far cooling, she walks up; broken on the way — which cuts no move, she is in none — she stops where
      * she is for the whole of her break, her eyes on nobody, and walks on after.
      */
@@ -1343,7 +1342,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String UNBROKEN = "ares_boss_unbroken";
 
     /**
-     * ⭐ <b>Neither her entrance nor her turn is broken off</b>: her break's event during her entrance — which no blow gets
+     * Neither her entrance nor her turn is broken off: her break's event during her entrance — which no blow gets
      * into, but anything may send it — and again during her turn to phase two, her break is refused; each plays out, and
      * phase two after; there, it comes.
      */
@@ -1359,7 +1358,7 @@ public final class AresWitherQueenBossGameTest {
                         boss.in(AresWitherQueenBoss.INTRO_STATE) && boss.started.contains(INTRO),
                         "her entrance: " + boss.states() + " " + boss.started))
                 .thenExecute(() -> send(boss, AresWitherQueenBoss.BREAK_EVENT))
-                // ⚠️ ticks after, not the same one: her tree has not ticked yet the moment the event is sent, so being
+                // ticks after, not the same one: her tree has not ticked yet the moment the event is sent, so being
                 // in her entrance then says nothing
                 .thenExecuteFor(
                         5,
@@ -1396,7 +1395,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String TURN_REFUSES = "ares_boss_turn_refuses";
 
     /**
-     * ⭐ <b>Her turn cuts a stagger and refuses one, of itself</b> — its own Cancel and Block Abilities With Tag, not her
+     * Her turn cuts a stagger and refuses one, of itself — its own Cancel and Block Abilities With Tag, not her
      * unflinching (which her turn's acting wakes too, and which is taken off here): a stagger running as her turn starts
      * is cut, and a blow's hit during it starts none.
      */
@@ -1442,7 +1441,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String BROKEN_INTO_TURN = "ares_boss_broken_into_turn";
 
     /**
-     * ⭐ <b>One blow that breaks her and takes her to three fifths turns her</b>: in the middle of a move, a blow past her
+     * One blow that breaks her and takes her to three fifths turns her: in the middle of a move, a blow past her
      * poise and past two fifths of her health — her break the next thing started, her turn the one after it, cutting
      * it; she is never in Broken, and not down once her turn has her.
      */
@@ -1492,7 +1491,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String DOWN_INTO_TURN = "ares_boss_down_into_turn";
 
     /**
-     * ⭐ <b>Down when her turn comes, she turns</b> — at three fifths her turn breaks off whatever she is doing, her break
+     * Down when her turn comes, she turns — at three fifths her turn breaks off whatever she is doing, her break
      * too: broken above three fifths, then struck to just under while she is down, she is up for her turn, her break cut.
      */
     @GameTest(template = "nav_area", batch = DOWN_INTO_TURN, timeoutTicks = 400)
@@ -1550,7 +1549,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String PLAYED_OUT = "ares_boss_played_out";
 
     /**
-     * ⭐ <b>Her entrance is played out, and then, nobody left, she sleeps again — and makes it once</b>: the player gone to
+     * Her entrance is played out, and then, nobody left, she sleeps again — and makes it once: the player gone to
      * creative as she makes it, she makes it all the same — the whole of it — then goes back to sleep, her bar hidden and
      * her eyes off them; the player back in survival, she wakes straight into the fight.
      */
@@ -1600,7 +1599,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String FORGETS = "ares_boss_forgets";
 
     /**
-     * ⭐ <b>She forgets a player she no longer senses, and sleeps</b>: fighting, the player gone far out of her sight and
+     * She forgets a player she no longer senses, and sleeps: fighting, the player gone far out of her sight and
      * hearing, she fights on what she remembers for a while — and {@link AresWitherQueenBoss#FORGETS_AFTER} seconds on,
      * knowing of nobody, sleeps.
      */
@@ -1642,7 +1641,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String DIES_ASLEEP = "ares_boss_dies_asleep";
 
     /**
-     * ⭐ <b>Dying asleep, her bar stays hidden</b>: her tree stops with her and its states end — sleep's too, which must not
+     * Dying asleep, her bar stays hidden: her tree stops with her and its states end — sleep's too, which must not
      * bring the bar up as it goes.
      */
     @GameTest(template = "nav_area", batch = DIES_ASLEEP, timeoutTicks = 200)
@@ -1671,7 +1670,7 @@ public final class AresWitherQueenBossGameTest {
     private static final String DIES_DOWN = "ares_boss_dies_down";
 
     /**
-     * ⭐ <b>Dying down, her break is cut</b>: her death cuts every move of hers, her break among them — besides her turn the
+     * Dying down, her break is cut: her death cuts every move of hers, her break among them — besides her turn the
      * one thing that does. Her death on its own settings, stood in for; nothing else of the framework's cuts it, dying
      * clearing nothing by default ({@code es:clear_on_death}).
      */
@@ -1822,7 +1821,7 @@ public final class AresWitherQueenBossGameTest {
     private static final Map<AbilitySystemComponent, Boss> BOSSES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * <b>Her combos' own code, stood in for</b>: every move she starts, and every one cut short — by something else, not
+     * Her combos' own code, stood in for: every move she starts, and every one cut short — by something else, not
      * by the next move of its own combo — told to the boss whose ability system it runs on.
      */
     private static final class ComboStandIn implements GameplayAbility {
@@ -2041,7 +2040,7 @@ public final class AresWitherQueenBossGameTest {
 
     /**
      * {@code player} put {@code distance} blocks off where she stands now, the way Minecraft's yaw {@code way} points from
-     * her, facing her. ⚠️ Where she stands now: a blow knocks her back a block.
+     * her, facing her. Where she stands now, because a blow knocks her back a block.
      */
     private static void standToward(GameTestHelper helper, ServerPlayer player, Boss boss, double distance, float way) {
         double radians = Math.toRadians(way);

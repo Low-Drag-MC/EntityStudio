@@ -24,30 +24,21 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>A real thrown projectile, against a collider, on a body that is moving</b>.
+ * A real thrown projectile, against a collider, on a body that is moving.
  *
- * <h2>Why a snowball and not another {@code ProjectileUtil} call</h2>
+ * <p>A snowball rather than another {@code ProjectileUtil} call: {@code VanillaHitGameTest} calls the helper directly,
+ * proving the mixin is attached, but a throwable reaches it through {@code getHitResultOnMoveVector}, which clips the
+ * movement against blocks first, builds its own search box from the swept path and passes its own filter. This goes
+ * in at that door, so the whole entry is exercised.
  *
- * <p>{@code VanillaHitGameTest} calls the helper directly, which proves the mixin is attached to it.
- * What it cannot prove is that the helper is reached the way a <i>projectile</i> reaches it — a
- * throwable asks {@code getHitResultOnMoveVector}, which clips the movement against blocks first,
- * builds its own search box from the swept path, and passes a filter of its own. This goes in at
- * that door, with a real {@link Snowball}, so the whole entry is exercised rather than the one
- * method the mixin names.
- *
- * <h2>⚠️ And the body moves</h2>
- *
- * <p>A stationary target cannot tell a working collider from one placed once and never updated —
- * every earlier test of this could have passed against a volume welded to where it was created.
- * Moving the body between the two casts is what makes the answer depend on the per-tick rewrite in
+ * <p>The body moves: a stationary target cannot tell a working collider from one placed once and never updated.
+ * Moving it between the two casts makes the answer depend on the per-tick rewrite in
  * {@code ColliderComponent.updateTick}.
  *
- * <p>⚠️ <b>Nothing on this path pulls a fresh placement</b>, and that is worth saying because the
- * script nodes do ({@code ColliderComponent.syncNow}). A projectile is ticked by the level like any
- * other entity, so which of the two moved first this tick is whatever order the level holds them
- * in — a volume can be one tick behind its body when an arrow asks. That is exactly the property
- * vanilla's own bounding boxes have, so it is left alone rather than papered over; a pull here would
- * make our volumes <i>more</i> current than the boxes they sit beside.
+ * <p>Nothing on this path pulls a fresh placement, unlike the script nodes ({@code ColliderComponent.syncNow}). A
+ * projectile is ticked by the level like any entity, so a volume can be one tick behind its body when an arrow asks —
+ * as vanilla's own bounding boxes can. Left alone on purpose: a pull here would make our volumes more current than the
+ * boxes beside them.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ProjectileColliderGameTest {
@@ -85,11 +76,8 @@ public final class ProjectileColliderGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A snowball hits a collider on a body that is moving.</b>
-     *
-     * <p>Thrown twice at the same place: once while the body is there, and once after it has moved
-     * out of the way. The second half is what stops the first from passing against a volume that
-     * never moves, and together they are the shape a player would actually notice.
+     * A snowball hits a collider on a body that is moving. Thrown twice at the same place, once while the body is there
+     * and once after it moved away; the second stops the first passing against a volume that never moves.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -106,8 +94,8 @@ public final class ProjectileColliderGameTest {
         assertTrue(helper, "the snowball met something", first.getType() == HitResult.Type.ENTITY);
         assertEq(helper, "and it is the body the volume belongs to", pig, ((EntityHitResult) first).getEntity());
 
-        // ⚠️ The body steps aside; the snowball is thrown at where it WAS. A volume that did not
-        // follow would still be sitting there and this would still report a hit.
+        // the body steps aside and the snowball is thrown at where it was: a volume that did not follow would still be
+        // there and report a hit
         double wasX = pig.getX();
         double wasZ = pig.getZ();
         pig.setPos(pig.getX() + 6.0, pig.getY(), pig.getZ());
@@ -129,22 +117,15 @@ public final class ProjectileColliderGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A collider does not steal a hit vanilla met sooner</b> — the thrown overload's
-     * measure.
+     * A collider does not steal a hit vanilla met sooner — the thrown overload's measure.
      *
-     * <h2>⚠️ The two overloads answer "where" differently</h2>
+     * <p>The two overloads answer "where" differently: the crosshair one ends with
+     * {@code new EntityHitResult(entity, vec3)} and keeps the clip point; the thrown one ends with
+     * {@code new EntityHitResult(entity)}, whose location is {@code entity.position()}, the target's feet. The mixin
+     * once compared a collider against whichever it got.
      *
-     * <p>The crosshair one ends with {@code new EntityHitResult(entity, vec3)} and keeps the clip
-     * point. The thrown one ends with {@code new EntityHitResult(entity)}, whose one-argument
-     * constructor fills the location in as {@code entity.position()} — <b>the target's feet</b>. So
-     * asking a returned hit result how far away it was gives an answer that means two different
-     * things, and the mixin used to compare a collider against whichever one it happened to get.
-     *
-     * <h2>What this arranges</h2>
-     *
-     * <p>A plain pig with no prefab at all, and a collider belonging to a <i>different</i> body
-     * hovering inside that pig's box, with a snowball dropped from straight above. Three distances
-     * come out of that, and their order is the whole point:
+     * <p>Arranged: a plain pig with no prefab, a collider of a different body hovering inside the pig's box, a snowball
+     * dropped from straight above. The order of the three distances is the point:
      *
      * <pre>
      *   8.8   where the line really meets the pig's box   ← vanilla's answer, correctly measured
@@ -152,14 +133,12 @@ public final class ProjectileColliderGameTest {
      *  10.0   the pig's feet                              ← what getLocation() says instead
      * </pre>
      *
-     * <p>Measured against the feet, our collider looks nearer than a body vanilla met first and takes
-     * the hit off it; measured properly, vanilla keeps it. Because the two belong to different
-     * entities, the wrong answer is visible as the snowball naming the wrong one — which in a game is
-     * an arrow passing through the thing in front to strike the thing behind.
+     * <p>Measured against the feet, our collider looks nearer than a body vanilla met first and takes the hit; measured
+     * properly, vanilla keeps it. Two different entities make the wrong answer visible — in a game, an arrow passing
+     * through the thing in front to strike the thing behind.
      *
-     * <p>The arrangement is <b>asserted rather than assumed</b>: the numbers above depend on a pig's
-     * height and vanilla's 0.3 inflation, and a test whose premise quietly stopped holding would go
-     * green without ever putting the mixin in the position this is about.
+     * <p>The arrangement is asserted, not assumed: the numbers depend on a pig's height and vanilla's 0.3 inflation, and
+     * a premise that quietly stopped holding would go green without putting the mixin in this position.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -170,9 +149,8 @@ public final class ProjectileColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
 
-        // ⚠️ Three blocks of offset, and the body in the middle of the floor: which way the offset
-        // comes out depends on the model half-turn every body carries, and either answer has to land
-        // on ground the bystander can stand on.
+        // three blocks of offset, the body mid-floor: which way the offset comes out depends on the model half-turn
+        // every body carries, and either way has to land on ground the bystander can stand on
         Pig carrier = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 3));
         ColliderComponent collider = ColliderGameTest.mounted(helper, carrier, c -> {
             c.shape().radius = 0.25f;
@@ -216,7 +194,7 @@ public final class ProjectileColliderGameTest {
     }
 
     /**
-     * <b>A snowball is not stopped by a volume that ignores it</b> — the response table, reached
+     * A snowball is not stopped by a volume that ignores it — the response table, reached
      * through a real projectile rather than through a direct call.
      */
     @GameTest(template = "empty", batch = BATCH)

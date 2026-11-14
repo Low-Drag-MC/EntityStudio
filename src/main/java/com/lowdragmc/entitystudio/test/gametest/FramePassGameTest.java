@@ -16,19 +16,16 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The frame pass advances an entity's trees once per frame, however many times it is asked.</b>
+ * The frame pass advances an entity's trees once per frame, however many times it is asked.
  *
- * <p>⚠️ This is the guarantee the old shape did not have and could not have noticed it did not have.
- * Per-frame work was called from inside the renderer, whose hook fires more than once in a frame —
- * the inventory doll is the ordinary case — so a player looking at their own inventory advanced
- * their own playhead <b>twice per frame</b>. Nothing reported it because each component measured
- * "how long since <i>I</i> last ran" with its own {@code nanoTime} baseline, so the second call
- * quietly got about zero. The bug and the thing that hid it were one mechanism.
+ * <p>Per-frame work used to be called from inside the renderer, whose hook fires more than once in a frame (the
+ * inventory doll is the ordinary case), so a player looking at their own inventory advanced their own playhead twice
+ * per frame. Nothing reported it because each component measured "how long since I last ran" with its own
+ * {@code nanoTime} baseline, so the second call quietly got about zero: the bug and what hid it were one mechanism.
  *
- * <p>There is a stamp now ({@code ESEntityRuntime.updateFrame(frameId, …)}). The renderer asks again
- * for the entity it is about to draw: in a frame the driver ran unseen that runs only what the
- * unseen pass skipped, and otherwise it does nothing. Both halves are asserted here, and they need a
- * real entity carrying a real tree — which is why this is a GameTest and not beside
+ * <p>There is a stamp now ({@code ESEntityRuntime.updateFrame(frameId, …)}). The renderer asks again for the entity it
+ * is about to draw: in a frame the driver ran unseen that runs only what the unseen pass skipped, and otherwise it does
+ * nothing. Both halves need a real entity carrying a real tree, which is why this is a GameTest and not beside
  * {@code ComponentFrameTest}.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -67,8 +64,8 @@ public final class FramePassGameTest {
     }
 
     /**
-     * <b>Asked twice in one frame, it advances once.</b> The second ask is what the renderer does for
-     * the entity it is about to draw.
+     * Asked twice in one frame, it advances once. The second ask is what the renderer does for the entity it is about
+     * to draw.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -105,9 +102,9 @@ public final class FramePassGameTest {
     }
 
     /**
-     * ⚠️ <b>The saving that used to be a side effect.</b> An entity nothing has drawn does no frame
-     * work unless its kind says otherwise — which is what {@code ESFrameDriver} decides from
-     * {@code lastDrawnNanos()}, and what pose evaluation costing 5.98 of a 6.17 ms frame depends on.
+     * The saving that used to be a side effect: an entity nothing has drawn does no frame work unless its kind says
+     * otherwise. {@code ESFrameDriver} decides it from {@code lastDrawnNanos()}, and it matters because pose evaluation
+     * cost 5.98 of a 6.17 ms frame.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -135,7 +132,7 @@ public final class FramePassGameTest {
     }
 
     /**
-     * <b>Drawn in a frame the driver ran unseen, it catches up before the draw.</b> The renderer's ask runs what the
+     * Drawn in a frame the driver ran unseen, it catches up before the draw. The renderer's ask runs what the
      * unseen pass skipped, once, and not what already ran. It used to stop at the stamp, so the first frame something
      * came into view was drawn with the pose it froze at.
      */
@@ -177,8 +174,8 @@ public final class FramePassGameTest {
     }
 
     /**
-     * <b>An animated entity nothing has drawn yet is posed on the frame it is first drawn</b>, not shown in its bind
-     * pose: its animator is only built by its own frame update, which the unseen pass skips.
+     * An animated entity nothing has drawn yet is posed on the frame it is first drawn, not shown in its bind pose: its
+     * animator is only built by its own frame update, which the unseen pass skips.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -201,14 +198,13 @@ public final class FramePassGameTest {
     // ---- update rate: what the renderer measured decides what the next frame costs ----
 
     /**
-     * <b>How big it was drawn is how often it is evaluated</b> — Unreal's Update Rate Optimization,
-     * keyed off the same screen-projection measurement Unreal picks mesh LODs with.
+     * How big it was drawn is how often it is evaluated: Unreal's Update Rate Optimization, keyed off the same
+     * screen-projection measurement Unreal picks mesh LODs with.
      *
-     * <p>Here rather than beside {@code ESUpdateRateTest} because the <i>plumbing</i> is what only an
-     * entity has: the renderer writes a size, the frame pass takes it, and the rate is advanced once
-     * per frame per entity. The arithmetic itself is unit-tested; this is the wire between the two
-     * halves, which is where a measurement that never arrives would look exactly like a policy that
-     * decided not to throttle.
+     * <p>Here rather than beside {@code ESUpdateRateTest} because the plumbing is what only an entity has: the renderer
+     * writes a size, the frame pass takes it, and the rate is advanced once per frame per entity. The arithmetic is
+     * unit-tested; this is the wire between, where a measurement that never arrives would look exactly like a policy
+     * that decided not to throttle.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -246,9 +242,8 @@ public final class FramePassGameTest {
     }
 
     /**
-     * ⚠️ <b>The size is consumed, not remembered.</b> An entity that stopped being drawn would
-     * otherwise keep reporting how big it was when it last was — and would keep its full update rate
-     * for as long as it existed, which is the saving inverted.
+     * The size is consumed, not remembered. An entity that stopped being drawn would otherwise keep reporting how big
+     * it was when it last was, and keep its full update rate for as long as it existed: the saving inverted.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -268,9 +263,9 @@ public final class FramePassGameTest {
     }
 
     /**
-     * <b>One rate per entity, shared by every mount.</b> Unreal shares its tracker across an Actor's
-     * skinned components for the same reason: a character and the cape hanging off it evaluating on
-     * different frames is how a cape starts swimming.
+     * One rate per entity, shared by every mount. Unreal shares its tracker across an Actor's skinned components for
+     * the same reason: a character and the cape hanging off it evaluating on different frames is how a cape starts
+     * swimming.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -291,14 +286,15 @@ public final class FramePassGameTest {
     // ---- the author's switches ----
 
     /**
-     * <b>All three default to on, and each of them really turns its own thing off.</b>
+     * The pose-graph and update-rate switches each really turn their own thing off; the Event Graph switch has no
+     * setter and is only checked for its default.
      *
-     * <p>They exist because nothing can verify that a blueprint an author wired up keeps to the
-     * worker-thread contract, or that its animation is only decorative. So the answer is not to guess
-     * — it is to make the default the fast one and give the author a way to say no.
+     * <p>They exist because nothing can verify that a blueprint an author wired up keeps to the worker-thread contract,
+     * or that its animation is only decorative. So rather than guess, the default is the fast one and the author has a
+     * way to say no; update rate optimization is the exception, off by default as in Unreal.
      *
-     * <p>Asserted through the <i>mechanism</i> each one drives rather than through the field: a
-     * switch that is stored and never read is exactly the failure this is guarding against.
+     * <p>Asserted through the mechanism each one drives rather than through the field: a switch that is stored and
+     * never read is the failure this guards against.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -308,14 +304,14 @@ public final class FramePassGameTest {
         var abp = ESGameTestHelpers.giveBlueprintReading(pig, "Speed");
         assertTrue(helper, "the blueprint resolved", abp != null);
 
-        // Unreal's default (SkeletalMeshComponent.cpp:493); a crowd opts in, as this one does below
+        // Unreal's default (USkeletalMeshComponent's constructor); a crowd opts in, as this one does below
         assertTrue(helper, "update rate optimization is off by default", !abp.isUpdateRateOptimization());
         abp.setUpdateRateOptimization(true);
         assertTrue(helper, "the pose graph goes to a worker by default", abp.isParallelPoseGraph());
         assertTrue(helper, "so does the Event Graph", abp.isParallelEventGraph());
 
-        // the pose-graph switch drives the base class's per-instance one, which is what the frame
-        // pass actually reads when it decides whether to collect this component
+        // the pose-graph switch drives the base class's per-instance one, which is what the frame pass reads when it
+        // decides whether to collect this component
         abp.updateFrame(1f / 60f);
         assertTrue(helper, "on: the frame pass may take it away", abp.isParallelFrameEnabled());
         abp.setParallelPoseGraph(false);
@@ -325,16 +321,14 @@ public final class FramePassGameTest {
 
         // and the rate switch decides whether this component obeys the rate its tree hands it.
         //
-        // ⚠️ The tree's rate, not the entity's, and that is not a shortcut: `giveBlueprintReading`
-        // re-adopts the root into a second PrefabInstance to give it the clip library, so this
-        // component is not on the mounted tree any more and reads a private full-rate object. The
-        // entity-level plumbing is covered by howBigItWasDrawnDecidesHowOftenItIsEvaluated; this is
-        // about the switch. (Asserting through the entity here silently tested nothing.)
+        // The tree's rate, not the entity's, and not as a shortcut: `giveBlueprintReading` re-adopts the root into a
+        // second PrefabInstance to give it the clip library, so this component is not on the mounted tree any more and
+        // reads a private full-rate object (asserting through the entity here silently tested nothing). The
+        // entity-level plumbing is covered by howBigItWasDrawnDecidesHowOftenItIsEvaluated; this is about the switch.
         var rate = abp.owner().tree().updateRate();
-        // ⚠️ Five tiers, so a distant subject lands PAST the interpolation cap. With interpolation on
-        // a skipped frame still re-poses — it blends towards the last evaluated pose — so counting
-        // poses could not tell a throttled component from an unthrottled one, and the first version
-        // of this assertion could not fail.
+        // Five tiers, so a distant subject lands past the interpolation cap. With interpolation on, a skipped frame
+        // still re-poses (it blends towards the last evaluated pose), so counting poses could not tell a throttled
+        // component from an unthrottled one and a first version of this assertion could not fail.
         rate.setThresholds(0.24f, 0.12f, 0.06f, 0.03f);
         for (int frame = 1; frame <= 2; frame++) {
             rate.advance(frame, 0.016f, true, 0.001f);
@@ -365,9 +359,9 @@ public final class FramePassGameTest {
     }
 
     /**
-     * ⚠️ <b>Switched off during the frame, it does not finish the frame.</b> A script later in the frame
-     * can disable a component after its own {@code updateFrame}; an animation that still got its
-     * {@code afterFrame} dispatched notifies and re-opened the windows {@code onDisable} had just closed.
+     * Switched off during the frame, it does not finish the frame. A script later in the frame can disable a component
+     * after its own {@code updateFrame}; an animation that still got its {@code afterFrame} dispatched notifies and
+     * re-opened the windows {@code onDisable} had just closed.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

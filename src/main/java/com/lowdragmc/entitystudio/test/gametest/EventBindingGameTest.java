@@ -69,7 +69,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>Binding a declared event at run time, and hearing one from Java</b> — {@code Bind Event} going on at its own
+ * Binding a declared event at run time, and hearing one from Java: {@code Bind Event} going on at its own
  * {@code On Fired} with the event's values on its pins, {@code Unbind Event} by the binding it handed back, a filter
  * pin that is read when the firing arrives, and {@code ESEvent.bind} — all on the ability system's
  * {@code On Tag Changed}, which a test can raise by hand.
@@ -194,8 +194,8 @@ public final class EventBindingGameTest {
                         .getOutputPort());
         wire(model, add, MemberNodes.NEXT, after, "trigger");
 
-        // an event entry its own flow sets off: armSelf adds ARMED, which the On Tag Changed entry hears, then calls
-        // fire
+        // an event entry its own flow sets off: armSelf adds ARMED, which the On Tag Changed entry hears,
+        // then calls fire
         var armedByEntry = (VariableDeclarationModelBase)
                 model.createVariable("armedByEntry", float.class, 0f, VariableKind.LOCAL);
         NodeModel armedEntry =
@@ -313,8 +313,8 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⭐ <b>A firing the script's own flow sets off runs inside it</b> — Bind Event on a tag, then the tag added by the same
-     * flow: On Fired has run before the node after the Add, as Unreal's delegate runs its bound event inside the broadcast
+     * A firing the script's own flow sets off runs inside it: Bind Event on a tag, then the tag added by the same flow.
+     * On Fired has run before the node after the Add, as Unreal's delegate runs its bound event inside the broadcast
      * (doc 52 §4.15).
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -333,9 +333,9 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⭐ <b>An event entry the script's own flow sets off runs inside it</b> — the flow adds a tag its On Tag Changed entry
-     * listens for: the entry has run before the next node, and before a custom event the flow calls after it — the order
-     * Unreal's has, where queued it would have come after the custom event (doc 52 §4.17).
+     * An event entry the script's own flow sets off runs inside it: the flow adds a tag its On Tag Changed entry
+     * listens for, and the entry has run before the next node and before a custom event the flow calls after it. That
+     * is Unreal's order; queued, it would have come after the custom event (doc 52 §4.17).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -358,7 +358,7 @@ public final class EventBindingGameTest {
         helper.succeed();
     }
 
-    /** ⭐⭐ <b>Bind Event's pins are its event's</b>: the filters in, the values out, after its own. */
+    /** Bind Event's pins are its event's: the filters in, the values out, after its own. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void bindEventCarriesItsEventsPins(GameTestHelper helper) {
@@ -389,9 +389,8 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A firing goes on at On Fired with the event's values</b>, only for the firings the filter pin lets
-     * through, once per firing however often the node ran, reading what ran before the node — until Unbind Event
-     * takes the binding off.
+     * A firing goes on at On Fired with the event's values, only for the firings the filter pin lets through, once per
+     * firing however often the node ran, reading what ran before the node, until Unbind Event takes the binding off.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -419,9 +418,9 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Unbind All Events lets go of every binding this graph made to the event</b> — Unreal's
-     * {@code Unbind all Events from}, the graph's bindings' own function: the one an arm made and the one Begin Play
-     * made, on the script's own object when nothing is wired, and after it neither runs.
+     * Unbind All Events lets go of every binding this graph made to the event (Unreal's {@code Unbind all Events from},
+     * the graph's bindings' own function): the one an arm made and the one Begin Play made, on the script's own object
+     * when nothing is wired, and after it neither runs.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -445,8 +444,8 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>On Fired can unbind its own binding</b> — "the first time only": the Binding its node handed back in
-     * an earlier run is still there to read. With nothing bound any more, what the graph kept for it is let go.
+     * On Fired can unbind its own binding ("the first time only"): the Binding its node handed back in an earlier run
+     * is still there to read. With nothing bound any more, what the graph kept for it is let go.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -464,8 +463,8 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A wire from On Fired back into its own node binds again</b> — a no-op on the same source — and goes on at
-     * Then, rather than taking the firing a second time and running On Fired for ever.
+     * A wire from On Fired back into its own node binds again (a no-op on the same source) and goes on at Then, rather
+     * than taking the firing a second time and running On Fired for ever.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -484,9 +483,9 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>One node on several targets, and On Fired's Binding is the one that fired</b> — run once per target, the
-     * node listens to each, and an Unbind Event in On Fired lets go of the target that answered and of no other. A
-     * binding whose source has gone is let go when the next one is made.
+     * One node on several targets, and On Fired's Binding is the one that fired: run once per target, the node listens
+     * to each, and an Unbind Event in On Fired lets go of the target that answered and of no other. A binding whose
+     * source has gone is let go when the next one is made.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -527,7 +526,7 @@ public final class EventBindingGameTest {
         helper.succeed();
     }
 
-    /** ⭐⭐ <b>What End Play binds is refused</b> — the graph is going, and a binding it made would outlive it. */
+    /** What End Play binds is refused: the graph is going, and a binding it made would outlive it. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void endPlayBindsNothing(GameTestHelper helper) {
@@ -547,7 +546,7 @@ public final class EventBindingGameTest {
         helper.succeed();
     }
 
-    /** ⭐⭐ <b>An entry's filter pin is read when the firing arrives</b> — wired to a variable, it follows it. */
+    /** An entry's filter pin is read when the firing arrives: wired to a variable, it follows it. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anEntrysFilterPinIsReadWhenItFires(GameTestHelper helper) {
@@ -570,7 +569,10 @@ public final class EventBindingGameTest {
         helper.succeed();
     }
 
-    /** ⭐⭐ <b>Java hears an event where a script on the object would</b> ({@code ESEvent.bind}), with its filter, until the binding is closed. */
+    /**
+     * Java hears an event where a script on the object would ({@code ESEvent.bind}), with its filter, until the binding
+     * is closed.
+     */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void javaBindsAnEvent(GameTestHelper helper) {
@@ -597,11 +599,11 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⚠️ <b>A script's tasks are ended once, and its going lets go of every one whatever another throws</b> — on the host
-     * every script's tasks run on, this file's script standing in: a task asked to end twice is cancelled once, as
-     * Unreal's {@code EndTask} does nothing to one already finished ({@code GameplayTask.cpp:171}); and as the graph goes
-     * — the script re-assigned, the component switched off — a task or a latent wait whose cancel throws is said once
-     * by the script that went, and the rest are let go of all the same, as an ability's run lets go of its own.
+     * A script's tasks are ended once, and its going lets go of every one whatever another throws. On the host every
+     * script's tasks run on, this file's script standing in: a task asked to end twice is cancelled once, as Unreal's
+     * {@code UGameplayTask::EndTask} does nothing to one already finished; and as the graph goes (the script
+     * re-assigned, the component switched off) a task or a latent wait whose cancel throws is said once by the script
+     * that went, and the rest are let go of all the same, as an ability's run lets go of its own.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -772,9 +774,9 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⚠️ <b>An event entry let go of runs nothing, whatever its unsubscribe did</b> — switched off, its unsubscribe broke
-     * before it let go; switched on, the entry is subscribed again: a firing runs it once, where the one let go of used
-     * to run it a second time (or, after a save, the old graph's nodes on the new one).
+     * An event entry let go of runs nothing, whatever its unsubscribe did: switched off, its unsubscribe broke before
+     * it let go; switched on, the entry is subscribed again. A firing runs it once, where the one let go of used to run
+     * it a second time (or, after a save, the old graph's nodes on the new one).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -786,9 +788,8 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⚠️ <b>A Bind Event let go of runs nothing, whatever its unsubscribe did</b> — the same for what Begin Play bound: a
-     * firing runs On Fired once, where the binding let go of used to run it again — into the next run of an instance
-     * too.
+     * A Bind Event let go of runs nothing, whatever its unsubscribe did; the same for what Begin Play bound. A firing
+     * runs On Fired once, where the binding let go of used to run it again, into the next run of an instance too.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -800,10 +801,10 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⚠️ <b>A graph's bindings are each let go of whatever another's unsubscribe throws</b> — Unbind All Events and
-     * Unbind Event let go of every one they name, the first throw going to the caller once all are let go; a binding
-     * being made goes ahead whatever a gone source's unsubscribe throws, which is said once. One let go of is no longer
-     * held, whether or not its unsubscribe took it off its source.
+     * A graph's bindings are each let go of whatever another's unsubscribe throws. Unbind All Events and Unbind Event
+     * let go of every one they name, the first throw going to the caller once all are let go; a binding being made
+     * goes ahead whatever a gone source's unsubscribe throws, which is said once. One let go of is no longer held,
+     * whether or not its unsubscribe took it off its source.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -971,9 +972,9 @@ public final class EventBindingGameTest {
             .build();
 
     /**
-     * ⚠️ <b>Unbind All Events lets go of every source's bindings whatever one's unsubscribe throws</b> — the event found
-     * on two sources: the second's let go of after the first's threw, and the first throw handed to the caller once all
-     * are let go. It used to stop at the first source, the rest left bound.
+     * Unbind All Events lets go of every source's bindings whatever one's unsubscribe throws: the event found on two
+     * sources, the second's let go of after the first's threw, and the first throw handed to the caller once all are
+     * let go. It used to stop at the first source, the rest left bound.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1036,7 +1037,10 @@ public final class EventBindingGameTest {
 
     private static final String IN_PROGRESS_REF = "estest:event_binding_in_progress";
 
-    /** {@code Begin Play → Bind Event(In Progress) → Bind Event(In Progress)}, each {@code On Fired → n + 1 → Unbind All Events}. */
+    /**
+     * {@code Begin Play → Bind Event(In Progress) → Bind Event(In Progress)}, each
+     * {@code On Fired → n + 1 → Unbind All Events}.
+     */
     private static CompoundTag inProgressScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -1061,12 +1065,12 @@ public final class EventBindingGameTest {
     }
 
     /**
-     * ⚠️ <b>A binding unbound by another's On Fired is still told the broadcast under way</b> — as Unreal's dynamic
-     * delegate calls every handle it copied that is still bound to a live object ({@code ScriptDelegates.h:1436-1447}),
-     * and as our delegates tell the broadcast in progress ({@code MulticastDelegate}; whether that changes waits on the
-     * user, doc 33 §35.13 D4): two Bind Events on one delegate, each unbinding every binding to it as it fires — one
-     * broadcast from outside any run runs both, and the next runs neither. Only a binding whose unsubscribe threw is
-     * kept from running.
+     * A binding unbound by another's On Fired is still told the broadcast under way, as Unreal's dynamic delegate
+     * ({@code TMulticastScriptDelegate::ProcessDelegate}) calls every handle in its copy that is still bound to a live
+     * object, and as our {@code MulticastDelegate} tells the broadcast in progress (whether that changes waits on the
+     * user, doc 33 §35.25, pending item 1). Two Bind Events on one delegate, each unbinding every binding to it as it
+     * fires: one broadcast from outside any run runs both, and the next runs neither. Only a binding whose unsubscribe
+     * threw is kept from running.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

@@ -36,7 +36,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Navigation links in a level</b> (doc 60 §3.2): a {@code nav_link}'s simple link walked down a ledge too high to drop
+ * Navigation links in a level (doc 60 §3.2): a {@code nav_link}'s simple link walked down a ledge too high to drop
  * from; its smart link taking a body through a wall — the body standing, its path following doing nothing, until the
  * link is done; the smart link switched off and back on, and gone with its body; a block that makes a link, put down and
  * taken away; a nav link saved and read back. A field of stone at y 1 over x, z 2..29 of the {@code nav_area} template.
@@ -89,7 +89,7 @@ public final class NavLinkGameTest {
             root.addComponent(template);
             return root;
         });
-        // ⚠️ the body's own copy of the prefab's, not the one built above
+        // the body's own copy of the prefab's, not the one built above
         return ESEntityRuntime.find(marker, NavLinkComponent.class);
     }
 
@@ -169,7 +169,7 @@ public final class NavLinkGameTest {
     }
 
     /**
-     * ⭐ <b>A simple link down a ledge too high to drop from</b>: a platform five blocks over the field, and no other way
+     * A simple link down a ledge too high to drop from: a platform five blocks over the field, and no other way
      * down. The body walks to the link's top, straight off the edge at its foot, falls, and goes on to its goal.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
@@ -217,7 +217,7 @@ public final class NavLinkGameTest {
     }
 
     /**
-     * ⭐ <b>A smart link through a wall</b>: the body comes to it, Smart Link Reached says who and where to; for a second
+     * A smart link through a wall: the body comes to it, Smart Link Reached says who and where to; for a second
      * it stands — its path following asking nothing, judging nothing — and the link has it; then it is put across and
      * the link resumes its path following, and it goes on to its goal.
      */
@@ -279,7 +279,7 @@ public final class NavLinkGameTest {
     }
 
     /**
-     * <b>A smart link switched off, on, and gone</b>: off, of its disabled area — nobody's — and no way through the wall;
+     * A smart link switched off, on, and gone: off, of its disabled area — nobody's — and no way through the wall;
      * on, the way again; its body discarded, gone with it.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
@@ -317,7 +317,7 @@ public final class NavLinkGameTest {
     private static final String LODESTONE_LINK = "entitystudio:gametest_lodestone";
 
     /**
-     * <b>A block that makes a link</b>: a lodestone in the floor makes one four blocks on, through the wall, as an add-on's
+     * A block that makes a link: a lodestone in the floor makes one four blocks on, through the wall, as an add-on's
      * teleporter might — put down, the way is there; taken away, gone. Registered by the test, for the rest of the run.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
@@ -367,7 +367,7 @@ public final class NavLinkGameTest {
                 .thenSucceed();
     }
 
-    /** <b>A nav link saved and read back</b>: its simple links' fields, its smart link's. */
+    /** A nav link saved and read back: its simple links' fields, its smart link's. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aNavLinkIsSavedWithItsLinks(GameTestHelper helper) {

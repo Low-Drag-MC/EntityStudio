@@ -54,7 +54,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>AI perception</b> (doc 50 §6): sight's cone, wall, lose-sight radius, switches and vanilla's visibility; hearing's
+ * AI perception (doc 50 §6): sight's cone, wall, lose-sight radius, switches and vanilla's visibility; hearing's
  * range times loudness and vanilla's game events by vanilla's vibration rules; damage felt from whoever did it; a
  * stimulus past its max age; a body that is not a living one made a source; a team changed; the configs kept across
  * a prefab's copy — and the second part's senses: a touch reported, a team's news within its range, a prediction from
@@ -127,7 +127,7 @@ public final class PerceptionGameTest {
                         helper.assertTrue(both.told(ahead, AISenses.HEARING).size() == 1, "heard"))
                 .thenIdle(20)
                 .thenExecute(() -> {
-                    // ⚠️ a script's vector is float: millions of blocks out, as GameTest places its tests, a block or
+                    // a script's vector is float: millions of blocks out, as GameTest places its tests, a block or
                     // so is all it tells apart — and the noise and the pig are ten apart
                     AIPerceptionComponent.PerceivedLocation youngest = both.perception.getPerceivedActorLocation(ahead);
                     helper.assertTrue(
@@ -496,8 +496,8 @@ public final class PerceptionGameTest {
     private static ServerPlayer mockPlayer;
 
     /**
-     * ⚠️ The mock player out of the level, passed or failed: a structure's clearing leaves players be, and it would
-     * stand in the next batch's first test, a body to perceive (perception review M2).
+     * The mock player out of the level, passed or failed: a structure's clearing leaves players be, and it would
+     * stand in the next batch's first test, a body to perceive.
      */
     @AfterBatch(batch = GAME_EVENTS_BATCH)
     public static void removeMockPlayer(ServerLevel level) {
@@ -661,7 +661,7 @@ public final class PerceptionGameTest {
                 })
                 .thenExecute(() -> {
                     AIStimulus foreseen = body.told(still, AISenses.PREDICTION).getFirst();
-                    // ⚠️ the height above all: a mob's deltaMovement has next tick's gravity in it, and read as its
+                    // the height above all: a mob's deltaMovement has next tick's gravity in it, and read as its
                     // velocity foresees a pig on the ground three seconds from now under it
                     helper.assertTrue(
                             Math.abs(foreseen.stimulusLocation().y - at[0].y) < 0.01 && foreseen.strength() == 1f,
@@ -717,7 +717,7 @@ public final class PerceptionGameTest {
     @Nullable
     private static ServerPlayer riddenPlayer;
 
-    /** ⚠️ The mock player out of the level, passed or failed — see {@link #removeMockPlayer}. */
+    /** The mock player out of the level, passed or failed — see {@link #removeMockPlayer}. */
     @AfterBatch(batch = RIDDEN_BATCH)
     public static void removeRider(ServerLevel level) {
         if (riddenPlayer != null) {

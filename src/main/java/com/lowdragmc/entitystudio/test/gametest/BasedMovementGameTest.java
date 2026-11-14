@@ -26,9 +26,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>A body standing on something that moves goes with it</b> — Unreal's based movement.
+ * A body standing on something that moves goes with it — Unreal's based movement.
  *
- * <p>⚠️ Vanilla carries nothing — stand on a boat and it slides out from under you — so there was
+ * <p>Vanilla carries nothing — stand on a boat and it slides out from under you — so there was
  * no existing behaviour to match and no existing behaviour to break. What makes it reachable here
  * is that almost the only standable things in the game are boats and the like, and an EntityStudio
  * prefab can be mounted on one with {@code CONTROL} and drive it.
@@ -54,12 +54,10 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * A body dropped onto {@code boat} and given time to land on it.
-     *
-     * <p>⚠️ It <b>asserts</b> that it landed on the boat rather than beside it, and every test here
-     * goes through it. Without that, a rider that missed leaves the tests measuring a body standing
-     * on the floor — which is carried nowhere, is not fast, and stops when nothing moves. Three
-     * green assertions about nothing; two of them really were green before this check existed.
+     * A body dropped onto {@code boat} and given time to land on it. It asserts that it landed on the boat rather than
+     * beside it, and every test here goes through it: a rider that missed leaves the tests measuring a body standing on
+     * the floor, which is carried nowhere, is not fast and stops when nothing moves — green assertions about nothing,
+     * as two of them once were.
      */
     private static StudioEntity riderOn(GameTestHelper helper, Boat boat) {
         StudioEntity rider = helper.spawn(
@@ -106,7 +104,7 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A request made on a deck means the same thing on the deck when it is simulated</b> —
+     * A request made on a deck means the same thing on the deck when it is simulated —
      * Unreal's {@code bUseBaseRelativeMovement} / {@code bUsingMovementBase}, end to end.
      *
      * <p>The request is made while the boat faces 90° and simulated after it has turned to 180°,
@@ -167,9 +165,7 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The rider goes with the platform.</b>
-     *
-     * <p>Not "roughly": the platform is moved a fixed amount per tick and the rider has to cover
+     * The rider goes with the platform. Not "roughly": the platform is moved a fixed amount per tick and the rider has to cover
      * the same ground, because the carry is the platform's own displacement and nothing else.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
@@ -187,7 +183,7 @@ public final class BasedMovementGameTest {
 
         double carried = rider.getX() - riderFrom;
         EntityStudio.LOGGER.info("[es] platform moved {}, rider moved {}", STEP * ticks, carried);
-        // ⚠️ One tick's worth of slack: the first tick on a base carries nothing, because there is
+        // One tick's worth of slack: the first tick on a base carries nothing, because there is
         // no previous position to difference against and inventing one would be a lurch.
         assertTrue(
                 helper,
@@ -197,9 +193,7 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Being carried is not going fast.</b>
-     *
-     * <p>The carry is swept on its own and never put into the velocity: while it stands on the
+     * Being carried is not going fast. The carry is swept on its own and never put into the velocity: while it stands on the
      * platform a body's velocity is its own, as Unreal's based movement keeps it ("keep same
      * velocity"). What it takes with it when it leaves is the next test's.
      */
@@ -222,9 +216,9 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⭐ <b>A jump off a moving platform keeps the platform's velocity</b> — Unreal's jump does
-     * ({@code BasicInstantMovementEffects.cpp:224-246}). It used to leave with its own and nothing
-     * else, and the deck sailed on beneath it.
+     * A jump off a moving platform keeps the platform's velocity, as Unreal's jump effect does
+     * ({@code BasicInstantMovementEffects.cpp}). It used to leave with its own and nothing else, and the deck sailed on
+     * beneath it.
      *
      * <p>The platform moves on the tick of the jump too, so the jump is taken from a deck that is
      * carrying the body at that moment — the one thing that makes "the platform's velocity"
@@ -263,8 +257,8 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⚠️ A body teleported off a moving platform is on nothing — Unreal's teleport leaves it with no
-     * base ({@code BasicInstantMovementEffects.cpp:61-66}) — so the platform's travel that tick does
+     * A body teleported off a moving platform is on nothing — Unreal's teleport effect leaves it with no
+     * base ({@code BasicInstantMovementEffects.cpp}) — so the platform's travel that tick does
      * not follow it to where it landed.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
@@ -292,14 +286,13 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * <b>A body clear of a platform is not carried by it.</b>
+     * A body clear of a platform is not carried by it.
      *
-     * <p>⚠️ What this does <b>not</b> prove is the {@code grounded} gate, and the attempt is worth
-     * recording. Removing that gate survives every test here, because at the only height where "in
-     * the air" and "something is under my feet" can disagree — a couple of centimetres, the tick a
-     * jump leaves the ground — the body has landed again by the time the tick ends, so the gate
-     * changes no answer. It earns its place by keeping a world query off every falling body in the
-     * game, and a performance guard is not something a behaviour test can hold down.
+     * <p>This does not prove the {@code grounded} gate, and nothing here does: at the only height where "in the air"
+     * and "something is under my feet" can disagree — a couple of centimetres, the tick a jump leaves the ground — the
+     * body has landed again by the time the tick ends, so removing the gate changes no answer. It earns its place by
+     * keeping a world query off every falling body in the game, and a behaviour test cannot hold a performance guard
+     * down.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -345,17 +338,14 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A platform that turns swings its rider around it.</b>
+     * A platform that turns swings its rider around it — what a carried velocity could not express at all, and the
+     * reason based movement is a base-relative position rather than a sampled speed: a velocity has no rotation in it,
+     * so a body standing off-centre on a boat that spun on the spot stayed where it was while the deck turned under it.
      *
-     * <p>The half that a carried <i>velocity</i> could not express at all, and the reason based
-     * movement is now a base-relative position rather than a sampled speed: a velocity has no
-     * rotation in it, so a body standing off-centre on a boat that spun on the spot stayed exactly
-     * where it was while the deck turned underneath it.
-     *
-     * <p>The rider is put half a block along +X of the boat's middle and the boat is turned a
-     * quarter turn; Minecraft's yaw takes +X to +Z, so the rider has to arrive half a block along
-     * +Z instead. ⚠️ Turned in ten steps rather than in one, because a quarter turn in a single
-     * tick is a 0.7-block sideways sweep and the test would be measuring what it collided with.
+     * <p>The rider is put half a block along +X of the boat's middle and the boat is turned a quarter turn;
+     * Minecraft's yaw takes +X to +Z, so the rider has to arrive half a block along +Z instead. Turned in ten steps
+     * rather than one, because a quarter turn in a single tick is a 0.7-block sideways sweep and the test would be
+     * measuring what it collided with.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -380,9 +370,7 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⭐ <b>And turns the rider's facing with it.</b>
-     *
-     * <p>Standing on a rotating deck and ending up facing somewhere else is the whole point; a body
+     * And turns the rider's facing with it. Standing on a rotating deck and ending up facing somewhere else is the whole point; a body
      * that kept its world facing would have the deck slide round underneath it.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
@@ -406,7 +394,7 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⚠️ <b>{@code ignoreBaseRotation} suppresses the facing and nothing else</b> — Unreal applies
+     * {@code ignoreBaseRotation} suppresses the facing and nothing else — Unreal applies
      * it to the component's quaternion and leaves the position alone, because "ignore base rotation"
      * has never meant "ignore where the platform moved me to". A rider on a carousel who has asked
      * not to be turned is still carried around the circle.
@@ -440,18 +428,14 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A constrained rider is held on its plane while the platform travels across it.</b>
+     * A constrained rider is held on its plane while the platform travels across it. This reaches the one thing inside
+     * the tick that reads where the body is before it has moved: the plane's pull-back. Working out the carry moves
+     * the state's location by a tick of the platform's travel, and the location has to be put back before the solver
+     * runs, because the body has not gone anywhere yet and the sweep is what will take it there.
      *
-     * <p>Reaches the one thing inside the tick that reads where the body is <i>before</i> it has
-     * moved: the plane's pull-back. Working out the carry moves the state's location by a tick of
-     * the platform's travel — that is what a carry is — and the location has to be <b>put back</b>
-     * before the solver runs, because the body has not gone anywhere yet and the sweep is what will
-     * take it there.
-     *
-     * <p>Left pre-carried, the constraint measures the drift of a position the body has not reached,
-     * subtracts a correction for it, and walks the rider <i>backwards</i> along the plane's normal
-     * by one carry every tick — smoothly, and only for a constrained body on a moving platform,
-     * which is why nothing else here notices.
+     * <p>Left pre-carried, the constraint measures the drift of a position the body has not reached, subtracts a
+     * correction for it, and walks the rider backwards along the plane's normal by one carry every tick — smoothly, and
+     * only for a constrained body on a moving platform, which is why nothing else here notices.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -481,7 +465,7 @@ public final class BasedMovementGameTest {
     }
 
     /**
-     * ⚠️ And the platform stopping stops the carry, on the tick it stops — the carry is this tick's
+     * And the platform stopping stops the carry, on the tick it stops — the carry is this tick's
      * difference, not a velocity that keeps going.
      */
     @GameTest(template = "empty", timeoutTicks = 600)

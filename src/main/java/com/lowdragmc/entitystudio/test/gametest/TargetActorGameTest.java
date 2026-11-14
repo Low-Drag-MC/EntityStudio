@@ -58,7 +58,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>Target actors and the wait on them</b> — doc 41 §17.10 H, Unreal's {@code UAbilityTask_WaitTargetData} and its
+ * Target actors and the wait on them — doc 41 §17.10 H, Unreal's {@code UAbilityTask_WaitTargetData} and its
  * {@code AGameplayAbilityTargetActor}s, driven through the Java API.
  *
  * <p>Two bodies, as {@code AbilityConfirmGameTest}: one a player drives, whose server copy waits for what the
@@ -229,7 +229,7 @@ public final class TargetActorGameTest {
         CANCELLED.clear();
         CANCELLED_ENDS.set(0);
         GameplayAbilities.define(AIMER, Aimer::new);
-        // ⚠️ Registered types: a built-in prefab is copied through its components' saved form, and a type nothing
+        // Registered types: a built-in prefab is copied through its components' saved form, and a type nothing
         // registered does not survive the copy. Registering an id twice keeps the first, so every test may ask.
         ESComponents.register(Gate.TYPE, Gate::new);
         ESComponents.register(Refuser.TYPE, Refuser::new);
@@ -383,7 +383,7 @@ public final class TargetActorGameTest {
     // ---- the server's copy of a player's run ----------------------------------------------------
 
     /**
-     * ⭐ <b>The server puts nothing up for a player's aim and waits for it</b> — Unreal's
+     * The server puts nothing up for a player's aim and waits for it — Unreal's
      * {@code ShouldSpawnTargetActor} (not locally controlled, not produced on the server) and
      * {@code RegisterTargetDataCallbacks}: what the player's copy sends is the answer, under the key it came
      * with, and the wait ends itself and leaves the run's list.
@@ -425,7 +425,7 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * <b>An aim that came before the server's run reached the wait is its answer at once</b> — Unreal's
+     * An aim that came before the server's run reached the wait is its answer at once — Unreal's
      * {@code CallReplicatedTargetDataDelegatesIfSet} in {@code RegisterTargetDataCallbacks}.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER)
@@ -452,7 +452,7 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * <b>The player's cancel is a cancel here, and their run ending cancels the wait</b> — Unreal's
+     * The player's cancel is a cancel here, and their run ending cancels the wait — Unreal's
      * {@code OnTargetDataReplicatedCancelledCallback}, and {@code SetRemoteInstanceHasEnded} with a wait on the
      * player's data: nothing is coming.
      */
@@ -483,7 +483,7 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⭐ <b>A radius is put up on the server and answers the player's confirm</b> — Unreal's
+     * A radius is put up on the server and answers the player's confirm — Unreal's
      * {@code ShouldProduceTargetDataOnServer}: the player's copy only confirms, the server's searches, at the
      * moment the confirm arrives. Who was inside the circle is the answer; who was outside is not.
      */
@@ -533,7 +533,7 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * <b>An actor made beforehand can turn an aim into a cancel</b> — Unreal's {@code WaitTargetDataUsingActor}
+     * An actor made beforehand can turn an aim into a cancel — Unreal's {@code WaitTargetDataUsingActor}
      * hands the actor to {@code RegisterTargetDataCallbacks} before it knows it will not stay up, so an aim
      * already here is offered to it ({@code OnReplicatedTargetDataReceived}); refused, it is a cancel. And the
      * actor is taken down, the server having no use for it.
@@ -568,8 +568,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor whose check of the aim throws turns the aim into a cancel</b> — taken as a refusal and said once, by
-     * the ability whose wait asked: the wait ends on it, where the throw used to leave it sitting until its run ended.
+     * An actor whose check of the aim throws turns the aim into a cancel — taken as a refusal and said once, by the
+     * ability whose wait asked: the wait ends on it, where the throw used to leave it sitting until its run ended.
      * (By the wait's ability, not the actor's: an aim that came first is offered before the actor starts targeting for
      * it, as Unreal's {@code RegisterTargetDataCallbacks} comes before {@code FinalizeTargetActor}.)
      */
@@ -603,8 +603,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>A listener of an actor that is up for an ability is said by that ability</b> — its answer still reaches the
-     * wait, the actor still goes, and the throw is said by the side and the ability's name.
+     * A listener of an actor that is up for an ability is said by that ability — its answer still reaches the wait, the
+     * actor still goes, and the throw is said by the side and the ability's name.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -644,7 +644,7 @@ public final class TargetActorGameTest {
     // ---- a body nobody steers, aiming on the server ---------------------------------------------
 
     /**
-     * <b>An instant radius answers at once, and counts its caster</b> — Unreal's default: a radius searches for
+     * An instant radius answers at once, and counts its caster — Unreal's default: a radius searches for
      * every pawn, and the one casting is one; a filter leaves it out.
      */
     @GameTest(template = "empty", batch = NET)
@@ -674,7 +674,7 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⭐ <b>An instant ground trace confirms</b>: it traces before it is asked whether it may (§17.10.4 #1 —
+     * An instant ground trace confirms: it traces before it is asked whether it may (§17.10.4 #1 —
      * Unreal's is asked before its first tick and never may), aims along the body's own look with no player to
      * aim for it (#4 — Unreal's crashes), and hands back the spot on the ground the look meets.
      */
@@ -713,7 +713,7 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * <b>A ground trace with a size finds a spot it fits</b>: Unreal's {@code AdjustCollisionResultForShape},
+     * A ground trace with a size finds a spot it fits: Unreal's {@code AdjustCollisionResultForShape},
      * stepping back from where the aim landed towards the caster until the shape stands on something — and refused
      * when the aim is closer than the shape is wide ("Bad case!"), which the reticle is told.
      */
@@ -766,9 +766,9 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * <b>Aimed at the horizon, a ground trace with a size says at once there is no spot</b> — nothing is below where
-     * the aim ended. Unreal searches back from there in 20–50 cm steps; from the default range of ten thousand
-     * blocks that held the server thread for minutes (a test of this file did, once).
+     * Aimed at the horizon, a ground trace with a size says at once there is no spot — nothing is below where the aim
+     * ended. Unreal searches back from there in 20–50 cm steps; from the default range of ten thousand blocks that once
+     * held the server thread for minutes, in a test of this file.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -811,13 +811,13 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * <b>A body is not somewhere to stand</b> — Unreal's {@code AdjustCollisionResultForShape} skips a spot whose
-     * sweep lands on a pawn ("Off the map, or hit an actor"). Searched from high above, the shape's first tries come
-     * down on a sheep's back; the spot it settles on is the ground short of the sheep.
+     * A body is not somewhere to stand — Unreal's {@code AdjustCollisionResultForShape} skips a spot whose sweep lands
+     * on a pawn ("Off the map, or hit an actor"). Searched from high above, the shape's first tries come down on a
+     * sheep's back; the spot it settles on is the ground short of the sheep.
      *
-     * <p>⚠️ From above on purpose: from a caster's own height every try over a sheep starts inside it and is
-     * skipped for that, which a spot-on-a-body rule taken away would not change — the first version of this test
-     * passed both ways.
+     * <p>From above on purpose: from a caster's own height every try over a sheep starts inside it and is skipped for
+     * that, which taking the spot-on-a-body rule away would not change — the first version of this test passed both
+     * ways.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -856,9 +856,9 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>One of an actor's listeners that throws costs the others nothing, and the actor still goes</b> — its cancel
-     * told to the others, its data handed to the others (past one reaching a class that is not there), and it taken down
-     * either way: a throw used to skip its going and leave it up in the world. A Blueprint's broken handler costs
+     * One of an actor's listeners that throws costs the others nothing, and the actor still goes — its cancel told to
+     * the others, its data handed to the others (past one reaching a class that is not there), and it taken down either
+     * way: a throw used to skip its going and leave it up in the world. A Blueprint's broken handler costs
      * Unreal's broadcast nothing.
      */
     @GameTest(template = "empty")
@@ -909,8 +909,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor's listener taken out by one told before it is not told after</b> — Unreal's broadcast skips what was
-     * unbound while it ran ({@code MulticastDelegateBase.h:299-318}), as the ability system's own lists do.
+     * An actor's listener taken out by one told before it is not told after — Unreal's broadcast skips what was unbound
+     * while it ran ({@code TMulticastDelegateBase::Broadcast}), as the ability system's own lists do.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -929,8 +929,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor whose own making of the data throws still goes away</b> — the player's confirm list it was bound on
-     * is already emptied, so nothing but a cancel or its ability's end would take it down; it goes, and the throw goes on
+     * An actor whose own making of the data throws still goes away — the player's confirm list it was bound on is
+     * already emptied, so nothing but a cancel or its ability's end would take it down; it goes, and the throw goes on
      * to whoever confirmed.
      */
     @GameTest(template = "empty")
@@ -1116,9 +1116,9 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>A confirm goes whatever its making of the data throws</b> — an {@code Error} goes on out after the actor has
-     * gone, what its going threw kept under it (it used to be dropped); a checked exception thrown sneakily goes on out
-     * too, and the actor still goes: the player's confirm it was bound on is already used up.
+     * A confirm goes whatever its making of the data throws — an {@code Error} goes on out after the actor has gone,
+     * what its going threw kept under it (it used to be dropped); a checked exception thrown sneakily goes on out too,
+     * and the actor still goes: the player's confirm it was bound on is already used up.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1171,8 +1171,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>A cancel goes whatever what listens for it throws</b> — an {@code Error} out of a listener, which the telling
-     * does not keep, goes on out after the actor has gone: the player's cancel it was bound on is used up.
+     * A cancel goes whatever what listens for it throws — an {@code Error} out of a listener, which the telling does
+     * not keep, goes on out after the actor has gone: the player's cancel it was bound on is used up.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1201,8 +1201,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor whose check of whether it makes the data throws is taken as one that does not</b> — said once by the
-     * side and the ability; the wait neither confirms it nor binds it, nor does a confirm by name make anything, where the
+     * An actor whose check of whether it makes the data throws is taken as one that does not — said once by the side
+     * and the ability; the wait neither confirms it nor binds it, nor does a confirm by name make anything, where the
      * throw used to come out of the wait's start, cutting its node's flow, and out of the confirm.
      */
     @GameTest(template = "empty", batch = NET)
@@ -1243,9 +1243,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>A confirm whose making of the data throws, and whose going throws too, hands on the first</b> — what its
-     * prefab threw as it went is kept under the trace's throw, not over it: the trace's was what went wrong, and it used
-     * to be lost.
+     * A confirm whose making of the data throws, and whose going throws too, hands on the first — what its prefab threw
+     * as it went is kept under the trace's throw, not over it: the trace's was what went wrong, and it used to be lost.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1277,9 +1276,9 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor whose tick throws is said once and ticked again</b> — a mod's trace following the aim, as the level
-     * ticks it and as a client's frame does: nothing comes out, and it is said by the side and the ability; it used to
-     * come out of the level's tick every tick.
+     * An actor whose tick throws is said once and ticked again — a mod's trace following the aim, as the level ticks it
+     * and as a client's frame does: nothing comes out, and it is said by the side and the ability; it used to come out
+     * of the level's tick every tick.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -1315,8 +1314,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor up for an ability whose end of play throws still goes, and is said by that ability</b> — placed in
-     * the world, it goes as its prefab does (the tree walked, the actor told it is gone): its own end of play, a mod's,
+     * An actor up for an ability whose end of play throws still goes, and is said by that ability — placed in the
+     * world, it goes as its prefab does (the tree walked, the actor told it is gone): its own end of play, a mod's,
      * is said once there, where it used to come out of whatever was taking the actor down — here the wait let go of as
      * the run ends.
      */
@@ -1355,9 +1354,9 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor goes whatever else its prefab throws as it goes</b> — a component beside it, walked before it, throws
-     * as it is switched off and stops the tree's walk short of the actor; the actor's own end of play runs all the same:
-     * let go of the player's confirm and cancel, off its ability system's list. The tree, marked gone, is never walked
+     * An actor goes whatever else its prefab throws as it goes — a component beside it, walked before it, throws as it
+     * is switched off and stops the tree's walk short of the actor; the actor's own end of play runs all the same: let
+     * go of the player's confirm and cancel, off its ability system's list. The tree, marked gone, is never walked
      * again — the actor used to stay bound for good.
      */
     @GameTest(template = "empty", batch = NET)
@@ -1443,11 +1442,12 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>Target Confirm and Target Cancel reach every actor up whatever one throws</b> — as Unreal walks them all
-     * ({@code AbilitySystemComponent_Abilities.cpp:2984-3021}): the one after a throw is confirmed or cancelled, one whose
-     * own confirm or cancel threw before it went stays listed for what comes next, and the first throw goes to the caller
-     * once all are through, the next under it. What is not its own confirm or cancel is said where it throws and goes no
-     * further: its check of whether it may confirm (a no, as its player's confirm takes it), its going.
+     * Target Confirm and Target Cancel reach every actor up whatever one throws — as Unreal's
+     * {@code UAbilitySystemComponent::TargetConfirm} and {@code TargetCancel} walk them all: the one after a throw is
+     * confirmed or cancelled, one whose own confirm or cancel threw before it went stays listed for what comes next,
+     * and the first throw goes to the caller once all are through, the next under it. What is not its own confirm or
+     * cancel is said where it throws and goes no further: its check of whether it may confirm (a no, as its player's
+     * confirm takes it), its going.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1526,9 +1526,10 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>A confirm by name of an actor whose check throws hands nothing back, and still ends the wait</b> — the data
-     * made without a confirm asks whether it may again, as Unreal's does ({@code GameplayAbilityTargetActor.cpp:77}): a
-     * check that throws is a no, said once, not handed to whoever confirmed; and the wait asked to end, ends.
+     * A confirm by name of an actor whose check throws hands nothing back, and still ends the wait — the data made
+     * without a confirm asks whether it may again, as Unreal's
+     * {@code AGameplayAbilityTargetActor::ConfirmTargetingAndContinue} does: a check that throws is a no, said once,
+     * not handed to whoever confirmed; and the wait asked to end, ends.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -1562,9 +1563,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⚠️ <b>An actor whose check of whether it may confirm throws takes it as no</b> — it stays up and goes on listening,
-     * so the next confirm goes through, where the throw used to leave it unbound and deaf; said by the side and the
-     * ability.
+     * An actor whose check of whether it may confirm throws takes it as no — it stays up and goes on listening, so the
+     * next confirm goes through, where the throw used to leave it unbound and deaf; said by the side and the ability.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -1597,7 +1597,7 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⭐ <b>A refused confirm leaves the actor listening</b> (§17.10.4 #3): Unreal's player confirm is emptied
+     * A refused confirm leaves the actor listening (§17.10.4 #3): Unreal's player confirm is emptied
      * before anybody hears it, so a confirm its actor refused was the last one it ever heard; ours binds again.
      */
     @GameTest(template = "empty", batch = NET)
@@ -1631,8 +1631,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * <b>Custom Multi hands back every confirm and ends only on a cancel</b> — Unreal's {@code ExternalConfirm(false)};
-     * a wait that ends itself leaves the run's list (Unreal's {@code EndTask}), so its node may start it again.
+     * Custom Multi hands back every confirm and ends only on a cancel — Unreal's {@code ExternalConfirm(false)}; a wait
+     * that ends itself leaves the run's list (Unreal's {@code EndTask}), so its node may start it again.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -1674,7 +1674,7 @@ public final class TargetActorGameTest {
         helper.succeed();
     }
 
-    /** <b>Target Confirm and Target Cancel</b> — Unreal's {@code TargetConfirm} / {@code TargetCancel} on every actor up. */
+    /** Target Confirm and Target Cancel — Unreal's {@code TargetConfirm} / {@code TargetCancel} on every actor up. */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
     public static void targetConfirmAndTargetCancelReachEveryActorUp(GameTestHelper helper) {
@@ -1704,7 +1704,7 @@ public final class TargetActorGameTest {
         helper.succeed();
     }
 
-    /** <b>The ability ending takes the actor down</b>, with the player's buttons it was listening to. */
+    /** The ability ending takes the actor down, with the player's buttons it was listening to. */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
     public static void theAbilityEndingTakesTheActorDown(GameTestHelper helper) {
@@ -1742,8 +1742,8 @@ public final class TargetActorGameTest {
     // ---- a class is a prefab ----------------------------------------------------------------------
 
     /**
-     * ⭐⭐ <b>What the class holds is what a spawn given nothing uses, and what a spawn is given wins</b> — Unreal's
-     * CDO and its {@code ExposeOnSpawn} pins: a radius whose class says three blocks takes the sheep beside it; the
+     * What the class holds is what a spawn given nothing uses, and what a spawn is given wins — Unreal's CDO and its
+     * {@code ExposeOnSpawn} pins: a radius whose class says three blocks takes the sheep beside it; the
      * same class spawned with half a block does not.
      */
     @GameTest(template = "empty", batch = NET)
@@ -1779,8 +1779,8 @@ public final class TargetActorGameTest {
     }
 
     /**
-     * ⭐ <b>A class's spawn parameters are its root's {@code ExposeOnSpawn} fields, with the class's values</b> —
-     * Unreal's {@code CreatePinsForClass}: the base class's first, and nothing that is only a class default
+     * A class's spawn parameters are its root's {@code ExposeOnSpawn} fields, with the class's values — Unreal's
+     * {@code CreatePinsForClass}: the base class's first, and nothing that is only a class default
      * ({@code ShouldProduceTargetDataOnServer} is {@code EditAnywhere} without it, as Unreal's is).
      */
     @GameTest(template = "empty", batch = NET)

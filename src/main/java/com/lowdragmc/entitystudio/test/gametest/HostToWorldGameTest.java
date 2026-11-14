@@ -16,8 +16,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * {@link PrefabInstance#hostToWorld}: the tree's place in the level <b>as a frame sees it</b> — the
- * host's position and body angle interpolated between the last tick and this one.
+ * {@link PrefabInstance#hostToWorld}: the tree's place in the level as a frame sees it, the host's position and body
+ * angle interpolated between the last tick and this one.
  *
  * <p>Why it exists: an effect attached to a hand was smooth in the editor and stuttered in the game.
  * The pose and the objects' transforms were fine and per frame; the matrix that lifted them into the
@@ -32,10 +32,10 @@ public final class HostToWorldGameTest {
     /** A pig that moved one block along +x and turned a quarter turn since its last tick. */
     private static Pig pigMidStride(GameTestHelper helper) {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
-        // ⚠️ Near the origin, whatever the batch put this structure: the host matrix is floats, and
-        // at the fourteen million blocks out where a late batch lands, a float's step is a whole
-        // block — half a block back cannot be told from the tick itself. (That is also why this
-        // test failed one run in three before this line.) Nothing here needs the pig in bounds.
+        // Near the origin, wherever the batch put this structure: the host matrix is floats, and at the fourteen
+        // million blocks out where a late batch lands a float's step is a whole block, so half a block back cannot be
+        // told from the tick itself (this test failed one run in three before this line). Nothing here needs the pig
+        // in bounds.
         pig.setPos(100.5, pig.getY(), 100.5);
         pig.xo = pig.getX() - 1.0;
         pig.yo = pig.getY();
@@ -76,8 +76,8 @@ public final class HostToWorldGameTest {
                 helper,
                 "the body angle is the frame's, not the tick's (45 degrees expected, " + turned + " seen)",
                 Math.abs(turned - 45f) < 1f);
-        // ⚠️ pigMidStride moved it to an absolute position, which is outside this structure — the
-        // batch's next test would find a stray pig standing in its bounds and take it for its own
+        // pigMidStride moved it to an absolute position outside this structure: the batch's next test would find a
+        // stray pig standing in its bounds and take it for its own
         pig.discard();
         helper.succeed();
     }

@@ -21,7 +21,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>A body's attributes by level, and under ceilings that are attributes</b> (doc 33 §38c) — the bases an ability system
+ * A body's attributes by level, and under ceilings that are attributes (doc 33 §38c) — the bases an ability system
  * starts with at its Attribute Level, Unreal's {@code InitAttributeSetDefaults} for a level gained, a set's Initial Only,
  * and what a client is sent of it.
  */
@@ -66,7 +66,7 @@ public final class AttributeLevelGameTest {
         return loaded(system);
     }
 
-    /** ⭐⭐ <b>A body starts at its Attribute Level</b>: each base times its curve there, the ceiling over all of it. */
+    /** A body starts at its Attribute Level: each base times its curve there, the ceiling over all of it. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBodyStartsAtItsAttributeLevel(GameTestHelper helper) {
@@ -81,7 +81,7 @@ public final class AttributeLevelGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A level gained</b> — Unreal's {@code InitAttributeSetDefaults}: a ceiling before what is under it, and its
+     * A level gained — Unreal's {@code InitAttributeSetDefaults}: a ceiling before what is under it, and its
      * own ceiling before it, so each may rise with the one over it; an Initial Only attribute left as it was — mana spent
      * stays spent — and a ceiling that came down pulls it down, base and all. Its clients are to be sent all of it.
      */
@@ -122,7 +122,7 @@ public final class AttributeLevelGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Starting over</b> — Unreal's {@code bInitialInit}: what is set only at first is set again, mana refilled
+     * Starting over — Unreal's {@code bInitialInit}: what is set only at first is set again, mana refilled
      * as a body that respawns starts with it full.
      */
     @GameTest(template = "empty")
@@ -137,7 +137,7 @@ public final class AttributeLevelGameTest {
     }
 
     /**
-     * ⭐ <b>A level a curve does not reach sets nothing of it</b> — Unreal's initter has values only for the levels its
+     * A level a curve does not reach sets nothing of it — Unreal's initter has values only for the levels its
      * tables run over, and skips one below them: past the curves' five, each is left as it is; below one, nothing is set
      * at all and the level stays.
      */
@@ -165,7 +165,7 @@ public final class AttributeLevelGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The server's</b>: a client's copy does not level itself, and takes the bases it is sent as they are — not
+     * The server's: a client's copy does not level itself, and takes the bases it is sent as they are — not
      * bounded again by its own ceilings, which are read one by one alongside them (Unreal's
      * {@code SetBaseAttributeValueFromReplication}).
      */
@@ -196,7 +196,7 @@ public final class AttributeLevelGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A client's copy never takes its own base down</b> under a ceiling it lowered itself — a prediction the
+     * A client's copy never takes its own base down under a ceiling it lowered itself — a prediction the
      * server may never agree to, after which nothing new would be sent to put it back. Only its current goes down. The
      * server's does take its base down: a ceiling lowered for a while costs it what was above it.
      */

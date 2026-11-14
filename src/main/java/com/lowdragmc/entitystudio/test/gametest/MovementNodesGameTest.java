@@ -57,18 +57,15 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>What an Animation Blueprint reads about movement, through the real nodes.</b>
+ * What an Animation Blueprint reads about movement, through the real nodes.
  *
- * <p>These nodes had no test of any kind. They were written, registered, and never once evaluated —
- * which is how a mover authored onto a prefab came to compute a velocity every tick that nothing
- * could read: the only route to a mover went through the <i>entity</i>, and a prefab mounted on a
- * pig is on an entity that has none. Every assertion below would have been available to notice that,
- * and none of them existed.
+ * <p>These nodes were once never evaluated by any test, which is how a mover authored onto a prefab came to compute
+ * a velocity every tick that nothing could read: the only route to a mover went through the entity, and a prefab
+ * mounted on a pig is on an entity that has none.
  *
- * <p>The graph is built, compiled and run exactly as a world entity runs one — a frozen event graph
- * on an instance, updated at the tick rate — because the thing being tested is the resolution the
- * node performs at evaluation time, and a test that called the resolver directly would prove the
- * resolver works while the node still asked something else.
+ * <p>The graph is built, compiled and run as a world entity runs one (a frozen event graph on an instance, updated at
+ * the tick rate), because what is tested is the resolution the node performs at evaluation time: a test that called
+ * the resolver directly would pass while the node still asked something else.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementNodesGameTest {
@@ -80,7 +77,7 @@ public final class MovementNodesGameTest {
     /**
      * A blueprint whose event graph writes {@code Get Ground Speed} into a variable called {@code Speed}.
      *
-     * <p><b>{@code Get Owning Movement} → {@code Target}, wired</b> — the only way to the mover the graph animates:
+     * <p>{@code Get Owning Movement} → {@code Target}, wired — the only way to the mover the graph animates:
      * the Target has no default (doc 14 §7.4.3), which {@link #anUnwiredTargetReadsNothingRatherThanTheOwningMover}
      * holds.
      */
@@ -117,7 +114,7 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * {@link #speedReadingBlueprint} with the Target wired from a mover <b>variable</b> nothing ever set — a rider's
+     * {@link #speedReadingBlueprint} with the Target wired from a mover variable nothing ever set — a rider's
      * "my mount", with no mount.
      */
     private static AnimationBlueprint speedOfAnEmptyVariableBlueprint() {
@@ -187,15 +184,13 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * A mover carrying a velocity somebody set by hand, with a body that goes nowhere.
+     * A mover carrying a velocity set by hand, with a body that goes nowhere.
      *
-     * <p>⚠️ <b>The body is not decoration.</b> A mover that has never found anything to move answers
-     * false to {@link com.lowdragmc.entitystudio.runtime.movement.MovementView#hasBody()} and the
-     * graph declines to read it — because an unticked mover reports its table's <i>starting</i> mode
-     * ({@code es:falling}) and a floor it has never stood on, which is a complete and entirely wrong
-     * description of a character standing still. The tests below are about <b>which</b> mover the
-     * graph resolves; giving the scaffolding a body leaves every one of those claims exactly as it
-     * was, and the tree's own host is still null, which is the property they are actually about.
+     * <p>The body is needed: a mover that has never found anything to move answers false to
+     * {@link com.lowdragmc.entitystudio.runtime.movement.MovementView#hasBody()} and the graph declines to read it,
+     * because an unticked mover reports its table's starting mode ({@code es:falling}) and no floor — a complete and
+     * wrong description of a character standing still. The tests are about which mover the graph resolves; the body
+     * changes none of that, and the tree's own host, the property they are about, is still null.
      */
     static CharacterMovementComponent moverAt(float speed) {
         CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -205,12 +200,9 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * Something to be the mover's body, which does nothing and goes nowhere.
-     *
-     * <p>Deliberately not an entity: {@code IMovementTarget}'s own javadoc says the interface exists
-     * so a mover's output has somewhere to land that is not necessarily one — "the editor previews a
-     * prefab with no entity anywhere". This is that case, with the sweep refusing every displacement
-     * so a mover holding one cannot drift while a test is looking away.
+     * Something to be the mover's body, which goes nowhere. Deliberately not an entity: {@code IMovementTarget} exists
+     * so a mover's output can land somewhere that is not one (the editor's preview), and this is that case, with the
+     * sweep refusing every displacement so a mover cannot drift while a test is looking away.
      */
     private static final class StationaryBody implements IMovementTarget {
 
@@ -257,11 +249,9 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * The same on a tree that <b>is</b> running on an entity.
-     *
-     * <p>Worth being able to say, because "the graph reads its own tree's mover" and "the graph reads
-     * whatever mover it can find" are indistinguishable on a tree with no host. Half the tests here
-     * exist to tell those two apart.
+     * The same on a tree that is running on an entity: "the graph reads its own tree's mover" and "the graph reads
+     * whatever mover it can find" are indistinguishable on a tree with no host, and half the tests here tell them
+     * apart.
      */
     private static float runOnTree(GameTestHelper helper, ESObject root, @Nullable Entity host) {
         return runBlueprintOnTree(helper, root, speedReadingBlueprint(), host);
@@ -312,13 +302,10 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>A graph reads the mover it was authored beside.</b>
-     *
-     * <p>The hole this whole change exists to close. The tree is not running on anything — its
-     * the tree's host is null — so the only thing that can produce a non-zero speed is the
-     * mover sitting next to the blueprint on the same object. Before this, the node's only route to a
-     * mover was {@code host.entity().esMovement()}, so the answer was zero and a prefab carrying its
-     * own movement component was computing into the void.
+     * A graph reads the mover it was authored beside. The tree's host is null, so only the mover next to the
+     * blueprint can produce a non-zero speed. The node's only route to a mover was once
+     * {@code host.entity().esMovement()}, so the answer was zero and a prefab carrying its own movement component
+     * computed into the void.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -342,10 +329,9 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>And past the top of a nested prefab</b> (doc 42 §7.1): a graph inside a nested model reads
-     * the mover of the character the model is nested in — the composition nesting is for, a
-     * character that owns the mover with its model nested inside. The search used to stop at the
-     * model's top, and the graph read nothing.
+     * And past the top of a nested prefab (doc 42 §7.1): a graph inside a nested model reads the mover of the
+     * character the model is nested in — the composition nesting is for. The search used to stop at the model's top,
+     * and the graph read nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -365,22 +351,18 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>A mover with no body is not something the graph reads.</b>
+     * A mover with no body is not something the graph reads.
      *
-     * <p>The bug this rule exists for, reported from the editor: open a character prefab, press Play
-     * Scene, and the character sits in its airborne state for ever. Nothing was wrong with the state
-     * machine, the blend spaces or the clips. The prefab's mover <i>was</i> found — it is right there
-     * on the tree — and it was reporting, quite consistently, that the body was falling and not on
-     * the ground. It had simply never ticked, because there is no entity in the editor, so what the
-     * graph was reading were the values a fresh {@code CharacterMovementComponent} is constructed
-     * with.
+     * <p>Reported from the editor: open a character prefab, press Play Scene, and the character sits in its airborne
+     * state for ever, with nothing wrong in the state machine, blend spaces or clips. The prefab's mover was found and
+     * reported, consistently, a body falling and off the ground: it had never simulated, there being no entity in the
+     * editor (see the next test for what such a mover says).
      *
-     * <p><b>"Is there a mover" was the wrong question.</b> The right one is "is there a mover about
-     * something", and the answer is whether {@code Get Owning Movement} hands back a mover — what a
-     * graph's Not Null (Unreal's Is Valid) stops writing its variables on when there is nothing behind them, and which
-     * was answering yes.
+     * <p>"Is there a mover" was the wrong question; the right one is "is there a mover about something", answered by
+     * whether {@code Get Owning Movement} hands back a mover — what a graph's Not Null (Unreal's Is Valid) stops
+     * writing its variables on when there is nothing behind them, and which was answering yes.
      *
-     * <p>The velocity is set deliberately: this reads 4.25 rather than 0 the day the check is lost.
+     * <p>The velocity is set so this reads 4.25 rather than 0 the day the check is lost.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -396,22 +378,18 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>And what it would have said, which is the reason the rule is worth having.</b>
+     * And what it would have said, which is why the rule is worth having: an unticked mover is not silent or
+     * obviously broken but plausible.
      *
-     * <p>An unticked mover is not silent and it is not obviously broken — it is <i>plausible</i>.
-     * This is the editor's own shape: a tree whose host is null, ticked
-     * every tick because the viewport's transport is playing. The tick fills in the table's starting
-     * mode — {@code es:falling}, "start airborne; the first tick finds the floor" — and then returns
-     * without simulating anything, because there is no body. The legged state that would report a
-     * floor is never allocated, so there is no floor either.
+     * <p>This is the editor's shape: a tree whose host is null, ticked every tick while the viewport's transport
+     * plays. The tick fills in the table's starting mode ({@code es:falling}, "start airborne; the first tick finds
+     * the floor") and returns without simulating, there being no body; the legged state that would report a floor is
+     * never allocated. Both are honest answers to "what were you constructed as" and wrong answers to "what is this
+     * character doing"; asserted so that whoever changes either sees why they mattered.
      *
-     * <p>Both are honest answers to "what were you constructed as" and both are wrong answers to
-     * "what is this character doing". Asserted rather than described, so the day either changes,
-     * whoever changes it sees why they mattered.
-     *
-     * <p>⚠️ The mode is filled by the <i>tick</i>, not by construction: a component straight out of
-     * {@code new} reports {@code MovementModes.NONE}. It was worth finding out, because it means the
-     * trap needs the editor to be <b>playing</b> to spring — which is exactly when it was reported.
+     * <p>The mode is filled by the tick, not by construction (a component straight out of {@code new} reports
+     * {@code MovementModes.NONE}), so the trap springs only while the editor is playing — which is when it was
+     * reported.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -431,11 +409,9 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * The other side of the same question: on a real entity there <b>is</b> a body.
-     *
-     * <p>A mover finds it at its first tick — that is when a prefab tree learns which entity it is
-     * running on. Both halves in one test because either alone is satisfied by a method that always
-     * returns the same thing.
+     * The other side of the same question: on a real entity there is a body, found at the mover's first tick (when a
+     * prefab tree learns which entity it is running on). Both halves in one test because either alone is satisfied by
+     * a method that always returns the same thing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -459,7 +435,7 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>An animation graph asks the mover for a tag</b> — the question Unreal's own
+     * An animation graph asks the mover for a tag — the question Unreal's own
      * {@code ABP_MannyExtended} asks for the crouch. Loosely a parent is found, exactly it is not,
      * and a tag the body does not hold is not.
      */
@@ -497,7 +473,7 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>An unwired Target reads nothing, even with a mover right there</b> — the pin has no default (doc 14 §7.4.3,
+     * An unwired Target reads nothing, even with a mover right there — the pin has no default (doc 14 §7.4.3,
      * the user's ruling), as Unreal's Target on a {@code UMoverComponent} function in an Animation Blueprint has no
      * self to fall back on. The mover on the tree is deliberately non-zero, so this fails loudly if a default comes
      * back: it would read 3.75 instead of 0.
@@ -517,7 +493,7 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * ⭐ <b>A Target wired to nothing reads nothing, even with a mover right there</b> — the hazard the "no default"
+     * A Target wired to nothing reads nothing, even with a mover right there — the hazard the "no default"
      * rule was made for (design doc 14 §7.4.3): a fallback that fires on a {@code null} turns "read my mount" into
      * "read myself" the moment the mount is gone, a different real object with plausible numbers. Here a rider's
      * Mount variable is empty and the mover on the tree is deliberately non-zero, so a fallback would read 3.75.
@@ -537,19 +513,14 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>The entity's mover is not a second route in.</b>
+     * The entity's mover is not a second route in. The graph's tree has no mover; the entity the tree runs on has one,
+     * moving at 3.5, a speed nothing else here produces, so the day the fallback comes back this reads 3.5 instead
+     * of 0.
      *
-     * <p>The graph's tree has no mover; the entity the tree is running on has one, moving at 3.5.
-     * The honest answer is zero, and the reason is worth more than the assertion: it used to answer
-     * 3.5. The node resolved in three steps — this tree, then the host entity, then a velocity
-     * differenced out of where the entity was observed to be — and every step after the first is a
-     * <i>different object</i> answering a question that named this one. A prefab whose mover failed
-     * to load, or that never had one, read plausible numbers from its host and looked like a working
-     * graph. Nothing threw, nothing logged, and which mover was being read depended on what happened
-     * to be attached.
-     *
-     * <p>The entity is deliberately moving at a speed nothing else here produces, so the day the
-     * fallback comes back this reads 3.5 instead of 0.
+     * <p>It used to: the node resolved this tree, then the host entity, then a velocity differenced out of where the
+     * entity was seen to be, and every step after the first is a different object answering a question that named
+     * this one. A prefab whose mover failed to load, or that never had one, read plausible numbers from its host and
+     * looked like a working graph, with nothing thrown or logged.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -569,11 +540,9 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * The mover on the graph's own tree is the answer, and the entity's is not consulted at all.
-     *
-     * <p>Two movers, deliberately at different speeds, so "it read one of them" cannot pass by
-     * accident. This is the same shape as the test above and the positive half of it: a wing mounted
-     * on a pig that carries its own movement component is describing the wing.
+     * The mover on the graph's own tree is the answer, and the entity's is not consulted: the positive half of the
+     * test above. Two movers at different speeds, so "it read one of them" cannot pass by accident. A wing mounted on
+     * a pig that carries its own movement component is describing the wing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -590,14 +559,12 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The controller's lock and aim functions are in the menu a script graph offers</b> — in a character's
-     * script and in an ability's alike.
+     * The controller's lock and aim functions are in the menu a script graph offers — in a character's script and in
+     * an ability's alike.
      *
-     * <p>⚠️⚠️⚠️ This is the assertion this project learned to write the expensive way. {@code Is
-     * Finished} compiled, was documented, had a passing unit test built on hand-written IR — and
-     * <b>no author could place it</b>, because its {@code graphTypes} named a graph type the
-     * movement editor does not use. A node's behaviour and a node's reachability are two different
-     * properties, and only the menu's list answers the second.
+     * <p>Behaviour and reachability are different properties, and only the menu's list answers the second:
+     * {@code Is Finished} compiled, was documented and had a passing unit test on hand-written IR, yet no author could
+     * place it, because its {@code graphTypes} named a graph type the movement editor does not use.
      *
      * <p>The behaviour is held elsewhere: {@code InputLockTest} for the counting, {@code MovementGameTest} for a
      * locked body not walking, {@code ControllerScriptGameTest} for the functions from a graph.
@@ -609,8 +576,8 @@ public final class MovementNodesGameTest {
             List<Member> offered = new ArrayList<>();
             ScriptMembers.byCategory(graphType).values().forEach(offered::addAll);
             var controller = ScriptMembers.of(ControllerComponent.class);
-            // ⚠️ the aim among them: they reach the view from a graph that is not an input handler, the whole of
-            // what makes a cutscene or an ability able to aim a camera
+            // the aim among them: from a graph that is not an input handler they are what lets a cutscene or an
+            // ability aim a camera
             for (String name : List.of(
                     "setIgnoreMoveInput",
                     "setIgnoreLookInput",
@@ -626,8 +593,8 @@ public final class MovementNodesGameTest {
                         name + " is offered in " + graphType.getSimpleName(),
                         function != null && offered.contains(function));
             }
-            // ⚠️ and what makes "this attack may be steered, that one may not" expressible at all — without it the
-            // setting is authoring-time only and there is no per-montage answer
+            // and what makes "this attack may be steered, that one may not" expressible: without it the setting is
+            // authoring-time only and there is no per-montage answer
             var settings = ScriptMembers.of(CharacterMovementSettings.class);
             var turn = settings.property("allowTurnDuringRootMotion");
             assertTrue(
@@ -641,13 +608,11 @@ public final class MovementNodesGameTest {
     // ------------------------------------------------------------------ Calculate Direction
 
     /**
-     * <b>Which way the body is travelling, relative to the way it faces</b> — Unreal's
-     * {@code UKismetAnimationLibrary::CalculateDirection}, and the number Orientation Warping is
-     * driven by.
+     * Which way the body is travelling, relative to the way it faces — Unreal's
+     * {@code UKismetAnimationLibrary::CalculateDirection}, and the number Orientation Warping is driven by.
      *
-     * <p>⚠️⚠️ <b>The sign is the whole test.</b> The magnitude is 90 whichever side the character
-     * strafes to, so an implementation with its sign inverted produces a character whose legs point
-     * at the far side of its travel and every reading taken with an absolute value agrees with it.
+     * <p>The sign is the whole test: the magnitude is 90 whichever side the character strafes to, so an inverted sign
+     * points the legs at the far side of the travel and every reading taken with an absolute value agrees with it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -664,7 +629,7 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * And it is measured off the <b>body's</b> facing, not the world's — the difference between a
+     * And it is measured off the body's facing, not the world's — the difference between a
      * blend space that strafes and one that plays the same walk whichever way the character has
      * turned. A node that dropped the yaw would read 0 here.
      */
@@ -682,7 +647,7 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * ⚠️ Zero while standing, not "whatever it was last frame". A body with no velocity has no
+     * Zero while standing, not "whatever it was last frame". A body with no velocity has no
      * direction, and holding the last one leaves a character's legs turned after it has stopped.
      * Unreal returns 0 here too.
      */
@@ -694,18 +659,17 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>And the last millimetre of momentum is nothing too</b> — the {@code deadZone} pin, reached
-     * through a real graph rather than by calling the arithmetic with the number by hand.
+     * And the last millimetre of momentum is nothing too — the {@code deadZone} pin, reached through a real graph
+     * rather than by calling the arithmetic with the number by hand.
      *
-     * <p>⚠️⚠️⚠️ <b>This is the only test that can see the pin at all.</b> The test above it drives a
-     * velocity of exactly zero, so it answers 0 down the {@code == 0} branch whatever the dead zone
-     * is, and {@code CalculateDirectionTest} passes {@code 0.01f} straight to the static helper —
-     * which is a number the graph would only send if the pin actually carried it. It did not: an
-     * unwired primitive pin arrives as its type's zero, not as "unset", so the fallback beside
-     * {@code ctx.getFloat} was dead code and every shipped graph ran with no dead zone.
+     * <p>The only test that can see the pin. The one above drives a velocity of exactly zero, which answers 0
+     * whatever the dead zone is, and {@code CalculateDirectionTest} passes {@code 0.01f} straight to the static helper
+     * — a number the graph sends only if the pin carries it. An unwired primitive pin arrives as its type's zero, not as
+     * "unset", so the default has to be the pin's own ({@code @ScriptPin(defaultValue = "0.01")}); a fallback in the
+     * method body was once dead code and every shipped graph ran with no dead zone.
      *
-     * <p>5 mm/s: inside the 0.01 threshold, and far enough outside floating-point noise that a node
-     * with no dead zone answers a confident −135° instead.
+     * <p>5 mm/s: inside the 0.01 threshold, and far enough outside floating-point noise that a node with no dead zone
+     * answers a confident −90° instead.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -731,14 +695,14 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * {@link #speedReadingBlueprint()} with {@code Calculate Direction} in place of the speed node —
-     * and, deliberately, <b>the composition an author writes</b> rather than one node: the velocity
-     * and the yaw come off {@code Get Owning Movement} through {@code Get Velocity} and
-     * {@code Get Actor Yaw}, exactly as {@code SwordCharacterExample} wires them.
+     * {@link #speedReadingBlueprint()} with {@code Calculate Direction} in place of the speed node — and, deliberately,
+     * the composition an author writes rather than one node: the velocity and the yaw come off
+     * {@code Get Owning Movement} through {@code Get Velocity} and {@code Get Actor Yaw}, as
+     * {@code SwordCharacterExample} gets them.
      *
-     * <p>⚠️ There WAS a single node doing the fetching, and it registered under the same name as
-     * this one — so a graph built with either got the other's pins. {@code CalculateDirectionTest}
-     * covers the arithmetic on its own; this covers it reaching a real mover.
+     * <p>A single node once did the fetching, registered under the same name as this one, so a graph built with
+     * either got the other's pins. {@code CalculateDirectionTest} covers the arithmetic on its own; this covers it
+     * reaching a real mover.
      */
     private static AnimationBlueprint directionReadingBlueprint() {
         AnimGraph main = new AnimGraph(true);

@@ -16,11 +16,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
- * <b>A maze for navigation to be tested, measured and shown in</b> (doc 50 §5.7) — made from a seed, the same every
+ * A maze for navigation to be tested, measured and shown in (doc 50 §5.7) — made from a seed, the same every
  * time: rooms joined by a randomized depth-first walk (so one way between any two), then a share of its dead ends
  * knocked through ("braided"), so most ways have a second.
  *
- * <p>Flat, or on <b>rising and falling ground</b>: each room a floor height of its own, a block from the room it was
+ * <p>Flat, or on rising and falling ground: each room a floor height of its own, a block from the room it was
  * reached from — joined by stairs, or a slab half way — with carpet, moss and snow on some floors; and a few of the
  * knocked-through ways two blocks apart, which is a drop one way and a wall the other.
  *
@@ -325,8 +325,8 @@ public final class NavMaze {
 
     /**
      * Breadth-first from a column: each column's steps from it, −1 where never reached — and nothing reached from a
-     * shut column, which no body stands in (maze review T1: a passage shut round the walker still "left a way round"
-     * from it).
+     * shut column, which no body stands in (otherwise a passage shut round the walker still "left a way round" from
+     * it).
      */
     private int[] steps(int fromX, int fromZ) {
         int[] steps = new int[size * size];
@@ -385,10 +385,10 @@ public final class NavMaze {
      * {@code goal}; or null. Never one within a block and a half of the body, which a wall built there would shut it
      * in. The path and the body are the world's; the maze stands at ({@code originX}, {@code originZ}) in it.
      *
-     * <p>⚠️ Measured from the body, not from the start of the segment it is on: a straightened segment runs through
-     * room after room, and counted from its start, "six on" was the column the body stood in — or one behind it, where
-     * a wall changes nothing it would walk into, only the sections its path was found through, and a new path came
-     * just the same (maze review T1).
+     * <p>Measured from the body, not from the start of the segment it is on: a straightened segment runs through room
+     * after room, and counted from its start, "six on" was the column the body stood in — or one behind it, where a
+     * wall changes nothing it would walk into, only the sections its path was found through, and a new path came just
+     * the same.
      */
     public int[][] passageOnPath(
             NavPath path,
@@ -453,7 +453,7 @@ public final class NavMaze {
      * How far on along {@code path} the body — at ({@code bodyX}, {@code bodyZ}), walking to point {@code from} —
      * first comes into any of {@code columns}, in blocks across from beside it; −1 when it never does. Exact: each
      * segment clipped against each column's square, so a long straightened segment cannot step over a wall a block
-     * thick between two samples (maze review T2). The path and the body are the world's; the maze stands at
+     * thick between two samples. The path and the body are the world's; the maze stands at
      * ({@code originX}, {@code originZ}) in it.
      */
     public static double enters(

@@ -29,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>The gameplay tag library in a running script</b> — Unreal's {@code UBlueprintGameplayTagLibrary} as members
+ * The gameplay tag library in a running script: Unreal's {@code UBlueprintGameplayTagLibrary} as members
  * ({@link GameplayTagLibrary}): what each answers is {@code GameplayTagLibraryTest}'s; this is the crossing — a tag,
  * a container, a list of tags and a query each going onto a wire as its pin carries it and read back on the far side
  * as the value it was, through a chain of calls that only works if every hop does.
@@ -45,7 +45,7 @@ public final class GameplayTagLibraryGameTest {
     }
 
     /**
-     * ⭐ A container made from a tag, added to, taken apart into a list and made again; a query made from it and asked
+     * A container made from a tag, added to, taken apart into a list and made again; a query made from it and asked
      * of the remade one — each value crossing a wire between two calls, so a hop that dropped or garbled one shows.
      * And a call given nothing is handed the empty tag and the empty container, not nothing: it answers, not throws.
      */
@@ -130,8 +130,8 @@ public final class GameplayTagLibraryGameTest {
         assertEq(helper, "a tag nothing arrived for is the empty tag, named nothing", "", run.read("nothingName"));
         assertEq(helper, "a container nothing arrived for is an empty one", 0, run.read("nothingCount"));
         assertEq(helper, "a query that cannot be read is the empty query", true, run.read("badQuery"));
-        // ⚠️ before the tag types had zeros, each of these was handed null and threw — and the first two still came
-        // out right, as the zeros of a call not made: the warning is what tells the two apart
+        // before the tag types had zeros, each of these was handed null and threw, and the first two still came out
+        // right, as the zeros of a call not made: the warning is what tells the two apart
         for (String name : List.of("getTagName", "getNumGameplayTagsInContainer", "isTagQueryEmpty")) {
             assertTrue(
                     helper,
@@ -142,7 +142,7 @@ public final class GameplayTagLibraryGameTest {
         helper.succeed();
     }
 
-    /** ⭐ The library is offered in every kind of graph — its functions are static and need no target — under Tags. */
+    /** The library is offered in every kind of graph (its functions are static and need no target), under Tags. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theLibraryIsOfferedEverywhere(GameTestHelper helper) {

@@ -47,9 +47,8 @@ import org.joml.Vector3f;
  * The movement solver driving a real entity in a real world.
  *
  * <p>What the unit tests cannot reach: {@code MoveEnvSampler} reading actual blocks, and
- * {@code EntityMovementTarget} landing the result through {@code Entity.move} — which is where
- * vanilla's collision, step-up and block side effects come from. The unit tests prove the solver is
- * right; these prove it is <i>connected</i>.
+ * {@code EntityMovementTarget} landing the result through {@code Entity.move}, which is where vanilla's collision,
+ * step-up and block side effects come from. The unit tests prove the solver is right; these prove it is connected.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementGameTest {
@@ -57,27 +56,17 @@ public final class MovementGameTest {
     private MovementGameTest() {}
 
     /**
-     * A floor to walk on, because the {@code empty} template is a single block.
-     *
-     * <p>Worth stating plainly: without this the subject walks off the one-block structure within
-     * two ticks and spends the test falling, then lands beside it and grinds against its side.
-     * Every assertion here still passed that way — travel distance because falling forwards is
-     * still travel, and speed because it happened to be sampled mid-fall. A green test measuring an
-     * entity tumbling off a plinth is exactly the shape of coverage this project keeps getting
-     * caught by.
-     */
-    /**
      * How long these may walk before the test area's own barrier is in the way.
      *
-     * <p>GameTest sizes its barrier box to the structure, and {@code empty} is one block, so a
-     * subject at walking pace reaches the wall in about a second and stops dead. That is not a bug
-     * in the mover, but it makes anything measured over a longer run meaningless — so these
-     * measure the acceleration curve, which is complete in three ticks, rather than distance over
-     * time.
+     * <p>GameTest sizes its barrier box to the structure, and {@code empty} is one block, so a subject at walking pace
+     * reaches the wall in about a second and stops dead. That makes anything measured over a longer run meaningless,
+     * so these measure the acceleration curve, which is complete in three ticks, rather than distance over time.
      */
     private static final int TICKS_BEFORE_THE_WALL = 10;
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
+        // A floor, because the empty template is a single block: without it the subject walks off within two ticks,
+        // falls, and grinds against the structure's side, and travel and speed assertions still pass on that.
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         MoverPrefabs.give(entity);
@@ -85,15 +74,14 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>Real water, sampled from real blocks.</b>
+     * Real water, sampled from real blocks.
      *
-     * <p>The unit tests set {@code MoveEnv.fluidHeight} by hand, which proves the rule fires but not
-     * that anything ever sets it: {@code MoveEnvSampler} calling {@code Entity.getFluidHeight} is
-     * the join between "there is water here" and "the solver knows", and it is exactly the kind of
-     * seam that can be missing while every test above it stays green.
+     * <p>The unit tests set {@code MoveEnv.fluidHeight} by hand, which proves the rule fires but not that anything sets
+     * it: {@code MoveEnvSampler} calling {@code Entity.getFluidHeight} is the join between "there is water here" and
+     * "the solver knows", the kind of seam that can be missing while every test above it stays green.
      *
-     * <p>Also the only place the whole chain runs: a block of water, a sampler, a table-level rule,
-     * a mode nobody asked for by name, and vanilla's own {@code move} landing the result.
+     * <p>Also where the whole chain runs: a block of water, a sampler, a table-level rule, a mode nobody asked for by
+     * name, and vanilla's own {@code move} landing the result.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -128,7 +116,7 @@ public final class MovementGameTest {
     }
 
     /**
-     * Out of the water, back to falling — the half of the rule that lives in the mode.
+     * Out of the water, back to falling: the half of the rule that lives in the mode.
      *
      * <p>Entering is a table-level transition; leaving is {@code SwimmingMode} noticing, because
      * only the mode that is in the fluid can. Both halves have to work or a mover swims through the
@@ -158,15 +146,15 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>A swimmer climbs out onto a bank level with the water — and not onto one a block higher</b> (doc 50
-     * §4.10 ②). Vanilla's climb out ({@code LivingEntity.travel}), which this mover did not have: a body that went
-     * into a pond could not leave it, and navigation could plan no way out of water but a beach.
+     * A swimmer climbs out onto a bank level with the water, and not onto one a block higher (doc 50 §4.10 ②).
+     * Vanilla's climb out ({@code LivingEntity.travel}), which this mover once lacked: a body that went into a pond
+     * could not leave it, and navigation could plan no way out of water but a beach.
      *
      * <p>Four swim at the far bank of a pool two deep, each at its own stretch of it: pushing and holding Jump, as a
      * person swims for a bank, at a bank level with the water (its top the water block's top) and at the same with two
      * layers of snow on it (the 2/16 navigation allows on top, {@code NavAgent.SWIM_EXIT}); asking a velocity that
-     * rises, as a path follower does, at a level bank (G3a review M2: a velocity request took the climb's speed
-     * away); and pushing and holding Jump at a bank a block higher, which is not climbed.
+     * rises, as a path follower does, at a level bank (a velocity request once took the climb's speed away); and
+     * pushing and holding Jump at a bank a block higher, which is not climbed.
      *
      * <p>Alone in its batch: its pool and bank fill ten blocks by ten, and the grid puts the next test six away.
      */
@@ -208,7 +196,7 @@ public final class MovementGameTest {
         fill(helper, 1, 2, 1, 8, 3, 4, Blocks.WATER.defaultBlockState());
         StudioEntity level = swimmingAshore(helper, new BlockPos(1, 3, 3), 0f);
         StudioEntity snowy = swimmingAshore(helper, new BlockPos(3, 3, 3), 0f);
-        // ⚠️ asking to rise only slowly: a request that rises well gets it out anyway, the climb's speed carried into
+        // asking to rise only slowly: a request that rises well gets it out anyway, the climb's speed carried into
         // the fall out of the water; slowly, only the climb's own speed up the bank's face gets it out in time
         StudioEntity steered = swimmingAshore(helper, new BlockPos(5, 3, 3), 0.3f);
         StudioEntity higher = swimmingAshore(helper, new BlockPos(7, 3, 3), 0f);
@@ -243,9 +231,9 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>And out of a pool a block deep</b>, the body standing on its bottom — asked by a velocity that rises, as a
-     * path follower asks (G3a review N3: the climb's probe is out of the water only near its top, so a body on the
-     * bottom has to come up first).
+     * And out of a pool a block deep, the body standing on its bottom, asked by a velocity that rises as a path
+     * follower asks: the climb's probe is out of the water only near its top, so a body on the bottom has to come up
+     * first.
      */
     @GameTest(template = "empty", batch = "swim_out_shallow")
     @PrefixGameTestTemplate(false)
@@ -409,11 +397,10 @@ public final class MovementGameTest {
     /**
      * A jump leaves the ground as high as vanilla's, and comes back.
      *
-     * <p>⭐ The height is the point. The jump is an instant effect that puts the body in the air
-     * mode before the modes are asked (Unreal's shape), and the air mode takes its gravity off
-     * before it moves — which on the tick the body leaves the ground would rise it a third of a
-     * block less than vanilla's 0.42 a tick does, and not clear a block. {@code FallingMode}'s
-     * take-off tick is what keeps it: the peak is vanilla's arc without its drag, 1.32.
+     * <p>The height is the point. The jump is an instant effect that puts the body in the air mode before the modes
+     * are asked (Unreal's shape), and the air mode takes its gravity off before it moves, which on the tick the body
+     * leaves the ground would rise it a third of a block less than vanilla's 0.42 a tick, and not clear a block.
+     * {@code FallingMode}'s take-off tick is what keeps it: the peak is vanilla's arc without its drag, 1.32.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -445,15 +432,15 @@ public final class MovementGameTest {
     }
 
     /**
-     * Where the jump tests stand: the middle of the floor, clear of the barrier ring GameTest puts
-     * round the structure — a body a jump carries onto that lands a block higher than it left.
+     * Where the jump tests stand: the middle of the floor, clear of the barrier ring GameTest puts round the
+     * structure; a body a jump carries onto that lands a block higher than it left.
      */
     private static final BlockPos JUMP_AT = new BlockPos(3, 2, 3);
 
     /**
-     * One tick <b>the way the level runs one</b>: the entity's clock first, then the entity.
+     * One tick the way the level runs one: the entity's clock first, then the entity.
      *
-     * <p>⚠️ {@code ServerLevel.tickNonPassenger} advances {@code tickCount} before it ticks, and a
+     * <p>{@code ServerLevel.tickNonPassenger} advances {@code tickCount} before it ticks, and a
      * hand-driven tick does not — so every tick of a test driven by {@link ESGameTestHelpers#tick}
      * is the same frame to a mover that numbers its frames by it. {@code MultiJumpMove} jumps once a
      * frame, so on a frozen clock the jump in the air never comes.
@@ -572,8 +559,8 @@ public final class MovementGameTest {
     }
 
     /**
-     * ⭐ A double jump is a number: one jump in the air, and then none until the body stands again
-     * — a {@code MultiJumpMove} from the ground up, which is Unreal's example pawn built in.
+     * A double jump is a number: one jump in the air, and then none until the body stands again; a
+     * {@code MultiJumpMove} from the ground up, which is Unreal's example pawn built in.
      */
     @GameTest(template = "empty", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -617,11 +604,10 @@ public final class MovementGameTest {
     }
 
     /**
-     * ⭐ <b>A copy predicting its own body jumps on the tick it pressed, and once</b> — the jump's
-     * effect is queued from the pre-simulation hook, which makes it that tick's. Queued the ordinary
-     * way, a predicting copy's own effect rides its next request, so the jump would leave a tick
-     * late — behind the server, which runs it on the tick it was pressed — and a replay would apply
-     * it twice: once from the recorded frame and once more from the hook running again.
+     * A copy predicting its own body jumps on the tick it pressed, and once: the jump's effect is queued from the
+     * pre-simulation hook, which makes it that tick's. Queued the ordinary way, a predicting copy's own effect rides
+     * its next request, so the jump would leave a tick late (behind the server, which runs it on the tick it was
+     * pressed) and a replay would apply it twice: once from the recorded frame and again from the hook.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -677,10 +663,9 @@ public final class MovementGameTest {
     }
 
     /**
-     * ⚠️ And on the tick it lands, before the move from the last time in the air has seen the floor
-     * and ended: that press used to be the old move's. With a jump in the air left unused it took
-     * the press for that one, and the move then ended — a jump off the ground with no double jump
-     * after it. The press is a new jump's, with its jumps in the air.
+     * And on the tick it lands, before the move from the last time in the air has seen the floor and ended: the press
+     * is a new jump's, with its jumps in the air. It used to be the old move's: with a jump in the air left unused it
+     * took the press for that one and then ended, a jump off the ground with no double jump after it.
      */
     @GameTest(template = "empty", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -708,9 +693,9 @@ public final class MovementGameTest {
     }
 
     /**
-     * ⭐ Walked off an edge, the jumps in the air are there to use — Unreal's example pawn queues its
-     * double jump on the switch from walking to falling ("CheckDoubleJumpTransfer"). It used to be
-     * queued only by a jump from the ground, so a body that stepped off a ledge had none.
+     * Walked off an edge, the jumps in the air are there to use: Unreal's example pawn queues its double jump on the
+     * switch from walking to falling ("CheckDoubleJumpTransfer"). Queued only by a jump from the ground, a body that
+     * stepped off a ledge had none.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -720,9 +705,9 @@ public final class MovementGameTest {
         standing(helper, entity);
         movement.setMaximumInAirJumps(1);
 
-        // the floor goes from under it and the walk ends at the edge — lifted clear rather than a
-        // block taken away: GameTest lays tests out closer than their floors reach, and a hole
-        // punched in this one's is a hole in a neighbour's
+        // the floor goes from under it and the walk ends at the edge; lifted clear rather than a block taken away:
+        // GameTest lays tests out closer than their floors reach, and a hole punched in this one's is a hole in a
+        // neighbour's
         entity.setPos(entity.getX(), entity.getY() + 3, entity.getZ());
         for (int i = 0; i < 2; i++) {
             step(entity);
@@ -736,12 +721,9 @@ public final class MovementGameTest {
     /**
      * A jump decided before the tick is decided again on a replay of it: the key's edge is worked
      * out from the state the replay restored, and the pre-simulation hook runs again. So a
-     * correction reaching back before a jump lands where the jump went — and a double jump's move,
-     * queued from the hook, is queued again rather than twice.
-     *
-     * <p>⚠️ On a copy predicting its own body, which is the one that replays — and the one whose
-     * effects queued anywhere but a pre-simulation hook wait for its next request: were the jump's
-     * among them, it would leave a tick late and be applied twice on a replay.
+     * correction reaching back before a jump lands where the jump went, and a double jump's move, queued from the hook,
+     * is queued again rather than twice. On a copy predicting its own body, the one that replays (see
+     * {@link #aPredictingCopyJumpsOnTheTickItPressedAndOnce}).
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -790,7 +772,7 @@ public final class MovementGameTest {
     }
 
     /**
-     * What a pre-simulation hook queues is <b>this</b> tick's — Unreal's {@code OnPreSimulationTick},
+     * What a pre-simulation hook queues is this tick's, as Unreal's {@code OnPreSimulationTick},
      * which is where its character mover jumps from. Queued anywhere else it waits for the next.
      */
     @GameTest(template = "empty")
@@ -845,11 +827,10 @@ public final class MovementGameTest {
     }
 
     /**
-     * Moving must not make the server read an asset — doc 16 §4.1, asserted rather than assumed.
+     * Moving must not make the server read an asset (doc 16 §4.1), asserted rather than assumed.
      *
-     * <p>⚠️ The counter sits in the library the tree was built with. {@code spawnMover} installs its
-     * own, so a counter installed around it counted a library nothing asked and was zero whatever
-     * moving did.
+     * <p>The counter sits in the library the tree was built with. {@code spawnMover} installs its own, so a counter
+     * installed around it counts a library nothing asks and is zero whatever moving does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -899,23 +880,18 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>A mover riding on somebody else's entity reports that entity, first-hand.</b>
+     * A mover riding on somebody else's entity reports that entity, first-hand.
      *
-     * <p>This is the measurement that let {@code ObservedMovement} be deleted. A prefab mounted
-     * no {@code ESMountFlags.CONTROL} on a pig gets the pig as its host and must not move it, so its
-     * mover never solves anything — and the question was where its numbers come from. The answer
-     * used to be a quarter-second window differencing the pig's observed position, which is exact in
-     * steady state and a quarter to half a second late at every start, stop and turn, which is
-     * precisely where locomotion blending is judged.
+     * <p>A prefab mounted without {@code ESMountFlags.CONTROL} on a pig gets the pig as its host and must not move it,
+     * so its mover never solves anything; its numbers come from {@code SimulatedBackend}, handed the velocity, the
+     * facing and the contact flag by vanilla's own replication, on the tick they happened, with nothing to estimate.
+     * (The deleted {@code ObservedMovement} differenced the observed position over a quarter-second window: exact in
+     * steady state, a quarter to half a second late at every start, stop and turn, where locomotion blending is
+     * judged.) Unreal reaches the same conclusion: {@code FRepMovement} carries {@code LinearVelocity} so a simulated
+     * proxy never has to differentiate a position.
      *
-     * <p>It turned out to be unnecessary. {@code SimulatedBackend} is handed the velocity, the
-     * facing and the contact flag by vanilla's own replication — the same numbers, on the tick they
-     * happened, with nothing to estimate. Unreal reaches the same conclusion from the other end:
-     * {@code FRepMovement} carries {@code LinearVelocity} so a simulated proxy never has to
-     * differentiate a position.
-     *
-     * <p>Asserted against the pig's own {@code deltaMovement} rather than against a threshold, so
-     * the claim is "it is reporting <i>this</i> entity" rather than "some number came out".
+     * <p>Asserted against the pig's own {@code deltaMovement} rather than a threshold, so the claim is "it is reporting
+     * this entity" rather than "some number came out".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -945,9 +921,9 @@ public final class MovementGameTest {
                 1e-3f);
         assertEq(helper, "and its facing is the host's", pig.getYRot(), mover.yaw(), 1e-3f);
 
-        // ⚠️ And the contact, asserted where there is some: handed a level velocity, the pig is not
-        // on the floor yet after its first tick, and "not grounded == not grounded" said nothing —
-        // which is how a mover watching a pig reported it falling for good without this failing
+        // And the contact, asserted where there is some: handed a level velocity, the pig is not on the floor yet
+        // after its first tick, and "not grounded == not grounded" says nothing (a mover watching a pig once reported
+        // it falling for good without this failing)
         for (int i = 0; i < 5 && !pig.onGround(); i++) {
             ESGameTestHelpers.tick(pig);
         }
@@ -962,19 +938,16 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>Nothing has steered this mover, so its aim offset is zero.</b>
+     * Nothing has steered this mover, so its aim offset is zero.
      *
-     * <p>That is the property, and it is asserted as a <i>difference</i> rather than as a pair of
-     * numbers, because the difference is the only thing anything downstream reads: an animation
-     * graph computes the aim offset as {@code Get Control Yaw − Get Actor Yaw}, and an
-     * unsteered body is not looking anywhere other than where it points.
+     * <p>Asserted as a difference rather than a pair of numbers, because the difference is what downstream reads: an
+     * animation graph computes the aim offset as {@code Get Control Yaw − Get Actor Yaw}, and an unsteered body is not
+     * looking anywhere other than where it points.
      *
-     * <p>Two versions of this have been wrong in opposite directions. {@code controlYaw} was once the
-     * raw field, so every mover in the game reported 0° and a body facing south read as 180° of head
-     * turn. The fix made it fall back to the <i>entity's</i> {@code yRot} — which is a third
-     * quantity again: on a living entity that is the head, and even on a plain one it is whatever
-     * somebody last set by hand rather than what the mover has simulated. So the fallback is the
-     * mover's own facing, and the pair that has to agree is the pair the graph subtracts.
+     * <p>Two earlier versions were wrong in opposite directions. The raw {@code controlYaw} field made every mover
+     * report 0°, so a body facing south read as 180° of head turn. Falling back to the entity's {@code yRot} is a third
+     * quantity again: on a living entity the head, on a plain one whatever somebody last set by hand. So the fallback
+     * is the mover's own facing, and the pair that has to agree is the pair the graph subtracts.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1037,10 +1010,8 @@ public final class MovementGameTest {
     /**
      * A mover that has never ticked still says which mode it is in.
      *
-     * <p>{@code MoveState.modeId} starts undecided, so without the table being consulted first this
-     * would replicate an empty id — which the receiver has to throw away, leaving the client
-     * whatever it happened to have. The cost of getting it wrong is a mover that is silently in no
-     * mode at all, so the round trip is asserted rather than assumed.
+     * <p>{@code MoveState.modeId} starts undecided, so without the table being consulted first this would replicate an
+     * empty id, which the receiver has to throw away, leaving the client whatever it had: a mover silently in no mode.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1068,10 +1039,9 @@ public final class MovementGameTest {
      * A mover rolled back to a state captured before it chose a mode picks one up again.
      *
      * <p>A correction restores a whole {@link com.lowdragmc.entitystudio.core.movement.MoveState}
-     * verbatim, and one taken before the mover had decided carries {@code NONE}. Filling the
-     * starting mode in only once, when the table is built, would leave that restored mover pointing
-     * at no mode — and the solver reads that as "stay where you are", forever, silently. This is the
-     * cost of {@code modeId} having an undecided value at all, so it is asserted.
+     * verbatim, and one taken before the mover had decided carries {@code NONE}. Filling the starting mode in only
+     * once, when the table is built, would leave that restored mover pointing at no mode, which the solver reads as
+     * "stay where you are", for ever, silently: the cost of {@code modeId} having an undecided value at all.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1101,20 +1071,15 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>Intent, modes, and no legs.</b> The shape a hovering boss or a camera pawn is.
+     * Intent, modes, and no legs: the shape a hovering boss or a camera pawn is.
      *
-     * <p>The mode machine used to be implemented on {@link CharacterMovementComponent}, so this had
-     * to inherit a jump budget, a walk speed and a floor it would never read — the same weld Unreal
-     * has between its mode machine and {@code ACharacter}, and the reason a floating pawn there
-     * routes around the component instead of using it. Building the table on
-     * {@link MovementComponent} is what makes this class compile at all, and asserting that it never
-     * allocates {@code CharacterMoveBlock} is what makes "does not pay for legs" observable rather
-     * than asserted in a comment.
+     * <p>The mode machine is built on {@link MovementComponent}, not {@link CharacterMovementComponent}, so this does
+     * not inherit a jump budget, a walk speed and a floor it would never read (the weld Unreal has between its mode
+     * machine and {@code ACharacter}, and the reason a floating pawn there routes around the component). Asserting it
+     * never allocates {@code CharacterMoveBlock} makes "does not pay for legs" observable.
      *
-     * <p>It extends {@link MovementComponent} <b>directly</b> and still steers, which is the other
-     * half of the same point: intent is not a level you inherit. There used to be a
-     * {@code PawnMovementComponent} between the two, and a mover that wanted modes without a floor
-     * had to pick a rung on that ladder before knowing whether anything would ever drive it.
+     * <p>It extends {@link MovementComponent} directly and still steers: intent is not a level you inherit (there is
+     * no {@code PawnMovementComponent} rung to pick between the two).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1138,22 +1103,19 @@ public final class MovementGameTest {
                 HoverMovement.HOVER,
                 hover.modeId());
         assertTrue(helper, "and moved, got " + (entity.getZ() - startZ), entity.getZ() - startZ > 1.0);
-        // three blocks above the floor the whole time: its one mode applies no gravity, and there is
-        // no other mode in the table to hand the tick to. Not a claim about falling being refused —
-        // nothing here requests it — but about a single-mode table being enough to run a mover.
+        // three blocks above the floor the whole time: its one mode applies no gravity, and there is no other mode in
+        // the table to hand the tick to. Not a claim about falling being refused (nothing here requests it) but about
+        // a single-mode table being enough to run a mover.
         assertEq(helper, "while holding its height in mid-air", (float) startY, (float) entity.getY(), 1e-3f);
         assertTrue(helper, "genuinely in the air, not resting on the floor", !entity.onGround());
         assertTrue(
                 helper,
                 "and never allocated the state only legs need",
                 hover.state().peek(CharacterMoveBlock.TYPE) == null);
-        // and it is not the kind of thing that gets asked about floors at all. That used to be a
-        // method on the universal read interface answering false; a mover with no legs now simply
-        // is not a CharacterMovementView, which is Unreal's own layering — IsFalling and IsSwimming
-        // live on INavMovementInterface, not on UMovementComponent
-        // Through the interface a reader actually holds, because the compiler refuses the direct
-        // instanceof — HoverMovement is final and provably not one, which is the strongest form this
-        // claim can take and also unassertable.
+        // and it is not asked about floors at all: a mover with no legs is not a CharacterMovementView, which is
+        // Unreal's own layering (IsFalling and IsSwimming live on INavMovementInterface, not UMovementComponent).
+        // Through the interface a reader holds, because the compiler refuses the direct instanceof: HoverMovement is
+        // final and provably not one, the strongest form of this claim and unassertable.
         MovementView asRead = hover;
         assertTrue(helper, "a mover with no legs is not asked about them", !(asRead instanceof CharacterMovementView));
         helper.succeed();
@@ -1162,7 +1124,7 @@ public final class MovementGameTest {
     // ---- velocity input ----
 
     /**
-     * ⭐ <b>A velocity asked for is the velocity the body moves at</b> — Unreal's
+     * A velocity asked for is the velocity the body moves at: Unreal's
      * {@code SetVelocityInput}, end to end through the component: set, consumed, simulated, swept.
      * Taken outright here, so the claim is exact rather than "approaches".
      */
@@ -1176,9 +1138,8 @@ public final class MovementGameTest {
             ESGameTestHelpers.tick(entity);
         }
 
-        // ⚠️ Four, past what one tick of acceleration reaches — at two, accelerating to it and taking
-        // it outright arrive on the same tick and this test could not tell them apart (a mutation
-        // that turned the outright branch off survived it)
+        // Four, past what one tick of acceleration reaches: at two, accelerating to it and taking it outright arrive
+        // on the same tick and this test could not tell them apart
         double fromX = entity.getX();
         mover.setVelocityInput(new Vector3f(4f, 0f, 0f));
         ESGameTestHelpers.tick(entity);
@@ -1194,9 +1155,8 @@ public final class MovementGameTest {
     // ---- facing ----
 
     /**
-     * <b>A facing set by hand lasts one tick</b>, like everything else in the intent. Latched, the
-     * last thing that ever asked would be the answer for ever — a body still turning toward a
-     * direction a script stopped asking for minutes ago.
+     * A facing set by hand lasts one tick, like everything else in the intent. Latched, the last thing that ever asked
+     * would be the answer for ever: a body still turning toward a direction a script stopped asking for minutes ago.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1218,11 +1178,10 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>The facing the solver decided on reaches the entity.</b>
+     * The facing the solver decided on reaches the entity.
      *
-     * <p>The seam, end to end: rotation is computed in {@code core} with no world in sight, and this
-     * is the only place it becomes a body that has turned. Nothing else asserts the two are
-     * connected, and the failure if they are not is an entity that walks east while facing north —
+     * <p>The seam, end to end: rotation is computed in {@code core} with no world in sight, and this is where it becomes
+     * a body that has turned. The failure if the two are not connected is an entity that walks east while facing north,
      * correct in every number a test normally looks at.
      */
     @GameTest(template = "empty")
@@ -1244,9 +1203,8 @@ public final class MovementGameTest {
     /**
      * Installing a mover on something does not spin it round.
      *
-     * <p>The facing became simulation state, and a mover that started its copy at zero would turn
-     * whatever it was attached to due north on its first tick — an entity spawned facing a player
-     * turning its back the instant it is given legs.
+     * <p>The facing is simulation state, and a mover that started its copy at zero would turn whatever it was attached
+     * to due north on its first tick: an entity spawned facing a player turning its back the instant it is given legs.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1331,18 +1289,15 @@ public final class MovementGameTest {
         }
     }
     /**
-     * <b>A mover-driven body can be knocked back.</b>
+     * A mover-driven body can be knocked back.
      *
-     * <p>⚠️ Before layered moves existed it could not — measured, and the numbers are the reason this
-     * test is here: the identical {@code knockback(1.0, 0, -1)} moved an ordinary pig <b>6.61
-     * blocks</b> and a mover-driven pig <b>0.00</b>. Vanilla writes the shove into
-     * {@code deltaMovement}, and {@code EntityMovementTarget.sweep} overwrites {@code deltaMovement}
-     * from the mover's own velocity on every tick, so it was gone before it could displace anything.
-     * Nothing threw and nothing logged; a driven entity was simply immune to being hit.
+     * <p>Before layered moves it could not: the identical {@code knockback(1.0, 0, -1)} moved an ordinary pig 6.61
+     * blocks and a mover-driven pig 0.00. Vanilla writes the shove into {@code deltaMovement}, and
+     * {@code EntityMovementTarget.sweep} overwrites {@code deltaMovement} from the mover's own velocity every tick, so
+     * a driven entity was silently immune to being hit.
      *
-     * <p>Compared against a plain pig rather than against a constant, so the assertion is "ours moves
-     * like vanilla's" rather than "ours moves at all" — a knockback that worked but felt different
-     * is a divergence nobody can report usefully.
+     * <p>Compared against a plain pig rather than a constant, so the assertion is "ours moves like vanilla's" rather
+     * than "ours moves at all": a knockback that worked but felt different is a divergence nobody can report usefully.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1380,13 +1335,12 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>A hit that does nothing does nothing</b> — the noise floor of the push channel.
+     * A hit that does nothing does nothing: the noise floor of the push channel.
      *
-     * <p>Vanilla skips its assignment entirely when {@code strength} has been reduced to zero by
-     * knockback resistance, so there is no difference for {@code absorbExternalPush} to find and no
-     * move to queue. Worth asserting because the mechanism is a <i>subtraction</i>: anything that
-     * makes it fire on nothing would make every driven body in the game twitch, continuously, and
-     * the first place anyone would look is the animation.
+     * <p>Vanilla skips its assignment entirely when {@code strength} has been reduced to zero by knockback resistance,
+     * so there is no difference for {@code absorbExternalPush} to find and no move to queue. Worth asserting because
+     * the mechanism is a subtraction: anything that makes it fire on nothing would make every driven body twitch,
+     * continuously, and the first place anyone would look is the animation.
      *
      * <p>It also pins the epsilon from below. {@code LivingEntity.aiStep} culls components of
      * {@code deltaMovement} under 0.003 every tick, which is a difference we did not make.
@@ -1395,9 +1349,9 @@ public final class MovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aFullyResistedHitDoesNotBrakeTheBody(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        // side by side rather than before-and-after: the subject is braking the whole time, so
-        // "the speed did not change" is false even when nothing happened. A control that is doing
-        // the identical thing minus the hit is the only comparison that means anything.
+        // side by side rather than before-and-after: the subject is braking the whole time, so "the speed did not
+        // change" is false even when nothing happened; a control doing the identical thing minus the hit is the
+        // comparison that means something
         Pig hit = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         Pig control = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
         CharacterMovementComponent hitMover = MoverPrefabs.give(hit);
@@ -1424,7 +1378,7 @@ public final class MovementGameTest {
     }
 
     /**
-     * <b>Locked movement input is not walked on</b> — Unreal's {@code SetIgnoreMoveInput}, through
+     * Locked movement input is not walked on: Unreal's {@code SetIgnoreMoveInput}, through
      * the real entity, the real gather and the real solver.
      *
      * <p>Against a control body doing the same thing unlocked, because "it did not move" is also
@@ -1435,8 +1389,8 @@ public final class MovementGameTest {
     public static void aBodyWhoseMoveInputIsIgnoredDoesNotWalk(GameTestHelper helper) {
         StudioEntity locked = spawnMover(helper, new BlockPos(1, 2, 1));
         StudioEntity control = spawnMover(helper, new BlockPos(3, 2, 1));
-        // ⚠️ On the controller, and found the way production finds it. The mover asks its
-        // controller exactly as APawn::IsMoveInputIgnored does, so a broken lookup fails here.
+        // On the controller, and found the way production finds it: the mover asks its controller as
+        // APawn::IsMoveInputIgnored does, so a broken lookup fails here.
         MoverPrefabs.controller(locked).setIgnoreMoveInput(true);
 
         double lockedFrom = locked.getZ();
@@ -1457,12 +1411,10 @@ public final class MovementGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The locks stack</b>, which is the whole reason Unreal counts instead of using a
-     * boolean: two systems can hold one, and the body stays locked until both let go.
-     *
-     * <p>A boolean passes every other assertion in this test and fails this one on its second
-     * line — which is exactly the bug it stands for: a cutscene locks the controls, an ability that
-     * was already running ends and unlocks them, and the player walks out of the cutscene.
+     * The locks stack, which is the whole reason Unreal counts instead of using a boolean: two systems can hold one,
+     * and the body stays locked until both let go. A boolean fails on the second assertion, which is the bug it stands
+     * for: a cutscene locks the controls, an ability already running ends and unlocks them, and the player walks out
+     * of the cutscene.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1481,7 +1433,7 @@ public final class MovementGameTest {
         controller.setIgnoreMoveInput(false);
         assertTrue(helper, "and both released is free", !mover.isMoveInputIgnored());
 
-        // ⚠️ and it does not go negative, or the next lock would take two calls to undo
+        // and it does not go negative, or the next lock would take two calls to undo
         controller.setIgnoreMoveInput(false);
         controller.setIgnoreMoveInput(true);
         assertTrue(helper, "one lock after an over-release still locks", mover.isMoveInputIgnored());
@@ -1492,21 +1444,18 @@ public final class MovementGameTest {
     }
 
     /**
-     * ⚠️ <b>A move lock is not a stun.</b> Unreal's {@code IgnoreMoveInput} gates
-     * {@code AddMovementInput} and nothing else; a body that may not walk may still jump, still be
-     * aimed and still carry whatever a script put in its intent blocks.
-     *
-     * <p>This replaced a single boolean that swallowed all four, and the difference is a mechanic
-     * quietly eaten by a stun nobody connected it to.
+     * A move lock is not a stun. Unreal's {@code IgnoreMoveInput} gates {@code AddMovementInput} and nothing else; a
+     * body that may not walk may still jump, still be aimed and still carry whatever a script put in its intent
+     * blocks. The single boolean this replaced swallowed all four, and a stun ate mechanics nobody had connected to
+     * it. Only the jump is checked here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMoveLockTakesTheWalkAndNothingElse(GameTestHelper helper) {
         StudioEntity locked = spawnMover(helper, new BlockPos(1, 2, 1));
         StudioEntity control = spawnMover(helper, new BlockPos(3, 2, 1));
-        // ⚠️ Land first. A body spawned in the air is falling, and a jump asked for on its first
-        // tick is a jump asked for in mid-air — which the mode is right to refuse, and which reads
-        // exactly like the lock having swallowed it.
+        // Land first: a body spawned in the air is falling, and a jump asked for on its first tick is one in mid-air,
+        // which the mode rightly refuses and which reads exactly like the lock having swallowed it.
         for (int i = 0; i < 10; i++) {
             ESGameTestHelpers.tick(locked);
             ESGameTestHelpers.tick(control);

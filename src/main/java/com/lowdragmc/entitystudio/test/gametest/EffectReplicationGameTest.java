@@ -35,7 +35,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * sent the list under each replication mode, and what a client does with it (its own handles, the authority's
  * numbers and clock, its own inhibition, nothing the authority did along the way).
  *
- * <p>⚠️ Read into client copies through the fields a client reads — see {@link AbilityCopies}.
+ * <p>Read into client copies through the fields a client reads — see {@link AbilityCopies}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class EffectReplicationGameTest {
@@ -58,7 +58,7 @@ public class EffectReplicationGameTest {
     }
 
     /**
-     * ⭐ <b>Under Full every client holds a copy</b>, and works out from it what the effect does: the modifier at
+     * <b>Under Full every client holds a copy</b>, and works out from it what the effect does: the modifier at
      * the stack count, the tag. The copy is filed under the authority's handle and carries one of its own.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -108,8 +108,9 @@ public class EffectReplicationGameTest {
 
     /**
      * <b>Mixed sends the list to the owner alone, Minimal to nobody</b> — Unreal's {@code COND_OwnerOnly} and
-     * {@code COND_Never} ({@code GameplayEffect.cpp:5183-5217}); the others are told the tags instead, and under
-     * Minimal the owner is told nothing, which is why Unreal says Minimal is not for a body a player owns.
+     * {@code COND_Never} ({@code FActiveGameplayEffectsContainer::GetReplicationCondition}); the others are told the
+     * tags instead, and under Minimal the owner is told nothing, which is why Unreal says Minimal is not for a body a
+     * player owns.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -236,11 +237,11 @@ public class EffectReplicationGameTest {
     private static final GameplayTag SCORCHED = GameplayTag.of("rep.scorched");
 
     /**
-     * ⭐⭐ <b>A stack that lands with an application of its own reaches the copy in place</b> — Unreal replaces the
-     * active effect's spec with every stack ({@code GameplayEffect.cpp:4280}) and replicates it with the effect. So
-     * the copy takes the new level, the new tags it grants and the new context; and it is the same copy, updated:
-     * a copy removed and added again would play its cues as if the effect had just gone on, which is what a new level
-     * used to do.
+     * <b>A stack that lands with an application of its own reaches the copy in place</b> — Unreal replaces the
+     * active effect's spec with every stack ({@code FActiveGameplayEffectsContainer::ApplyGameplayEffectSpec}) and
+     * replicates it with the effect. So the copy takes the new level, the new tags it grants and the new context; and
+     * it is the same copy, updated: a copy removed and added again would play its cues as if the effect had just gone
+     * on, which is what a new level used to do.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -302,7 +303,7 @@ public class EffectReplicationGameTest {
     /**
      * <b>A copy is re-made of the application only when what crossed the wire says it changed</b> — each of the four
      * on its own (the tags it was given, the tags it grants, the context, the level), and not at all for a stack that
-     * came as the last one did, nor for a list that says again what it was last sent. ⚠️ A context is compared as the
+     * came as the last one did, nor for a list that says again what it was last sent. A context is compared as the
      * bytes it was sent — see {@link #aHitInTheContextDoesNotReMakeTheCopyEveryList}.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -384,7 +385,7 @@ public class EffectReplicationGameTest {
     }
 
     /**
-     * ⚠️ <b>A hit in the context does not re-make the copy on every list</b>: it decodes to a new hit each time, which
+     * <b>A hit in the context does not re-make the copy on every list</b>: it decodes to a new hit each time, which
      * no comparison of decoded contexts calls equal — the copy compares the bytes it was sent. A copy re-made on every
      * list takes off and puts back what its application grants, every list, on every client.
      */
@@ -423,8 +424,8 @@ public class EffectReplicationGameTest {
 
     /**
      * An effect is found by the tags its application grants as well as its own — Unreal's owning tags,
-     * {@code GetAllGrantedTags} ({@code GameplayEffect.cpp:6124-6125}): one cooldown effect each ability gives a tag
-     * of its own at runtime, as Unreal's samples do, is a cooldown with time left under that tag.
+     * {@code GetAllGrantedTags} (as {@code FGameplayEffectQuery::Matches} reads them): one cooldown effect each ability
+     * gives a tag of its own at runtime, as Unreal's samples do, is a cooldown with time left under that tag.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -469,9 +470,9 @@ public class EffectReplicationGameTest {
 
     /**
      * <b>A copy decides its own inhibition, and nothing else</b> — Unreal's client re-evaluates ongoing tag
-     * requirements itself ({@code TargetTagRequirementsGameplayEffectComponent.cpp:74-95}); its clock, its removal
-     * and its ticks are the server's, and nothing the server did along the way — effects on removal, a periodic
-     * execution — happens again on a client.
+     * requirements itself ({@code UTargetTagRequirementsGameplayEffectComponent::OnActiveGameplayEffectAdded}); its
+     * clock, its removal and its ticks are the server's, and nothing the server did along the way — effects on removal,
+     * a periodic execution — happens again on a client.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -546,7 +547,8 @@ public class EffectReplicationGameTest {
 
     /**
      * <b>An effect a client cannot find is skipped</b>, and says so — the two sides disagree about the asset,
-     * which Unreal meets the same way ({@code GameplayEffect.cpp:2811-2823}); the rest of the list still arrives.
+     * which Unreal meets the same way ({@code FActiveGameplayEffect::PostReplicatedAdd}); the rest of the list still
+     * arrives.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

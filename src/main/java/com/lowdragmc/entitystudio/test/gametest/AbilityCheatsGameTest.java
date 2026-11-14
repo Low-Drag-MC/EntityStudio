@@ -57,14 +57,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The ability system's cheats</b> — doc 33 §37.13 (37c1): ignoring cooldowns and costs where Unreal's
- * {@code ShouldIgnoreCooldowns} / {@code ShouldIgnoreCosts} are asked ({@code GameplayAbility.cpp:506-526, 592-689,
- * 1440-1450}), the global ability scale as the tasks that read it are made ({@code AbilitySystemGlobals.cpp:735-750}),
- * the {@code /es ability} and {@code /es effect} commands as {@code AbilitySystemCheatManagerExtension.cpp}, and the
- * switches as they are sent to a client.
+ * The ability system's cheats (doc 33 §37.13): ignoring cooldowns and costs where Unreal's
+ * {@code ShouldIgnoreCooldowns} / {@code ShouldIgnoreCosts} are asked in {@code UGameplayAbility}, the global ability
+ * scale as the tasks that read it are made ({@code UAbilitySystemGlobals::NonShipping_ApplyGlobalAbilityScaler_Rate} /
+ * {@code _Duration}), the {@code /es ability} and {@code /es effect} commands as
+ * {@code AbilitySystemCheatManagerExtension.cpp}, and the switches as they are sent to a client.
  *
- * <p>⚠️ The switches are one process's: every test puts them back in a {@code finally}, and does all it does with them
- * on in the tick it starts in, so no other test running beside it ever sees them on.
+ * <p>The switches are one process's: every test puts them back in a {@code finally}, and does all it does with them on
+ * in the tick it starts in, so no other test running beside it ever sees them on.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AbilityCheatsGameTest {
@@ -151,10 +151,10 @@ public final class AbilityCheatsGameTest {
     // ---- ignoring cooldowns and costs ----
 
     /**
-     * ⭐⭐⭐ <b>Ignoring cooldowns, an ability cooling down starts — and its commit still starts a cooldown</b>: Unreal's
-     * {@code CanActivateAbility} and {@code CommitCheck} skip the check ({@code GameplayAbility.cpp:508, 671}) while
-     * {@code CommitExecute} applies the cooldown all the same ({@code :684-689}); committing the cooldown alone goes through
-     * starting none ({@code :613-616}), and Check Ability Cooldown says yes ({@code :1440-1444}).
+     * Ignoring cooldowns, an ability cooling down starts, and its commit still starts a cooldown: Unreal's
+     * {@code CanActivateAbility} and {@code CommitCheck} skip the check while {@code CommitExecute} applies the cooldown
+     * all the same; committing the cooldown alone ({@code CommitAbilityCooldown}) goes through starting none, and Check
+     * Ability Cooldown ({@code K2_CheckAbilityCooldown}) says yes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -193,8 +193,8 @@ public final class AbilityCheatsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Ignoring costs, an ability the body cannot pay for starts — and its commit still pays</b>: the same three
-     * places for the cost ({@code GameplayAbility.cpp:518, 676, 684-689, 633-636, 1446-1450}).
+     * Ignoring costs, an ability the body cannot pay for starts, and its commit still pays: the same places as for the
+     * cooldown, with {@code CommitAbilityCost} and {@code K2_CheckAbilityCost}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -231,10 +231,9 @@ public final class AbilityCheatsGameTest {
     // ---- the global ability scale ----
 
     /**
-     * ⭐⭐ <b>The global ability scale shortens a wait and speeds up a montage as the task is made</b> — Unreal's
-     * {@code WaitDelay} and {@code PlayMontageAndWait} factories ({@code AbilityTask_WaitDelay.cpp:19},
-     * {@code AbilityTask_PlayMontageAndWait.cpp:109}): one made before the scale changed keeps its own; a scale of 0
-     * divides nothing; Play Anim And Wait reads none of it, as Unreal's does not.
+     * The global ability scale shortens a wait and speeds up a montage as the task is made, in Unreal's
+     * {@code WaitDelay} and {@code PlayMontageAndWait} factories: one made before the scale changed keeps its own; a
+     * scale of 0 divides nothing; Play Anim And Wait reads none of it, as Unreal's does not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -383,10 +382,10 @@ public final class AbilityCheatsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>{@code /es ability} grants, activates, cancels and lists</b> — Unreal's {@code AbilityGrant},
-     * {@code AbilityActivate}, {@code AbilityCancel} and {@code AbilityListGranted}
-     * ({@code AbilitySystemCheatManagerExtension.cpp:146-419}): a name found by the text it holds; not granted twice;
-     * activated by name, by a tag it carries, and granted for one run when it was not granted.
+     * {@code /es ability} grants, activates, cancels and lists, as Unreal's cheat manager extension's
+     * {@code AbilityGrant}, {@code AbilityActivate}, {@code AbilityCancel} and {@code AbilityListGranted}: a name found
+     * by the text it holds; not granted twice; activated by name, by a tag it carries, and granted for one run when it
+     * was not granted.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -474,9 +473,9 @@ public final class AbilityCheatsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>{@code /es effect} applies, lists and removes</b> — Unreal's {@code EffectApply}, {@code EffectListActive}
-     * and {@code EffectRemove} ({@code AbilitySystemCheatManagerExtension.cpp:421-530}): applied from the body itself, at a
-     * level; listed with its handle and stacks; removed by its handle, or by the text its name holds.
+     * {@code /es effect} applies, lists and removes, as Unreal's {@code EffectApply}, {@code EffectListActive} and
+     * {@code EffectRemove}: applied from the body itself, at a level; listed with its handle and stacks; removed by its
+     * handle, or by the text its name holds.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -519,7 +518,7 @@ public final class AbilityCheatsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>{@code /es ability ignorecooldowns|ignorecosts|globalscale} set the switches, and say them</b> — Unreal's
+     * {@code /es ability ignorecooldowns|ignorecosts|globalscale} set the switches, and say them, as Unreal's
      * {@code AbilitySystem.IgnoreCooldowns}, {@code IgnoreCosts} and {@code GlobalAbilityScale}; and what a client is sent
      * of them carries all three, and is taken as it is — a scale that is not a number as none.
      */

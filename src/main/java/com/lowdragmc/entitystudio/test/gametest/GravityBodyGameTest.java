@@ -18,7 +18,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A turned body, as the rest of the game asks about it</b> (doc 43, R9.6): where its eyes are and
+ * A turned body, as the rest of the game asks about it (doc 43, R9.6): where its eyes are and
  * which way it looks are vanilla questions, asked of the entity by code that has never heard of a
  * mover — the crosshair's ray, reach, what a projectile is fired along. They are answered from the
  * frame the mover publishes on the entity, and only while it does.
@@ -47,7 +47,7 @@ public final class GravityBodyGameTest {
         assertEq(helper, what + " z, got " + actual, (float) z, (float) actual.z, 1e-4f);
     }
 
-    /** ⭐ The eyes are up the body's up: on the +x wall, beside the feet along +x. */
+    /** The eyes are up the body's up: on the +x wall, beside the feet along +x. */
     @GameTest(template = "empty", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aTurnedBodysEyesAreUpItsUp(GameTestHelper helper) {
@@ -68,7 +68,7 @@ public final class GravityBodyGameTest {
     }
 
     /**
-     * ⭐ A look is measured in the body's frame: looking straight up, as its own up sees it, is
+     * A look is measured in the body's frame: looking straight up, as its own up sees it, is
      * looking along +x — for everything that asks the entity which way it looks.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -110,7 +110,7 @@ public final class GravityBodyGameTest {
     }
 
     /**
-     * ⚠️ A mover that stops takes its frame with it — or a body whose prefab was taken off would go
+     * A mover that stops takes its frame with it, or a body whose prefab was taken off would go
      * on looking out of a wall it no longer stands on, with nothing left to clear it.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -140,8 +140,8 @@ public final class GravityBodyGameTest {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
         MoverPrefabs.give(entity);
-        // ⚠️ Upright for a tick first: the first up a body has is taken as it is on any side, and
-        // this is about a flip — the thing a client takes its time to draw
+        // Upright for a tick first: the first up a body has is taken as it is on any side, and this is about a flip,
+        // the thing a client takes its time to draw
         ESGameTestHelpers.tick(entity);
         entity.movement().setUpDirectionOverride(true, WALL);
         ESGameTestHelpers.tick(entity);

@@ -99,7 +99,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>Script members (doc 47), end to end</b>: the build's tables as the runtime reads them, and the three
+ * Script members (doc 47), end to end: the build's tables as the runtime reads them, and the three
  * nodes every member is placed as — through a real script on a real tree, so what is asserted is the Java
  * side of each call, not the pins alone.
  *
@@ -818,7 +818,7 @@ public final class ScriptMembersGameTest {
             Parcel.class);
 
     /**
-     * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc
+     * Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc
      * is the node's description, and a member without one is a node with nothing to say.
      */
     @GameTest(template = "empty")
@@ -880,8 +880,8 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ <b>The keys a member's node asks for are the keys the build lists, with the English it would fall back to.</b>
-     * Two halves write them — the processor lists each class's keys and English beside its table, and the build merges
+     * The keys a member's node asks for are the keys the build lists, with the English it would fall back to. Two
+     * halves write them — the processor lists each class's keys and English beside its table, and the build merges
      * that into en_us; {@code MemberDocs} asks for them at run time — and a translation is made against the first and
      * read through the second. A key named one way on each side would be translated and never shown.
      */
@@ -949,7 +949,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ Every annotated member made it into its table. The processor is the only thing that writes a table, and a
+     * Every annotated member made it into its table. The processor is the only thing that writes a table, and a
      * class compiled without it would keep its annotations and lose every member to scripts — silently, but for
      * the runtime's warning. Read against the annotations themselves, which are kept at run time for this.
      */
@@ -1018,7 +1018,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A node's pins are its member's signature, and its title the member's name: execution pins unless it is
+     * A node's pins are its member's signature, and its title the member's name: execution pins unless it is
      * pure; a target unless it is static, or its class takes its target from the run (a tree's timers); a body's
      * target is the entity it is picked by.
      */
@@ -1067,7 +1067,7 @@ public final class ScriptMembersGameTest {
                 "a Set takes the value",
                 List.of("trigger", ScriptTargets.PORT, MemberNodes.VALUE),
                 inputs(twoSided));
-        // ⚠️ not the input's id again: LDLib2's paste finds a wire's ends by id alone, inputs first
+        // not the input's id again: LDLib2's paste finds a wire's ends by id alone, inputs first
         assertEq(
                 helper,
                 "and hands back what the property holds after, on a pin of its own",
@@ -1089,7 +1089,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A pin starts where its member says — {@code @ScriptPin(defaultValue)}, Unreal's C++ default argument — read
+     * A pin starts where its member says — {@code @ScriptPin(defaultValue)}, Unreal's C++ default argument — read
      * as its type and carried as its pin carries it; an enum given nothing starts on its first entry, as Unreal's
      * enum pins do.
      */
@@ -1129,7 +1129,7 @@ public final class ScriptMembersGameTest {
     // ---- structs ----
 
     /**
-     * ⭐ A struct is made by its Make — a pin per component, its {@code @ScriptPin} default where it has one — and taken
+     * A struct is made by its Make — a pin per component, its {@code @ScriptPin} default where it has one — and taken
      * apart by one Break: the value in, every property out, a method's worked-out value too; a Break given nothing
      * hands out every property's zero. Its properties are read there, not through a Get each: the menu offers the
      * Break and the Make, as Unreal's does.
@@ -1195,7 +1195,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A result split into its struct's properties — Unreal's out parameters, {@code @ScriptPin(split = true)}: no
+     * A result split into its struct's properties — Unreal's out parameters, {@code @ScriptPin(split = true)}: no
      * Return Value, a pin per property, a worked-out one too, from a pure node and from one with a way on alike — and
      * the called one's pins read again after the call hand over what that call returned, not a second call.
      */
@@ -1233,7 +1233,7 @@ public final class ScriptMembersGameTest {
             NodeModel packed = chain.call("packParcel");
             GraphAuthoring.setInputConstant(packed, "howMany", 5);
             chain.keep("packedName", packed, "name");
-            // ⚠️ and again after a tick's wait: that run is over, so its pins are read off what the call handed back
+            // and again after a tick's wait: that run is over, so its pins are read off what the call handed back
             // — not served from the run that called it, and not by calling it again
             NodeModel wait = chain.then(GraphAuthoring.addFunction(
                     chain.model,
@@ -1266,7 +1266,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A hit is made by Make Hit Result — Unreal's {@code MakeHitResult}, the struct's own Make in place of its
+     * A hit is made by Make Hit Result — Unreal's {@code MakeHitResult}, the struct's own Make in place of its
      * constructor — and its Break shows the volume met, Unreal's Hit Component. What was met says the rest: a body's
      * object type is its profile's, a volume's its own, a block's the world's, with its face off the impact normal.
      */
@@ -1377,8 +1377,8 @@ public final class ScriptMembersGameTest {
                 HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, blade, null, zero, zero, null);
         assertEq(helper, "a volume's object type is its own", CollisionChannels.ATTACK_ID, volume.objectType());
         assertTrue(helper, "and no face", volume.face() == null);
-        // ⭐ a volume given without an actor was met on its body, as a query's hit on one is — Unreal's handle takes
-        // the component's owner (ActorInstanceHandle.cpp:82-94); without it, target data from the hit affects nobody
+        // a volume given without an actor was met on its body, as a query's hit on one is — Unreal's handle takes the
+        // component's owner (FActorInstanceHandle's constructor); without it, target data from the hit affects nobody
         Pig victim = pig(helper, new BlockPos(3, 2, 1));
         ColliderComponent hurt = ColliderGameTest.mounted(helper, victim, collider -> {});
         HitResult onItsBody =
@@ -1391,11 +1391,11 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A pure node is worked out again for each node on the flow that reads it</b>, and once for everything one
-     * of them reads — Unreal inlines an impure node's pure inputs in front of it, each once
-     * ({@code KismetCompiler.cpp:2816-2900}). So a value read after something changed it is the new one: Begin Play
-     * → keep {@code first} ← Next Count → keep {@code second} ← the same Next Count → keep {@code pair} ← Sum(Next
-     * Count, the same Next Count).
+     * A pure node is worked out again for each node on the flow that reads it, and once for everything one of them
+     * reads — Unreal inlines an impure node's pure inputs in front of it, each once
+     * ({@code FKismetCompilerContext::CompileFunction}). So a value read after something changed it is the new one:
+     * Begin Play → keep {@code first} ← Next Count → keep {@code second} ← the same Next Count → keep {@code pair} ←
+     * Sum(Next Count, the same Next Count).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1418,7 +1418,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A class whose rule says only one kind of graph has its target is offered in that kind alone — Unreal's menu
+     * A class whose rule says only one kind of graph has its target is offered in that kind alone — Unreal's menu
      * offers a Blueprint's own functions to that class's Blueprints — and its static functions everywhere.
      */
     @GameTest(template = "empty")
@@ -1443,7 +1443,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A {@code ScriptContext} parameter is the run itself — Unreal's {@code WorldContext}: never a pin, filled in
+     * A {@code ScriptContext} parameter is the run itself — Unreal's {@code WorldContext}: never a pin, filled in
      * with the run the call is made in.
      */
     @GameTest(template = "empty")
@@ -1464,7 +1464,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A collection's elements cross as their own pins carry them — Unreal's array pin is typed by its element: a
+     * A collection's elements cross as their own pins carry them — Unreal's array pin is typed by its element: a
      * list of tags goes onto a wire as their names and a list of names is taken as tags, a set is made where a set is
      * taken, and an element that cannot be read is null in its place. One that already holds the right kind goes in
      * as it is, not made again.
@@ -1520,7 +1520,7 @@ public final class ScriptMembersGameTest {
 
     // ---- calls ----
 
-    /** ⭐ A call reaches the script's own component, carries its arguments, and hands back its result. */
+    /** A call reaches the script's own component, carries its arguments, and hands back its result. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCallRunsOnTheOwnComponentWithItsArguments(GameTestHelper helper) {
@@ -1555,21 +1555,21 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "a pure call ran when its result was read", 42f, run.read("twice"));
         assertEq(helper, "a static one needs no target", 5, run.read("sum"));
         assertEq(helper, "an object parameter left unwired is the script's own", true, run.read("isOwner"));
-        // ⚠️ a container once crossed a wire as its toString(), "[a, b, c]", and came back without its first and last
+        // a container once crossed a wire as its toString(), "[a, b, c]", and came back without its first and last
         assertEq(helper, "a tag container crosses a wire whole", 3, run.read("tagCount"));
         assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
         helper.succeed();
     }
 
     /**
-     * ⭐ The target: an object wired in is searched at and below for the member's class; an {@code each} function
+     * The target: an object wired in is searched at and below for the member's class; an {@code each} function
      * reaches every one of them; wired but empty drops the call and says so, rather than turning into "me"; and a
      * tree with none of the class says that too — in the sentences the hand-written nodes say it in
      * ({@code ScriptTargets}). A call not made answers its type's zero: false, an empty string and list, an enum's
      * first entry — Unreal's zeroed outputs.
      *
-     * <p>⚠️ The two keys asserted here are the format other tests assert the ABSENCE of ({@code FxNodesGameTest}'s
-     * server run): a negative assertion on a key nobody says passes forever, so the format is held here, positively.
+     * <p>The two keys asserted here are the format other tests assert the absence of ({@code FxNodesGameTest}'s server
+     * run): a negative assertion on a key nobody says passes forever, so the format is held here, positively.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1633,7 +1633,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A plain value's target pin carries it the way its type's pins do — a tag as its name — and what arrives is
+     * A plain value's target pin carries it the way its type's pins do — a tag as its name — and what arrives is
      * read as a parameter of the class would be; a member on a tag is reached through a tag pin's text.
      */
     @GameTest(template = "empty")
@@ -1656,7 +1656,7 @@ public final class ScriptMembersGameTest {
         helper.succeed();
     }
 
-    /** ⭐ A member that throws drops that one call, says so, and the script goes on to the next node. */
+    /** A member that throws drops that one call, says so, and the script goes on to the next node. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aThrowingMemberDropsOnlyThatCall(GameTestHelper helper) {
@@ -1679,7 +1679,7 @@ public final class ScriptMembersGameTest {
     // ---- properties ----
 
     /**
-     * ⭐ A property is read and written through its accessors when it names them; a field written directly on a
+     * A property is read and written through its accessors when it names them; a field written directly on a
      * component marks its state dirty after, as Unreal marks a replicated property it sets from Blueprint; a colour
      * kind rides as a 0..1 vector and lands packed.
      */
@@ -1728,7 +1728,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A field written straight in, on a component, leaves the component's state dirty for the next sync — what
+     * A field written straight in, on a component, leaves the component's state dirty for the next sync — what
      * Unreal's compiler inserts after a Blueprint sets a replicated property. A setter method marks its own.
      */
     @GameTest(template = "empty")
@@ -1757,7 +1757,7 @@ public final class ScriptMembersGameTest {
 
     /**
      * What the serializer keeps one level down, under {@code _additional}: a graph's lists, a node's constants.
-     * ⚠️ Read at the top, a helper finds nothing in a real save — which is how a retired-pin warning once passed its
+     * Read at the top, a helper finds nothing in a real save — which is how a retired-pin warning once passed its
      * test while never firing.
      */
     static CompoundTag saved(CompoundTag tag) {
@@ -1792,7 +1792,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A graph saved against a member's former name finds it by that name, and one saved against its class's former
+     * A graph saved against a member's former name finds it by that name, and one saved against its class's former
      * name finds the class — Unreal's redirects, Unity's RenamedFrom — for a member or a class a mod renamed.
      */
     @GameTest(template = "empty")
@@ -1812,7 +1812,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A member that is gone keeps its node's pins and wires — drawn from what the node wrote down when it was
+     * A member that is gone keeps its node's pins and wires — drawn from what the node wrote down when it was
      * saved — and the node says so when it runs, rather than vanishing with everything wired to it.
      */
     @GameTest(template = "empty")
@@ -1857,7 +1857,7 @@ public final class ScriptMembersGameTest {
         helper.succeed();
     }
 
-    /** ⭐ A Get and a Break whose member is gone say so when they are read, as a function does when it runs. */
+    /** A Get and a Break whose member is gone say so when they are read, as a function does when it runs. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMissingGetOrBreakSaysSoToo(GameTestHelper helper) {
@@ -1883,7 +1883,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ An enum a saved graph names by a constant the enum no longer has reaches the member as nothing — not as its
+     * An enum a saved graph names by a constant the enum no longer has reaches the member as nothing — not as its
      * first constant, which the member could not tell from a choice.
      */
     @GameTest(template = "empty")
@@ -1908,7 +1908,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ An argument nobody gave is a zero of the member's own: a list it may add to. A shared empty list would throw
+     * An argument nobody gave is a zero of the member's own: a list it may add to. A shared empty list would throw
      * the moment the member changed it, and the call would come to nothing.
      */
     @GameTest(template = "empty")
@@ -1927,7 +1927,7 @@ public final class ScriptMembersGameTest {
     }
 
     /**
-     * ⭐ A pin of one kind of component takes any of the tree's, however exactly the wire is typed — a Break Hit
+     * A pin of one kind of component takes any of the tree's, however exactly the wire is typed — a Break Hit
      * Result's Component is a collider pin — and a pin of any component at all takes only a component.
      */
     @GameTest(template = "empty")

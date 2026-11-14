@@ -43,14 +43,12 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 
 /**
- * Morph target weights on a real entity — design doc 31 §3.4: an animation <b>curve</b> of the
- * shape's own name drives it (Unreal's {@code ApplyAnimationCurvesToComponent}), a script's
- * {@code Set Morph Weight} sets it, and a scripted weight overrides a curve of the same name — Unreal's
- * {@code SetMorphTarget}.
+ * Morph target weights on a real entity (design doc 31 §3.4): an animation curve of the shape's own name drives it
+ * (Unreal's {@code ApplyAnimationCurvesToComponent}), a script's {@code Set Morph Weight} sets it, and a scripted
+ * weight overrides a curve of the same name (Unreal's {@code SetMorphTarget}).
  *
- * <p>⚠️ Driven through {@link ESGameTestHelpers#frameThenTick} on a live entity rather than by
- * poking the component: the curve half only happens because the blueprint hands its curves to the
- * renderers after it evaluates, and nothing but a real frame does that.
+ * <p>Driven through {@link ESGameTestHelpers#frameThenTick} on a live entity rather than by poking the component:
+ * the blueprint hands its curves to the renderers after it evaluates, and nothing but a real frame does that.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MorphNodesGameTest {
@@ -65,12 +63,9 @@ public final class MorphNodesGameTest {
     private MorphNodesGameTest() {}
 
     /**
-     * A one-triangle mesh carrying <b>two</b> shapes: {@value #SHAPE}, which a curve drives, and
-     * {@value #OTHER_SHAPE}, which nothing does.
-     *
-     * <p>⚠️⚠️ Two rather than one on purpose. With a single shape, "the curve of this shape's name"
-     * and "the first curve there is" are the same answer, and a build that drove every shape from
-     * one curve would pass every assertion below — which is exactly what a mutation proved.
+     * A one-triangle mesh carrying two shapes: {@value #SHAPE}, which a curve drives, and {@value #OTHER_SHAPE},
+     * which nothing does. Two on purpose: with a single shape, "the curve of this shape's name" and "the first curve
+     * there is" are the same answer, and a build that drove every shape from one curve passed every assertion.
      */
     private static Mesh faceMesh() {
         float[] positions = {0, 0, 0, 1, 0, 0, 0, 1, 0};
@@ -151,7 +146,7 @@ public final class MorphNodesGameTest {
     }
 
     /**
-     * ⭐ <b>A body of two renderers answers with the first that has a weight for the shape</b> — the first in the tree
+     * A body of two renderers answers with the first that has a weight for the shape: the first in the tree
      * has none, so "the first renderer below" would read zero; the body's second, the face, is what answers.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -182,7 +177,7 @@ public final class MorphNodesGameTest {
         MeshRendererBase face = blueprint.owner().findByName("head").getComponent(SkinnedMeshRendererComponent.class);
         face.setMorphWeight(SHAPE, 0.6f);
         ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
-        // ⚠️ a fixed count, not "until it has ticked": building the body already ran a tick, before the weight was set
+        // a fixed count, not "until it has ticked": building the body already ran a tick, before the weight was set
         for (int i = 0; i < 3; i++) {
             frameThenTick(pig);
         }
@@ -202,7 +197,7 @@ public final class MorphNodesGameTest {
     // ---- the curve channel
 
     /**
-     * ⚠️⚠️ The curve drives the weight <b>by name</b>, and the number has to move with the playhead:
+     * The curve drives the weight by name, and the number has to move with the playhead:
      * a build that pushed once, or pushed a constant, would pass a single-reading check.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -220,8 +215,8 @@ public final class MorphNodesGameTest {
 
         frameThenTick(pig);
         float early = renderer.morphWeight(SHAPE);
-        // ⚠️ a sixtieth of a second each, not the number a caller passes — so a curve ramping over
-        // a one-second clip needs twenty of them to have visibly moved
+        // a sixtieth of a second each, so a curve ramping over a one-second clip needs twenty of them to have
+        // visibly moved
         for (int i = 0; i < 20; i++) {
             frameThenTick(pig);
         }
@@ -230,17 +225,16 @@ public final class MorphNodesGameTest {
         assertTrue(helper, "the curve is driving the shape, not a script", renderer.isCurveDriven(SHAPE));
         assertTrue(helper, "the weight followed the curve up: " + early + " then " + later, later > early + 0.2f);
         assertTrue(helper, "and it is a weight, not a flag: " + later, later > 0f && later <= 1f);
-        // ⚠️ and the OTHER shape, which no curve mentions, is untouched — "by name" means by name
+        // and the other shape, which no curve mentions, is untouched: "by name" means by name
         assertEq(helper, "the shape no curve names stayed at zero", 0f, renderer.morphWeight(OTHER_SHAPE), 1e-4f);
         assertTrue(helper, "and nothing claims to be driving it", !renderer.isCurveDriven(OTHER_SHAPE));
         helper.succeed();
     }
 
     /**
-     * <b>A curve drives a face nested in the prefab</b> (doc 42 §7.1): the blueprint on the
-     * character, the face a nested model — the composition nesting is for. The blueprint hands its
-     * curves to the renderers under it, and the search that finds them used to stop at the top of a
-     * nested prefab, which left a nested face that no curve could ever move.
+     * A curve drives a face nested in the prefab (doc 42 §7.1): the blueprint on the character, the face a nested
+     * model. The search for the renderers under the blueprint used to stop at the top of a nested prefab, which left
+     * a nested face that no curve could ever move.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -294,10 +288,9 @@ public final class MorphNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The curve has to be let go of when the animation carrying it goes away.</b> Swapping the
-     * blueprint for one whose clip has no such curve rebinds the graph with a fresh curve table, and
-     * a face left frozen in the last expression it was given is the failure — which no test that only
-     * ever plays one clip can see.
+     * The curve has to be let go of when the animation carrying it goes away. Swapping the blueprint for one whose
+     * clip has no such curve rebinds the graph with a fresh curve table, and a face left frozen in the last expression
+     * it was given is the failure, which no test that only ever plays one clip can see.
      */
     @GameTest(template = "empty", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -317,12 +310,11 @@ public final class MorphNodesGameTest {
         }
         assertTrue(helper, "the curve is driving it to start with", renderer.isCurveDriven(SHAPE));
 
-        // ⚠️ The state is set here rather than produced: what produces it is a REBIND to a graph
-        // whose clips no longer carry that curve (the interned curve table is rebuilt, and the name
-        // stops resolving), or a mesh swapped for one whose shape something else was driving —
-        // neither of which this fixture can reach, because a graph's curve table only ever grows.
-        // So what this pins is the contract: a shape left curve-driven with no curve behind it is
-        // released on the next frame, rather than frozen in the last expression it was given.
+        // The state is set here rather than produced: what produces it is a rebind to a graph whose clips no longer
+        // carry that curve (the interned curve table is rebuilt and the name stops resolving), or a mesh swapped for
+        // one whose shape something else was driving; this fixture reaches neither, because a graph's curve table only
+        // ever grows. So this pins the contract: a shape left curve-driven with no curve behind it is released on the
+        // next frame.
         renderer.setCurveMorphWeight(OTHER_SHAPE, 1f);
         assertTrue(helper, "the second shape is now marked driven", renderer.isCurveDriven(OTHER_SHAPE));
 
@@ -367,11 +359,10 @@ public final class MorphNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️ Both at once: the script sets a quarter and the curve ramps past it, and the <b>script's</b>
-     * quarter is what shows — Unreal's {@code SetMorphTarget} overrides the animation's curve of the same
-     * name ({@code SkeletalMeshComponent.h:1774-1776}). Setting 0 takes the override away and the curve shows
-     * again; kept at 0, it holds the shape shut over the curve. Without this, the two channels could each work
-     * alone and still fight in the only case that matters.
+     * Both at once: the script sets a quarter and the curve ramps past it, and the script's quarter is what shows, as
+     * Unreal's {@code SetMorphTarget} overrides the animation's curve of the same name. Setting 0 takes the override
+     * away and the curve shows again; kept at 0, it holds the shape shut over the curve. Without this, the two
+     * channels could each work alone and still fight in the only case that matters.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

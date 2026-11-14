@@ -23,7 +23,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Scheduled effects on real bodies</b> — Unreal's {@code ScheduleInstantMovementEffect}: that a
+ * Scheduled effects on real bodies — Unreal's {@code ScheduleInstantMovementEffect}: that a
  * replay runs one again on the frame it ran on, that one arriving too late is put on its frame by a
  * replay and ends where an on-time one would, that a predicting owner's own schedule and effect are
  * its own and kept with its frames, and that a server running a client's requests counts frames the
@@ -51,7 +51,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A replay runs a scheduled effect again, on the frame it ran on.</b> Unreal's queue loses
+     * A replay runs a scheduled effect again, on the frame it ran on. Unreal's queue loses
      * it: the entry is removed when it runs, and a rollback to before that frame restores a state
      * without its consequences. Here the replayed run has to end exactly where the first one did.
      */
@@ -90,9 +90,9 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐⭐ <b>One that arrives for a frame already run is put on that frame by a replay, and ends
-     * where one that arrived in time would have.</b> What an owner does when a server's scheduled
-     * effect reaches it late: no correction, and no effect applied a few frames late either.
+     * One that arrives for a frame already run is put on that frame by a replay, and ends where one that arrived in
+     * time would have. What an owner does when a server's scheduled effect reaches it late: no correction, and no
+     * effect applied a few frames late either.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -138,7 +138,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐ <b>A predicting owner's schedule is its own</b>, counted in its own frames — the last one it
+     * A predicting owner's schedule is its own, counted in its own frames — the last one it
      * ran plus the delay, which is the number a server running its requests gives the same frame.
      * Nothing about it is sent: the server runs what its own code schedules.
      */
@@ -165,7 +165,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A predicting owner's own effect runs again when a replay goes back over its frame</b> —
+     * A predicting owner's own effect runs again when a replay goes back over its frame —
      * it is on the input of that frame ({@code MoveInput.localEffects}), which is what
      * {@link ReplayBackend} records and replays, so a correction that reaches back past it does not
      * lose it. Never on the request, which is the other half: the server runs its own.
@@ -189,7 +189,7 @@ public final class ScheduledMovementGameTest {
         double z = entity.getZ();
         MoveState expected = mover.state().copy();
         assertTrue(helper, "the shove happened: moved " + (z - startZ), z - startZ > 0.1);
-        // ⚠️ and once: an input that kept last frame's effects would hop the body on every frame after
+        // and once: an input that kept last frame's effects would hop the body on every frame after
         assertTrue(
                 helper,
                 "once, and the body has landed and stopped: " + mover.state().modeId + " at "
@@ -209,7 +209,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * <b>What a prediction queued for a frame it will not run is dropped with it</b> — a copy that
+     * What a prediction queued for a frame it will not run is dropped with it — a copy that
      * stops predicting before its next frame does not carry the old prediction's effect into the new
      * role's first tick.
      */
@@ -257,9 +257,8 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐ <b>Two arriving late, one after the other, both stay where they belong.</b> The second's
-     * replay starts from what its frame started from — which the first's replay changed. It used to
-     * start from what that frame started from before the first replay, and so undid the first.
+     * Two arriving late, one after the other, both stay where they belong. The second's replay starts from what its
+     * frame started from as the first's replay changed it; starting from before the first replay once undid the first.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -307,10 +306,9 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐ <b>One arriving late together with a correction that covers its frame runs once.</b> The
-     * server's state for the end of that frame already has whatever the server ran by then — here,
-     * nothing, so the shove must not happen at all. It used to be run by the correction's replay, on
-     * the first frame after it: a lag spike that delivered both applied a knockback twice.
+     * One arriving late together with a correction that covers its frame runs once. The server's state for the end of
+     * that frame already has whatever the server ran by then — here nothing, so the shove must not happen at all. The
+     * correction's replay once ran it on the first frame after: a lag spike delivering both applied a knockback twice.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -335,7 +333,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐ <b>A correction for a frame this copy already ended where the server did is not taken</b> — Unreal's
+     * A correction for a frame this copy already ended where the server did is not taken — Unreal's
      * client-side {@code ShouldReconcile}. The boss fight's shape (doc 54 §14): a shove lands late and is replayed into
      * place, and the server's word for a frame after it — judged from a claim sent before the replay — names where this
      * copy already ended that frame. Taken, it rolled the body back and forward to the same place and counted as a
@@ -385,7 +383,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * <b>What is scheduled for a client's request waits for that request through a silence.</b> A
+     * What is scheduled for a client's request waits for that request through a silence. A
      * server running a body whose driver has gone quiet runs it as the last request again, so
      * nothing it had scheduled for the client's later frames runs early — at a frame the client
      * will number differently when it comes back.
@@ -403,9 +401,8 @@ public final class ScheduledMovementGameTest {
         double x = entity.getX();
         mover.scheduleInstantEffect(TeleportEffect.to(x + 1.0, entity.getY(), entity.getZ()));
 
-        // ⚠️ A game clock far from the requests' numbers, or "numbered by the game clock" and
-        // "numbered as the last request" are the same few small numbers and this proves nothing —
-        // a hand-ticked GameTest entity's clock does not run on its own
+        // a game clock far from the requests' numbers, or "numbered by the game clock" and "numbered as the last
+        // request" are the same few small numbers (a hand-ticked GameTest entity's clock does not run on its own)
         entity.tickCount = 1000;
         for (int i = 0; i < 15; i++) { // quiet, and past the timeout that runs the body without it
             ESGameTestHelpers.tick(entity);
@@ -425,10 +422,10 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>What ran on the last request before a silence runs once, not once a tick.</b> Through
-     * the silence the server runs the body as that request again — the same frame number, tick after
-     * tick, and not a replay. An entry that ran on it took every one of those ticks for a replay of
-     * its frame: an upward shove relaunched the body twenty times a second.
+     * What ran on the last request before a silence runs once, not once a tick. Through the silence the server runs the
+     * body as that request again — the same frame number tick after tick, not a replay — and an entry that ran on it
+     * once took each of those ticks for a replay of its frame: an upward shove relaunched the body twenty times a
+     * second.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -466,7 +463,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * <b>Scheduled before a client's first request, it keeps the wait it had left</b> — counted in
+     * Scheduled before a client's first request, it keeps the wait it had left — counted in
      * game ticks until then, and in the client's requests from then on.
      */
     @GameTest(template = "empty")
@@ -475,7 +472,7 @@ public final class ScheduledMovementGameTest {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
         mover.setEventSchedulingMinDelay(0.15f); // three frames
-        // ⚠️ A game clock far from the requests' numbers — see aScheduleWaitsThroughTheDriversSilence
+        // a game clock far from the requests' numbers — see aScheduleWaitsThroughTheDriversSilence
         entity.tickCount = 1000;
         ESGameTestHelpers.tick(entity);
         ESGameTestHelpers.tick(entity);
@@ -509,7 +506,7 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐ <b>A server running a client's request numbers the frame as the client did</b> — the
+     * A server running a client's request numbers the frame as the client did — the
      * request's own number, not the server's tick count. Without it "frame N" means two different
      * ticks on the two ends and nothing scheduled for it could land on the same one.
      */
@@ -532,9 +529,8 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
-     * ⭐ <b>What a server schedules for a body a client drives is counted in that client's
-     * requests</b> — the delay after the last one run — so it runs when the request with that number
-     * does, on the server as on the client it is sent to.
+     * What a server schedules for a body a client drives is counted in that client's requests — the delay after the
+     * last one run — so it runs when the request with that number does, on the server as on the client it is sent to.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

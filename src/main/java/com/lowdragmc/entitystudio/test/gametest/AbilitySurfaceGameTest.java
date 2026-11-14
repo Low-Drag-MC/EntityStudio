@@ -80,7 +80,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The rest of an ability's Blueprint surface, and the ability system's queries</b> — doc 33 §35.35 (35d): which entry
+ * The rest of an ability's Blueprint surface, and the ability system's queries (doc 33 §35.35): which entry
  * a start runs, Edit Spec Values on every spec an ability makes, the two branches, what an ability acts through and where
  * its effects came from, a spec on every body target data names, the ability system's finds, cancels and blocks, the
  * library's grant lookups, and a grant's own triggers. Each against Unreal 5.8's {@code UGameplayAbility},
@@ -198,7 +198,7 @@ public final class AbilitySurfaceGameTest {
         return probe;
     }
 
-    // ---- which entry a start runs (GameplayAbility.cpp:904-938) ----
+    // ---- which entry a start runs (UGameplayAbility::ActivateAbility) ----
 
     /**
      * <pre>
@@ -229,9 +229,8 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An event runs Activate Ability From Event, with the event; a name runs Activate Ability</b> — Unreal's
-     * {@code ActivateAbility} ({@code GameplayAbility.cpp:904-914}): the event entry when there is event data and the
-     * graph has it, else the plain one.
+     * An event runs Activate Ability From Event, with the event; a name runs Activate Ability. Unreal's
+     * {@code ActivateAbility}: the event entry when there is event data and the graph has it, else the plain one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -261,10 +260,9 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A graph with only Activate Ability From Event is an ability; started with no event it ends at once,
-     * cancelled</b> — Unreal's {@code bHasBlueprintActivateFromEvent} without event data ({@code GameplayAbility.cpp:916-922}):
-     * a warning, then {@code EndAbility} with {@code bWasCancelled} and not replicated. It used to be refused as having
-     * nothing to run.
+     * A graph with only Activate Ability From Event is an ability; started with no event it ends at once, cancelled.
+     * Unreal's {@code ActivateAbility} with {@code bHasBlueprintActivateFromEvent} and no event data: a warning, then
+     * {@code EndAbility} with {@code bWasCancelled} and not replicated. It used to be refused as having nothing to run.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -304,7 +302,7 @@ public final class AbilitySurfaceGameTest {
         helper.succeed();
     }
 
-    // ---- Edit Spec Values (GameplayAbility.cpp:1349-1379) ----
+    // ---- Edit Spec Values (UGameplayAbility::MakeOutgoingGameplayEffectSpec) ----
 
     /**
      * <pre>
@@ -355,9 +353,9 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A graph's Edit Spec Values fills in every spec its ability makes</b> — Unreal calls {@code BP_EditSpecValues}
-     * at the end of {@code MakeOutgoingGameplayEffectSpec} ({@code GameplayAbility.cpp:1376}), which Apply Gameplay Effect
-     * To Owner ({@code :2044}), the Make node and the cost and cooldown ({@code :1106-1145}) all go through: here the
+     * A graph's Edit Spec Values fills in every spec its ability makes. Unreal calls {@code BP_EditSpecValues} at the end
+     * of {@code MakeOutgoingGameplayEffectSpec}, which Apply Gameplay Effect To Owner, the Make node and the cost and
+     * cooldown ({@code ApplyCost}, {@code ApplyCooldown}) all go through: here the
      * cooldown's length and three stamina costs are numbers only Edit Spec Values gives. The Make node is pure — the entry
      * runs from inside a node of the same graph being worked out.
      */
@@ -388,7 +386,7 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Java ability's {@code editSpecValues} fills in its cost and its cooldown, and what it makes itself</b> — the
+     * A Java ability's {@code editSpecValues} fills in its cost and its cooldown, and what it makes itself: the
      * same hook, as a C++ ability overrides {@code BP_EditSpecValues}' caller: the built-in cost and cooldown, put on by the
      * run as its own effects ({@code ApplyGameplayEffectToOwner}), carry the ability's context.
      */
@@ -443,9 +441,9 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>No spec is made for an application that cannot go on</b> — Unreal asks {@code HasAuthorityOrPredictionKey}
-     * before {@code MakeOutgoingGameplayEffectSpec} in Apply Gameplay Effect To Owner ({@code GameplayAbility.cpp:2042}) and
-     * To Target ({@code :2091-2105}): a client's run outside its window asks Edit Spec Values nothing.
+     * No spec is made for an application that cannot go on: Unreal asks {@code HasAuthorityOrPredictionKey} before
+     * {@code MakeOutgoingGameplayEffectSpec} in {@code ApplyGameplayEffectToOwner} and {@code ApplyGameplayEffectToTarget},
+     * so a client's run outside its window asks Edit Spec Values nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -522,10 +520,10 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A spec made from inside Edit Spec Values is not edited again</b> — or every one would make another, for ever,
-     * and the stack overflow is an {@code Error} nothing catches. Unreal's const Edit Spec Values cannot apply anything,
-     * and its VM stops a Make reached from it at the recursion limit ({@code ScriptCore.cpp:1241-1260}): a graph's and a
-     * Java ability's alike.
+     * A spec made from inside Edit Spec Values is not edited again, or every one would make another, for ever, and the
+     * stack overflow is an {@code Error} nothing catches. Unreal's const Edit Spec Values cannot apply anything, and its
+     * VM stops a Make reached from it at the recursion limit ({@code ScriptCore.cpp}). A graph's and a Java ability's
+     * alike.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -567,7 +565,7 @@ public final class AbilitySurfaceGameTest {
         helper.succeed();
     }
 
-    // ---- the two branches (GameplayAbility.h:227-235) ----
+    // ---- the two branches (UGameplayAbility::IsLocallyControlled, K2_HasAuthority) ----
 
     /**
      * <pre>
@@ -597,10 +595,9 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Has Authority asks the run, Is Locally Controlled the body</b> — Unreal's {@code K2_HasAuthority} is the
-     * activation mode ({@code GameplayAbility.cpp:1989-1997}), so the owner's predicted run is not one, and its
-     * {@code IsLocallyControlled} the actor info's ({@code :1978-1987}), so the server's run of a player's body is not
-     * steered there.
+     * Has Authority asks the run, Is Locally Controlled the body: Unreal's {@code K2_HasAuthority} is the activation
+     * mode, so the owner's predicted run is not one, and its {@code IsLocallyControlled} the actor info's, so the
+     * server's run of a player's body is not steered there.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -700,9 +697,10 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Get Actor Info names the body and the parts of it an ability reaches for</b> — Unreal's
-     * {@code FGameplayAbilityActorInfo} ({@code GameplayAbilityTypes.h:123-181}); and the two targeting locations made from
-     * it ({@code GameplayAbility.cpp:1522-1539}): the body, and a socket of its mesh — a bone of its rig, by name or path,
+     * Get Actor Info names the body and the parts of it an ability reaches for: Unreal's
+     * {@code FGameplayAbilityActorInfo}; and the two targeting locations made from it
+     * ({@code MakeTargetLocationInfoFromOwnerActor}, {@code ...FromOwnerSkeletalMeshComponent}): the body, and a socket
+     * of its mesh — a bone of its rig, by name or path,
      * or the mesh itself for a name it has not got, as Unreal's socket transform falls back to the component's.
      */
     @GameTest(template = "empty")
@@ -801,10 +799,10 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Get Granted By Effect Context is the context of the effect that granted the ability, and Remove Granted By
-     * Effect takes that effect off</b> — Unreal's {@code GameplayAbility.cpp:1849-1873} through
-     * {@code FindActiveGameplayEffectHandle} ({@code AbilitySystemComponent.cpp:1401-1423}): an empty context, and nothing to
-     * take off, for an ability no effect granted.
+     * Get Granted By Effect Context is the context of the effect that granted the ability, and Remove Granted By Effect
+     * takes that effect off: Unreal's {@code GetGrantedByEffectContext} / {@code RemoveGrantedByEffect} through
+     * {@code FindActiveGameplayEffectHandle}. An empty context, and nothing to take off, for an ability no effect
+     * granted.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -866,7 +864,7 @@ public final class AbilitySurfaceGameTest {
                 "⭐ and with it the ability, as its grant's policy says",
                 system.abilityNamed(granted.id()) == null);
 
-        // a grant taken away while its effect stays: the effect no longer says it made it (ASCA:721-735)
+        // a grant taken away while its effect stays: the effect no longer says it made it (Unreal's OnRemoveAbility)
         int again = system.applyEffect(new EffectSpec(granting, 1, EffectContext.NONE, null), 0);
         AbilitySpec regranted = system.abilityNamed(granted.id());
         assertTrue(
@@ -887,8 +885,8 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐ <b>Get Context From Owner is the ability's context with the target data written on it</b> — Unreal's
-     * {@code GameplayAbility.cpp:1789-1803}: this ability and its level, then each entry's origin.
+     * Get Context From Owner is the ability's context with the target data written on it, as Unreal's
+     * {@code GetContextFromOwner}: this ability and its level, then each entry's origin.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -913,7 +911,7 @@ public final class AbilitySurfaceGameTest {
         helper.succeed();
     }
 
-    // ---- a spec on every body target data names (GameplayAbility.cpp:2081-2151) ----
+    // ---- a spec on every body target data names (UGameplayAbility::ApplyGameplayEffect(Spec)ToTarget) ----
 
     /** A hit by {@code from} on {@code target} at {@code point}, as an attack window makes one. */
     private static Hit hit(Body from, Entity target, Vec3 point) {
@@ -927,10 +925,10 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A spec goes on every body the target data names, each told its own hit</b> — Unreal's
-     * {@code K2_ApplyGameplayEffectSpecToTarget} ({@code GameplayAbility.cpp:2131-2151}) copies the spec for each body with
-     * that entry written on its context ({@code GameplayAbilityTargetTypes.cpp:31-63}); and Apply Gameplay Effect To
-     * Target makes one spec — one Edit Spec Values — for all of them ({@code GameplayAbility.cpp:2105-2115}).
+     * A spec goes on every body the target data names, each told its own hit: Unreal's
+     * {@code K2_ApplyGameplayEffectSpecToTarget} copies the spec for each body with that entry written on its context
+     * ({@code FGameplayAbilityTargetData::ApplyGameplayEffectSpec}); and Apply Gameplay Effect To Target makes one spec
+     * (one Edit Spec Values) for all of them ({@code ApplyGameplayEffectToTarget}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -996,11 +994,11 @@ public final class AbilitySurfaceGameTest {
     // ---- an ability's cost and cooldown are its own effects ----
 
     /**
-     * ⭐⭐ <b>A cost and a cooldown come from the ability, on its body</b> — Unreal's {@code ApplyCooldown} / {@code ApplyCost}
-     * put them on through {@code ApplyGameplayEffectToOwner} ({@code GameplayAbility.cpp:1106-1145}, {@code :2040-2054}),
-     * whose context is {@code MakeEffectContext} ({@code :1907-1928}): the body as instigator and causer, and the ability.
-     * So the body is their source, and it hears it applied them — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}
-     * ({@code AbilitySystemComponent.cpp:1173-1176}). They used to name nobody.
+     * A cost and a cooldown come from the ability, on its body: Unreal's {@code ApplyCooldown} / {@code ApplyCost} put
+     * them on through {@code ApplyGameplayEffectToOwner}, whose context is {@code MakeEffectContext}: the body as
+     * instigator and causer, and the ability. So the body is their source, and it hears it applied them, as Unreal's
+     * {@code ApplyGameplayEffectSpecToSelf} broadcasts {@code OnGameplayEffectAppliedDelegateToTarget}. They used to name
+     * nobody.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1056,9 +1054,9 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An effect a body put on itself deals its damage as nobody's</b> — a cost now names its ability's body (above),
-     * and dealt as that body's own attack Minecraft refuses a player's cost when PvP is off or its team keeps friendly fire
-     * off ({@code ServerPlayer.hurt}, {@code canHarmPlayer}), and credits the death to the body. Somebody else's effect is
+     * An effect a body put on itself deals its damage as nobody's. A cost names its ability's body (above), and dealt as
+     * that body's own attack Minecraft refuses a player's cost when PvP is off or its team keeps friendly fire off
+     * ({@code ServerPlayer.hurt}, {@code canHarmPlayer}), and credits the death to the body. Somebody else's effect is
      * still theirs.
      */
     @GameTest(template = "empty")
@@ -1088,10 +1086,10 @@ public final class AbilitySurfaceGameTest {
     // ---- the ability system's finds, cancels and blocks ----
 
     /**
-     * ⭐⭐ <b>Find All Abilities With Tags: Exact Match is every one of the tags, and otherwise any — both up the tag tree</b>
-     * — Unreal's {@code HasAll} / {@code HasAny} ({@code AbilitySystemComponent_Abilities.cpp:1091-1137}); it was a
-     * tag-for-tag match here. And the query form ({@code :1140-1167}), whose empty query matches nothing, and the library's
-     * Has Any Abilities With Asset Tag ({@code AbilitySystemBlueprintLibrary.cpp:1589-1601}).
+     * Find All Abilities With Tags: Exact Match is every one of the tags, and otherwise any, both up the tag tree, as
+     * Unreal's {@code FindAllAbilitiesWithTags} asks {@code HasAll} / {@code HasAny}; it was a tag-for-tag match here.
+     * And the query form ({@code FindAllAbilitiesMatchingQuery}), whose empty query matches nothing, and the library's
+     * Has Any Abilities With Asset Tag.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1154,8 +1152,8 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Cancel Ability, Cancel Abilities and Cancel All Abilities</b> — Unreal's {@code AbilitySystemComponent_Abilities.cpp:1304-1384}:
-     * every grant of a class; every running one carrying any of With Tags (none if empty, all if not given) and none of
+     * Cancel Ability, Cancel Abilities and Cancel All Abilities, as Unreal's {@code UAbilitySystemComponent} functions of
+     * those names: every grant of a class; every running one carrying any of With Tags (none if empty, all if not given) and none of
      * Without Tags; every running one — each but the run it ignores, and none that may not be cancelled.
      */
     @GameTest(template = "empty")
@@ -1223,9 +1221,8 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐ <b>Block Abilities With Tags is counted, and blocks the tags under it</b> — Unreal's {@code BlockAbilitiesWithTags} /
-     * {@code UnBlockAbilitiesWithTags} ({@code AbilitySystemComponent_Abilities.cpp:1454-1462}) count on the same tags every
-     * start asks ({@code AreAbilityTagsBlocked}, {@code :1448-1452}).
+     * Block Abilities With Tags is counted, and blocks the tags under it: Unreal's {@code BlockAbilitiesWithTags} /
+     * {@code UnBlockAbilitiesWithTags} count on the same tags every start asks ({@code AreAbilityTagsBlocked}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1250,9 +1247,9 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐ <b>The grant lookups</b> — Unreal's {@code FindAbilitySpecFromClass}, {@code FindAbilitySpecFromInputID} and
-     * {@code FindAllAbilitySpecsFromInputID} ({@code AbilitySystemComponent_Abilities.cpp:986-1056}), and
-     * {@code HasActivatableTriggeredAbility} ({@code :2473-2494}): an ability's own trigger of exactly the tag, on a grant
+     * The grant lookups: Unreal's {@code FindAbilitySpecFromClass}, {@code FindAbilitySpecFromInputID} and
+     * {@code FindAllAbilitySpecsFromInputID}, and {@code HasActivatableTriggeredAbility}: an ability's own trigger of
+     * exactly the tag, on a grant
      * that could start — not the grant's own triggers, as Unreal's does not look.
      */
     @GameTest(template = "empty")
@@ -1323,11 +1320,12 @@ public final class AbilitySurfaceGameTest {
         helper.succeed();
     }
 
-    // ---- the library's grant lookups (AbilitySystemBlueprintLibrary.cpp:1490-1539) ----
+    // ---- the library's grant lookups (UAbilitySystemBlueprintLibrary::GetGameplayAbilityFromSpecHandle and
+    // the rest) ----
 
     /**
-     * ⭐⭐ <b>Get Gameplay Ability From Spec Handle: a Per Actor grant's instance, else what stands for its class; Is Active
-     * of a running instance</b> — Unreal's {@code GetPrimaryInstance}, else the class default object with Is Instance false;
+     * Get Gameplay Ability From Spec Handle: a Per Actor grant's instance, else what stands for its class; Is Active of a
+     * running instance. Unreal's {@code GetPrimaryInstance}, else the class default object with Is Instance false;
      * and {@code IsGameplayAbilityActive}, which refuses what is not an instance. What stands for the class is the same each
      * time, and never runs.
      */
@@ -1413,9 +1411,9 @@ public final class AbilitySurfaceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Is Active holds through the ability's own end</b> — Unreal's {@code IsActive} ({@code GameplayAbility.cpp:210-226}):
-     * a Per Actor instance's {@code bIsActive} goes false only after {@code K2_OnEndAbility} and the ended broadcasts
-     * ({@code :819-849}); a Per Execution one is valid until the ability system lets go of it. So its On End and who hears
+     * Is Active holds through the ability's own end, as Unreal's {@code IsActive}: a Per Actor instance's
+     * {@code bIsActive} goes false only after {@code K2_OnEndAbility} and the ended broadcasts (in {@code EndAbility}); a
+     * Per Execution one is valid until the ability system lets go of it. So its On End and who hears
      * it end see it active, and after, it is not.
      */
     @GameTest(template = "empty")
@@ -1471,7 +1469,7 @@ public final class AbilitySurfaceGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** ⭐ <b>Is Active, unwired, is the ability asking</b> — Unreal's {@code DefaultToSelf=GameplayAbility}. */
+    /** Is Active, unwired, is the ability asking: Unreal's {@code DefaultToSelf=GameplayAbility}. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void isActiveUnwiredIsTheAbilityAsking(GameTestHelper helper) {
@@ -1484,13 +1482,12 @@ public final class AbilitySurfaceGameTest {
         helper.succeed();
     }
 
-    // ---- a grant's own triggers (GameplayAbilitySpec.h:252-254) ----
+    // ---- a grant's own triggers (FGameplayAbilitySpec::DynamicAbilityTriggers) ----
 
     /**
-     * ⭐⭐ <b>A grant's own triggers start it as its ability's do, count as triggers, and reach its owner</b> — Unreal's
-     * {@code DynamicAbilityTriggers}: registered as it is given ({@code AbilitySystemComponent_Abilities.cpp:577-578}),
-     * asked as a tag comes ({@code :2665-2667}), {@code IsTriggered} for Wait Ability Activate ({@code GameplayAbility.cpp:1930-1941}),
-     * and replicated with the grant.
+     * A grant's own triggers start it as its ability's do, count as triggers, and reach its owner: Unreal's
+     * {@code DynamicAbilityTriggers}, registered as it is given ({@code OnGiveAbility}), asked as a tag comes
+     * ({@code MonitoredTagChanged}), {@code IsTriggered} for Wait Ability Activate, and replicated with the grant.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1537,7 +1534,8 @@ public final class AbilitySurfaceGameTest {
                 List.of(system.ability(untriggered).def().id()),
                 heard);
 
-        // a tag that must stay on: its going cancels the run, as an ability's own Owned Tag Present does (:2687-2691)
+        // a tag that must stay on: its going cancels the run, as an ability's own Owned Tag Present does
+        // (MonitoredTagChanged)
         List<String> ends = new ArrayList<>();
         AbilityDef present = ability("dynamic_present", AbilitySettings.NONE, () -> new GameplayAbility() {
             @Override

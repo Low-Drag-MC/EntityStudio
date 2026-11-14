@@ -105,7 +105,7 @@ public final class SimulationGameTest {
     private static final ResourceLocation WALKER = ResourceLocation.fromNamespaceAndPath("estest", "sim_walker");
     private static final ResourceLocation PLAYED = ResourceLocation.fromNamespaceAndPath("estest", "sim_played");
     /**
-     * ⚠️ A sandbox closes once its chunk system is idle, and that work is on worker threads, by the clock — while a
+     * A sandbox closes once its chunk system is idle, and that work is on worker threads, by the clock — while a
      * GameTest server does not sleep between ticks.
      */
     private static final int CLOSE_TICKS = 20_000;
@@ -156,7 +156,7 @@ public final class SimulationGameTest {
                 .performPrefixedCommand(player.createCommandSourceStack().withPermission(4), command);
     }
 
-    /** ⭐ Everything the simulation did to the player is undone, and nothing of the sandbox outlives it. */
+    /** Everything the simulation did to the player is undone, and nothing of the sandbox outlives it. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void placingAPrefabAndStoppingPutsThePlayerBackAsTheyWere(GameTestHelper helper) {
@@ -235,7 +235,7 @@ public final class SimulationGameTest {
                     }
                 })
                 .thenWaitUntil(() -> assertGone(helper, key))
-                // ⚠️ a level dropped at runtime: a table kept per level that still held it would leak a world a run
+                // a level dropped at runtime: a table kept per level that still held it would leak a world a run
                 .thenExecute(() -> assertTrue(
                         helper,
                         "and nothing of EntityStudio's holds on to it",
@@ -272,9 +272,9 @@ public final class SimulationGameTest {
 
     /**
      * The Game view and the body's Inspector put a body somewhere (doc 63 §11.19): there, facing so and looking so —
-     * kept by a body its mover drives, whose own facing and pitch the mover writes back over it every tick. ⚠️ A mover
-     * that keeps its body upright (Should Remain Vertical, a character's default) turns any pitch back, as Unreal's does:
-     * this one lets it tip.
+     * kept by a body its mover drives, whose own facing and pitch the mover writes back over it every tick. A mover
+     * that keeps its body upright (Should Remain Vertical, a character's default) turns any pitch back, as Unreal's
+     * does: this one lets it tip.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -429,8 +429,7 @@ public final class SimulationGameTest {
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
         try {
             assertTrue(helper, "a sandbox was made", sandbox != null);
-            // ⚠️ not kill(): moved into the sandbox, a mock player is changing dimension till its client says otherwise
-            // —
+            // not kill(): moved into the sandbox, a mock player is changing dimension till its client says otherwise —
             // invulnerable — and it never does
             player.setHealth(0f);
             assertTrue(helper, "dead", player.isDeadOrDying());
@@ -487,7 +486,7 @@ public final class SimulationGameTest {
                 .thenSucceed();
     }
 
-    /** ⚠️ Not {@code PlayerList.op}: on a GameTest server that gives level 0, and simulating takes 2. */
+    /** Not {@code PlayerList.op}: on a GameTest server that gives level 0, and simulating takes 2. */
     private static void op(ServerPlayer player) {
         player.server.getPlayerList().getOps().add(new ServerOpListEntry(player.getGameProfile(), 2, false));
     }
@@ -570,7 +569,7 @@ public final class SimulationGameTest {
     }
 
     /**
-     * ⭐ Stopped while dead: respawned first, and the connection serves the new player — {@code PlayerList.respawn}
+     * Stopped while dead: respawned first, and the connection serves the new player — {@code PlayerList.respawn}
      * leaves that to its caller. Left on the corpse, the move home would move the corpse and the live player would stay
      * behind, listed beside a second player of the same id.
      */
@@ -1148,7 +1147,7 @@ public final class SimulationGameTest {
 
     /**
      * What the whole server shares, changed from the editor's runtime tools (doc 63 §11.20): kept the first time — a
-     * second change does not overwrite the original — and put back when the simulation stops. ⚠️ Changed and put back
+     * second change does not overwrite the original — and put back when the simulation stops. Changed and put back
      * within one tick: every test on the server shares these.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
@@ -1376,7 +1375,7 @@ public final class SimulationGameTest {
     }
 
     /**
-     * ⭐ A copy of the world (doc 63 §6): entered where the player stands, with what is around them — a block placed this
+     * A copy of the world (doc 63 §6): entered where the player stands, with what is around them — a block placed this
      * very tick, a pig — and nothing done in it reaches the world.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
@@ -1432,7 +1431,7 @@ public final class SimulationGameTest {
                                 copy[0] != pig && copy[0].position().distanceTo(pig.position()) < 1e-3);
                         sandbox.setBlockAndUpdate(marker, Blocks.AIR.defaultBlockState());
                         copy[0].discard();
-                        // its chunk's entities read again: the copy's own record, not the world's pig. ⚠️ Not joined:
+                        // its chunk's entities read again: the copy's own record, not the world's pig. Not joined:
                         // they are read into entities on the server thread
                         sandbox.save(null, false, false);
                         reread.add(((PersistentEntitySectionManagerAccessor)
@@ -1451,7 +1450,7 @@ public final class SimulationGameTest {
                         throw e;
                     }
                 })
-                // ⚠️ an assertion above fails the test but not the sequence, whose next step runs in the same tick: an
+                // an assertion above fails the test but not the sequence, whose next step runs in the same tick: an
                 // empty list here would crash the whole server rather than report it
                 .thenWaitUntil(() -> assertTrue(
                         helper,

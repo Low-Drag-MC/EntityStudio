@@ -28,12 +28,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>What a mover's state marks {@code SAVE} comes back from a save</b> — through the entity's own save data, the
- * way a chunk unloading and loading again takes it.
+ * What a mover's state marks {@code SAVE} comes back from a save — through the entity's own save data, the way a
+ * chunk unloading and loading again takes it.
  *
- * <p>⚠️⚠️⚠️ From 2026-08 to 10 none of it did: the component embedded the state with {@code NET} alone, the embed
- * ANDs its flags into every field's, and every {@code SAVE} bit came out zero. The tests of the day wrote the state's
- * own schema straight to bytes, which is not the path a save takes, and stayed green.
+ * <p>For two months none of it did: the component embedded the state with {@code NET} alone, the embed ANDs its flags
+ * into every field's, and every {@code SAVE} bit came out zero. Tests that wrote the state's own schema straight to
+ * bytes, which is not the path a save takes, stayed green.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MoverSaveGameTest {
@@ -83,7 +83,7 @@ public final class MoverSaveGameTest {
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         loaded.load(saved);
         ESLevelRuntime.tick(loaded); // builds the tree the save is poured into
-        loaded.tick(); // which is when it is
+        loaded.tick(); // which is when the save is poured in
         MovementComponent back = ESEntityRuntime.mover(loaded);
         assertTrue(helper, "the loaded body has a mover", back != null && back != mover);
         MoveState restored = back.state();

@@ -28,7 +28,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A pose source's physics as UE's skeletal mesh component's functions have it</b> (doc 56 §20, 5b): the bodies taken
+ * A pose source's physics as UE's skeletal mesh component's functions have it (doc 56 §20, 5b): the bodies taken
  * away or out of the simulation, blend weights added up, the turning and radial pushes, speeds by bone, sleep, gravity and
  * mass by body, the joints' motors, limits, breaking and profiles, and a pull toward the animation that brings a flung
  * braid back. A head with a braid of five links in the editor's own scene, stepped a frame at a time.
@@ -109,7 +109,7 @@ public final class PoseSourcePhysicsApiGameTest {
     }
 
     /**
-     * ⭐ Term Bodies Below: the bodies at and under a bone are gone with every joint holding them, and those bones are drawn
+     * Term Bodies Below: the bodies at and under a bone are gone with every joint holding them, and those bones are drawn
      * as the animation has them relative to their parents while the rest still swings.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -153,7 +153,7 @@ public final class PoseSourcePhysicsApiGameTest {
     }
 
     /**
-     * ⭐ Set All Bodies Below Physics Disabled: a body switched off holds still where it is — a push moves nothing — and is
+     * Set All Bodies Below Physics Disabled: a body switched off holds still where it is — a push moves nothing — and is
      * drawn as the animation has it; switched on again, it is put where its bone is drawn.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -178,7 +178,8 @@ public final class PoseSourcePhysicsApiGameTest {
                     helper,
                     "braid_4's body held still: " + held + " / " + bodyAt(rig, "braid_4"),
                     bodyAt(rig, "braid_4").distance(held) < 1e-5);
-            // UE (PhysAnim.cpp:258-272): its bone where the animation has it in the model, not hanging off braid_3
+            // as UE's PerformBlendPhysicsBones skips a disabled body: its bone where the animation has it in the model,
+            // not hanging off braid_3
             assertTrue(
                     helper,
                     "and is drawn where the animation has it: " + offAnimation(rig, "braid_4"),
@@ -300,7 +301,7 @@ public final class PoseSourcePhysicsApiGameTest {
     }
 
     /**
-     * ⭐ Add Radial Impulse: what is within the radius is shoved away from the middle — with Vel Change each by the
+     * Add Radial Impulse: what is within the radius is shoved away from the middle — with Vel Change each by the
      * strength, faded with Linear falloff — nothing past the edge; without Vel Change the strength is shared by mass, so
      * every body changes speed alike.
      */
@@ -396,7 +397,7 @@ public final class PoseSourcePhysicsApiGameTest {
     public static void massAndItsCentreAreSetByBody(GameTestHelper helper) {
         try (PreviewPhysicsScene scene = new PreviewPhysicsScene()) {
             PoseSourcePhysicsGameTest.Rig rig = braid(scene, null);
-            // ⭐ a body that follows the animation weighs what it would simulating (UE's; Box3D's weigh nothing)
+            // a body that follows the animation weighs what it would simulating (UE's; Box3D's weigh nothing)
             float following = rig.physics.boneMass("head", false);
             Vector3d followingCentre = rig.physics.centerOfMass("head");
             rig.physics.setAllBodiesSimulatePhysics(true);
@@ -456,7 +457,7 @@ public final class PoseSourcePhysicsApiGameTest {
     }
 
     /**
-     * ⭐ The joints' motors: with them on and Update Joints From Animation, the braid holds the animation's bend; off, it
+     * The joints' motors: with them on and Update Joints From Animation, the braid holds the animation's bend; off, it
      * hangs; a joint whose angles are all held to 0 is locked straight whatever its motor wants.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -467,12 +468,9 @@ public final class PoseSourcePhysicsApiGameTest {
             PoseSourcePhysicsGameTest.Rig rig = hangingBraid(scene, asset -> constraintOf(asset, "braid_2")
                     .profile
                     .angularMotion(JointMotion.FREE, JointMotion.FREE, JointMotion.FREE));
-            // ⚠️ two links, gravity off: a motor's strength is per unit of its own two bodies' inertia (UE's
-            // acceleration
-            // mode), so it neither holds the whole braid hanging below it out sideways nor damps the braid swaying as
-            // one
-            // about the head — measured, a five-link braid swayed ±6° about the bend at about 1 Hz for as long as it
-            // ran
+            // two links, gravity off: a motor's strength is per unit of its own two bodies' inertia (UE's acceleration
+            // mode), so it neither holds the whole braid below it out sideways nor damps the braid swaying as one about
+            // the head — a five-link braid swayed ±6° about the bend at about 1 Hz for as long as it ran
             rig.physics.termBodiesBelow("braid_3");
             rig.physics.setEnableGravity(false);
             // sideways: bent back or forward, the braid's end would come up against the head
@@ -483,10 +481,9 @@ public final class PoseSourcePhysicsApiGameTest {
             assertTrue(helper, "with no motors it stays off the bend: " + limp + "°", limp > 25);
             rig.physics.setUpdateJointsFromAnimation(true);
             rig.physics.setAllMotorsAngularPositionDrive(true, true, false);
-            // ⚠️ and the velocity drive with it, as UE's active ragdolls have it: the position drive alone is an
-            // undamped
-            // spring, the damping is the velocity drive's (the braid swung about the bend for as long as it was
-            // watched)
+            // and the velocity drive with it, as UE's active ragdolls have it: the position drive alone is an undamped
+            // spring, the damping is the velocity drive's (without it the braid swung about the bend for as long as it
+            // was watched)
             rig.physics.setAllMotorsAngularVelocityDrive(true, true, false);
             rig.physics.setAllMotorsAngularDriveParams(new SpringSetting(10, 1), 0, false);
             PoseSourcePhysicsGameTest.run(scene, rig, 2f);
@@ -518,7 +515,7 @@ public final class PoseSourcePhysicsApiGameTest {
     }
 
     /**
-     * ⭐ Break Constraint: the joint gone, what hangs from it simulating with its own joints' drives off, and the push sends
+     * Break Constraint: the joint gone, what hangs from it simulating with its own joints' drives off, and the push sends
      * it off; a joint pulled past its breaking force breaks by itself and the source is told, by index and name.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -591,7 +588,7 @@ public final class PoseSourcePhysicsApiGameTest {
                             && running.runningProfile(braid3).slerpDrive.positionDrive);
             rig.physics.setConstraintProfile("braid_3", "stiff", true);
             assertTrue(helper, "or goes back to its default", !running.runningProfile(braid3).slerpDrive.positionDrive);
-            // ⭐ a profile for all, then a motor: what runs changes, the asset every body is made from does not
+            // a profile for all, then a motor: what runs changes, the asset every body is made from does not
             rig.physics.setConstraintProfileForAll(null, true);
             rig.physics.setAllMotorsAngularPositionDrive(true, true, false);
             PhysicsConstraint asset2 = constraintOf(rig.physics.physicsAsset(), "braid_2");
@@ -606,7 +603,7 @@ public final class PoseSourcePhysicsApiGameTest {
     }
 
     /**
-     * ⭐ A pull toward the animation brings a flung braid back (with gravity off, nothing else would); the bodies made
+     * A pull toward the animation brings a flung braid back (with gravity off, nothing else would); the bodies made
      * again, its owner is told (UE's {@code OnSkelMeshPhysicsCreated}) and pulls the new ones, as a physical animation
      * component does; each owner's pulls are its own.
      */

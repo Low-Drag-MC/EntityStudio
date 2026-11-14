@@ -50,7 +50,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The activation API</b> — doc 33 §35.28 (35b): whether an ability may start and why not, who hears it start, commit,
+ * The activation API (doc 33 §35.28): whether an ability may start and why not, who hears it start, commit,
  * end and be refused, what may cancel it and what it blocks, and what a Java ability answers for itself. Each against
  * Unreal 5.8's {@code CanActivateAbility}, {@code DoesAbilitySatisfyTagRequirements}, {@code NotifyAbilityFailed},
  * {@code CancelAbility} and {@code ApplyAbilityBlockAndCancelTags}.
@@ -149,13 +149,12 @@ public final class AbilityActivationApiGameTest {
         return GameplayTag.of(name);
     }
 
-    // ---- A. the gates: why, as tags (GameplayAbility.cpp:457-576) ----
+    // ---- A. the gates: why, as tags (UGameplayAbility::CanActivateAbility) ----
 
     /**
-     * ⭐ <b>Each gate gives its failure tag and what stopped it</b> — Unreal's {@code CheckCooldown}: its tag and the
-     * cooldown tags the body holds ({@code GameplayAbility.cpp:1078-1090}); {@code CheckCost}: its tag alone
-     * ({@code :1123-1131}). With no failure tag set — Unreal's default — a cooldown still names the tags that hold it,
-     * and a cost names nothing.
+     * Each gate gives its failure tag and what stopped it: Unreal's {@code CheckCooldown}, its tag and the cooldown tags
+     * the body holds; {@code CheckCost}, its tag alone. With no failure tag set (Unreal's default) a cooldown still names
+     * the tags that hold it, and a cost names nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -198,8 +197,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Every tag check is made, blocked before missing</b> — Unreal's {@code DoesAbilitySatisfyTagRequirements}
-     * ({@code GameplayAbility.cpp:349-443}): the body's tags against Activation Blocked, an event's instigator and target
+     * Every tag check is made, blocked before missing, as Unreal's {@code DoesAbilitySatisfyTagRequirements}: the body's
+     * tags against Activation Blocked, an event's instigator and target
      * against theirs, then what each must hold; each kind adds its tag once, then what it found. It used to stop at the
      * first and name nothing.
      */
@@ -266,11 +265,10 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A block on a parent tag stops the child, and not the other way round</b> — Unreal's
-     * {@code AreAbilityTagsBlocked}: "expand the passed in tags to get parents, not the blocked tags"
-     * ({@code AbilitySystemComponent_Abilities.cpp:1448-1452}). Both of ours asked it the other way round — a running
-     * ability's blocks and an effect's alike — so blocking {@code ability.attack} let {@code ability.attack.heavy}
-     * start, and blocking {@code ability.attack.heavy} stopped {@code ability.attack}.
+     * A block on a parent tag stops the child, and not the other way round: Unreal's {@code AreAbilityTagsBlocked},
+     * "expand the passed in tags to get parents, not the blocked tags". Both of ours once asked it the other way round
+     * (a running ability's blocks and an effect's alike), so blocking {@code ability.attack} let
+     * {@code ability.attack.heavy} start, and blocking {@code ability.attack.heavy} stopped {@code ability.attack}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -338,7 +336,7 @@ public final class AbilityActivationApiGameTest {
         helper.succeed();
     }
 
-    // ---- E. who hears a refusal (AbilitySystemComponent_Abilities.cpp:1673, 1775, 1790, 1807, 1826) ----
+    // ---- E. who hears a refusal (UAbilitySystemComponent::TryActivateAbility, InternalTryActivateAbility) ----
 
     /** Says no to every event, yes to every start: the event half of a refusal. */
     private static final class TurnsEventsDown implements GameplayAbility {
@@ -372,11 +370,11 @@ public final class AbilityActivationApiGameTest {
     private static final GameplayTag SAYS_NO = GameplayTag.of("test.api.says_no");
 
     /**
-     * ⭐⭐ <b>A refusal is told with why, where Unreal tells it</b> — its {@code NotifyAbilityFailed}: the gates' tags
-     * ({@code :1826}), {@code ActivateFailCanActivateAbilityTag} standing in when nothing said ({@code :1819-1823}) — the
-     * user's activation inhibited says nothing; the ability's own Can Activate's tag and its tags; an event turned down
-     * with nothing ({@code :1807}). Handed the instance that answered — a Per Actor grant's own — and kept as the last
-     * refusal's tags ({@code InternalTryActivateAbilityFailureTags}).
+     * A refusal is told with why, where Unreal's {@code InternalTryActivateAbility} calls {@code NotifyAbilityFailed}:
+     * the gates' tags, {@code ActivateFailCanActivateAbilityTag} standing in when nothing said (the user's activation
+     * inhibited says nothing); the ability's own Can Activate's tag and its tags; an event turned down with nothing.
+     * Handed the instance that answered (a Per Actor grant's own), and kept as the last refusal's tags
+     * ({@code InternalTryActivateAbilityFailureTags}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -451,9 +449,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⚠️ <b>Asked of a copy that does not run it, it is told only when the networking tag is set</b> — Unreal's own
-     * condition ({@code AbilitySystemComponent_Abilities.cpp:1772-1776, 1787-1791}): with Unreal's defaults these
-     * refusals are silent.
+     * Asked of a copy that does not run it, it is told only when the networking tag is set, Unreal's own condition in
+     * {@code InternalTryActivateAbility}: with Unreal's defaults these refusals are silent.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -487,9 +484,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A client asks the gates first, and is told why it sent nothing</b> — Unreal's {@code TryActivateAbility} on a
-     * client for a server-run ability ({@code AbilitySystemComponent_Abilities.cpp:1660-1676}): the gates' own tags, and
-     * no stand-in.
+     * A client asks the gates first, and is told why it sent nothing, as Unreal's {@code TryActivateAbility} on a client
+     * for a server-run ability: the gates' own tags, and no stand-in.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -531,9 +527,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>The server refusing a client says why on the server</b> — and its client hears only that it failed, as
-     * Unreal's {@code ClientActivateAbilityFailed} carries no reason ({@code :2109-2123}); the grant is marked changed
-     * ({@code :2122}).
+     * The server refusing a client says why on the server, and its client hears only that it failed, as Unreal's
+     * {@code ClientActivateAbilityFailed} carries no reason; the grant is marked changed, as in Unreal's
+     * {@code InternalServerTryActivateAbility}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -561,10 +557,10 @@ public final class AbilityActivationApiGameTest {
         helper.succeed();
     }
 
-    // ---- F. the user's activation inhibited (AbilitySystemComponent_Abilities.cpp:2530-2547) ----
+    // ---- F. the user's activation inhibited (UAbilitySystemComponent::Get/SetUserAbilityActivationInhibited) ----
 
     /**
-     * ⭐ <b>Inhibiting the user stops every start on this copy, and nothing else</b> — by name, by tag, by an event; a run
+     * Inhibiting the user stops every start on this copy, and nothing else: by name, by tag, by an event; a run
      * already going runs on; set where nobody steers it does nothing; not counted.
      */
     @GameTest(template = "empty")
@@ -604,7 +600,8 @@ public final class AbilityActivationApiGameTest {
         helper.succeed();
     }
 
-    // ---- D. what may cancel a run, and what it blocks (GameplayAbility.cpp:691-769, 999; :885-889) ----
+    // ---- D. what may cancel a run, and what it blocks (UGameplayAbility's CanBeCanceled to CancelAbility,
+    // PreActivate, EndAbility) ----
 
     /** What each run of {@link Recorded} heard as it ended: whether it was cancelled. */
     private static final List<String> ENDS = new ArrayList<>();
@@ -637,8 +634,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A run that made itself uncancellable runs on through every cancel</b> — Unreal's {@code CancelAbility} does
-     * nothing when {@code !CanBeCanceled()} ({@code GameplayAbility.cpp:743}): a cancel by tag, by grant, its own Cancel
+     * A run that made itself uncancellable runs on through every cancel: Unreal's {@code CancelAbility} does nothing
+     * when {@code !CanBeCanceled()}. A cancel by tag, by grant, its own Cancel
      * Ability, a body dying. What is not a cancel ends it: End Ability, a revoke.
      */
     @GameTest(template = "empty")
@@ -680,9 +677,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>The other side's cancel is forced through</b> — Unreal's {@code ForceCancelAbilityDueToReplication}: "we do not
-     * support 'server says ability was cancelled but client disagrees that it can be'" — made cancellable (told so),
-     * then cancelled ({@code AbilitySystemComponent_Abilities.cpp:2213-2220}).
+     * The other side's cancel is forced through, as Unreal's {@code ForceCancelAbilityDueToReplication}: "we do not
+     * support 'server says ability was cancelled but client disagrees that it can be'". Made cancellable (told so), then
+     * cancelled.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -710,8 +707,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A body switched off cancels what it may and ends the rest</b> — Unreal's {@code DestroyActiveState}: cancel,
-     * then end what was left "because not all abilities CanBeCanceled()" ({@code :1398-1406}).
+     * A body switched off cancels what it may and ends the rest, as Unreal's {@code DestroyActiveState}: cancel, then
+     * end what was left "because not all abilities CanBeCanceled()".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -739,8 +736,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * <b>Whoever hears cancellability is told as Unreal tells it</b> — as a run is set up (yes), as it changes, and as it
-     * ends while still cancellable (no) — {@code GameplayAbility.cpp:988, 711, 879-883} — and not as nothing changes.
+     * <b>Whoever hears cancellability is told as Unreal tells it</b> — as a run is set up (yes, {@code PreActivate}), as
+     * it changes ({@code SetCanBeCanceled}), and as it ends while still cancellable (no, {@code EndAbility}) — and not as
+     * nothing changes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -777,9 +775,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A run's blocks go on before its cancel set runs</b> — Unreal's {@code ApplyAbilityBlockAndCancelTags} blocks,
-     * then cancels ({@code AbilitySystemComponent_Abilities.cpp:1431-1446}): what a cancelled ability's On End starts is
-     * already blocked. Ours cancelled first.
+     * A run's blocks go on before its cancel set runs: Unreal's {@code ApplyAbilityBlockAndCancelTags} blocks, then
+     * cancels, so what a cancelled ability's On End starts is already blocked. Ours once cancelled first.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -823,8 +820,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Set Should Block Other Abilities counts a run's blocks off and on</b> — Unreal's {@code BlockedAbilityTags}
-     * is a count ({@code AbilitySystemComponent_Abilities.cpp:1454-1462}): two runs blocking one tag, one stopping leaves
+     * Set Should Block Other Abilities counts a run's blocks off and on: Unreal's {@code BlockedAbilityTags} is a count
+     * ({@code BlockAbilitiesWithTags}). Two runs blocking one tag, one stopping leaves
      * it blocked; only while it runs; what it took off is not taken off again as it ends.
      */
     @GameTest(template = "empty")
@@ -868,9 +865,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⚠️ <b>One told not to block before its blocks go on never blocks, and leaves nothing behind</b> — ours: Unreal's
-     * takes off what it never put on, then puts it on, and never takes it off ({@code GameplayAbility.cpp:727-739, 999,
-     * 885-889}).
+     * One told not to block before its blocks go on never blocks, and leaves nothing behind. Ours, not Unreal's:
+     * Unreal's {@code SetShouldBlockOtherAbilities} takes off what it never put on, then {@code PreActivate} puts it on,
+     * and {@code EndAbility} never takes it off.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -899,11 +896,11 @@ public final class AbilityActivationApiGameTest {
         helper.succeed();
     }
 
-    // ---- G. who hears what abilities do (AbilitySystemComponent.h:541-557) ----
+    // ---- G. who hears what abilities do (UAbilitySystemComponent's AbilityActivatedCallbacks and the rest) ----
 
     /**
-     * ⭐ <b>Who hears starts is told once the owned tags are on, before the blocks, the count and the body</b> —
-     * Unreal's {@code NotifyAbilityActivated} in {@code PreActivate} ({@code GameplayAbility.cpp:990-1012}).
+     * Who hears starts is told once the owned tags are on, before the blocks, the count and the body: Unreal's
+     * {@code NotifyAbilityActivated} in {@code PreActivate}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -941,10 +938,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Who hears ends is told last, once the run no longer counts</b> — Unreal's {@code AbilityEndedCallbacks} and
-     * {@code OnAbilityEnded} ({@code AbilitySystemComponent_Abilities.cpp:1248-1254}): after {@code ActiveCount--}, with
-     * whether it was cancelled and {@code bReplicateEndAbility} false; not for a run whose grant went from inside its own
-     * end ({@code :1228-1233}).
+     * Who hears ends is told last, once the run no longer counts: Unreal's {@code AbilityEndedCallbacks} and
+     * {@code OnAbilityEnded} in {@code NotifyAbilityEnded}, after {@code ActiveCount--}, with whether it was cancelled and
+     * {@code bReplicateEndAbility} false; not for a run whose grant went from inside its own end.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1003,9 +999,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A grant's changes are told on the authority where Unreal marks it dirty</b> — given, started, a run ended,
-     * cancelled by grant ({@code AbilitySystemComponent_Abilities.cpp:326, 1983, 1294, 1371}); a client's copy is told
-     * nothing ({@code :1010-1023}).
+     * A grant's changes are told on the authority where Unreal marks it dirty: given ({@code GiveAbility}), started
+     * ({@code InternalTryActivateAbility}), a run ended ({@code NotifyAbilityEnded}), cancelled by grant
+     * ({@code CancelAbilitySpec}); a client's copy is told nothing ({@code MarkAbilitySpecDirty}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1039,9 +1035,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A run's own end listeners are told once and let go</b> — Unreal's {@code OnGameplayAbilityEnded} and
-     * {@code OnGameplayAbilityEndedWithData}, broadcast and cleared as it ends ({@code GameplayAbility.cpp:839-843}): a
-     * Per Actor instance's next run tells only those added for it. A cancel is told to the other side as a cancel, so its
+     * A run's own end listeners are told once and let go: Unreal's {@code OnGameplayAbilityEnded} and
+     * {@code OnGameplayAbilityEndedWithData}, broadcast and cleared in {@code EndAbility}. A Per Actor instance's next
+     * run tells only those added for it. A cancel is told to the other side as a cancel, so its
      * end says it was not.
      */
     @GameTest(template = "empty")
@@ -1071,8 +1067,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>Who hears commits is handed the run that committed</b> — Unreal's {@code NotifyAbilityCommit(this)}; a partial
-     * commit asked to tell tells before it checks, so even when the body cannot pay ({@code GameplayAbility.cpp:1414-1438}).
+     * Who hears commits is handed the run that committed, Unreal's {@code NotifyAbilityCommit(this)}; a partial commit
+     * asked to tell tells before it checks, so even when the body cannot pay ({@code K2_CommitAbilityCooldown},
+     * {@code K2_CommitAbilityCost}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1094,7 +1091,7 @@ public final class AbilityActivationApiGameTest {
         helper.succeed();
     }
 
-    // ---- I–K. what a Java ability answers for itself (GameplayAbility.h:263, 284-285, 350-366, 543-545) ----
+    // ---- I–K. what a Java ability answers for itself (UGameplayAbility's C++ virtuals) ----
 
     private static final GameplayTag CHARGING = GameplayTag.of("test.api.charging");
 
@@ -1132,8 +1129,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Java ability's own cost and cooldown are what the gates and the commits ask</b> — Unreal's C++ virtuals,
-     * which a Blueprint cannot override ({@code GameplayAbility.h:350-366}): the start's gates ask the instance that
+     * A Java ability's own cost and cooldown are what the gates and the commits ask, as Unreal's C++ virtuals, which a
+     * Blueprint cannot override: the start's gates ask the instance that
      * answers for the grant, a commit asks the run, how long is left reads its own cooldown tags.
      */
     @GameTest(template = "empty")
@@ -1189,9 +1186,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Java ability says last whether it may start</b> — Unreal's {@code K2_CanActivateAbility}, and a C++
-     * override that asks {@code Super} first: only once every built-in gate passed ({@code GameplayAbility.cpp:549-573}),
-     * so an ability on cooldown is not asked at all.
+     * A Java ability says last whether it may start, as Unreal's {@code K2_CanActivateAbility} and a C++ override that
+     * asks {@code Super} first: only once every built-in gate passed (the end of {@code CanActivateAbility}), so an
+     * ability on cooldown is not asked at all.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1238,8 +1235,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A Java ability's own tag rules are asked by the gates and by Try Activate Abilities By Tag</b> — Unreal's
-     * virtual {@code DoesAbilitySatisfyTagRequirements} ({@code AbilitySystemComponent_Abilities.cpp:1554}).
+     * A Java ability's own tag rules are asked by the gates and by Try Activate Abilities By Tag: Unreal's virtual
+     * {@code DoesAbilitySatisfyTagRequirements}, which {@code GetActivatableGameplayAbilitySpecsByAllMatchingTags} asks.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1286,9 +1283,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A tag rule that throws leaves out its own grant, and no other</b> — Try Activate Abilities By Tag asks each
-     * grant and tries each one (Unreal's {@code AbilitySystemComponent_Abilities.cpp:1554, 1576-1583}); a broken rule used
-     * to throw out of the filter before any grant was tried.
+     * A tag rule that throws leaves out its own grant, and no other: Try Activate Abilities By Tag asks each grant and
+     * tries each one (Unreal's {@code GetActivatableGameplayAbilitySpecsByAllMatchingTags}, then
+     * {@code TryActivateAbilitiesByTag}); a broken rule used to throw out of the filter before any grant was tried.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1316,9 +1313,9 @@ public final class AbilityActivationApiGameTest {
     // ---- H. waiting on another ability (AbilityTask_WaitAbilityActivate.cpp, AbilityTask_WaitAbilityCommit.cpp) ----
 
     /**
-     * ⭐⭐ <b>Wait Ability Activate hears the body start another, by its asset tags</b> — Unreal's filters in its order:
-     * one that has triggers is skipped unless asked for, whoever started it; With / Without Tag, or the requirements in
-     * their place; a query; once by default ({@code :53-98}).
+     * Wait Ability Activate hears the body start another, by its asset tags, with the filters of Unreal's
+     * {@code OnAbilityActivate} in its order: one that has triggers is skipped unless asked for, whoever started it; With
+     * / Without Tag, or the requirements in their place; a query; once by default.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1389,8 +1386,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>Wait For New Ability Commit hears the body commit another</b> — and a partial commit that asked to tell
-     * ({@code AbilityTask_WaitAbilityCommit.cpp:52-81}); with Trigger Once it ends at the first.
+     * Wait For New Ability Commit hears the body commit another, and a partial commit that asked to tell (Unreal's
+     * {@code OnAbilityCommit}); with Trigger Once it ends at the first.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1508,8 +1505,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A graph's Can Activate Ability answers with its Return Node</b> — Unreal's {@code K2_CanActivateAbility}
-     * ({@code GameplayAbility.cpp:549-573}): false refuses, with {@code ActivateFailCanActivateAbilityTag} and the Return
+     * A graph's Can Activate Ability answers with its Return Node, as Unreal's {@code K2_CanActivateAbility}: false
+     * refuses, with {@code ActivateFailCanActivateAbilityTag} and the Return
      * Node's Relevant Tags; a flow that answers nothing refuses; true starts it. A Per Execution grant is asked on an
      * instance kept for asking, made the first time; a Per Actor one on its own.
      */
@@ -1553,14 +1550,14 @@ public final class AbilityActivationApiGameTest {
         helper.succeed();
     }
 
-    // ---- the review round's additions (doc 33 §35.30) ----
+    // ---- edge cases (doc 33 §35.30) ----
 
     /**
-     * ⭐⭐ <b>A wait for another ability goes with its run</b> — each of the two things that keep it from hearing after:
-     * the run's end lets the task go, so a Per Actor waiter's next run does not hear for the last one (its instance runs
+     * A wait for another ability goes with its run, by each of the two things that keep it from hearing after: the
+     * run's end lets the task go, so a Per Actor waiter's next run does not hear for the last one (its instance runs
      * again, and would broadcast); and while the run's tasks are being let go, one still listening does not broadcast,
-     * as Unreal's {@code ShouldBroadcastAbilityTaskDelegates} — {@code IsActive()} — refuses once {@code bIsActive} is off
-     * and the tasks are ended ({@code GameplayAbility.cpp:845-860}, {@code AbilityTask.cpp:197-207}).
+     * as Unreal's {@code ShouldBroadcastAbilityTaskDelegates} ({@code IsActive()}) refuses once {@code bIsActive} is off
+     * and {@code EndAbility} ends the tasks.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1606,10 +1603,10 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>Every cancel passes an uncancellable run by</b> — the cancel set of an ability starting, an effect's Cancel
-     * Ability Tags, an Owned Tag Present trigger whose tag went ({@code CancelAbilitySpec},
-     * {@code AbilitySystemComponent_Abilities.cpp:2687-2690}) — and that last marks its grant changed whether or not it
-     * ran, as Unreal's {@code CancelAbilitySpec} always does ({@code :1371}).
+     * Every cancel passes an uncancellable run by: the cancel set of an ability starting, an effect's Cancel Ability
+     * Tags, an Owned Tag Present trigger whose tag went (Unreal's {@code MonitoredTagChanged} calling
+     * {@code CancelAbilitySpec}); and that last marks its grant changed whether or not it ran, as Unreal's
+     * {@code CancelAbilitySpec} always does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1664,9 +1661,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>What is not a cancel ends an uncancellable run</b> — End Ability by grant or by the run asked to end as
-     * cancelled (Java's {@code end(true)}, which does not ask), a retrigger, and the server refusing what its client
-     * predicted ({@code AbilitySystemComponent_Abilities.cpp:1844, 2330}).
+     * What is not a cancel ends an uncancellable run: End Ability by grant or by the run asked to end as cancelled
+     * (Java's {@code end(true)}, which does not ask), a retrigger ({@code InternalTryActivateAbility}), and the server
+     * refusing what its client predicted ({@code ClientActivateAbilityFailed}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1718,8 +1715,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A run given up on as it is set up is told ended, and lets go of its blocks</b> — its block set goes on
-     * before its cancel set now, and the cancelled one switches the body off before it counts: whoever was told it began
+     * A run given up on as it is set up is told ended, and lets go of its blocks. Its block set goes on before its
+     * cancel set, and the cancelled one switches the body off before it counts: whoever was told it began
      * is told it ended, its own ended listeners once (its end told to the other side, not cancelled), and nothing it
      * blocked stays blocked. Ours: Unreal never gives up a run part-way through {@code PreActivate}.
      */
@@ -1770,7 +1767,7 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>One given up on before anybody was told it began is not told ended</b> — an {@code Error} out of what its
+     * One given up on before anybody was told it began is not told ended: an {@code Error} out of what its
      * owned tag set off stops it there.
      */
     @GameTest(template = "empty")
@@ -1820,7 +1817,7 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A gate that throws as it is asked</b>: a start is refused — told with the stand-in, as nothing said why — and
+     * A gate that throws as it is asked: a start is refused — told with the stand-in, as nothing said why — and
      * the debugger's reason says so; a Java caller asking it directly is handed the throw (doc 33 §35.28 A).
      */
     @GameTest(template = "empty")
@@ -1857,8 +1854,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * ⭐ <b>A locally run ability asked of a copy nobody steers here is told only with the networking tag</b> — Unreal's
-     * {@code :1764-1779}; the other networking refusal is {@link #aCopyThatDoesNotRunItToldOnlyWithTheNetworkingTag}'s.
+     * A locally run ability asked of a copy nobody steers here is told only with the networking tag, as Unreal's
+     * {@code InternalTryActivateAbility}; the other networking refusal is
+     * {@link #aCopyThatDoesNotRunItToldOnlyWithTheNetworkingTag}'s.
      * And a query required and not matched counts as missing, with nothing to name ({@code TagCheck.missing}, ours).
      */
     @GameTest(template = "empty")

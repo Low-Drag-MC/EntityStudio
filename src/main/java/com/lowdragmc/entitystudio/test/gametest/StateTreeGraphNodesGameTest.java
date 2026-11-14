@@ -116,13 +116,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>State tree nodes written as graphs, run on a body</b> (doc 52 §4.1–§4.3; Unreal's Blueprint StateTree nodes,
- * {@code 52-research/ue-blueprint-nodes.md}): a task's graph handing its variables on, finishing its state there and then
- * or after a wait, keeping its variables through a re-selection that keeps the state and starting afresh in one that does
- * not; its other entries, its waits let go as it leaves, a flow that throws; a condition's and a consideration's answers,
- * a condition keeping nothing between tests; an evaluator ticking with its tree; events and transition requests sent from
- * a graph; a Context variable handed the owner; a graph of the wrong kind refused; what a node of a graph is called; and
- * the tree's object and component parameters a body's component points at.
+ * State tree nodes written as graphs, run on a body (doc 52 §4.1–§4.3; Unreal's Blueprint StateTree nodes,
+ * {@code 52-research/ue-blueprint-nodes.md}): a task's graph handing its variables on, finishing its state there and
+ * then or after a wait, keeping its variables through a re-selection that keeps the state and starting afresh in one
+ * that does not; its other entries, its waits let go as it leaves, a flow that throws; a condition's and a
+ * consideration's answers, a condition keeping nothing between tests; an evaluator ticking with its tree; events and
+ * transition requests sent from a graph; a Context variable handed the owner; a graph of the wrong kind refused; what a
+ * node of a graph is called; and the tree's object and component parameters a body's component points at.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class StateTreeGraphNodesGameTest {
@@ -483,7 +483,7 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * <b>A task that answers as it starts</b> — its delegate fired from inside its own activation, as a wait with nothing to
+     * A task that answers as it starts — its delegate fired from inside its own activation, as a wait with nothing to
      * wait for does: what a graph's flow sees mid-way.
      */
     public static final class AtOnce implements ScriptTask {
@@ -519,7 +519,7 @@ public final class StateTreeGraphNodesGameTest {
         public void cancel() {}
     }
 
-    /** <b>A task that waits for nothing</b>, by a label of its own: whether it was started, and whether it was let go. */
+    /** A task that waits for nothing, by a label of its own: whether it was started, and whether it was let go. */
     public static final class Held implements ScriptTask {
         static final Map<String, Held> BY_LABEL = new ConcurrentHashMap<>();
 
@@ -880,8 +880,8 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * Finish Task inside Enter State is Enter State's answer: the state completes and its transition goes to B; one after
-     * a Delay goes through the weak context and completes it a quarter second later (Unreal's two roads,
-     * {@code StateTreeTaskBlueprintBase.cpp:107-115}).
+     * a Delay goes through the weak context and completes it a quarter second later (the two roads of Unreal's
+     * {@code UStateTreeTaskBlueprintBase::FinishTask}).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1028,8 +1028,8 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * ⚠️ Not Unreal's (doc 52 §4.1.1, ruling 1): a Context variable of a component's class is found on the owner, as a Java
-     * node's external data is — here the body's state tree component.
+     * Not Unreal's (doc 52 §4.1.1, ruling 1): a Context variable of a component's class is found on the owner, as a
+     * Java node's external data is — here the body's state tree component.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1186,7 +1186,10 @@ public final class StateTreeGraphNodesGameTest {
         helper.succeed();
     }
 
-    /** What a variable can be to the tree, by its graph's kind: an Output only in a task's or an evaluator's (BP§7.1). */
+    /**
+     * What a variable can be to the tree, by its graph's kind: an Output only in a task's or an evaluator's, as
+     * Unreal's category placeholders ({@code ue-blueprint-nodes.md} §7.1).
+     */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 20)
     @PrefixGameTestTemplate(false)
     public static void aVariableIsAnOutputOnlyInATasksOrAnEvaluatorsGraph(GameTestHelper helper) {
@@ -1401,7 +1404,7 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * Request Transition from Enter State to the State Link the node was set to in the tree: B, at the tree's next
-     * transitions (Unreal's {@code RequestTransition}, {@code StateTreeNodeBlueprintBase.cpp:99-105}).
+     * transitions (Unreal's {@code UStateTreeNodeBlueprintBase::RequestTransition}).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1486,9 +1489,9 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * State Completed told how the state ended: P's watcher keeps the status A's finished task gave — Succeeded, or Failed —
-     * which B, entered after, is handed (Unreal's {@code StateCompleted} is called on every active state's tasks, child
-     * first, with the tick's status — {@code StateTreeExecutionContext.cpp:4091-4145}).
+     * State Completed told how the state ended: P's watcher keeps the status A's finished task gave — Succeeded, or
+     * Failed — which B, entered after, is handed (Unreal's {@code FStateTreeExecutionContext::StateCompleted} calls
+     * every active state's tasks, child first, with the tick's status).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1543,7 +1546,8 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * Exit State runs as its state is left: the event it sends there is taken at the tree's next transitions, after the
-     * clear at the end of this one's ({@code StateTreeExecutionContext.cpp:1984-1992}, {@code StateTreeEvents.cpp:69-80}).
+     * clear at the end of this one's (Unreal's {@code TickTriggerTransitionsInternal} and
+     * {@code FStateTreeEventQueue::ClearEventsForCurrentTransitionProcessingPhase}).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1581,7 +1585,7 @@ public final class StateTreeGraphNodesGameTest {
     /**
      * A Delay started in Enter State, its state left before it is up: what follows it never runs — the event it would send
      * would take B on to C. Beside it, the same graph left in its state sends it, so the event is not what is missing
-     * (Unreal's task {@code ExitState} cancels the node's latent actions, {@code StateTreeTaskBlueprintBase.cpp:63-78}).
+     * (Unreal's {@code UStateTreeTaskBlueprintBase::ExitState} cancels the node's latent actions).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 140)
     @PrefixGameTestTemplate(false)
@@ -1652,10 +1656,10 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * ⚠️ Not Unreal's (doc 52 §4.1, deviation 6): a Delay started again by a re-selection that keeps the state runs — the
-     * re-selection's Exit State let the first go at once, and the second is a wait of its own, up a quarter second after the
-     * re-entry. Unreal cancels a node's latent actions by queueing it, and the one started again at the same node in Enter
-     * State would go with the first ({@code ue-blueprint-nodes.md} §4.2).
+     * Not Unreal's (doc 52 §4.1, deviation 6): a Delay started again by a re-selection that keeps the state runs — the
+     * re-selection's Exit State let the first go at once, and the second is a wait of its own, up half a second after
+     * the re-entry. Unreal cancels a node's latent actions by queueing it, and the one started again at the same node
+     * in Enter State would go with the first ({@code ue-blueprint-nodes.md} §4.2).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 140)
     @PrefixGameTestTemplate(false)
@@ -1800,9 +1804,9 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * Unreal's, kept: Send Event from a condition's graph goes nowhere — a condition is compiled after every task, and the
-     * weak context finds its node outside the state it is asked for ({@code StateTreeCompiler.cpp:600-613},
-     * {@code StateTreeAsyncExecutionContext.cpp:372-375}); the transition on that event never comes.
+     * Unreal's, kept: Send Event from a condition's graph goes nowhere — a condition is compiled after every task
+     * ({@code FStateTreeCompiler::CompileInternalImpl}), and the weak context finds its node outside the state it is
+     * asked for ({@code GetActivePathInfo}); the transition on that event never comes.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1851,9 +1855,9 @@ public final class StateTreeGraphNodesGameTest {
     // =====================================================================================================================
 
     /**
-     * A node of a graph with no name of its own goes by the graph's Display Name, else its asset's file name in words; says
-     * the graph's Description; and one whose graph cannot be found goes by its type's name (Unreal's Blueprint class display
-     * name, {@code StateTreeEditorNode.cpp:201-234}). The compiled node goes by the same.
+     * A node of a graph with no name of its own goes by the graph's Display Name, else its asset's file name in words;
+     * says the graph's Description; and one whose graph cannot be found goes by its type's name (Unreal's Blueprint
+     * class display name, {@code FStateTreeEditorNode::GetName}). The compiled node goes by the same.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1911,10 +1915,11 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * Get Description answers for a node of its graph as the tree has it (Unreal's {@code ReceiveGetDescription} and
-     * {@code UK2Node_StateTreeNodeGetPropertyDescription}, {@code StateTreeNodeBlueprintBase.cpp:137-187}): Get Description
-     * for a variable says where the property is bound from, the source and its path, else its value as Unreal's Details write
-     * it — a float with six decimals, True, a tag's name, None for nothing. Asked for rich text the answer is read as marked
-     * up; asked for plain text it is kept as written; the Formatting pin says which.
+     * {@code UK2Node_StateTreeNodeGetPropertyDescription}, through
+     * {@code UStateTreeNodeBlueprintBase::GetDescription}): Get Description for a variable says where the property is
+     * bound from, the source and its path, else its value as Unreal's Details write it — a float with six decimals,
+     * True, a tag's name, None for nothing. Asked for rich text the answer is read as marked up; asked for plain text
+     * it is kept as written; the Formatting pin says which.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -2315,11 +2320,11 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * Whether a graph's task counts towards its state's completion: a graph that does not let a node change it decides — here
-     * it does not count, whatever the node's own switch says (Unreal's reads the instance object,
-     * {@code StateTreeEditorNodeUtils.cpp:64-110}); one that does lets the node's switch decide — here switched off. Either
-     * way a state whose every task must finish finishes with the other task alone, where a task that counts and never
-     * finishes keeps it.
+     * Whether a graph's task counts towards its state's completion: a graph that does not let a node change it
+     * decides — here it does not count, whatever the node's own switch says (Unreal's reads the instance object,
+     * {@code IsTaskConsideredForCompletion} and its neighbours in {@code StateTreeEditorNodeUtils}); one that does lets
+     * the node's switch decide — here switched off. Either way a state whose every task must finish finishes with the
+     * other task alone, where a task that counts and never finishes keeps it.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -2756,8 +2761,8 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * Finish Task(false) fails the state; a Finish Task left as placed succeeds it — Unreal's {@code bSucceeded = true}
-     * default ({@code StateTreeTaskBlueprintBase.h:87}).
+     * Finish Task(false) fails the state; a Finish Task left as placed succeeds it — the {@code bSucceeded = true}
+     * default of Unreal's {@code UStateTreeTaskBlueprintBase::FinishTask}.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -2891,9 +2896,9 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * Enter State's Current Run Status and Priority are its transition's: B entered as A succeeded is told Succeeded — and
-     * Normal, whatever the transition's priority, as Unreal gives a completion transition none
-     * ({@code StateTreeExecutionContext.cpp:6271-6275}); entered by a High event transition while A runs, Running and High.
+     * Enter State's Current Run Status and Priority are its transition's: B entered as A succeeded is told Succeeded —
+     * and Normal, whatever the transition's priority, as Unreal's {@code TriggerTransitions} gives a completion
+     * transition none; entered by a High event transition while A runs, Running and High.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -3027,9 +3032,10 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * A global task's graph ticks with its tree — and goes on ticking after a transition to another root, whose data it is
-     * handed afresh without being entered again (Unreal's object made then is still ticked, {@code
-     * StateTreeExecutionContext.cpp:2502-2546}): Ticks counts past 3 in Root's A, and again, from nothing, in Other's O.
+     * A global task's graph ticks with its tree — and goes on ticking after a transition to another root, whose data it
+     * is handed afresh without being entered again (Unreal's object made then, in
+     * {@code FStateTreeExecutionContext::UpdateInstanceData}, is still ticked): Ticks counts past 3 in Root's A, and
+     * again, from nothing, in Other's O.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 140)
     @PrefixGameTestTemplate(false)
@@ -3063,9 +3069,9 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * ⚠️ Not Unreal's (doc 52 §4.6): a global task's and an evaluator's graphs let go of what they started when a transition
-     * to another root gives their data the tree's defaults again — each set a looping timer as it began, and neither is
-     * left once Other is taken (Unreal's dropped objects run on until they are collected).
+     * Not Unreal's (doc 52 §4.6): a global task's and an evaluator's graphs let go of what they started when a
+     * transition to another root gives their data the tree's defaults again — each set a looping timer as it began, and
+     * neither is left once Other is taken (Unreal's dropped objects run on until they are collected).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -3116,8 +3122,8 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * An evaluator's Tree Stop runs on data the tree gave its defaults again before any Tick made its run there: the tree
-     * stopped by O's task in the tick a transition to another root took it there (Unreal calls TreeStop on the object made
-     * then, {@code StateTreeEvaluatorBlueprintBase.cpp:33-41}).
+     * stopped by O's task in the tick a transition to another root took it there (Unreal calls
+     * {@code UStateTreeEvaluatorBlueprintBase::TreeStop} on the object made then).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -3512,9 +3518,9 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * ⚠️ Not Unreal's (doc 52 §4.1.1, ruling 1): a component Context variable whose component the body does not have stops
-     * the tree from starting, as a Java node's missing external data does; one bound to a tree parameter is handed what is
-     * bound — another component than the owner's own.
+     * Not Unreal's (doc 52 §4.1.1, ruling 1): a component Context variable whose component the body does not have stops
+     * the tree from starting, as a Java node's missing external data does; one bound to a tree parameter is handed what
+     * is bound — another component than the owner's own.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -3566,9 +3572,9 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * What a node's properties are called: a graph variable's name, its {@code .} {@code [} {@code ]} — which a binding path
-     * cannot hold — each {@code _}, and one whose name another has, upper or lower case, numbered (Unreal's property bag,
-     * {@code PropertyBag.cpp:3515-3534}).
+     * What a node's properties are called: a graph variable's name, its {@code .} {@code [} {@code ]} — which a binding
+     * path cannot hold — each {@code _}, and one whose name another has, upper or lower case, numbered (Unreal's
+     * property bag, {@code FInstancedPropertyBag::SanitizePropertyName}).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
     @PrefixGameTestTemplate(false)
@@ -3610,8 +3616,7 @@ public final class StateTreeGraphNodesGameTest {
         data.addPropertyBinding(data.rootParametersId, "Value", copy.id, "In");
         data.addPropertyBinding(copy.id, "Out", probe.id, "value");
         // checked as the editor checks a tree it opens or saves — the ids of what the bindings name taken down —
-        // against the
-        // graph as it was; then against the graph saved after the rename
+        // against the graph as it was; then against the graph saved after the rename
         StateTreeEditorData nothing = tree();
         nothing.addSubTree("Root").addChildState("Idle").addTask(new FloatProbe("idle"));
         body(helper, 10, nothing, "estest:renamed", before);
@@ -3648,11 +3653,12 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * A tree's file keeps of a node written as a graph only what differs from its graph's defaults — the values an author
-     * changed, and whether it counts towards its state's completion where that is not the graph's — so a tree read after the
-     * graph's defaults changed has the new ones wherever no author changed them (doc 52 §4.6 ①): Unreal's asset keeps a
-     * Blueprint node's object as its difference from its class defaults, the switch with it, which lives on that object
-     * ({@code StateTreeEditorNodeUtils.cpp:64-93}). An item, which a copy makes a new object of, is told the same by value.
+     * A tree's file keeps of a node written as a graph only what differs from its graph's defaults — the values an
+     * author changed, and whether it counts towards its state's completion where that is not the graph's — so a tree
+     * read after the graph's defaults changed has the new ones wherever no author changed them (doc 52 §4.6 ①):
+     * Unreal's asset keeps a Blueprint node's object as its difference from its class defaults, the switch with it,
+     * which lives on that object ({@code IsTaskConsideredForCompletion}). An item, which a copy makes a new object of,
+     * is told the same by value.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
     @PrefixGameTestTemplate(false)
@@ -4058,10 +4064,11 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * Async tasks in a task's graph: started in Enter State, their delegate's chain runs with the node's properties and its
-     * writes read back — here Count, which the state's transition waits on. Leaving does not end them
-     * ({@code StateTreeTaskBlueprintBase.h:32-33}); the state's data going does — the object holding them collected, in
-     * Unreal — and here the state left is gone from the selection, so its data went with the transition.
+     * Async tasks in a task's graph: started in Enter State, their delegate's chain runs with the node's properties and
+     * its writes read back — here Count, which the state's transition waits on. Leaving does not end them (Unreal's
+     * {@code UStateTreeTaskBlueprintBase} says to cancel such tasks by hand in Exit State); the state's data going
+     * does — the object holding them collected, in Unreal — and here the state left is gone from the selection, so its
+     * data went with the transition.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -4103,8 +4110,7 @@ public final class StateTreeGraphNodesGameTest {
                         EffectTasksGameTest.Ping.WAITING.isEmpty(),
                         "its task let go as its state's data went: " + EffectTasksGameTest.Ping.WAITING.size()))
                 // not kept for the rest of the run, whatever the assertion found: the task holds its node's run, and
-                // the
-                // run the body
+                // the run the body
                 .thenExecute(EffectTasksGameTest.Ping.WAITING::clear)
                 .thenSucceed();
     }

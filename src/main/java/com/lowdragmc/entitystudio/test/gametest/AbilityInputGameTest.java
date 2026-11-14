@@ -35,7 +35,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The input a grant answers to</b> — Unreal's {@code InputID}: a press starts what is not running and tells what
+ * The input a grant answers to, Unreal's {@code InputID}: a press starts what is not running and tells what
  * is, the confirm input goes to what waits on it, a block stops an input starting anything, and the input tasks
  * wait for it — on the owner's client for its own press, on the server for the client's word.
  */
@@ -70,8 +70,8 @@ public class AbilityInputGameTest {
     }
 
     /**
-     * ⭐ <b>A press starts every grant answering to it, and tells the ones running</b> — Unreal's
-     * {@code AbilityLocalInputPressed}; a release tells them and never starts anything.
+     * A press starts every grant answering to it, and tells the ones running: Unreal's
+     * {@code AbilityLocalInputPressed}. A release tells them and never starts anything.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -118,7 +118,7 @@ public class AbilityInputGameTest {
     }
 
     /**
-     * ⭐ <b>An ability set grants each row bound to its input</b> — Unreal's {@code UGameplayAbilitySet::GiveAbilities}:
+     * An ability set grants each row bound to its input, as Unreal's {@code UGameplayAbilitySet::GiveAbilities}:
      * level 1, the row's input, in order; a row naming nothing the library has is skipped rather than failing the
      * rest; and only the server grants, so a client's copy of the same tree is given nothing.
      */
@@ -236,9 +236,9 @@ public class AbilityInputGameTest {
     }
 
     /**
-     * <b>A blocked input starts nothing, and still reaches what runs</b> — Unreal checks the block where an
-     * activation is asked for ({@code GameplayAbility.cpp:538-547}), not where the press arrives. The owner's
-     * client is told the blocks, and each grant's input.
+     * A blocked input starts nothing, and still reaches what runs: Unreal checks the block where an activation is
+     * asked for ({@code UGameplayAbility::CanActivateAbility}), not where the press arrives. The owner's client is
+     * told the blocks, and each grant's input.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

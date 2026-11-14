@@ -32,31 +32,24 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The vanilla behaviours a driven body lost, back, against real blocks and real potions.</b>
+ * The vanilla behaviours a driven body lost, back, against real blocks and real potions. Cancelling
+ * {@code LivingEntity.travel} takes away the whole of vanilla's movement: elytra flight, levitation, slow-falling,
+ * dolphin's grace, the water-efficiency attribute, the block-slipperiness curve, ladders and creative flight.
  *
- * <p>Cancelling {@code LivingEntity.travel} takes away the whole of vanilla's movement, and the
- * javadoc on {@code LivingEntityMixin} used to list what that cost: elytra flight, levitation,
- * slow-falling, dolphin's grace, the water-efficiency attribute and the block-slipperiness curve —
- * plus the two nobody had written down, ladders and creative flight.
+ * <p>The unit tests prove the modes are right given a {@link MoveEnv}; these prove something set it. Not a formality:
+ * {@code MoveEnv.climbable} was sampled correctly every tick for months and no mode read it.
  *
- * <p>The unit tests prove the modes are right given a {@link MoveEnv}. <b>These prove something set
- * it.</b> That is not a formality: {@code MoveEnv.climbable} was sampled correctly, every tick, for
- * months, and no mode read it — a whole feature missing behind a field that looked handled.
- *
- * <h2>Two things about the harness that are easy to lose an afternoon to</h2>
+ * <p>Two harness traps:
  *
  * <ol>
- *   <li>⚠️ <b>GameTest sizes its barrier box to the structure, and {@code empty} is one block.</b> A
- *       body at walking pace hits the invisible wall in about a second and stops dead, with no
- *       error. Anything measuring speed here has to sample within a handful of ticks — the
- *       acceleration curve is complete in three — and anything measuring distance has to go
- *       upward.</li>
- *   <li>⚠️ <b>A mock player cannot carry a prefab.</b> {@code makeMockServerPlayerInLevel} has a
- *       connection that has negotiated no channels, so NeoForge's attachment sync throws
- *       "Payload neoforge:sync_attachments may not be sent to the client!" the moment a mount is
- *       attached. The two player-only facts are therefore driven through a standalone mover, which
- *       is a sharper test anyway: it isolates "the mover flies the body" from the mount plumbing
- *       that {@code ESMountGameTest} already covers.</li>
+ *   <li>GameTest sizes its barrier box to the structure, and {@code empty} is one block. A body at walking pace hits
+ *       the invisible wall in about a second and stops dead, with no error. Anything measuring speed here has to sample
+ *       within a handful of ticks — the acceleration curve is complete in three — and anything measuring distance has
+ *       to go upward.
+ *   <li>A mock player cannot carry a prefab: {@code makeMockServerPlayerInLevel}'s connection negotiated no channels,
+ *       so NeoForge's attachment sync throws "Payload neoforge:sync_attachments may not be sent to the client!" the
+ *       moment a mount is attached. The player-only tests drive a standalone mover instead, which also isolates "the
+ *       mover flies the body" from the mount plumbing {@code ESMountGameTest} covers.
  * </ol>
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -65,15 +58,12 @@ public final class VanillaMovementGameTest {
     private VanillaMovementGameTest() {}
 
     /**
-     * A batch of its own for the two tests that need a mock player.
+     * A batch of their own for tests that need a mock player (this file's and others').
      *
-     * <p>⚠️ <b>A mock player is a broadcast target with a connection that can receive nothing.</b>
-     * {@code makeMockServerPlayerInLevel} puts a real {@code ServerPlayer} in the level over a
-     * connection that has negotiated no channels, so the moment <i>any</i> test running beside it
-     * publishes component state to the players tracking an entity, the send throws
-     * "Payload entitystudio:component_state may not be sent to the client!" — and the test that
-     * fails is the one holding the player, not the one that sent it. Batches run one after another,
-     * so putting these two on their own is what makes them about what they say they are about.
+     * <p>A mock player is a broadcast target with a connection that can receive nothing: the moment any test running
+     * beside it publishes component state to the players tracking an entity, the send throws "Payload
+     * entitystudio:component_state may not be sent to the client!" — and the test that fails is the one holding the
+     * player, not the one that sent it. Batches run one after another, so a batch of their own keeps them apart.
      */
     static final String MOCK_PLAYER_BATCH = "esMockPlayer";
 
@@ -91,16 +81,12 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * Stands a body in the ladder's block, <b>clear of the ladder's own collision plate</b>.
-     *
-     * <p>⚠️ A ladder is not a pass-through block. {@code LadderBlock} has a real collision shape
-     * three sixteenths thick against its wall, which is why you can stand on the lip of one — and a
-     * 0.8-wide body dropped in the middle of the block overlaps it by nine hundredths. Vanilla never
-     * produces that arrangement, because a body that walks into a ladder is pushed out to the edge
-     * of the plate; {@code helper.spawn} does, because it teleports. The result is a body that is
-     * genuinely stuck: {@code Entity.move} refuses every axis, so the mode is right, the input is
-     * right and the position never changes — which is exactly what this looks like from a failing
-     * assertion, and nothing anywhere says "you are inside a block".
+     * Stands a body in the ladder's block, clear of the ladder's own collision plate. {@code LadderBlock} has a real
+     * collision shape three sixteenths thick against its wall, and a 0.8-wide body dropped in the middle of the block
+     * overlaps it by nine hundredths. Vanilla never produces that (a body walking into a ladder is pushed out to the
+     * plate's edge); {@code helper.spawn} does, because it teleports. The body is then stuck: {@code Entity.move}
+     * refuses every axis, the mode and input are right and the position never changes, with nothing saying "you are
+     * inside a block".
      */
     private static void standOnTheLadder(GameTestHelper helper, Entity entity, BlockPos at) {
         var centre = helper.absolutePos(at).getCenter();
@@ -108,7 +94,7 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>A body with no {@code onClimbable} climbs what the ladder hook calls a ladder</b> — here an open trapdoor
+     * A body with no {@code onClimbable} climbs what the ladder hook calls a ladder — here an open trapdoor
      * over a ladder of its facing, a hatch (doc 50 §5.3). A {@code StudioEntity} is not living, so the sampler used
      * to ask only the {@code CLIMBABLE} tag, which a trapdoor is not in, while navigation asked NeoForge's
      * {@code isLadder} — and would have planned it up a hatch it then fell back down.
@@ -129,7 +115,7 @@ public final class VanillaMovementGameTest {
         CharacterMovementComponent mover = MoverPrefabs.give(entity);
         standOnTheLadder(helper, entity, new BlockPos(1, 5, 1));
 
-        // ⚠️ the sampler itself, with the feet in the hatch: a body that slips out of it is in the ladder below in a
+        // the sampler itself, with the feet in the hatch: a body that slips out of it is in the ladder below in a
         // tick or two, climbing by the tag — which the old sampler said too, so the mode alone proves nothing here
         MoveEnv env = new MoveEnv();
         MoveEnvSampler.sample(entity, env, mover.settings());
@@ -140,17 +126,14 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>A body inside a ladder climbs it.</b>
+     * A body inside a ladder climbs it, through the whole chain: a real {@code minecraft:ladder} → the sampler's
+     * {@code onClimbable} / {@code BlockTags.CLIMBABLE} read → the table-level rule → a mode that hauls on a horizontal
+     * collision. Everything Minecraft knows about ladders is inside the method this project cancels, so without it the
+     * body walked into the ladder and slid back down.
      *
-     * <p>The whole chain, none of which existed: a real {@code minecraft:ladder} → the sampler's
-     * {@code onClimbable} / {@code BlockTags.CLIMBABLE} read → the table-level rule → a mode that
-     * hauls on a horizontal collision. Before this the same body walked into the ladder and slid
-     * back down it, because everything Minecraft knows about ladders is inside the method this
-     * project cancels.
-     *
-     * <p>It is also the test that found the guard bug: standing at the foot of a ladder is a
-     * <i>vertical</i> collision, so a lift that refused to fire against one could never start a
-     * climb — right mode, right input, and the body at exactly its starting height for two seconds.
+     * <p>Also guards the lift: standing at the foot of a ladder is a vertical collision, and a lift that refused to
+     * fire against one could never start a climb — right mode, right input, the body at its starting height for two
+     * seconds.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -179,13 +162,10 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>Thirty blocks of ladder is not thirty blocks of fall damage.</b>
-     *
-     * <p>{@code handleOnClimbable} opens with {@code resetFallDistance()} and this is the only test
-     * that can see it: {@code MovementMode.clearsFallDistance} is a property the solver states and
-     * {@code MovementComponent} acts on, so both halves have to be connected. Sliding rather than
-     * climbing on purpose — the accumulator only grows on the way down, which is exactly the
-     * direction a ladder is dangerous in.
+     * Thirty blocks of ladder is not thirty blocks of fall damage. Vanilla's {@code handleOnClimbable} opens with
+     * {@code resetFallDistance()}; ours is {@code MovementMode.clearsFallDistance}, stated by the solver and acted on
+     * by {@code MovementComponent}, and only this test sees both halves connected. Sliding rather than climbing on
+     * purpose: the accumulator only grows on the way down, the direction a ladder is dangerous in.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -204,10 +184,9 @@ public final class VanillaMovementGameTest {
 
         double slid = startY - entity.getY();
         assertTrue(helper, "it has to actually go down, or this measures nothing: " + slid, slid > 2.0);
-        // ⚠️ AND still be in the air. Vanilla resets the accumulator itself the moment anything
-        // lands (Entity.checkFallDamage's first branch), so a slide that reaches the bottom of the
-        // ladder inside the loop asserts nothing at all — which is exactly what the first version of
-        // this test did, and it stayed green with the clearing removed.
+        // AND still be in the air. Vanilla resets the accumulator itself the moment anything lands
+        // (Entity.checkFallDamage's first branch), so a slide that reaches the bottom inside the loop
+        // asserts nothing — the first version did, and stayed green with the clearing removed.
         assertTrue(helper, "and still be sliding rather than standing at the bottom", !entity.onGround());
         assertEq(helper, "still on the ladder all the way", MovementModes.CLIMBING, mover.modeId());
         assertEq(helper, "and the world has been told to forget the drop", 0f, entity.fallDistance, 1e-4f);
@@ -215,14 +194,11 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>The sampler tells a ladder from a scaffold.</b>
-     *
-     * <p>{@link MoveEnv#scaffolding} exists for one difference — crouching holds you on a ladder and
-     * lowers you on a scaffold — and it is worth a whole field only if something ever sets it
-     * differently for the two. That the mode then does the right thing with it is a unit test, and
-     * has to be: vanilla will not let a non-player body sink through scaffolding at all, because
-     * {@code ScaffoldingBlock}'s collision shape asks {@code isDescending()}, which is the crouch
-     * <i>pose</i> and something only a player ever adopts.
+     * The sampler tells a ladder from a scaffold. {@link MoveEnv#scaffolding} exists for one difference — crouching
+     * holds you on a ladder and lowers you on a scaffold — and is worth a field only if something sets it differently
+     * for the two. What the mode does with it is a unit test, and has to be: vanilla will not let a non-player body
+     * sink through scaffolding at all, because {@code ScaffoldingBlock}'s collision shape asks {@code isDescending()},
+     * the crouch pose, which only a player adopts.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -254,23 +230,16 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>A creative-mode player driven by a mover flies — once something asks it to.</b>
+     * A creative-mode player driven by a mover flies — once something asks it to. The permission
+     * ({@code Abilities.mayfly}) and the decision ({@code CharacterMoveBlock.flying}, flipped by a {@code TOGGLE_FLY}
+     * request) are separate, so this grants the first and asks for the second; vanilla's {@code Abilities.flying} is an
+     * output, asserted at the end. (It used to be the trigger, set by vanilla's double tap in
+     * {@code LocalPlayer.aiStep}, so a mover that had never heard of flight flew anyway.)
      *
-     * <p>⚠️ <b>This test used to say "the ability is the whole trigger", and that is what changed.</b>
-     * Setting {@code Abilities.flying} was enough, because the mode read it; the double tap that set
-     * it was vanilla's, in {@code LocalPlayer.aiStep}, and a mover that had never heard of flight
-     * flew anyway. Now the permission ({@code Abilities.mayfly}) and the decision
-     * ({@code CharacterMoveBlock.flying}, flipped by a {@code TOGGLE_FLY} request) are separate, so
-     * this test grants the first and asks for the second — and the flag it used to set is now an
-     * <i>output</i>, asserted at the end.
-     *
-     * <p>The request is set straight on the mover, because there is no client here to press a key.
-     *
-     * <p>⚠️ <b>{@code setIntentFlag} and not {@code pulseIntentFlag}</b>, and the difference is a
-     * trap worth naming: a pulse is held in {@code commandedFlags}, which {@code gatherAndApply}
-     * folds into the request — and {@code StandaloneBackend.tick} never calls it. A hand-made mover
-     * with no producers therefore drops every pulsed flag silently, which is exactly how this test
-     * first read "asked for flight, still walking".
+     * <p>The request is set straight on the mover, because there is no client here to press a key — with
+     * {@code setIntentFlag}, not {@code pulseIntentFlag}: a pulse is held in {@code commandedFlags}, which
+     * {@code gatherAndApply} folds into the request, and {@code StandaloneBackend.tick} never calls it. A hand-made
+     * mover with no producers drops every pulsed flag silently ("asked for flight, still walking").
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
@@ -300,11 +269,10 @@ public final class VanillaMovementGameTest {
                             + ", mode=" + mover.modeId()
                             + ", mayfly=" + player.getAbilities().mayfly + ")",
                     legs != null && legs.flying);
-            // ⚠️ Let the descent it arrived with be arrested first. This body took off while
-            // falling, and flight damps the vertical rather than zeroing it — vanilla's own
-            // 0.6-per-tick retention, which FlyingMode keeps. Measuring from the instant of
-            // take-off would be measuring that arrest, which is 0.07 blocks and reads exactly like
-            // gravity still being on.
+            // Let the descent it arrived with be arrested first. This body took off while falling,
+            // and flight damps the vertical rather than zeroing it — vanilla's own 0.6-per-tick
+            // retention, which FlyingMode keeps. Measured from take-off, that arrest is 0.07 blocks
+            // and reads exactly like gravity still being on.
             for (int i = 0; i < 10; i++) {
                 mover.tickMovement();
             }
@@ -334,15 +302,12 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>An open elytra flies the body forward instead of dropping it.</b>
+     * An open elytra flies the body forward instead of dropping it. {@code Player.startFallFlying} sets vanilla's
+     * shared flag 7, and everything that keeps it set — the durability tick, the replication, the landing that clears
+     * it — is vanilla's and outside {@code travel}; what was missing was the flight model, the part {@code travel} did.
      *
-     * <p>Same division as flight: {@code Player.startFallFlying} sets vanilla's shared flag 7, and
-     * everything that keeps it set — the durability tick, the replication, the landing that clears
-     * it — is vanilla's and outside {@code travel}. What was missing was the flight model, which is
-     * the part {@code travel} was doing.
-     *
-     * <p>Measured as "goes further forward than it drops", because that is what a glide <i>is</i>
-     * and it is false for every other mode a body can be in.
+     * <p>Measured as "goes further forward than it drops": that is what a glide is, and it is false for every other
+     * mode a body can be in.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
@@ -378,11 +343,8 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>A potion of Swiftness makes a driven body walk faster.</b>
-     *
-     * <p>The attribute reached {@code MoveEnv} all along, in a field nothing read. Every speed and
-     * slowness effect in the game therefore did nothing at all to anything wearing a mover, and the
-     * field being present is precisely what made it look handled.
+     * A potion of Swiftness makes a driven body walk faster. The attribute once reached {@code MoveEnv} in a field
+     * nothing read, so every speed and slowness effect did nothing to anything wearing a mover while looking handled.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -418,13 +380,9 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>Vanilla's own sprint modifier is not counted a second time.</b>
-     *
-     * <p>{@code LivingEntity.setSprinting} hangs a transient ×1.3 on the movement-speed attribute,
-     * and {@code WalkingMode} has a sprint multiplier of its own — so reading the attribute raw
-     * would make a sprint 1.69× on anything with an attribute map and 1.3× on anything without.
-     * The subject here is sprinting <i>as far as vanilla is concerned</i> and has never been sent
-     * {@code MoveFlags.SPRINT}, so the only thing that could speed it up is the double count.
+     * Vanilla's own sprint modifier is not counted a second time. {@code LivingEntity.setSprinting} hangs a transient
+     * ×1.3 on the movement-speed attribute, and {@code WalkingMode} has a sprint multiplier of its own — so reading the
+     * attribute raw would make a sprint 1.69× on anything with an attribute map and 1.3× on anything without.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -432,12 +390,12 @@ public final class VanillaMovementGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = MoverPrefabs.give(pig);
-        // ⚠️ Asked for through the MOVER, not by setting the entity's flag. A driven body's sprint
-        // is published from the simulation now (MovementComponent.publishVanillaFlags), so a flag
-        // set from outside is overwritten on the next tick — and this test would be measuring a body
-        // that vanilla had quietly stopped sprinting.
+        // Asked for through the MOVER, not by setting the entity's flag. A driven body's sprint is
+        // published from the simulation (MovementComponent.publishVanillaFlags), so a flag set from
+        // outside is overwritten on the next tick — and this would measure a body that vanilla had
+        // quietly stopped sprinting.
         mover.setSprintHeld(true);
-        // ⚠️ and pushed the way the pig faces: vanilla sprints on a FORWARD push only, and a pig with
+        // and pushed the way the pig faces: vanilla sprints on a FORWARD push only, and a pig with
         // no look is measured against its own facing — pushed along +x it was strafing
         float yaw = pig.getYRot() * Mth.DEG_TO_RAD;
 
@@ -465,7 +423,7 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * ⭐ <b>A driven body kicks up its run's dust by how fast it goes</b> (the user, 11-08: 粒子效果应该由速度来决定) —
+     * A driven body kicks up its run's dust by how fast it goes (the user's ruling: 粒子效果应该由速度来决定) —
      * {@code canSpawnSprintParticle} with its sprint term replaced (EntityMixin). Flat out it does; stopped dead with the
      * flag still up (a wall, a move holding it where it stands) it does not; switched off it does not; walking is short
      * of the share, and a lower share makes even a walk kick it up; a body with nothing of ours is vanilla's.
@@ -521,12 +479,9 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>Levitation lifts a driven body, from a real potion.</b>
-     *
-     * <p>One of the four effects {@code LivingEntityMixin} listed as given up. The mode's arithmetic
-     * is a unit test; what this adds is that {@code MoveEnvSampler} reads the amplifier and turns it
-     * into the right speed — vanilla's {@code 0.05 × (amplifier + 1)} per tick, which at amplifier 0
-     * is one block a second.
+     * Levitation lifts a driven body, from a real potion. The mode's arithmetic is a unit test; this adds that
+     * {@code MoveEnvSampler} reads the amplifier and turns it into vanilla's {@code 0.05 × (amplifier + 1)} per tick —
+     * one block a second at amplifier 0.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -548,7 +503,7 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>A driven body that falls onto slime bounces</b>, as any entity does:
+     * A driven body that falls onto slime bounces, as any entity does:
      * {@code SlimeBlock.updateEntityAfterFallOn} turns the fall round, from inside the mover's own
      * {@code Entity.move}.
      */
@@ -556,10 +511,10 @@ public final class VanillaMovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDrivenBodyBouncesOnSlime(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        // ⚠️ Clear of x = ±1 and z = ±1, where GameTest rings the structure in barriers two high:
+        // Clear of x = ±1 and z = ±1, where GameTest rings the structure in barriers two high:
         // a pig dropped at (1, 6, 1) lands on the one at (1, 2, 1) and never reaches the slime
         helper.setBlock(new BlockPos(5, 1, 5), Blocks.SLIME_BLOCK);
-        // ⚠️ Not ESGameTestHelpers.pig: that one puts ground under a body spawned over air, which here
+        // Not ESGameTestHelpers.pig: that one puts ground under a body spawned over air, which here
         // is a stone four blocks above the slime for the pig to stand on for ever
         Pig pig = helper.spawn(EntityType.PIG, new BlockPos(5, 6, 5));
         pig.goalSelector.removeAllGoals(goal -> true);
@@ -572,7 +527,7 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>A driven body's vanilla limbs swing while it walks</b> — {@code walkAnimation}, which every
+     * A driven body's vanilla limbs swing while it walks — {@code walkAnimation}, which every
      * vanilla renderer draws the legs from. Real ticks, in the order the level runs them: the stride
      * is measured from where the entity was at the start of the tick, and the mover moves it after
      * the entity's own tick.

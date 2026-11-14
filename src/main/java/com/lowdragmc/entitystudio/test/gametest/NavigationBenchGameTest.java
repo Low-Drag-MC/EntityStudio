@@ -20,14 +20,14 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>What navigation data costs to build</b> — reported, never asserted (doc 50 §4.11): a test that fails
+ * What navigation data costs to build — reported, never asserted (doc 50 §4.11): a test that fails
  * on a timing fails on whoever else is using the machine.
  *
  * <ul>
- *   <li><b>One section, on this thread</b>: copying its neighbourhood, and building it — over ordinary
+ *   <li>One section, on this thread: copying its neighbourhood, and building it — over ordinary
  *       ground, over a dense cave pattern (the worst a section gets: cells and ceilings everywhere), over
  *       nothing, and inside stone.</li>
- *   <li><b>A neighbourhood, on the workers</b>: an invoker of radius 64 added, and the time until every
+ *   <li>A neighbourhood, on the workers: an invoker of radius 64 added, and the time until every
  *       section around it is built and published.</li>
  * </ul>
  *
@@ -104,9 +104,9 @@ public final class NavigationBenchGameTest {
                 })
                 .thenExecute(() -> {
                     long millis = (System.nanoTime() - began[0]) / 1_000_000;
-                    // ⚠️ the round's own: the level's stats are everything any invoker built, and their percentiles
+                    // the round's own: the level's stats are everything any invoker built, and their percentiles
                     // are of the latest 512 builds, most of them before this round — one build's cost is the lines
-                    // above, on this thread (maze review T4)
+                    // above, on this thread
                     EntityStudio.LOGGER.info(
                             "[es] nav bench: radius 64 — {}, built and published in {} ms over {}"
                                     + " ticks on {} worker(s); server thread {} µs last tick",
@@ -126,12 +126,12 @@ public final class NavigationBenchGameTest {
     }
 
     /**
-     * <b>What a search costs</b>: across open ground corner to corner, and through a maze of two-wide
+     * What a search costs: across open ground corner to corner, and through a maze of two-wide
      * corridors that doubles back on itself — the most nodes a 32 × 32 floor makes a search expand. Each on
      * this thread, warmed up; then the same maze search asked of the workers as many times at once as the level's
      * stats keep timings of ({@link NavigationSystem#TIMINGS}).
      *
-     * <p>⚠️ The floor is walled round: it stands a block above the world's ground, and a body that jumps
+     * <p>The floor is walled round: it stands a block above the world's ground, and a body that jumps
      * would otherwise drop off its edge and walk round the maze.
      */
     @GameTest(template = "nav_area", batch = "navigation_bench_search", timeoutTicks = 1200)
@@ -212,7 +212,6 @@ public final class NavigationBenchGameTest {
                     // timed on the workers, query by query — a wall clock across ticks measures how far behind the
                     // server happens to be after the searches above, not the searches; and as many as the level's
                     // stats keep, so their percentiles are these searches' alone, not the level's latest whosever
-                    // (maze review T4)
                     EntityStudio.LOGGER.info(
                             "[es] nav bench: the maze search {} times at once on {} worker(s) — one"
                                     + " query p50 {} µs, p99 {} µs on its worker; all answered {} tick(s) after asking",

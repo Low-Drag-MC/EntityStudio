@@ -16,17 +16,14 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Giving an entity a mover, the way the framework actually works: <b>attach a prefab that has one</b>.
+ * Giving an entity a mover, the way the framework works: attach a prefab that has one.
  *
- * <p>This replaces {@code StudioEntity.setMovementProfile}, and the difference is the whole point of
- * the change it belongs to. A profile id was a string naming a set of numbers held in a registry,
- * installed into a field that only {@code StudioEntity} had — so "which things can move" was a
- * question about our class hierarchy. A mover is a component; it lives on a prefab; an entity has one
- * because something attached that prefab. That is true of a boss, of a player, and of a vanilla pig.
+ * <p>A mover is a component on a prefab, and an entity has one because something attached that prefab — true of a
+ * boss, a player and a vanilla pig. The movement profile this replaced was a registry id in a field only
+ * {@code StudioEntity} had, which made "which things can move" a question about our class hierarchy.
  *
- * <p>The prefab is served from an in-memory library ({@link ESAssets}) rather than a file because
- * a GameTest has no project folder — which is the same reason the existing tests already install one.
- * A real one comes out of the library exactly the same way.
+ * <p>The prefab is served from an in-memory library ({@link ESAssets}) rather than a file because a GameTest has no
+ * project folder. A real one comes out of the library the same way.
  */
 public final class MoverPrefabs {
 
@@ -40,8 +37,8 @@ public final class MoverPrefabs {
     /**
      * Attaches a prefab carrying a mover, and hands back the live component.
      *
-     * <p>{@code ESMountFlags.CONTROL} because this prefab <b>is</b> the entity's movement: without it
-     * would attach it as decoration, and its mover would observe the entity instead of moving it.
+     * <p>{@code ESMountFlags.CONTROL} because this prefab is the entity's movement: without it the prefab is
+     * decoration, and its mover observes the entity instead of moving it.
      *
      * @param tune runs on the component before it is attached — where a test says what it is testing
      *             (a walk speed, a mode, a backend)
@@ -53,11 +50,8 @@ public final class MoverPrefabs {
     }
 
     /**
-     * The same, under whatever {@link ESMountFlags} the test is about.
-     *
-     * <p>The flags are a parameter rather than three near-identical helpers because they are exactly
-     * what a mount test varies — and because {@code observe} below existed as a separate method only
-     * to say "the same prefab, without CONTROL", which is a flag and not a different operation.
+     * The same, under whatever {@link ESMountFlags} the test is about: a parameter rather than near-identical
+     * helpers, because the flags are what a mount test varies.
      */
     public static CharacterMovementComponent give(Entity entity, int flags, Consumer<CharacterMovementComponent> tune) {
         install(tune);
@@ -75,12 +69,9 @@ public final class MoverPrefabs {
     }
 
     /**
-     * The controller steering this entity — Unreal's {@code GetController}, and where the two input
-     * locks are.
-     *
-     * <p>Through {@code drivingController} rather than off the tree the test built, deliberately:
-     * that is the lookup production uses, so a test reaching the locks proves the lookup reaches
-     * them too.
+     * The controller steering this entity — Unreal's {@code GetController}, and where the two input locks are.
+     * Through {@code drivingController} rather than off the tree the test built: that is the lookup production uses,
+     * so a test reaching the locks proves the lookup reaches them too.
      */
     @Nullable
     public static ControllerComponent controller(Entity entity) {
@@ -88,12 +79,12 @@ public final class MoverPrefabs {
     }
 
     /**
-     * Attaches the same prefab as decoration — no {@code ESMountFlags.CONTROL} — so its mover
-     * <b>watches</b> the entity instead of moving it.
+     * Attaches the same prefab as decoration — no {@code ESMountFlags.CONTROL} — so its mover watches the entity
+     * instead of moving it.
      *
-     * <p>Wings on a pig. The pig is already being moved, by its own AI on the server and by
-     * vanilla's interpolation on every client, and a second thing pushing it is not an exception —
-     * it is an entity travelling at twice the speed it animates at, with nothing logged.
+     * <p>Wings on a pig. The pig is already moved by its own AI on the server and by vanilla's interpolation on every
+     * client, and a second thing pushing it is not an exception but an entity travelling at twice the speed it
+     * animates at, with nothing logged.
      */
     @Nullable
     public static CharacterMovementComponent observe(Entity entity) {
@@ -104,11 +95,8 @@ public final class MoverPrefabs {
     }
 
     /**
-     * Asks this entity's prefab to walk forward at {@code speed} blocks per second.
-     *
-     * <p>The replacement for {@code entity.setAuthoredFloat(WALK_SPEED, …)}, and the difference is
-     * the point: a speed is a setting on a component that produces intent, not a replicated tag on
-     * an entity class that turns it into intent itself.
+     * Asks this entity's prefab to walk forward at {@code speed} blocks per second: a setting on a component that
+     * produces intent, not (as before) a replicated tag on an entity class that turned it into intent itself.
      */
     public static void walk(Entity entity, float speed) {
         var walker = ESEntityRuntime.find(entity, WalkForwardComponent.class);
@@ -121,9 +109,9 @@ public final class MoverPrefabs {
     /**
      * Attaches an arbitrary prefab as an entity's {@link ESMount#BODY} and hands back its tree.
      *
-     * <p>The general form the two above are special cases of. A test that wants an entity carrying
-     * <i>some</i> component says what the prefab holds and gets the live tree; there is no second
-     * route by which a component reaches an entity, and no test should invent one.
+     * <p>The general form of the two above. A test that wants an entity carrying some component says what the prefab
+     * holds and gets the live tree; there is no second route by which a component reaches an entity, and no test
+     * should invent one.
      *
      * @param build makes the prefab's root, called once per instantiation
      */
@@ -139,12 +127,10 @@ public final class MoverPrefabs {
     }
 
     /**
-     * The same, with a <b>library</b> behind the prefab — so the tree the entity ticks is also the
-     * tree that resolves the test's assets.
-     *
-     * <p>⚠️⚠️ That is what makes a mounted tree usable at all. Re-adopting the root into a second
-     * {@code PrefabInstance} carrying the library gives a tree {@code ESEntityRuntime} does not tick,
-     * so its timers never advance and every latent node inside it waits for ever, with no warning.
+     * The same, with a library behind the prefab — so the tree the entity ticks is also the tree that resolves the
+     * test's assets. Re-adopting the root into a second {@code PrefabInstance} carrying the library instead gives a
+     * tree {@code ESEntityRuntime} does not tick: its timers never advance and every latent node inside it waits for
+     * ever, with no warning.
      */
     @Nullable
     public static PrefabInstance giveBody(Entity entity, int flags, ESAssets assets, Supplier<ESObject> build) {
@@ -161,14 +147,14 @@ public final class MoverPrefabs {
     public static final ResourceLocation NESTED_REF = ResourceLocation.fromNamespaceAndPath("estest", "nested");
 
     /**
-     * Attaches a prefab that <b>contains another prefab</b>, each with a mover.
+     * Attaches a prefab that contains another prefab, each with a mover.
      *
      * <p>The nested one is placed into the outer template the way reading a prefab places the ones it
      * holds (doc 42 §4), so an instance carries both movers from the moment it exists.
      */
     @Nullable
     public static PrefabInstance giveNesting(Entity entity) {
-        // ⚠️ One template per prefab, as a library hands out (AssetSource's identity contract): built
+        // One template per prefab, as a library hands out (AssetSource's identity contract): built
         // afresh on every ask, each would have new ids, and nothing could look an instance's object up
         // in its own template — which is how a live tree finds which prefab an object was nested from.
         Map<String, ESObject> templates = new HashMap<>();
@@ -213,9 +199,8 @@ public final class MoverPrefabs {
             root.addComponent(mover);
             // the stand-in for an AI, at zero until a test asks for a speed — see MoverPrefabs.walk
             root.addComponent(new WalkForwardComponent());
-            // ⚠️ And whoever is steering it. Unreal's AController, which is where the input locks
-            // live: a test that reached for them on the mover would be testing an API the engine
-            // does not have there, and a body with no controller is — correctly — never ignored.
+            // and whoever is steering it, Unreal's AController, where the input locks live (Unreal's mover has
+            // no such API); a body with no controller is, correctly, never ignored
             root.addComponent(new ControllerComponent());
             return root;
         });

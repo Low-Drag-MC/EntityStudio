@@ -36,7 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Boxes that change the ground's area, in a level</b> (doc 60 §3.1): a {@code nav_modifier} on a body, moved, changed
+ * Boxes that change the ground's area, in a level (doc 60 §3.1): a {@code nav_modifier} on a body, moved, changed
  * and taken away; one from Java and the filters over it; a body that is a dynamic obstacle; a flyer and the air a box
  * of Null closes. A field of stone at y 1 over x, z 2..29 of the {@code nav_area} template — walked at y 2.
  */
@@ -139,7 +139,7 @@ public final class NavModifierGameTest {
     }
 
     /**
-     * ⭐ <b>A nav modifier on a body</b>: with no box of its own, its failsafe box — here a wall of Null across the field
+     * A nav modifier on a body: with no box of its own, its failsafe box — here a wall of Null across the field
      * but for its first row, z 2. Gone round by that row; moved with the body, the ground it left plain again and the
      * ground it came to Null; made an obstacle, then made to replace only water, of which there is none; and gone with
      * the body.
@@ -158,7 +158,7 @@ public final class NavModifierGameTest {
             root.addComponent(template);
             return root;
         });
-        // ⚠️ the body's own copy of the prefab's, not the one built above
+        // the body's own copy of the prefab's, not the one built above
         NavModifierComponent modifier = ESEntityRuntime.find(marker, NavModifierComponent.class);
         helper.startSequence()
                 .thenWaitUntil(() -> assertArea(helper, system, 13, 16, NavAreas.NULL, "under the body"))
@@ -209,7 +209,7 @@ public final class NavModifierGameTest {
     }
 
     /**
-     * <b>A modifier from Java and the filters over it</b>: an obstacle across the field is gone round by its open row,
+     * A modifier from Java and the filters over it: an obstacle across the field is gone round by its open row,
      * walked straight through by a filter that makes it cheap, and never by one that excludes it — the row closed too,
      * as near as it gets. Where a replacing box meets it, the replacing one's area; where a cheaper area is given over
      * it, still the obstacle. Taken away, plain ground again.
@@ -316,7 +316,7 @@ public final class NavModifierGameTest {
     }
 
     /**
-     * <b>A body that is a dynamic obstacle</b>, standing in the middle of a corridor three wide: the ground under it is
+     * A body that is a dynamic obstacle, standing in the middle of a corridor three wide: the ground under it is
      * the obstacle area and a walk down the corridor goes by it; switched off, plain ground again.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
@@ -358,7 +358,7 @@ public final class NavModifierGameTest {
     }
 
     /**
-     * <b>Null closes the air too</b>: a tube of stone, a wall of Null across it but for a hole two blocks square — a
+     * Null closes the air too: a tube of stone, a wall of Null across it but for a hole two blocks square — a
      * flight down the tube goes through the hole. Over the tube, in the sky, one straight flight; a box of Null put up
      * across it, that path stale, and the new one keeps out of the box.
      */
@@ -501,7 +501,7 @@ public final class NavModifierGameTest {
         return true;
     }
 
-    /** <b>A nav modifier saved and read back</b>: its areas by id, one nothing registered kept as it was. */
+    /** A nav modifier saved and read back: its areas by id, one nothing registered kept as it was. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aNavModifierIsSavedByAreaIds(GameTestHelper helper) {

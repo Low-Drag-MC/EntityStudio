@@ -53,9 +53,9 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>Spawning a prefab with what its class exposes on spawn</b> (doc 41 §17.10.9) — Unreal's
- * {@code Spawn Actor from Class}: an exposed variable of the prefab's script is a pin on the node, and the
- * spawned prefab's {@code Begin Play} already reads what the pin gave it.
+ * Spawning a prefab with what its class exposes on spawn (doc 41 §17.10.9) — Unreal's {@code Spawn Actor from Class}:
+ * an exposed variable of the prefab's script is a pin on the node, and the spawned prefab's {@code Begin Play} already
+ * reads what the pin gave it.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class SpawnPrefabGameTest {
@@ -131,11 +131,11 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Picking a class whose script has to be read keeps the pins after the class's</b> — the script's exposed
-     * variables are read by loading its graph, from inside the Spawn Prefab node's own definition, and the nodes that
-     * load defined themselves through the context the outer node was still defining in: Location, Rotation, Server
-     * Only and Instigator went to the last of them, and the Wither Queen's example could not wire her vortex
-     * (2026-10-01, fixed in LDLib2 {@code 2.2.41.21}). A fresh script, so nothing has been read of it before.
+     * Picking a class whose script has to be read keeps the pins after the class's. The script's exposed variables are
+     * read by loading its graph from inside the Spawn Prefab node's own definition, and the nodes that load defined
+     * themselves through the context the outer node was still defining in: Location, Rotation, Server Only and
+     * Instigator went to the last of them (fixed in LDLib2 {@code 2.2.41.21}). A fresh script, so nothing has been read
+     * of it before.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -163,8 +163,8 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A pin on Spawn Prefab sets the spawned script's variable before its Begin Play</b> — and only an
-     * exposed variable is a pin: the script's own stay its own.
+     * A pin on Spawn Prefab sets the spawned script's variable before its Begin Play — and only an exposed variable is
+     * a pin: the script's own stay its own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -291,8 +291,8 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Mount Prefab puts a prefab on a body, and Destroy Prefab from inside it takes it off again</b> — the
-     * worn prefab's own Begin Play unmounting it, as a health bar that has shown for long enough would.
+     * Mount Prefab puts a prefab on a body, and Destroy Prefab from inside it takes it off again — the worn prefab's
+     * own Begin Play unmounting it, as a health bar that has shown for long enough would.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -328,7 +328,7 @@ public final class SpawnPrefabGameTest {
         helper.succeed();
     }
 
-    /** <b>Get Instigator answers who the prefab was spawned for</b> — read by its own Begin Play, so set before it. */
+    /** Get Instigator answers who the prefab was spawned for — read by its own Begin Play, so set before it. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void getInstigatorAnswersWhoItWasSpawnedFor(GameTestHelper helper) {
@@ -379,9 +379,9 @@ public final class SpawnPrefabGameTest {
     private static final ResourceLocation PLAIN = ResourceLocation.fromNamespaceAndPath("estest", "plain");
 
     /**
-     * ⭐⭐ <b>A body a spawn puts up stands turned as it was told — pitch and roll too</b>, exactly as a tree put in
-     * the level by itself would: its objects are where the same placement would have put them. A body nothing
-     * drives has only a yaw of its own; the rest is the tilt it holds.
+     * A body a spawn puts up stands turned as it was told — pitch and roll too — exactly as a tree put in the level by
+     * itself would: its objects are where the same placement would have put them. A body nothing drives has only a yaw
+     * of its own; the rest is the tilt it holds.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -430,9 +430,9 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐ <b>What a spawn keeps</b>: a body a spawn puts up is not written with its chunk unless asked, and one kept on
-     * the server is told to no player — Unreal's actor with {@code Replicates} off, the per-body form of
-     * {@code Marker}'s type-wide tracking range of 0.
+     * What a spawn keeps: a body a spawn puts up is not written with its chunk unless asked, and one kept on the server
+     * is told to no player — Unreal's actor with {@code Replicates} off, the per-body form of {@code Marker}'s
+     * type-wide tracking range of 0.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -474,8 +474,8 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐ <b>Destroy Prefab takes a prefab standing by itself out of the world, a worn one off its wearer, and a body's own
-     * with the body</b> — Unreal's Destroy Actor, the object's own function: unwired, the script's own prefab.
+     * Destroy Prefab takes a prefab standing by itself out of the world, a worn one off its wearer, and a body's own
+     * with the body — Unreal's Destroy Actor, the object's own function: unwired, the script's own prefab.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -520,9 +520,9 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Taking a tree down never gives its level a runtime back</b> — a level unloading takes its runtime out
-     * first, and a tree it destroys may take another down (a target actor its reticle): asking for the runtime there
-     * made a fresh one for the level going away, and kept that world alive for the rest of the process.
+     * Taking a tree down never gives its level a runtime back. A level unloading takes its runtime out first, and a
+     * tree it destroys may take another down (a target actor its reticle): asking for the runtime there made a fresh
+     * one for the level going away, and kept that world alive for the rest of the process.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

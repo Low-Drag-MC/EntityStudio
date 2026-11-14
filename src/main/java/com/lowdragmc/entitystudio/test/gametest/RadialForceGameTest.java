@@ -53,7 +53,7 @@ public final class RadialForceGameTest {
         return body.getDeltaMovement().multiply(1, 0, 1).dot(away);
     }
 
-    /** ⭐ Below zero it pulls: a tick of it is a change of velocity toward the middle worth a tick of the force. */
+    /** Below zero it pulls: a tick of it is a change of velocity toward the middle worth a tick of the force. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aNegativeForcePullsWhatIsInReachTowardTheMiddle(GameTestHelper helper) {

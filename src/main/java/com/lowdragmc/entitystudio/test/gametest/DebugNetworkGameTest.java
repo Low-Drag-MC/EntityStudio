@@ -42,7 +42,7 @@ public final class DebugNetworkGameTest {
     }
 
     /**
-     * ⭐ <b>A reading is information</b>, so only the host or an operator may watch — and one who stops being
+     * <b>A reading is information</b>, so only the host or an operator may watch — and one who stops being
      * an operator is <b>told</b>, not dropped in silence: dropped silently, their panels went on showing the
      * last numbers as the server's, for good.
      */
@@ -53,7 +53,7 @@ public final class DebugNetworkGameTest {
         List<ComponentAddress> watched = List.of(ComponentAddress.of(entity.movement()));
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         UUID id = player.getUUID();
-        // ⚠️ an op entry written with its level: PlayerList.op takes the server's operator level, which a game
+        // an op entry written with its level: PlayerList.op takes the server's operator level, which a game
         // test server has at 0 — an operator who may do nothing
         var ops = helper.getLevel().getServer().getPlayerList().getOps();
         var profile = player.getGameProfile();
@@ -114,7 +114,7 @@ public final class DebugNetworkGameTest {
                 full,
                 DebugPayloads.Watch.STREAM_CODEC.decode(watch).components());
 
-        // ⚠️ one over, written by hand — as a modified client would: the codec has to refuse it before any
+        // one over, written by hand — as a modified client would: the codec has to refuse it before any
         // of it becomes an object, or a million-address message is a million readings in one tick
         RegistryFriendlyByteBuf tooMany = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
         tooMany.writeVarInt(DebugPayloads.MAX_WATCHED + 1);

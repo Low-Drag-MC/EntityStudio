@@ -42,15 +42,15 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Every row of doc 50 §4.4, over vanilla's own blocks</b> — G2's exit. The search's JUnit tests stand on
- * block descriptions written by hand; these put the real blocks down, let the workers build their sections and
- * ask — so a hand-written description that is not what the block table makes of the block is caught here.
+ * Every row of doc 50 §4.4, over vanilla's own blocks. The search's JUnit tests stand on block descriptions
+ * written by hand; these put the real blocks down, let the workers build their sections and ask — so a
+ * hand-written description that is not what the block table makes of the block is caught here.
  *
  * <p>Each case is a lane: a bridge a block wide along x, from x = 2 to x = 29, high enough that stepping off it
  * is a fall no body takes, so the only way along it is over what is put on it. Lanes are three apart along z.
  * A body on a bridge stands at {@code DECK + 1}.
  *
- * <p>Where a path is found, the body is also tried along its level walks against the blocks' real collision
+ * <p>Where a path is found, the body is also tried along its walks against the blocks' real collision
  * ({@link Course#fits}): what the search's straight lines promise is what a body there would meet.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -86,7 +86,7 @@ public final class NavigationCourseGameTest {
     private NavigationCourseGameTest() {}
 
     /**
-     * ⭐ <b>Floors, steps, jumps, drops, fences and a stair's back</b>: how high each floor is, what is walked,
+     * Floors, steps, jumps, drops, fences and a stair's back: how high each floor is, what is walked,
      * what is jumped, what is fallen, and what is not passed at all.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
@@ -234,8 +234,8 @@ public final class NavigationCourseGameTest {
     }
 
     /**
-     * ⭐ <b>Doors and gates by what a body can do, as vanilla asks it; what is stood on over a gap, by its
-     * state</b> — trapdoors shut and open, lily pads, a big dripleaf.
+     * Doors and gates by what a body can do, as vanilla asks it; what is stood on over a gap, by its
+     * state — trapdoors shut and open, lily pads, a big dripleaf.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -369,7 +369,7 @@ public final class NavigationCourseGameTest {
     }
 
     /**
-     * ⭐ <b>Ladders, vines and scaffolding both ways; water shallow and deep; what burns, slows and hurts</b>.
+     * Ladders, vines and scaffolding both ways; water shallow and deep; what burns, slows and hurts.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -535,7 +535,7 @@ public final class NavigationCourseGameTest {
     }
 
     /**
-     * ⭐ <b>Corners and gaps, by the body's width; and a goal nobody has built</b>. A wall across open ground
+     * Corners and gaps, by the body's width; and a goal nobody has built. A wall across open ground
      * whose two halves only meet at a corner, then opened a block and two blocks wide.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
@@ -580,7 +580,7 @@ public final class NavigationCourseGameTest {
                     // a goal in a section nobody built is not one known to have no ground: headed for as far as is
                     // known (doc 50 §5.8) — not Unreal's refusal, NO_END. (Whether the way goes on into what is not
                     // built is the maze tests' to say: the course's invoker builds 54 blocks round the deck, so no
-                    // column next to it is in a section not built — review T9.)
+                    // column next to it is in a section not built.)
                     Vec3 far = course.at(408.5, DECK + 1, 8.5);
                     NavPathfinder.Result toward = course.find(WALKER, FILTER, north, far);
                     course.expect(
@@ -713,7 +713,7 @@ public final class NavigationCourseGameTest {
          * Along every walk of the path, sampled every eighth of a block, the body has something real to stand on
          * and meets nothing: it stands on the highest collision under its square within a step of where it stood a
          * sample before, and a box its size on that touches no block — the blocks' own shapes, not the search's
-         * cells (G2 course review: looking only at level walks, a lane of bumps was hardly looked at). At least one
+         * cells (looking only at level walks, a lane of bumps was once hardly looked at). At least one
          * sample is checked. Not for doorways: lining a body up with a doorway is the follower's (§5.5).
          */
         void fits(NavAgent agent, NavPathfinder.Result result, String what) {

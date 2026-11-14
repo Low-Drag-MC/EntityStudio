@@ -37,7 +37,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>What rigid bodies and constraints leave behind, and what they keep</b> (doc 56 §21.11.4): removed, their native
+ * What rigid bodies and constraints leave behind, and what they keep (doc 56 §21.11.4): removed, their native
  * bodies and joints go; saved, a constraint comes back as it ran; on a living host a root body follows; and the collision
  * categories are the same on every side.
  */
@@ -68,7 +68,7 @@ public final class PhysicsLifecycleGameTest {
     }
 
     /**
-     * ⭐ Removed, an entity's rigid bodies, its constraints' joints and the static body a joint to the world holds go with
+     * Removed, an entity's rigid bodies, its constraints' joints and the static body a joint to the world holds go with
      * it.
      */
     @GameTest(template = "empty", batch = BATCH + "_removed", timeoutTicks = 60)
@@ -120,7 +120,7 @@ public final class PhysicsLifecycleGameTest {
     }
 
     /**
-     * ⭐ Saved and read back, a constraint is as it ran — what a script set of its drives, targets, plasticity and
+     * Saved and read back, a constraint is as it ran — what a script set of its drives, targets, plasticity and
      * projection, the profile not the prefab's — and still broken. (A prefab's is read on every load: only the entity's save
      * knows what changed.)
      */
@@ -162,8 +162,9 @@ public final class PhysicsLifecycleGameTest {
     }
 
     /**
-     * ⭐ On a living host a root body does not move the entity: it is kinematic and follows the entity where vanilla puts
-     * it (doc 56 §21.7, until the knocked-down body of 6c).
+     * On a living host a root body does not move the entity: it is kinematic and follows the entity where vanilla puts
+     * it (doc 56 §21.7; a knocked-down body taking the entity over was dropped, doc 56 §22 — as in Unreal, that is the
+     * game's own script).
      */
     @GameTest(template = "empty", batch = BATCH + "_living", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)
@@ -197,8 +198,9 @@ public final class PhysicsLifecycleGameTest {
     }
 
     /**
-     * ⭐ Our collision categories in one order, whichever is asked for first: the asset bodies', then each query channel's,
-     * then each object channel's physics, by sorted id — so a dedicated server and its clients hand out the same bits.
+     * Our collision categories in one order, whichever is asked for first: the asset bodies', then each query
+     * channel's, then each object channel's physics, by sorted id — so a dedicated server and its clients hand out the
+     * same bits.
      */
     @GameTest(template = "empty", batch = BATCH + "_categories", timeoutTicks = 20)
     @PrefixGameTestTemplate(false)

@@ -72,36 +72,24 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>Remote calls, on the one side a GameTest has</b> (doc 24 §6): a Java component's declared
- * calls and a script's entry nodes, routed by kind, authorised by who sent them, addressed by the
- * runtime's rpc slots. The message is fed back through the receive paths on the same process, so
- * the codec and the addressing are exercised; the other two copies — the client that owns the
- * entity and the one that only watches — are {@code es_mp_script_rpc}'s.
+ * Remote calls, on the one side a GameTest has (doc 24 §6): a Java component's declared calls and a script's entry
+ * nodes, routed by kind, authorised by who sent them, addressed by the runtime's rpc slots. The message is fed back
+ * through the receive paths in the same process, so the codec and the addressing are exercised; the owning and the
+ * watching client are {@code es_mp_script_rpc}'s.
  *
- * <h2>⚠️ Two things here provably cannot be, and are not silently skipped</h2>
+ * <p>What cannot be tested here:
  *
  * <ol>
- *   <li><b>The multicast's fan-out is never delivered.</b> {@code ESRpc.call} ends a multicast with
- *       {@code for (ServerPlayer watcher : ESStateSync.recipients(level, host)) sendToPlayer(..)},
- *       and neither half of that can run here. A GameTest level has no players, so the list is
- *       empty; and the only players one can make, {@code helper.makeMockServerPlayerInLevel},
- *       carry a connection that has negotiated no channels, so the first {@code sendToPlayer}
- *       would throw {@code Payload entitystudio:rpc may not be sent to the client!}
- *       ({@code NetworkRegistry.checkPacket} → {@code ServerCommonPacketListenerImpl.send}). The
- *       same fact is why {@code VanillaMovementGameTest} and {@code OrientationGameTest} both say
- *       a mock player cannot carry a prefab. What is asserted below is therefore everything up to
- *       the send — that the call runs here, that it reports itself sent, and that its message
- *       decodes back into the same call on a receiver. That the copies really get it is
- *       {@code es_mp_script_rpc}'s, on two real connections.</li>
- *   <li><b>The accepting side of the owner gate is reachable now, and reached.</b> It used to
- *       accept only when the entity the message names <i>was</i> the sender, which needed a tree
- *       mounted on a {@code ServerPlayer} — and mounting is a replicated data attachment, whose
- *       sync throws on a mock player's connection for the reason above. Since the gate became
- *       "the sender <b>owns</b> the entity" ({@code ESEntityRuntime.owningPlayer}) it can be
- *       satisfied by a body a mock player merely rides, which
- *       {@code aServerCallIsAcceptedFromThePlayerDrivingTheBody} does with a boat. Both ways the
- *       gate <b>rejects</b> are pinned here too; what remains only in {@code es_mp_script_rpc} is
- *       a real client's Server RPC on its own replicated body.</li>
+ *   <li>The multicast's fan-out is never delivered. {@code ESRpc.call} sends to
+ *       {@code ESStateSync.recipients(level, host)}; a GameTest level has no players, and a mock player
+ *       ({@code helper.makeMockServerPlayerInLevel}) has a connection that negotiated no channels, so
+ *       {@code sendToPlayer} would throw "Payload entitystudio:rpc may not be sent to the client!" (the same reason a mock
+ *       player cannot carry a prefab). Asserted is everything up to the send: the call runs here, reports itself sent,
+ *       and its message decodes into the same call on a receiver.</li>
+ *   <li>A real client's Server RPC on its own replicated body: mounting a tree on a mock player syncs a data
+ *       attachment, which throws on that connection. The gate is "the sender owns the entity"
+ *       ({@code ESEntityRuntime.owningPlayer}), so its accepting side is reached through a body a mock player rides
+ *       ({@code aServerCallIsAcceptedFromThePlayerDrivingTheBody}).</li>
  * </ol>
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -142,9 +130,8 @@ public final class RpcGameTest {
                             },
                             (self, args, call) -> self.allow)
                     .client("pong", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> CALLS.add("pong:" + args[0]))
-                    // ⚠️ The switch makes the handler itself blow up, which is a different outcome
-                    // from a validator saying no: one leaves the server having decided the event
-                    // happened, the other leaves it having decided nothing.
+                    // the switch makes the handler itself throw, unlike a validator saying no: the first leaves the
+                    // server having decided the event happened, the second having decided nothing
                     .multicast("shout", RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.VEC3), (self, args, call) -> {
                         if (self.shoutThrows) {
                             throw new IllegalStateException("the shout handler blew up");
@@ -191,7 +178,7 @@ public final class RpcGameTest {
         ESGameTestHelpers.buildFloor(helper);
     }
 
-    /** ⚠️ Any entity, not only ours — {@code EntityMixin} makes every entity an {@link IESEntity}. */
+    /** Any entity, not only ours: {@code EntityMixin} makes every entity an {@link IESEntity}. */
     private static <T extends Entity> T mountTree(T entity, @Nullable CompoundTag script) {
         ESAssets.installServer(ESAssets.of(new Library(script)));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
@@ -224,15 +211,11 @@ public final class RpcGameTest {
     }
 
     /**
-     * A multicast runs on the server first, and reports itself sent — <b>including when its own
-     * handler threw</b>.
-     *
-     * <p>Unreal's rule and doc 24 §6's: once the server's handler has been called the event has
-     * happened, and the copies' handlers are not the one that failed, so they are still told. The
-     * return value is the whole observable here (see the class note on why the send itself cannot
-     * be), and it is not a formality: it is exactly what a {@code ran != Outcome.RAN} in place of
-     * {@code ran == Outcome.REFUSED} would turn from true into false, silently swallowing the
-     * broadcast for every copy whenever one server-side handler had a bad day.
+     * A multicast runs on the server first and reports itself sent, including when its own handler threw — Unreal's
+     * rule and doc 24 §6's: once the server's handler was called the event happened, and the copies' handlers are not
+     * the one that failed. The return value is the only observable (the send cannot be, see the class note), and a
+     * {@code ran != Outcome.RAN} in place of {@code ran == Outcome.REFUSED} would turn it false, swallowing the broadcast
+     * whenever one server handler threw.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -253,12 +236,9 @@ public final class RpcGameTest {
                 "and nothing was recorded here, because it is this handler that failed: " + PingComponent.CALLS,
                 PingComponent.CALLS.isEmpty());
 
-        // The contrast, so "true" above is not simply what this method always returns. ⚠️ It is
-        // drawn on the SERVER kind, because it cannot be drawn on this one: ESRpcSchema.Builder
-        // offers no validator overload for multicast, so no multicast in the mod has one and the
-        // `ran == REFUSED` arm of the multicast case has nothing anywhere that can reach it. That
-        // arm is therefore uncovered — a mutation deleting it would let a refused multicast fan
-        // out — and it is uncovered because there is no way to declare the validator it guards.
+        // the contrast, so "true" above is not what this always returns. Drawn on the SERVER kind because
+        // ESRpcSchema.Builder offers no validator overload for multicast: the multicast's `ran == REFUSED` arm cannot
+        // be reached and is uncovered (deleting it would let a refused multicast fan out)
         ping.shoutThrows = false;
         ping.allow = false;
         assertTrue(helper, "while a server call the validator refused reports itself not sent", !ping.rpc("ping", 1));
@@ -285,27 +265,20 @@ public final class RpcGameTest {
     }
 
     /**
-     * A server call is accepted only from the player the entity the message names <b>is</b>. Two
-     * senders, two different reasons the gate says no, and they are two tests in one method because
-     * one of them alone does not pin the rule.
+     * A server call for an entity the sender does not own is dropped. Two cases in one method, because one alone does
+     * not pin the rule:
      *
      * <ol>
-     *   <li>the message names <b>this pig-shaped entity</b>, which is not a player at all;</li>
-     *   <li>the message names <b>another player</b>, so the drop is not merely "the named entity
-     *       is not a player".</li>
+     *   <li>the message names this entity, which no player owns;</li>
+     *   <li>the message names another player, so the drop is not merely "the named entity is not a player".</li>
      * </ol>
      *
-     * <p>⚠️ Case 2 is weaker than it looks and is written down as such. A GameTest cannot give a
-     * mock player a tree (see the class note), so a message naming one resolves to no component
-     * either way: with the gate, it is dropped at the gate; without it, {@code resolve} finds
-     * nothing and the call is <b>held</b> for a tree that will never come. Both leave the handler
-     * unrun, so this pins the outcome an author cares about — one player's call on another's body
-     * runs nothing — and not the line that produces it. The line itself is covered where the
-     * accepting side exists, in {@code es_mp_script_rpc}.
-     *
-     * <p>The accepting side is not here and cannot be — see the class note: a tree cannot be
-     * mounted on a mock player, so no message a GameTest can build ever names its own sender's
-     * body. {@code es_mp_script_rpc} accepts one, from a real client.
+     * <p>Case 2 is weaker than it looks: a mock player cannot carry a tree (see the class note), so without the gate
+     * {@code resolve} finds nothing and the call is held for a tree that never comes. Either way the handler does not
+     * run, so this pins the outcome (one player's call on another's body runs nothing), not the gate's line. Case 1
+     * pins the gate's drop; the cross-player drop is covered only by its outcome (in {@code es_mp_script_rpc} the
+     * watcher's call never reaches the server). The accepting side is
+     * {@code aServerCallIsAcceptedFromThePlayerDrivingTheBody}.
      */
     @GameTest(template = "empty", batch = "esMockPlayer")
     @PrefixGameTestTemplate(false)
@@ -324,8 +297,8 @@ public final class RpcGameTest {
                     PingComponent.CALLS.isEmpty());
             assertEq(helper, "and the argument never landed", 0, ping.lastInt);
 
-            // the same call, re-addressed to a second player: still not the sender, still refused,
-            // and this time the named entity IS a player
+            // the same call, re-addressed to a second player: still not the sender's, still refused, and this time the
+            // named entity is a player
             ESStateBytes out = new ESStateBytes();
             out.varInt(victim.getId());
             out.i16(runtime.rpcShapeHash());
@@ -339,10 +312,9 @@ public final class RpcGameTest {
                     PingComponent.CALLS.isEmpty());
             assertEq(helper, "and that argument never landed either", 0, ping.lastInt);
         } finally {
-            // ⚠️ …and the held call with them. A message for an entity with no tree is parked in
-            // ESRpc's static pending map, keyed by entity id, and these two entities are about to
-            // stop existing — leaving it there would hand the next test in this batch a call
-            // waiting on an id the level may hand out again.
+            // and the held call with them: a message for an entity with no tree is parked in ESRpc's static pending map
+            // by entity id, and left there it would hand the next test in this batch a call waiting on an id the level
+            // may hand out again
             ESRpc.clearPending(false);
             helper.getLevel().getServer().getPlayerList().remove(stranger);
             helper.getLevel().getServer().getPlayerList().remove(victim);
@@ -351,19 +323,13 @@ public final class RpcGameTest {
     }
 
     /**
-     * <b>A player may call a server rpc on the body they are driving, not only on the one they are.</b>
+     * A player may call a server rpc on the body they are driving, not only on the one they are. Unreal's rule: a client
+     * may call one on any actor it owns, and ownership is a walk ({@code AActor::GetNetOwningPlayer} recurses into
+     * {@code Owner}; a {@code Pawn} answers with its controller's player). {@code ESEntityRuntime.owningPlayer} is that
+     * walk over Minecraft's relationships; the gate was once {@code entity == sender}, its first step alone.
      *
-     * <p>Unreal's rule: a client may call a server rpc on any actor it <i>owns</i>, and ownership is
-     * a walk — {@code AActor::GetNetOwningPlayer} recurses into {@code Owner}, and a {@code Pawn}
-     * answers with its controller's player. The gate here used to be {@code entity == sender}, which
-     * is the walk with its first step and nothing else, so a script on anything but a player's own
-     * body could never send one. {@code ESEntityRuntime.owningPlayer} is that walk over the
-     * relationships Minecraft has.
-     *
-     * <p>A boat because it is the plainest of them: its controlling passenger is whoever is aboard,
-     * with no taming or saddle in the way, and a boat carries an ES tree like anything else does
-     * ({@code EntityMixin}). What is asserted is the <b>gate</b>, so the entity only has to be one a
-     * player can own.
+     * <p>A boat because it is the plainest: whoever is aboard controls it, no taming or saddle, and it carries an ES tree
+     * like any entity ({@code EntityMixin}).
      */
     @GameTest(template = "empty", batch = "esMockPlayer")
     @PrefixGameTestTemplate(false)
@@ -396,12 +362,10 @@ public final class RpcGameTest {
     }
 
     /**
-     * A call that lands before this side has built the entity's tree <b>waits for it</b>.
-     *
-     * <p>⚠️ The case the multi-process suite kept losing a call to, about one run in three: packets
-     * are handled before the entity tick, and the tree a call addresses is built by that tick. Both
-     * sides build their own from the replicated mount list, so a client whose tick lands first runs
-     * its Begin Play and calls the server before the server has anywhere to put it.
+     * A call that lands before this side has built the entity's tree waits for it. Packets are handled before the entity
+     * tick, which builds the tree; both sides build theirs from the replicated mount list, so a client whose tick lands
+     * first runs Begin Play and calls the server before it has anywhere to put the call (the multi-process suite lost
+     * one about a run in three).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -499,8 +463,8 @@ public final class RpcGameTest {
 
     /**
      * A client call on an entity no player owns has no client to go to, and runs on the server — Unreal's
-     * "role authority object calling a client RPC locally (ie AI owned objects)" ({@code Actor.cpp:5627}). It
-     * was dropped, which was stricter than Unreal.
+     * "role authority object calling a client RPC locally (ie AI owned objects)" ({@code AActor::GetFunctionCallspace}).
+     * It was dropped, which was stricter than Unreal.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -548,16 +512,16 @@ public final class RpcGameTest {
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
         NodeModel sent = setFrom(model, "sent", call, "sent", 600, 0);
         GraphAuthoring.wire(model, call, "next", sent, "trigger");
-        // ⚠️ AFTER the call: the call ran the rpc entry on this same runner, and the nodes that
-        // follow must still see the run's context — a nested run used to wipe it, so `ok` read false
+        // after the call: the call ran the rpc entry on this same runner, and the nodes that follow must still see the
+        // run's context (a nested run used to wipe it)
         NodeModel hostAfter =
                 GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(800, 100));
         NodeModel hostOk = GraphAuthoring.addNode(model, NotNullNode.class, new Vector2f(850, 200));
         GraphAuthoring.wire(model, hostAfter, MemberNodes.RESULT, hostOk, "in");
         NodeModel after = setFrom(model, "after", hostOk, "out", 900, 0);
         GraphAuthoring.wire(model, sent, "next", after, "trigger");
-        // what the entry set, read after the call: a call run on this machine is a plain call, as Unreal's (doc 52
-        // §4.17)
+        // what the entry set, read after the call: a call run on this machine is a plain call, as Unreal's
+        // (doc 52 §4.17)
         NodeModel rightAfter = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(1100, 0));
         GraphAuthoring.setOption(rightAfter, "varName", "localRightAfter");
         model.createWire(
@@ -583,15 +547,10 @@ public final class RpcGameTest {
     }
 
     /**
-     * <b>An rpc entry declares its parameters, and both ends follow the declaration.</b> Before this
-     * every call carried one compound, which the caller built with the {@code mc/nbt} nodes and the
-     * receiver took apart with them — the keys agreed only because one author typed both, and the
-     * types agreed with nothing at all.
-     *
-     * <p>The declaration is read out of the same asset on both sides, so nothing about it travels;
-     * what travels is the values, in order, under the wire types the registry gave them. Asserted
-     * through the whole path — the caller's pins, the codec, the entry's pins — because a
-     * declaration that only agreed with itself would pass a shallower test.
+     * An rpc entry declares its parameters, and both ends follow the declaration (it replaced one compound per call,
+     * built and taken apart by hand). The declaration is read from the same asset on both sides, so only the values
+     * travel, in order, under the wire types the registry gave them. Asserted through the whole path — the caller's
+     * pins, the codec, the entry's pins — because a declaration that only agreed with itself would pass less.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -652,18 +611,13 @@ public final class RpcGameTest {
     }
 
     /**
-     * <b>A script saved against a pin this build deleted says so on load.</b>
+     * A script saved against a pin this build deleted says so on load. LDLib2 keeps a vanished port that still has a
+     * wire as a placeholder on the canvas, but a pin that only carried a constant is removed with its value, silently:
+     * an old {@code Call Server RPC} with a typed-in compound would look fine and send nothing.
      *
-     * <p>⚠️ The half nothing else reports. LDLib2 keeps a vanished port that still has a <b>wire</b>
-     * as a placeholder on the node, so that case announces itself on the canvas — but a pin that
-     * only carried a <b>constant</b> is removed outright and the value goes with it, silently. An
-     * author who had typed a compound into an old {@code Call Server RPC} would open the script, see
-     * a node that looks fine, and find the call sending nothing.
-     *
-     * <p>The graph is saved by this build and then given the pin's value where a build with the pin
-     * kept it — one level down, under the serializer's {@code _additional}. ⚠️ A tag built by hand
-     * from nothing is how this test once passed against a reader that found nothing in a real save:
-     * both had the nesting wrong the same way.
+     * <p>The graph is saved by this build, then given the pin's value where a build with the pin kept it, under the
+     * serializer's {@code _additional}. Not a tag built by hand: this test once passed that way against a reader that
+     * found nothing in a real save, both having the nesting wrong alike.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -688,18 +642,13 @@ public final class RpcGameTest {
     }
 
     /**
-     * <b>The whole owner walk, not just the hop the rpc test happens to use.</b>
+     * The whole owner walk, not just the hop the rpc test uses: deleting the {@code OwnableEntity} step, the
+     * {@code Projectile} step or the hop cap once changed nothing anywhere, and each step is a way for a client to gain
+     * the right to call a server rpc on a body.
      *
-     * <p>The gate above rides on {@code ESEntityRuntime.owningPlayer}, and only its
-     * {@code getControllingPassenger} step had a test — deleting the {@code OwnableEntity} step or
-     * the {@code Projectile} step, or the hop cap, changed nothing anywhere. They are three
-     * different ways for a client to acquire the right to call a server rpc on a body, so each is
-     * worth its own line.
-     *
-     * <p>⚠️ The cap is not a nicety. These are three fields any mod may set, and the walk runs
-     * <b>inside the packet handler</b>: a cycle is a hung server thread, not a refused call. Vanilla
-     * cannot make one — {@code startRiding} refuses a loop — so the cycle here is built by hand, by
-     * tying two projectiles' owners to each other, which is exactly what an unlucky mod would do.
+     * <p>The cap matters: these are fields any mod may set, and the walk runs inside the packet handler, so a cycle is a
+     * hung server thread. Vanilla cannot make one ({@code startRiding} refuses a loop), so it is built by tying two
+     * projectiles' owners to each other, as an unlucky mod would.
      */
     @GameTest(template = "empty", batch = "esMockPlayer")
     @PrefixGameTestTemplate(false)
@@ -748,17 +697,12 @@ public final class RpcGameTest {
     }
 
     /**
-     * <b>Every registered argument type has a pin, and that pin resolves back to it.</b>
+     * Every registered argument type has a pin, and that pin resolves back to it — the round trip the declaration path
+     * rests on. A declaration is stored as the pin's type; {@code rpcArgsOf} turns it back into a wire type with
+     * {@link RpcArgHandles#typeOf}, and on null substitutes a compound behind one log line. A type whose handle maps back
+     * to nothing is no error and no crash: a pin that quietly carries nothing.
      *
-     * <p>⚠️ This round trip is what the whole declaration path rests on and nothing asserted it. A
-     * declaration is stored as the <b>pin's</b> type; {@code rpcArgsOf} turns that back into a wire
-     * type with {@link RpcArgHandles#typeOf}, and when that answers null it substitutes a compound
-     * behind one log line — a float pin whose value crosses as an empty {@code CompoundTag} and
-     * arrives as null. A type registered with a handle nothing maps back is therefore not a
-     * compile error, not a crash, and not a red test: it is a pin that quietly carries nothing.
-     *
-     * <p>A GameTest because a type handle resolves through the registries, which exist once the
-     * game does.
+     * <p>A GameTest because a type handle resolves through the registries.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -778,11 +722,9 @@ public final class RpcGameTest {
                         + (back == null ? "nothing" : back.id()));
             }
         }
-        // ⚠️ The half whose omission is SILENT. A type that says "my pin is the live thing" but
-        // never says how the address becomes one hands the handler the address: the graph reads an
-        // ESObjectRef off a pin declared as an ESObject and quietly does nothing. Nothing else in
-        // the suite would go red for it, so it is asserted structurally — a declared carrier that
-        // arrives as itself has no way back.
+        // the half whose omission is silent: a type that says "my pin is the live thing" but never says how the address
+        // becomes one hands the handler the address (an ESObjectRef off a pin declared as an ESObject). Nothing else
+        // would go red, so it is asserted structurally: a declared carrier that arrives as itself has no way back.
         for (var declared : RpcArgPins.declared().entrySet()) {
             RpcArgType type = declared.getKey();
             Object carrier = type.fallback();
@@ -798,9 +740,8 @@ public final class RpcGameTest {
                 RpcArgTypes.count(),
                 RpcArgHandles.pickable().size());
 
-        // ⚠️ And the conversion a unit test cannot make: a LIVE entity handed to the pin, coerced to
-        // the id it travels as. The unit test can only start from an EntityRef, which skips the
-        // very step "an author hands over the live thing" names.
+        // and the conversion a unit test cannot make: a live entity handed to the pin, coerced to the id it travels as
+        // (a unit test can only start from an EntityRef)
         var pig = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
         RpcArgs one = RpcArgs.of(EsRpcArgTypes.ENTITY);
         ESStateBytes out = new ESStateBytes();
@@ -821,26 +762,20 @@ public final class RpcGameTest {
     }
 
     /**
-     * <b>A Call node saved before its entry keeps its pins, its wires and its constants.</b>
+     * A Call node saved before its entry keeps its pins, its wires and its constants. The load builds one node at a time,
+     * each defining itself as it arrives, so a call node whose pins are read off another node has none when built first,
+     * and their wires and constants are dropped silently. Load order is the order the author made them, and dropping a
+     * Call before writing the entry is how an author follows the execution flow.
      *
-     * <p>⚠️ The load builds one node at a time and each defines itself as it arrives, so a call node
-     * whose pins are read off <i>another</i> node has none of them when it is built first — and the
-     * wires and embedded constants on those pins are dropped, silently, on every load. Which node
-     * comes first is the order they were saved in, which is the order the author happened to make
-     * them: dropping a Call and then writing the entry is the way round an author follows the
-     * execution flow.
-     *
-     * <p>The custom event answered this with a mirror the caller writes down before the save
-     * ({@code EventParams.mirrorCallers}) and its own test; the rpc entries inherited the mechanism
-     * but not the mirror. Three built-in blueprints work around it by declaring every entry before
-     * anything calls one, which is the workaround this makes unnecessary.
+     * <p>Answered as custom events answer it, with a mirror the caller writes down before the save
+     * ({@code EsScriptNodes.mirrorRpcCallers}, beside {@code EventParams.mirrorCallers}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCallSavedBeforeItsEntryKeepsItsPinsWiresAndConstantsThroughALoad(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        // ⚠️ the CALL first: that is the order this is about
+        // the call first: that is the order this is about
         NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(0, 0));
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(entry, "name", "hit");
@@ -884,23 +819,17 @@ public final class RpcGameTest {
     }
 
     /**
-     * <b>An object crosses the wire as an address and arrives as the receiver's own object.</b>
+     * An object crosses the wire as an address and arrives as the receiver's own object. The reference types
+     * ({@code entity}, {@code object_ref}, {@code component_ref}) are those whose pin is not what travels: an author
+     * wires an {@code ESObject}, the wire carries a uuid, and the entry hands the graph the object that uuid names on
+     * this side. Both conversions go through the real path: {@code ESRpc.encode} coerces, {@code receiveOnClient}
+     * decodes, and the entry's own pin feeds Get Object Name.
      *
-     * <p>The three reference types ({@code entity}, {@code object_ref}, {@code component_ref}) are
-     * the ones whose pin is not what travels: an author wires an {@code ESObject}, the wire carries
-     * a uuid, and the entry hands the graph the object <b>that uuid names on this side</b>. Both
-     * conversions are asserted through the real path — {@code ESRpc.encode} coerces on the way out,
-     * {@code receiveOnClient} decodes, and the entry's own pin feeds Get ESObject Info.
+     * <p>Encoded and received rather than called locally: a local call does go through the codec ({@code ESRpc.copy}),
+     * but never builds the frame, which is where a uuid survives or does not.
      *
-     * <p>⚠️ Encoded and received rather than called locally, so that the <b>message</b> is what the
-     * entry is fed. A local call is not a shortcut past the codec — {@code ESRpc.copy} puts even a
-     * local run's arguments through it on purpose — but it never builds the frame, and the frame is
-     * where a uuid either survives or does not.
-     *
-     * <p>⚠️⚠️ The object sent is a <b>child</b>, not the owner. Resolving against the receiver's tree
-     * would look right for the owner whether or not the uuid survived the trip, because a target pin
-     * that resolves to nothing falls back to the owner ({@code ScriptTargets}). A child has no such
-     * second way of being found.
+     * <p>The object sent is a child, not the owner: a target pin that resolves to nothing falls back to the owner
+     * ({@code ScriptTargets}), so the owner would look right whether or not the uuid survived.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -979,8 +908,8 @@ public final class RpcGameTest {
                 "the script has an rpc slot after the ping component: " + runtime.rpcSlots(),
                 runtime.rpcSlotOf(script) == 1);
 
-        // Begin Play ran on enable, called "hello" on the server — which runs at once — and the
-        // entry recorded what it was given
+        // Begin Play ran on enable and called "hello" on the server, which runs at once, and the entry recorded what it
+        // was given
         assertEq(helper, "the call node reported it ran", true, runner.variable("sent"));
         assertEq(helper, "as a local call", true, runner.variable("local"));
         assertEq(
@@ -1056,10 +985,10 @@ public final class RpcGameTest {
     }
 
     /**
-     * ⭐ A call made in a tree's first tick is addressable. The slots used to be rebuilt only after the pump,
-     * so a {@code Begin Play} remote call from a client found no slot and was dropped ("no rpc slot on its
-     * entity yet") — every multi-client scenario whose script calls the server from {@code Begin Play} went
-     * red on it. On the server the same gap shows as a multicast that runs here and tells nobody.
+     * A call made in a tree's first tick is addressable. The slots were once rebuilt only after the pump, so a
+     * {@code Begin Play} remote call from a client found no slot and was dropped, failing every multi-client scenario
+     * whose script calls the server from {@code Begin Play}; on the server the same gap is a multicast that runs here
+     * and tells nobody.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

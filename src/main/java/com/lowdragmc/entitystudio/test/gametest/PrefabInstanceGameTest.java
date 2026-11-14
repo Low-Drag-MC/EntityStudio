@@ -34,12 +34,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * The two {@code PrefabInstanceTest} cases that instantiate a tree <b>with components on it</b>.
- *
- * <p>They moved out of JUnit when component serialization became annotation-driven: instantiating a
- * prefab clones each component through its own NBT, and that now goes through LDLib2's reflective
- * serializer, which needs an accessor registry only a launched game has. The rest of that file
- * builds component-free trees and still runs as a plain unit test.
+ * The {@code PrefabInstanceTest} cases that instantiate a tree with components on it. Not JUnit: instantiating clones
+ * each component through its NBT, via LDLib2's reflective serializer, which needs an accessor registry only a launched
+ * game has. The component-free cases stay a plain unit test.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PrefabInstanceGameTest {
@@ -93,10 +90,8 @@ public final class PrefabInstanceGameTest {
     }
 
     /**
-     * The environment these trees are built in, carrying this test's own library.
-     *
-     * <p>Nothing is installed globally: the library travels with the tree, so a test cannot leave
-     * its stub behind for the next one. That is what the install/restore pair here used to be for.
+     * The environment these trees are built in, carrying this test's own library. Nothing is installed globally: the
+     * library travels with the tree, so a test cannot leave its stub behind for the next one.
      */
     private static PrefabInstance.Builder home;
 
@@ -116,18 +111,16 @@ public final class PrefabInstanceGameTest {
     }
 
     /**
-     * <b>A nested prefab is left at the size it was authored, inherits its parent's transform, and
-     * is there from the moment the prefab holding it is.</b>
+     * A nested prefab is left at the size it was authored, inherits its parent's transform, and is there from the moment
+     * the prefab holding it is.
      *
-     * <p>⚠️ The size half is the opposite of what it used to assert, and the reversal is the point.
-     * Two prefabs from two sources used to arrive in two different unit spaces — the Khronos fox 79
-     * units tall, a Mixamo rig about 1 — so a sword mounted in a fox's hand was a sub-pixel speck
-     * unless the ratio of their recorded heights was applied on the way in. The import converts both
-     * into blocks now, so there is nothing to convert; and the scale an author puts on the parent
-     * has to reach the child, which is what nesting means in Unity and in Unreal.
+     * <p>The size half reverses what this once asserted, on purpose: prefabs from two sources used to arrive in
+     * different units (the Khronos fox 79 tall, a Mixamo rig about 1), so nesting converted by their recorded heights.
+     * The import now converts both into blocks, so there is nothing to convert, and the scale an author puts on the
+     * parent has to reach the child, as nesting means in Unity and Unreal.
      *
-     * <p>Nested prefabs are placed when the prefab is read (doc 42 §7.3), so the instance is whole
-     * before its first tick.
+     * <p>Nested prefabs are placed when the prefab is read (doc 42 §7.3), so the instance is whole before its first
+     * tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -141,8 +134,8 @@ public final class PrefabInstanceGameTest {
         library.put(id("sword"), sword);
         ESObject character = imported("character");
         ESObject hand = new ESObject("hand.R");
-        // ⚠️ …and the hand is scaled by half, which is the assertion with teeth: whatever a nested
-        // prefab does with its own size, an author's scale above it has to keep applying
+        // the hand scaled by half, the assertion with teeth: whatever a nested prefab does with its own size, an
+        // author's scale above it has to keep applying
         hand.transform().localScale(0.5f, 0.5f, 0.5f);
         character.addChild(hand);
         PrefabUtility.instantiatePrefab(hand, id("sword"), library::get);
@@ -166,8 +159,8 @@ public final class PrefabInstanceGameTest {
                 1f,
                 placedSword.transform().localScale().x,
                 1e-4f);
-        // …and the half on the hand still reaches it, which is what makes the line above a statement
-        // about units rather than about the parent being ignored
+        // the half on the hand still reaches it, which makes the line above about units rather than about the parent
+        // being ignored
         assertEq(
                 helper,
                 "and the hand's own scale still applies to it",
@@ -215,17 +208,12 @@ public final class PrefabInstanceGameTest {
     }
 
     /**
-     * <b>A mounted tree refuses to be ticked on its own.</b>
+     * A mounted tree refuses to be ticked on its own. An entity's trees run from one list spanning every mount, because
+     * tick order has to span them (a boss's mover must run before the blueprint on its wings, a different prefab, reads
+     * it). {@code PrefabInstance.updateTick()} on a mounted tree would run each component a second time in the tick, out
+     * of order: a body moved twice with nothing saying so, which has happened ({@code ESMountGameTest}). Hence a throw.
      *
-     * <p>An entity's trees are pumped from <i>one</i> list spanning every mount, because tick order
-     * has to span them — a boss's mover must run before the blueprint on its wings reads it, and the
-     * wings are a different prefab. So {@code PrefabInstance.updateTick()} is for a tree that is not
-     * on an entity, and calling it on one that is would run every component of it a second time in the
-     * same tick, at the wrong point in the order. A body moved twice, and nothing anywhere saying so —
-     * this project has had that exact failure once already ({@code ESMountGameTest}). Hence a throw,
-     * where a comment would have done nothing.
-     *
-     * <p>Here rather than in JUnit because "is this tree on an entity" needs an entity.
+     * <p>Not JUnit because "is this tree on an entity" needs an entity.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -266,18 +254,14 @@ public final class PrefabInstanceGameTest {
     }
 
     /**
-     * ⚠️ <b>Repointing a mount at a prefab of the <i>same shape</i> still builds a tree that ticks.</b>
+     * Repointing a mount at a prefab of the same shape still builds a tree that ticks. The ticking list is rebuilt when
+     * the trees' shape changes, and shape is {@link ESObject#structureEpoch()}, a count of mutations of one tree,
+     * comparable only while the tree is the same object. Two prefabs built alike reach the same number, so a repointed
+     * mount once looked unchanged: the list went on naming components of the destroyed tree and the entity silently
+     * stopped.
      *
-     * <p>This is here because it happened. The ticking list is rebuilt when the trees' shape changes,
-     * and shape is {@link ESObject#structureEpoch()} — a count of mutations of <b>one</b> tree, which
-     * is only comparable while the tree is the same object. Two prefabs built the same way reach the
-     * same number, so a mount repointed between them looked like nothing had changed at all: the list
-     * went on naming components of a tree that had been destroyed, every one of which had been told it
-     * was no longer running, and the entity silently stopped.
-     *
-     * <p>Two components on one object, differing in nothing, is exactly what {@code es_mp_orientation}
-     * switches between — and the multi-client suite is where this was found, ninety seconds and three
-     * processes in. Four seconds here.
+     * <p>Two components on one object differing in nothing is what {@code es_mp_orientation} switches between; the
+     * multi-client suite found it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -37,11 +37,11 @@ import org.joml.Vector2f;
  * the owner moves by the montage's root motion. Every {@code MontagePlayer} test in JUnit holds the
  * player by hand; these are the only ones that go through {@code AnimationBlueprintComponent}.
  *
- * <p>⚠️ <b>The pig here is a SERVER entity, so the tick is what advances its montages</b> (doc 24
- * §4.5) — a frame is run beside each tick only so the graph has one to pose in. What these pin is
- * therefore the <i>tick</i> half of §4.9.2. The frame half, where a client copy advances its
- * montages on the frame and the frame's join delivers the notify, has no entity in a GameTest that
- * runs a client frame clock; it is {@code es_mp_montage}'s, on the driver and watcher copies.
+ * <p>The pig here is a server entity, so the tick is what advances its montages (doc 24 §4.5); a frame is run beside
+ * each tick only so the graph has one to pose in. These pin the tick half of §4.9.2. The frame half, where a client
+ * copy advances its montages on the frame and the frame's join delivers the notify, is different code with no entity
+ * in a GameTest running a client frame clock; it is {@code es_mp_montage}'s ({@code MpMontageScenario}), on the
+ * driver and watcher copies, and a green suite here says nothing about it.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MontageGameTest {
@@ -51,17 +51,14 @@ public final class MontageGameTest {
     private MontageGameTest() {}
 
     /**
-     * The montage editor's preview graph extracts root motion from montages — the game's default
-     * mode — instead of baking Ignore into the graph, so the viewport's Process Root Motion setting
-     * has something to process. Baked-in Ignore was why every montage lunged on the spot in the
-     * editor with no way to see it move.
+     * The montage editor's preview graph extracts root motion from montages (the game's default mode) instead of
+     * baking Ignore into the graph, so the viewport's Process Root Motion setting has something to process. Baked-in
+     * Ignore made every montage lunge on the spot in the editor.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theMontagePreviewGraphExtractsRootMotionFromMontages(GameTestHelper helper) {
-        // Assembled in Java now rather than compiled from IR, so this asks the compiled graph
-        // directly — which is also the stronger question: the mode the runtime will use, not the
-        // mode a tag claimed on the way in.
+        // asks the compiled graph: the mode the runtime will use, not one a tag claimed on the way in
         var graph = MontagePreviewGraph.build(MontageSlotTrack.DEFAULT_SLOT, null);
         assertEq(
                 helper,
@@ -71,7 +68,7 @@ public final class MontageGameTest {
         var slot = graph.mainRoot() instanceof OutputPoseNode out ? out.input() : null;
         assertTrue(helper, "and it is Slot -> Output", slot instanceof SlotNode);
         assertEq(helper, "playing the preview slot", MontageSlotTrack.DEFAULT_SLOT, ((SlotNode) slot).slotName());
-        // ⚠️ A host may ask for a different mode (the viewport's Process Root Motion toggle), and a
+        // A host may ask for a different mode (the viewport's Process Root Motion toggle), and a
         // source that ignored it would hand a shared binding back in the wrong one.
         assertEq(
                 helper,
@@ -143,16 +140,10 @@ public final class MontageGameTest {
     private static Entity pigOf;
 
     /**
-     * The whole chain on a server entity: play → the tick advances the montage → the Slot node
-     * poses from the snapshot the next frame takes → the tick's own dispatch delivers the
-     * montage's queued notify, and its branching point fires inside the crossing tick.
-     *
-     * <p>⚠️ <b>The tick, not the frame's join</b>, and the name says so because it once did not.
-     * A GameTest pig is a server entity, so nothing here exercises the client path where the frame
-     * advances the montage and the frame's join delivers what it queued — that half is asserted on
-     * two real client copies by {@code es_mp_montage} ({@code MpMontageScenario}), where the driver
-     * and the watcher each hear the montage's notify through their own frame clock. Both halves
-     * exist because they are different code, and a green suite here says nothing about the other.
+     * The whole chain on a server entity: play → the tick advances the montage → the Slot node poses from the
+     * snapshot the next frame takes → the tick's own dispatch delivers the montage's queued notify, and its branching
+     * point fires inside the crossing tick. The tick, not the frame's join (see the class comment); the name says so
+     * because it once did not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -178,9 +169,8 @@ public final class MontageGameTest {
         int id = montages.play(montage);
         assertTrue(helper, "the montage started", id > 0 && montages.isPlaying(montage));
 
-        // ⚠️ This pig is a SERVER entity, so its montages advance by the tick (doc 24 §4.5) — a
-        // twentieth of a second per call here, whatever the frame the driver also runs says.
-        // The frame is what poses the slot from where the tick left the montage.
+        // a twentieth of a second per call, by the tick, whatever the frame the driver also runs says; the frame
+        // poses the slot from where the tick left the montage
         int frames = 0;
         while (instance.getParam(instance.paramIndex("Speed")) != 7f && frames < 20) {
             frameThenTick(pigOf);
@@ -192,10 +182,9 @@ public final class MontageGameTest {
                 helper,
                 "the branching point fired on the tick that crossed 0.15 s (" + frames + " calls)",
                 frames == 3);
-        // ⚠️ An exact value, not a band. The pose follows on the NEXT frame, which snapshots the
-        // montage where the tick left it: three ticks = 0.15 s, and the clip is 10 units per
-        // second, so 1.5. A band wide enough to hold 2.0 as well would accept a snapshot taken
-        // after the tick instead of before it, which is the ordering this is here to pin.
+        // An exact value, not a band. The pose follows on the next frame, which snapshots the montage where the
+        // tick left it: three ticks = 0.15 s at 10 units per second, so 1.5. A band wide enough to hold 2.0 as well
+        // would accept a snapshot taken after the tick instead of before it, which is the ordering this pins.
         frameThenTick(pigOf);
         frames++;
         float atBranch = spineX(instance);

@@ -30,12 +30,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * GameTests for S3 Animation Layers on the <b>editor</b> side — the half JUnit cannot reach,
- * because every node class enters its registry through the ModList annotation scan.
- *
- * <p>What is worth testing here rather than in JUnit: that a layer authored as a document
- * survives the asset round-trip with its signature, its body and its wires intact, and that the
- * call site's pose pins really are derived from the signature rather than stored beside it.
+ * GameTests for Animation Layers on the editor side — the half JUnit cannot reach, because every node class enters its
+ * registry through the ModList annotation scan: a layer authored as a document survives the asset round trip with its
+ * signature, body and wires intact, and the call site's pose pins are derived from the signature rather than stored
+ * beside it.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AnimationLayerGameTest {

@@ -22,14 +22,12 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>A mode put on a live mover, run in a world, and taken off again</b> — Unreal's
- * {@code AddMovementModeFromObject} and {@code RemoveMovementMode} on something that is actually
- * ticking.
+ * A mode put on a live mover, run in a world, and taken off again — Unreal's {@code AddMovementModeFromObject} and
+ * {@code RemoveMovementMode} on something actually ticking.
  *
- * <p>The unit tests pin the bookkeeping. What only a world shows is the other half: that a mode
- * added after the mover was built is one the tick really runs — sampled, swept and landed through
- * {@code Entity.move} — and that taking away the mode a body is in leaves a body that goes on moving,
- * rather than one the solver skips every tick of while it hangs in the air.
+ * <p>The unit tests pin the bookkeeping; only a world shows that a mode added after the mover was built is one the tick
+ * really runs (sampled, swept and landed through {@code Entity.move}), and that taking away the mode a body is in
+ * leaves a body that goes on moving rather than one the solver skips while it hangs in the air.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class RuntimeModesGameTest {
@@ -100,8 +98,8 @@ public final class RuntimeModesGameTest {
         for (int i = 0; i < 20; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        // ⚠️ The failure this is for does not throw: a body left in a mode that is no longer there
-        // is skipped by the solver every tick, and hangs where it was.
+        // the failure this is for does not throw: a body left in a mode that is no longer there is skipped by the
+        // solver every tick, and hangs where it was
         assertTrue(
                 helper,
                 "it fell back to the floor instead of hanging, " + (top - entity.getY()) + " down",

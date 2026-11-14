@@ -41,7 +41,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>An Animation Blueprint's Event Graph calling script members</b> (doc 47 §12) — what the hand-written movement,
+ * An Animation Blueprint's Event Graph calling script members (doc 47 §12) — what the hand-written movement,
  * curve and trigonometry nodes became: which members its menu offers, what a mover Target reads, which members keep
  * the graph on the game thread and that they run there, and that a crowd over one shared graph reads each entity's
  * own mover however many threads it runs on.
@@ -55,7 +55,7 @@ public final class AnimationBlueprintMembersGameTest {
     private AnimationBlueprintMembersGameTest() {}
 
     /**
-     * ⭐ <b>Every member, as Unreal's Event Graph offers every function</b> — reads, and calls that act, whose cost is
+     * Every member, as Unreal's Event Graph offers every function — reads, and calls that act, whose cost is
      * only that they keep the graph on the game thread — and the blueprint's own ({@code Get Curve Value}, {@code Get
      * Owning Movement}) there alone: a script runs for no blueprint, so a script's menu has nothing to aim them at.
      */
@@ -100,7 +100,7 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A mover Target reads what is wired into it, and only a mover moving a body</b> — no default (doc 14 §7.4.3),
+     * A mover Target reads what is wired into it, and only a mover moving a body — no default (doc 14 §7.4.3),
      * and a mover with no body is nothing, wired or not: an unticked one reports the airborne numbers it was built
      * with, and builds its mode table on first use — which a graph on a worker must not be the one to do. Asked of the
      * rule an Animation Blueprint aims a mover by, so the wired path is held as the unwired one is.
@@ -133,7 +133,7 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * <b>Nothing is written with no body behind the mover</b> — the guard every example opens with, Unreal's
+     * Nothing is written with no body behind the mover — the guard every example opens with, Unreal's
      * {@code TryGetPawnOwner → IsValid}: Not Null on Get Owning Movement. An editor preview's mover moves no body, and
      * an unguarded graph would write the zeros its reads answer over the variables every frame. Speed is set to 7 by
      * hand first; the guarded graph over a mover with no body must leave it, and over one with a body must replace it.
@@ -155,7 +155,7 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A member with exec pins runs in the chain, and what it answered is read after it</b> — Get Up Direction,
+     * A member with exec pins runs in the chain, and what it answered is read after it — Get Up Direction,
      * which Unreal declares {@code BlueprintPure = false}. On a body turned onto a wall (an up override, doc 43) its
      * answer is the wall's up, not the world's — the case where a lost wire or a stale answer would read as the
      * world's up and pass everywhere else.
@@ -190,7 +190,7 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * ⭐ <b>Reads leave the game thread; a call that may not keeps the graph on it, says which — and runs</b>. Unreal's
+     * Reads leave the game thread; a call that may not keeps the graph on it, says which — and runs. Unreal's
      * {@code BlueprintThreadSafe} decides it: a mover's numbers are thread-safe reads; Add Gameplay Tag writes the
      * mover, so the graph that calls it stays where the world is single-threaded, named by the member rather than by
      * the node class every member shares — and the tag is really added, from the game thread.
@@ -231,7 +231,7 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A crowd over one graph reads each entity's own mover, on any number of threads</b> — the property the
+     * A crowd over one graph reads each entity's own mover, on any number of threads — the property the
      * per-entity call state exists for. The graph is the crowd's, and a member node keeps what it resolved (the target,
      * the pins that are wired) per executor ({@code MemberCallScope}); kept on the shared node instead, the first
      * entity's mover would be every entity's, and on workers whichever wrote last. Each mover here moves at its own
@@ -299,9 +299,9 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * <b>Calculate Direction's unwired dead zone is the 0.01 it documents</b> — the number the old node's pin lost
-     * once, an unwired float arriving as 0 and every shipped graph running with no dead zone at all. Here the body
-     * creeps at half the dead zone, which must read as standing still, and then at twice it, which must not.
+     * Calculate Direction's unwired dead zone is the 0.01 it documents — the number the old node's pin once lost, an
+     * unwired float arriving as 0 and every shipped graph running with no dead zone. Here the body creeps at half the
+     * dead zone, which must read as standing still, and then at twice it, which must not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

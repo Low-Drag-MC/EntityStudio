@@ -47,7 +47,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>An ability's functions, called on any ability from any graph</b> (doc 52 §4.18.7) — Unreal's {@code UGameplayAbility},
+ * An ability's functions, called on any ability from any graph (doc 52 §4.18.7), as Unreal's {@code UGameplayAbility},
  * whose native {@code BlueprintCallable}s all take any ability wired into their Target pin (its C++ protected section
  * restricts nothing in a Blueprint): an AI's graph asks a body's ability whether it is ready, commits it, ends it. A call so
  * aimed acts as that ability; what stands for an ability's class answers questions and changes nothing.
@@ -159,9 +159,9 @@ public class AbilityPublicMembersGameTest {
     // ---- the menus ----
 
     /**
-     * ⭐ <b>Every function of an ability is offered in every graph</b> — Unreal's native ones are, its C++ protected section
-     * restricting nothing in a Blueprint — and an ability task, whose hidden owning ability only an ability's run hands
-     * over, in an ability's alone as before.
+     * Every function of an ability is offered in every graph (Unreal's native ones are, its C++ protected section
+     * restricting nothing in a Blueprint), and an ability task, whose hidden owning ability only an ability's run hands
+     * over, in an ability's alone.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -199,7 +199,7 @@ public class AbilityPublicMembersGameTest {
     }
 
     /**
-     * ⭐ <b>An ability's Target, as each kind of graph aims it</b>: in an ability's graph a pin that, left alone, is the run's
+     * An ability's Target, as each kind of graph aims it: in an ability's graph a pin that, left alone, is the run's
      * own ability — and says so — and, wired, is the ability wired in; in a script's a pin that means nothing unwired. A
      * task's hidden owning ability is the run's own, with no pin, in an ability's graph alone.
      */
@@ -255,7 +255,7 @@ public class AbilityPublicMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A call aimed at an ability acts as that ability</b>, not as the run it came from — Unreal's is made on the ability
+     * A call aimed at an ability acts as that ability, not as the run it came from — Unreal's is made on the ability
      * itself: Make Outgoing Spec from a script's run, aimed at the body's ability, names that ability and its level in the
      * spec's context; from that ability's own run, it keeps the run's.
      */
@@ -283,7 +283,7 @@ public class AbilityPublicMembersGameTest {
     // ---- called from another graph ----
 
     /**
-     * ⭐⭐ <b>A body's script asks its ability whether it is ready</b>, through the Target pin: ready with no time left until
+     * A body's script asks its ability whether it is ready, through the Target pin: ready with no time left until
      * the ability commits its cooldown, then not ready, the two seconds counting down.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -308,7 +308,7 @@ public class AbilityPublicMembersGameTest {
     }
 
     /**
-     * ⭐ <b>A script ends and commits a running ability through the Target pin</b>: an Instanced Per Actor grant — Is Instance
+     * A script ends and commits a running ability through the Target pin: an Instanced Per Actor grant — Is Instance
      * true — running; Cancel Ability on it ends it, and, run again, Commit Ability on it starts its cooldown.
      */
     @GameTest(template = "empty", batch = BATCH)

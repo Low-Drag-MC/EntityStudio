@@ -41,7 +41,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>A guard, as an author builds one out of general nodes</b> — {@code Is Damage Blockable} deciding what
+ * A guard, as an author builds one out of general nodes: {@code Is Damage Blockable} deciding what
  * comes from the front, {@code Knock Back} throwing the striker back, and a spec made, filled in with the
  * blow and applied ({@code Make Outgoing Spec} → {@code Assign Set By Caller Magnitude} →
  * {@code Apply Gameplay Effect Spec To Self}) paying for it out of stamina.
@@ -52,7 +52,7 @@ import org.joml.Vector2f;
  *   ─► pushed ─► Make Outgoing Spec(cost) ─► Assign Set By Caller Magnitude(cost, −amount) ─► Apply Effect Spec
  * </pre>
  *
- * <p>⚠️ Every blow is dealt by {@link EsDamage#apply} with a pig standing somewhere as the one who struck
+ * <p>Every blow is dealt by {@link EsDamage#apply} with a pig standing somewhere as the one who struck
  * it: the source is where Minecraft says the damage came from, and a pig standing in front is a blow from
  * the front — which is all the rule asks.
  */
@@ -108,7 +108,7 @@ public final class GuardGameTest {
         // the handle it went on under; -1 when it did not
         NodeModel paidHandle = addNode(model, GreaterEqualNode.class, new Vector2f(3000, 200));
         wire(model, pay, MemberNodes.RESULT, paidHandle, "a");
-        // ⚠️ 0f: the pin is a float, and an Integer constant fails to save and falls back to the default
+        // 0f: the pin is a float, and an Integer constant fails to save and falls back to the default
         setInputConstant(paidHandle, "b", 0f);
         NodeModel keepPaid = setFrom(model, "paid", paidHandle, "out", 3000, 0);
         wire(model, pay, "next", keepPaid, "trigger");
@@ -186,8 +186,8 @@ public final class GuardGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>What comes from the front is refused, what comes from behind lands</b> — the two blows the
-     * same in every way but where the one who struck them stands.
+     * What comes from the front is refused, what comes from behind lands: the two blows the same in every way but
+     * where the one who struck them stands.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -205,8 +205,8 @@ public final class GuardGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The angle is to the right where the body's right is</b> — {@code Calculate Direction}'s sign — and
-     * the guard reaches as far round as its half angle and no further. Facing +Z, the right hand is −X.
+     * The angle is to the right where the body's right is ({@code Calculate Direction}'s sign), and the guard reaches
+     * as far round as its half angle and no further. Facing +Z, the right hand is −X.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -240,7 +240,7 @@ public final class GuardGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The body's facing, not the head's</b>: turned to face +X with its head still looking +Z, a blow
+     * The body's facing, not the head's: turned to face +X with its head still looking +Z, a blow
      * from +X is in front of it and one from +Z is at its right. Minecraft's shield would ask the head.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -269,8 +269,8 @@ public final class GuardGameTest {
     }
 
     /**
-     * ⭐⭐ <b>What gets past a shield gets past a guard</b>: magic from the front lands, and a fall — which
-     * comes from nowhere — lands and says it does not know where from.
+     * What gets past a shield gets past a guard: magic from the front lands, and a fall, which comes from nowhere,
+     * lands and says it does not know where from.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -298,9 +298,8 @@ public final class GuardGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A skeleton's arrow is blocked from the front and lands from behind</b> — Minecraft's own arrow,
-     * owned by a skeleton, flying and landing by itself: the damage's source is the arrow, where it is as it
-     * strikes.
+     * A skeleton's arrow is blocked from the front and lands from behind: Minecraft's own arrow, owned by a skeleton,
+     * flying and landing by itself. The damage's source is the arrow, where it is as it strikes.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -344,8 +343,8 @@ public final class GuardGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A blocked blow throws its striker back</b>, away from the guard along the ground — Minecraft's own
-     * knockback, so a pig with none of ours moves.
+     * A blocked blow throws its striker back, away from the guard along the ground: Minecraft's own knockback, so a
+     * pig with none of ours moves.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -362,9 +361,9 @@ public final class GuardGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A spec carries the number it was given</b>: the cost effect has no number of its own, only a
-     * Set By Caller magnitude — the blow, taken off, fills it in — so stamina falling by exactly the blow
-     * is the three nodes working together and nothing else. A blow that lands pays nothing.
+     * A spec carries the number it was given: the cost effect has no number of its own, only a Set By Caller magnitude
+     * (the blow, taken off, fills it in), so stamina falling by exactly the blow is the three nodes working together
+     * and nothing else. A blow that lands pays nothing.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

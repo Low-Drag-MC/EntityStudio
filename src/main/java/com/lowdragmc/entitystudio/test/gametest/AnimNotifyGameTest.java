@@ -56,24 +56,20 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * A notify an author places in the clip editor, all the way to a node in the Event Graph — and,
- * for a notify of a type of its own, to that type's code and <i>not</i> the graph.
+ * A notify an author places in the clip editor, all the way to a node in the Event Graph — and, for a notify of a type
+ * of its own, to that type's code and not the graph.
  *
- * <p><b>Why this needed writing.</b> Clip notifies were collected by the players and the state
- * machine and read by <i>nothing</i> outside unit tests. The feature looked finished from every
- * angle — the data model existed, the codec round-tripped it, the collection windows had their own
- * assertions — and an author placing a footstep got silence. That is the failure this file exists
- * to make impossible to reintroduce.
+ * <p>Clip notifies were once collected by the players and the state machine and read by nothing outside unit tests:
+ * the data model, the codec and the collection windows all had assertions, and an author placing a footstep got
+ * silence. This file keeps that from coming back.
  *
- * <p><b>Two steps, not one.</b> An update <i>collects</i> what the playhead crossed;
- * {@link AnimGraphInstance#dispatchNotifies} <i>delivers</i> it. Most tests here drive the two by
- * hand through {@code frame}, in that order, because that is the order the frame driver calls them
- * in — and a notify that ran from inside the update would be running on whatever thread the update
- * was on. {@link #onAnEntityTheFramesJoinIsWhatDelivers} instead lets the real driver do it, which
- * is what proves the pair is actually wired to a frame and not only to this file.
+ * <p>Two steps: an update collects what the playhead crossed, {@link AnimGraphInstance#dispatchNotifies} delivers
+ * it. Most tests drive both by hand through {@code frame}, in the order the frame driver calls them; a notify run
+ * from inside the update would run on whatever thread the update was on. {@link #onAnEntityTheFramesJoinIsWhatDelivers}
+ * lets the real driver do it, which proves the pair is wired to a frame and not only to this file.
  *
- * <p>GameTests rather than JUnit for the same reason as {@link EventGraphGameTest}: building a
- * KilaGraph blueprint needs the node registry, which comes from the ModList annotation scan.
+ * <p>GameTests rather than JUnit for the same reason as {@link EventGraphGameTest}: building a KilaGraph blueprint
+ * needs the node registry, which comes from the ModList annotation scan.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AnimNotifyGameTest {
@@ -117,12 +113,11 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * ⚠️ <b>On an entity, nobody calls {@code dispatchNotifies} by hand.</b> The frame pass collects
-     * on the worker, and the component's {@code afterFrame} — reached from
-     * {@code ESEntityRuntime.afterFrame} after the frame's join — is what delivers. Every other test
-     * here drives an {@code AnimGraphInstance} directly, which is exactly the object a user never
-     * touches: with the component's afterFrame emptied out, all of them still passed. This one
-     * walks the chain the world walks, and is the only thing that pins that half.
+     * On an entity nobody calls {@code dispatchNotifies} by hand: the frame pass collects on the worker, and the
+     * component's {@code afterFrame} — reached from {@code ESEntityRuntime.afterFrame} after the frame's join —
+     * delivers. Every other test here drives an {@code AnimGraphInstance} directly, and with the component's
+     * afterFrame emptied out they all still passed; this one walks the chain the world walks and is the only thing
+     * that pins that half.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -180,11 +175,9 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * Collection and delivery are two steps, and the graph is only entered by the second.
-     *
-     * <p>This is the assertion that pins the thread: an update may run on a worker, and if the
-     * entry ran from inside it, author-written nodes would too. Nothing about the pose changes
-     * either way, so this is the only thing standing between the two arrangements.
+     * Collection and delivery are two steps, and the graph is only entered by the second. This pins the thread: an
+     * update may run on a worker, and if the entry ran from inside it, author-written nodes would too. The pose is the
+     * same either way, so nothing else tells the two arrangements apart.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -215,11 +208,9 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * A handler runs for its own notify and no other.
-     *
-     * <p>The filter is compared exactly — no prefixes, no case folding. A notify firing for a name
-     * the author did not write is worse than one that never fires, because the second gets reported
-     * and the first gets blamed on the animation.
+     * A handler runs for its own notify and no other. The filter is compared exactly, with no prefixes or case
+     * folding: a notify firing for a name the author did not write is worse than one that never fires, because the
+     * second gets reported and the first gets blamed on the animation.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -248,13 +239,11 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * Two notifies in one update each report their <b>own</b> name on the handler's pins.
-     *
-     * <p>This is the one that catches a memoisation bug. A pure node sitting between the handler and
-     * its consumer — here a {@code Contains} — kept for the whole update would hand out the first
-     * notify's answer for the second one, with a wire that still looks connected and no error
-     * anywhere; it is read fresh because a pure node is worked out again for each exec node that reads
-     * it. The handler's own outputs alone would not show it: the {@code Contains} is what is read.
+     * Two notifies in one update each report their own name on the handler's pins. This catches a memoisation bug: a
+     * pure node between the handler and its consumer (here a {@code Contains}) kept for the whole update would hand
+     * the second notify the first one's answer, with a wire that still looks connected and no error anywhere. It is
+     * read fresh because a pure node is worked out again for each exec node that reads it. The handler's own outputs
+     * alone would not show it; the {@code Contains} is what is read.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -365,8 +354,8 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * Two notifies at one instant fire in <b>track</b> order — Unreal's {@code TrackIndex} is a
-     * sort priority at runtime, not only a row in the editor.
+     * Two notifies at one instant fire in track order — Unreal's {@code TrackIndex} is a sort priority at runtime, not
+     * only a row in the editor.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -409,11 +398,9 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * A handler survives the asset round trip, frozen executor and all.
-     *
-     * <p>The path a world entity takes: saved tag → shared graph → {@code setGraphFrozen(true)}. A
-     * node that only works off the live editor document is a feature that works while you are
-     * looking at it.
+     * A handler survives the asset round trip, frozen executor and all — the path a world entity takes: saved tag →
+     * shared graph → {@code setGraphFrozen(true)}. A node that only works off the live editor document works only
+     * while you are looking at it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -448,10 +435,8 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * The handler is entered from the event, <b>not</b> from the update.
-     *
-     * <p>Otherwise it would be indistinguishable from an ordinary statement that happens to run
-     * every frame — which is exactly what a wrongly-wired dispatch would look like from the outside.
+     * The handler is entered from the event, not from the update; otherwise it would be indistinguishable from an
+     * ordinary statement that runs every frame, which is what a wrongly wired dispatch looks like from outside.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -475,12 +460,9 @@ public final class AnimNotifyGameTest {
     // ---- state notifies ---------------------------------------------------------------------------
 
     /**
-     * A window on a clip enters the graph three ways: <b>begin</b> as the playhead reaches it,
-     * <b>tick</b> every frame it is inside, <b>end</b> once it has left — with {@code reachedEnd}
-     * true, because it played through.
-     *
-     * <p>Three entries write three different values into one variable, so the value is a record of
-     * which one ran last — and a counter says how many ticks there were.
+     * A window on a clip enters the graph three ways: begin as the playhead reaches it, tick every frame it is inside,
+     * end once it has left — with {@code reachedEnd} true, because it played through. Begin and end write different
+     * values into one variable, so the value records which ran last, and a counter says how many ticks there were.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -524,10 +506,9 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * A point entry does not run for a window, and a window's entries do not run for a point —
-     * the four entries are four different moments, not four spellings of one. And which of the
-     * two a placed notify is, is its <b>type's</b> word: the same name as an instant and as a
-     * window are two different types.
+     * A point entry does not run for a window, and a window's entries do not run for a point: the four entries are four
+     * different moments, not four spellings of one. Which of the two a placed notify is, is its type's word; the same
+     * name as an instant and as a window are two different types.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -621,9 +602,9 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * A notify of a type of its own runs that type and <b>not</b> the Event Graph — a named notify
-     * is one type among others, as in {@code TriggerSingleAnimNotify} — and the type is called on
-     * the thread that dispatched, with the author's settings on it.
+     * A notify of a type of its own runs that type and not the Event Graph — a named notify is one type among others,
+     * as in {@code TriggerSingleAnimNotify} — and the type is called on the thread that dispatched, with the author's
+     * settings on it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -650,10 +631,9 @@ public final class AnimNotifyGameTest {
                 helper,
                 "with its own settings and the notify's label: " + call,
                 call.startsWith("sword:POINT:es_test:recorder:"));
-        // named from the SERVER, not from Thread.currentThread(): the old form said no more than
-        // "the notify ran on whatever thread this assertion is on", which is true of any thread the
-        // harness might decide to run a test body on. Asking the server which thread is its own
-        // makes it a claim about where the delivery happened.
+        // Named by the server, not by Thread.currentThread(), which would only say "the thread this assertion runs on",
+        // true of any thread the harness might run a test body on. The server's own thread makes it a claim about
+        // where the delivery happened.
         String serverThread = helper.getLevel().getServer().getRunningThread().getName();
         assertTrue(
                 helper,
@@ -710,10 +690,9 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * A type that throws is logged once and <b>keeps being called</b>: the window whose begin
-     * threw still gets its end, and the notify after it is not silenced. The previous design muted
-     * the kind for the instance's lifetime, which turned one bad footstep into a damage window
-     * that never closed.
+     * A type that throws is logged once and keeps being called: the window whose begin threw still gets its end, and
+     * the notify after it is not silenced. An earlier design muted the type for the instance's lifetime, which turned
+     * one bad footstep into a damage window that never closed.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -736,9 +715,9 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * ⚠️ The client/server split (doc 27 §6-5): Play Sound is a client class the client registers
-     * alone. This server never learns its id, so a clip carrying one loads it as an unknown notify —
-     * kept byte for byte, never fired — and nothing on this side goes looking for a sound engine.
+     * The client/server split (doc 27 §6-5): Play Sound is a client class the client registers alone. This server
+     * never learns its id, so a clip carrying one loads it as an unknown notify — kept byte for byte, never fired —
+     * and nothing on this side goes looking for a sound engine.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -754,8 +733,8 @@ public final class AnimNotifyGameTest {
         data.putString("sound", "minecraft:entity.player.attack.sweep");
         data.putFloat("volume", 0.5f);
         tag.put("data", data);
-        // ⚠️ the expectation is taken before the read: an unknown notify keeps the tag it was given,
-        // so comparing against `tag` afterwards compared the survivor with itself
+        // the expectation is taken before the read: an unknown notify keeps the tag it was given, so comparing against
+        // `tag` afterwards would compare the survivor with itself
         CompoundTag asAuthored = tag.copy();
         NotifyEvent event = NotifyCodec.read(tag, NotifySource.CLIP);
         assertTrue(helper, "it loads as an unknown notify", event.instance() instanceof UnknownNotify);
@@ -774,17 +753,13 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * A <b>transition's</b> Start and End notify, all the way to an Event Graph entry — Unreal's
-     * {@code TransitionStart} / {@code TransitionEnd} ({@code AnimStateTransitionNode.h:81-92}).
+     * A transition's Start and End notify, all the way to an Event Graph entry — Unreal's {@code TransitionStart} /
+     * {@code TransitionEnd}. The half no unit test can reach: {@code core} cannot name {@code NamedNotify}, so the
+     * compiler asks the notify registry for it, and an unregistered type and an author who typed no name are the same
+     * silence. A JUnit test bootstraps that registry by hand; only here is it the one a running game builds.
      *
-     * <p>⚠️ <b>The half no unit test can reach.</b> {@code core} cannot name {@code NamedNotify},
-     * so the compiler asks the notify <i>registry</i> for it — and an unregistered type and an
-     * author who typed no name are the same silence. A JUnit test bootstraps that registry by hand;
-     * only here is it the one a running game builds. The rest is what an author actually sees: a
-     * name typed on a transition, an {@code On Anim Notify} entry listening for it.
-     *
-     * <p>The two are timed differently on purpose — Start when the transition is taken, End when
-     * its crossfade finishes — so a single assertion that "a notify arrived" cannot pass for both.
+     * <p>The two are timed differently on purpose — Start when the transition is taken, End when its crossfade
+     * finishes — so a single assertion that "a notify arrived" cannot pass for both.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -833,7 +808,7 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * A <b>state's</b> Entered, Left and Fully Blended notifies — Unreal's {@code StateEntered} / {@code StateLeft} /
+     * A state's Entered, Left and Fully Blended notifies — Unreal's {@code StateEntered} / {@code StateLeft} /
      * {@code StateFullyBlended}, in its order beside the transition's: the start state entered on the first update
      * ({@code AnimNode_StateMachine.cpp:451}); taking the transition, the state left, then the one entered, then the
      * transition's Start ({@code :1305-1306}, {@code :1406}); the crossfade completing, its End, then the state fully
@@ -895,7 +870,7 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * The same on a <b>hard cut</b> — a transition of 0 seconds, which Unreal builds and completes on the one update:
+     * The same on a hard cut — a transition of 0 seconds, which Unreal builds and completes on the one update:
      * left, entered, the transition's Start, its End, and fully blended, all at once and in that order.
      */
     @GameTest(template = "empty")

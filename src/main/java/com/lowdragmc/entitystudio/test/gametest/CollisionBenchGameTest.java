@@ -21,7 +21,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>What the queries cost</b> — reported, never asserted (doc 41 §13.3): a test that fails on a
+ * What the queries cost — reported, never asserted (doc 41 §13.3): a test that fails on a
  * timing fails on whoever else is using the machine.
  *
  * <p>One body carrying an 8 × 8 grid of hurt spheres — a boss's worth — twelve blocks over its head,
@@ -133,8 +133,7 @@ public final class CollisionBenchGameTest {
         double tick = micros(started, TICKS);
         long tickBytes = (allocated() - allocated) / TICKS;
 
-        // ⚠️ where it ran goes in the report: a test's place is anywhere in the world, and a cast millions of blocks
-        // out
+        // where it ran goes in the report: a test's place is anywhere in the world, and a cast millions of blocks out
         // walks the tree with a wider margin (doc 56 §19.9) — 1.4 µs near spawn is 6 µs eight million blocks out
         EntityStudio.LOGGER.info(String.format(
                 Locale.ROOT,

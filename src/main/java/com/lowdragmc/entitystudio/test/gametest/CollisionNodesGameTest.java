@@ -53,7 +53,7 @@ import org.joml.Vector3f;
  * a graph on a body, ticking, asking its own attack volume what it is touching and getting a real
  * answer back — with nothing between the node and the volume typed twice.
  *
- * <p>⚠️ Skips when the natives are absent, like every other query test.
+ * <p>Skips when the natives are absent, like every other query test.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionNodesGameTest {
@@ -66,14 +66,13 @@ public final class CollisionNodesGameTest {
      * Tick → Component Overlap Actors (unwired: this body's own volume, asked as itself) → hit;
      * Line Trace For Objects, hurt volumes (start, end) → traceHit.
      *
-     * <p>⚠️ The trace asks <b>for objects</b>, not by channel, on purpose: an attack <i>overlaps</i> a
+     * <p>The trace asks <b>for objects</b>, not by channel, on purpose: an attack <i>overlaps</i> a
      * hurt box, and a trace's {@code hit} is Unreal's return value — "something blocked" — so by the
      * attack channel it would say no with the victim squarely in the way. An object-type trace counts
      * every hit as blocking, as in Unreal.
      *
-     * <p>⚠️ The trace's ends are baked as <b>absolute</b> world coordinates, because a constant pin
-     * cannot ask where the scene ended up. They are computed from the victim after it has been
-     * spawned, which is why the graph is built per test rather than once.
+     * <p>The trace's ends are baked as <b>absolute</b> world coordinates, because a constant pin
+     * cannot ask where the scene ended up; computed from the spawned victim, hence a graph per test.
      */
     private static CompoundTag script(Vector3f traceFrom, Vector3f traceTo) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -235,17 +234,14 @@ public final class CollisionNodesGameTest {
         Vector3f traceTo = new Vector3f();
         if (withVictim) {
             Pig victim = pig(helper, new BlockPos(3, 2, 1));
-            // ⚠️ A generous volume, and the reason is Line Trace's one documented limit: its ends come
-            // from graph vector pins, which are floats, so a trace aimed at an absolute world
-            // position is only as accurate as a float at that magnitude — and a game test's
-            // structures sit eleven million blocks out, where that is half a block. This test is
-            // about the node being wired to the query layer at all; sizing the target so a float's
-            // rounding cannot flip the answer keeps it about that, rather than about arithmetic
-            // the node cannot do anything about.
+            // A generous volume because of Line Trace's one documented limit: its ends are float
+            // vector pins, and a game test's structures sit eleven million blocks out, where a float
+            // is half a block. This test is about the node reaching the query layer, so the target
+            // is sized for rounding not to flip the answer.
             ColliderGameTest.mounted(helper, victim, c -> c.shape().radius = 2f);
             ESGameTestHelpers.tick(victim);
             ESGameTestHelpers.tick(victim);
-            // ⚠️ Straight down through the victim, not along the ground: game test scenes share one
+            // Straight down through the victim, not along the ground: game test scenes share one
             // level and a horizontal ray reaches the neighbouring test's bodies. Nothing is above.
             traceFrom.set((float) victim.getX(), (float) victim.getY() + 5f, (float) victim.getZ());
             traceTo.set((float) victim.getX(), (float) victim.getY() + 0.2f, (float) victim.getZ());
@@ -297,7 +293,7 @@ public final class CollisionNodesGameTest {
         return out;
     }
 
-    /** ⭐ A script asks its own attack volume what it is touching, and is told. */
+    /** A script asks its own attack volume what it is touching, and is told. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aScriptAsksItsOwnVolumeWhatItTouches(GameTestHelper helper) {
@@ -311,14 +307,14 @@ public final class CollisionNodesGameTest {
         assertEq(helper, "Component Overlap Actors found the other body", true, runner.variable("hit"));
         assertEq(helper, "and Line Trace met it too", true, runner.variable("traceHit"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
-        // ⭐ Break Hit Result's later pins, read off the hit the trace was stopped by
+        // Break Hit Result's later pins, read off the hit the trace was stopped by
         assertEq(helper, "a hurt volume was met", CollisionChannels.HURT_ID, runner.variable("tracedType"));
         assertTrue(
                 helper,
                 "by a trace from where it was asked: " + runner.variable("tracedStart"),
                 runner.variable("tracedStart") instanceof Vector3f start
                         && start.distance(running.traceFrom()) < 1.0E-3f);
-        // ⚠️ Mostly up, not straight up: the trace's ends are floats eleven million blocks out, so it comes
+        // Mostly up, not straight up: the trace's ends are floats eleven million blocks out, so it comes
         // down up to half a block off the sphere's axis in x and z — cos 20.7° at the worst, on a radius of 2
         assertTrue(
                 helper,
@@ -334,7 +330,7 @@ public final class CollisionNodesGameTest {
                         && met.host() != null
                         && met.host() != running.attacker()
                         && CollisionChannels.HURT_ID.equals(met.objectType()));
-        // ⭐ the node's debug pins reach the query: its way drawn in the colour it was given, split
+        // the node's debug pins reach the query: its way drawn in the colour it was given, split
         // where the victim stopped it
         assertTrue(
                 helper,
@@ -348,7 +344,7 @@ public final class CollisionNodesGameTest {
                 helper,
                 "with a point where it was stopped",
                 traceMarks(helper, running, NODE_WAY).stream().anyMatch(DebugDraw.Mark::isPoint));
-        // ⭐ By Channel narrowed by Only Object Types: the hurt box is met, and a type nothing there is meets nothing
+        // By Channel narrowed by Only Object Types: the hurt box is met, and a type nothing there is meets nothing
         assertTrue(
                 helper,
                 "by the attack channel, hurt boxes only, the victim's is met: " + runner.variable("narrowMet"),
@@ -356,7 +352,7 @@ public final class CollisionNodesGameTest {
         // still asked as the attack channel, which a hurt box only overlaps — asked as object types, it would block
         assertEq(helper, "and only overlapped, so nothing blocked", false, runner.variable("narrowHit"));
         assertEq(helper, "and triggers only, nothing", List.of(), runner.variable("wrongTypeMet"));
-        // ⭐ By Profile: asked as an attack volume, with its table — the hurt box overlaps it, so it is in Hits and
+        // By Profile: asked as an attack volume, with its table — the hurt box overlaps it, so it is in Hits and
         // nothing blocked: Hit is "something blocked", not "something was met"
         assertTrue(
                 helper,
@@ -367,28 +363,22 @@ public final class CollisionNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The node asks where the blade is <i>now</i>, not where it was last tick.</b>
-     *
-     * <h2>Why a whole test for one line</h2>
+     * <b>The node asks where the blade is <i>now</i>, not where it was last tick.</b>
      *
      * <p>A collider ticks at {@code TickOrder.COLLISION} = 200, <i>after</i> the animation that
-     * moves it. Everything that asks it questions runs earlier — a script component at
-     * {@code DEFAULT} = 0, an attack notify from inside the animation update itself. So within one
-     * tick the volume in the world is still where it was at the end of the <b>previous</b> one, and
-     * without {@code ColliderComponent.syncNow} every swing in the game is tested against a blade one
-     * tick behind the one being drawn. Standing still nobody could tell; in a fight it is the
-     * difference between a hit and a miss.
+     * moves it, and everything that asks it questions runs earlier — a script component at
+     * {@code DEFAULT} = 0, an attack notify from inside the animation update. So within one tick the
+     * volume is still where the <b>previous</b> tick left it, and without
+     * {@code ColliderComponent.syncNow} every swing is tested against a blade one tick behind the one
+     * drawn: a hit or a miss in a fight.
      *
-     * <h2>⚠️ Written because deleting that call changed nothing</h2>
+     * <p>Its own test because the others stayed green with {@code syncNow()} deleted: {@code running}
+     * frames and ticks four times before they ask, and the volume has caught up by then. This asks in
+     * the <b>same tick</b> as a move: the body is put twenty blocks up and ticked once.
      *
-     * <p>The two tests above tick four times before asking, so the volume has caught up by then
-     * whether or not anything pulled it — they were green with {@code syncNow()} removed. What is
-     * needed is a query in the <b>same tick</b> as a move, and that is what this does: the body is
-     * put twenty blocks up and asked once.
-     *
-     * <p>⚠️ {@code tick}, not {@code frameThenTick}. The frame pass writes the volume too
-     * ({@code ColliderComponent.updateFrame}), so framing first would place it before the script
-     * ever ran and this would be green against the bug for a second reason.
+     * <p>{@code tick}, not {@code frameThenTick}: the frame pass writes the volume too
+     * ({@code ColliderComponent.updateFrame}), so framing first would place it before the script ran
+     * and this would be green against the bug for a second reason.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -401,7 +391,7 @@ public final class CollisionNodesGameTest {
         EsScriptRunner runner = running.runner();
         assertEq(helper, "it starts on the victim", true, runner.variable("hit"));
 
-        // ⚠️ Straight up, where a game test scene has no neighbours. Sideways would move the blade
+        // Straight up, where a game test scene has no neighbours. Sideways would move the blade
         // into whatever the next scene along put there.
         Pig attacker = running.attacker();
         attacker.setPos(attacker.getX(), attacker.getY() + 20.0, attacker.getZ());
@@ -419,7 +409,7 @@ public final class CollisionNodesGameTest {
 
     /**
      * <b>And says no when there is nothing there</b> — the half that stops "always true" from
-     * passing the test above.
+     * passing {@link #aScriptAsksItsOwnVolumeWhatItTouches}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -445,7 +435,7 @@ public final class CollisionNodesGameTest {
     private static final String ACTORS_REF = "estest:overlap_actors";
 
     /**
-     * ⭐ <b>Sphere Overlap Actors By Channel names each entity once, and every volume once</b> — the two answers
+     * <b>Sphere Overlap Actors By Channel names each entity once, and every volume once</b> — the two answers
      * it has: {@code Actors} is Unreal's (each actor once), {@code Results} is ours (one row per volume,
      * so a caller can tell a head from a shield). A body with two hurt boxes in the sphere is the case
      * that tells them apart; a caller about to deal damage per element of the wrong one would deal it
@@ -461,7 +451,7 @@ public final class CollisionNodesGameTest {
         CollisionProfiles.bootstrap();
         buildFloor(helper);
         Pig victim = pig(helper, new BlockPos(4, 2, 4));
-        // ⚠️ Ten blocks up: the template is one block and the scenes a few apart, so a sphere at pig
+        // Ten blocks up: the template is one block and the scenes a few apart, so a sphere at pig
         // height would also find the next scene's pig. Nothing else in the suite is up there.
         var tree = MoverPrefabs.giveBody(victim, () -> {
             var root = new ESObject("body");

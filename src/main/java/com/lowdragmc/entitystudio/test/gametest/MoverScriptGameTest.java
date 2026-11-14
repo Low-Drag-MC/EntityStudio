@@ -38,7 +38,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The mover from a graph</b> — {@code MovementComponent}'s script functions (doc 47), {@code UMoverComponent}'s
+ * The mover from a graph — {@code MovementComponent}'s script functions (doc 47), {@code UMoverComponent}'s
  * Blueprint ones, and its settings bundles' fields, Unreal's {@code FindSharedSettings_Mutable} then Set: what the
  * body is doing read, gravity and up changed, a push ended, the numbers it moves by changed — each through a graph
  * an author could draw, on the body the rule aims at.
@@ -83,7 +83,7 @@ public final class MoverScriptGameTest {
     }
 
     /**
-     * ⭐ <b>A graph reads what the body is doing</b> — Get Velocity, Get Movement Mode Name and Get Last Input Vector:
+     * A graph reads what the body is doing — Get Velocity, Get Movement Mode Name and Get Last Input Vector:
      * the simulation's own numbers, the ones its modes and blueprints go by.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -137,11 +137,11 @@ public final class MoverScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Get Movement Intent is what the body is trying to do, not what it is doing</b> — Unreal Mover's
+     * Get Movement Intent is what the body is trying to do, not what it is doing — Unreal Mover's
      * {@code GetMovementIntent}, the sync state's {@code MoveDirectionIntent}. Walled in on every side and still
      * walking, the body has no speed and full intent; let go and pushed by a layered move, it has speed and none.
      *
-     * <p>⚠️ Both halves, because either one alone passes for a getter that reads the velocity's direction (the first
+     * <p>Both halves, because either one alone passes for a getter that reads the velocity's direction (the first
      * half fails it) or the input (the second half cannot tell those apart, so the first is the one that matters).
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -203,11 +203,11 @@ public final class MoverScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A graph overrides gravity and up, from the next tick, and reads them back</b> — Unreal's
+     * A graph overrides gravity and up, from the next tick, and reads them back — Unreal's
      * {@code SetGravityOverride} and {@code SetUpDirectionOverride} with their getters; an up left unwired on the node
      * is the node's own default, straight up.
      *
-     * <p>⚠️ Gravity pulls along -x here, so the up it implies is +x: an up read back as straight up can only be the
+     * <p>Gravity pulls along -x here, so the up it implies is +x: an up read back as straight up can only be the
      * node's default, and one given on the node, along z, is neither of them.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -270,7 +270,7 @@ public final class MoverScriptGameTest {
     }
 
     /**
-     * ⭐ <b>Cancel Movement Effects ends every push, answering a hit on the body it struck</b> — the movement nodes'
+     * Cancel Movement Effects ends every push, answering a hit on the body it struck — the movement nodes'
      * rule — and says how many.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -317,7 +317,7 @@ public final class MoverScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A graph changes the numbers the body moves by</b> — a settings bundle's fields, Get and Set, on the bundle
+     * A graph changes the numbers the body moves by — a settings bundle's fields, Get and Set, on the bundle
      * of that class the body's mover holds: the switch that makes one montage steerable and not another, a slowed
      * walk, a flight speed — each read back through the mover it was written to.
      */

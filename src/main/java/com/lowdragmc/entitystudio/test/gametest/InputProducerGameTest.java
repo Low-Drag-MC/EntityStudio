@@ -36,19 +36,17 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The pull: a mover asks its tree what to do, immediately before it does it.</b>
+ * The pull: a mover asks its tree what to do, immediately before it does it.
  *
- * <p>This replaces the rule {@code MovementComponent.ticksItself} used to state — that an autonomous
- * mover was skipped by the tree pump because its input source owned its clock. That was a workaround
- * for a push model: keys were read by a client-side event and the mover was ticked from there, so
- * the tree ticking it as well would have simulated twice. With the gather inside the mover's own
- * tick the ordering is a statement rather than a coincidence, and the branch is gone.
+ * <p>This replaced the rule the old {@code MovementComponent.ticksItself} stated, that an autonomous mover was skipped
+ * by the tree pump because its input source owned its clock: a workaround for a push model, where keys were read by a
+ * client-side event and the mover ticked from there, so the tree ticking it too would have simulated twice. With the
+ * gather inside the mover's own tick the ordering is a statement rather than a coincidence.
  *
- * <p><b>Producers here go through a deep copy, like every other component.</b> A prefab is
- * instantiated by {@code ESObject.copy}, which re-creates each component through
- * {@code ESComponents.create} and an NBT round trip — so a test component has to be registered and
- * has to persist what it was configured with, and the live one is never the object the test built.
- * Getting that wrong produces a producer that exists and asks for nothing, which is indistinguishable
+ * <p>Producers here go through a deep copy, like every other component. A prefab is instantiated by
+ * {@code ESObject.copy}, which re-creates each component through {@code ESComponents.create} and an NBT round trip, so
+ * a test component has to be registered and has to persist what it was configured with, and the live one is never the
+ * object the test built. Getting that wrong produces a producer that exists and asks for nothing, indistinguishable
  * from a pull that never happened.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -57,15 +55,13 @@ public final class InputProducerGameTest {
     private InputProducerGameTest() {}
 
     /**
-     * ⚠️ <b>Registered at class load, before any test in this run executes.</b>
+     * Registered at class load, before any test in this run executes.
      *
-     * <p>A block registration changes {@link MoveIntent#schema()} for the whole process — every
-     * request gains that block's fields — so doing it lazily, the first time a producer wrote one,
-     * would widen the schema <i>between</i> another test's encode and its decode. Game tests inside
-     * one batch run concurrently, so that is a real interleaving and not a theoretical one; the
-     * symptom would be a shape-digest mismatch in a test that has nothing to do with this file.
-     * Holder classes are loaded when the test registry scans them, which is before the first test
-     * runs.
+     * <p>A block registration changes {@link MoveIntent#schema()} for the whole process (every request gains that
+     * block's fields), so doing it lazily, the first time a producer wrote one, would widen the schema between another
+     * test's encode and its decode. Game tests inside one batch run concurrently, so that interleaving is real; the
+     * symptom would be a shape-digest mismatch in a test that has nothing to do with this file. Holder classes are
+     * loaded when the test registry scans them, before the first test runs.
      */
     static {
         MoveIntentBlocks.bootstrap();
@@ -73,12 +69,11 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * <b>A block this package has no business knowing about — the extension point, as a fixture.</b>
+     * A block this package has no business knowing about: the extension point, as a fixture.
      *
-     * <p>Declared here rather than in {@code core} on purpose: the claim being tested is that a
-     * feature nobody anticipated can put a field in a request and read it back out at the solver,
-     * and a block living next to {@link CharacterIntentBlock} would prove that only for blocks that
-     * ship with the mod.
+     * <p>Declared here rather than in {@code core} on purpose: the claim is that a feature nobody anticipated can put
+     * a field in a request and read it back out at the solver, and a block living next to {@link CharacterIntentBlock}
+     * would prove that only for blocks that ship with the mod.
      */
     public static final class ParryIntentBlock implements MoveIntentBlock {
 
@@ -119,9 +114,8 @@ public final class InputProducerGameTest {
     /**
      * A producer that records that it was asked, and asks for what it was configured with.
      *
-     * <p>{@code @Persisted} rather than plain fields because of the deep copy above: without it the
-     * live component asks for zero and every assertion below fails for a reason that has nothing to
-     * do with the pull.
+     * <p>{@code @Persisted} rather than plain fields because of the deep copy above: without it the live component asks
+     * for zero and every assertion below fails for a reason that has nothing to do with the pull.
      */
     public static final class ScriptedProducer extends InputProducerComponent {
 
@@ -141,7 +135,7 @@ public final class InputProducerGameTest {
 
         @Persisted
         private int flags;
-        /** A world velocity asked for instead of the push — what a path follower asks with ({@link #movingAt}). */
+        /** A world velocity asked for instead of the push, as a path follower asks ({@link #movingAt}). */
         @Persisted
         private boolean byVelocity;
 
@@ -156,11 +150,10 @@ public final class InputProducerGameTest {
         /**
          * Where this producer claims to be looking, and whether it claims at all.
          *
-         * <p>⚠️ Load-bearing for anything about turning. {@code forward}/{@code strafe} are measured
-         * against the yaw in the request, and a producer that states none leaves the seed standing —
-         * which is the body's <b>own</b> facing, and therefore moves as the body turns. "Walk
-         * backwards" then means "backwards from wherever you are now", a target that runs away from
-         * the body chasing it, and the body converges somewhere short of where a test expects.
+         * <p>Load-bearing for anything about turning. {@code forward}/{@code strafe} are measured against the yaw in
+         * the request, and a producer that states none leaves the seed standing, which is the body's own facing and so
+         * moves as the body turns. "Walk backwards" then means "backwards from wherever you are now", a target that
+         * runs away from the body chasing it, and the body converges somewhere short of where a test expects.
          */
         @Persisted
         private boolean hasLook;
@@ -210,8 +203,8 @@ public final class InputProducerGameTest {
         /**
          * Asks for something no built-in field can carry.
          *
-         * <p>{@code held == false} means the block is not written at all this tick, which is the
-         * case that matters: it is what a released button looks like.
+         * <p>{@code held == false} means the block is not written at all this tick, the case that matters: it is what a
+         * released button looks like.
          */
         public ScriptedProducer parrying(boolean held, float charge) {
             this.parrying = held;
@@ -220,9 +213,9 @@ public final class InputProducerGameTest {
         }
 
         /**
-         * Also asks for a facing, the way a real producer does — {@code OrientationPolicy} with
-         * Unreal's two flags. Off by default, and that default is the claim of its own: a producer
-         * that asks for no facing turns nothing, whatever it pushes.
+         * Also asks for a facing, the way a real producer does ({@code OrientationPolicy} with Unreal's two flags). Off
+         * by default, and that default is a claim of its own: a producer that asks for no facing turns nothing,
+         * whatever it pushes.
          */
         public ScriptedProducer orienting(boolean toMovement, boolean maintainLast) {
             this.orients = true;
@@ -281,12 +274,11 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * <b>Sampled this tick, moving this tick.</b> The whole reason for pulling.
+     * Sampled this tick, moving this tick: the reason for pulling.
      *
-     * <p>One tick, and one tick only: a mover that gathered after it simulated would have a speed of
-     * zero here and the right speed on the tick after, which in a running game reads as "the
-     * controls feel slightly heavy" and in a test reads as a passing assertion if the loop runs
-     * twice. So the loop runs once.
+     * <p>One tick only: a mover that gathered after it simulated would have a speed of zero here and the right speed
+     * on the tick after, which in a running game reads as "the controls feel slightly heavy" and in a test reads as a
+     * passing assertion if it ticks twice.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -313,8 +305,8 @@ public final class InputProducerGameTest {
     /**
      * Two producers on one tree, combined in tree order, each asked exactly once.
      *
-     * <p>Doc 21 Phase 2's exit criterion. The two ask for perpendicular things, so a run that
-     * dropped either one still moves — but in a direction that names which one was lost.
+     * <p>Doc 21 Phase 2's exit criterion. The two ask for perpendicular things, so a run that dropped either one still
+     * moves, but in a direction that names which one was lost.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -335,12 +327,11 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        // ⚠️ The facing must not follow the push, or the two contributions rotate into each other and
-        // the axis test below stops distinguishing them — and it does not, because neither producer
-        // asks for a facing. That used to take a settings flag switched off here.
+        // The facing must not follow the push, or the two contributions rotate into each other and the axis test
+        // below stops distinguishing them; it does not, because neither producer asks for a facing.
 
-        // after the attach, which ticks the tree once to build it — those calls are real and
-        // counting them here would measure the fixture rather than the tick under test
+        // cleared after the attach, which ticks the tree once to build it: counting those calls would measure the
+        // fixture rather than the tick under test
         ScriptedProducer.CALLS.clear();
         ESGameTestHelpers.tick(entity);
         assertEq(
@@ -348,8 +339,8 @@ public final class InputProducerGameTest {
                 "asked in tree order, once each",
                 List.of("root", "child"),
                 List.copyOf(ScriptedProducer.CALLS));
-        // forward from one and strafe from the other, on a body facing +Z: a run that dropped the
-        // child moves along +Z alone and one that dropped the root along +X alone
+        // forward from one and strafe from the other, on a body facing +Z: a run that dropped the child moves along +Z
+        // alone and one that dropped the root along +X alone
         assertTrue(
                 helper,
                 "both contributions reached the solver, velocity was " + mover.state().velocity,
@@ -358,14 +349,13 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * <b>A producer inside a nested prefab is asked</b> (doc 42 §7.1).
+     * A producer inside a nested prefab is asked (doc 42 §7.1).
      *
-     * <p>This used to assert the opposite: the producer walk stopped at a nested prefab, so a sword
-     * under {@code hand.R} could not steer the character holding it. The user overturned that for
-     * Unity's rule — once a prefab is read, a nested one is part of its tree and every search goes
-     * through it — because the use that matters is a character with its model, and whatever the model
-     * carries, nested inside. The price is knowingly paid: a sword that steers, hung off a hand, steers
-     * whoever holds it.
+     * <p>This used to assert the opposite: the producer walk stopped at a nested prefab, so a sword under
+     * {@code hand.R} could not steer the character holding it. The user overturned that for Unity's rule (once a prefab
+     * is read, a nested one is part of its tree and every search goes through it), because the use that matters is a
+     * character with its model, and whatever the model carries, nested inside. The price is knowingly paid: a sword
+     * that steers, hung off a hand, steers whoever holds it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -400,11 +390,10 @@ public final class InputProducerGameTest {
     /**
      * A producer added after the tree has already been gathered from is found.
      *
-     * <p>The list is cached against {@code ESObject.structureEpoch}, because walking the objects
-     * every tick on every driven mover is the kind of cost that only shows up at a thousand of them.
-     * A cache that never invalidates is worse than no cache: a script or a line of Java can add a
-     * component to a running tree, so the shape genuinely does change under it, and the failure is a
-     * producer that exists and is silently never asked.
+     * <p>The list is cached against {@code ESObject.structureEpoch}, because walking the objects every tick on every
+     * driven mover is a cost that only shows up at a thousand of them. A cache that never invalidates is worse than
+     * none: a script or a line of Java can add a component to a running tree, and the failure is a producer that exists
+     * and is silently never asked.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -440,11 +429,10 @@ public final class InputProducerGameTest {
     /**
      * With no producer at all, intent pushed in by hand survives the gather.
      *
-     * <p>"Nobody is steering this" and "somebody is steering it and asked for nothing" are the same
-     * zeros in a built request, and applying them either way is not harmless:
-     * {@code MoveIntent.applyTo} is absolute — it clears every flag it knows and latches a control
-     * rotation. Three existing tests went red the moment the gather applied unconditionally, which
-     * is the only reason this one exists rather than the fault shipping.
+     * <p>"Nobody is steering this" and "somebody is steering it and asked for nothing" are the same zeros in a built
+     * request, and applying them either way is not harmless: {@code MoveIntent.applyTo} is absolute, clearing every
+     * flag it knows and latching a control rotation. Three tests went red when the gather once applied
+     * unconditionally; this one pins it directly.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -469,11 +457,11 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * <b>Let go mid-turn and the body finishes turning.</b> Unreal's
-     * {@code bMaintainLastInputOrientation}, and doc 21 Phase 3's exit criterion.
+     * Let go mid-turn and the body finishes turning: Unreal's {@code bMaintainLastInputOrientation}, and doc 21 Phase
+     * 3's exit criterion.
      *
-     * <p>Without it the body stops at whatever angle it had reached when the key came up — which
-     * looks like an animation fault, gets investigated as one, and is an input decision.
+     * <p>Without it the body stops at whatever angle it had reached when the key came up, which looks like an animation
+     * fault, gets investigated as one, and is an input decision.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -485,14 +473,14 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        // face where it is going rather than where it is looking, so this measures the release rule
-        // and nothing else — the producer's decision, as it is Unreal's
+        // face where it is going rather than where it is looking, so this measures the release rule and nothing else;
+        // the producer's decision, as it is Unreal's
         keys.orienting(true, true);
         mover.settings().characterMovement().turningRate = 200f; // slow enough that a 180 takes eighteen ticks
         mover.state().yaw = 0f;
         entity.setYRot(0f);
-        // a fixed frame to measure "backwards" against — without one, forward/strafe are relative to
-        // the body's own facing and the target turns with it
+        // a fixed frame to measure "backwards" against: without one, forward/strafe are relative to the body's own
+        // facing and the target turns with it
         keys.looking(0f, 0f);
 
         // ask for "straight backwards", which is a 180 degree turn
@@ -516,14 +504,14 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The player's input component decides the facing, from its own two flags</b> — where
-     * Unreal keeps them, on the producer ({@code MoverExamplesCharacter.h:95, 102}). They were
-     * settings the mover applied until R3, and every other test of the policy is arithmetic over a
-     * builder: this is the one that says the component actually runs it, over what it gathered, and
-     * that the answer reaches the body.
+     * The player's input component decides the facing, from its own two flags, where Unreal keeps them: on the
+     * producer ({@code AMoverExamplesCharacter}'s {@code bOrientRotationToMovement} and
+     * {@code bMaintainLastInputOrientation}). They were once settings the mover applied, and every other test of the
+     * policy is arithmetic over a builder: this is the one that says the component actually runs it, over what it
+     * gathered, and that the answer reaches the body.
      *
-     * <p>Driven through {@code externalIntent()} — what another object's script writes into — so it
-     * needs neither a client nor a keyboard, and goes through the same drain a key does.
+     * <p>Driven through {@code externalIntent()}, what another object's script writes into, so it needs neither a
+     * client nor a keyboard, and goes through the same drain a key does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -550,11 +538,10 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * <b>Interrupted steering forgets the direction it was holding.</b> The memory that makes
-     * "Finish Turns" work belongs to the steering that set it; when the steering stops — a tick
-     * with no request at all — the next one must not turn the body toward wherever somebody was
-     * heading before. It used to be the mover's to forget, on a role change, back when the policy
-     * lived there.
+     * Interrupted steering forgets the direction it was holding. The memory that makes "Finish Turns" work belongs to
+     * the steering that set it; when the steering stops (a tick with no request at all) the next one must not turn the
+     * body toward wherever somebody was heading before. It used to be the mover's to forget, on a role change, when the
+     * policy lived there.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -584,7 +571,7 @@ public final class InputProducerGameTest {
         }
         assertEq(helper, "the half-finished turn was not resumed", partWay, Math.abs(mover.state().yaw), 1e-3f);
 
-        // ⚠️ and the control, without the gap: the same release does finish the turn
+        // and the control, without the gap: the same release does finish the turn
         for (int i = 0; i < 2; i++) {
             input.externalIntent().look(0f, 0f).move(-1f, 0f);
             ESGameTestHelpers.tick(entity);
@@ -603,10 +590,10 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * <b>A script's Orientation Intent beats the component's flags</b>, both ways round: a direction
-     * is faced whatever the push, and a zero direction — "deliberately do not turn" — holds the body
-     * where the flags would have turned it. The second is the one a drain that dropped the zero
-     * would lose, because a zero in the request is also what "nobody decided" looks like.
+     * A script's Orientation Intent beats the component's flags, both ways round: a direction is faced whatever the
+     * push, and a zero direction ("deliberately do not turn") holds the body where the flags would have turned it. The
+     * second is the one a drain that dropped the zero would lose, because a zero in the request is also what "nobody
+     * decided" looks like.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -632,8 +619,8 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * A subclass the way {@code PlayerInputComponent}'s javadoc says to write one: its own id, and
-     * one rule of its own — it always faces the camera, whatever the inherited flag says.
+     * A subclass the way {@code PlayerInputComponent}'s javadoc says to write one: its own id, and one rule of its own,
+     * always facing the camera whatever the inherited flag says.
      */
     public static final class FacesTheCamera extends PlayerInputComponent {
         public static final String TYPE = "estest_faces_camera";
@@ -650,10 +637,9 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * ⭐ <b>A Java subclass of the player's input component is a component like the base</b>:
-     * registered through {@code declare}, it drives the body by its own rule, and it is still itself
-     * after a save — the half a subclass that inherited the base's {@code type()} would lose without
-     * a word.
+     * A Java subclass of the player's input component is a component like the base: registered through
+     * {@code declare}, it drives the body by its own rule, and it is still itself after a save, the half a subclass
+     * that inherited the base's {@code type()} would lose without a word.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -704,9 +690,9 @@ public final class InputProducerGameTest {
     /**
      * A predicting copy is ticked by the tree like every other, and records what it ran.
      *
-     * <p>The rule that replaced {@code ticksItself}. What makes it safe is that the gather happens
-     * inside the same tick — so there is no second clock to disagree with — and what proves it is
-     * that the backend's history advances by exactly one frame per tick.
+     * <p>The rule that replaced {@code ticksItself}. What makes it safe is that the gather happens inside the same
+     * tick, so there is no second clock to disagree with; what proves it is that the backend's history advances by
+     * exactly one frame per tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -733,25 +719,21 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A block a producer wrote arrives at the solver — the half of the extension point that
-     * had no reader at all.</b>
+     * A block a producer wrote arrives at the solver: the half of the extension point that had no reader at all.
      *
-     * <p>The write half is covered several times over: {@code MoveIntentTest} takes a third-party
-     * block through the schema and back, and the prone demo takes a registered flag from a key to a
-     * movement mode. What nothing exercised is the last hop — {@code MoveIntent.applyTo} →
-     * {@code MovementComponent.receiveIntentBlocks} → {@code MoveInput.copyIntentBlocksFrom} →
-     * {@code MoveInput.intentBlock}. Both of those {@code MoveInput} methods had <b>zero callers in
-     * the entire tree, production and test alike</b>: the blocks were being copied into an array
-     * every tick and nothing had ever looked at one.
+     * <p>The write half is covered several times over: {@code MoveIntentTest} takes a third-party block through the
+     * schema and back, and the prone demo takes a registered flag from a key to a movement mode. What nothing
+     * exercised is the last hop, {@code MoveIntent.applyTo} → {@code MovementComponent.receiveIntentBlocks} →
+     * {@code MoveInput.copyIntentBlocksFrom} → {@code MoveInput.intentBlock}. Both {@code MoveInput} methods once had
+     * no caller in production or test: the blocks were copied into an array every tick and nothing looked at one.
      *
-     * <p>That is not a hypothetical gap. {@code copyIntentBlocksFrom} grows an array, indexes by a
-     * registration-order slot and creates missing entries; every one of those is a place to be off
-     * by one, and the failure mode is a mode reading somebody else's block — the exact fault the
+     * <p>{@code copyIntentBlocksFrom} grows an array, indexes by a registration-order slot and creates missing entries;
+     * each is a place to be off by one, and the failure is a mode reading somebody else's block, the fault the
      * bootstrap registries exist to prevent, arriving through a different door.
      *
-     * <p>Written from the position of a third party throughout: the block is declared in this file,
-     * the producer writes it through {@link MoveIntentBuilder#block}, and the assertion reads it
-     * through the type. Nothing in {@code core} knows it exists.
+     * <p>Written as a third party throughout: the block is declared in this file, the producer writes it through
+     * {@link MoveIntentBuilder#block}, and the assertion reads it through the type. Nothing in {@code core} knows it
+     * exists.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -764,8 +746,8 @@ public final class InputProducerGameTest {
             return;
         }
 
-        // ⚠️ Asserted before anything asks, so the assertion below cannot pass because the block was
-        // there all along. This is also the only statement that "carries nothing" is expressible.
+        // Asserted before anything asks, so the assertion below cannot pass because the block was there all along.
+        // This is also the only statement that "carries nothing" is expressible.
         ESGameTestHelpers.tick(entity);
         assertTrue(
                 helper,
@@ -792,16 +774,15 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * ⚠️ <b>…and stops arriving the moment nobody asks, which is the harder half.</b>
+     * …and stops arriving the moment nobody asks, the harder half.
      *
-     * <p>A request is the complete statement of what was wanted that tick, so a block left standing
-     * from the previous one is a button that was pressed once and is held for ever. It would show up
-     * only on the machine that saw the press — the driving client — so what a player reports is
-     * "the server keeps yanking me back", and the mover would be behaving perfectly on both ends
-     * according to two different requests.
+     * <p>A request is the complete statement of what was wanted that tick, so a block left standing from the previous
+     * one is a button pressed once and held for ever. It would show up only on the machine that saw the press, the
+     * driving client, so what a player reports is "the server keeps yanking me back", while the mover behaves perfectly
+     * on both ends according to two different requests.
      *
-     * <p>{@code copyIntentBlocksFrom} nulls a slot the request does not carry for exactly this, and
-     * that line had never been executed against an assertion.
+     * <p>{@code copyIntentBlocksFrom} nulls a slot the request does not carry for exactly this; this test is what runs
+     * that line against an assertion.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -821,9 +802,8 @@ public final class InputProducerGameTest {
                 "it was asked for to begin with, or the release proves nothing",
                 mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE) != null);
 
-        // ⚠️ The producer keeps producing — it just stops writing this block. "Nobody is steering"
-        // is a different branch entirely (gatherAndApply skips an untouched builder), and taking it
-        // here would test that instead and pass for the wrong reason.
+        // The producer keeps producing, it just stops writing this block. "Nobody is steering" is a different branch
+        // (gatherAndApply skips an untouched builder), and taking it here would pass for the wrong reason.
         keys.parrying(false, 0f).asking(1f, 0f, MoveFlags.NONE);
         ESGameTestHelpers.tick(entity);
 
@@ -843,18 +823,16 @@ public final class InputProducerGameTest {
         return helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
     }
 
-    /** An entity whose prefab carries a mover and a keyboard-shaped producer. */
     /**
-     * A body steered by a producer a test can dictate to.
+     * An entity whose prefab carries a mover and a producer a test can dictate to.
      *
-     * <p>⚠️ It used to be a {@code PlayerInputComponent} with numbers poked straight into it. That
-     * stopped being possible when the component became "run a script over whatever actions are
-     * bound" — and it should have: none of the tests below is about a keyboard. They are about the
-     * <b>pull</b>: that it happens inside the mover's own tick, in tree order, exactly once. Driving
-     * it from a scripted producer says that, and says it without a client.
+     * <p>Not a {@code PlayerInputComponent} with numbers poked into it (that stopped being possible when the component
+     * became "run a script over whatever actions are bound"): none of these tests is about a keyboard. They are about
+     * the pull, that it happens inside the mover's own tick, in tree order, exactly once, and a scripted producer says
+     * that without a client.
      *
-     * <p>The keyboard's own path is covered where it can be: {@code ClientKeys.hold} drives the whole
-     * chain from a key downwards in the {@code es_player} scenario.
+     * <p>The keyboard's own path is covered where it can be: {@code ClientKeys.hold} drives the whole chain from a key
+     * downwards in the {@code es_player} scenario.
      */
     private static StudioEntity spawnWithKeys(GameTestHelper helper) {
         StudioEntity entity = spawn(helper);

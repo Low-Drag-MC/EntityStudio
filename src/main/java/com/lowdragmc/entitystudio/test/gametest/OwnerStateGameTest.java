@@ -29,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Owner-only state</b> ({@code ESStateField.OWNER}, Unreal's {@code COND_OwnerOnly}): what the
+ * Owner-only state ({@code ESStateField.OWNER}, Unreal's {@code COND_OwnerOnly}): what the
  * owning player's client is told and nobody else is — an ability list, which predictions the server
  * has settled.
  */
@@ -154,7 +154,7 @@ public final class OwnerStateGameTest {
     /**
      * The owner is told the owner's field, and the message every watcher gets does not carry it.
      *
-     * <p>⚠️ A wolf tamed by a mock player rather than a prefab on the player: mounting on a mock
+     * <p>A wolf tamed by a mock player rather than a prefab on the player: mounting on a mock
      * player sends NeoForge's attachment sync down a connection that cannot carry it.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -190,7 +190,7 @@ public final class OwnerStateGameTest {
     }
 
     /**
-     * <b>A tick where only the owner's field moved still reaches the owner</b> — a prediction acknowledged, an
+     * A tick where only the owner's field moved still reaches the owner — a prediction acknowledged, an
      * owner's count: the flush used to return on "nothing shared", leaving the owner's message queued (and piling
      * up) until something shared moved in the same level.
      */
@@ -239,7 +239,7 @@ public final class OwnerStateGameTest {
     }
 
     /**
-     * <b>A new owner is told everything, changed or not.</b> What the last owner was told is not
+     * A new owner is told everything, changed or not. What the last owner was told is not
      * something the new one knows — a tamed wolf handed to another player is the case Minecraft has.
      */
     @GameTest(template = "empty", batch = BATCH)

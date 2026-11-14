@@ -36,7 +36,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The physics backend's other modes</b> (doc 61 §3.11): out of the water onto a bank, up a ladder, up off a pool's
+ * The physics backend's other modes (doc 61 §3.11): out of the water onto a bank, up a ladder, up off a pool's
  * bottom, into flight, a sprint ended by a wall, a layered move and a montage's travel — each beside the default
  * backend's, on the level's own ticks, which the physics steps with. A batch each: the pools and walls fill their areas.
  */
@@ -46,7 +46,7 @@ public final class PhysicsModesGameTest {
     private PhysicsModesGameTest() {}
 
     /**
-     * ⭐⭐ <b>A swimmer climbs out onto a bank level with the water</b> (the user, 11-07: the physics one could not get out):
+     * A swimmer climbs out onto a bank level with the water (the user found the physics one could not get out):
      * told of the bank across its way, it is given the climb's speed up, and the frame's end takes the body up with it.
      */
     @GameTest(template = "empty", batch = "es_physics_swim_out", timeoutTicks = 600)
@@ -106,7 +106,7 @@ public final class PhysicsModesGameTest {
     }
 
     /**
-     * ⭐ <b>It climbs a ladder</b>, pressed into the stone behind it, beside the default backend's. The speeds are logged:
+     * It climbs a ladder, pressed into the stone behind it, beside the default backend's. The speeds are logged:
      * the pull up is set after the move, and the frame's end drives the body with it at once, where the default backend
      * takes a tick of gravity off it first (doc 61 §3.11 B).
      */
@@ -167,7 +167,7 @@ public final class PhysicsModesGameTest {
     }
 
     /**
-     * <b>A swimmer on a pool's bottom swims up</b>, as the default backend's does, rather than being held to the bottom as
+     * A swimmer on a pool's bottom swims up, as the default backend's does, rather than being held to the bottom as
      * a body standing on it is.
      */
     @GameTest(template = "empty", batch = "es_physics_swim_up", timeoutTicks = 600)
@@ -220,7 +220,7 @@ public final class PhysicsModesGameTest {
         });
     }
 
-    /** <b>Put in flight, it flies up</b> as the default backend's does: in the air at the velocity flight asks. */
+    /** Put in flight, it flies up as the default backend's does: in the air at the velocity flight asks. */
     @GameTest(template = "empty", batch = "es_physics_fly", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void itFliesUpAsTheDefaultBackends(GameTestHelper helper) {
@@ -259,7 +259,7 @@ public final class PhysicsModesGameTest {
                 });
     }
 
-    /** <b>A sprint ends at a wall</b>, as vanilla's does: the move is told the wall stopped it. */
+    /** A sprint ends at a wall, as vanilla's does: the move is told the wall stopped it. */
     @GameTest(template = "empty", batch = "es_physics_sprint", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aSprintEndsAtAWall(GameTestHelper helper) {
@@ -304,7 +304,7 @@ public final class PhysicsModesGameTest {
     }
 
     /**
-     * <b>A layered move carries it as far as the default backend's</b> — along the ground, and up off it: the move's
+     * A layered move carries it as far as the default backend's — along the ground, and up off it: the move's
      * velocity is the frame's, and the frame's end drives the body with it.
      */
     @GameTest(template = "empty", batch = "es_physics_layered", timeoutTicks = 600)
@@ -373,7 +373,7 @@ public final class PhysicsModesGameTest {
     }
 
     /**
-     * <b>A montage's travel carries it as the default backend's</b> — four blocks along the model's +x, facing +z: the
+     * A montage's travel carries it as the default backend's — four blocks along the model's +x, facing +z: the
      * world's −x. The frames the montage is played on are driven here as the client's driver drives them
      * ({@code ESGameTestHelpers.frameThenTick}); the ticks are the level's.
      */
@@ -432,9 +432,9 @@ public final class PhysicsModesGameTest {
     }
 
     /**
-     * ⭐ <b>A fall lands once, where the feet meet the floor</b> (doc 61 §3.11.2 review M1): dropped from five heights a
-     * sixth of a block apart, so the last tick before the floor ends at every height the old way hung at — the landing
-     * tick's body neither held up in the air nor let into the floor, and no landing twice. Read off the body, which the
+     * A fall lands once, where the feet meet the floor (doc 61 §3.11.2): dropped from five heights a sixth of a block
+     * apart, so the last tick before the floor ends at every height a landing once hung at — the landing tick's body
+     * neither held up in the air nor let into the floor, and no landing twice. Read off the body, which the
      * physics has moved by the time a tick ends; the entity is put on it at the next.
      */
     @GameTest(template = "empty", batch = "es_physics_fall", timeoutTicks = 600)
@@ -498,7 +498,7 @@ public final class PhysicsModesGameTest {
                 });
     }
 
-    /** <b>A jump lands without sinking into the floor</b>: the fall it comes down with ends where it lands. */
+    /** A jump lands without sinking into the floor: the fall it comes down with ends where it lands. */
     @GameTest(template = "empty", batch = "es_physics_jump_land", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aJumpLandsWithoutSinking(GameTestHelper helper) {
@@ -533,9 +533,9 @@ public final class PhysicsModesGameTest {
     }
 
     /**
-     * <b>Put elsewhere by an instant effect, it leaves the crate it stood on be</b> (doc 61 §3.11.2 review M2): what the
-     * frame's start found under it is not under it after the teleport — held to it at the frame's end, it was pulled
-     * back toward the crate and the crate yanked up after it.
+     * Put elsewhere by an instant effect, it leaves the crate it stood on be (doc 61 §3.11.2): what the frame's start
+     * found under it is not under it after the teleport — once held to it at the frame's end, it was pulled back toward
+     * the crate and the crate yanked up after it.
      */
     @GameTest(template = "empty", batch = "es_physics_teleport", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)

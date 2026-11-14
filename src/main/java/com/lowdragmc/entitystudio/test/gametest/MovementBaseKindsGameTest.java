@@ -27,7 +27,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /**
- * <b>Kinds of movement base</b>: the registry, a kind another mod adds carrying a body with nothing in EntityStudio
+ * Kinds of movement base: the registry, a kind another mod adds carrying a body with nothing in EntityStudio
  * changed for it, and the entity kind's pose and point velocity.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -74,8 +74,8 @@ public final class MovementBaseKindsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A kind another mod adds carries a body</b> — found, moved with, turned with and let go of, through the
-     * same calls as an entity, with nothing in EntityStudio knowing it exists.
+     * A kind another mod adds carries a body: found, moved with, turned with and let go of, through the same calls as
+     * an entity, with nothing in EntityStudio knowing it exists.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -128,8 +128,8 @@ public final class MovementBaseKindsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A deck that tips does not turn its rider; a turn on top of the tip turns it by the turn</b> — the turn
-     * since the last capture is {@code now · was⁻¹}: taken the other way round, a quarter turn about the world's up
+     * A deck that tips does not turn its rider; a turn on top of the tip turns it by the turn. The turn since the last
+     * capture is {@code now · was⁻¹}: taken the other way round, a quarter turn about the world's up
      * after a 40° tip reads as about 75°. And a platform re-made under its key (as a client re-spawns an entity
      * under its id) goes on carrying the body from where it was, rather than letting go of it and turning it back
      * by the platform's whole facing.

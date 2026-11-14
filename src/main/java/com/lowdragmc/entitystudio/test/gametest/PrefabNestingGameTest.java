@@ -84,7 +84,7 @@ public final class PrefabNestingGameTest {
     }
 
     /**
-     * <b>Two sides, one answer.</b> The server and the client each read the knight and place its
+     * Two sides, one answer. The server and the client each read the knight and place its
      * sword with their own cache; every object and component of the two copies has to answer to the
      * same id, or a reference sent between the sides names nothing on the other one.
      */
@@ -133,7 +133,7 @@ public final class PrefabNestingGameTest {
     }
 
     /**
-     * <b>Saving the sword reaches the knight</b>, although the knight's own file never moved: its
+     * Saving the sword reaches the knight, although the knight's own file never moved: its
      * template was built from both files, and is rebuilt when either changes.
      */
     @GameTest(template = "empty")
@@ -169,7 +169,7 @@ public final class PrefabNestingGameTest {
     }
 
     /**
-     * <b>One material slot, overridden in the knight, is one change</b> — and the other slots go on
+     * One material slot, overridden in the knight, is one change — and the other slots go on
      * following the sword. The materials are an annotated array that LDLib2 writes, so this is the
      * positional override of doc 42 §5.2 on the shape the game really saves.
      */
@@ -287,7 +287,7 @@ public final class PrefabNestingGameTest {
     }
 
     /**
-     * <b>A rig nested twice is rigged to its own bones, twice.</b> The renderer's bones are an
+     * A rig nested twice is rigged to its own bones, twice. The renderer's bones are an
      * annotated array of references, re-pointed on the saved data when the sword is placed — so the
      * sword in the left hand must not be deformed by the right sword's grip.
      */

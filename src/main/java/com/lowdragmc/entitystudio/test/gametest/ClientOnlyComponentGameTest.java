@@ -21,7 +21,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>A server tree never carries a client-only component</b>, even when the class is in the
+ * A server tree never carries a client-only component, even when the class is in the
  * registry ({@link ESComponentType#clientOnly()}).
  *
  * <p>Why it exists: a prefab with an FX Player on it, loaded in a single-player world. The
@@ -32,7 +32,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * the integrated one gets the same, and that the client kind's {@code onEnable} never runs there.
  *
  * <p>Both doors: the one {@code PrefabInstance} closes as it builds a tree, and the one
- * {@link ESObject#addComponent} closes for a tree that is <b>already live</b> — an importer, a
+ * {@link ESObject#addComponent} closes for a tree that is already live — an importer, a
  * script or the Inspector adding one afterwards would otherwise walk straight past the first.
  *
  * <p>The probe stands in for the real registration on purpose (a test may not depend on the client

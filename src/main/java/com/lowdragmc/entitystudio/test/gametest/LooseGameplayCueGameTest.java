@@ -62,12 +62,12 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Cues not an effect's</b> (doc 33 §30) — put on and taken off by themselves: the authority's list and what each copy
+ * Cues not an effect's (doc 33 §30), put on and taken off by themselves: the authority's list and what each copy
  * plays from it, a client's prediction and how it ends, the minimal list under Mixed, an ability's cues coming off as
  * it ends, and the montage's cue notifies, played on the object the montage animates. What crosses the wire between
  * two processes is {@code es_mp_gameplay_cue}'s.
  *
- * <p>⚠️ Each test registers its notifies under a tag of its own and takes them off again: the registry is global.
+ * <p>Each test registers its notifies under a tag of its own and takes them off again: the registry is global.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class LooseGameplayCueGameTest {
@@ -141,7 +141,7 @@ public class LooseGameplayCueGameTest {
     }
 
     /**
-     * ⭐ <b>A cue put on by itself reaches every copy, and comes off again</b> — the server holds it and plays nothing; a
+     * A cue put on by itself reaches every copy, and comes off again: the server holds it and plays nothing; a
      * copy that sees it plays it While Active from the list (Unreal's {@code PostReplicatedAdd}), each entry once, and
      * Removed only as the last of them goes.
      */
@@ -185,7 +185,7 @@ public class LooseGameplayCueGameTest {
     }
 
     /**
-     * ⭐ <b>A predicted cue is not played twice, and goes when it is refused</b> — Unreal's {@code PredictiveAdd}: played
+     * A predicted cue is not played twice, and goes when it is refused, as Unreal's {@code PredictiveAdd}: played
      * at once; the server's entry under the client's key is not played again on the copy that predicted it, and holds
      * the cue past the catch-up; refused, the prediction takes itself off.
      */
@@ -231,7 +231,7 @@ public class LooseGameplayCueGameTest {
     }
 
     /**
-     * <b>A predicted removal is heard once</b> — Unreal's {@code PredictiveRemove}: Removed at once on the client, and
+     * A predicted removal is heard once, as Unreal's {@code PredictiveRemove}: Removed at once on the client, and
      * not again when the server's list arrives without it.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -263,7 +263,7 @@ public class LooseGameplayCueGameTest {
     }
 
     /**
-     * ⭐ <b>Under Mixed, a copy not sent the effects plays their cues from the minimal list</b> — Unreal's
+     * Under Mixed, a copy not sent the effects plays their cues from the minimal list, Unreal's
      * {@code MinimalReplicationGameplayCues}, which the owner's copy skips: it plays them from the effects it is sent,
      * once.
      */
@@ -310,7 +310,7 @@ public class LooseGameplayCueGameTest {
                     "both let go of the tag",
                     !watcher.isGameplayCueActive(tag) && !owner.isGameplayCueActive(tag));
 
-            // ⚠️ two effects playing the one cue: the first coming off leaves it on for the others too
+            // two effects playing the one cue: the first coming off leaves it on for the others too
             int first = server.applyEffect(EffectSpec.of(def), 0);
             int second = server.applyEffect(
                     EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:lcgt_mixed_b")
@@ -337,7 +337,7 @@ public class LooseGameplayCueGameTest {
     }
 
     /**
-     * <b>An ability's cue comes off as it ends</b> — Unreal's {@code TrackedGameplayCues}: Add GameplayCue To Owner with
+     * An ability's cue comes off as it ends, as Unreal's {@code TrackedGameplayCues}: Add GameplayCue To Owner with
      * Remove On Ability End, and not without it.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -454,10 +454,9 @@ public class LooseGameplayCueGameTest {
     }
 
     /**
-     * ⭐ <b>A montage's cue plays on the object the montage animates</b> — Unreal's {@code AnimNotify_GameplayCue}, which
-     * sets its mesh as the attach component ({@code AnimNotify_GameplayCue.cpp:55}): an FX with no bone is put on that
-     * object, offset in its frame, as the FX notify it stands in for put it; on this copy alone, with or without an
-     * ability system.
+     * A montage's cue plays on the object the montage animates, as Unreal's {@code AnimNotify_GameplayCue} sets its
+     * mesh as the attach component: an FX with no bone is put on that object, offset in its frame, as the FX notify it
+     * stands in for put it; on this copy alone, with or without an ability system.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -561,8 +560,8 @@ public class LooseGameplayCueGameTest {
     }
 
     /**
-     * <b>A looping cue's sound plays until it comes off, then fades as the row says</b> — Unreal's
-     * {@code LoopingFadeOutDuration} / {@code LoopingFadeVolumeLevel}; the removal's sound plays once.
+     * A looping cue's sound plays until it comes off, then fades as the row says (Unreal's
+     * {@code LoopingFadeOutDuration} / {@code LoopingFadeVolumeLevel}); the removal's sound plays once.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

@@ -39,13 +39,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /**
  * A vanilla entity carrying EntityStudio content — the point of {@link IESEntity}.
  *
- * <p>The subject is a pig on purpose. It is not one of our entity types, it has no prefab of its
- * own, nobody wrote a line of code for it, and it should be able to wear a pair of wings anyway.
- * If that works, "attach our content to an arbitrary entity" is real rather than aspirational.
+ * <p>The subject is a pig on purpose: not one of our entity types, no prefab of its own, no code
+ * written for it, and it should be able to wear a pair of wings anyway.
  *
- * <p>What these deliberately do <b>not</b> check is the drawing: a dedicated server has no
- * renderer, and the trees are never built here because the server resolves no assets. That is
- * covered by a UI scenario, and it is a different question from the one this file answers.
+ * <p>What these deliberately do <b>not</b> check is the drawing: a dedicated server has no renderer
+ * and asks for no drawing assets. That is covered by a UI scenario.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ESMountGameTest {
@@ -133,11 +131,10 @@ public final class ESMountGameTest {
      * The server builds the <b>tree</b> and asks for nothing that only exists to be looked at (doc 17
      * §3': the tree is entity data, only the assets are client-only).
      *
-     * <p>⚠️ The version before this served no tree, so nothing could ask for anything and its zero
-     * proved nothing. Now the library answers the tree and would take any other question, and the
-     * same components are shown to ask for drawing assets as soon as something resolves them — so
-     * the server's zero is the server not asking. (That a server's library would refuse them anyway
-     * is {@code ESAssetsTest}'s.)
+     * <p>The library answers the tree and would take any other question, and the same components are
+     * first shown to ask for drawing assets as soon as something resolves them — so the server's zero
+     * is the server not asking, not a library with nothing to give. (That a server's library would
+     * refuse them anyway is {@code ESAssetsTest}'s.)
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -214,10 +211,9 @@ public final class ESMountGameTest {
      * Reading an entity's mounts must not <b>create</b> anything on it.
      *
      * <p>{@code AttachmentHolder.getData} is a write: on a miss it allocates the holder's attachment
-     * map, stores the default, and calls {@code syncData}. Since the tick hook asks every entity in
-     * the world whether it carries anything, using it turned "carry nothing, cost nothing" into
-     * every cow in the world permanently holding an attachment and having a payload broadcast for
-     * it — and then riding in every future pairing bundle sent to every player who tracks it.
+     * map, stores the default, and calls {@code syncData}. The tick hook asks every entity in the
+     * world whether it carries anything, so using it would leave every cow holding an attachment, with
+     * a payload broadcast for it and riding in every pairing bundle to every player who tracks it.
      *
      * <p>{@code hasData} is the observable: it is true only once something is actually stored.
      */
@@ -284,22 +280,19 @@ public final class ESMountGameTest {
     /**
      * <b>Changing a mount's flags takes effect, and it does so without rebuilding the tree.</b>
      *
-     * <p>⚠️ The regression this pins is the worst failure this codebase can produce, and it was
-     * live: ownership was read once and frozen into the tree at the mover's first tick,
-     * while {@code ESEntityRuntime.drivingMover} read the mount's flags every time. Since
-     * {@code sync} rebuilds a tree only when the <b>prefab</b> changes, clearing {@code CONTROL}
-     * left the two permanently disagreeing — {@code DrivenEntities} stopped suppressing vanilla
-     * movement while the mover went on owning the body, so <b>two things moved one entity</b>. That
-     * throws nothing and logs nothing; it presents as a body travelling at twice the speed it
-     * animates at. Setting {@code CONTROL} did the mirror image and froze the body instead.
+     * <p>Ownership was once read a single time and frozen into the tree at the mover's first tick, while
+     * {@code ESEntityRuntime.drivingMover} read the mount's flags every time. Since {@code sync}
+     * rebuilds a tree only when the <b>prefab</b> changes, clearing {@code CONTROL} left the two
+     * disagreeing for good: {@code DrivenEntities} stopped suppressing vanilla movement while the
+     * mover went on owning the body, so <b>two things moved one entity</b> — nothing thrown or logged,
+     * a body travelling at twice the speed it animates at. Setting {@code CONTROL} froze the body.
      *
-     * <p>Both directions are checked, because the fix has an easy half and a hard half: dropping
-     * ownership is a bit flip, while taking it back also has to undo the demotion to a proxy that
-     * {@code adoptProxyRoleIfNotOurs} performs and never reverses.
+     * <p>Both directions are checked: dropping ownership is a bit flip, while taking it back also has
+     * to undo the demotion to a proxy that {@code adoptProxyRoleIfNotOurs} performs and never
+     * reverses.
      *
-     * <p>The tree identity is asserted too. Rebuilding on a flag change would make this pass and
-     * would throw away every playhead, every state machine and every bit of replicated state the
-     * mount was holding — a fix whose cost is invisible to the test it was written for.
+     * <p>The tree identity is asserted too: rebuilding on a flag change would pass the rest and throw
+     * away every playhead, state machine and bit of replicated state the mount was holding.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -339,7 +332,7 @@ public final class ESMountGameTest {
      * <b>A mount named wrongly and then rightly is built at once</b>, not after the wait a missing prefab earns: the
      * wait is for the prefab that was missing. Taken from {@code es_spider}, which "cleared" its mount by mounting a
      * prefab called {@code clear} — and the next scenario's mount under the same id reached the server and not its
-     * client, which had tried the missing one last (2026-10-03).
+     * client, which had tried the missing one last.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -371,19 +364,16 @@ public final class ESMountGameTest {
      * <b>A reload drops the tree and the next tick builds it again</b> — {@code /es reload}, the
      * authoring loop's "I changed the prefab, show me".
      *
-     * <p>⚠️⚠️ <b>The half worth asserting is that it comes BACK.</b> Dropping trees is one line and
-     * cannot fail; what the whole feature rests on is {@code ESEntityRuntime.sync} noticing it has a
-     * mount with no tree and rebuilding from the library — and the failure if it did not is a
-     * character that simply vanishes off its wearer, with nothing logged. So this asserts a tree
-     * exists afterwards, that it is a <b>different object</b> (or nothing was reloaded at all, which
-     * would pass every other check here), and that the mount itself survived — the mounts are entity
-     * data and a reload must not disturb them, or an author would have to dress up again every time.
+     * <p><b>The half worth asserting is that it comes BACK.</b> Dropping trees cannot fail; the feature
+     * rests on {@code ESEntityRuntime.sync} noticing a mount with no tree and rebuilding from the
+     * library, and without it a character silently vanishes off its wearer. So this asserts a tree
+     * exists afterwards, that it is a <b>different object</b> (or nothing was reloaded at all), and
+     * that the mount itself survived — mounts are entity data, or an author would have to dress up
+     * again after every reload.
      *
-     * <p>⚠️⚠️ <b>Alone in its own batch</b>, for {@code EntityLifecycleGameTest.ALONE}'s reason: the
-     * reload is level-wide, and GameTest runs a batch's tests side by side in one level. Every test
-     * beside it had its trees dropped and rebuilt mid-run, losing whatever it had set on them — the
-     * state audit's probe (never published, "expected 0, got 1") and the ceiling pig's gravity (off
-     * the ceiling, eyes out of the water). Both had been put down as placement flakes.
+     * <p><b>Alone in its own batch</b>: the reload is level-wide, and GameTest runs a batch's tests side
+     * by side in one level, so every test beside it had its trees dropped and rebuilt mid-run, losing
+     * whatever it had set on them — which once read as placement flakes in two unrelated tests.
      */
     @GameTest(template = "empty", batch = RELOAD_ALONE)
     @PrefixGameTestTemplate(false)
@@ -412,11 +402,10 @@ public final class ESMountGameTest {
     /**
      * <b>{@code skin}: replace the look, leave the behaviour entirely alone.</b>
      *
-     * <p>The cell the old {@code ADDITIVE < MODIFY < REPLACE_RENDER} ladder could not express at all,
-     * and the most ordinary thing anyone wants a custom model for — draw a vanilla mob with our rig
-     * and let its own AI keep walking it. Under the ladder, asking to replace the render also took
-     * the movement, so a character prefab on a zombie cancelled vanilla's {@code travel} and then
-     * drove the body with a mover nothing was feeding: a zombie standing perfectly still.
+     * <p>The most ordinary thing anyone wants a custom model for — draw a vanilla mob with our rig
+     * and let its own AI keep walking it — and one the old {@code ADDITIVE < MODIFY < REPLACE_RENDER}
+     * ladder could not express: replacing the render also took the movement, so a character prefab on
+     * a zombie left it standing perfectly still.
      *
      * <p>The mover is still <i>there</i> and still reporting — that is what lets an Animation
      * Blueprint on the skin blend on the host's real speed. It simply may not push.

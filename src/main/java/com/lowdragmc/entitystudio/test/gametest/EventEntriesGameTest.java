@@ -49,9 +49,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>An event entry is a subscription</b> (doc 41 §6.6) — the new entries run on the body they are
- * about, through the same delegates Java subscribes to: the body that <i>walked into</i> something,
- * the body that <i>dealt</i> damage. Both are the halves that had no entry at all.
+ * An event entry is a subscription (doc 41 §6.6): the new entries run on the body they are about, through the same
+ * delegates Java subscribes to — the body that walked into something, the body that dealt damage. Both are the halves
+ * that had no entry at all.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class EventEntriesGameTest {
@@ -152,9 +152,8 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The body that walked in runs its own {@code On Actor Begin Overlap}</b> — with no volume
-     * of its own and nothing on the trigger's tree listening for it. Then {@code On Actor End Overlap}
-     * when it leaves.
+     * The body that walked in runs its own {@code On Actor Begin Overlap}, with no volume of its own and nothing on the
+     * trigger's tree listening for it; then {@code On Actor End Overlap} when it leaves.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -196,8 +195,8 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The body that dealt damage runs {@code On Instigated Any Damage}</b> — Unreal's
-     * {@code OnInstigatedAnyDamage} — for damage dealt by Minecraft's own path, not only ours.
+     * The body that dealt damage runs {@code On Instigated Any Damage} (Unreal's {@code OnInstigatedAnyDamage}), for
+     * damage dealt by Minecraft's own path, not only ours.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -257,12 +256,12 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The gate: a poison cloud</b> (doc 41 §17.5 C2) — an ordinary pig walks into it and is
-     * told so once, loses a heart a second while it stays, and is told once that it left, after which
-     * the cloud leaves it alone. Built from the pieces an author has: a trigger, a script, a timer.
+     * The gate, a poison cloud (doc 41 §17.5 C2): an ordinary pig walks into it and is told so once, loses a heart a
+     * second while it stays, and is told once that it left, after which the cloud leaves it alone. Built from the
+     * pieces an author has: a trigger, a script, a timer.
      *
-     * <p>⚠️ "A second" is read off the ticks the health went down on, not off a total: a total of
-     * three passes as easily for three bites in one tick as for one bite every twenty.
+     * <p>"A second" is read off the ticks the health went down on, not off a total: a total of three passes as easily
+     * for three bites in one tick as for one bite every twenty.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -333,12 +332,11 @@ public final class EventEntriesGameTest {
     // ---- entries are subscriptions: when they subscribe, and what they are owed ------------------
 
     /**
-     * ⭐⭐ <b>A script that starts while its body is already inside something is told it is</b> — after
-     * its Begin Play, as Unreal tells a freshly spawned actor what it is already touching
-     * ({@code UpdateInitialOverlaps}, {@code Actor.cpp:4801}).
+     * A script that starts while its body is already inside something is told it is, after its Begin Play, as Unreal
+     * tells a freshly spawned actor what it is already touching ({@code AActor::UpdateInitialOverlaps}).
      *
-     * <p>⚠️ Without it the script hears the end of an overlap it never heard begin — the entity-level
-     * begin went out before the script had subscribed, and is never sent again while the two stay.
+     * <p>Without it the script hears the end of an overlap it never heard begin: the entity-level begin went out before
+     * the script had subscribed, and is never sent again while the two stay.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -378,9 +376,9 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐ <b>An overlap that ends during Begin Play is heard neither beginning nor ending</b> — it was owed as a
-     * begin, told after Begin Play, and its end strikes it off. Told the end alone, a script counting what it
-     * stands in went below zero; Unreal has no such case, nothing overlapping before BeginPlay.
+     * An overlap that ends during Begin Play is heard neither beginning nor ending: it was owed as a begin, told after
+     * Begin Play, and its end strikes it off. Told the end alone, a script counting what it stands in went below zero;
+     * Unreal has no such case, nothing overlapping before BeginPlay.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -428,11 +426,9 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The tree changing shape under an open overlap does not tell the script it began again</b> — the
-     * sources are looked for again, and one still there keeps its subscription and what it was already told.
-     *
-     * <p>⚠️ Subscribing everything afresh owed every open overlap once more, and a script counting what it
-     * stands in counted the one it was in twice.
+     * The tree changing shape under an open overlap does not tell the script it began again: the sources are looked for
+     * again, and one still there keeps its subscription and what it was already told. Subscribing everything afresh
+     * owed every open overlap once more, and a script counting what it stands in counted the one it was in twice.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -492,9 +488,8 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Every declared event has its text</b> — its name, its filters', its pins' and its description.
-     * The Event node draws all of it from the declaration, so the language checks that read node classes
-     * never see any of it.
+     * Every declared event has its text: its name, its filters', its pins' and its description. The Event node draws
+     * all of it from the declaration, so the language checks that read node classes never see any of it.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -551,8 +546,8 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A script saved over is subscribed once, and a switched-off one not at all</b> — every
-     * rebuild of the runner drops what the last one subscribed before subscribing again.
+     * A script saved over is subscribed once, and a switched-off one not at all: every rebuild of the runner drops what
+     * the last one subscribed before subscribing again.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -577,10 +572,8 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⭐ <b>The first event after a save runs the saved graph</b> — the handler reads its entries after
-     * the runner has resolved, which is where the save is noticed.
-     *
-     * <p>⚠️ Read before, it held the old graph's nodes, and ran them on the new runner.
+     * The first event after a save runs the saved graph: the handler reads its entries after the runner has resolved,
+     * which is where the save is noticed. Read before, it held the old graph's nodes and ran them on the new runner.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -607,9 +600,9 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * ⚠️ <b>A script switched off lets go of every event it hears whatever one's unsubscribe throws</b> — said once by
-     * the side and the event, as Bind Event's are, and the rest go on: the other event let go of, and the script's own
-     * going — its tasks — after. One that threw used to leave the rest subscribed and stop the script's going there.
+     * A script switched off lets go of every event it hears whatever one's unsubscribe throws: said once by the side
+     * and the event, as Bind Event's are, and the rest go on (the other event let go of, then the script's own going,
+     * its tasks). One that threw used to leave the rest subscribed and stop the script's going there.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

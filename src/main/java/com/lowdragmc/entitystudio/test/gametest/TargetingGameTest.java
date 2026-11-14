@@ -60,10 +60,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>Targeting presets</b> (doc 41 §10.6) — Unreal's Targeting System: select, filter, sort; now or over ticks.
+ * Targeting presets (doc 41 §10.6) — Unreal's Targeting System: select, filter, sort; now or over ticks.
  *
- * <p>⭐ The gate is {@link #aLockOnPicksTheNearestFoeItCanSee}. ⚠️ Every search test is its own batch: an
- * area search finds whatever stands in it, and the next test's pigs stand a few blocks away.
+ * <p>Every search test is its own batch: an area search finds whatever stands in it, and the next test's pigs stand a
+ * few blocks away.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class TargetingGameTest {
@@ -71,8 +71,8 @@ public class TargetingGameTest {
     private static final float EPS = 1e-4f;
 
     /**
-     * ⚠️ Every body a test here made is taken away at its end: they stand outside the one-block structure,
-     * which the runner does not clear, and the next batch's area search — or trigger — would find them.
+     * Every body a test here made is taken away at its end: they stand outside the one-block structure, which the
+     * runner does not clear, and the next batch's area search — or trigger — would find them.
      */
     private static void gone(Entity... bodies) {
         for (Entity body : bodies) {
@@ -87,7 +87,7 @@ public class TargetingGameTest {
         return sheep;
     }
 
-    /** A lock-on: everything within six blocks, foes only, alive, in sight, nearest first. */
+    /** A lock-on: everything within {@code radius}, foes only, alive, in sight, nearest first. */
     private static TargetingPreset lockOn(float radius) {
         AoeSelection area = new AoeSelection();
         area.shapeType = AoeSelection.Shape.SPHERE;
@@ -98,15 +98,15 @@ public class TargetingGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The C5 gate: lock on to the nearest foe.</b> The nearest body is an ally, the next is behind a
-     * wall; the one picked is the nearest foe in sight, and a farther foe in sight comes after it.
+     * Lock on to the nearest foe. The nearest body is an ally, the next is behind a wall; the one picked is the nearest
+     * foe in sight, and a farther foe in sight comes after it.
      */
     @GameTest(template = "empty", batch = "c5_lock_on")
     @PrefixGameTestTemplate(false)
     public static void aLockOnPicksTheNearestFoeItCanSee(GameTestHelper helper) {
         buildFloor(helper);
         Entity source = pig(helper, new BlockPos(2, 2, 2));
-        // ⚠️ Sheep, and a preset that keeps only sheep: every earlier batch leaves its pigs standing around
+        // Sheep, and a preset that keeps only sheep: every earlier batch leaves its pigs standing around
         // this spot, and a lock-on is exactly the search that would pick the nearest of them
         Entity ally = sheep(helper, new BlockPos(3, 2, 3));
         Entity walled = sheep(helper, new BlockPos(2, 2, 4));
@@ -174,7 +174,7 @@ public class TargetingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A trace from the source along its look</b>: every body on the line, nearest first, once each; a body
+     * A trace from the source along its look: every body on the line, nearest first, once each; a body
      * off the line is not met.
      */
     @GameTest(template = "empty", batch = "c5_trace")
@@ -205,7 +205,7 @@ public class TargetingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Async: on the tick, and taken back before it.</b> A queued search completes on the next tick and
+     * Async: on the tick, and taken back before it. A queued search completes on the next tick and
      * calls back once; one removed first never calls back; one requeued calls back every round; and with no
      * budget a three-task preset takes three ticks — one task a tick, never none.
      */
@@ -230,7 +230,7 @@ public class TargetingGameTest {
                 Targeting.startAsync(self, TargetingSourceContext.of(source), List.of(), done -> called[1]++);
         int waiting = Targeting.queued();
         assertTrue(helper, "a queued search can be taken back", Targeting.remove(removed));
-        // ⚠️ out of the queue NOW — the flag alone would keep it from running, and queued() is the leak reading
+        // out of the queue NOW — the flag alone would keep it from running, and queued() is the leak reading
         assertEq(helper, "and is out of the queue at once, not at the next tick", waiting - 1, Targeting.queued());
         Targeting.tick();
         assertEq(helper, "⭐ and then never calls back", 0, called[1]);
@@ -311,7 +311,7 @@ public class TargetingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Sorts add up; filters keep the order.</b> Two sorts rank by the sum of both, each counted from 0 to
+     * Sorts add up; filters keep the order. Two sorts rank by the sum of both, each counted from 0 to
      * 1 against its own largest (Unreal's {@code TargetingSortTask_Base}); a filter after them keeps what
      * stays in order, where Unreal's swap-removal moves the last into the hole.
      */
@@ -329,7 +329,7 @@ public class TargetingGameTest {
         first.order.addAll(bodies);
         second.order.addAll(bodies);
         // first: 10 20 30 40 → 0.25 0.5 0.75 1; second: 0.4 0 0 0 → 1 0 0 0; totals 1.25 0.5 0.75 1.
-        // ⚠️ Scales far apart on purpose: summed raw, the first sort's tens would drown the second's 0.4
+        // Scales far apart on purpose: summed raw, the first sort's tens would drown the second's 0.4
         first.raw.addAll(List.of(10f, 20f, 30f, 40f));
         second.raw.addAll(List.of(0.4f, 0f, 0f, 0f));
         List<Entity> ranked = Targeting.execute(
@@ -401,7 +401,7 @@ public class TargetingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An ability that locks on and strikes</b>: {@code Perform Targeting} resolves its preset through the
+     * An ability that locks on and strikes: {@code Perform Targeting} resolves its preset through the
      * body's library, and its target data goes straight into {@code Apply Gameplay Effect To Target} — now,
      * and with {@code Allow Async} on the tick after.
      */
@@ -511,7 +511,7 @@ public class TargetingGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A character's script locks on too</b> — {@code Perform Targeting} now, and with
+     * A character's script locks on too — {@code Perform Targeting} now, and with
      * {@code Use Async Targeting} resumed from the tick that finishes the search (Unreal's async action), unless the
      * script stops first; {@code Perform Filtering} over what a search found; and {@code Send Gameplay Event} sends a
      * payload made by {@code Make Gameplay Event Data} under its tag.
@@ -584,7 +584,7 @@ public class TargetingGameTest {
         assertTrue(helper, "another async search started", script.callCustomScriptEvent("search_async"));
         assertEq(helper, "and is waiting in the queue", queued + 1, Targeting.queued());
         script.setEnabled(false);
-        // ⚠️ the queue, not the marks: a switched-off script ignores what its tasks fire anyway, so the marks would
+        // the queue, not the marks: a switched-off script ignores what its tasks fire anyway, so the marks would
         // stay put even if the search went on
         assertEq(helper, "⭐ the script switched off took its search out of the queue", queued, Targeting.queued());
         gone(caster, foe);

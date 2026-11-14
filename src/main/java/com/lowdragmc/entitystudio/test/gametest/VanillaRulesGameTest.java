@@ -29,22 +29,17 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Minecraft's behaviours as dials the ability system owns</b> — doc 33 §18.
+ * Minecraft's behaviours as dials the ability system owns — doc 33 §18.
  *
- * <h2>⚠️ Three settings, not two</h2>
+ * <p>Each rule is tested at 1 (untouched — the body behaves exactly like one with no ability system), at 0 (the
+ * behaviour does not happen) and, where the arithmetic is visible, at a half. The third is the one that matters: a
+ * dial that was secretly a boolean passes the first two and fails it, and "halve their armour for ten seconds" is what
+ * an author wants to write.
  *
- * <p>Each rule is tested at <b>1</b> (untouched — the body behaves exactly like one with no ability
- * system at all), at <b>0</b> (the behaviour does not happen) and, where the arithmetic is visible,
- * at <b>a half</b>. The third is the one that matters: a build where every dial was secretly a
- * boolean passes the first two and fails the third, and a boolean is precisely what this layer must
- * not be — "halve their armour for ten seconds" is the thing an author actually wants to write.
- *
- * <h2>⚠️⚠️ Why every one of these is a world test</h2>
- *
- * <p>Armour reduction is {@code LivingEntity.actuallyHurt}'s, the invulnerability window is a field
- * on the entity, the attribute bridge pushes an {@code AttributeModifier} onto Minecraft's own map,
- * and the point of the exercise is that {@code getHealth()} — the number a player can see — moves by
- * what the dials said. A unit test can check the arithmetic and none of that.
+ * <p>World tests because armour reduction is {@code LivingEntity.actuallyHurt}'s, the invulnerability window is a field
+ * on the entity, the attribute bridge pushes an {@code AttributeModifier} onto Minecraft's own map, and the point is
+ * that {@code getHealth()} — the number a player sees — moves by what the dials said. A unit test can check only the
+ * arithmetic.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class VanillaRulesGameTest {
@@ -123,20 +118,16 @@ public class VanillaRulesGameTest {
         });
         var system = component.owner().getComponent(AbilitySystemComponent.class);
         var attacker = pig(helper, new BlockPos(5, 2, 5));
-        // ⚠️ One tick, because the bridge cannot install until the body is in a world — the
+        // One tick, because the bridge cannot install until the body is in a world — the
         // component is built before its entity exists, which is true of every prefab.
         frameThenTick(pig);
         return new Fixture(pig, system, attacker);
     }
 
     /**
-     * A hit from a body, which is what a hit normally is.
-     *
-     * <p>⚠️⚠️⚠️ <b>With an attacker, and that is not decoration.</b> A hit with
-     * nobody on it is {@code generic()}, and {@code minecraft:generic} is in the
-     * {@code bypasses_armor} tag — so the first cut of the armour tests hit with something armour
-     * was never going to stop, and "the dial at zero means all of it lands" passed against a build
-     * that did nothing at all.
+     * A hit from a body, which is what a hit normally is. With an attacker on purpose: a hit with nobody on it is
+     * {@code generic()}, and {@code minecraft:generic} is in the {@code bypasses_armor} tag — the first cut of the
+     * armour tests hit with that, and "the dial at zero means all of it lands" passed against a build that did nothing.
      */
     private static void hurtBy(Fixture f, float amount) {
         f.body().invulnerableTime = 0;
@@ -151,13 +142,10 @@ public class VanillaRulesGameTest {
     // ---- the default is "exactly like Minecraft" ----------------------------------------------
 
     /**
-     * ⭐ <b>The claim that makes all the rest safe to ship.</b> A body that has an ability system and
-     * has said nothing about any of this behaves like a body that has none: armour reduces, the hurt
-     * cooldown eats the second hit, falling hurts.
-     *
-     * <p>⚠️ Without this, "granting the vanilla set costs nothing" is an assertion nobody has
-     * checked — and the failure mode of getting it wrong is every enchantment, potion and shield in
-     * the game quietly doing nothing on any body with an ability system.
+     * The claim that makes the rest safe to ship: a body that has an ability system and has said nothing about any of
+     * this behaves like a body that has none — armour reduces, the hurt cooldown eats the second hit, falling hurts.
+     * Getting it wrong would leave every enchantment, potion and shield quietly doing nothing on any body with an
+     * ability system.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -182,15 +170,11 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>And a body that was never granted the set at all.</b> Every other test here has
-     * {@code es:vanilla} because it is granted by default — so nothing in the file could tell
-     * "the dial is at one" from "there is no dial", and those two must not be the same thing:
-     * a prefab written before any of this existed, or one whose author trimmed its attribute sets,
-     * would otherwise have <b>no armour, no shield, no absorption and no fall damage</b>, with
-     * nothing anywhere saying why.
-     *
-     * <p>A mutation making the missing case read zero survived this entire file until this test
-     * existed. It is the single most dangerous line in the layer and it is one ternary.
+     * And a body that was never granted the set at all. Every other test here has {@code es:vanilla}, granted by
+     * default, so nothing else could tell "the dial is at one" from "there is no dial" — and they must not be the same:
+     * a prefab written before any of this existed, or one whose author trimmed its attribute sets, would otherwise have
+     * no armour, no shield, no absorption and no fall damage, with nothing saying why. A mutation making the missing
+     * case read zero survived the rest of this file: the most dangerous line in the layer, and it is one ternary.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -224,7 +208,7 @@ public class VanillaRulesGameTest {
 
     // ---- the number ---------------------------------------------------------------------------
 
-    /** ⭐ A hit the world produced, worth what the author's effect says rather than what Minecraft said. */
+    /** A hit the world produced, worth what the author's effect says rather than what Minecraft said. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anIncomingEffectDecidesWhatAVanillaHitIsWorth(GameTestHelper helper) {
@@ -257,8 +241,8 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A hit we worked out ourselves is not worked out twice.</b> Our own damage path runs an
-     * execution and then hands the answer to {@code hurt()}, which arrives at the very same bridge.
+     * A hit we worked out ourselves is not worked out twice. Our own damage path runs an execution and then hands the
+     * answer to {@code hurt()}, which arrives at the very same bridge.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -300,10 +284,9 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The whole point of the layer.</b> A lasting gameplay effect turns a dial, the world
-     * behaves differently while it is on, and when it comes off the world goes back. Nothing here
-     * knows anything about vanilla damage: it is a modifier on an attribute, applied and removed by
-     * the same machinery as every other buff in the game.
+     * The whole point of the layer: a lasting gameplay effect turns a dial, the world behaves differently while it is
+     * on, and when it comes off the world goes back. Nothing here knows about vanilla damage: it is a modifier on an
+     * attribute, applied and removed by the same machinery as every other buff.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -347,8 +330,8 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⭐ <b>And at a half it takes off half as much.</b> This is the assertion a boolean cannot pass,
-     * and the reason this layer is attributes rather than switches.
+     * And at a half it takes off half as much: the assertion a boolean cannot pass, and the reason this layer is
+     * attributes rather than switches.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -372,7 +355,7 @@ public class VanillaRulesGameTest {
     // ---- the hurt cooldown --------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️⚠️ At zero ticks, two hits in one tick both land. Minecraft's twenty are its rate limit for
+     * At zero ticks, two hits in one tick both land. Minecraft's twenty are its rate limit for
      * its own melee; a body paced by ability cooldowns has its own, and two stacked means the second
      * silently does nothing — {@code hurt()} returns false and no layer reports it.
      */
@@ -393,7 +376,7 @@ public class VanillaRulesGameTest {
     // ---- how being struck looks and sounds ---------------------------------------------------
 
     /**
-     * ⭐ <b>The hurt sound is the struck body's to say</b> — whatever struck it: Minecraft's whole for a body with no
+     * The hurt sound is the struck body's to say — whatever struck it: Minecraft's whole for a body with no
      * ability system, as its dial says for one with. What the damage event's sound is scaled by (LivingEntityMixin).
      */
     @GameTest(template = "empty")
@@ -423,8 +406,8 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⭐ <b>The hurt tilt is the struck body's camera's to say</b> (the user, 10-27, and 11-08: not the ability system's)
-     * — whatever struck it: Minecraft's whole for a body with no camera of ours, its camera's number for one with. What
+     * The hurt tilt is the struck body's camera's to say (the user's ruling: not the ability system's) — whatever
+     * struck it: Minecraft's whole for a body with no camera of ours, its camera's number for one with. What
      * the client's tilt is scaled by (GameRendererMixin).
      */
     @GameTest(template = "empty")
@@ -470,9 +453,8 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⚠️⚠️ And at a half it moves half as far. The test above it takes the "cancel outright" branch
-     * and never reaches the arithmetic — a mutation that read the dial and then ignored it survived
-     * the whole file until this existed.
+     * And at a half it moves half as far. The test above takes the "cancel outright" branch and never reaches the
+     * arithmetic — a mutation that read the dial and then ignored it survived the rest of this file.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -511,9 +493,9 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⚠️ And at a half it costs half — feather fall and immunity are the same dial at two settings.
+     * And at a half it costs half — feather fall and immunity are the same dial at two settings.
      *
-     * <p>⚠️⚠️ Thirteen blocks on purpose: vanilla's {@code calculateFallDamage} takes the ceiling of
+     * <p>Thirteen blocks on purpose: vanilla's {@code calculateFallDamage} takes the ceiling of
      * {@code (distance − 3) × multiplier}, so a drop that is not a multiple of two makes "half"
      * round and the assertion unreadable. Ten halves cleanly; nine would not.
      */
@@ -565,7 +547,7 @@ public class VanillaRulesGameTest {
         f.body().heal(4f);
 
         assertEq(helper, "four became eight", 14f, f.health(), EPS);
-        // ⚠️ A tick, and the asymmetry is real: damage has a Post event to mirror from and healing
+        // A tick, and the asymmetry is real: damage has a Post event to mirror from and healing
         // has none, so a heal Minecraft caused reaches our reading on the next reconcile rather than
         // immediately. Asserted so that the latency is a stated property and not a surprise.
         frameThenTick(f.pig);
@@ -621,9 +603,8 @@ public class VanillaRulesGameTest {
     // ---- our attributes, seen by Minecraft -----------------------------------------------------
 
     /**
-     * ⭐ <b>Our ceiling drives Minecraft's, with nothing to declare.</b> A buff on
-     * {@code es:max_health} shows up as more hearts; a body with no buff contributes nothing and so
-     * needs no switch.
+     * Our ceiling drives Minecraft's, with nothing to declare: a buff on {@code es:max_health} shows up as more hearts;
+     * a body with no buff contributes nothing and so needs no switch.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -653,10 +634,10 @@ public class VanillaRulesGameTest {
                         .amount(),
                 EPS);
 
-        // ⚠️⚠️⚠️ And it STAYS thirty. The reconcile runs every tick and reads Minecraft's ceiling
-        // back into our base; reading the whole value rather than Minecraft's own base would fold
-        // our own buff back in — 30, then 40, then 50, once a tick, for ever. A mutation survived
-        // exactly this, because one frame after the modifier goes on the two readings agree.
+        // And it STAYS thirty. The reconcile runs every tick and reads Minecraft's ceiling back
+        // into our base; reading the whole value, our own modifier included, would fold our buff
+        // back in — 30, then 40, then 50, once a tick, for ever. A mutation survived exactly this,
+        // because one frame after the modifier goes on the two readings agree.
         for (int i = 0; i < 3; i++) {
             frameThenTick(f.pig);
         }
@@ -689,9 +670,8 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Blocks per second here, blocks per tick there.</b> The one link with a scale on it, and
-     * the one whose absence would look like "the speed attribute is broken" rather than like a unit
-     * mistake — everything would be twenty times too fast.
+     * Blocks per second here, blocks per tick there. The one link with a scale on it, whose absence would look like
+     * "the speed attribute is broken" rather than a unit mistake — everything twenty times too fast.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

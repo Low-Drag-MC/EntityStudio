@@ -37,7 +37,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * answered), and how it is taken back (caught up once the server's answer is in, or rejected) — which is what
  * lets a cost and a cooldown land the moment the button is pressed.
  *
- * <p>⚠️ The server's answer is played through the fields a client reads — see {@link AbilityCopies}; the
+ * <p>The server's answer is played through the fields a client reads — see {@link AbilityCopies}; the
  * acknowledgement is the owner-only ring, read last.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -82,7 +82,7 @@ public class EffectPredictionGameTest {
     }
 
     /**
-     * ⭐ <b>The cost and the cooldown land on the client the moment it commits</b>, and the server's answer
+     * <b>The cost and the cooldown land on the client the moment it commits</b>, and the server's answer
      * replaces them without spending twice: until the key is caught up the two sit side by side (Unreal's
      * way), and the acknowledgement arrives with the answer.
      */
@@ -165,7 +165,7 @@ public class EffectPredictionGameTest {
                     "a second press is refused right here",
                     !owner.checkAbilityCost(handle) || !owner.checkAbilityCooldown(handle));
 
-            // ⚠️ and nothing more is predicted under a key the server has answered: nothing would take it back
+            // and nothing more is predicted under a key the server has answered: nothing would take it back
             assertTrue(helper, "the key is answered", owner.isAcknowledged(key.current()));
             try (ScopedPredictionWindow ignored = ScopedPredictionWindow.reinstall(owner, key)) {
                 assertTrue(helper, "a cost under it is not predicted", !owner.applyEffectToSelf(cost()));
@@ -200,7 +200,7 @@ public class EffectPredictionGameTest {
 
     /**
      * <b>What a client may not predict</b>: anything outside a window — Unreal's commit after a latent action
-     * answers true and changes nothing — and a periodic effect even inside one ({@code AbilitySystemComponent.cpp:1021-1033}).
+     * answers true and changes nothing — and a periodic effect even inside one ({@code ApplyGameplayEffectSpecToSelf}).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

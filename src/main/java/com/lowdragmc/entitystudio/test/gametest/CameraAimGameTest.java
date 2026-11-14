@@ -26,16 +26,15 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Who decides where a camera points, and where the editor draws it.</b>
+ * Who decides where a camera points, and where the editor draws it.
  *
  * <p>Unreal splits the first into a switch and three axes on the spring arm —
- * {@code bUsePawnControlRotation}, then {@code bInheritYaw/Pitch/Roll}
- * ({@code SpringArmComponent.cpp:54-90}) — and the whole point of having both is that an arm can
- * follow on one axis and not on another. Before they existed, the object's rotation did <b>nothing at
- * all</b>: an author could turn it in the editor and see no change anywhere, which reads as a broken
- * transform rather than as a camera that is not steered that way.
+ * {@code bUsePawnControlRotation}, then {@code bInheritYaw/Pitch/Roll} ({@code USpringArmComponent}) — and the whole
+ * point of having both is that an arm can follow on one axis and not on another. Before they existed, the object's
+ * rotation did nothing at all: an author could turn it in the editor and see no change anywhere, which reads as a
+ * broken transform rather than as a camera that is not steered that way.
  *
- * <p>⚠️ <b>A gametest rather than a unit test</b>, because the answer is composed: the object's
+ * <p>A GameTest rather than a unit test, because the answer is composed: the object's
  * rotation is relative to a prefab tree, which is drawn against a half turn, on a body that has its
  * own orientation. A test that handed {@code aimedRotation} a bare quaternion would be checking the
  * three lines of arithmetic and none of the composition — and the composition is the part that has
@@ -57,7 +56,7 @@ public final class CameraAimGameTest {
     /**
      * An arm on an object turned to {@code objectYaw}, mounted on a pig facing north.
      *
-     * <p>⚠️ The pig's own facing is zeroed so the assertions can name absolute angles. That the
+     * <p>The pig's own facing is zeroed so the assertions can name absolute angles. That the
      * body's orientation is folded in at all is covered by {@link #theBodyTurnsTheArmWithIt}.
      */
     private static SpringArmComponent mounted(GameTestHelper helper, float objectYaw) {
@@ -79,16 +78,15 @@ public final class CameraAimGameTest {
                 .host(pig)
                 .instantiate(ResourceLocation.parse("estest:camera_rig"));
         assertTrue(helper, "the tree was built", instance != null);
-        // ⚠️⚠️ From the INSTANCE, not the template. `instantiate` deep-copies, so the component
-        // built above is on an object nothing owns — its tree() is null, `ownRotation` bails out
-        // with zeroes, and the assertions here pass by looking at an arm the game never sees.
-        // Three of the four tests below were green that way until the fourth one was not.
+        // From the instance, not the template. `instantiate` deep-copies, so the component built above is on an object
+        // nothing owns — its tree() is null, `ownRotation` bails out with zeroes, and the assertions would pass by
+        // looking at an arm the game never sees.
         SpringArmComponent mounted = instance.root().getComponentInChildren(SpringArmComponent.class);
         assertTrue(helper, "the instantiated tree carries the arm", mounted != null);
         return mounted;
     }
 
-    /** ⭐ The default: an arm looks where the player looks, and its object's rotation is ignored. */
+    /** The default: an arm looks where the player looks, and its object's rotation is ignored. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void followingTakesTheView(GameTestHelper helper) {
@@ -102,7 +100,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⭐⭐ The switch: off, and the arm points where its object points.
+     * The switch: off, and the arm points where its object points.
      *
      * <p>This is the fixed camera — a shot in a cutscene, a security camera, a level with a set
      * angle. Without it, the only camera expressible was one welded to the player's mouse.
@@ -124,7 +122,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⭐⭐ The axes, which is what makes this two settings rather than one: follow the yaw, keep the
+     * The axes, which is what makes this two settings rather than one: follow the yaw, keep the
      * pitch. That is the isometric camera — it swings round with the player and holds its angle.
      */
     @GameTest(template = "empty")
@@ -141,9 +139,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⚠️⚠️ The body's orientation is part of the answer.
-     *
-     * <p>An object turned 30° on a body turned 90° points at 120°, not at 30°. Leaving the body out
+     * The body's orientation is part of the answer. An object turned 30° on a body turned 90° points at 120°, not at 30°. Leaving the body out
      * gives a fixed camera that is correct only while its host faces north — which is exactly how
      * it would be authored and tested, and wrong the moment anything walks.
      */
@@ -166,7 +162,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * <b>An axis not inherited is fixed in the world</b>, even on a fixed arm: Unreal reads the arm's relative rotation
+     * An axis not inherited is fixed in the world, even on a fixed arm: Unreal reads the arm's relative rotation
      * as a world angle for it, so the body that turns the rest of the arm does not turn that axis.
      */
     @GameTest(template = "empty")
@@ -194,7 +190,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * <b>Following, a kept yaw ignores the view and the body alike</b>, while the pitch still follows the view.
+     * Following, a kept yaw ignores the view and the body alike, while the pitch still follows the view.
      * The object's yaw in the prefab, as a world angle — not the object turned with the body.
      */
     @GameTest(template = "empty")
@@ -223,9 +219,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An unrotated fixed arm looks where the body looks</b>, not back at its face.
-     *
-     * <p>The arm looks down its object's −Z, the way the rig faces and the way the gizmo draws the
+     * An unrotated fixed arm looks where the body looks, not back at its face. The arm looks down its object's −Z, the way the rig faces and the way the gizmo draws the
      * lens's nose. It used to read +Z, which the tests above could not see — every one of them
      * compares two answers or checks an axis that stays level — while in the game it put a fixed
      * camera in front of the body, looking at it.
@@ -291,7 +285,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Behind the head, looking the way the rig faces.</b> The pivot is the eyes — a player's,
+     * Behind the head, looking the way the rig faces. The pivot is the eyes — a player's,
      * for a prefab with no body shape — and the lens is the arm's length behind it. A prefab faces −Z,
      * so behind is +Z.
      *
@@ -314,7 +308,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⭐ The arm's object moves the pivot <b>from the eyes</b> — an identity transform is vanilla's
+     * The arm's object moves the pivot from the eyes — an identity transform is vanilla's
      * camera — and the socket offset slides the lens across the picture: right is the rig's right, +X.
      */
     @GameTest(template = "empty")
@@ -335,19 +329,19 @@ public final class CameraAimGameTest {
                 view.pivot);
         assertNear(
                 helper, "and the lens is across, up and back from it", new Vector3f(2f, eyes + 1f, 4f), view.position);
-        // ⚠️ and in first person the arm folds onto its pivot
+        // and in first person the arm folds onto its pivot
         CameraView inside = restingCamera(helper, root).restView(false, new CameraView());
         assertTrue(helper, "first person sits on the pivot", inside.pivot.distance(inside.position) < 1e-4);
         helper.succeed();
     }
 
     /**
-     * ⭐⭐⭐ <b>The lens hangs off the end of the arm</b>, and its object's own transform is relative
+     * The lens hangs off the end of the arm, and its object's own transform is relative
      * to that end — Unreal's {@code FollowCamera} attached to {@code CameraBoom}'s socket. Moving the
      * lens's object moves the lens across the end; turning it tips the shot while the arm keeps
      * following the view. What a single camera component could not do, and the reason it was split.
      *
-     * <p>⚠️ And the lens's object <b>is</b> there, as the tree sees it: its world matrix is the end of
+     * <p>And the lens's object is there, as the tree sees it: its world matrix is the end of
      * the arm times its own transform ({@code SpringArmComponent.childSpace}), which is what anything
      * else hung off the arm — a light, a mesh — is placed by.
      */
@@ -391,7 +385,7 @@ public final class CameraAimGameTest {
                 view.forward(new Vector3f()),
                 world.getNormalizedRotation(new Quaternionf()).transform(new Vector3f(0f, 0f, -1f)));
 
-        // ⚠️ first person folds the arm, and the lens's own transform with it
+        // first person folds the arm, and the lens's own transform with it
         CameraView inside = camera.restView(false, new CameraView());
         assertNear(helper, "first person is on the pivot", new Vector3f(0f, eyes, 0f), inside.position);
         assertNear(helper, "looking along the arm's aim", new Vector3f(0f, 0f, -1f), inside.forward(new Vector3f()));
@@ -468,7 +462,7 @@ public final class CameraAimGameTest {
     }
 
     /**
-     * ⭐ A fixed camera at rest looks down its object's −Z — an arm that does not follow the view,
+     * A fixed camera at rest looks down its object's −Z — an arm that does not follow the view,
      * and a camera with no arm that does not either — and the resting pitch obeys the limits: a
      * camera that may only look down 30..60 does not rest level.
      */

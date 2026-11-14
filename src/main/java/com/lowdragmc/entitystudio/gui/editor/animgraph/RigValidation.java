@@ -210,9 +210,9 @@ public final class RigValidation {
         if (name.isEmpty()) {
             return;
         }
-        // A transition wants a TIME_FACTOR or WEIGHT_FACTOR table. A mask here is the quiet mistake:
-        // masks default to 0, so every bone it does not name gets "no time at all" and snaps, which
-        // looks like a broken transition rather than the wrong table.
+        // A transition wants a TIME_FACTOR or WEIGHT_FACTOR table. A mask here is the quiet mistake: a
+        // BLEND_MASK is ignored by a transition (BlendProfileWeights.boneAlpha), so the author gets an
+        // ordinary whole-skeleton crossfade and no sign that the per-bone timing never applied.
         BlendProfile profile = rig.profile(name);
         if (profile == null) {
             problems.add(

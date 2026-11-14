@@ -18,13 +18,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>A body locked to a plane, in a world that keeps trying to move it off one</b> — Unreal's
- * {@code bConstrainToPlane}, end to end.
+ * A body locked to a plane, in a world that keeps trying to move it off one — Unreal's {@code bConstrainToPlane}, end
+ * to end.
  *
- * <p>⚠️ The tests that matter here are the ones where something <b>other than the solver</b> moves
- * the body. The direction half of the constraint is arithmetic and {@code PlanarConstraintTest}
- * covers it; what only a real world can show is that a shove, a teleport or vanilla's own collision
- * resolution does not quietly walk a constrained body off its rail over a few seconds.
+ * <p>The tests that matter are those where something other than the solver moves the body. The direction half is
+ * arithmetic, covered by {@code PlanarConstraintTest}; only a real world shows that a shove, a teleport or vanilla's
+ * collision resolution does not walk a constrained body off its rail.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PlanarConstraintGameTest {
@@ -55,21 +54,17 @@ public final class PlanarConstraintGameTest {
     /**
      * How far off its plane the body is, in blocks.
      *
-     * <p>⚠️⚠️⚠️ <b>Asserted on the distance, never on the coordinate.</b> GameTest places its
-     * structures wherever it likes — this suite has run at Z = 10,875,603 — and comparing two
-     * coordinates that large through a float assertion measures float resolution rather than
-     * anything about movement. Every assertion in the first version of this file failed that way,
-     * by almost exactly half a block, which is one float step out there.
+     * <p>Assert on this distance, never on the coordinate: GameTest places structures anywhere (this suite has run at
+     * Z = 10,875,603), and a float assertion on coordinates that large measures float resolution — every assertion in
+     * this file's first version failed that way, by almost exactly half a block.
      */
     private static double offPlane(StudioEntity entity, double plane) {
         return entity.getZ() - plane;
     }
 
     /**
-     * ⭐⭐⭐ <b>Driving straight at the plane gets nowhere.</b>
-     *
-     * <p>A body asked to walk along the constrained axis stays where it is on that axis, and is
-     * still free on the others — which is the difference between a constraint and a freeze.
+     * Driving straight at the plane gets nowhere: the body stays put on the constrained axis and is still free on the
+     * others, which is the difference between a constraint and a freeze.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -104,11 +99,8 @@ public final class PlanarConstraintGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Shoved off it, the body comes back.</b>
-     *
-     * <p>This is the half the solver cannot do. The body is moved off its plane by something that
-     * never went through a proposal — exactly what vanilla's collision, a boat, a piston or another
-     * entity's push does — and nothing in the solver would ever notice.
+     * Shoved off it, the body comes back. The half the solver cannot do: moved by something that never went through a
+     * proposal — as vanilla's collision, a boat, a piston or another entity's push does — the solver never notices.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -133,20 +125,16 @@ public final class PlanarConstraintGameTest {
     }
 
     /**
-     * ⚠️ And being pulled back is <b>not</b> reported as hitting something.
-     *
-     * <p>The recorder measures what the world refused against what was attempted, and the
-     * correction changes what is attempted — so with the two wrappers nested the wrong way round,
-     * every tick of a constrained body would raise a phantom impact. Driven along the plane, into
-     * nothing, for a second.
+     * Being pulled back is not reported as hitting something. The recorder measures what the world refused against what
+     * was attempted, and the correction changes what is attempted: with the two wrappers nested the wrong way round,
+     * every tick of a constrained body would raise a phantom impact.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void beingHeldOnThePlaneIsNotAnImpact(GameTestHelper helper) {
         StudioEntity entity = body(helper);
-        // ⚠️ Settled FIRST. A freshly spawned body falls the last of the way to the floor, and the
-        // tick it lands on is a real impact — the first version of this counted that one and read
-        // "the plane raised an impact", which was a true count about the wrong event.
+        // settled first: a freshly spawned body falls the last of the way to the floor, and landing is a real impact
+        // that would be counted as the plane's
         for (int i = 0; i < 10; i++) {
             ESGameTestHelpers.tick(entity);
         }
@@ -159,10 +147,9 @@ public final class PlanarConstraintGameTest {
         });
         entity.setPos(entity.getX(), entity.getY(), entity.getZ() + 0.4);
 
-        // ⚠️ SIX ticks, not twenty. GameTest sizes its barrier box to the structure and `empty` is
-        // one block, so a body walked at full speed for a second reaches that wall — and hits it,
-        // which is a real impact and exactly what this test must not be measuring. The correction
-        // is spent on the first tick anyway; the rest is only here to show it stays spent.
+        // six ticks, not twenty: GameTest sizes its barrier box to the structure and `empty` is one block, so a second
+        // at full speed reaches that wall, a real impact. The correction is spent on the first tick; the rest show it
+        // stays spent.
         for (int i = 0; i < 6; i++) {
             entity.movement().addInputVector(1f, 0f, 0f);
             ESGameTestHelpers.tick(entity);
@@ -174,8 +161,8 @@ public final class PlanarConstraintGameTest {
     }
 
     /**
-     * ⭐ <b>A script's way in: the modifier.</b> It switches the plane on without writing the
-     * author's settings, and lets go of it when it expires — with nothing to put back.
+     * A script's way in, the modifier: it switches the plane on without writing the author's settings, and lets go when
+     * it expires, with nothing to put back.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -200,11 +187,9 @@ public final class PlanarConstraintGameTest {
                 "and the author's own settings were never written",
                 !mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane);
 
-        // ⚠️⚠️⚠️ BOTH halves have to follow the modifier, not just the one the solver reads. Driving
-        // at the plane only exercises the direction half — a constrainer that read the author's
-        // settings instead of this tick's derived ones would still pass everything above, and let
-        // go of a body the moment anything moved it from outside. That mutation survived until this
-        // shove was added.
+        // both halves must follow the modifier: driving at the plane only exercises the direction half, so a
+        // constrainer reading the author's settings instead of this tick's derived ones passes everything above (that
+        // mutation did, until this shove was added) and lets go of a body moved from outside
         entity.setPos(entity.getX(), entity.getY(), entity.getZ() + 0.4);
         assertTrue(helper, "it really is off the plane", Math.abs(offPlane(entity, plane)) > 0.3);
         for (int i = 0; i < 4; i++) {

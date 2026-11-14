@@ -16,18 +16,13 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The whole gameplay layer, from registrations only</b> — doc 33 §25.
+ * The whole gameplay layer, from registrations only (doc 33 §25).
  *
- * <h2>⚠️⚠️⚠️ What makes this different from every other test in this folder</h2>
- *
- * <p>The body is built with a library that answers <b>null to everything</b>. Not "a library with
- * the test's assets in it" — nothing. So every reference below (an attribute set, an ability, a
- * cost, a formula, a conditional effect) can only resolve one way, and if any one of them still
- * secretly needed a file, the chain stops and the health does not move.
- *
- * <p>That is the assertion the {@code GameplayEffects} registry exists for: before it, an ability's
- * <b>cost</b> alone would have failed here, because a cost is a reference and a reference could only
- * be an asset.
+ * <p>Unlike every other test in this folder, the body is built with a library that answers null to everything. So
+ * every reference below (an attribute set, an ability, a cost, a formula, a conditional effect) can only resolve
+ * through a registry, and if any one of them still needed a file, the chain stops and the health does not move.
+ * That is what the {@code GameplayEffects} registry exists for: without it an ability's cost alone would fail here,
+ * because a cost is a reference and a reference could only be an asset.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class JavaGasExampleGameTest {
@@ -37,21 +32,15 @@ public class JavaGasExampleGameTest {
     private record Fixture(Entity pig, AbilitySystemComponent system) {}
 
     /**
-     * ⚠️ {@code clipLibrary(ref -> null, ref -> null)} and <b>nothing else</b> — no
-     * {@code withEffects}, no {@code withAbilities}, no {@code withCalculations}. A body whose
-     * library is empty.
+     * {@code clipLibrary(ref -> null, ref -> null)} and nothing else (no {@code withEffects}, {@code withAbilities}
+     * or {@code withCalculations}): a body whose library is empty.
      */
     private static Fixture body(GameTestHelper helper) {
-        // ⚠️⚠️⚠️ <b>No resetForTests here, and that is not tidiness.</b> These registries are shared
-        // by the whole run, and {@code VanillaRulesGameTest} registers its two executions in a
-        // STATIC BLOCK — which runs once, at class load. Calling {@code Executions.resetForTests()}
-        // here wiped them, and that suite then failed two tests with "the hit was halved: expected
-        // 3, got 0" — a failure in a file this one does not touch, caused by a line meant to make
-        // this one independent.
-        //
-        // ⇒ {@link JavaGasExample#register} is idempotent (every define replaces), so calling it is
-        // all the independence this needs. A reset is only safe for a registry whose every other
-        // client re-registers per test.
+        // No resetForTests here. These registries are shared by the whole run, and VanillaRulesGameTest registers
+        // its two executions in a static block, once at class load: Executions.resetForTests() here once wiped them
+        // and failed two of its tests. JavaGasExample.register is idempotent (every define replaces), which is all
+        // the independence this needs. A reset is only safe for a registry whose every other client re-registers
+        // per test.
         JavaGasExample.register();
 
         buildFloor(helper);
@@ -69,9 +58,9 @@ public class JavaGasExampleGameTest {
     }
 
     /**
-     * ⭐ <b>The exit gate.</b> A set declared in Java is granted, an ability registered in Java is
-     * granted by reference, it pays a cost that is also only a registration, and a formula that is
-     * only a registration decides what the hit was worth.
+     * The exit gate: a set declared in Java is granted, an ability registered in Java is granted by reference, it
+     * pays a cost that is also only a registration, and a formula that is only a registration decides what the hit
+     * was worth.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -90,18 +79,16 @@ public class JavaGasExampleGameTest {
 
         assertTrue(helper, "it activates", f.system.tryActivateAbility(spec.handle()));
 
-        // ⚠️ The formula is power − armour = 4, and it is a lambda in JavaGasExample. A body that
-        // had fallen back to any built-in formula would not produce this number by accident: the
-        // shipped one reads the same two attributes, so the reading that separates them is the
-        // CONDITIONAL below, not this.
+        // The formula is power - armour = 4, a lambda in JavaGasExample. The shipped formula reads the same two
+        // attributes, so this reading does not tell them apart; the burn bonus does
+        // (theBurningBonusIsTheFormulaSayingItIsItsOwn).
         assertEq(
                 helper,
                 "the Java formula's answer reached the health bar",
                 4f,
                 health - f.system.attribute(AttributeSets.HEALTH),
                 EPS);
-        // ⚠️⚠️ The cost. This is the line that could not have existed before GameplayEffects: an
-        // ability's cost is a reference, and a reference could only be a file.
+        // The cost is a reference too, resolved through GameplayEffects.
         assertEq(
                 helper,
                 "and the cost — also only a registration — was spent",
@@ -112,12 +99,9 @@ public class JavaGasExampleGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The effect the formula brings along is a registration too.</b> A conditional effect is
-     * resolved by the effect engine, not by the ability — a different code path from the cost, and
-     * one that used to reach only the library.
-     *
-     * <p>⭐ It is also what tells this formula apart from the shipped one: the burn is what a
-     * built-in could never have applied.
+     * The effect the formula brings along is a registration too. A conditional effect is resolved by the effect
+     * engine, not the ability: a different code path from the cost, and one that used to reach only the library.
+     * The burn is also something a built-in formula could never have applied.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -137,10 +121,9 @@ public class JavaGasExampleGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>And the formula really is the Java one.</b> The two tests above would both pass for a
-     * body that had quietly fallen through to {@code es:damage_execution}, which reads the same two
-     * attributes. The burn's {@code +2} is the term only this formula has — so a second swing, while
-     * burning, has to take more than the first.
+     * The formula really is the Java one. The two tests above would both pass for a body that had quietly fallen
+     * through to {@code es:damage_execution}, which reads the same two attributes. The burn's {@code +2} is the term
+     * only this formula has, so a second swing while burning has to take more than the first.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -149,8 +132,8 @@ public class JavaGasExampleGameTest {
         var spec = f.system.abilityNamed(JavaGasExample.ABILITY);
         f.system.attributes().setBase(AttributeSets.ATTACK_POWER, 6f);
         f.system.attributes().setBase(AttributeSets.ARMOR, 2f);
-        // ⚠️ Enough to pay for two swings, or the second is refused by the cost and the reading
-        // below would be "0 damage" for a reason that has nothing to do with the formula.
+        // Enough to pay for two swings, or the cost refuses the second and the reading below is 0 for a reason that
+        // has nothing to do with the formula.
         f.system.attributes().setBase(JavaGasExample.VIGOUR, 10f);
 
         float before = f.system.attribute(AttributeSets.HEALTH);

@@ -31,17 +31,15 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An Animation Blueprint <b>written in Java</b>, on a real entity, through the real component.
+ * An Animation Blueprint written in Java, on a real entity, through the real component.
  *
- * <p>The pose graph was always a plain Java object tree; what was missing was a way to assemble one
- * ({@code AnimGraphBuilder}) and a way for a component to point at it ({@link AnimBlueprintSource}).
- * These tests cover the second half — the first is pinned at the graph level by
- * {@code AnimGraphBuilderTest}, including the frame-by-frame comparison against the same graph
- * compiled from a blueprint.
+ * <p>Covers a component pointing at a Java graph ({@link AnimBlueprintSource}); assembling one
+ * ({@code AnimGraphBuilder}) is pinned by {@code AnimGraphBuilderTest}, including the frame-by-frame comparison
+ * against the same graph compiled from a blueprint.
  *
- * <p>⚠️ <b>Through the component, not beside it.</b> A graph built and stepped by the test is a
- * graph nothing had to resolve, install, share or invalidate — and every one of those is a place
- * the Java path could differ from the asset path without anything reporting it.
+ * <p>Through the component, not beside it: a graph built and stepped by the test is one nothing had to resolve,
+ * install, share or invalidate, and each of those is a place the Java path could differ from the asset path
+ * silently.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class JavaBlueprintGameTest {
@@ -95,8 +93,8 @@ public final class JavaBlueprintGameTest {
     /**
      * A Java blueprint resolves, binds, and moves the pose the way its variable says.
      *
-     * <p>⚠️ The alpha is swept rather than set once: a graph that ignored the pin and always
-     * evaluated one side would satisfy any single reading of it.
+     * <p>The alpha is swept rather than set once: a graph that ignored the pin and always evaluated one side would
+     * satisfy any single reading of it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -124,20 +122,16 @@ public final class JavaBlueprintGameTest {
     }
 
     /**
-     * ⚠️ <b>Swapping one explicit source for another really swaps the graph.</b>
+     * Swapping one explicit source for another really swaps the graph.
      *
-     * <p>A binding is cached under {@code (blueprintRef, skeletonRef)} and {@code AnimBindingCache}
-     * returns a hit <b>without calling the supplier</b>. A source handed over directly has nothing
-     * to do with that ref — the montage preview's driver leaves it empty — so every such component
-     * keys on {@code ("", skel)} and the second source would silently get the first one's graph.
+     * <p>A binding is cached under {@code (blueprintRef, skeletonRef)} and {@code AnimBindingCache} returns a hit
+     * without calling the supplier. A source handed over directly has nothing to do with that ref (the montage
+     * preview's driver leaves it empty), so every such component keys on {@code ("", skel)} and the second source
+     * would silently get the first one's graph. This is the montage editor changing its preview slot, where the
+     * symptom is a montage playing into a slot nothing reads, indistinguishable from one that did not play.
      *
-     * <p>That is not hypothetical: it is the montage editor changing its preview slot, where the
-     * symptom is a montage playing into a slot nothing reads — indistinguishable from a montage
-     * that did not play.
-     *
-     * <p>⚠️ The two sources here differ only in which clip they play, because a difference in
-     * <i>shape</i> would be caught by things other than the cache. Same shape, same ref, same
-     * skeleton is the case the cache cannot tell apart.
+     * <p>The two sources differ only in which clip they play: a difference in shape would be caught by things other
+     * than the cache. Same shape, ref and skeleton is the case the cache cannot tell apart.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -174,10 +168,9 @@ public final class JavaBlueprintGameTest {
     /**
      * The registry path: a blueprint named by reference, with no asset behind it.
      *
-     * <p>This is the shape a mod uses — the component carries a string, and both sides resolve it
-     * against a registry they both bootstrapped. ⚠️ It also pins that the lookup happens
-     * <b>before</b> the asset library, which is what stops a file from quietly taking an id the
-     * engine depends on.
+     * <p>The shape a mod uses: the component carries a string, and both sides resolve it against a registry they both
+     * bootstrapped. Also pins that the lookup happens before the asset library, which stops a file from quietly
+     * taking an id the engine depends on.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -202,15 +195,14 @@ public final class JavaBlueprintGameTest {
     }
 
     /**
-     * A <b>subclass</b> that names its own blueprint — the shape a mod uses for a character whose
-     * animation is not something the author picks.
+     * A subclass that names its own blueprint: the shape a mod uses for a character whose animation is not something
+     * the author picks.
      *
-     * <p>⚠️ The point of answering with a <i>reference</i> rather than a source is the last
-     * assertion: the binding is still <b>shared</b>. A source has no name, so it cannot be a cache
-     * key and every entity compiles its own (see
-     * {@link #asecondExplicitSourceIsNotServedTheFirstOnesBinding}); a reference keys on itself, so
-     * a crowd of these compiles once. A subclass therefore gets identity — its component type id is
-     * persisted and replicated already — without giving that up.
+     * <p>The point of answering with a reference rather than a source is the last assertion: the binding is still
+     * shared. A source has no name, so it cannot be a cache key and every entity compiles its own (see
+     * {@link #asecondExplicitSourceIsNotServedTheFirstOnesBinding}); a reference keys on itself, so a crowd of these
+     * compiles once. A subclass gets identity (its component type id is already persisted and replicated) without
+     * giving that up.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -260,17 +252,14 @@ public final class JavaBlueprintGameTest {
     }
 
     /**
-     * A Java Event Graph — the other half of a blueprint — derives the variable the pose graph
-     * reads, <b>in the same update</b>.
+     * A Java Event Graph (the other half of a blueprint) derives the variable the pose graph reads, in the same
+     * update. Unreal's {@code NativeThreadSafeUpdateAnimation}; {@link EventGraphRunner} is a {@code core} interface,
+     * so a Java implementation needs nothing new, but an extension point nothing has been written against tends not
+     * to work.
      *
-     * <p>Unreal's {@code NativeThreadSafeUpdateAnimation}: {@link EventGraphRunner} has been an
-     * interface in {@code core} since the Event Graph became a KilaGraph blueprint, so a Java
-     * implementation needed nothing new — but nothing had ever written one, which is exactly the
-     * kind of extension point that turns out not to work.
-     *
-     * <p>⚠️ The assertion is on the <b>pose</b>, not on the parameter. A runner that writes the
-     * block after the pose graph has read it leaves the parameter looking perfect and the character
-     * one frame behind, which is the failure {@code EventGraphRunner}'s contract exists to prevent.
+     * <p>The assertion is on the pose, not the parameter: a runner that writes the block after the pose graph has
+     * read it leaves the parameter looking right and the character one frame behind, which is the failure
+     * {@code EventGraphRunner}'s contract exists to prevent.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -307,9 +296,9 @@ public final class JavaBlueprintGameTest {
     }
 
     /**
-     * ⚠️ A root-motion override has to reach a Java source, because the host uses it to decide
-     * whether the binding may be <b>shared with the whole crowd</b>. A source that ignored it would
-     * hand every other entity playing this blueprint a graph in the wrong mode.
+     * A root-motion override has to reach a Java source, because the host uses it to decide whether the binding may
+     * be shared with the whole crowd. A source that ignored it would hand every other entity playing this blueprint a
+     * graph in the wrong mode.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

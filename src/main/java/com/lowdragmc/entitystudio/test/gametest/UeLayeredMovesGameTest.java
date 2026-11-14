@@ -22,11 +22,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
 
 /**
- * <b>Unreal's remaining shipped layered moves on real bodies</b> — {@code MoveTo},
+ * Unreal's remaining shipped layered moves on real bodies — {@code MoveTo},
  * {@code MoveToDynamic}, {@code RadialImpulse} and {@code Launch}: registered, carried by a mover
  * through a real sweep, and reading a real entity where one is followed.
  *
- * <p>⚠️ In the air, above y 2: the {@code empty} template's barriers stand at y 1 and 2, and a body
+ * <p>In the air, above y 2: the {@code empty} template's barriers stand at y 1 and 2, and a body
  * carried into one stops against it, which makes "it arrived" true for the wrong reason.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -49,7 +49,7 @@ public final class UeLayeredMovesGameTest {
         assertTrue(helper, label + ": off by " + off, off < 1e-3);
     }
 
-    /** ⭐ Carried along the line to its target, through the real sweep, and on its last tick. */
+    /** Carried along the line to its target, through the real sweep, and on its last tick. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMoveToCarriesABodyToItsTarget(GameTestHelper helper) {
@@ -66,7 +66,7 @@ public final class UeLayeredMovesGameTest {
         helper.succeed();
     }
 
-    /** ⭐ Following a real entity: where it is on each tick is where the line ends. */
+    /** Following a real entity: where it is on each tick is where the line ends. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMoveToDynamicFollowsARealEntity(GameTestHelper helper) {
@@ -82,7 +82,7 @@ public final class UeLayeredMovesGameTest {
 
         MoveToDynamicMove move = new MoveToDynamicMove();
         move.start.set(from);
-        // ⚠️ and the target too: one that is never found would otherwise leave the line ending at the
+        // and the target too: one that is never found would otherwise leave the line ending at the
         // world's origin, millions of blocks off at GameTest coordinates — a body sent there sweeps
         // across everything in between and the server never finishes the tick
         move.target.set(from);
@@ -100,7 +100,7 @@ public final class UeLayeredMovesGameTest {
         helper.succeed();
     }
 
-    /** ⭐ Pushed out of the sphere; a body outside it is not touched. */
+    /** Pushed out of the sphere; a body outside it is not touched. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRadialImpulsePushesWhatIsInsideItsRadius(GameTestHelper helper) {
@@ -129,7 +129,7 @@ public final class UeLayeredMovesGameTest {
     }
 
     /**
-     * ⭐ Launched off the ground, into the air mode, at the launch speed. (That the mode is taken up
+     * Launched off the ground, into the air mode, at the launch speed. (That the mode is taken up
      * before the ground's mode runs is the unit test's to show: our walking mode leaves the ground by
      * itself under a launch this size.)
      */

@@ -21,20 +21,17 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * Finding a clip of ONE import when another import has a clip by the same name.
+ * Finding a clip of one import when another import has a clip by the same name.
  *
- * <p>Clip names come from whoever exported the model, so a library with two characters in it has
- * two {@code idle}s and two {@code walk}s as a matter of course. The resource panel cannot show
- * two rows called {@code idle}, so the cache provider renames all but the first claimant —
- * {@code "idle (spider)"} — and that renamed string is what a listing hands back. Every example
- * matched a wanted clip against it, which meant each name resolved for exactly ONE model in the
- * library and for no other: {@code /entitystudio_example spider} died with "the spider import has
- * no clip called 'idle'" while pointing at a cache folder holding {@code idle.es_animation.nbt}.
+ * <p>Clip names come from whoever exported the model, so a library with two characters in it has two {@code idle}s
+ * and two {@code walk}s as a matter of course. The resource panel cannot show two rows called {@code idle}, so the
+ * cache provider renames all but the first claimant — {@code "idle (spider)"} — and that renamed string is what a
+ * listing hands back. Matching a wanted clip against the listed name resolved it for only one model in the library:
+ * {@code /entitystudio_example spider} once failed with "no clip called 'idle'" while its cache folder held one.
  *
- * <p>A GameTest and not a unit test because the thing under test is the library: the provider that
- * does the renaming, the path form the cache writes, and {@link AssetLookup} over both. The
- * fixture is two cache folders with the same clip name in them, which is the collision itself
- * rather than a story about it.
+ * <p>A GameTest and not a unit test because the thing under test is the library: the provider that does the
+ * renaming, the path form the cache writes, and {@link AssetLookup} over both. The fixture is two cache folders with
+ * the same clip name in them — the collision itself.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CacheClipLookupGameTest {
@@ -94,7 +91,7 @@ public final class CacheClipLookupGameTest {
     }
 
     /**
-     * ⚠️ A source keeps the import's height option through a save — its cache is stamped with the
+     * A source keeps the import's height option through a save — its cache is stamped with the
      * settings' hash, so a source that came back with the other answer would re-import its clips
      * the other way on the next start. And one saved before the option existed reads it as the
      * default, on, so it is re-imported with its height lifted like a new one.

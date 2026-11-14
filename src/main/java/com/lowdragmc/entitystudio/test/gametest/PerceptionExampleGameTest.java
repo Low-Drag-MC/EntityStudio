@@ -46,7 +46,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The watcher's script and state tree</b> ({@link PerceptionExample}, doc 50 §6, doc 52 §3.10) on a body with no model: a
+ * The watcher's script and state tree ({@link PerceptionExample}, doc 50 §6, doc 52 §3.10) on a body with no model: a
  * pig in plain sight in front of it, and a noise the pig makes, are let be — it goes for players only; a noise from a player
  * fourteen blocks off to its side has it Look; turned that way, it sees the player and Hunts them — and tells its team, so a
  * second watcher that neither heard nor saw the player comes too. The player walking on in sight, it goes after them
@@ -145,10 +145,9 @@ public final class PerceptionExampleGameTest {
                         watcher.distanceTo(seen) < 7.0,
                         "gone after the player again as they walked on: " + watcher.distanceTo(seen)))
                 // on its way after them, a step of theirs heard eight blocks off to the side: the move under way stays
-                // the
-                // same one, still to them. Asked of the move, not of where it goes — turned to the step, it would lose
-                // sight of them and go back to them all the same; and on its way, not stood beside them, where it goes
-                // after them again every half second
+                // the same one, still to them. Asked of the move, not of where it goes — turned to the step, it would
+                // lose sight of them and go back to them all the same; and on its way, not stood beside them, where it
+                // goes after them again every half second
                 .thenExecute(() -> {
                     chase[0] = following.currentRequestId();
                     PerceptionLibrary.reportNoiseEvent(
@@ -178,9 +177,8 @@ public final class PerceptionExampleGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(
                         watcher.distanceTo(seen) < NEAR, "and got to them: " + watcher.distanceTo(seen)))
                 // the first player gone from the world — logged out: no lost sight is told of a body that went
-                // (Unreal's
-                // too), a hunt is one move and nobody is in sight to go after again: it Watches, and stays so; the mate
-                // gone, as it sees two hundred blocks and would see the second player come
+                // (Unreal's too), a hunt is one move and nobody is in sight to go after again: it Watches, and stays
+                // so; the mate gone, as it sees two hundred blocks and would see the second player come
                 .thenExecute(() -> {
                     removeMockPlayer(helper.getLevel(), seen);
                     mate.discard();
@@ -262,7 +260,7 @@ public final class PerceptionExampleGameTest {
     /**
      * A player it hunts going out of its sight — three hundred blocks up, past the 256 it keeps a body seen to — has it
      * Look where it saw them last (Unreal tells a lost sight with the stimulus it kept, marked no longer sensed:
-     * {@code AIPerceptionComponent.cpp:540-565}), not where they are, and then Watch.
+     * {@code UAIPerceptionComponent::ProcessStimuli}), not where they are, and then Watch.
      */
     @GameTest(template = "nav_area", batch = LOST_BATCH, timeoutTicks = 500)
     @PrefixGameTestTemplate(false)
@@ -655,7 +653,7 @@ public final class PerceptionExampleGameTest {
     }
 
     /**
-     * ⚠️ The mock players out of the level, passed or failed: a structure's clearing leaves players be, and one would
+     * The mock players out of the level, passed or failed: a structure's clearing leaves players be, and one would
      * stand in the next batch's first test, a body to perceive.
      */
     @AfterBatch(batch = BATCH)

@@ -17,24 +17,21 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>When an entity stops existing, what happens to the prefabs it was carrying.</b>
+ * When an entity stops existing, what happens to the prefabs it was carrying.
  *
- * <p>The tables that hold those prefabs are static and keyed per level, so getting this wrong is not
- * a visible bug — it is a {@code Level} that is never collected, taking its chunks, its block
- * entities and every entity in it with it, with nothing in a heap dump naming this mod. And the
- * lifecycle half is just as quiet: a component that is never told its entity is gone keeps whatever
- * it had bound, for ever.
+ * <p>The tables that hold those prefabs are static and keyed per level, so a mistake here is not a visible bug but a
+ * {@code Level} that is never collected, with its chunks, block entities and entities, and nothing in a heap dump
+ * naming this mod. The lifecycle half is as quiet: a component never told its entity is gone keeps whatever it had
+ * bound, for ever.
  *
- * <p>⚠️ <b>Two orderings, and a test for each.</b> Minecraft ends an entity in two ways and no single
- * hook sees both: killed and discarded set the removal reason and <i>then</i> untrack, so
- * {@code EntityLeaveLevelEvent} catches them on the spot; an unloading chunk untracks first and
- * removes afterwards, so that event arrives while the entity is still alive and only the per-tick
- * sweep can end it. Getting that backwards destroys the trees of a live entity, which is what
- * {@link #anEntityThatIsMerelyUntrackedKeepsItsTrees} is here to stop.
+ * <p>Two orderings, and a test for each. Minecraft ends an entity in two ways and no single hook sees both: killed and
+ * discarded set the removal reason and then untrack, so {@code EntityLeaveLevelEvent} catches them on the spot; an
+ * unloading chunk untracks first and removes afterwards, so that event arrives while the entity is still alive and
+ * only the per-tick sweep can end it. Getting that backwards destroys the trees of a live entity, which
+ * {@link #anEntityThatIsMerelyUntrackedKeepsItsTrees} guards.
  *
- * <p>These tests exist because none of it was checked end to end. The one test there was called
- * {@code prune} by hand, so it proved the sweep did the right thing and said nothing about whether
- * anything ever called it.
+ * <p>The one test before these called {@code prune} by hand, so it proved the sweep right and said nothing about
+ * whether anything ever called it.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class EntityLifecycleGameTest {
@@ -42,12 +39,9 @@ public final class EntityLifecycleGameTest {
     private static final String BATCH = "es_entity_lifecycle";
 
     /**
-     * ⚠️ <b>A batch of its own, containing exactly one test.</b>
-     *
-     * <p>{@link #unloadingALevelEndsEverythingInIt} really does unload the level it is running in, so
-     * anything running beside it loses its trees mid-assertion. GameTest runs batches one after
-     * another but the tests <i>within</i> a batch <b>in parallel</b> — so sharing {@link #BATCH} with
-     * the others, which is how this was first written, isolates it from nothing.
+     * A batch of its own with exactly one test: {@link #unloadingALevelEndsEverythingInIt} really unloads the level it
+     * runs in, so anything running beside it loses its trees mid-assertion. GameTest runs batches one after another but
+     * the tests within a batch in parallel, so sharing {@link #BATCH} would isolate it from nothing.
      */
     private static final String ALONE = "es_level_unload";
 
@@ -67,11 +61,9 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * <b>Despawning frees the trees in the same call, without waiting for a sweep.</b>
-     *
-     * <p>The assertion that matters is what is <i>absent</i>: nothing here calls {@code prune}. The
-     * only thing between {@code discard()} and the tree being gone is the event, so if the
-     * subscription is dropped or the event turns out not to fire on this path, this reddens.
+     * Despawning frees the trees in the same call, without waiting for a sweep. What matters is what is absent: nothing
+     * here calls {@code prune}, so the event is the only thing between {@code discard()} and the tree being gone, and a
+     * dropped subscription or an event that does not fire on this path reddens it.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -98,11 +90,9 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * <b>The sweep has nothing to do when the event already took it.</b>
-     *
-     * <p>The two are not layered — each is the only one that can see its own ordering — but they do
-     * overlap on this one, and they must not both act on it. Releasing a runtime twice would deliver
-     * a second {@code onDestroy}, which is exactly where a handle gets closed.
+     * The sweep has nothing to do when the event already took it. The two are not layered (each is the only one that
+     * sees its own ordering) but they overlap on this one and must not both act: releasing a runtime twice would
+     * deliver a second {@code onDestroy}, which is where a handle gets closed.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -115,11 +105,9 @@ public final class EntityLifecycleGameTest {
         assertEq(helper, "the event released it, once", "[enable, disable, destroy]", epitaph.events.toString());
         ESLevelRuntime.prune(helper.getLevel());
 
-        // ⚠️ On THIS entity's own record, not on how many the level holds. The count is level-wide
-        // and game tests share a level, so a neighbour of this one appearing or being swept between
-        // the two reads moved the number and failed a test that had found nothing wrong — observed,
-        // once in two runs. It also says what the comment above says: a second release would deliver
-        // a second onDestroy, and that is what is being ruled out.
+        // On this entity's own record, not the level's count: game tests share a level, so a neighbour appearing or
+        // being swept between two reads moved the count and failed this test once in two runs. A second release would
+        // show here as a second destroy.
         assertEq(
                 helper,
                 "and the sweep did not release it again",
@@ -130,11 +118,8 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * <b>Killing an entity ends its trees too</b> — not only {@code discard}.
-     *
-     * <p>Two different removal reasons ({@code KILLED} and {@code DISCARDED}) reaching the same
-     * callback. Worth both, because it is the <i>reason</i> that decides which branch of
-     * {@code Entity.setRemoved} runs, and only one of them was ever exercised.
+     * Killing an entity ends its trees too, not only {@code discard}: the removal reason decides which branch of
+     * {@code Entity.setRemoved} runs, and only one of the two had been exercised.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -151,17 +136,13 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * <b>Unloading a level ends everything in it and lets go of the level.</b>
+     * Unloading a level ends everything in it and lets go of the level: the expensive failure, since {@code LEVELS}
+     * holds its key strongly and a level left in it stays in memory whole. Minecraft fires {@code LevelEvent.Unload} on
+     * every path that ends a level and on both sides ({@code Minecraft.setLevel}, {@code Minecraft.disconnect},
+     * {@code MinecraftServer.stopServer}); this pins that our handler does the right thing when it arrives.
      *
-     * <p>The one that guards the expensive failure. {@code LEVELS} holds its key <i>strongly</i>, so
-     * a level that stays in it stays in memory whole. Minecraft fires {@code LevelEvent.Unload} on
-     * every path that ends a level and on both sides ({@code Minecraft.setLevel},
-     * {@code Minecraft.disconnect}, {@code MinecraftServer.stopServer}); what this pins is that our
-     * handler does the right thing when it arrives.
-     *
-     * <p>⚠️ It really does unload this test's own level, which is why it is alone in {@link #ALONE}.
-     * The table rebuilds itself on the next tick of anything that still carries a mount, so the damage
-     * is bounded to "one tick of no trees" — but only if nothing is asserting during that tick.
+     * <p>It really unloads this test's own level, hence {@link #ALONE}. The table rebuilds on the next tick of anything
+     * still carrying a mount, so the damage is one tick of no trees, as long as nothing is asserting during it.
      */
     @GameTest(template = "empty", batch = ALONE)
     @PrefixGameTestTemplate(false)
@@ -186,20 +167,17 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An entity that stops being tracked but is still alive keeps its trees.</b>
+     * An entity that stops being tracked but is still alive keeps its trees: the distinction the design turns on.
+     * {@code EntityLeaveLevelEvent} means "this level's storage stopped tracking it", not "it stopped existing"; an
+     * entity that moves into a section whose chunk is not loaded is untracked, alive, and will be tracked again. Ending
+     * its trees there throws away its per-instance runtime state (playheads, blueprint variables, the mover's mode) and
+     * hands back a rebuilt tree, or none.
      *
-     * <p>The distinction the whole design turns on. {@code EntityLeaveLevelEvent} means "this level's
-     * storage stopped tracking it", not "it stopped existing" — an entity that moves into a section
-     * whose chunk is not loaded is untracked and perfectly alive, and will be tracked again. Ending
-     * its trees there throws away every piece of per-instance runtime state it had (playheads,
-     * blueprint variables, the mover's mode) and hands back a rebuilt tree, or a null one.
+     * <p>The sweep once had this wrong too: it asked whether the level could still find the id, which is also false for
+     * an entity that is only untracked, so walking into an unloaded chunk and back silently reset the prefab.
      *
-     * <p>The sweep had this wrong too, and had had it wrong all along: it asked whether the
-     * <b>level</b> could still find the id, which is also false for an entity that is only untracked.
-     * So walking into an unloaded chunk and back silently reset everything the prefab was doing.
-     *
-     * <p>Asserted on the <b>identity</b> of the component, because "there is a mover" would be
-     * satisfied by a freshly rebuilt one — which is exactly the failure.
+     * <p>Asserted on the identity of the runtime, because "there is one" would be satisfied by a rebuilt one, which is
+     * the failure.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -221,21 +199,15 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The sweep's own case: removed while it was already untracked.</b>
+     * The sweep's own case: removed while already untracked. This is how every entity in an unloading chunk ends, and
+     * the one ordering the event cannot see: Minecraft untracks the section's entities first (so
+     * {@code EntityLeaveLevelEvent} arrives while they are alive and the {@code isRemoved()} guard declines), then
+     * removes them with {@code UNLOADED_TO_CHUNK}. No second event follows, because
+     * {@code PersistentEntitySectionManager} only calls {@code stopTracking} while the section is still accessible.
+     * Reproduced by hand in that order.
      *
-     * <p>This is how <b>every entity in an unloading chunk</b> ends, and it is the one ordering the
-     * event cannot see. Minecraft untracks the section's entities first — so
-     * {@code EntityLeaveLevelEvent} arrives while they are still alive and the {@code isRemoved()}
-     * guard correctly declines — and removes them afterwards with {@code UNLOADED_TO_CHUNK}. There is
-     * no second event, because {@code PersistentEntitySectionManager} only calls {@code stopTracking}
-     * when the section is still accessible.
-     *
-     * <p>Reproduced here by hand, in that order: move the pig out of every loaded section, then
-     * discard it. The event does not fire; the sweep is what ends it.
-     *
-     * <p>It is here because {@code prune} was otherwise covered by nothing at all — deleting its body
-     * outright left all 181 tests green, since every other despawn in the suite goes through the
-     * event.
+     * <p>Every other despawn in the suite goes through the event, so without this test deleting {@code prune}'s body
+     * outright left the whole suite green.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -262,16 +234,11 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * ⚠️ <b>Ticking an entity after it was removed does not build its trees back.</b>
-     *
-     * <p>An entity is removed from inside its own tick and the tick list is walked over a snapshot,
-     * so a tick can land on a corpse. The mounts attachment is still on it, so the pump would read
-     * that, build the whole tree, and put it back in the table for something that no longer exists —
-     * where it sits until a sweep notices, holding the entity, holding the level.
-     *
-     * <p>Found by the audit line the first time this class ran: a pig removed with {@code KILLED},
-     * back in the table on the next sweep. Intermittent, because it depends on whether anything ticks
-     * the entity again before the sweep.
+     * Ticking an entity after it was removed does not build its trees back. An entity is removed from inside its own
+     * tick and the tick list is walked over a snapshot, so a tick can land on a corpse. The mounts attachment is still
+     * on it, so the pump would build the tree and put it back in the table, holding the entity and the level until a
+     * sweep notices. It happened: a pig removed with {@code KILLED} was back in the table on the next sweep,
+     * intermittently, depending on whether anything ticked it again before the sweep.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -290,12 +257,9 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * An entity that is <b>not</b> carrying anything costs nothing and leaves nothing behind.
-     *
-     * <p>Every entity in the world goes through the leave handler, so "carries nothing" is the case
-     * it is mostly asked about. It must not create a runtime, and it must not create a level entry
-     * either — the second one is easy to get wrong by reaching for the level's table before checking
-     * whether there is anything to remove.
+     * An entity carrying nothing costs nothing and leaves nothing behind. Every entity in the world goes through the
+     * leave handler, so this is the case it is mostly asked about. It must create neither a runtime nor a level entry;
+     * the second is easy to get wrong by reaching for the level's table before checking there is anything to remove.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

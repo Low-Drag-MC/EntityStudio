@@ -18,17 +18,16 @@ import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.Property;
 
 /**
- * <b>A GameTest fails on a state tree error it did not expect</b> — as Unreal's automation tests fail on an Error nobody
- * declared, and as the JUnit ports do ({@code StateTreeTestBase}): a failure the tree recovers from — a task failing, the
- * root selected again — is only ever an ERROR line, which a test would otherwise pass straight through (doc 52 §3.10.1). A
- * body {@link #watch watched} fails its test on the next tick after an ERROR the state tree log writes about it — the
- * component begins each line with its body — unless the test {@link #expect expected} it. One written on the tick the test
- * succeeds is not seen.
+ * A GameTest fails on a state tree error it did not expect — as Unreal's automation tests fail on an Error nobody
+ * declared, and as the JUnit ports do ({@code StateTreeTestBase}): a failure the tree recovers from — a task failing,
+ * the root selected again — is only ever an ERROR line, which a test would otherwise pass straight through (doc 52
+ * §3.10.1). A body {@link #watch watched} fails its test on the next tick after an ERROR the state tree log writes
+ * about it — the component begins each line with its body — unless the test {@link #expect expected} it. One written
+ * on the tick the test succeeds is not seen.
  */
 public final class StateTreeLogWatch {
 
-    // ⚠️ not LOGGER: inside an appender that name is AbstractLifeCycle's status logger, and a String is never equal to
-    // it
+    // not LOGGER: inside an appender that name is AbstractLifeCycle's status logger, and a String is never equal to it
     private static final String LOGGER_NAME = "EntityStudio/StateTree";
     private static final String PROBE = "StateTreeLogWatch probe";
     private static final List<String> ERRORS = new CopyOnWriteArrayList<>();

@@ -39,7 +39,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>An EntityStudio body standing on a MineBox3D rigid body</b> (doc 58-3a): found through what MineBox3D knows of the
+ * An EntityStudio body standing on a MineBox3D rigid body (doc 58-3a): found through what MineBox3D knows of the
  * move that put it down, carried by EntityStudio's own carry — after MineBox3D has stepped, so drawn on the deck the
  * same tick — and MineBox3D told the body is the server's and carries itself.
  *
@@ -53,7 +53,7 @@ public final class RigidBaseGameTest {
     private RigidBaseGameTest() {}
 
     /**
-     * ⭐⭐ <b>A body rides a moving deck, drawn on it every tick</b>: where it stands on the deck does not change by a
+     * A body rides a moving deck, drawn on it every tick: where it stands on the deck does not change by a
      * hair while the deck goes four blocks — the deck moves after the body's own tick, and the carry after the level's
      * tick takes the body along before anything draws it; without that carry it would stand a tick's travel behind, and
      * twice that if carried twice.
@@ -92,7 +92,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐ <b>A rising deck lifts the body once</b>: MineBox3D pushes an entity out of a body that moved into it before
+     * A rising deck lifts the body once: MineBox3D pushes an entity out of a body that moved into it before
      * the entity moves — and the carry is that same lift, so out of its own base a body EntityStudio carries is not
      * pushed, or it would be lifted twice and stand hovering above the deck.
      */
@@ -168,7 +168,7 @@ public final class RigidBaseGameTest {
                 });
     }
 
-    /** <b>A turning deck swings the body round and turns it</b> — about up, a quarter turn a quarter turn. */
+    /** A turning deck swings the body round and turns it — about up, a quarter turn a quarter turn. */
     @GameTest(template = "empty", batch = "es_rigid_turn", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void aTurningDeckSwingsAndTurnsTheBody(GameTestHelper helper) {
@@ -197,7 +197,7 @@ public final class RigidBaseGameTest {
                 });
     }
 
-    /** <b>A deck that goes along tilted carries the body standing on its slope</b> — the rotation a yaw could not hold. */
+    /** A deck that goes along tilted carries the body standing on its slope — the rotation a yaw could not hold. */
     @GameTest(template = "empty", batch = "es_rigid_tilted", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void aTiltedDeckCarriesTheBody(GameTestHelper helper) {
@@ -233,7 +233,7 @@ public final class RigidBaseGameTest {
                 });
     }
 
-    /** <b>A jump off a moving deck takes the deck's speed under the feet</b> — MineBox3D's own point velocity. */
+    /** A jump off a moving deck takes the deck's speed under the feet — MineBox3D's own point velocity. */
     @GameTest(template = "empty", batch = "es_rigid_jump", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void aJumpOffAMovingDeckTakesItsSpeed(GameTestHelper helper) {
@@ -257,7 +257,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * <b>A body carried into a wall is stopped by it and slides on the deck</b>, rather than being put through it — and
+     * A body carried into a wall is stopped by it and slides on the deck, rather than being put through it — and
      * the deck goes on under it.
      */
     @GameTest(template = "empty", batch = "es_rigid_wall", timeoutTicks = 1200)
@@ -295,7 +295,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body put elsewhere is not swung about the turning deck it was put off</b>: what MineBox3D kept of the
+     * A body put elsewhere is not swung about the turning deck it was put off: what MineBox3D kept of the
      * deck it stood on is not cleared for a body it does not carry, and taken for what it still stood on, the next tick
      * swung it about the deck with the teleport's distance for a lever. Checked against where the feet are now, it is
      * left where it was put.
@@ -333,7 +333,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐ <b>MineBox3D lets a deck be the body's own only while EntityStudio carries it there</b>: in the air off it the
+     * MineBox3D lets a deck be the body's own only while EntityStudio carries it there: in the air off it the
      * body is not carried, and a lift rising into it must push it out as any body does — let be as its base, it sank
      * into the lift. MineBox3D still keeps the deck as where it jumped from.
      */
@@ -359,7 +359,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body standing on a wall stands on a rigid deck's side, and rides it</b> (doc 58 §16): swept exactly against
+     * A body standing on a wall stands on a rigid deck's side, and rides it (doc 58 §16): swept exactly against
      * the deck — touching it, not a few millimetres off, not in it — found as its base along its own down, and carried
      * along the wall with it every tick, its carry swept through the deck it rides.
      */
@@ -415,7 +415,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐ <b>A deck coming at a body standing on its side lifts it along its up</b>, once a tick: the carry passes through the
+     * A deck coming at a body standing on its side lifts it along its up, once a tick: the carry passes through the
      * deck that moved first (Unreal's MOVECOMP_IgnoreBases) rather than being stopped by it, and is not made twice.
      */
     @GameTest(template = "empty", batch = "es_rigid_wall_lift", timeoutTicks = 1200)
@@ -449,8 +449,7 @@ public final class RigidBaseGameTest {
             }
         });
         // a tick behind it with only its own tick's carry: the deck moves after the body's tick and is read here after
-        // its
-        // step, a twentieth of a block into the body that its next tick carries it out of
+        // its step, a twentieth of a block into the body that its next tick carries it out of
         double lag = basedMovement ? 0.0 : 0.05;
         helper.startSequence()
                 .thenWaitUntil(
@@ -483,7 +482,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐ <b>A body walking along a wall is stopped by a rigid body in its way</b>, rather than walking through it as it did
+     * A body walking along a wall is stopped by a rigid body in its way, rather than walking through it as it did
      * when only blocks were in a turned body's way.
      */
     @GameTest(template = "empty", batch = "es_rigid_wall_block", timeoutTicks = 1200)
@@ -534,7 +533,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐ <b>A driven body walking into a crate stops at it and leaves it be</b>: the mover pushes no rigid body — Unreal's
+     * A driven body walking into a crate stops at it and leaves it be: the mover pushes no rigid body — Unreal's
      * Mover, which puts no force into physics bodies — so the crate is a wall to it, as a block is.
      */
     @GameTest(template = "empty", batch = "es_rigid_crate", timeoutTicks = 1200)
@@ -573,8 +572,8 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body standing on a prefab's child rigid body names it by its entity and its place among the entity's
-     * bodies</b> (doc 61 §3.10): the lid is not synced — each end simulates its own — so its body's id names nothing on
+     * A body standing on a prefab's child rigid body names it by its entity and its place among the entity's bodies
+     * (doc 61 §3.10): the lid is not synced — each end simulates its own — so its body's id names nothing on
      * the other end; named so, it is the same base on both, as Unreal names a base by its component, and is found again
      * from the name. The barrel under it, synced, is still named by its network number.
      */
@@ -628,7 +627,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * ⭐ <b>A driven body set to push pushes the crate it walks into</b>, as a vanilla entity does (doc 61 §3.12.2): the
+     * A driven body set to push pushes the crate it walks into, as a vanilla entity does (doc 61 §3.12.2): the
      * mover's {@link RigidBodyInteraction#PUSHES} is MineBox3D's own push, nothing of ours — and the crate goes on ahead of
      * it rather than stopping it.
      */
@@ -675,7 +674,7 @@ public final class RigidBaseGameTest {
     }
 
     /**
-     * <b>MineBox3D leaves a driven body's carrying to EntityStudio</b>, and carries one nothing drives as it always has.
+     * MineBox3D leaves a driven body's carrying to EntityStudio, and carries one nothing drives as it always has.
      * (That a driven player is the server's, not its client's — {@code EntityAuthority} — is a two-ends fact, and the
      * multi-client scenario's: a GameTest's mock player cannot be given a prefab, whose mount it would send its client.)
      */

@@ -91,7 +91,7 @@ public final class EffectEditApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Taking stacks off is not taking the effect off</b> — Unreal's {@code RemoveActiveGameplayEffect(Handle,
+     * <b>Taking stacks off is not taking the effect off</b> — Unreal's {@code RemoveActiveGameplayEffect(Handle,
      * StacksToRemove)}: one of three goes, the modifier worth two, nobody told it came off, and a client's copy sent the
      * new count; as many as it has, and it is gone.
      */
@@ -132,8 +132,8 @@ public final class EffectEditApiGameTest {
     }
 
     /**
-     * ⭐ <b>Removing by source effect takes off what that instigator applied</b> — Unreal's
-     * {@code RemoveActiveGameplayEffectBySourceEffect} ({@code AbilitySystemComponent.cpp:1292-1318}); without one,
+     * <b>Removing by source effect takes off what that instigator applied</b> — Unreal's
+     * {@code RemoveActiveGameplayEffectBySourceEffect}; without one,
      * every application of it.
      */
     @GameTest(template = "empty")
@@ -169,7 +169,7 @@ public final class EffectEditApiGameTest {
     }
 
     /**
-     * ⭐ <b>The four tag removals ask what Unreal's ask</b> ({@code AbilitySystemComponent.cpp:1796-1830}): With Tags its
+     * <b>The four tag removals ask what Unreal's ask</b> ({@code RemoveActiveEffectsWith…Tags}): With Tags its
      * asset tags; With Source Tags what its application said about itself; With Applied Tags and With Granted Tags, both,
      * its asset and granted tags.
      */
@@ -186,7 +186,7 @@ public final class EffectEditApiGameTest {
         server.applyEffect(EffectSpec.of(marked), 0);
         server.applyEffect(EffectSpec.of(hexing), 0);
         // what a spell left behind as it came off: its application's tags carried over as where it came from, none of
-        // them the follow-up's own asset tags (Unreal's InitializeFromLinkedSpec, GameplayEffect.cpp:1738-1763)
+        // them the follow-up's own asset tags (Unreal's InitializeFromLinkedSpec)
         EffectSpec spell = EffectSpec.of(plain("estest:edit_spell", null, null))
                 .addDynamicAssetTags(GameplayTagContainer.of(SPELL));
         server.applyEffect(EffectSpec.of(cast).linkFrom(spell), 0);
@@ -238,7 +238,7 @@ public final class EffectEditApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>What comes on as an effect comes off sees its applier as it is then</b> — the ability system looks the
+     * <b>What comes on as an effect comes off sees its applier as it is then</b> — the ability system looks the
      * instigator up in the world and reads what it holds now, as Unreal's {@code RecaptureSourceActorTags} does for every
      * spec it makes: a body that froze itself calm and is hexed by the time the freeze is taken off gets the shatter's
      * bonus. Applied To Self, naming nobody, what the freeze captured stands.
@@ -294,7 +294,7 @@ public final class EffectEditApiGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>Found by query, and by all of their asset tags</b> — Unreal's {@code GetActiveEffects}, {@code GetActiveEffectsWithAllTags}. */
+    /** <b>Found by query, and by all of their asset tags</b> — Unreal's {@code GetActiveEffects}, {@code GetActiveEffectsWithAllTags}. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void effectsAreFoundByQuery(GameTestHelper helper) {
@@ -325,7 +325,7 @@ public final class EffectEditApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A level and Set By Caller numbers set on an effect that is on</b> — Unreal's
+     * <b>A level and Set By Caller numbers set on an effect that is on</b> — Unreal's
      * {@code SetActiveGameplayEffectLevel} (and with a query) and {@code UpdateActiveGameplayEffectSetByCallerMagnitude}:
      * the modifiers worked out again, one stack's worth read back by {@code GetGameplayEffectMagnitude}, and a client's
      * copy sent the new level and numbers.
@@ -372,8 +372,8 @@ public final class EffectEditApiGameTest {
     }
 
     /**
-     * ⭐ <b>The library's readings of an active effect</b> — Unreal's stack count and limit, start and expected end time,
-     * debug string and the effect it is ({@code AbilitySystemBlueprintLibrary.cpp:1232-1346, 1454-1466}): -1 for an end
+     * <b>The library's readings of an active effect</b> — Unreal's stack count and limit, start and expected end time,
+     * debug string and the effect it is ({@code UAbilitySystemBlueprintLibrary}): -1 for an end
      * that never comes, nothing for no such effect.
      */
     @GameTest(template = "empty")
@@ -405,7 +405,7 @@ public final class EffectEditApiGameTest {
     }
 
     /**
-     * ⭐ <b>A client's copy changes nothing</b> — the server's word on the effect is what it holds: stacks, level and
+     * <b>A client's copy changes nothing</b> — the server's word on the effect is what it holds: stacks, level and
      * Set By Caller set on a client are refused, as every removal is there.
      */
     @GameTest(template = "empty")

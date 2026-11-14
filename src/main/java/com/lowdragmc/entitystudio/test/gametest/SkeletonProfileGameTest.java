@@ -34,14 +34,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * The registration-dependent half of per-bone tables — what JUnit cannot reach.
- *
- * <p>The JUnit suite drives the compiler and the binding directly, with IR built by hand. What it
- * therefore never exercises is the part that only exists once the mod is loaded: the node's option
- * definitions (which come out of the annotation scan) and the {@code Resource} wrapper the editor
- * saves a skeleton through. Either can be wrong on its own while every JUnit test stays green — and
- * the symptom of both is the same: the layer contributes nothing, which looks exactly like a mask an
- * author simply has not filled in.
+ * The registration-dependent half of per-bone tables: the node's option definitions (from the annotation scan) and
+ * the {@code Resource} wrapper the editor saves a skeleton through. JUnit drives the compiler and the binding with IR
+ * built by hand, so either can be wrong while it stays green — and both fail the same way: the layer contributes
+ * nothing, which looks like a mask an author has not filled in.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class SkeletonProfileGameTest {
@@ -63,11 +59,8 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * {@code skeleton3()} with tables on it.
-     *
-     * <p>⚠️ Order-preserving. The editor opens on the <i>first</i> table a rig carries, so a
-     * {@code Map.of} here would make which one is selected depend on hash order — a test that
-     * passes or fails by name.
+     * {@code skeleton3()} with tables on it, in order: the editor opens on the first table a rig carries, so a
+     * {@code Map.of} here would make the selection depend on hash order — a test that passes or fails by name.
      */
     private static Skeleton riggedWith(BlendProfile... profiles) {
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
@@ -81,10 +74,8 @@ public final class SkeletonProfileGameTest {
     // ---- the asset itself
 
     /**
-     * The Resource layer's save/load, which is what the editor's Save actually goes through.
-     *
-     * <p>The JUnit codec test covers the tags; this covers the registration-dependent wrapper around
-     * them — and, more to the point, the two things a map-shaped serialisation would silently lose:
+     * The Resource layer's save/load, which the editor's Save goes through. The JUnit codec test covers the tags; this
+     * covers the registration-dependent wrapper, and the two things a map-shaped serialisation would silently lose:
      * duplicate bone names and their order.
      */
     @GameTest(template = "empty")
@@ -131,17 +122,12 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * A blueprint's <b>Target Skeleton</b> survives the asset round trip.
+     * A blueprint's Target Skeleton survives the asset round trip. The field exists because a rig imported into
+     * {@code cache/} cannot be written, so per-bone tables are authored on a copy the blueprint has to name; lost on
+     * save, the blend profile dropdown would go empty again one reload later.
      *
-     * <p>The field exists because a rig imported into {@code cache/} cannot be written, so per-bone
-     * tables are authored on a copy — and a blueprint that cannot name the copy can never see them.
-     * A value that does not survive a save is the same as no value at all, and the symptom would be
-     * the one this whole feature is about: the blend profile dropdown goes empty again, one reload
-     * later.
-     *
-     * <p>Blank is asserted to be <b>absent</b> rather than an empty string, because the dirty poll
-     * compares serialized tags: a blueprint that never touched this field must produce the same bytes
-     * it did before the field existed, or every one of them would open dirty.
+     * <p>Blank is absent rather than an empty string: the dirty poll compares serialized tags, so a blueprint that
+     * never touched the field must write the bytes it did before the field existed, or every one would open dirty.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -217,16 +203,12 @@ public final class SkeletonProfileGameTest {
     // ---- the editor's own arithmetic, which decides every colour on screen
 
     /**
-     * ⚠️ <b>The editor's weights are the document's, not the viewport's.</b>
+     * The editor's weights are the document's, not the viewport's. They used to be expanded against the preview
+     * model's rig, so choosing a Preview Model changed which bones the skeleton seemed to have and what each was worth.
+     * The state here is built with no viewport at all: if the numbers still come out, nothing in the path consults one.
      *
-     * <p>They used to be expanded against whatever rig the preview model had resolved, which meant
-     * choosing a Preview Model changed which bones the skeleton appeared to have and what every one
-     * of them was worth. Here the state is built with no viewport at all — if the numbers still come
-     * out, nothing in the path can be consulting one.
-     *
-     * <p>The cache is asserted too, because it is keyed by hand: a stale entry paints the tree and
-     * the 3D bones in the colours of the <i>previous</i> edit, which is indistinguishable from an
-     * edit that did not take.
+     * <p>The cache is asserted too, because it is keyed by hand: a stale entry paints the tree and the 3D bones in the
+     * previous edit's colours, indistinguishable from an edit that did not take.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -249,15 +231,10 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️ <b>Switching tables invalidates the weights, with no edit to help.</b>
-     *
-     * <p>A separate test because of what happened when it was a third line of the one above: it
-     * reached the new table by <i>adding</i> one, which bumps the document version — so the version
-     * half of the cache key did all the work and the table half was never consulted. A mutation that
-     * dropped the table from the key survived, and the assertion read perfectly.
-     *
-     * <p>Here both tables exist before the state does and nothing is edited between the reads, so
-     * the only thing that can invalidate the cache is the one thing being tested.
+     * Switching tables invalidates the weights, with no edit to help. Its own test because, as a third line of the one
+     * above, it reached the new table by adding one, which bumps the document version: the version half of the cache
+     * key did all the work, and a mutation that dropped the table from the key survived. Here both tables exist before
+     * the state does and nothing is edited between the reads.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -301,12 +278,10 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️ The packed mask list, which is the one piece of encoding an author never sees.
-     *
-     * <p>Names for several layers live in one {@code '\n'}-joined option because the option set is
-     * fixed when the node is defined and the layer count is not. Setting layer 2 alone has to pad —
-     * writing a one-element list would land the name on layer 0, and the mask would apply to the
-     * wrong pose while looking perfectly authored in the details pane.
+     * The packed mask list, an encoding an author never sees. Several layers' names live in one {@code '\n'}-joined
+     * option because the option set is fixed when the node is defined and the layer count is not. Setting layer 2
+     * alone has to pad: a one-element list would land the name on layer 0, masking the wrong pose while looking
+     * authored in the details pane.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -333,13 +308,10 @@ public final class SkeletonProfileGameTest {
     // ---- the full path: authored graph -> IR -> compile -> bind -> pose
 
     /**
-     * A Blend Mask node, translated by the real front-end and resolved against the bound rig, poses
-     * only the bones the table names.
-     *
-     * <p>This is the join the other suites each cover half of: JUnit builds the IR by hand, the UI
-     * scenario stops at the name on the node. Between them sits
-     * {@code AnimGraphFrontend.putMaskRefs}, which unpacks that name into the per-layer IR key the
-     * compiler reads — and a mistake there produces a layer that does nothing at all.
+     * A Blend Mask node, translated by the real front-end and resolved against the bound rig, poses only the bones the
+     * table names. JUnit builds the IR by hand and the UI scenario stops at the name on the node; between them sits
+     * {@code AnimGraphFrontend.putMaskRefs}, which unpacks that name into the per-layer IR key the compiler reads, and
+     * a mistake there produces a layer that does nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -387,19 +359,14 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A transition's blend profile, authored the way the editor authors one.</b>
+     * A transition's blend profile, authored the way the editor authors one. Every other transition test builds the IR
+     * by hand; the editor writes an option on the rule's Result node ({@code RuleResultEditorNode}) and
+     * {@code AnimGraphFrontend} copies it into the transition wire's attributes — one string key on two sides, so
+     * renaming it on either would leave JUnit green and the feature dead in the editor.
+     * {@link #anAuthoredBlendMaskReachesThePose} closes the same gap for masks.
      *
-     * <p>This is the join nothing else crosses. Every other transition test builds the IR by hand
-     * with {@code opts(..., "blendProfile", name)}; the editor instead writes an <b>option on the
-     * rule's Result node</b> ({@code RuleResultEditorNode}, which the transition inspector edits),
-     * and {@code AnimGraphFrontend} copies that option into the transition wire's attributes. Two
-     * sides, one string key, and no test in between — so renaming the option on either side would
-     * leave every JUnit test green and the feature dead in the editor. Exactly the shape that
-     * {@link #anAuthoredBlendMaskReachesThePose} closes for masks.
-     *
-     * <p>Asserted on the pose, at half of a one-second crossfade: the listed bone has arrived and
-     * the unlisted one is halfway. A profile that never reached the compiler would put both at
-     * halfway, which is a perfectly plausible-looking transition.
+     * <p>Asserted on the pose halfway through a one-second crossfade: the listed bone has arrived, the unlisted one is
+     * halfway. A profile that never reached the compiler would put both halfway, a plausible-looking transition.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -448,18 +415,13 @@ public final class SkeletonProfileGameTest {
     // ---- the rig check, which is the only thing that says a bone name is wrong before run time
 
     /**
-     * ⚠️⚠️ <b>A branch filter naming a bone the rig does not have is warned about.</b>
+     * A branch filter naming a bone the rig does not have is warned about. Nothing else can say this: the compiler
+     * never sees a skeleton (bone names are opaque strings resolved by {@code AnimGraphBinding} against whatever rig
+     * the runtime binds, which lets one blueprint drive several characters), so {@code arm_L} on a rig whose bone is
+     * {@code arm_l} compiles, binds, and produces a layer that contributes nothing, with only a line in the game log.
      *
-     * <p>Nothing else in the stack can say this. The compiler never sees a skeleton — bone names
-     * travel through the IR as opaque strings and are resolved by {@code AnimGraphBinding} against
-     * whatever rig the runtime binds to, which is what lets one blueprint drive several characters.
-     * So {@code arm_L} on a rig whose bone is {@code arm_l} compiles clean, binds, and produces a
-     * layer that contributes nothing: the character just does not move its arm, and the only trace
-     * is a line in the game log after the fact.
-     *
-     * <p>Checked here rather than in JUnit because the node's options only exist after the mod's
-     * annotation scan, and because the thing being tested is precisely that the check reads the same
-     * option the author writes.
+     * <p>Not in JUnit: the node's options only exist after the annotation scan, and what is tested is that the check
+     * reads the same option the author writes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -481,7 +443,7 @@ public final class SkeletonProfileGameTest {
                 "and it is attached to the node that wrote it",
                 problems.getFirst().node() != null && problems.getFirst().node().equals(node.getUid()));
 
-        // ⚠️ The control. With no rig there is nothing to check against, and a blueprint that names
+        // The control. With no rig there is nothing to check against, and a blueprint that names
         // none is legal — a check that fired anyway would warn about every graph ever opened.
         assertEq(
                 helper,
@@ -492,13 +454,10 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️ <b>A bone typed on a skeletal control (or an Anim Dynamics chain) that the rig lacks.</b>
-     *
-     * <p>The quietest of all: a control whose bone does not resolve is a pass-through by design, so
-     * the graph compiles, the character animates, and the one node the author is looking at does
-     * nothing. Every node that names a bone outright declares it
-     * ({@code AnimEditorNode.boneReferences}) and the rig check reads them all through one path —
-     * so a new control cannot forget to be checked.
+     * A bone typed on a skeletal control (or an Anim Dynamics chain) that the rig lacks. A control whose bone does not
+     * resolve is a pass-through by design, so the graph compiles, the character animates, and the node the author is
+     * looking at does nothing. Every node that names a bone declares it ({@code AnimEditorNode.boneReferences}) and
+     * the rig check reads them all through one path, so a new control cannot forget to be checked.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -630,9 +589,9 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * The two mistakes that produce a <b>plausible pose</b> rather than a missing one, which is why
-     * they are worth a warning at all: a mask that is not on the rig, and a table used on the wrong
-     * side (a transition profile as a mask, or a mask on a transition).
+     * The two mistakes that produce a plausible pose rather than a missing one, which is why they are worth a warning:
+     * a mask that is not on the rig, and a table used on the wrong side (a transition profile as a mask, or a mask on a
+     * transition).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -660,9 +619,9 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * The same, from the transition's side — and the one that is quietest of all: a mask defaults
-     * every bone it does not name to 0, so used as a transition profile it gives them "no time at
-     * all" and they snap. That reads as a broken transition, not as the wrong table.
+     * The same, from the transition's side. A mask on a transition is ignored ({@code BlendProfileWeights.boneAlpha}
+     * gives every bone the transition's own alpha), so the transition is an ordinary whole-skeleton crossfade: it
+     * looks like it works, not like the wrong table.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -701,9 +660,8 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * A table that is on the rig but names bones the rig does not have — the case of a mask authored
-     * against one character and used on another. The node is where the author is looking, so that is
-     * where it is said.
+     * A table that is on the rig but names bones the rig does not have — a mask authored against one character and used
+     * on another. Said on the node, where the author is looking.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -727,12 +685,10 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️ <b>What a node accepts from the Skeleton pane, and what it refuses.</b>
-     *
-     * <p>The refusals are the point. A bone dropped on a node in Blend Mask mode would be written
-     * into an option the compiler does not read in that mode; a table dropped on a branch filter
-     * would be read as a bone name no rig has. Both look accepted and do nothing — which is the
-     * class of mistake the pane exists to remove, so it had better not be the one it adds.
+     * What a node accepts from the Skeleton pane, and what it refuses — the refusals are the point. A bone dropped on a
+     * node in Blend Mask mode would be written into an option the compiler does not read in that mode; a table dropped
+     * on a branch filter would be read as a bone name no rig has. Both would look accepted and do nothing, the mistake
+     * the pane exists to remove.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -748,9 +704,8 @@ public final class SkeletonProfileGameTest {
 
         assertEq(helper, "a mask is a mask", "Upper", RigDrop.maskOf(mask));
         assertTrue(helper, "a bone is not a mask", RigDrop.maskOf(bone) == null);
-        // ⚠️ The quiet one. A transition profile used as a mask gives every bone it does not name
-        // "no time at all" rather than zero weight, so the character still poses — plausibly, and
-        // wrongly. It reads as a broken transition, never as the wrong table.
+        // The quiet one. A transition profile used as a mask weighs every bone it does not name at its
+        // default of 1 rather than 0, so the layer replaces the whole skeleton — a plausible pose, and wrong.
         assertTrue(helper, "and neither is a transition profile", RigDrop.maskOf(timing) == null);
 
         assertTrue(
@@ -764,17 +719,12 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Nothing applies a drop to a node as a whole any more.</b>
+     * Nothing applies a drop to a node as a whole. {@code RigDrop} used to apply a drop, to layer 0, because the graph
+     * view hit-tested the node body as one rectangle while a node has up to eight layers: a bone released over the
+     * second layer's depth box was silently appended to the first.
      *
-     * <p>This is the regression guard for the worst bug this node has had. {@code RigDrop} used to
-     * <i>apply</i> a drop, and it applied it to layer 0, because a node body is one rectangle and a
-     * node has up to eight layers. The graph view hit-tested that rectangle — so a bone released
-     * over the <b>second</b> layer's depth box, a control that took no drop of its own, was appended
-     * to the <b>first</b> layer, silently.
-     *
-     * <p>Asserted by reflection because the point is that the method does not exist: the targets are
-     * the layer header and the bone rows, each of which knows which layer it is, and re-introducing
-     * a node-wide {@code applyTo} would bring the guess back with it.
+     * <p>By reflection, because the point is that the method does not exist: the drop targets are the layer header and
+     * the bone rows, each knowing its layer, and a node-wide {@code applyTo} would bring the guess back.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -797,12 +747,9 @@ public final class SkeletonProfileGameTest {
     // ---- the branch filter's encoding, which an author no longer types by hand
 
     /**
-     * ⚠️ The packed filter string, which is the one piece of encoding the details pane writes.
-     *
-     * <p>Layers are {@code ';'}-separated and the segment for layer 2 has to <b>exist</b> before it
-     * can be written: a one-element string with layer 2's bones in it lands them on layer 0, where
-     * they mask the wrong pose while looking perfectly authored. The mask list documents the same
-     * trap; this is the other half of it.
+     * The packed filter string the details pane writes. Layers are {@code ';'}-separated and layer 2's segment has to
+     * exist before it can be written: a one-element string with layer 2's bones lands them on layer 0, masking the
+     * wrong pose while looking authored — the same trap as {@link #maskNamesAreKeptPerLayer}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -811,9 +758,8 @@ public final class SkeletonProfileGameTest {
         NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
 
-        // ⚠️ Through the node's own writer, not a packing helper called from the test alone. This
-        // used to build the packed string with a BranchFilters.withLayer nothing shipped called any
-        // more, so it proved the encoding round-trips and nothing about the node that stores it.
+        // Through the node's own writer, not a packing helper only the test calls: one such helper
+        // proved the encoding round-trips and nothing about the node that stores it.
         assertEq(helper, "a fresh node has one layer", 1, layered.layerCount());
         layered.addLayer();
         layered.addLayer();
@@ -830,17 +776,13 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A clip whose bones this rig does not have is said out loud.</b>
+     * A clip whose bones this rig does not have is warned about. {@code ClipBinding} skips track joints it cannot
+     * resolve and {@code AnimGraphBinding} records a diagnostic per missing joint that nothing in the editor reads, so
+     * a clip authored on one rig and played on another binds, animates nothing, and leaves the character in its bind
+     * pose with no message. The library makes this the normal case: four humanoid rigs, no bone name shared between
+     * any two.
      *
-     * <p>The quietest failure in the whole animation system: {@code ClipBinding} skips track joints
-     * it cannot resolve, {@code AnimGraphBinding} records a diagnostic per missing joint — and
-     * nothing in the editor has ever read {@code diagnostics()}. A clip authored on one rig and
-     * played on another binds "successfully", animates nothing, and the character stands in its
-     * bind pose with no message anywhere. The library makes this the <i>normal</i> case: four
-     * humanoid rigs, four naming conventions, no shared bone name between any two.
-     *
-     * <p>⚠️ Driven through {@code RigValidation}, which is what the editor's diagnostics bar calls —
-     * not through the binding, which nothing in the editor reads.
+     * <p>Driven through {@code RigValidation}, which the editor's diagnostics bar calls, not through the binding.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -861,7 +803,7 @@ public final class SkeletonProfileGameTest {
         assertTrue(helper, "it names the bone that is missing: " + text, text.contains("mixamorig_LeftArm"));
         assertTrue(helper, "and says the clip animates nothing at all: " + text, text.contains("NOTHING"));
 
-        // ⚠️ The control. A clip that DOES resolve must produce nothing, or this warns about every
+        // The control. A clip that DOES resolve must produce nothing, or this warns about every
         // graph ever opened and is worth less than no check.
         var native_ = constX("native", "spine", 1f, 1f, true);
         assertEq(
@@ -876,15 +818,11 @@ public final class SkeletonProfileGameTest {
     // ---- the layers are a list, and the pins follow it
 
     /**
-     * ⚠️⚠️ <b>Removing a layer slides the ones below it up — poses and all.</b>
-     *
-     * <p>This is the whole reason the layer count stopped being a number an author types. Unreal
-     * does it in {@code AnimGraphNode_BlendListBase::RemovePinsFromOldPins}
-     * ({@code AnimGraphNode_BlendListBase.cpp:104-131}): it drops the removed index's old pins and
-     * renames every later one to {@code index - 1} before reconstruction matches them back up by
-     * name. Without that step the bones of layer 2 move up to row 1 while <b>the pose stays on pin
-     * 2 and is then deleted with it</b> — a silent unwiring of a layer the author did not touch, and
-     * the kind of thing nobody notices until the character stops moving its arm.
+     * Removing a layer slides the ones below it up, poses and all — the reason the layer count stopped being a number
+     * an author types. Unreal does it in {@code AnimGraphNode_BlendListBase::RemovePinsFromOldPins}: drop the removed
+     * index's old pins and rename every later one to {@code index - 1} before reconstruction matches them by name.
+     * Without it layer 2's bones move up to row 1 while its pose stays on pin 2 and is deleted with it, silently
+     * unwiring a layer the author did not touch.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -953,13 +891,10 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️ <b>Editing what a layer says does not touch the wires.</b>
-     *
-     * <p>Asserted on wire <i>identity</i>, which is the only way to see the difference: renaming a
-     * bone must take the cheap path that writes the two options and stops. The expensive one
-     * re-defines the node — and this edit arrives once per keystroke, so re-defining here is exactly
-     * the bug that made every field in the old details pane accept one character and lose the
-     * keyboard. A test on the resulting value would pass either way.
+     * Editing what a layer says does not touch the wires. Asserted on wire identity, the only way to see the
+     * difference (a test on the value would pass either way): renaming a bone must take the cheap path that writes the
+     * two options and stops. Re-defining the node on an edit that arrives per keystroke is the bug that made every
+     * field in the old details pane accept one character and lose the keyboard.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1005,17 +940,13 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A bone row that has not been filled in yet survives being stored.</b>
+     * A bone row not filled in yet survives being stored. The row list is re-read from the packed option every frame,
+     * so a row the option cannot hold is swept away before anyone can type in it ({@code +} on a bone list used to do
+     * visibly nothing). It is stored as {@code ":0"} and read back as an entry with no name.
      *
-     * <p>The row list is re-read from the packed option every frame, so a row the option cannot hold
-     * is a row that is swept away again before anyone can type in it — which is what {@code +} on a
-     * bone list used to do: nothing at all, visibly. It is stored as {@code ":0"} and read back as an
-     * entry with no name.
-     *
-     * <p>And then the second half, which is the reason it was dropped on the way in to begin with: a
-     * nameless entry must not reach anything that treats it as a bone. Both boundaries are asserted
-     * here — the rig check, and the whole front-end/compile/bind path, where a blank name would come
-     * back as "the rig does not have bone ''".
+     * <p>And a nameless entry must not reach anything that treats it as a bone, which is why it used to be dropped:
+     * both the rig check and the front-end/compile/bind path are asserted, where a blank name would come back as "the
+     * rig does not have bone ''".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1122,11 +1053,9 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
-     * ⚠️ The same graph on a rig that has no such table.
-     *
-     * <p>The whole reason tables live on the skeleton is that a blueprint follows the rig — so this
-     * has to be a reported degradation and not a crash, and the layer has to contribute nothing
-     * rather than everything.
+     * A Blend Mask graph on a rig that has no such table. Tables live on the skeleton because a blueprint follows the
+     * rig, so this has to be a reported degradation, not a crash, and the layer contributes nothing rather than
+     * everything.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -182,7 +182,7 @@ public class EffectTasksGameTest {
     // ---- the node itself ----
 
     /**
-     * ⭐ <b>A task function is placed as a task node, and only where a task can be held</b> — the menu offers the effect
+     * <b>A task function is placed as a task node, and only where a task can be held</b> — the menu offers the effect
      * tasks in an ability's graph and not a character script's, as Unreal offers its latent ability calls only in a
      * {@code GameplayAbility} Blueprint; the node has {@code Then}, an output per delegate and the payload's properties,
      * and no pin for the owning ability.
@@ -268,7 +268,7 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⭐ <b>Wait For Gameplay Effect Removed</b> — the ability goes on by {@code Then}, and when the effect comes off
+     * <b>Wait For Gameplay Effect Removed</b> — the ability goes on by {@code Then}, and when the effect comes off
      * {@code On Removed} fires with its removal info on the outputs; once, and the task is done.
      */
     @GameTest(template = "empty")
@@ -311,7 +311,7 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⚠️ <b>A task goes with its ability</b>: ended before the effect comes off, nothing is fired into it — and nothing
+     * <b>A task goes with its ability</b>: ended before the effect comes off, nothing is fired into it — and nothing
      * of the task is left listening. The second is its own reading: three gates stop a leaked listener firing anything
      * (the task's, the activation's, the cancel), so "nothing fired" alone would pass with the listener still there.
      */
@@ -335,9 +335,10 @@ public class EffectTasksGameTest {
     // ---- a delegate's chain runs inside the broadcast, as Unreal's VM runs it ----
 
     /**
-     * ⚠️⚠️ <b>A chain that applies what its own task waits for is told once, not for ever</b> — Unreal's recursion
-     * guard ({@code AbilityTask_WaitGameplayEffectApplied.cpp:92-104}), which only works because the chain runs inside
-     * the broadcast: the second application arrives while the first is still being told, and is not.
+     * <b>A chain that applies what its own task waits for is told once, not for ever</b> — Unreal's recursion
+     * guard ({@code BroadcastingEffectStack} in {@code UAbilityTask_WaitGameplayEffectApplied}), which only works
+     * because the chain runs inside the broadcast: the second application arrives while the first is still being told,
+     * and is not.
      *
      * <pre>
      *   [Activate] → Wait Gameplay Effect Applied To Self(asset query any(echo)) → Then → Apply(echo)
@@ -375,7 +376,7 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A delegate's chain runs before the End Ability that follows the broadcast</b> — Unreal's VM runs it inside
+     * <b>A delegate's chain runs before the End Ability that follows the broadcast</b> — Unreal's VM runs it inside
      * the broadcast, while the ability is whole.
      *
      * <pre>
@@ -421,8 +422,9 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⚠️ <b>An On End that takes off what its own task waits on is heard</b> — Unreal's ability is still active inside
-     * {@code K2_OnEndAbility} ({@code GameplayAbility.cpp:819}, inactive at {@code :847}), so its tasks still broadcast.
+     * <b>An On End that takes off what its own task waits on is heard</b> — Unreal's ability is still active inside
+     * {@code K2_OnEndAbility} ({@code UGameplayAbility::EndAbility} marks it inactive only after), so its tasks still
+     * broadcast.
      *
      * <pre>
      *   [Activate] → Apply(ward) → Wait For Gameplay Effect Removed →On Removed→ Apply(heard)
@@ -514,7 +516,7 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⭐ <b>A task of another mod's is placed and run as ours are</b> — a node whose only outputs are {@code Then},
+     * <b>A task of another mod's is placed and run as ours are</b> — a node whose only outputs are {@code Then},
      * {@code Async Task} and the delegate's (nothing handed over, so nothing more), and the host handed in hidden.
      *
      * <pre>
@@ -554,7 +556,7 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⭐ A task node reached again starts another task beside the one still waiting, as each execution of Unreal's
+     * A task node reached again starts another task beside the one still waiting, as each execution of Unreal's
      * async node calls its factory anew (doc 47 §13.3) — both come back through the node — and a task that ends itself
      * leaves the run's list.
      */
@@ -593,7 +595,7 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⭐ A wait whose chain sets it off again runs inside itself — and is stopped at Unreal's script recursion limit
+     * A wait whose chain sets it off again runs inside itself — and is stopped at Unreal's script recursion limit
      * (120) and said, rather than taking the server down with a stack overflow.
      *
      * <pre>
@@ -631,7 +633,7 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * ⭐ A task started from On End runs, as Unreal's does — On End runs while the ability is still active — and the
+     * A task started from On End runs, as Unreal's does — On End runs while the ability is still active — and the
      * sweep right after takes it: one answered at once answers.
      *
      * <pre>
@@ -715,7 +717,7 @@ public class EffectTasksGameTest {
      *                triggerOnce) →On Applied→ Apply(heard) → End
      * </pre>
      *
-     * <p>⚠️ Its own mark is an application too — which is why the filter is there: without it the task hears the mark
+     * <p>Its own mark is an application too — which is why the filter is there: without it the task hears the mark
      * it applies in answer, and a Trigger Once is what stops that being for ever.
      */
     @GameTest(template = "empty")

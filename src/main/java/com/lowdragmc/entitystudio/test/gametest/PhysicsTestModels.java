@@ -97,7 +97,7 @@ public final class PhysicsTestModels {
     /**
      * {@code plain} as a Mixamo export has it: every bone under an {@code Armature} turned by {@code turn} and scaled by
      * {@code scale}, its translation in the armature's units — each bone where it was, its frame turned and scaled with the
-     * armature, the mesh the same. ⚠️ {@code plain}'s bones unturned, as this class builds them.
+     * armature, the mesh the same. {@code plain}'s bones must be unturned, as this class builds them.
      */
     public static Model underArmature(Model plain, Quaternionfc turn, float scale) {
         return rebuilt(plain, turn, scale, null, 1);

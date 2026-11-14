@@ -37,11 +37,11 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A ragdoll in the level</b> (doc 56 §20, 5a): a pose source's bodies in the level's own physics — where they fall onto
- * the level's blocks, onto its rigid bodies, are walked through by entities (UE's Ragdoll profile ignores pawns) or, set to
- * meet them, hold them up but never their own (§20.9), are not met by ES's queries (hits are not this batch's, the user's
- * ruling), and go along with a teleport. Each on the server, the level's physics stepping them a tick at a time, the test
- * drawing a frame after each.
+ * A ragdoll in the level (doc 56 §20, 5a): a pose source's bodies in the level's own physics — where they fall onto the
+ * level's blocks, onto its rigid bodies, are walked through by entities (UE's Ragdoll profile ignores pawns) or, set to
+ * meet them, hold them up but never their own (§20.9), are not met by ES's queries (hits are not this batch's, the
+ * user's ruling), and go along with a teleport. Each on the server, the level's physics stepping them a tick at a time,
+ * the test drawing a frame after each.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class WorldRagdollGameTest {
@@ -87,7 +87,9 @@ public final class WorldRagdollGameTest {
         return helper.absoluteVec(new Vec3(0, FLOOR, 0)).y;
     }
 
-    /** ⭐ Simulating in the level, it falls onto the level's own blocks and its pose lies there, nothing under the floor. */
+    /**
+     * Simulating in the level, it falls onto the level's own blocks and its pose lies there, nothing under the floor.
+     */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aRagdollInTheLevelFallsOntoItsBlocksAndItsPoseLiesThere(GameTestHelper helper) {
@@ -125,7 +127,7 @@ public final class WorldRagdollGameTest {
     }
 
     /**
-     * ⭐ A ragdoll whose joints may stay bent (doc 56 §21.11.3): its fall bends them, and the source is told which, by the
+     * A ragdoll whose joints may stay bent (doc 56 §21.11.3): its fall bends them, and the source is told which, by the
      * asset's index and joint name — UE's On Plastic Deformation. And a bone left blank names the root body, UE's None.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
@@ -200,8 +202,8 @@ public final class WorldRagdollGameTest {
                         "the body is where the animation has it",
                         rig.boneInWorld("body").distance(bodyAnimated) < 1e-3);
                 float off = turnOffAnimation(rig, "leftArm");
-                // the editor's test of the same push holds its swing to a turn too (PoseSourcePhysicsGameTest: w <
-                // 0.999)
+                // the editor's test of the same push holds its swing to a turn too
+                // (PoseSourcePhysicsGameTest: w < 0.999)
                 assertTrue(helper, "the arm swung off the animation's turn: " + off + "°", off > 3);
             } finally {
                 end(rigs);
@@ -222,8 +224,8 @@ public final class WorldRagdollGameTest {
     }
 
     /**
-     * ⭐ A ragdoll is not met by ES's queries — a swing through it, a line of sight across it (doc 56 §20.4: hits are left for
-     * later, and a ragdoll left in them would have been met as a crate).
+     * A ragdoll is not met by ES's queries — a swing through it, a line of sight across it (doc 56 §20.4: hits are left
+     * for later, and a ragdoll left in them would have been met as a crate).
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -290,7 +292,10 @@ public final class WorldRagdollGameTest {
         });
     }
 
-    /** ⭐ An entity walks through a ragdoll: an armor stand dropped onto one lying on the floor lands on the floor (UE's Ragdoll). */
+    /**
+     * An entity walks through a ragdoll: an armor stand dropped onto one lying on the floor lands on the floor (UE's
+     * Ragdoll).
+     */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
     public static void anEntityFallsThroughARagdollOntoTheFloor(GameTestHelper helper) {
@@ -320,9 +325,9 @@ public final class WorldRagdollGameTest {
     }
 
     /**
-     * ⭐ Meeting entities (doc 56 §20.9), switched on with the bodies made already: an armor stand dropped onto the ragdoll
-     * lands on it, and the stand it is the body of — standing where the ragdoll falls, in among its bodies — neither
-     * touches them nor is pushed out of them, and they still lie in its box.
+     * Meeting entities (doc 56 §20.9), switched on with the bodies made already: an armor stand dropped onto the
+     * ragdoll lands on it, and the stand it is the body of — standing where the ragdoll falls, in among its bodies —
+     * neither touches them nor is pushed out of them, and they still lie in its box.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 300)
     @PrefixGameTestTemplate(false)

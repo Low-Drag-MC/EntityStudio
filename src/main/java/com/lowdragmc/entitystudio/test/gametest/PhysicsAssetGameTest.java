@@ -47,7 +47,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Physics assets on MineBox3D</b> (doc 56 §17.8, the 2a gate): a generated humanoid dropped on blocks lands in one
+ * Physics assets on MineBox3D (doc 56 §17.8): a generated humanoid dropped on blocks lands in one
  * piece, nothing through the floor, every joint within its limits; a generated braid dragged by its head across a block
  * rides over it. Each in a batch and a private physics of its own, stepped by the test.
  */
@@ -97,7 +97,7 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A ragdoll lands in one piece</b>: the block humanoid, generated with its boxes and its humanoid joints, dropped
+     * A ragdoll lands in one piece: the block humanoid, generated with its boxes and its humanoid joints, dropped
      * a block onto stone leaning over — every tick nothing of it sinks into the floor and no joint comes apart, and at rest
      * every angle is within its limit.
      */
@@ -143,8 +143,7 @@ public final class PhysicsAssetGameTest {
             try {
                 assertTrue(helper, "no joint broke", ragdoll.jointCount() == 5 && allWhole(ragdoll));
                 // landing at 7.6 m/s a limb dips in for a step, as in any engine without continuous collision for it;
-                // it must
-                // not go through, and at rest it stands on the floor
+                // it must not go through, and at rest it stands on the floor
                 assertTrue(
                         helper, "nothing went through the floor: " + worst[0] + " at " + where[0], worst[0] < THROUGH);
                 double resting = sunk(physics, helper, floorTop, 7);
@@ -153,10 +152,8 @@ public final class PhysicsAssetGameTest {
                         "at rest nothing is in the floor: " + resting + ", " + deepest(ragdoll, floorTop),
                         resting < SINK);
                 // contacts are found once a step: at the level's 60 Hz a hard landing presses a limb in and stretches
-                // its joint
-                // for a moment (8 cm and 8.5 cm here; 4 cm and 1.8 cm at 120 Hz — doc 56 §17.10), which UE's projection
-                // (on,
-                // 5 cm) puts back; they must not come apart, and at rest they hold
+                // its joint for a moment (8 cm and 8.5 cm here; 4 cm and 1.8 cm at 120 Hz — doc 56 §17.10), which
+                // UE's projection (on, 5 cm) puts back; they must not come apart, and at rest they hold
                 assertTrue(helper, "no joint came apart, even landing: " + worst[1], worst[1] < STRETCH_LANDING);
                 float holding = stretch(ragdoll);
                 assertTrue(helper, "at rest every joint holds: " + holding, holding < STRETCH);
@@ -318,7 +315,7 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
-     * ⭐ Plasticity on an asset's joint (doc 56 §21.11.3): a limb spun hard against its SLERP drive stays bent — the joint
+     * Plasticity on an asset's joint (doc 56 §21.11.3): a limb spun hard against its SLERP drive stays bent — the joint
      * runs on its own copy of the profile (made when the bodies are), which moved its target and said so by index; the
      * asset's profile, which every ragdoll of it shares, is untouched.
      */
@@ -334,7 +331,7 @@ public final class PhysicsAssetGameTest {
         GeneratorSettings settings = new GeneratorSettings();
         settings.shapeType = GeneratorSettings.ShapeType.BLOCK_PARTS;
         PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
-        // ⚠️ on the asset, as an author sets it, before any ragdoll of it: a running copy taken first would be what
+        // on the asset, as an author sets it, before any ragdoll of it: a running copy taken first would be what
         // plasticity moves whether or not it takes one of its own
         for (var constraint : asset.constraints) {
             ConstraintProfile p = constraint.profile;
@@ -367,8 +364,7 @@ public final class PhysicsAssetGameTest {
                 .transform(new Vector3f(1, 0, 0));
         joint.bodyB().setAngularVelocity(twistAxis.x * 30, twistAxis.y * 30, twistAxis.z * 30);
         // and one following its animation, none of it simulating, its limb turned half a right angle: a joint the
-        // solver
-        // never runs keeps its target (Chaos moves targets from a solve's results)
+        // solver never runs keeps its target (Chaos moves targets from a solve's results)
         Vec3 elsewhere = helper.absoluteVec(new Vec3(3, 6, 3));
         PhysicsAssetInstance follows = PhysicsAssetInstance.create(
                 physics.world(),
@@ -421,7 +417,7 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A braid meets the world</b>: the head kinematic, carried across a block at the braid's height — the braid is
+     * A braid meets the world: the head kinematic, carried across a block at the braid's height — the braid is
      * pushed up over the block rather than through it, every tick, its links holding and its cones held, and at rest it lies
      * on the block's top where alone it would hang half a block lower.
      */
@@ -495,7 +491,7 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
-     * <b>Profiles swapped on a running braid</b> (doc 56 §17.12, 2c-3; the 2a low fixed): a joint the named profile does not
+     * Profiles swapped on a running braid (doc 56 §17.12): a joint the named profile does not
      * have keeps what it runs on — another profile's — and a pair a running joint keeps apart stays apart: UE's
      * {@code SetConstraintProfileForAll(…, bDefaultIfNotFound = false)}; with true, it goes back to its default. Read off
      * the joints MineBox3D runs (their limits and whether their two bodies collide); the instance's pair table has no reader,

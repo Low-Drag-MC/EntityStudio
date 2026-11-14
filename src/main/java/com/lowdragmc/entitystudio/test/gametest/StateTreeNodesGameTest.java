@@ -57,9 +57,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Unreal's built-in nodes that need a world, run on a body</b> (doc 52 §3.4; research {@code ue-builtin-nodes.md}): Delay,
- * Debug Text and the rules {@code DrawDebugString} keeps its strings by, Move To, and the object conditions on the tree's
- * owner.
+ * Unreal's built-in nodes that need a world, run on a body (doc 52 §3.4; research {@code ue-builtin-nodes.md}): Delay,
+ * Debug Text and the rules {@code DrawDebugString} keeps its strings by, Move To, and the object conditions on the
+ * tree's owner.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class StateTreeNodesGameTest {
@@ -719,7 +719,7 @@ public final class StateTreeNodesGameTest {
     /**
      * A state running Move To taken again by its own transition — an event that sends it again, the state Sustained —
      * leaves Move To and enters it again: the move cancelled on the way out does not fail the state (Unreal's task stops
-     * listening before it cancels, {@code AITask_MoveTo.cpp:265-283}), a new move is made, and the body gets there.
+     * listening before it cancels, in {@code UAITask_MoveTo::OnDestroy}), a new move is made, and the body gets there.
      */
     @GameTest(template = "nav_area", batch = "state_tree_move", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)

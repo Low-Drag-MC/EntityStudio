@@ -33,7 +33,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>Tags on a body, end to end</b>: a montage's {@code Tag Window} holds a tag on the entity's
+ * Tags on a body, end to end: a montage's {@code Tag Window} holds a tag on the entity's
  * ability system component while it is open, a script reads it with the tag nodes every tick,
  * hears it move with {@code On Tag Changed}, and puts a replicated tag of its own there — all on
  * an entity, through the components that listen, with nothing hand-fired.
@@ -286,8 +286,8 @@ public final class TagNodesGameTest {
     }
 
     /**
-     * ⚠️ <b>A montage cut short inside a tag window lets go of the tag</b> — the reason a window
-     * is the notify runtime's and not a script variable set on Begin and cleared on End.
+     * A montage cut short inside a tag window lets go of the tag — the reason a window is the notify
+     * runtime's and not a script variable set on Begin and cleared on End.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

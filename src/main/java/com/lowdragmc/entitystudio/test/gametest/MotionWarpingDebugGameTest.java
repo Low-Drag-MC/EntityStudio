@@ -48,7 +48,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The debugger's motion warping reading</b> — {@link MotionWarpingReading}: the server's targets, what its
+ * The debugger's motion warping reading, {@link MotionWarpingReading}: the server's targets, what its
  * last pass made of each switch-off condition, and the windows of the montage the body is running, through
  * the real component, the real notify and the real mover; and {@code /es warp}, which writes the same text
  * ({@link WarpListing}), still printing what it printed.
@@ -90,7 +90,7 @@ public final class MotionWarpingDebugGameTest {
         blueprint.setUpdateRateOptimization(false);
         assertTrue(helper, "the blueprint resolved on the pig", blueprint.instance() != null);
         assertTrue(helper, "a mover drives the pig", ESEntityRuntime.drivingMover(pig) != null);
-        // ⚠️ off the live tree: what the builder made is the library's template, and the body wears a copy of it
+        // off the live tree: what the builder made is the library's template, and the body wears a copy of it
         MotionWarpingComponent warping = blueprint.owner().getComponent(MotionWarpingComponent.class);
         assertTrue(helper, "the root carries a motion warping component", warping != null);
         return new Rig(pig, blueprint, warping);
@@ -105,8 +105,8 @@ public final class MotionWarpingDebugGameTest {
     }
 
     /**
-     * ⭐ The targets as the server holds them, and what the server's last pass made of each condition —
-     * Unreal's {@code TRUE}/{@code FALSE} beside each one — with a condition waiting for a target nobody has
+     * The targets as the server holds them, and what the server's last pass made of each condition (Unreal's
+     * {@code TRUE}/{@code FALSE} beside each one), with a condition waiting for a target nobody has
      * set said to be waiting, not false.
      */
     @GameTest(template = "empty")
@@ -185,7 +185,7 @@ public final class MotionWarpingDebugGameTest {
     }
 
     /**
-     * ⭐ The windows of the montage the body is running, with the phase of the one the playhead is in and where
+     * The windows of the montage the body is running, with the phase of the one the playhead is in and where
      * the playhead is; the reading survives the wire; and {@code /es warp} prints what it always printed.
      */
     @GameTest(template = "empty")
@@ -294,10 +294,10 @@ public final class MotionWarpingDebugGameTest {
     }
 
     /**
-     * ⭐ <b>Which one is read is the mover's answer</b>, not a fresh find: the mover remembers the one it paired with,
-     * and with the root's switched off and back on it goes on reading the weapon's while a find would name the
-     * root's again. The reading asked the find, and called the root's read and the weapon's ignored — the opposite
-     * of what moved the body, on the panel opened to find out why a lunge did not warp.
+     * Which one is read is the mover's answer, not a fresh find: the mover remembers the one it paired with, and with
+     * the root's switched off and back on it goes on reading the weapon's while a find would name the root's again.
+     * A reading that asked the find called the root's read and the weapon's ignored, the opposite of what moved the
+     * body, on the panel opened to find out why a lunge did not warp.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -54,7 +54,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A hit the steering player's client reports, checked on the server</b> (doc 32 §10) — the server's half, against
+ * A hit the steering player's client reports, checked on the server (doc 32 §10) — the server's half, against
  * real bodies in a real level. The reports go in through the component's own call ({@code server_attack_reports}),
  * made on the server, where it runs on the spot: its arguments through the call's codec and the report's own wire form
  * there and back, but not the owner-and-{@code CONTROL} gate a client's call meets on arrival — that gate is
@@ -68,12 +68,12 @@ import org.joml.Vector3f;
  * raises the spine straight up, 0.3 → 4.3 blocks over a second; the window is open from 0.2 to 0.6 s. The montage is
  * played under a prediction key, as the server plays one its player's client predicted.
  *
- * <p>The target is a pig <b>two blocks</b> off along x carrying a chest sphere of {@link #HURT_RADIUS} at
- * {@link #CHEST_HEIGHT}: the hand rising on the attacker's own axis passes it 0.8 of a block short. <b>The server's own
- * sweep never reaches it</b> ({@link #withoutAReportTheServersOwnSweepNeverReachesThatChest}) — the shape of the
+ * <p>The target is a pig two blocks off along x carrying a chest sphere of {@link #HURT_RADIUS} at
+ * {@link #CHEST_HEIGHT}: the hand rising on the attacker's own axis passes it 0.8 of a block short. The server's own
+ * sweep never reaches it ({@link #withoutAReportTheServersOwnSweepNeverReachesThatChest}) — the shape of the
  * reported fault, where the server's blade swung from a body that had not arrived yet — so a hit on it is a report's.
  *
- * <p>⚠️ Ticked by hand, within the test's own server tick: the window's time and the montage's are the attacker's
+ * <p>Ticked by hand, within the test's own server tick: the window's time and the montage's are the attacker's
  * ticks. The grace is the level's game time, which only real ticks advance — the tests about it wait for them.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -155,7 +155,7 @@ public final class AttackReportGameTest {
 
     /**
      * A body a player steers, at {@code (x, 2, z)} of the structure: a boat carrying the prefab, a mock player at its
-     * helm — {@code AbilityNetGameTest}'s arrangement. ⚠️ Not the mock player's own body: mounting a prefab on a player
+     * helm — {@code AbilityNetGameTest}'s arrangement. Not the mock player's own body: mounting a prefab on a player
      * syncs the mount to its client, and a mock connection cannot send that. The boat is mounted before the player
      * exists, so nobody is watching it yet.
      */
@@ -238,7 +238,7 @@ public final class AttackReportGameTest {
     }
 
     /**
-     * <b>The client's report</b> of the hand meeting {@code part} at {@code point}, sent up the real call: an outbox of
+     * The client's report of the hand meeting {@code part} at {@code point}, sent up the real call: an outbox of
      * the server's own component, whose way up on the server is the call run on the spot.
      */
     private static void report(
@@ -325,7 +325,7 @@ public final class AttackReportGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A reported hit lands where the server's own sweep misses</b> — on the server, as the authority, marked
+     * A reported hit lands where the server's own sweep misses — on the server, as the authority, marked
      * reported, at the point the client saw, on the part this side has there.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -406,7 +406,7 @@ public final class AttackReportGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A report further out than the blade has reached yet is held, and lands once it has</b> — the chest's near
+     * A report further out than the blade has reached yet is held, and lands once it has — the chest's near
      * side 3.5 blocks from the attacker's feet: at 0.3 s the hand has risen to 1.5 (reach 1.95, with the tolerance
      * 2.95), and by 0.55 s to 2.5 (3.95). Asked again every tick, it lands then — the retry, and the reach measured on
      * every tick of the window rather than only when it opened.
@@ -435,7 +435,7 @@ public final class AttackReportGameTest {
     /**
      * A play a server-initiated run made, which its client mirrors under the server's key negated
      * ({@code AbilityActivation.montagePredictionKey}), takes reports — Unreal's ServerInitiated, whose client sends
-     * target data under the key the server sent it ({@code AbilitySystemComponent_Abilities.cpp:1895-1904, 2443-2447}).
+     * target data under the key the server sent it ({@code AbilitySystemComponent_Abilities.cpp}).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -456,7 +456,7 @@ public final class AttackReportGameTest {
         done(helper, attacker, told);
     }
 
-    /** ⭐ A report that beats its window here is held, and lands the tick the window opens. */
+    /** A report that beats its window here is held, and lands the tick the window opens. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aReportBeforeItsWindowOpensLandsWhenItOpens(GameTestHelper helper) {
@@ -481,7 +481,7 @@ public final class AttackReportGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A report after its window closed here lands within the grace</b> — the ordinary case, the server's copy of
+     * A report after its window closed here lands within the grace — the ordinary case, the server's copy of
      * the animation running ahead of the body.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
@@ -545,7 +545,7 @@ public final class AttackReportGameTest {
     }
 
     /**
-     * ⭐ The report names the part it met, and lands on it — not on whichever part this side happens to find there
+     * The report names the part it met, and lands on it — not on whichever part this side happens to find there
      * first. Both parts, from one point between them, a re-hit interval apart: whichever order the query answers in,
      * one of the two would land on the other part if the name were not what decides.
      */
@@ -629,7 +629,7 @@ public final class AttackReportGameTest {
         done(helper, attacker, told);
     }
 
-    /** ⭐ Unreal's {@code OnReplicatedTargetDataReceived}: a listener that cancels the report refuses it. */
+    /** Unreal's {@code OnReplicatedTargetDataReceived}: a listener that cancels the report refuses it. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCancelledReportEventRefusesTheReport(GameTestHelper helper) {

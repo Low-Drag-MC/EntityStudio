@@ -26,7 +26,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The region graph in a real level</b> (doc 50 §5.12): a goal walled in, on a pillar, or on an island a body cannot
+ * The region graph in a real level (doc 50 §5.12): a goal walled in, on a pillar, or on an island a body cannot
  * swim to is answered at once — {@code TestPath} and a find that takes no partial path expand no node — while a find
  * that takes one still gets the closest place; a wall opened is seen once its section is built again; Unreal's
  * hierarchical {@code TestPath} answers from the regions alone.
@@ -114,7 +114,7 @@ public final class NavigationRegionGameTest {
         }
     }
 
-    /** ⭐ <b>A room walled in, a pillar's top: out of reach, answered at once</b>; a way across open ground is not. */
+    /** A room walled in, a pillar's top: out of reach, answered at once; a way across open ground is not. */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aGoalWalledInOrOnAPillarIsAnsweredAtOnce(GameTestHelper helper) {
@@ -158,7 +158,7 @@ public final class NavigationRegionGameTest {
                 .thenSucceed();
     }
 
-    /** <b>An island in a moat two deep</b>: a swimmer gets there; a body that cannot swim is answered at once. */
+    /** An island in a moat two deep: a swimmer gets there; a body that cannot swim is answered at once. */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void anIslandIsOutOfReachAtOnceForABodyThatCannotSwim(GameTestHelper helper) {
@@ -192,7 +192,7 @@ public final class NavigationRegionGameTest {
     }
 
     /**
-     * <b>A way opened, and shut again, is seen once the wall's section is built again</b>, in a level whose workers
+     * A way opened, and shut again, is seen once the wall's section is built again, in a level whose workers
      * build and publish it. That a section kept as it was works its edges out again against a neighbour built anew is
      * {@code NavRegionsTest.edgesToAChangedNeighbourAreWorkedOutAgain}'s: here a block changed beside a border is
      * built again on both sides of it.
@@ -243,10 +243,10 @@ public final class NavigationRegionGameTest {
     }
 
     /**
-     * ⭐ <b>An island of patched ground in a deep lake, answered at once by a coarser level</b> (doc 50 §5.12) — a rail on
+     * An island of patched ground in a deep lake, answered at once by a coarser level (doc 50 §5.12) — a rail on
      * every other two by two of the island and of the shore round the lake, ground of another area, hundreds of regions
-     * each side, past the first level's budget both ways (⚠️ a flat shore, closed in by the drop off the field's edge, is
-     * a few dozen regions: the first level shows it alone — review H2; and so is one of block-high bumps, grouped for the
+     * each side, past the first level's budget both ways (a flat shore, closed in by the drop off the field's edge, is
+     * a few dozen regions: the first level shows it alone; and so is one of block-high bumps, grouped for the
      * default body jumping them — doc 50 §5.16), but a few groups a cell at level 2 and up, the default body walking both
      * areas. On the floor of the world, as GameTests stand: the cells under it are outside the world. A body
      * that cannot swim, asking a second time — the first asks for the coarser levels, made where searches ask — is shown
@@ -263,9 +263,8 @@ public final class NavigationRegionGameTest {
         BlockState air = Blocks.AIR.defaultBlockState();
         Vec3 shore = at(helper, 20.5, BASE + 1, 63.5);
         Vec3 island = at(helper, 61.5, BASE + 1, 62.5);
-        // ⚠️ cell by cell, round the shore to the water's edge and over the island's patches takes more than the
-        // default
-        // 4096 nodes, with the region graph or without: given them, the levels must let the search look
+        // cell by cell, round the shore to the water's edge and over the island's patches takes more than the
+        // default 4096 nodes, with the region graph or without: given them, the levels must let the search look
         NavQueryFilter more =
                 NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build();
         int[] asked = {0, 0};
@@ -379,7 +378,7 @@ public final class NavigationRegionGameTest {
                     helper.assertTrue(
                             nearEnd <= aloneEnd + 1e-6,
                             "on the shore no farther from the island: " + nearEnd + " against " + aloneEnd);
-                    // ⚠️ a path's own count is its last search's: one gone for the nearest place had 512 more before it
+                    // a path's own count is its last search's: one gone for the nearest place had 512 more before it
                     helper.assertTrue(
                             near.path().explored() + 512 < alone.path().explored(),
                             "with fewer nodes: " + near.path().explored() + " (and up to 512 before it) against "
@@ -391,7 +390,7 @@ public final class NavigationRegionGameTest {
                             began / 1000,
                             String.format(Locale.ROOT, "%.2f", nearEnd),
                             String.format(Locale.ROOT, "%.2f", aloneEnd));
-                    // ⚠️ a failed assertion here is not the one reported: the steps after it run in the same tick, and
+                    // a failed assertion here is not the one reported: the steps after it run in the same tick, and
                     // the last to fail is what the test says — so each says what it saw
                     NavPathfinder.TestResult swum = system.testPath(
                             query(NavAgent.HUMANOID, shore, island)

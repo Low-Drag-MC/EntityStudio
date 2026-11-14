@@ -52,7 +52,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The physics backend</b> (doc 61 §3.2, batch 1): a body whose mover has it on is a body of its level's physics,
+ * The physics backend (doc 61 §3.2): a body whose mover has it on is a body of its level's physics,
  * moved by the physics — it pushes a crate the default backend stops at, stands and walks as its modes say, weighs a
  * plank down, rides a moving deck, kicks off what it jumps from, is shoved as a body, goes where it is put, and leaves
  * nothing behind when the backend goes off or it goes.
@@ -66,7 +66,7 @@ public final class PhysicsBackendGameTest {
     private PhysicsBackendGameTest() {}
 
     /**
-     * ⭐⭐ <b>It pushes a crate</b> the default backend stops at ({@link RigidBaseGameTest#aDrivenBodyWalkingIntoACrateStopsAtIt},
+     * It pushes a crate the default backend stops at ({@link RigidBaseGameTest#aDrivenBodyWalkingIntoACrateStopsAtIt},
      * the same crate), and walks on behind it — and it is its body in the physics, with no proxy besides.
      */
     @GameTest(template = "empty", batch = "es_physics_crate", timeoutTicks = 1200)
@@ -108,7 +108,7 @@ public final class PhysicsBackendGameTest {
                 });
     }
 
-    /** <b>It stands where its feet are and walks at its mode's speed</b>, as the default backend does. */
+    /** It stands where its feet are and walks at its mode's speed, as the default backend does. */
     @GameTest(template = "empty", batch = "es_physics_walk", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void itStandsAndWalksAtItsModesSpeed(GameTestHelper helper) {
@@ -145,10 +145,10 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>Standing on blocks, its feet are on them exactly</b>, as {@code Entity.move} puts a body's: the spring holds the
+     * Standing on blocks, its feet are on them exactly, as {@code Entity.move} puts a body's: the spring holds the
      * body a few millimetres off its rest and a shape cast stops a hair off the floor, and feet a hair under a block's top
-     * are in that block to vanilla — its shadow, drawn on the blocks under the feet' block, went (the user, 11-08: the
-     * physics yunling's shadow flickered), and a mob's move control jumped at it.
+     * are in that block to vanilla — its shadow, drawn on the blocks under the feet' block, went (the user saw it
+     * flicker), and a mob's move control jumped at it.
      */
     @GameTest(template = "empty", batch = "es_physics_feet", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
@@ -189,7 +189,7 @@ public final class PhysicsBackendGameTest {
                 });
     }
 
-    /** ⭐ <b>It weighs a plank down</b>: what holds it up pushes on what it stands on — a seesaw tips under it. */
+    /** It weighs a plank down: what holds it up pushes on what it stands on — a seesaw tips under it. */
     @GameTest(template = "empty", batch = "es_physics_plank", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void itWeighsAPlankDown(GameTestHelper helper) {
@@ -216,7 +216,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>It rides a moving deck</b>, the deck under it carrying it: where it stands on the deck holds while the deck goes
+     * It rides a moving deck, the deck under it carrying it: where it stands on the deck holds while the deck goes
      * three blocks, and its mover's velocity is the walk's own — none, standing — not the deck's.
      */
     @GameTest(template = "empty", batch = "es_physics_deck", timeoutTicks = 1200)
@@ -261,7 +261,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>A jump kicks what it jumps off</b> — ChaosCharacterJumpCheck's reaction: a heavy platform floating free takes
+     * A jump kicks what it jumps off — ChaosCharacterJumpCheck's reaction: a heavy platform floating free takes
      * the body's weight while it stands, and as it jumps the body's momentum the other way, at once — where without the
      * reaction the weight going would only stop its sinking.
      */
@@ -313,7 +313,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>A jump rises as high as the default backend's</b>: in the air the body goes at the velocity the mode asks,
+     * A jump rises as high as the default backend's: in the air the body goes at the velocity the mode asks,
      * the mode's gravity in it — not the mode's and the physics' both.
      */
     @GameTest(template = "empty", batch = "es_physics_jump_height", timeoutTicks = 1200)
@@ -353,7 +353,7 @@ public final class PhysicsBackendGameTest {
                 });
     }
 
-    /** <b>It is shoved as a body</b>: a push from outside its move goes into its velocity, and it goes. */
+    /** It is shoved as a body: a push from outside its move goes into its velocity, and it goes. */
     @GameTest(template = "empty", batch = "es_physics_shove", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void itIsShovedAsABody(GameTestHelper helper) {
@@ -376,7 +376,7 @@ public final class PhysicsBackendGameTest {
                 });
     }
 
-    /** <b>It goes where it is put</b> — a teleport takes its body along, rather than the body pulling it back. */
+    /** It goes where it is put — a teleport takes its body along, rather than the body pulling it back. */
     @GameTest(template = "empty", batch = "es_physics_put", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void itGoesWhereItIsPut(GameTestHelper helper) {
@@ -401,7 +401,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * <b>It leaves nothing behind</b>: the backend turned off, its body goes and its proxy comes back, and it stands on
+     * It leaves nothing behind: the backend turned off, its body goes and its proxy comes back, and it stands on
      * as the default backend; turned on again and the entity gone, the new body goes with it.
      */
     @GameTest(template = "empty", batch = "es_physics_off", timeoutTicks = 1200)
@@ -447,7 +447,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * <b>Riding something, it is the vehicle's to move</b>: its body goes while it rides and comes back when it gets off;
+     * Riding something, it is the vehicle's to move: its body goes while it rides and comes back when it gets off;
      * and a target handed to its mover from outside takes the body's place without leaving the body walking.
      */
     @GameTest(template = "empty", batch = "es_physics_ride", timeoutTicks = 1200)
@@ -483,7 +483,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>Its own ragdoll passes through it</b>: the capsule is what the entity's proxy was to MineBox3D — a body told
+     * Its own ragdoll passes through it: the capsule is what the entity's proxy was to MineBox3D — a body told
      * never to meet the entity (a ragdoll's, a physics asset's that meets entities) never meets it either; any other is
      * pushed out of it.
      */
@@ -525,8 +525,8 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>Its physics collision off, its capsule meets nothing</b> — a body shape's switch, off as a game turns its
-     * character's capsule off for the ragdoll (the physics yunling's fall, 11-08): a box inside it stays there, and it
+     * Its physics collision off, its capsule meets nothing — a body shape's switch, off as a game turns its
+     * character's capsule off for the ragdoll: a box inside it stays there, and it
      * stands on the deck it stood on, found by the ground query as ChaosMover's is; on again, the box is pushed out.
      */
     @GameTest(template = "empty", batch = "es_physics_collision_off", timeoutTicks = 1200)
@@ -578,7 +578,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * <b>Its capsule follows its box</b>, and a box too small for one stays with the default backend: a pig given the
+     * Its capsule follows its box, and a box too small for one stays with the default backend: a pig given the
      * physics backend, grown to twice its size, stands its capsule twice as tall; one shrunk to a twentieth is moved as
      * the default backend moves it — rather than taking the server down.
      */
@@ -623,7 +623,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>It turns with a turning deck</b>, standing still on it: where it stands on the deck holds while the deck turns
+     * It turns with a turning deck, standing still on it: where it stands on the deck holds while the deck turns
      * a quarter, and so much is its facing turned — UE's ground constraint, the point under its feet and its turn.
      */
     @GameTest(template = "empty", batch = "es_physics_turn", timeoutTicks = 1200)
@@ -664,7 +664,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * <b>It lands on a rising lift</b>: thrown up off a lift going up, it is off the ground until it stops rising from the
+     * It lands on a rising lift: thrown up off a lift going up, it is off the ground until it stops rising from the
      * lift — not from the world — so it lands on the lift and walks again, rather than falling for good.
      */
     @GameTest(template = "empty", batch = "es_physics_lift", timeoutTicks = 1200)
@@ -699,7 +699,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>One of its client's frames a tick, and a tick with none still steps</b> (doc 61 §3.9, Unreal's fixed-tick input
+     * One of its client's frames a tick, and a tick with none still steps (doc 61 §3.9, Unreal's fixed-tick input
      * buffer): it starts once two are waiting; a burst is not spent at once; a backlog standing over the cushion loses its
      * oldest; starved, it runs the last request again as no frame of the client's and waits for two again, none of the
      * client's lost; and it is never corrected — a block off nor in another mode — its state going after each frame
@@ -810,7 +810,7 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * ⭐ <b>Its predicting copy runs its frames again from the server's word</b> (doc 61 §3.9): the server's state of its
+     * Its predicting copy runs its frames again from the server's word (doc 61 §3.9): the server's state of its
      * body for one of its frames, half a block off, runs the physics again from the tick that frame went into, each frame
      * since on its recorded input — it walks on from where the server had it, drawn from where it was; the server's own
      * body is no replica here. And the server's word of the mover a frame ended in (another mode) is where the run again

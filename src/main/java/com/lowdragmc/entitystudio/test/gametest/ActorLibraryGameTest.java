@@ -15,8 +15,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Unreal's actor distance and dot product functions</b> ({@link ActorLibrary}, {@code Actor.cpp:6662-6709}) ten
- * million blocks out — where a position a graph holds, a float, is a whole block, and these are worked out in doubles.
+ * Unreal's actor distance and dot product functions ({@link ActorLibrary}, {@code AActor::GetDistanceTo} and the rest)
+ * ten million blocks out, where a position a graph holds, a float, is a whole block, and these are worked out in
+ * doubles.
  *
  * <p>The entities are made and never added to the level: a position is all these read, and one put that far out in the
  * level has its chunk generated for it.
@@ -32,7 +33,7 @@ public final class ActorLibraryGameTest {
     private static final float BODY = 37f;
 
     /**
-     * ⭐ Three blocks off along the ground at 5° from where A's body faces, two blocks higher: the distances Unreal's
+     * Three blocks off along the ground at 5° from where A's body faces, two blocks higher: the distances Unreal's
      * give, and the dot products — the cosine of 5°, to a millionth, measured from the body and not from where A looks
      * (turned 90° away). Straight behind is -1, straight above is 0 along the ground, and nobody on the other end is
      * Unreal's 0 for a distance and -2 for a dot product.
@@ -104,10 +105,9 @@ public final class ActorLibraryGameTest {
     }
 
     /**
-     * ⭐ <b>What is neither living nor a projectile faces as vanilla turns it</b>: a boat by its {@code yRot}, as a body
-     * does; an eye of ender as an arrow does, nose first; a minecart a quarter turn round, its {@code yRot} measured from
-     * east. Each with something straight ahead of it the way it points, and a mover lent to an arrow starts out facing
-     * the way the arrow flies.
+     * What is neither living nor a projectile faces as vanilla turns it: a boat by its {@code yRot}, as a body does; an
+     * eye of ender as an arrow does, nose first; a minecart a quarter turn round, its {@code yRot} measured from east.
+     * Each with something straight ahead of it the way it points.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -155,10 +155,10 @@ public final class ActorLibraryGameTest {
     }
 
     /**
-     * ⭐ <b>A projectile faces the way it flies</b> — vanilla turns its projectiles its own two ways, neither a living
-     * entity's: an arrow shot up and off every axis faces what is that way of it (east read as west before), and so does a
-     * fireball flying down and off every axis. Off the axes and out of the level, so that the two ways swapped, a yaw read
-     * mirrored or a pitch read upside down each answer differently.
+     * A projectile faces the way it flies. Vanilla turns its projectiles its own two ways, neither a living entity's: an
+     * arrow shot up and off every axis faces what is that way of it (east once read as west), and so does a fireball
+     * flying down and off every axis. Off the axes and out of the level, so that the two ways swapped, a yaw read mirrored
+     * or a pitch read upside down each answer differently.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

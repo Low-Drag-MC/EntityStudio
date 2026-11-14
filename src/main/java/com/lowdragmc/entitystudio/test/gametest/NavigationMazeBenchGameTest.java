@@ -36,7 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What navigation costs in a maze</b> — reported, not asserted beyond "it measured what it says" (doc 50 §5.7, the
+ * What navigation costs in a maze — reported, not asserted beyond "it measured what it says" (doc 50 §5.7, the
  * user: 「我希望有bench」). Each its own batch, so nothing else runs beside it:
  * <ul>
  *   <li>a search through mazes a block wide of growing size, with the default node budget and without one;</li>
@@ -48,10 +48,10 @@ import org.jetbrains.annotations.Nullable;
  *   <li>the region graph: a goal walled in with and without it, what asking it first adds, grouping cells.</li>
  * </ul>
  *
- * <p>⚠️ What the level's navigation keeps is the level's, whosever: its percentiles are of the latest
+ * <p>What the level's navigation keeps is the level's, whosever: its percentiles are of the latest
  * {@link NavigationSystem#TIMINGS} builds and queries, and its sections are everything any invoker built. A number
  * here is this bench's own only where it says so — percentiles of a round that asked that many, and sections over
- * the bench's own ground (maze review T4).
+ * the bench's own ground.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class NavigationMazeBenchGameTest {
@@ -176,7 +176,7 @@ public final class NavigationMazeBenchGameTest {
     }
 
     /**
-     * <b>What the region graph saves, and what it costs</b> (doc 50 §5.12): a goal walled in at the far corner of a
+     * What the region graph saves, and what it costs (doc 50 §5.12): a goal walled in at the far corner of a
      * field 127 a side, asked with and without the graph — a search that takes no partial path, one that takes one, and
      * {@code TestPath} regular and hierarchical; a goal across the open field the same way, for what asking the graph
      * first adds where it cannot say no; the first question after the ground is built, which works out the edges between
@@ -359,8 +359,8 @@ public final class NavigationMazeBenchGameTest {
         int[] counts = {32, 128, NavigationSystem.TIMINGS};
         helper.startSequence()
                 .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(63, 1, 0xBE_0004L, 0.3, false)))
-                // ⚠️ the coarser levels too: made on the same workers after the sections, and a search missing them is
-                // another search (review G4c-3)
+                // the coarser levels too: made on the same workers after the sections, and a search missing them is
+                // another search
                 .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> ask(helper, system, maze[0], counts[0], counts[0], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
@@ -510,10 +510,9 @@ public final class NavigationMazeBenchGameTest {
                         helper.getLevel().getGameTime() - changed[1]))
                 .thenIdle(100)
                 .thenExecute(() -> standing[0] = averageTick(helper))
-                // ⚠️ four at a time, each four once the four before have their paths: this server runs its ticks back
+                // four at a time, each four once the four before have their paths: this server runs its ticks back
                 // to back, never waiting, and a move's second of waiting for its path (Unreal's WaitingTimeout) is
-                // twenty of them — on a machine with two workers, gone before forty searches are answered (maze
-                // review T5)
+                // twenty of them — on a machine with two workers, gone before forty searches are answered
                 .thenWaitUntil(() -> {
                     if (released[0] < walkers.size() && answered(walkers, released[0])) {
                         for (int k = released[0]; k < Math.min(released[0] + 4, walkers.size()); k++) {
@@ -620,7 +619,7 @@ public final class NavigationMazeBenchGameTest {
     }
 
     /**
-     * <b>{@code count} bodies chasing one</b> — the way out of doc 50 §4.12's G5: a leader walks from room to room the
+     * {@code count} bodies chasing one — the way out of doc 50 §4.12's G5: a leader walks from room to room the
      * shortest way at {@link #LEADER_SPEED}, and each body is told to move to it, and told again whenever its move has
      * ended farther than a block past {@link #CHASE_ACCEPT} — a behaviour that keeps chasing. Each body's path following
      * looks again every half second and finds a new path once the leader has gone a block from where its last was
@@ -628,7 +627,7 @@ public final class NavigationMazeBenchGameTest {
      * searches a second of game time they ask, what one costs on its worker and the workers' time that comes to; and
      * where the chasers are at the end.
      *
-     * <p>⚠️ The GameTest server runs its ticks back to back, so a second of game time is far less than a second on the
+     * <p>The GameTest server runs its ticks back to back, so a second of game time is far less than a second on the
      * clock: the workers have less time to answer in than they would on a server keeping time, and a chaser waits more
      * ticks for a path than it would there. The tick's own time is the server thread's, the test's own loop over the
      * chasers in it (a status read each).

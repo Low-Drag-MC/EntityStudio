@@ -55,7 +55,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The debugger's script reading</b> — {@link ScriptReading}: where a copy of a script stands, every variable its
+ * The debugger's script reading — {@link ScriptReading}: where a copy of a script stands, every variable its
  * graph declares with what it holds, and what it waits on.
  *
  * <p>A GameTest for the reason {@code ScriptContextGameTest} is one: building a graph needs the node registry, which
@@ -187,7 +187,7 @@ public final class ScriptDebugGameTest {
     // ---- tests ----
 
     /**
-     * ⭐ The watch values: every variable the graph declares — exposed or not — with what the next node to read it
+     * The watch values: every variable the graph declares — exposed or not — with what the next node to read it
      * would get: a value the instance gave, one the graph set, the declaration's default, an object by its name.
      */
     @GameTest(template = "empty")
@@ -242,7 +242,7 @@ public final class ScriptDebugGameTest {
     }
 
     /**
-     * ⭐ Unreal's latent actions: Begin Play's Delay is waiting, under its node — which is how a client names it,
+     * Unreal's latent actions: Begin Play's Delay is waiting, under its node — which is how a client names it,
      * from its own copy of the same asset.
      */
     @GameTest(template = "empty")
@@ -302,7 +302,7 @@ public final class ScriptDebugGameTest {
         });
     }
 
-    /** ⚠️ A reading is a panel's width: a value is cut at a line, and the list at what a packet should carry. */
+    /** A reading is a panel's width: a value is cut at a line, and the list at what a packet should carry. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aValueIsCutToTheWidthOfALine(GameTestHelper helper) {
@@ -316,8 +316,8 @@ public final class ScriptDebugGameTest {
     }
 
     /**
-     * ⚠️⚠️ Written by hand — eight fields — so a field out of order decodes into a plausible reading rather than an
-     * error. Both ways, alone and in the envelope every reading of a component travels in; the envelope needs the
+     * The codec is written by hand — eight fields — so a field out of order decodes into a plausible reading rather than
+     * an error. Both ways, alone and in the envelope every reading of a component travels in; the envelope needs the
      * reading registered ({@code ComponentReadings.bootstrap}).
      */
     @GameTest(template = "empty")

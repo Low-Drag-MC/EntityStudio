@@ -44,7 +44,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Navigation in a maze</b> (doc 50 §5.7) — the user: 「生产一个很大的迷宫，做一个测试用的实体走迷宫……特别是走的过程中迷宫被改变了？复杂的环境？比如有上下坡？」
+ * Navigation in a maze (doc 50 §5.7) — the user: 「生产一个很大的迷宫，做一个测试用的实体走迷宫……特别是走的过程中迷宫被改变了？复杂的环境？比如有上下坡？」
  *
  * <p>Each test builds a {@link NavMaze} from a seed in the {@code nav_maze} template (128 × 16 × 128), puts a walker —
  * a mover, an AI controller, path following and a nav mover, nothing else — at its start, and asks it across:
@@ -112,10 +112,10 @@ public final class NavigationMazeGameTest {
                 .thenExecute(() -> {
                     walker.assertArrived(goal);
                     NavPath first = walker.taken.getFirst().path();
-                    // ⚠️ to the hundredth, and rightly: a maze a block wide is a grid any other way through which is
+                    // to the hundredth, and rightly: a maze a block wide is a grid any other way through which is
                     // two blocks longer at least; the search's tie-break (1/1024 over) is worth a fraction of one;
                     // the floors are level, nothing in it can be cut diagonally, straightening only joins segments in
-                    // line, and the start and the goal are column middles (maze review)
+                    // line, and the start and the goal are column middles
                     helper.assertTrue(
                             Math.abs(first.length() - shortest) < 0.01,
                             String.format(
@@ -215,7 +215,7 @@ public final class NavigationMazeGameTest {
                             before[1]);
                     helper.assertTrue(walker.crosses(taken.path(), opened[0]), "it took the shortcut: " + said);
                     // both measured the same way, from beside the body the tick it changed paths: a way through the
-                    // gap that is no shorter would be a detour, not a shortcut (maze review T13)
+                    // gap that is no shorter would be a detour, not a shortcut
                     helper.assertTrue(taken.ahead() < taken.aheadOfLast() - 2.0, "and it is shorter: " + said);
                     EntityStudio.LOGGER.info("[es] nav maze: a shortcut opened — {}", said);
                 })
@@ -456,7 +456,7 @@ public final class NavigationMazeGameTest {
         List<Mazer> walkers = new ArrayList<>();
         List<int[]> goals = new ArrayList<>();
         // no two starting in one room or making for one: two on one column, or one goal for two, which the second can
-        // never get to while the first stands on it (maze review T8)
+        // never get to while the first stands on it
         Set<Integer> rooms = new HashSet<>();
         while (walkers.size() < 12) {
             int fromRoom = random.nextInt(400);
@@ -511,7 +511,7 @@ public final class NavigationMazeGameTest {
      * doc 50 §4.13 ③), in a maze: headed for, not refused — its first path goes as far as the built ground does, into
      * ground not built, and is looked at again as more is built round it, until one reaches the goal (doc 50 §5.8).
      * Asked for a place a block and a half over the goal's floor: it is there only if the goal was put on the ground
-     * once its ground was built — the reach test has a body's half height up or down, not more (review T3a).
+     * once its ground was built — the reach test has a body's half height up or down, not more.
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_maze", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -552,7 +552,7 @@ public final class NavigationMazeGameTest {
      * where its path runs into ground nobody has built is built ahead of it (doc 50 §5.14) — a section 80 blocks on,
      * two short of the goal's, is built while the walker is still more than 62 from it, farther than the ground round
      * the walker ever reaches; a path is found through it that far; and none of it is let go of before the walker gets
-     * there (review: each new way on dropped the ground the path was found through, so the path was out of date, found
+     * there (each new way on once dropped the ground the path was found through, so the path was out of date, found
      * again short, the way on asked for from there again, and round). The goal's own is not built (§5.8); without
      * building ahead (the next test) none of it is until the walker comes near.
      */
@@ -567,7 +567,7 @@ public final class NavigationMazeGameTest {
     /**
      * The same across the field corner to corner: the sections the way on crosses at a corner of two are built with
      * both the others there, or a path cannot go on from one to the next — a step across a corner needs the cells
-     * either side of it — and the ground built ahead is no use past the first (review).
+     * either side of it — and the ground built ahead is no use past the first.
      */
     @GameTest(template = "nav_maze", batch = "navigation_build_ahead_across", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -579,7 +579,7 @@ public final class NavigationMazeGameTest {
 
     /**
      * The same asked for again every tick, as a behaviour that chases may: each ask starts its half-second looks again,
-     * so they never come — the ground ahead is asked for as each path is taken too (review).
+     * so they never come — the ground ahead is asked for as each path is taken too.
      */
     @GameTest(template = "nav_maze", batch = "navigation_build_ahead_asked", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -739,7 +739,7 @@ public final class NavigationMazeGameTest {
     /**
      * A way on from a frontier path's end straight through the corner of four columns — every look along it, half a
      * section apart, in a column a corner on from the last: the two columns beside each corner are built with it, or a
-     * path cannot step from one of its sections to the next (review: on a slant, a way joined at corners only).
+     * path cannot step from one of its sections to the next (on a slant, a way was once joined at corners only).
      */
     @GameTest(template = "nav_maze", batch = "navigation_build_ahead_corner", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -793,12 +793,12 @@ public final class NavigationMazeGameTest {
      * A wall across a field, its only gap at the far end of it — 96 blocks off, out of sight of the ground built round
      * the walker however that falls in sections: it heads for the goal, comes to the wall, goes along it as far as the
      * built ground goes and on as more is built, finds the gap and goes through (doc 50 §5.8) — keeping what it saw on
-     * the way, or the end of the wall it turned back from looks walkable again (review T6), and letting go of it when it
-     * is gone (U8). A search that settled for where it got nearest stands at the foot of the wall, as vanilla's mobs do
-     * — taken out, this test goes red there.
+     * the way, or the end of the wall it turned back from looks walkable again, and letting go of it when it is gone. A
+     * search that settled for where it got nearest stands at the foot of the wall, as vanilla's mobs do — taken out,
+     * this test goes red there.
      *
-     * <p>⚠️ The way round is a worker's search: with none — two cores or fewer — searches are the server thread's, a
-     * budget each, and that settles for the wall's foot (review U5, D5).
+     * <p>The way round is a worker's search: with none — two cores or fewer — searches are the server thread's, a
+     * budget each, and that settles for the wall's foot.
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_wall", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -837,7 +837,7 @@ public final class NavigationMazeGameTest {
                             "it set off into ground not built: " + walker.taken);
                     helper.assertTrue(keptMost[0] > 0, "it kept the ground it saw on its way");
                     // the maze's own count goes a step across or along at a time: the walk, straightened, is shorter —
-                    // one trip along the wall and back again too many is not (review T7)
+                    // one trip along the wall and back again too many is not
                     helper.assertTrue(
                             walker.walked() < shortest,
                             String.format(
@@ -849,7 +849,7 @@ public final class NavigationMazeGameTest {
                     EntityStudio.LOGGER.info("[es] nav maze: round a wall — {} sections kept at most", keptMost[0]);
                 })
                 // a range look on from its move's end: the ground where it set off, a hundred blocks back and seen a
-                // thousand ticks ago, kept by what it saw — not let go of as the move ends (review C5, V3)
+                // thousand ticks ago, kept by what it saw — not let go of as the move ends
                 .thenIdle(21)
                 .thenExecute(() -> {
                     int[] from = sectionOf(walker.goalAt(start));
@@ -870,7 +870,7 @@ public final class NavigationMazeGameTest {
      * {@code BLOCKED | PARTIAL_PATH}, as near as there is a way — rather than going round them, or anywhere, for ever
      * (doc 50 §5.8). It ends by the rule for the end of a partial path, once all the ground round the goal is built;
      * the limit on how far a walk through ground not built goes is never reached here, and is tested by JUnit
-     * ({@code PathFollowerTest}) only (review T2).
+     * ({@code PathFollowerTest}) only.
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_walled", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -926,7 +926,7 @@ public final class NavigationMazeGameTest {
     /**
      * A goal in the air, six blocks over a field, its ground not built when it set off: headed for — nobody knew there
      * was no ground under it — and once its ground is built and there is none in reach of it, the move ends
-     * {@code ABORTED | INVALID_PATH}, as it would have been refused had that been known (doc 50 §5.8 review T3b).
+     * {@code ABORTED | INVALID_PATH}, as it would have been refused had that been known (doc 50 §5.8).
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_air", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -980,7 +980,7 @@ public final class NavigationMazeGameTest {
         helper.startSequence()
                 .thenWaitUntil(walker::ready)
                 .thenExecute(() -> {
-                    // the premise: next to nothing built round it — at the default radius, all of this would be (U10)
+                    // the premise: next to nothing built round it — at the default radius, all of this would be
                     helper.assertFalse(
                             NavigationSystem.of(helper.getLevel()).hasCompleteDataInRadius(walker.body.position(), 20),
                             "the premise: next to nothing built round it");
@@ -999,10 +999,10 @@ public final class NavigationMazeGameTest {
     /**
      * A walker that builds nothing round it, on ground built round where it set off and no further: it comes to the end
      * of its frontier path and stands there waiting for the ground past it — longer than a path is waited for anywhere
-     * else, a second — and goes on once that ground is built (doc 50 §5.8 review U1). Not waited for, the search at
-     * that end, asked before the ground past it comes, gets no further, and the move ends there; not told the ground is
-     * coming, the follower gives up on its path a second on. Its own ask for a path at that end is not searched for
-     * while it waits — searched for, the answer would start the wait over (review V1).
+     * else, a second — and goes on once that ground is built (doc 50 §5.8). Not waited for, the search at that end,
+     * asked before the ground past it comes, gets no further, and the move ends there; not told the ground is coming,
+     * the follower gives up on its path a second on. Its own ask for a path at that end is not searched for while it
+     * waits — searched for, the answer would start the wait over.
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_hold", timeoutTicks = TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -1093,9 +1093,8 @@ public final class NavigationMazeGameTest {
     /**
      * The same, the ground past the end never built: it waits there three seconds and no longer, then the move ends as
      * near as there is a way, {@code BLOCKED | PARTIAL_PATH} (doc 50 §5.8). Meanwhile a way changed behind it — a block
-     * put where it set off — is searched for: the wait holds the follower's own ask at the end, nothing else (review
-     * D8); and that search's answer, no further than this end, the ground on still to come, does not end the move (C4)
-     * (review V1).
+     * put where it set off — is searched for: the wait holds the follower's own ask at the end, nothing else; and that
+     * search's answer, no further than this end, the ground on still to come, does not end the move.
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_hold_cap", timeoutTicks = TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -1148,7 +1147,7 @@ public final class NavigationMazeGameTest {
                 place(helper, start[0], BASE + 1, start[1], Blocks.STONE.defaultBlockState());
             }
             // a search for it within two seconds of the change — the wait's own, once its three are up, is not it;
-            // and only the one: the answer waited past has seen the change, and is what is looked at after (F1)
+            // and only the one: the answer waited past has seen the change, and is what is looked at after
             if (changed[0]
                     && helper.getLevel().getGameTime() - changedAt[0] <= 40
                     && walker.following.lastSearch() != before[0]) {
@@ -1195,8 +1194,8 @@ public final class NavigationMazeGameTest {
     /**
      * At the end of what is built, the section past it built at last — and a wall across all of it: the way on goes
      * round, into another section not built yet, from right where the walker stands. It waits again, for that one, and
-     * goes on once it is built (doc 50 §5.8 review E1: the wait looked at the section the path it stood on went into,
-     * built now, and the answer that got no further ended the move on the spot). Built for it a section at a time: its
+     * goes on once it is built (doc 50 §5.8; the wait once looked at the section the path it stood on went into, built
+     * by then, and the answer that got no further ended the move on the spot). Built for it a section at a time: its
      * own row; the section past the end; the two north of the wall. The walker goes down a corridor along its row's
      * north edge, so that its end is a corner — the way round starts where it stands, not a block on — and its goal
      * lies south of the corridor's line, so that its first path goes on into the section past the end rather than the
@@ -1296,7 +1295,7 @@ public final class NavigationMazeGameTest {
 
     /**
      * A goal over two floors, its ground not all built: put on the lower — the higher, nearer it, not built yet — and,
-     * once all its ground is built, on the nearer, and got to there (doc 50 §5.8 review C10, E2). The goal's column is
+     * once all its ground is built, on the nearer, and got to there (doc 50 §5.8). The goal's column is
      * the last of its section; the higher floor a platform two blocks up on the next one, stairs on its far side.
      * Nothing else looks at the way again once that section is built — the whole way to the lower floor goes through
      * none of it — so it is the look for the goal's ground all built that puts the goal right.
@@ -1363,12 +1362,12 @@ public final class NavigationMazeGameTest {
     /**
      * A goal whose ground is never all built — two and a quarter blocks over a floor at the end of a row of ground built
      * for a walker that builds none, the row stopping a section short of all of it, and asked for before even its floor
-     * is built: put on what is built of its ground by the first search after that floor is, it is got to (doc 50 §5.8
-     * review D4, V4). Waiting for all of it, the goal would stay where nobody stands, over the floor — beyond the
-     * search's own look for ground under a goal, two blocks — and the move end short of it. Then, from sixteen blocks
-     * back, the same asked for on the server's own thread: a whole way found, to the goal put on what is built of its
-     * ground (D1, V2); there, asked again, already there (V4). And a goal three blocks up, out of reach of putting it on
-     * any floor, its ground still not all built: not refused, on this thread or a worker's (V2) — the worker's search
+     * is built: put on what is built of its ground by the first search after that floor is, it is got to (doc 50
+     * §5.8). Waiting for all of it, the goal would stay where nobody stands, over the floor — beyond the search's own
+     * look for ground under a goal, two blocks — and the move end short of it. Then, from sixteen blocks back, the same
+     * asked for on the server's own thread: a whole way found, to the goal put on what is built of its ground; there,
+     * asked again, already there. And a goal three blocks up, out of reach of putting it on any floor, its ground still
+     * not all built: not refused, on this thread or a worker's — the worker's search
      * gives the way as near as there is one, under it, where the walker stands, and the move ends there
      * {@code BLOCKED | PARTIAL_PATH}; wanting the goal's ground built, it would have ended {@code INVALID_PATH}.
      */
@@ -1435,7 +1434,7 @@ public final class NavigationMazeGameTest {
                             high.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL, "nor on a worker: " + high);
                     count[0] = walker.results.size();
                 }))
-                // ⚠️ waited for: five ticks looked at once held only while the worker's answer came later than that —
+                // waited for: five ticks looked at once held only while the worker's answer came later than that —
                 // which it does not, the server's ticks waiting for the workers (doc 50 §5.15)
                 .thenWaitUntil(
                         legs.waitFor(() -> helper.assertTrue(walker.results.size() > count[0], "the worker's answer")))
@@ -1465,7 +1464,7 @@ public final class NavigationMazeGameTest {
     /**
      * Ground built along the row of sections from where {@code walker} stands at {@code from} to section {@code last}
      * across, and none past it: an invoker at the middle of each section short of {@code last}, building it and the six
-     * beside it — {@code last} built as the one beside the last of them, the one after it never (review D4). For as
+     * beside it — {@code last} built as the one beside the last of them, the one after it never. For as
      * long as the test runs.
      */
     private static void buildRow(GameTestHelper helper, Mazer walker, int[] from, int last, boolean[] done) {
@@ -1492,12 +1491,12 @@ public final class NavigationMazeGameTest {
 
     /**
      * Asked for again every tick, as a behaviour that chases may, a goal a hundred blocks off whose ground is not built:
-     * it gets there, keeping the ground it sees on the way as a move asked for once does (doc 50 §5.8, found reading
-     * the review's fixes again). Each ask takes over the search the one before left out — answers land a tick after
-     * their asking at the soonest, so cancelled every tick none would ever come; and the search for a goal awaiting its
-     * ground, asked for without needing ground at its end, is still the one each ask asks for — taken for another, this
-     * walker stood where it was, waiting, for all 1518 of its asks. Its half-second looks never come, each ask starting
-     * them again; the ground is kept as each path is taken.
+     * it gets there, keeping the ground it sees on the way as a move asked for once does (doc 50 §5.8). Each ask takes
+     * over the search the one before left out — answers land a tick after their asking at the soonest, so cancelled
+     * every tick none would ever come; and the search for a goal awaiting its ground, asked for without needing ground
+     * at its end, is still the one each ask asks for — once taken for another, and this walker stood where it was,
+     * waiting, through every ask. Its half-second looks never come, each ask starting them again; the ground is kept as
+     * each path is taken.
      */
     @GameTest(template = "nav_maze", batch = "navigation_far_asked", timeoutTicks = TIMEOUT)
     @PrefixGameTestTemplate(false)
@@ -1538,7 +1537,7 @@ public final class NavigationMazeGameTest {
                             "it went on into" + " ground not built");
                     helper.assertTrue(keptMost[0] > 0, "it kept the ground it saw on its way");
                     // a hundred blocks back, out of reach of what its invoker keeps: kept by what it saw, though every
-                    // ask ended the move before — what one move saw outlives it (review C5, V3)
+                    // ask ended the move before — what one move saw outlives it
                     int[] from = sectionOf(walker.goalAt(start));
                     helper.assertTrue(
                             NavigationSystem.of(helper.getLevel()).section(from[0], from[1], from[2]) != null,
@@ -1556,7 +1555,7 @@ public final class NavigationMazeGameTest {
                 .thenSucceed();
     }
 
-    /** The premise of a test of ground not built yet: the goal's ground is not, as it sets off (review T5). */
+    /** The premise of a test of ground not built yet: the goal's ground is not, as it sets off. */
     private static void assertGoalGroundNotBuilt(GameTestHelper helper, Mazer walker, Vec3 goal) {
         NavAgent agent = walker.following.agentNow();
         helper.assertTrue(
@@ -1569,8 +1568,8 @@ public final class NavigationMazeGameTest {
 
     /**
      * What the tests above hold walkers to, held to answers worked by hand: a long line is found to cross a column it
-     * clips only half a block of — which nine samples a segment stepped over (maze review T2) — and how far on a
-     * column is entered is counted from the body, never from where its segment starts, and never behind it (T1).
+     * clips only half a block of — which nine samples a segment stepped over — and how far on a column is entered is
+     * counted from the body, never from where its segment starts, and never behind it.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1609,9 +1608,8 @@ public final class NavigationMazeGameTest {
         Mazer.discardAll();
     }
 
-    // ⚠️ each far test a batch of its own: run side by side, a walker's built ground — and what it keeps of it —
-    // reached
-    // into the next test's slot, and one test's "nothing built there yet" was another's ground (review T5)
+    // each far test a batch of its own: run side by side, a walker's built ground — and what it keeps of it —
+    // reached into the next test's slot, and one test's "nothing built there yet" was another's ground
 
     @AfterBatch(batch = "navigation_far_maze")
     public static void discardFarMazeWalker(ServerLevel level) {
@@ -1692,7 +1690,7 @@ public final class NavigationMazeGameTest {
     /**
      * An invoker over the template's first {@code size} blocks a side for exactly as long as the test runs: its
      * heartbeat is the test's own tick, which stops — pass or fail — when the test ends, so it is not left building
-     * ground over the next test's (maze review T6).
+     * ground over the next test's.
      */
     static void cover(GameTestHelper helper, int size) {
         ServerLevel level = helper.getLevel();
@@ -1768,8 +1766,8 @@ public final class NavigationMazeGameTest {
 
     /**
      * The legs of a test with more than one, stopped at the first that fails: GameTest goes on with the steps after a
-     * failed one in the same tick and says the last failure (testing lessons 41) — a later leg, run on what the failed
-     * one left, would be the one reported (review V8).
+     * failed one in the same tick and says the last failure — a later leg, run on what the failed one left, would be
+     * the one reported.
      */
     static final class Legs {
         private boolean failed;
@@ -1885,15 +1883,14 @@ public final class NavigationMazeGameTest {
 
         /**
          * One with nothing done for it each tick — what it did on the way is not kept — for the bench, so that what a
-         * tick costs with it walking is its own (maze review T4).
+         * tick costs with it walking is its own.
          */
         static Mazer untracked(GameTestHelper helper, NavMaze maze, int[] column) {
             return spawn(helper, maze, column, TIMEOUT, false);
         }
 
         private static Mazer spawn(GameTestHelper helper, NavMaze maze, int[] column, int timeout, boolean asks) {
-            // a block over its floor, to fall onto whatever lies on it — never inside a carpet or snow (maze review
-            // T12)
+            // a block over its floor, to fall onto whatever lies on it — never inside a carpet or snow
             int y = BASE + (int) Math.floor(maze.stand(column[0], column[1])) + 1;
             StudioLivingEntity body =
                     helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(column[0], y, column[1]));
@@ -2004,9 +2001,8 @@ public final class NavigationMazeGameTest {
         void ready() {
             NavigationSystem system = NavigationSystem.of(helper.getLevel());
             helper.assertTrue(body.onGround(), "not standing yet");
-            // ⚠️ the region graph's coarse levels made too: still being made, they are the workers' — and a walker's
-            // first
-            // ask, waited for a second of the GameTest server's fast ticks, can come after them (doc 50 §5.12)
+            // the region graph's coarse levels made too: still being made, they are the workers' — and a walker's
+            // first ask, waited for a second of the GameTest server's fast ticks, can come after them (doc 50 §5.12)
             helper.assertTrue(system.isHierarchySettled(), "still building: " + system.stats());
             helper.assertTrue(
                     system.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4) != null,
@@ -2144,7 +2140,7 @@ public final class NavigationMazeGameTest {
 
         /**
          * A passage — a gap knocked through between two rooms — that the path it is on comes into {@code ahead} blocks
-         * or more on from it, whose shutting leaves a way round it. ⚠️ The path's, not the maze's own shortest way: of
+         * or more on from it, whose shutting leaves a way round it. The path's, not the maze's own shortest way: of
          * two ways as short, the search may well take the other, and a wall across the one it is not on changes nothing
          * it would notice.
          */

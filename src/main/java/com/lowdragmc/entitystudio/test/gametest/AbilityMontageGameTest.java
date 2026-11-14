@@ -50,7 +50,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>What an ability plays</b> — doc 33 §35.31 (35c): the body's current montage and the ability animating it
+ * What an ability plays (doc 33 §35.31): the body's current montage and the ability animating it
  * ({@code AbilitySystemComponent.playMontage}), the ability's own Get Current Montage, Montage Jump To Section, Montage Set
  * Next Section Name and Montage Stop, the ability system's current-montage calls, the three requests a client sends,
  * and Play Montage And Wait on top. Each against Unreal 5.8's {@code PlayMontage}, {@code CurrentMontage*},
@@ -202,9 +202,8 @@ public final class AbilityMontageGameTest {
     // ---- A–C. the current montage, and the ability animating it ----
 
     /**
-     * ⭐⭐ <b>What an ability plays through the ability system is the body's current montage, and the ability the one
-     * animating it</b> — Unreal's {@code PlayMontage} ({@code AbilitySystemComponent_Abilities.cpp:3035-3140}): its length
-     * back, or -1 for nothing played, which changes nothing. Started at a section, it starts there. A montage the
+     * What an ability plays through the ability system is the body's current montage, and the ability the one
+     * animating it, as in Unreal's {@code PlayMontage}: its length back, or -1 for nothing played, which changes nothing. Started at a section, it starts there. A montage the
      * animation blueprint plays by itself is not the ability system's: cutting this one off, it leaves no current
      * montage — and lets go of nobody.
      */
@@ -257,9 +256,8 @@ public final class AbilityMontageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The ability's montage calls act only while it is the ability animating the body</b> — Unreal's
-     * {@code MontageJumpToSection}, {@code MontageSetNextSectionName} and {@code MontageStop}
-     * ({@code GameplayAbility.cpp:1470-1504}): another ability's do nothing, and once another ability's montage is the
+     * The ability's montage calls act only while it is the ability animating the body, as Unreal's
+     * {@code MontageJumpToSection}, {@code MontageSetNextSectionName} and {@code MontageStop}: another ability's do nothing, and once another ability's montage is the
      * body's current one, neither do this one's — though its own still plays beside it.
      */
     @GameTest(template = "empty")
@@ -298,8 +296,8 @@ public final class AbilityMontageGameTest {
     }
 
     /**
-     * ⭐ <b>Montage Stop blends out over the montage's own time unless told one</b> — Unreal's {@code CurrentMontageStop}
-     * ({@code :3504-3521}): an override of zero or more is the time, below zero the montage's.
+     * Montage Stop blends out over the montage's own time unless told one, as Unreal's {@code CurrentMontageStop}: an
+     * override of zero or more is the time, below zero the montage's.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -331,10 +329,9 @@ public final class AbilityMontageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An ability's end lets go of it as the one animating</b> — Unreal's {@code NotifyAbilityEnded}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1240-1244}): its own current montage with it, the montage playing on.
-     * ⚠️ As Unreal's, an ability that is not the one animating as it ends keeps naming what it played — a Per Actor one
-     * into its next run.
+     * An ability's end lets go of it as the one animating, as Unreal's {@code NotifyAbilityEnded}: its own current
+     * montage with it, the montage playing on. As in Unreal, an ability that is not the one animating as it ends keeps
+     * naming what it played, a Per Actor one into its next run.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -372,10 +369,10 @@ public final class AbilityMontageGameTest {
     // ---- D. the current-montage calls ----
 
     /**
-     * ⭐ <b>The current montage answers for its active play</b> — Unreal's {@code GetCurrentMontageSectionID / Name /
-     * Length / TimeLeft} and {@code CurrentMontageGetNextSectionName} ({@code :3598-3611}, {@code :3783-3854}): the section
-     * it is in, how long that lasts and how long is left, what follows it; nothing once it blends out. A next section
-     * the montage has not got unlinks, as Unreal's {@code SetNextSectionName} does ({@code AnimMontage.cpp:1839-1873}).
+     * The current montage answers for its active play, as Unreal's {@code GetCurrentMontageSectionID / Name / Length /
+     * TimeLeft} and {@code CurrentMontageGetNextSectionName}: the section it is in, how long that lasts and how long is
+     * left, what follows it; nothing once it blends out. A next section the montage has not got unlinks, as Unreal's
+     * {@code FAnimMontageInstance::SetNextSectionName} does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -419,8 +416,8 @@ public final class AbilityMontageGameTest {
     // ---- G. Play Montage And Wait ----
 
     /**
-     * ⭐⭐ <b>Play Montage And Wait lets go of the ability as its montage blends out</b> — Unreal's
-     * {@code OnMontageBlendingOut} ({@code AbilityTask_PlayMontageAndWait.cpp:32-38}): cut off, always; blending out at
+     * Play Montage And Wait lets go of the ability as its montage blends out, as Unreal's task's
+     * {@code OnMontageBlendingOut}: cut off, always; blending out at
      * its end, only when it may not be interrupted after — with Allow Interrupt After Blend Out it stays the ability's
      * until the ability ends.
      */
@@ -474,11 +471,10 @@ public final class AbilityMontageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A cancel stops the montage while it is still the ability's — paused included — and not once another
-     * ability's has taken the body over</b> — Unreal's {@code StopPlayingMontage}
-     * ({@code AbilityTask_PlayMontageAndWait.cpp:217-259}): the ability the one animating and its montage the current one,
-     * {@code Montage_IsActive} (a paused one is). It used to stop its own play whatever was animating, and not a paused
-     * one.
+     * A cancel stops the montage while it is still the ability's, paused included, and not once another ability's has
+     * taken the body over. Unreal's task's {@code StopPlayingMontage}: the ability the one animating and its montage the
+     * current one, {@code Montage_IsActive} (a paused one is). It used to stop its own play whatever was animating, and
+     * not a paused one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -550,11 +546,10 @@ public final class AbilityMontageGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An ability that plays its montage again keeps its second play</b> — ⚠️ not Unreal's: its
-     * {@code OnMontageBlendingOut} asks whether the ability's current montage is the <b>asset</b> it played
-     * ({@code AbilityTask_PlayMontageAndWait.cpp:20}), so the first play, cut off by the second, lets the ability go while
-     * the second is the body's montage — after which its own jumps do nothing and its cancel stops nothing (doc 33 §35.31
-     * G). Ours asks about the play.
+     * An ability that plays its montage again keeps its second play. Not Unreal's: its task's
+     * {@code OnMontageBlendingOut} asks whether the ability's current montage is the asset it played, so the first play,
+     * cut off by the second, lets the ability go while the second is the body's montage, after which its own jumps do
+     * nothing and its cancel stops nothing (doc 33 §35.31 G). Ours asks about the play.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -584,11 +579,11 @@ public final class AbilityMontageGameTest {
     // ---- E–F. the client asks, the server follows ----
 
     /**
-     * ⭐⭐⭐ <b>The client that steers the body does it here and asks the server</b> — Unreal's
-     * {@code CurrentMontageJumpToSection}, {@code CurrentMontageSetNextSectionName} and {@code CurrentMontageSetPlayRate}
-     * ({@code AbilitySystemComponent_Abilities.cpp:3540-3632}): each done at once on this copy and sent; a stop is not.
-     * ⚠️ Ours: the relink and the rate each go up under a key of their own, and are held against the server's older
-     * records until the server answers it (doc 33 §35.31 F); the jump is held as an ability's jump always was.
+     * The client that steers the body does it here and asks the server, as Unreal's
+     * {@code CurrentMontageJumpToSection}, {@code CurrentMontageSetNextSectionName} and {@code CurrentMontageSetPlayRate}:
+     * each done at once on this copy and sent; a stop is not. Ours, not Unreal's: the relink and the rate each go up
+     * under a key of their own, and are held against the server's older records until the server answers it (doc 33
+     * §35.31 F); the jump is held as an ability's jump always was.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -676,11 +671,11 @@ public final class AbilityMontageGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The server does what the client asked of the montage that is current there, whoever animates it</b> —
-     * Unreal's {@code ServerCurrentMontage*} ({@code AbilitySystemComponent_Abilities.cpp:3639-3739}): another montage's
-     * request is nothing; a relink moves this playhead to the client's when it is not in the client's section, or not in
-     * the section relinked ({@code :3649-3663}) — kept inside the montage, where Unreal takes it as it is; each answered
-     * under its key whatever was done. A rate or a position that is not a number is refused at the door.
+     * The server does what the client asked of the montage that is current there, whoever animates it, as Unreal's
+     * {@code ServerCurrentMontage*}: another montage's request is nothing; a relink moves this playhead to the client's
+     * when it is not in the client's section, or not in the section relinked (kept inside the montage, where Unreal's
+     * {@code ServerCurrentMontageSetNextSectionName} takes it as it is); each answered under its key whatever was done.
+     * A rate or a position that is not a number is refused at the door.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -746,10 +741,9 @@ public final class AbilityMontageGameTest {
     // ---- I. a watcher ----
 
     /**
-     * ⭐ <b>A copy that only watches the body is told which montage is current, and the copy that steers it keeps its
-     * own</b> — Unreal's {@code PlayMontageSimulated} setting {@code AnimMontage} on a simulated proxy
-     * ({@code AbilitySystemComponent_Abilities.cpp:3142-3156}) — with nobody animating — and its
-     * {@code OnRep_ReplicatedAnimMontage} doing nothing for a body that is locally controlled ({@code :3303}).
+     * A copy that only watches the body is told which montage is current, and the copy that steers it keeps its own:
+     * Unreal's {@code PlayMontageSimulated} setting {@code AnimMontage} on a simulated proxy, with nobody animating, and
+     * its {@code OnRep_ReplicatedAnimMontage} doing nothing for a body that is locally controlled.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -790,8 +784,8 @@ public final class AbilityMontageGameTest {
     }
 
     /**
-     * ⭐ <b>A cue on the ability's montage carries the ability's level</b> — Unreal's {@code AnimNotify_GameplayCue}
-     * ({@code AnimNotify_GameplayCue.cpp:39-49}): when the montage is the body's current one and an ability animates it;
+     * A cue on the ability's montage carries the ability's level, as Unreal's {@code AnimNotify_GameplayCue}: when the
+     * montage is the body's current one and an ability animates it;
      * any other play's, or once the ability is let go of, the default.
      */
     @GameTest(template = "empty")

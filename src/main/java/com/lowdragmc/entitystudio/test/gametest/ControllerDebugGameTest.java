@@ -40,7 +40,7 @@ public final class ControllerDebugGameTest {
     }
 
     /**
-     * ⭐ <b>Counts, not a yes/no</b>: "locked twice, released once" is a body that still cannot walk, and the boolean
+     * <b>Counts, not a yes/no</b>: "locked twice, released once" is a body that still cannot walk, and the boolean
      * a script reads says only that it is locked. And {@code Client Ignore Move Input} on a body that is not a player
      * is taken here — its input is made on the server — so it is in the server's reading.
      */

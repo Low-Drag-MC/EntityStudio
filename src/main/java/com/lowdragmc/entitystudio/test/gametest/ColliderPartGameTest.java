@@ -24,14 +24,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaternionf;
 
 /**
- * <b>{@code exposePartEntity}</b> — the escape hatch, and the edges around it.
+ * {@code exposePartEntity} — the escape hatch, and the edges around it.
  *
  * <p>What it is for: code that finds its targets by scanning for entities and will never call us —
- * an explosion, another mod's area attack. What it is <b>not</b> for is being hittable at all; a
+ * an explosion, another mod's area attack. What it is not for is being hittable at all; a
  * collider already is, at its true shape, through {@code ProjectileUtilMixin}
  * ({@code VanillaHitGameTest}).
  *
- * <p>⚠️ Every assertion here goes through {@code level.getEntities(box)} — the call an explosion
+ * <p>Every assertion here goes through {@code level.getEntities(box)} — the call an explosion
  * makes — rather than through the component's own field. A part that existed but never reached the
  * level's table would satisfy the field and nothing else, and the table is the entire point.
  */
@@ -59,9 +59,7 @@ public final class ColliderPartGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An exposed volume turns up in the level's entity scan; an ordinary one does not.</b>
-     *
-     * <p>Both directions, because "there is a part" would pass just as well against a component that
+     * An exposed volume turns up in the level's entity scan; an ordinary one does not. Both directions, because "there is a part" would pass just as well against a component that
      * made one whatever the flag said — which is the whole risk of a default-off switch.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -88,9 +86,7 @@ public final class ColliderPartGameTest {
         helper.succeed();
     }
 
-    /**
-     * ⭐⭐ <b>Damage to the part is damage to the body</b>, which is the only reason to want one.
-     */
+    /** Damage to the part is damage to the body, which is the only reason to want one. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void hurtingThePartHurtsTheBody(GameTestHelper helper) {
@@ -112,10 +108,10 @@ public final class ColliderPartGameTest {
     }
 
     /**
-     * <b>The part is as big as the volume is in the world</b> — scaled with the object it is on, where it
+     * The part is as big as the volume is in the world — scaled with the object it is on, where it
      * used to keep the numbers typed on the shape and leave a scaled-up wing half outside its own box.
      *
-     * <p>⚠️ The unscaled half caught a second bug: a sphere of radius 0.5 wants the 1 × 1 the part was
+     * <p>The unscaled half caught a second bug: a sphere of radius 0.5 wants the 1 × 1 the part was
      * first given, so its size was never refreshed and it wore its host's type's box — a pig's 0.9.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -141,9 +137,7 @@ public final class ColliderPartGameTest {
     }
 
     /**
-     * ⚠️ <b>The part is not pickable</b>, and that is load-bearing rather than an oversight.
-     *
-     * <p>A part is never sent over the network, so the two sides number theirs differently; a
+     * The part is not pickable, and that is load-bearing rather than an oversight. A part is never sent over the network, so the two sides number theirs differently; a
      * pickable one would have the client sending an id the server has never seen. Aiming answers
      * with the host instead ({@code VanillaHitGameTest}), and this is the assertion that keeps the
      * two designs from being quietly reconciled by somebody making this true.
@@ -168,9 +162,8 @@ public final class ColliderPartGameTest {
     }
 
     /**
-     * <b>Switching the flag off takes the part away</b>, and so does the volume leaving the world.
-     *
-     * <p>The second half is the one worth having: a part left behind while its bone has no pose is a
+     * Switching the flag off takes the part away, and so does the volume leaving the world. The second half is the one
+     * worth having: a part left behind while its bone has no pose is a
      * box an explosion damages the body through, sitting wherever the volume last was — the same lie
      * the volume itself is pulled out of the world to avoid.
      */
@@ -205,7 +198,7 @@ public final class ColliderPartGameTest {
     }
 
     /**
-     * ⭐ <b>The part is never met as a body of its own</b> — it stands for a volume, which is met as itself.
+     * The part is never met as a body of its own — it stands for a volume, which is met as itself.
      * It carries its host's type, so a data map naming that type met it as a second body — one the host's
      * ignore did not leave out.
      */
@@ -243,7 +236,7 @@ public final class ColliderPartGameTest {
     }
 
     /**
-     * ⭐ <b>An untracked host takes its part out too</b> — alive, out of every loaded section, not ticking:
+     * An untracked host takes its part out too — alive, out of every loaded section, not ticking:
      * left in the level's part table, an explosion where it had been hurt the host through it.
      */
     @GameTest(template = "empty", batch = BATCH)

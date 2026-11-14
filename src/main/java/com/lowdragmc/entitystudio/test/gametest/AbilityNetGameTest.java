@@ -340,7 +340,7 @@ public final class AbilityNetGameTest {
     }
 
     /**
-     * ⚠️ <b>A switched-off ability system sends nothing to its client to start</b> — it begins nothing while it is off,
+     * A switched-off ability system sends nothing to its client to start: it begins nothing while it is off,
      * and a start sent from it would be one it had let go of. Ours: Unreal's component switch does not touch abilities.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER)
@@ -477,9 +477,9 @@ public final class AbilityNetGameTest {
     }
 
     /**
-     * ⭐ <b>A Per Execution ability the client predicts twice runs twice on the server</b>, each run under the key its
-     * request carried — and an end or a cancel stops only the run it names: Unreal matches each instance's activation
-     * key ({@code AbilitySystemComponent_Abilities.cpp:2181-2208}).
+     * A Per Execution ability the client predicts twice runs twice on the server, each run under the key its request
+     * carried, and an end or a cancel stops only the run it names: Unreal's {@code RemoteEndOrCancelAbility} matches each
+     * instance's activation key.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER)
     @PrefixGameTestTemplate(false)
@@ -541,9 +541,9 @@ public final class AbilityNetGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Actor instance's next run does not inherit the last one's ended other half</b> — Unreal's
-     * {@code PreActivate} resets {@code RemoteInstanceEnded} ({@code GameplayAbility.cpp:970}). Left set, the next run
-     * of a body waiting on its player would be cancelled the moment it began to wait.
+     * A Per Actor instance's next run does not inherit the last one's ended other half: Unreal's {@code PreActivate}
+     * resets {@code RemoteInstanceEnded}. Left set, the next run of a body waiting on its player would be cancelled the
+     * moment it began to wait.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER)
     @PrefixGameTestTemplate(false)
@@ -570,10 +570,10 @@ public final class AbilityNetGameTest {
     }
 
     /**
-     * ⭐ <b>The owner's client tells its runs of one grant apart by their keys</b> — a server-initiated Per Execution
-     * ability the server started twice runs twice there, each under the key it came with: a press reaches both, the
-     * other side's end and a refusal each stop only the run they name ({@code AbilitySystemComponent_Abilities.cpp:2181-2208,
-     * 2324-2332, 2914-2935}).
+     * The owner's client tells its runs of one grant apart by their keys: a server-initiated Per Execution ability the
+     * server started twice runs twice there, each under the key it came with. A press reaches both, the other side's end
+     * and a refusal each stop only the run they name (Unreal's {@code AbilitySpecInputPressed},
+     * {@code RemoteEndOrCancelAbility}, {@code ClientActivateAbilityFailed}).
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
@@ -691,9 +691,9 @@ public final class AbilityNetGameTest {
     }
 
     /**
-     * ⚠️ <b>A task whose check of whether it waits on the player throws is a no, and the run still hears the player's
-     * end</b> — the task after it, which does wait, cancels the run; said once by the ability, where the throw used to come
-     * out of the player's end and leave the run neither ended nor cancelled.
+     * A task whose check of whether it waits on the player throws is a no, and the run still hears the player's end:
+     * the task after it, which does wait, cancels the run; said once by the ability, where the throw used to come out of
+     * the player's end and leave the run neither ended nor cancelled.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER)
     @PrefixGameTestTemplate(false)
@@ -742,7 +742,7 @@ public final class AbilityNetGameTest {
                     f.system().handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT), f.body(), f.body(), 1f));
             assertEq(helper, "one ability answered", 1, answered);
             assertTrue(helper, "not the locally predicted one", !f.running(TRIGGERED_PREDICTED));
-            // ⚠️ Not even tried: the activation would refuse it too (a second gate), and saying why every
+            // Not even tried: the activation would refuse it too (a second gate), and saying why every
             // time the server saw such an event would be the only thing that told the two apart
             assertTrue(
                     helper,
@@ -761,7 +761,7 @@ public final class AbilityNetGameTest {
      * server's handles are the client's, a grant the server takes back ends the client's run of it, and
      * an activation the server sent before its grant arrived gets its second chance — once.
      *
-     * <p>⚠️ Read into a second ability system through the same field the owner's client reads, because
+     * <p>Read into a second ability system through the same field the owner's client reads, because
      * a GameTest has no client; what that client then does with a grant is {@code es_mp_ability_net}'s.
      */
     @GameTest(template = "empty", batch = NET)
@@ -802,7 +802,7 @@ public final class AbilityNetGameTest {
         copyOwnerState(server.system(), owner.system());
         assertTrue(helper, "a grant taken back is gone", owner.system().ability(handle) == null);
         assertEq(helper, "and its run was ended", 1, ENDS.get());
-        // Unreal's OnRemoveAbility on both copies (AbilitySystemComponent_Abilities.cpp:645-650, PreReplicatedRemove)
+        // Unreal's OnRemoveAbility on both copies (the client's through PreReplicatedRemove)
         assertEq(helper, "⚠️ not cancelled, as revokeAbility ends the server's run", 0, CANCELLED_ENDS.get());
         server.body().discard();
         owner.body().discard();

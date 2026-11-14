@@ -175,10 +175,9 @@ public final class AnimVariableNodesGameTest {
     }
 
     /**
-     * The shape a server has: ticks and no frame, so the graph is never built. The variables are
-     * the component's, not the animator's, so what the script writes is still there — which is
-     * what the component replicates. ⚠️ When the context lived on the animator this wrote into
-     * nothing, and no variable ever reached a proxy from the server.
+     * The shape a server has: ticks and no frame, so the graph is never built. The variables are the component's, not
+     * the animator's, so what the script writes is still there to replicate. When the context lived on the animator
+     * this wrote into nothing, and no variable ever reached a proxy from the server.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

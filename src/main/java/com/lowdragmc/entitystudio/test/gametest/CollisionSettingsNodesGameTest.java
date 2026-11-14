@@ -315,7 +315,7 @@ public final class CollisionSettingsNodesGameTest {
 
     // ---- the tests ----
 
-    /** ⭐ Each setting node writes what its Java writes, and its reading node says so. */
+    /** Each setting node writes what its Java writes, and its reading node says so. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theSettingsNodesWriteWhatTheirJavaWrites(GameTestHelper helper) {
@@ -365,7 +365,7 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /**
-     * ⭐⭐ The actor-level overlap nodes answer for the whole body; and a body that stops generating
+     * The actor-level overlap nodes answer for the whole body; and a body that stops generating
      * overlap events leaves the trigger on the spot and stays out.
      */
     @GameTest(template = "empty")
@@ -431,7 +431,7 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /**
-     * ⭐ <b>Unreal's move-ignore lists and component overlaps, from a graph</b>: Get / Clear Move Ignore
+     * <b>Unreal's move-ignore lists and component overlaps, from a graph</b>: Get / Clear Move Ignore
      * Actors, Ignore Component When Moving with Get / Clear Move Ignore Components, Is Overlapping Component
      * and Get Overlapping Components — and an overlap entry's Other Comp, which is what they take.
      */

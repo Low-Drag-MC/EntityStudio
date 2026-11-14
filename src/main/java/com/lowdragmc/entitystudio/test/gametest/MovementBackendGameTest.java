@@ -33,11 +33,10 @@ import org.joml.Vector3f;
  * The backend seam, and the property client prediction is built out of.
  *
  * <p>These run against a real entity in a real world on purpose. The solver's own replay test
- * ({@code MoveSolverTest.rollbackAndReplayReproducesTheSameState}) proves the pure function is
- * replayable, which was never in doubt; what is in doubt is everything around it — that a position
- * is restored as well as a state, that re-sampling the world from the replayed position gives the
- * same answer, and that {@code Entity.move}'s own bookkeeping does not get counted twice. None of
- * those exist without an entity.
+ * ({@code MoveSolverTest.rollbackAndReplayReproducesTheSameState}) proves the pure function is replayable; what is in
+ * doubt is everything around it: that a position is restored as well as a state, that re-sampling the world from the
+ * replayed position gives the same answer, and that {@code Entity.move}'s own bookkeeping is not counted twice. None
+ * of those exist without an entity.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementBackendGameTest {
@@ -47,11 +46,9 @@ public final class MovementBackendGameTest {
     /**
      * Long enough for acceleration, a direction change and a jump; short enough to stay off the wall.
      *
-     * <p>GameTest sizes its barrier box to the structure and {@code empty} is one block, so a mover
-     * at walking pace reaches the invisible wall in about a second. The first version of these tests
-     * ran twenty ticks: <b>both</b> runs walked into the barrier and stopped dead against it, which
-     * makes "the replay ended in the same place" true no matter what the replay does. Every position
-     * assertion here was passing for that reason. {@link #assertNeverHitTheWall} is what stops it
+     * <p>GameTest sizes its barrier box to the structure and {@code empty} is one block, so a mover at walking pace
+     * reaches the invisible wall in about a second. Run for twenty ticks, both runs stop dead against it, which makes
+     * "the replay ended in the same place" true whatever the replay does. {@link #assertNeverHitTheWall} stops that
      * coming back silently.
      */
     private static final int WARMUP = 4;
@@ -59,11 +56,10 @@ public final class MovementBackendGameTest {
     private static final int AFTER = 6;
 
     /**
-     * Compares two world coordinates <b>as doubles</b>, narrowing only the difference.
+     * Compares two world coordinates as doubles, narrowing only the difference.
      *
-     * <p>GameTest runs at world coordinates in the millions, where one float step is a quarter of a
-     * block. {@code assertEq((float) a, (float) b, 1e-6f)} is therefore not a tight comparison, it is
-     * no comparison at all — and it was the other reason these tests were green. Subtract first.
+     * <p>GameTest runs at world coordinates in the millions, where one float step is a quarter of a block, so
+     * {@code assertEq((float) a, (float) b, 1e-6f)} is no comparison at all. Subtract first.
      */
     private static void assertSamePlace(GameTestHelper helper, String label, double expected, double actual) {
         assertEq(helper, label + " (off by " + (actual - expected) + ")", 0f, (float) (actual - expected), 1e-6f);
@@ -83,11 +79,10 @@ public final class MovementBackendGameTest {
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
-        // ⚠️ And the barrier box off the floor, at the height the bodies walk. The two movers start a
-        // step from it, the drive turns east the tick before it jumps, and the air mode's control —
-        // which a jump's take-off tick is under — barely brakes that drift: placed on the wrong side
-        // of the box, one of them ended the tick against the barrier, which the assertion below
-        // refuses and rightly. What these tests compare is two movers, not the wall.
+        // And the barrier box off the floor, at the height the bodies walk. The two movers start a step from it, the
+        // drive turns east the tick before it jumps, and the air mode's control (which a jump's take-off tick is
+        // under) barely brakes that drift: placed on the wrong side of the box, one of them ends the tick against the
+        // barrier, which assertNeverHitTheWall rightly refuses. These compare two movers, not the wall.
         for (int x = -1; x <= 8; x++) {
             for (int z = -1; z <= 7; z++) {
                 for (int y = 2; y <= 4; y++) {
@@ -104,7 +99,7 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * ⭐ <b>The floor check asks the world and moves nothing</b> — Unreal's {@code FindFloor}, which
+     * The floor check asks the world and moves nothing: Unreal's {@code FindFloor}, which
      * walking puts a body back on its floor with. Standing, the floor is right there; lifted a little,
      * it is that far down; lifted past the reach, there is none.
      */
@@ -132,10 +127,9 @@ public final class MovementBackendGameTest {
     /**
      * The intent for tick {@code i} of a run.
      *
-     * <p>Deliberately not constant. A replay of "hold W for twenty ticks" reproduces itself even if
-     * the recorded inputs are ignored entirely and the accumulator is re-read, because every tick
-     * asks for the same thing — the first version of this test did exactly that and proved nothing.
-     * Turning, stopping and jumping are what make replaying the <i>recorded</i> inputs necessary.
+     * <p>Deliberately not constant: a replay of "hold W for twenty ticks" reproduces itself even if the recorded inputs
+     * are ignored and the accumulator is re-read, because every tick asks for the same thing. Turning, stopping and
+     * jumping are what make replaying the recorded inputs necessary.
      */
     private static void driveTick(CharacterMovementComponent mover, int i) {
         if (i % 7 == 3) {
@@ -150,7 +144,7 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * <b>The property everything else rests on.</b> Restore an old tick, replay the inputs since,
+     * The property everything else rests on: restore an old tick, replay the inputs since,
      * and land in exactly the same place in exactly the same state.
      *
      * <p>Exact, not approximate: divergence in a replay compounds, so a tolerance would hide the one
@@ -205,22 +199,18 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * <b>⚠️ A shove in flight survives a rollback. This is what layered moves exist for.</b>
+     * A shove in flight survives a rollback. This is what layered moves exist for.
      *
-     * <p>The predecessor was {@code addImpulse(x, y, z)}, two lines that added straight to
-     * {@code MoveState.velocity}. A replayed tick is reproduced from three things — the snapshot it
-     * started from, the recorded {@code MoveInput}, and the world it re-samples — and a velocity
-     * written in from the side is in <b>none</b> of them. So the first correction after any shove
-     * replayed the tick without it and the shove had never happened, with nothing thrown and nothing
-     * logged. A layered move lives in the state, so the snapshot holds it, <i>partly elapsed</i>, and
-     * the replay carries on from there.
+     * <p>A replayed tick is reproduced from three things: the snapshot it started from, the recorded
+     * {@code MoveInput}, and the world it re-samples. A velocity written in from the side (the old
+     * {@code addImpulse}, which added straight to {@code MoveState.velocity}) is in none of them, so the first
+     * correction after a shove silently undid it. A layered move lives in the state, so the snapshot holds it, partly
+     * elapsed, and the replay carries on from there.
      *
-     * <p>⚠️ <b>The mark is taken while the shove is mid-flight, and it has to be.</b> The first draft
-     * of this test marked <i>before</i> queueing the shove and asserted the replay reproduced it —
-     * which failed, correctly: a snapshot from before a shove does not contain that shove, and a
-     * rollback to that point is <i>supposed</i> to undo it (that is the next test). What this one
-     * pins is the other half: a correction naming a tick during the shove must not lose the rest of
-     * it, and must resume from the right {@code elapsed} rather than restarting or finishing early.
+     * <p>The mark is taken while the shove is mid-flight, and has to be: a snapshot from before a shove does not
+     * contain it, and a rollback to that point is supposed to undo it (the next test). This pins the other half: a
+     * correction naming a tick during the shove must not lose the rest of it, and must resume from the right
+     * {@code elapsed} rather than restarting or finishing early.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -236,7 +226,7 @@ public final class MovementBackendGameTest {
         }
 
         // long enough to still be running at the mark and for a while after it, so the replay has to
-        // reproduce the shove's PROGRESS and not merely its existence
+        // reproduce the shove's progress and not merely its existence
         mover.queueLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 8f), 0.5f, MoveMixMode.OVERRIDE_VELOCITY));
 
         for (int i = 4; i < 7; i++) {
@@ -267,7 +257,7 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * The group is part of the snapshot, so a rollback can also <b>undo</b> a shove that the server
+     * The group is part of the snapshot, so a rollback can also undo a shove that the server
      * never agreed to.
      *
      * <p>The mirror of the test above and the half that a naive "snapshot the moves" implementation
@@ -311,11 +301,9 @@ public final class MovementBackendGameTest {
     /**
      * {@code Entity.move} counts how far it moved. A replay walks the same ground again.
      *
-     * <p>Its own test because it is the representative of a whole family — {@code walkDist},
-     * {@code moveDist}, {@code flyDist}, {@code fallDistance} are all accumulated by {@code move}
-     * and all drive something visible (step sounds, view bob, fall damage). Double-counting them is
-     * silent, gets worse with every correction, and would only ever be noticed as "the footsteps
-     * sound wrong when the connection is bad".
+     * <p>Its own test because it represents a family: {@code walkDist}, {@code moveDist}, {@code flyDist},
+     * {@code fallDistance} are all accumulated by {@code move} and all drive something visible (step sounds, view bob,
+     * fall damage). Double-counting them is silent and gets worse with every correction.
      *
      * <p>Asserted against a run that was never rolled back, rather than against a constant: the
      * point is that a corrected mover ends up indistinguishable from an uncorrected one.
@@ -364,10 +352,9 @@ public final class MovementBackendGameTest {
     /**
      * Swapping the driver must not change how the thing moves.
      *
-     * <p>This is what makes the seam a seam. Two identical movers, identical inputs, different
-     * backends: if {@link ReplayBackend} bookkeeping leaked into the simulation — an input consumed
-     * twice, an env sampled at the wrong moment — they would drift apart, and every other test here
-     * would still pass because they only ever compare a replay against itself.
+     * <p>Two identical movers, identical inputs, different backends: if {@link ReplayBackend} bookkeeping leaked into
+     * the simulation (an input consumed twice, an env sampled at the wrong moment) they would drift apart, and every
+     * other test here would still pass because they only compare a replay against itself.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -402,11 +389,9 @@ public final class MovementBackendGameTest {
         assertSamePlace(helper, "same distance north", standalone.getZ() - aZ, replayed.getZ() - bZ);
         assertSamePlace(helper, "same drift east", standalone.getX() - aX, replayed.getX() - bX);
         assertSamePlace(helper, "same height", standalone.getY(), replayed.getY());
-        // ⚠️ The state holds a location now, and these two were deliberately spawned four blocks
-        // apart — so the comparison is made at a common place. Everything else in a state is the
-        // claim being tested ("the backend changes nothing about how it moves"); where the two
-        // bodies are was asserted as travel, just above, which is the only form of it that means
-        // anything for movers that started somewhere different.
+        // The state holds a location, and these two were spawned four blocks apart, so the comparison is made at a
+        // common place. Everything else in a state is the claim ("the backend changes nothing about how it moves");
+        // where the bodies are was asserted as travel, just above.
         MoveState sameSpot = b.state().copy();
         sameSpot.setLocationWorld(
                 a.state().locationX(), a.state().locationY(), a.state().locationZ());
@@ -415,7 +400,7 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * A correction is "at tick N you were <i>there</i>" — the mover moves, and keeps the inputs since.
+     * A correction is "at tick N you were there": the mover moves, and keeps the inputs since.
      *
      * <p>The half a plain replay cannot show: {@link ReplayBackend#replayFrom} restores what the
      * mover itself recorded, so it reproduces its own history whether or not the restore does
@@ -450,11 +435,9 @@ public final class MovementBackendGameTest {
         double uncorrectedZ = entity.getZ();
         MoveState uncorrectedState = mover.state().copy();
 
-        // A correction says "at the END of move `mark` you were here". The ring stores the state
-        // BEFORE each move, so the state after `mark` is the one recorded for `mark + 1` — the same
-        // instant under two names. Taking snapshotAt(mark) instead would be a correction for the end
-        // of move mark-1, one tick of travel out, which is exactly the mistake correctAfter exists
-        // to stop the production wiring making.
+        // A correction says "at the end of move `mark` you were here". The ring stores the state before each move,
+        // so the state after `mark` is the one recorded for `mark + 1`. snapshotAt(mark) would be a correction for
+        // the end of move mark-1, one tick of travel out, the mistake correctAfter exists to stop.
         MoveSnapshot afterMark = backend.snapshotAt(mark + 1);
         assertTrue(helper, "the state after that move is still in the ring", afterMark != null);
 
@@ -466,20 +449,15 @@ public final class MovementBackendGameTest {
         MoveSnapshot correction = new MoveSnapshot();
         correction.capture(mover, entity);
 
-        // Then put the mover back exactly where the uncorrected run left it.
-        //
-        // This line is the test. Without it the entity is still standing at the corrected position
-        // when correctAfter is called, so the re-capture inside it picks the correction up for
-        // free and the test passes with the correction being applied removed entirely — verified,
-        // it did. Handing the correction in as data and requiring it to travel is the whole claim.
+        // Then put the mover back exactly where the uncorrected run left it. This line is the test: without it the
+        // entity stands at the corrected position when correctAfter is called, the re-capture inside it picks the
+        // correction up for free, and the test passes with the correction never applied.
         entity.setPos(uncorrectedX, uncorrectedY, uncorrectedZ);
         mover.state().copyFrom(uncorrectedState);
 
-        // ⚠️ The replay runs a block back from where the first run did, through space the first run
-        // never proved clear. A neighbour's leftover step there once ate the replay's sideways drift
-        // and this test reported it as an 0.026 error in the correction — so the replay's own
-        // collisions are watched, from the hook that runs before each of its ticks, and the last
-        // tick's after it.
+        // The replay runs a block back from the first run, through space the first run never proved clear (a
+        // neighbour's leftover step there once ate the sideways drift and read as an error in the correction), so
+        // the replay's own collisions are watched, from the hook before each of its ticks and after the last.
         boolean[] replayHit = {false};
         mover.addPreSimulationListener((m, input) -> replayHit[0] |= entity.horizontalCollision);
         assertTrue(helper, "the correction applied", backend.correctAfter(mover, entity, mark, correction));
@@ -496,13 +474,12 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A correction is not read as a shove on the tick after it.</b>
+     * A correction is not read as a shove on the tick after it.
      *
-     * <p>A replay runs outside the tick, so the velocity it leaves on the body is not the one the
-     * tick before it wrote — and that is what the next tick's push detector compares against. Left
-     * alone, the difference the correction made reads as somebody shoving the body, and is applied a
-     * second time as an additive move the server never made: the next divergence, and the next
-     * correction.
+     * <p>A replay runs outside the tick, so the velocity it leaves on the body is not the one the tick before it wrote,
+     * which is what the next tick's push detector compares against. Left alone, the difference the correction made
+     * reads as a shove and is applied a second time as an additive move the server never made: the next divergence,
+     * and the next correction.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -525,16 +502,16 @@ public final class MovementBackendGameTest {
         double z = entity.getZ();
         MoveState uncorrected = mover.state().copy();
 
-        // the server says: at the end of that move the body was on its way up — which leaves it with
-        // a velocity after the replay nothing like the one the tick before wrote
+        // the server says: at the end of that move the body was on its way up, which leaves it with a velocity after
+        // the replay nothing like the one the tick before wrote
         MoveSnapshot afterMark = backend.snapshotAt(mark + 1);
         entity.setPos(afterMark.x(), afterMark.y(), afterMark.z());
         mover.state().copyFrom(afterMark.state());
         mover.state().modeId = MovementModes.FALLING;
         mover.state().velocity.y = 8f;
-        // ⚠️ and sideways: the drive jumps on the tick after the mark, so a correction that only
-        // sends the body up leaves it moving almost exactly as the run it replaces did — 0.32 against
-        // 0.34 — and nothing, fixed or not, can be taken for a shove. That emptied this test
+        // and sideways: the drive jumps on the tick after the mark, so a correction that only sends the body up
+        // leaves it moving almost exactly as the run it replaces did, and nothing, fixed or not, could be taken for a
+        // shove
         mover.state().velocity.x = 6f;
         MoveSnapshot correction = new MoveSnapshot();
         correction.capture(mover, entity);
@@ -553,18 +530,16 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * <b>A correction the client already agrees with must move it nowhere at all.</b>
+     * A correction the client already agrees with must move it nowhere at all.
      *
-     * <p>The sharpest statement of what "after move N" means, and the one that catches the mistake
-     * the wiring actually made. Hand back the mover's own post-{@code mark} state, unaltered — what a
-     * server that agreed with the prediction would send — and require the replay to reproduce the
-     * position the client already had.
+     * <p>The sharpest statement of what "after move N" means, and the one that caught the mistake the wiring made.
+     * Hand back the mover's own post-{@code mark} state, unaltered (what a server that agreed with the prediction would
+     * send), and require the replay to reproduce the position the client already had.
      *
-     * <p>Off by one in either direction and it does not: replaying from {@code mark} inclusive
-     * applies that move a second time and lands one tick of walking (~0.216 blocks) too far, which is
-     * twelve times the tolerance that triggers a correction — so the server disagrees again, corrects
-     * again, and a player on a perfect connection sees a permanent stutter while walking in a
-     * straight line. Nothing throws, and every other assertion in this file still passes.
+     * <p>Off by one in either direction and it does not: replaying from {@code mark} inclusive applies that move a
+     * second time and lands one tick of walking (~0.216 blocks) too far, twelve times the tolerance that triggers a
+     * correction, so the server corrects again and again and a player on a perfect connection sees a permanent stutter
+     * walking in a straight line. Nothing throws, and every other assertion in this file still passes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -621,9 +596,9 @@ public final class MovementBackendGameTest {
     /**
      * A correction for the newest move has nothing to replay, and must not refuse for that reason.
      *
-     * <p>The boundary the loop is easiest to get wrong at: there is no frame after {@code latestTick},
-     * so the restore <i>is</i> the whole correction. Returning false here would drop the most recent
-     * — and most relevant — correction a server can send.
+     * <p>The boundary the loop is easiest to get wrong at: there is no frame after {@code latestTick}, so the restore
+     * is the whole correction. Returning false here would drop the most recent, and most relevant, correction a server
+     * can send.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -661,15 +636,15 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * <b>A correction is announced once, not once per replayed tick.</b>
+     * A correction is announced once, not once per replayed tick.
      *
-     * <p>Everything that watched the simulation — a playhead, an effect, a cached blend — has to be
-     * told that what it derived came from a history that was withdrawn. What it must not be told is
-     * "step back" fifteen times: the count is the difference between "resynchronise" and "replay my
-     * own state machine backwards", and only one of those is possible.
+     * <p>Everything that watched the simulation (a playhead, an effect, a cached blend) has to be told that what it
+     * derived came from a history that was withdrawn, but not told "step back" once per replayed tick: the count is
+     * the difference between "resynchronise" and "replay my own state machine backwards", and only the first is
+     * possible.
      *
-     * <p>Who gets told is {@code MovementRollbackTest}'s job — it can build a mode table and a tree
-     * to be told. What needs a real world is that the number is right after a real replay.
+     * <p>Who gets told is {@code MovementRollbackTest}'s job (it can build a mode table and a tree to be told). What
+     * needs a real world is that the number is right after a real replay.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -702,9 +677,8 @@ public final class MovementBackendGameTest {
     /**
      * A refused correction announces nothing.
      *
-     * <p>Otherwise every watcher resynchronises for a rollback that did not happen, which is worse
-     * than the stale correction being dropped — and it is exactly what a "bump the epoch, then look
-     * for the tick" ordering would do.
+     * <p>Otherwise every watcher resynchronises for a rollback that did not happen, which is worse than the stale
+     * correction being dropped, and is what a "bump the epoch, then look for the tick" ordering would do.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -728,11 +702,9 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * <b>The announcement arrives after the restore and before the replay.</b>
-     *
-     * <p>Documented as deliberate, so it had better be true. Told earlier, a watcher is looking at
-     * the state that is about to be thrown away; told later, it spent the replay reacting to ticks
-     * that were — from where it sits — a correction still in progress.
+     * The announcement arrives after the restore and before the replay, as documented. Told earlier, a watcher looks at
+     * the state about to be thrown away; told later, it spent the replay reacting to ticks that were, from where it
+     * sits, a correction still in progress.
      *
      * <p>Pinned by a watcher on the mover's tree recording the velocity it is shown and comparing it
      * against the snapshot's, which differs from both the pre-rollback and the post-replay velocity.
@@ -760,9 +732,8 @@ public final class MovementBackendGameTest {
         int mark = backend.latestTick();
         float atMark = backend.snapshotAt(mark).state().velocity.z;
 
-        // then let go. Holding W throughout would have both moments sitting at maxWalkSpeed —
-        // acceleration saturates in two ticks — and the comparison below would be of a number
-        // against itself. The guard caught exactly that in the first version of this test.
+        // then let go: holding W throughout would have both moments at maxWalkSpeed (acceleration saturates in two
+        // ticks), and the comparison below would be of a number against itself; the guard below catches that
         for (int i = 0; i < AFTER; i++) {
             mover.tickMovement();
         }
@@ -822,8 +793,8 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * ⭐ <b>The rollback blackboard is wound back to the first move run again</b> — the one a replay
-     * names, and the one <i>after</i> the one a correction names.
+     * The rollback blackboard is wound back to the first move run again: the one a replay names, and the one after the
+     * one a correction names.
      *
      * <p>Pinned by a mode that, every frame, reads the stamp the frame before it left on the board
      * and then leaves its own. The first frame run again must find the stamp of the frame before
@@ -912,7 +883,7 @@ public final class MovementBackendGameTest {
     /**
      * The history is a ring, and a correction older than it is refused rather than misapplied.
      *
-     * <p>Refused and <b>inert</b>: returning false while having already restored something would be
+     * <p>Refused and inert: returning false while having already restored something would be
      * the worst of both, and is exactly what a naive "restore then look for the tick" ordering does.
      */
     @GameTest(template = "empty")
@@ -942,19 +913,16 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * <b>A rollback puts the whole orientation back, and the tick it happens inside puts it on the
-     * body.</b>
+     * A rollback puts the whole orientation back, and the tick it happens inside puts it on the body.
      *
-     * <p>All three angles, because an orientation restored in one axis is not an orientation: a
-     * replay resumed from the right position facing the wrong way turns back toward its target from
-     * an angle the original run never passed through, takes a different path there, and disagrees on
-     * every tick after. Nothing throws; the two ends simply arrive somewhere else.
+     * <p>All three angles, because an orientation restored in one axis is not an orientation: a replay resumed from the
+     * right position facing the wrong way turns toward its target from an angle the original run never passed through,
+     * takes a different path, and disagrees on every tick after, silently.
      *
-     * <p>The snapshot restores the <b>state</b> and deliberately does not touch the entity. That is
-     * the change worth asserting: there is one writer of a body angle now — {@code applyOrientation},
-     * once per tick, after the backend has run — and a rollback happens inside that tick, so the
-     * world's copy is re-established by the same line that establishes it every other tick. Two
-     * writers is exactly the fault this whole area was fixing.
+     * <p>The snapshot restores the state and deliberately does not touch the entity: there is one writer of a body
+     * angle, {@code applyOrientation}, once per tick after the backend has run, and a rollback happens inside that tick,
+     * so the world's copy is re-established by the same line as every other tick. Two writers was the fault this
+     * area fixed.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

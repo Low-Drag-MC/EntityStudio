@@ -31,12 +31,11 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Where a body points, as a fact about the world rather than about a picture.</b>
+ * Where a body points, as a fact about the world rather than about a picture.
  *
- * <p>The arithmetic is proved in {@code core} without a world ({@code RotationTest},
- * {@code OrientationTest}). What only a running world can show is the other half, and it is the half
- * that was actually wrong: <b>who writes the angle, in what order, and whether the number anybody
- * asks for afterwards is the same one that gets drawn.</b>
+ * <p>The arithmetic is proved in {@code core} without a world ({@code RotationTest}, {@code OrientationTest}). What
+ * only a running world can show is the half that was actually wrong: who writes the angle, in what order, and whether
+ * the number anybody asks for afterwards is the same one that gets drawn.
  *
  * <p>Every failure in this file is silent. A body facing the wrong way walks to the right place at
  * the right speed; two writers fighting over one angle produce a number that is right on one side of
@@ -49,47 +48,39 @@ public final class OrientationGameTest {
     private OrientationGameTest() {}
 
     /**
-     * <b>A driven body's facing survives vanilla's own tick.</b>
+     * A driven body's facing survives vanilla's own tick.
      *
-     * <p>{@code LivingEntity.tick()} ends by working out a body angle from the direction the entity
-     * has travelled and easing {@code yBodyRot} toward it. That rule and ours answer the same
-     * question and disagree by exactly the interesting amount — a body held to the camera, a strafe,
-     * an unfinished turn — so the loser is whoever ran first.
+     * <p>{@code LivingEntity.tick()} ends by working out a body angle from the direction the entity has travelled and
+     * easing {@code yBodyRot} toward it. That rule and ours disagree by exactly the interesting amount — a body held
+     * to the camera, a strafe, an unfinished turn — so the loser is whoever ran first.
      *
-     * <p>The order here is deliberately the <b>server's player</b> order, which is the one that
-     * bites: {@code ServerPlayer.tick()} does not call {@code super.tick()}, so the
-     * {@code LivingEntity} chain runs from {@code doTick()} in the connection tick, <i>after</i> the
-     * level tick our mover ran in. Everywhere else — every client, and every mob on the server —
-     * ours runs second and wins by ordering. So this ticks the tree first and vanilla second, and
-     * without the re-assert in {@code LivingEntityMixin} the angle comes back as vanilla's guess
-     * with nothing to say it changed.
+     * <p>The order here is the server's player order, the one that bites: {@code ServerPlayer.tick()} does not call
+     * {@code super.tick()}, so the {@code LivingEntity} chain runs from {@code doTick()} in the connection tick, after
+     * the level tick our mover ran in. Everywhere else — every client, every mob on the server — ours runs second and
+     * wins by ordering. So this ticks the tree first and vanilla second; without the re-assert in
+     * {@code LivingEntityMixin} the angle comes back as vanilla's guess with nothing to say it changed.
      *
-     * <p><b>Vanilla has three of these rules and they are in three different classes</b>, which is
-     * itself an argument for a re-assert rather than for suppressing each one:
+     * <p>Vanilla has three of these rules in three classes, itself an argument for a re-assert rather than
+     * suppressing each:
      *
      * <ul>
-     *   <li>{@code LivingEntity.tickHeadTurn} eases {@code yBodyRot} toward the direction of travel
-     *       and then clamps it to within {@code getMaxHeadRotationRelativeToBody()} of the look.
-     *       This is the one a <b>player</b> uses.</li>
-     *   <li>{@code Mob} overrides the method and hands the job to {@code BodyRotationControl}, which
-     *       assigns {@code yBodyRot = getYRot()} outright the moment the mob is moving.</li>
-     *   <li>{@code ArmorStand} overrides it too, and assigns {@code yBodyRot = getYRot()}
-     *       unconditionally.</li>
+     *   <li>{@code LivingEntity.tickHeadTurn} eases {@code yBodyRot} toward the direction of travel and clamps it to
+     *       within {@code getMaxHeadRotationRelativeToBody()} of the look — the one a player uses;</li>
+     *   <li>{@code Mob} hands the job to {@code BodyRotationControl}, which assigns {@code yBodyRot = getYRot()}
+     *       outright the moment the mob is moving;</li>
+     *   <li>{@code ArmorStand} assigns {@code yBodyRot = getYRot()} unconditionally.</li>
      * </ul>
      *
-     * <p>All three destroy the body/look separation this milestone is about, and a test against one
-     * of them is green while the other two run. Two are covered below; a player's is not directly,
-     * and that is a stated gap rather than an oversight — {@code helper.makeMockServerPlayerInLevel}
-     * gives a player whose connection refuses payloads, so attaching a prefab to one (which is a
-     * replicated data attachment) throws before anything can be measured. What makes the gap narrow
-     * is that all three rules run from the same call site inside {@code LivingEntity.tick}, and the
-     * re-assert is injected at that method's TAIL: it is after all of them or after none. The two
-     * below are also the <i>stronger</i> pair — an unconditional assignment onto the look, against a
-     * player's clamp toward it.
+     * <p>All three destroy the body/look separation, and a test against one is green while the other two run. Two are
+     * covered below. A player's is not directly, a stated gap: {@code helper.makeMockServerPlayerInLevel} gives a
+     * player whose connection refuses payloads, so attaching a prefab to one (a replicated data attachment) throws
+     * before anything can be measured. The gap is narrow: all three rules run from the same call site inside
+     * {@code LivingEntity.tick}, and the re-assert is injected at that method's TAIL, after all of them or none. The
+     * two below are also the stronger pair — an unconditional assignment onto the look, against a player's clamp toward
+     * it.
      *
-     * <p>The disagreement is set up on purpose and is large: a look direction of 170° against a body
-     * held at 0°. With no disagreement — a body walking the way it faces — every one of those rules
-     * agrees with ours and the assertion measures nothing.
+     * <p>The disagreement is large on purpose, a look of 170° against a body held at 0°: with none — a body walking
+     * the way it faces — every one of those rules agrees with ours and the assertion measures nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -133,29 +124,23 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>A producer that steers but does not look leaves the leash inert.</b>
+     * A producer that steers but does not look leaves the leash inert.
      *
-     * <p>This is the property that lets one prefab be worn by a player and spawned as a mob without
-     * being re-authored, and it is the half that lives <i>outside</i> the solver: the arithmetic
-     * ({@code RotationTest.withNothingLookingTheLeashDoesNotApply}) is only correct if the flag it
-     * branches on is set honestly, and the flag is set by the component.
+     * <p>What lets one prefab be worn by a player and spawned as a mob without being re-authored, and the half that
+     * lives outside the turn generator: {@code LeashedTurnGenerator} skips a request nobody looked through
+     * ({@code TurnGeneratorTest.aBodyNobodyIsLookingThroughIsNotLeashedToItself}), which is only right if the flag it
+     * branches on is set honestly, and the component sets it.
      *
-     * <p>The way it goes wrong is quiet and one line long. Every request carries a yaw — it is the
-     * frame {@code forward}/{@code strafe} were measured in, and the world-space push cannot be
-     * rebuilt without it — and that yaw is seeded from the body's own facing when nothing is
-     * looking. Latch it as a control rotation anyway and the mover reports itself as steered, so the
-     * leash starts applying, <b>against the body's own facing from a moment ago</b>. At the default
-     * 50° that is invisible, because a default turn rate cannot cover 50° in a tick. At zero — which
-     * is what a strafing character is authored with — the body may never be anywhere but where it
-     * already is, and an AI wearing that prefab is pinned to its spawn angle for the rest of its
-     * life, walking sideways, for ever.
+     * <p>Every request carries a yaw — the frame {@code forward}/{@code strafe} were measured in, without which the
+     * world-space push cannot be rebuilt — seeded from the body's own facing when nothing is looking. Latch it as a
+     * control rotation anyway and the mover reports itself steered, so a leash applies against the body's own facing
+     * from a moment ago. At a leash of zero, what a strafing character is authored with, an AI wearing that prefab is
+     * pinned to its spawn angle for ever, walking sideways.
      *
-     * <p>So this asks for the tightest leash there is and then checks that a producer with no camera
-     * turns anyway.
-     *
-     * <p>⚠️ The producer applies the orientation policy itself — "face the camera" — because that
-     * is where the policy lives (Unreal's example character, {@code OrientationPolicy}); a producer
-     * that asked for no facing would not turn the body at all, which is a different claim.
+     * <p>No leash is installed here: this checks that nothing reports a control rotation and that the body turns. The
+     * producer applies the orientation policy itself — "face the camera" — because that is where the policy lives
+     * (Unreal's example character, {@code OrientationPolicy}); a producer that asked for no facing would not turn the
+     * body at all, which is a different claim.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -185,7 +170,7 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>Get Angular Velocity Degrees is the turn the body made</b> — Unreal's
+     * Get Angular Velocity Degrees is the turn the body made — Unreal's
      * {@code GetAngularVelocityDegreesFromSyncState}, as an animation blueprint reads it to step round on the spot:
      * asked to face 90° to its left at its turning rate, the body turned one tick of it and says it is turning left at
      * that rate — negative, the way Minecraft's yaw shrinks — and neither pitching nor rolling.
@@ -252,24 +237,20 @@ public final class OrientationGameTest {
     }
 
     /**
-     * And an entity nobody drives is left entirely to vanilla.
-     *
-     * <p>The other half of the gate. A re-assert that fired for everything would freeze every mob in
-     * the world at whatever angle it was spawned at, which is a bug report about pigs rather than
-     * about EntityStudio — and the assertion above passes either way.
+     * And an entity nobody drives is left entirely to vanilla: the other half of the gate. A re-assert that fired for
+     * everything would freeze every mob at whatever angle it was spawned at, and
+     * {@link #vanillasOwnTickDoesNotTakeTheFacingBack} passes either way.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anUndrivenBodyKeepsVanillasFacing(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
-        // ⚠️ No AI, and it is the assertion that needs it rather than the subject. Vanilla's own
-        // tickHeadTurn eases yBodyRot toward the direction of travel, so a pig that its random goal
-        // selection happens to send walking during these five ticks fails a test about something
-        // else entirely — observed three times, always while changing unrelated code, always
-        // landing on a different angle. tickHeadTurn still runs; there is simply nothing for it to
-        // turn toward. Our own re-assert would still be caught, because it writes the MOVER's yaw
-        // and a fresh mover's is zero.
+        // No AI, which the assertion needs rather than the subject: vanilla's tickHeadTurn eases yBodyRot
+        // toward the direction of travel, so a pig its random goals send walking during these five ticks
+        // fails a test about something else (it has, at a different angle each time). tickHeadTurn still
+        // runs, with nothing to turn toward. Our own re-assert would still be caught: it writes the mover's
+        // yaw, and a fresh mover's is zero.
         pig.setNoAi(true);
         pig.yBodyRot = 77f;
         pig.setYRot(77f);
@@ -283,24 +264,18 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>The look and the body are two different angles on one entity, and both are correct.</b>
+     * The look and the body are two different angles on one entity, and both are correct.
      *
-     * <p>This is the milestone in one assertion. With something steering, {@code yRot} is where the
-     * controller is looking — which is what every vanilla system means by facing: ray casts, aggro,
-     * {@code getLookAngle}, the camera — and {@code yBodyRot} is where the body points. Getting that
-     * wrong in the obvious direction (writing the body angle into {@code yRot}) makes a character
-     * shoot where its shoulders point instead of where its player is aiming.
+     * <p>With something steering, {@code yRot} is where the controller is looking — what every vanilla system means
+     * by facing: ray casts, aggro, {@code getLookAngle}, the camera — and {@code yBodyRot} is where the body points.
+     * Writing the body angle into {@code yRot} makes a character shoot where its shoulders point instead of where its
+     * player is aiming.
      *
-     * <p>⚠️ <b>The camera moving is not, on its own, a reason for the body to turn.</b> With
-     * nothing asking the body to face anywhere there is no orientation intent at all, so the body
-     * stays where it is however far the look swings — Unreal's rule, where a zero
-     * {@code OrientationIntent} means "no intent to change facing" and the mode keeps the current
-     * orientation ({@code WalkingMode.cpp:64-68}).
-     *
-     * <p>⚠️⚠️ This used to assert the <b>leash</b> instead: a camera at 170° pulled the body to
-     * exactly 120°, fifty degrees behind. That is a turn generator's job now
-     * ({@code LeashedTurnGenerator}), picked per mode — but the milestone it was standing in for is
-     * not, so the test keeps the two angles and drops the arithmetic that used to relate them.
+     * <p>The camera moving is not, on its own, a reason for the body to turn. With nothing asking the body to face
+     * anywhere there is no orientation intent, so the body stays where it is however far the look swings — Unreal's
+     * rule, where a zero {@code OrientationIntent} means "no intent to change facing" and the mode keeps the current
+     * orientation ({@code UWalkingMode::GenerateMove}). Dragging the body after the camera is a turn generator's job
+     * ({@code LeashedTurnGenerator}), picked per mode, and not what this asserts.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -327,13 +302,12 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>Whatever the entity is, "which way is it pointing" has one answer.</b>
+     * Whatever the entity is, "which way is it pointing" has one answer.
      *
-     * <p>Three kinds of entity and three different fields behind them — a mover's state, a living
-     * entity's {@code yBodyRot}, a plain entity's {@code yRot} — and one method to ask. Callers that
-     * worked it out themselves got it wrong in the obvious direction, because {@code getYRot()}
-     * reads perfectly and is the <i>look</i>: the mount on a mob's back swung a quarter turn every
-     * time the mob glanced sideways, and the mover on it reported the glance as the body's heading.
+     * <p>Three kinds of entity and three fields behind them — a mover's state, a living entity's {@code yBodyRot}, a
+     * plain entity's {@code yRot} — and one method to ask. Callers that worked it out themselves read
+     * {@code getYRot()}, which is the look: the mount on a mob's back swung a quarter turn every time the mob glanced
+     * sideways, and the mover on it reported the glance as the body's heading.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -380,17 +354,15 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>An observing mount reports the host's body, not its head.</b>
+     * An observing mount reports the host's body, not its head.
      *
-     * <p>A prefab attached as decoration exists partly so an animation graph on it can read a real
-     * velocity and a real facing instead of differencing a position. The facing it must report is the
-     * one the host is drawn at — {@code yBodyRot} — and the line that filled it in used to read
-     * {@code getYRot()}, which is the head. The two agree exactly while a mob is looking straight
-     * ahead, which is most of the time and all of the time in a test that does not turn one.
+     * <p>A prefab attached as decoration exists partly so an animation graph on it can read a real velocity and facing
+     * instead of differencing a position. The facing is the one the host is drawn at, {@code yBodyRot}; it was once
+     * read from {@code getYRot()}, the head, which agrees while a mob looks straight ahead — most of the time, and all
+     * of the time in a test that does not turn one.
      *
-     * <p>The pitch half was worse and is why this asserts it: it wrote {@code getXRot()} into the
-     * <i>body</i> pitch, so a mount on a host looking at the sky reported a body pitched ninety
-     * degrees, and anything blending on it leaned over.
+     * <p>The pitch half was worse and is why this asserts it: {@code getXRot()} went into the body pitch, so a mount
+     * on a host looking at the sky reported a body pitched ninety degrees, and anything blending on it leaned over.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -417,15 +389,13 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>A copy that is told its orientation keeps what it was told.</b>
+     * A copy that is told its orientation keeps what it was told.
      *
-     * <p>A simulated proxy — every other client's view of a character — takes its state from the
-     * replication channel. Its backend used to overwrite the facing with {@code entity.getYRot()} on
-     * every tick, on the argument that "vanilla replicates the facing in the same packet as the
-     * position". Vanilla does replicate <i>a</i> facing, and it is the look; the body angle it does
-     * not replicate at all. So the number that had crossed the wire was thrown away and replaced with
-     * one that is a different quantity — which means a strafing character faces its travel direction
-     * on every screen except its own, and there is nothing anywhere to say so.
+     * <p>A simulated proxy — every other client's view of a character — takes its state from the replication channel.
+     * Its backend once overwrote the facing with {@code entity.getYRot()} every tick, on the argument that vanilla
+     * replicates the facing with the position. The facing vanilla replicates is the look; the body angle it does not
+     * replicate at all. So a strafing character faced its travel direction on every screen except its own, with
+     * nothing anywhere to say so.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -469,15 +439,15 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>What is drawn is what the data says.</b>
+     * What is drawn is what the data says.
      *
-     * <p>The user-facing requirement, stated as an assertion: the orientation a renderer uses and the
-     * orientation code can ask for are the same object, so an animation cannot be "turned to look
-     * right" independently of the number every other system reads.
+     * <p>The user-facing requirement, stated as an assertion: the orientation a renderer uses and the orientation code
+     * can ask for are the same object, so an animation cannot be "turned to look right" independently of the number
+     * every other system reads.
      *
-     * <p>Checked as a <b>direction</b> rather than as a float, because that is the form the mistake
-     * takes: a renderer that applies the angle with the wrong sign draws a body facing the mirror
-     * image of what it reports, and both numbers are the same.
+     * <p>Checked as a direction rather than as a float, because that is the form the mistake takes: a renderer that
+     * applies the angle with the wrong sign draws a body facing the mirror image of what it reports, and both numbers
+     * are the same.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -503,18 +473,16 @@ public final class OrientationGameTest {
     }
 
     /**
-     * <b>A rollback reaches the body and leaves the look alone.</b>
+     * A rollback reaches the body and leaves the look alone.
      *
-     * <p>Orientation is simulation state, so a correction restores it and a replay reproduces it.
-     * What this adds to the pure-arithmetic version in {@code RotationTest} is the world: a rollback
-     * that restored the state and stopped there would leave the body drawn wherever the mispredicted
-     * run had put it, and one that wrote the restored angle into {@code yRot} would yank a player's
-     * <i>camera</i> a few degrees sideways on every correction — which is the more expensive of the
-     * two mistakes and the one that reads as network jitter.
+     * <p>Orientation is simulation state, so a correction restores it and a replay reproduces it. What this adds to
+     * the pure-arithmetic version in {@code RotationTest} is the world: a rollback that restored the state and stopped
+     * there would leave the body drawn wherever the mispredicted run put it, and one that wrote the restored angle into
+     * {@code yRot} would yank a player's camera a few degrees sideways on every correction — the more expensive
+     * mistake, and the one that reads as network jitter.
      *
-     * <p>The tick is part of the assertion rather than incidental to it. {@code MoveSnapshot} does
-     * not touch the entity at all; the single writer of a body angle runs at the end of the tick a
-     * rollback happens inside, and this is what says the two are actually joined up.
+     * <p>The tick is part of the assertion: {@code MoveSnapshot} does not touch the entity's angles; the single writer
+     * of a body angle runs at the end of the tick a rollback happens inside, and this says the two are joined up.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -546,22 +514,20 @@ public final class OrientationGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A mover that is only watching does not get to say which way the body faces.</b>
+     * A mover that is only watching does not get to say which way the body faces.
      *
-     * <p>An observing mover ({@code ESMountFlags} without {@code CONTROL}) never writes its facing to
-     * the host — {@code applyOrientation} returns early — and <b>nothing writes the host's facing back
-     * into it either</b>: {@code state.yaw} is seeded once when the prefab is attached and from then on
-     * is whatever our own solver made of it, which follows the direction of <i>travel</i>.
+     * <p>An observing mover ({@code ESMountFlags} without {@code CONTROL}) never writes its facing to the host —
+     * {@code applyOrientation} returns early — and nothing writes the host's facing back into it either:
+     * {@code state.yaw} is seeded once when the prefab is attached and from then on is whatever our own solver made of
+     * it, which follows the direction of travel.
      *
-     * <p>So asking it "which way is this body pointing" answered with where the thing was going while
-     * the body faced where its owner was looking, and everything drawn from that answer — every
-     * additive mount, and the camera — swam against the body it was attached to. Found by wearing a
-     * physics ribbon: <i>"我原地转相机朝向…这个东西一点都不贴身会有闪烁瞬移感"</i>, and it did not turn
-     * with the player at all until they started moving.
+     * <p>So asking it which way the body pointed answered with where the thing was going while the body faced where its
+     * owner was looking, and everything drawn from that answer — every additive mount, and the camera — swam against
+     * the body it was attached to. Found by wearing a physics ribbon: "我原地转相机朝向…这个东西一点都不贴身会有闪烁瞬移感", and it did not turn with the player at all
+     * until they started moving.
      *
-     * <p>The rule, stated once: <b>when nothing is driving a body, the body is the authority on its own
-     * facing.</b> When something is driving it, that thing is — and the two agree, because a driving
-     * mover writes its yaw onto the host every tick.
+     * <p>The rule: when nothing is driving a body, the body is the authority on its own facing. When something is
+     * driving it, that thing is — and the two agree, because a driving mover writes its yaw onto the host every tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -580,9 +546,9 @@ public final class OrientationGameTest {
                 -30f,
                 IESEntity.of(pig).esBodyYaw(),
                 1e-3f);
-        // ⚠️ The full orientation as well, not just the yaw. It is a SECOND reader of the same rule —
-        // every mount is drawn through it, and so is the camera — and it was changed in the same breath
-        // as the yaw, so a test that pinned only the yaw would let half the fix be reverted in silence.
+        // The full orientation as well, not just the yaw: a second reader of the same rule — every mount is
+        // drawn through it, and so is the camera — so a test that pinned only the yaw would let half the fix
+        // be reverted in silence.
         Quaternionf drawn = IESEntity.of(pig).esOrientation(1f, new Quaternionf());
         Quaternionf hostFacing = Orientation.toQuaternion(-30f, 0f, 0f, new Quaternionf());
         assertTrue(
@@ -591,7 +557,7 @@ public final class OrientationGameTest {
                         + ", host " + hostFacing + ")",
                 Math.abs(drawn.dot(hostFacing)) > 0.999f);
 
-        // …and the moment something IS driving, that is the answer again — it is the replicated one,
+        // …and the moment something is driving, that is the answer again — it is the replicated one,
         // and it is what the host's own angle was written from
         CharacterMovementComponent driving = MoverPrefabs.give(pig);
         driving.state().yaw = 120f;

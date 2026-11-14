@@ -48,18 +48,17 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * The Event Graph <b>running</b> — a KilaGraph blueprint driving an EntityStudio animation.
+ * The Event Graph running: a KilaGraph blueprint driving an EntityStudio animation.
  *
- * <p>These are GameTests rather than JUnit because building one needs the node registry, which
- * comes from the ModList annotation scan and does not exist under a plain JUnit run — the same
- * reason KilaGraph excludes its own executor tests from {@code test}.
+ * <p>GameTests rather than JUnit because building one needs the node registry, which comes from the ModList
+ * annotation scan and does not exist under a plain JUnit run; KilaGraph excludes its own executor tests from
+ * {@code test} for the same reason.
  *
- * <p><b>What these cover that the UI scenario does not.</b> {@code es_event_graph} drives the
- * <i>editor preview</i>, which runs an unfrozen private copy off the open document. A world entity
- * takes a different path in every respect that can break: the graph comes out of the saved asset,
- * it is shared across the crowd, and its executor is frozen. That path had no coverage at all, and
- * its failure mode is the worst kind — the entity simply does not run its Event Graph, with nothing
- * logged and nothing to see. So the first test here walks the asset path end to end.
+ * <p>What these cover that the UI scenario does not: {@code es_event_graph} drives the editor preview, which runs an
+ * unfrozen private copy off the open document. A world entity takes a different path in every respect that can break
+ * (the graph comes out of the saved asset, is shared across the crowd, and its executor is frozen), and its failure is
+ * the worst kind: the entity simply does not run its Event Graph, with nothing logged. So the first test walks the
+ * asset path end to end.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class EventGraphGameTest {
@@ -109,12 +108,11 @@ public final class EventGraphGameTest {
     }
 
     /**
-     * The value the Event Graph derives reaches the pose in the <b>same</b> update.
+     * The value the Event Graph derives reaches the pose in the same update.
      *
-     * <p>This is the ordering the whole design hangs on: the Event Graph runs first, inside
-     * {@code update}, so a blend weight it computes is the weight this frame's pose is blended
-     * with. A host that ran it itself — or a hook placed after the tree walk — would be one frame
-     * late on everything derived, and every assertion about the <i>value</i> would still pass.
+     * <p>The ordering the design hangs on: the Event Graph runs first, inside {@code update}, so a blend weight it
+     * computes is the weight this frame's pose is blended with. A host that ran it itself, or a hook placed after the
+     * tree walk, would be one frame late on everything derived, and every assertion about the value would still pass.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -143,9 +141,9 @@ public final class EventGraphGameTest {
     /**
      * One graph, two entities, two memories.
      *
-     * <p>The prepared structure is shared — that is the whole reason a crowd is affordable — but
-     * {@code Interp To}'s memory lives on the executor. Sharing a runner would make a thousand
-     * characters agree on one smoothed value, which looks like a physics bug, not a wiring bug.
+     * <p>The prepared structure is shared (that is why a crowd is affordable), but {@code Interp To}'s memory lives on
+     * the executor. Sharing a runner would make a thousand characters agree on one smoothed value, which looks like a
+     * physics bug, not a wiring bug.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -184,10 +182,10 @@ public final class EventGraphGameTest {
     /**
      * A statement sees what the statement before it wrote.
      *
-     * <p>A pure node is worked out again for each statement that reads it (KilaGraph, as Unreal), so a
-     * {@code Get} pulled before the {@code Set} is read afresh after it — and everything pure downstream
-     * of it with it. The old compiled Event Graph guaranteed statement order, so losing it here would be
-     * a silent behavioural regression: an author would find that order matters except when it doesn't.
+     * <p>A pure node is worked out again for each statement that reads it (KilaGraph, as Unreal), so a {@code Get}
+     * pulled before the {@code Set} is read afresh after it, and everything pure downstream of it with it. The old
+     * compiled Event Graph guaranteed statement order, so losing it would be a silent regression: order would matter
+     * except when it doesn't.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -197,14 +195,12 @@ public final class EventGraphGameTest {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
 
-        // ONE Get node, used on both sides of the write. Two separate Get nodes would prove
-        // nothing: each is worked out for its own reader either way — which is exactly how the
-        // first version of this test managed to pass with the fix removed.
+        // One Get node, used on both sides of the write. Two separate Get nodes would prove nothing (each is worked out
+        // for its own reader either way); a first version of this test did that and passed with the fix removed.
         NodeModel getEcho = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-600, 0));
         setOption(getEcho, "var", "Echo");
 
-        // statement 1: park the pre-write value somewhere — this pulls BOTH the Get and the Add
-        // downstream of it
+        // statement 1: park the pre-write value somewhere; this pulls both the Get and the Add downstream of it
         NodeModel echoPlusEcho = addNode(event, AddNode.class, new Vector2f(-450, -60));
         wire(event, getEcho, "out", echoPlusEcho, "in1");
         wire(event, getEcho, "out", echoPlusEcho, "in2");
@@ -219,9 +215,9 @@ public final class EventGraphGameTest {
         setInputConstant(writeEcho, "value", 7f);
         wire(event, before, "next", writeEcho, "trigger");
 
-        // statement 3: read it again — through the same Get, but THROUGH A PURE NODE: the Add was
-        // already pulled for statement 1, so what it answers now says whether a read goes stale
-        // between statements, all the way down, rather than only at the Get.
+        // statement 3: read it again through the same Get, but through a pure node: the Add was already pulled for
+        // statement 1, so what it answers now says whether a read goes stale between statements all the way down,
+        // not only at the Get.
         NodeModel copy = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(120, 0));
         setOption(copy, "var", "Speed");
         wire(event, echoPlusEcho, "out", copy, "value");
@@ -253,10 +249,9 @@ public final class EventGraphGameTest {
     /**
      * A non-finite value must not latch into a damped node's memory.
      *
-     * <p>{@code Interp To} computes each frame from the value it kept last frame, so one infinity
-     * or NaN arriving once poisons that entity for as long as it lives — and it is one divide-by-zero
-     * upstream away, using a stock KilaGraph node. Holding the last good value degrades to "stopped
-     * easing"; latching degrades to "this character is broken until it despawns".
+     * <p>{@code Interp To} computes each frame from the value it kept last frame, so one infinity or NaN arriving once
+     * poisons that entity for as long as it lives, and a stock KilaGraph node upstream can produce one. Holding the
+     * last good value degrades to "stopped easing"; latching, to "this character is broken until it despawns".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -265,10 +260,8 @@ public final class EventGraphGameTest {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
 
-        // 10^40 through KilaGraph's own Pow. Divide would have been the obvious source, but it
-        // guards against a zero denominator and returns 0 — a detail worth knowing, because it
-        // means the first version of this test could not fail. Pow has no such guard and float
-        // overflows to infinity.
+        // 10^40 through KilaGraph's own Pow. Not Divide: it guards a zero denominator and returns 0, so a test built on
+        // it cannot fail. Pow has no such guard and the float overflows to infinity.
         NodeModel pow = addNode(event, PowNode.class, new Vector2f(-800, 0));
         setInputConstant(pow, "base", 10f);
         setInputConstant(pow, "exp", 40f);
@@ -296,9 +289,9 @@ public final class EventGraphGameTest {
     /**
      * KilaGraph's own nodes compute inside an EntityStudio graph.
      *
-     * <p>The node registry assertion elsewhere only proves they are <i>offered</i>. This proves an
-     * {@code Add} and a {@code Branch} authored beside ES's own nodes actually run and pick the arm
-     * they should — which is the entire point of the Event Graph being a blueprint.
+     * <p>The node registry assertion elsewhere only proves they are offered. This proves an {@code Add} and a
+     * {@code Branch} authored beside ES's own nodes actually run and pick the arm they should, which is the point of
+     * the Event Graph being a blueprint.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -308,8 +301,8 @@ public final class EventGraphGameTest {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
 
-        // fed by wires, not embedded constants: AddNode's inputs are dynamic ports, and what is
-        // being proved here is that a KilaGraph node computes on values ES handed it
+        // fed by wires, not embedded constants: AddNode's inputs are dynamic ports, and what is proved here is that a
+        // KilaGraph node computes on values ES handed it
         NodeModel addA = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-850, -60));
         setOption(addA, "var", "Target");
         NodeModel addB = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-850, 20));
@@ -359,10 +352,9 @@ public final class EventGraphGameTest {
     /**
      * Update Rate Optimization: running a sixth as often settles on the same value.
      *
-     * <p>Only true because the delta is <b>accumulated, not dropped</b> — {@code Interp To} eases by
-     * {@code clamp(rate × dt)}, so six frames' worth of time in one call walks the same curve. A
-     * design that hard-coded a per-frame step could not do this without changing how a character
-     * feels, and this is the assertion that keeps that property honest.
+     * <p>Only true because the delta is accumulated, not dropped: {@code Interp To} eases by {@code clamp(rate × dt)},
+     * so six frames' worth of time in one call walks the same curve. A hard-coded per-frame step could not do this
+     * without changing how a character feels; this assertion keeps that property honest.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -372,10 +364,9 @@ public final class EventGraphGameTest {
         CompiledAnimGraph compiled = compile(helper, blueprint, "update rate");
         CompoundTag eventTag = serializedEvent(blueprint);
 
-        // Sampled MID-FLIGHT, on purpose. Sampled after both have converged, the two agree no
-        // matter what — dropping the skipped frames' time only makes the slower one arrive later,
-        // and "later" is invisible once both have arrived. The first version of this test did
-        // exactly that and stayed green with the accumulation removed.
+        // Sampled mid-flight on purpose. After both have converged the two agree no matter what: dropping the skipped
+        // frames' time only makes the slower one arrive later, which is invisible once both have arrived. A first
+        // version sampled late and stayed green with the accumulation removed.
         float every = settle(compiled, eventTag, 1, 10);
         float sixth = settle(compiled, eventTag, 6, 10);
         assertTrue(
@@ -389,14 +380,12 @@ public final class EventGraphGameTest {
     /**
      * An enum {@code @Option} on a KilaGraph node survives being saved inside an EntityStudio asset.
      *
-     * <p>Written because a bench fixture once set this option to the enum's <b>name string</b>
-     * instead of the constant, and the mismatch only surfaced at save time as
-     * "Failed to serialize constant value" — with the node then reloading as its default, so a Cos
-     * came back as a Sin and every number downstream was quietly wrong. The mistake was ours;
-     * LDLib2 serialises enums fine ({@code EnumAccessor}). What was missing was anything that would
-     * say so: KilaGraph's blueprint tests build and execute graphs but never round-trip one through
-     * NBT — only the render-type graph does, and that line has no enum options. So this test lives
-     * here, on the consumer side, where the round trip actually happens.
+     * <p>A bench fixture once set this option to the enum's name string instead of the constant; the mismatch only
+     * surfaced at save time as "Failed to serialize constant value", and the node reloaded as its default, so a Cos
+     * came back as a Sin and every number downstream was quietly wrong. The mistake was ours (LDLib2 serialises enums
+     * fine, {@code EnumAccessor}), but nothing would have said so: KilaGraph's blueprint tests never round-trip a graph
+     * through NBT, and the render-type graph that does has no enum options. So the test lives here, where the round
+     * trip happens.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -406,7 +395,7 @@ public final class EventGraphGameTest {
         NodeModel entry = blueprint.eventGraph().entryNode();
 
         NodeModel trig = addNode(event, TrigNode.class, new Vector2f(-600, 0));
-        // the CONSTANT, not its name — that is the whole point of this test
+        // the constant, not its name: the point of this test
         setOption(trig, "op", TrigNode.Op.COS);
         setInputConstant(trig, "in", 0f);
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-100, 0));
@@ -426,7 +415,7 @@ public final class EventGraphGameTest {
                 EventGraphExecution.create(SharedEventGraphs.deserializeStandalone(eventTag, compiled.params()), true));
         instance.update(1f / 20f);
 
-        // cos(0) = 1. A Sin that lost its option would give 0 — a plausible-looking wrong answer.
+        // cos(0) = 1; a node that lost its option and came back as Sin would give 0
         assertEq(helper, "the reloaded node is still a Cos", 1f, instance.getParam(instance.paramIndex("Speed")), EPS);
         helper.succeed();
     }
@@ -434,13 +423,11 @@ public final class EventGraphGameTest {
     /**
      * Re-saving a blueprint invalidates the shared binding, not just the Event Graph.
      *
-     * <p>Saving rewrites the whole asset tag, so both segments change identity together. A check
-     * that returned as soon as it noticed the event segment had moved therefore skipped the IR
-     * branch every time — and with it the only production call to
-     * {@code SharedBindings.invalidateIfChanged}. A crowd would visibly restart (a fresh animator
-     * resets every playhead) while still holding the binding compiled from the previous save, so it
-     * looked like the edit landed. This pins the invalidation itself rather than the control flow
-     * around it, because the control flow is what was wrong.
+     * <p>Saving rewrites the whole asset tag, so both segments change identity together. A check that returned as soon
+     * as it noticed the event segment had moved skipped the IR branch every time, and with it the only production call
+     * to {@code SharedBindings.invalidateIfChanged}: a crowd visibly restarted (a fresh animator resets every playhead)
+     * while still holding the binding from the previous save, so the edit looked landed. This pins the invalidation
+     * itself rather than the control flow around it, because the control flow is what was wrong.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -456,7 +443,7 @@ public final class EventGraphGameTest {
                 SharedBindings.invalidateIfChanged("test:resave", "fox", first));
         assertTrue(helper, "and the same tag is not", !SharedBindings.invalidateIfChanged("test:resave", "fox", first));
 
-        // an edit and a re-save: a NEW tag, which is what identity comparison keys on
+        // an edit and a re-save: a new tag, which is what identity comparison keys on
         declare(blueprint, VarType.FLOAT, "Added");
         CompoundTag second = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
         assertTrue(helper, "a re-save produces a different tag", first != second);
@@ -481,11 +468,11 @@ public final class EventGraphGameTest {
     /**
      * A damped node keeps tracking on the frames its branch is not taken.
      *
-     * <p>Evaluation is pull-based, so a node hanging off an arm that never runs never advances. For
-     * {@code Interp To} that means "eases towards the target" quietly becomes "eases on the frames
-     * this arm happens to run", and for {@code Previous Value} it means "the value last frame"
-     * becomes "the value the last time this arm ran" — which is the opposite of what an edge
-     * detector is for. Two seconds airborne and the landing frame compares against two seconds ago.
+     * <p>Evaluation is pull-based, so a node hanging off an arm that never runs never advances. {@code Interp To}'s
+     * "eases towards the target" would quietly become "eases on the frames this arm happens to run", and
+     * {@code Previous Value}'s "the value last frame" would become "the value the last time this arm ran", the
+     * opposite of what an edge detector is for: two seconds airborne and the landing frame compares against two
+     * seconds ago.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -542,11 +529,9 @@ public final class EventGraphGameTest {
     /**
      * A {@code Get} inside a subgraph still reads the entity's parameter block.
      *
-     * <p>A subgraph is a function: a named piece of derivation an author reuses. The executor gives
-     * one its own variable store — that is what makes its locals local — and used to build a bare
-     * environment around it, so anything the host had hung there was gone one level down. Every ES
-     * node inside a function would have read zero, silently, and the only honest options were to
-     * forbid subgraphs or ship a feature that quietly does nothing.
+     * <p>A subgraph is a function an author reuses. The executor gives one its own variable store (that is what makes
+     * its locals local) and used to build a bare environment around it, so anything the host had hung there was gone
+     * one level down and every ES node inside a function read zero, silently.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -559,13 +544,12 @@ public final class EventGraphGameTest {
         assertTrue(helper, "a local subgraph could be created", inner != null);
         outer.addLocalSubgraph(inner);
 
-        // inner: Get(Target) -> the subgraph's OUTPUT variable. Target is a FLOAT so the pin type
-        // is the same either way — what is being tested is whether the host reaches this far, not
-        // how the pin was typed.
+        // inner: Get(Target) -> the subgraph's output variable. Target is a float so the pin type is the same either
+        // way: what is tested is whether the host reaches this far, not how the pin was typed.
         var vOut = (VariableDeclarationModelBase) inner.createVariable("vOut", float.class, 0f, VariableKind.OUTPUT);
         var vOutNode = inner.createVariableNode(vOut, new Vector2f(400, 0), null, null);
-        // NOT ofOrphan: an orphan node is not in the model's node list, so it works in memory and
-        // vanishes on save — which is exactly the shape this test exists to catch.
+        // Not ofOrphan: an orphan node is not in the model's node list, so it works in memory and vanishes on save,
+        // which is the shape this test exists to catch.
         var innerData = new GraphNodeCreationData(inner, new Vector2f(0, 0), SpawnFlags.DEFAULT, null);
         var innerGet = (NodeModel) CustomGraphModelImpl.createNodeFromData(innerData, EsEventNodes.GetVariable.class);
         AnimEditorNode.writeOption(innerGet, "var", "Target");
@@ -598,9 +582,9 @@ public final class EventGraphGameTest {
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "subgraph");
 
-        // Checked twice on purpose. The live document proves the host context reaches a node one
-        // level down; the round trip proves the subgraph itself survives being saved. They fail for
-        // completely different reasons, and a single assertion could not say which.
+        // Checked twice on purpose: the live document proves the host context reaches a node one level down, the round
+        // trip that the subgraph survives being saved. They fail for different reasons, and one assertion could not say
+        // which.
         AnimGraphInstance live =
                 instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
         live.setEventGraph(EventGraphExecution.create(blueprint.eventGraph(), false));
@@ -613,11 +597,10 @@ public final class EventGraphGameTest {
                 live.getParam(live.paramIndex("Speed")),
                 EPS);
 
-        // Structure first, value second. "The number is zero" cannot say whether the subgraph was
-        // dropped, came back unbound, or came back fine and read the wrong thing.
+        // Structure first, value second: "the number is zero" cannot say whether the subgraph was dropped, came back
+        // unbound, or came back fine and read the wrong thing.
         CompoundTag saved = serializedEvent(blueprint);
-        // LDLib2 puts a model's own extras under "_additional", not at the root — a graph's local
-        // subgraphs are part of that section, not a top-level key.
+        // LDLib2 puts a model's own extras, local subgraphs among them, under "_additional", not at the root.
         CompoundTag extras = saved.getCompound("_additional");
         assertTrue(
                 helper,
@@ -663,9 +646,9 @@ public final class EventGraphGameTest {
                 helper,
                 "inner nodes=[" + shape + "] wires=" + innerBack.getWireModels().size(),
                 innerBack.getWireModels().size() >= 1);
-        // A subgraph is entered from its parent and has no start of its own. LDLib2 instantiates one
-        // through the no-arg constructor, so a constructor that injects the fixed entry puts a
-        // stray, undeletable Entry inside every function an author writes.
+        // A subgraph is entered from its parent and has no start of its own. LDLib2 instantiates one through the
+        // no-arg constructor, so a constructor that injects the fixed entry puts a stray, undeletable Entry inside
+        // every function an author writes.
         boolean strayEntry = false;
         for (var m : innerBack.getNodeModels()) {
             if (m instanceof ICustomNodeModel c && c.getNode() instanceof EsEventNodes.Entry) {
@@ -691,19 +674,17 @@ public final class EventGraphGameTest {
     /**
      * One node saying it may not leave the game thread keeps the whole graph on it.
      *
-     * <p>Unreal's shape ({@code AnimBlueprintCompiler.cpp:1053-1157}): the threading decision is
-     * <b>derived</b> from what the graph contains, and an unsafe node downgrades the graph to serial
-     * rather than stopping it from running.
+     * <p>Unreal's shape ({@code FAnimBlueprintCompilerContext::CopyTermDefaultsToDefaultObject}): the threading
+     * decision is derived from what the graph contains, and an unsafe node downgrades the graph to serial rather than
+     * stopping it from running.
      *
-     * <p><b>The control half is the test.</b> {@code readyForWorker()} answers false for several
-     * ordinary reasons — the graph has not warmed up, its node set grew, the host switch is off — so
-     * without proving that this very graph reaches a worker <i>before</i> the node is added, the
-     * assertion below passes for a graph that was never going on a worker anyway.
+     * <p>The control half is the test. {@code readyForWorker()} answers false for several ordinary reasons (not warmed
+     * up, its node set grew, the host switch is off), so without proving this very graph reaches a worker before the
+     * node is added, the assertion below passes for a graph that was never going on a worker anyway.
      *
-     * <p><b>The node is left unwired on purpose.</b> "Contains" is the test, not "executes": which
-     * nodes a frame reaches depends on its branches, so a scan that only counted reachable ones
-     * would call a graph safe until the frame a condition flipped. Unreal's check is static over the
-     * compiled statements for the same reason.
+     * <p>The node is left unwired on purpose: "contains" is the test, not "executes". Which nodes a frame reaches
+     * depends on its branches, so a scan of reachable ones would call a graph safe until the frame a condition flipped.
+     * Unreal's check is static over the compiled statements for the same reason.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -736,8 +717,8 @@ public final class EventGraphGameTest {
         assertTrue(helper, "a runner was built for the graph with an action node", dirtyRunner != null);
         dirtyInstance.setEventGraph(dirtyRunner);
 
-        // Named, not merely refused: the warning has to say which node cost the blueprint a worker,
-        // or an author is left with "it got slower" and nowhere to look.
+        // Named, not merely refused: the warning has to say which node cost the blueprint a worker, or an author is
+        // left with "it got slower" and nowhere to look.
         assertEq(
                 helper,
                 "the scan names the node",
@@ -746,7 +727,7 @@ public final class EventGraphGameTest {
         dirtyInstance.update(1f / 20f);
         assertTrue(helper, "and the graph stays on the game thread", !dirtyRunner.readyForWorker());
 
-        // Downgraded, not disabled — the whole point of preferring this over refusing to run.
+        // Downgraded, not disabled: the point of preferring this over refusing to run.
         dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity"), 3f);
         dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity") + 1, 0f);
         dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity") + 2, 4f);
@@ -763,12 +744,11 @@ public final class EventGraphGameTest {
     /**
      * {@code invalidate()} rebuilds on the preview path too.
      *
-     * <p>{@code resolve()} dispatches to the live path before it reads anything {@code invalidate()}
-     * writes, and the live path only compares document content. So anything baked into the
-     * <b>binding</b> rather than into the document — In Place root motion, a live blend-space
-     * resolver — marked the component dirty and then changed nothing: the button lit up and the
-     * character carried on exactly as before. Nothing about the document changes here, which is the
-     * whole point: only the explicit invalidation can cause the rebuild.
+     * <p>{@code resolve()} dispatched to the live path before it read anything {@code invalidate()} writes, and the
+     * live path only compares document content. So anything baked into the binding rather than the document (In Place
+     * root motion, a live blend-space resolver) marked the component dirty and changed nothing: the button lit up and
+     * the character carried on as before. Nothing about the document changes here, so only the explicit invalidation
+     * can cause the rebuild.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -780,9 +760,8 @@ public final class EventGraphGameTest {
 
         {
             var root = new ESObject();
-            // the library travels with the tree, so the host has to be set before anything resolves.
-            // A root with no context resolves nothing at all, which is the honest answer for a tree
-            // nobody has placed — this test used to lean on a global resolver for it.
+            // the library travels with the tree, so the host has to be set before anything resolves: a root with no
+            // context resolves nothing, the honest answer for a tree nobody has placed
             PrefabInstance.in(fixedAssets()).editor(true).adopt(root);
             var component = new AnimationBlueprintComponent();
             component.setSkeletonRef("s");
@@ -812,11 +791,11 @@ public final class EventGraphGameTest {
     /**
      * A vector read inside a subgraph stays a vector.
      *
-     * <p>Only the root graph is pointed at the variable table; a local subgraph is its own
-     * {@code EsEventGraph} that LDLib2 builds reflectively. A {@code declaredTypeOf} that looked
-     * one level up found no table there and typed every pin Float — so a Vector3 read inside a
-     * function arrived as one component, over a wire that still looked connected. The previous
-     * subgraph test used a FLOAT variable, where Float is the right answer, so it could not see
+     * <p>Only the root graph is pointed at the variable table; a local subgraph is its own {@code EsEventGraph} that
+     * LDLib2 builds reflectively. A {@code declaredTypeOf} that looked one level up found no table there and typed
+     * every pin Float, so a Vector3 read inside a function arrived as one component over a wire that still looked
+     * connected.
+     * {@link #aSubgraphStillSeesTheEntityItRunsFor} reads a float, where Float is the right answer, so it cannot see
      * this.
      */
     @GameTest(template = "empty")
@@ -830,13 +809,13 @@ public final class EventGraphGameTest {
         assertTrue(helper, "a local subgraph could be created", inner != null);
         outer.addLocalSubgraph(inner);
 
-        // The subgraph's OUTPUT is a VECTOR, so the vector itself crosses the boundary
+        // the subgraph's output is a vector, so the vector itself crosses the boundary
         var vOut = (VariableDeclarationModelBase)
                 inner.createVariable("outVec", Vector3f.class, new Vector3f(), VariableKind.OUTPUT);
         var vOutNode = inner.createVariableNode(vOut, new Vector2f(600, 0), null, null);
 
-        // Get(Velocity) inside the function. Velocity is a VECTOR: if the pin types as Float only
-        // x survives, and the length downstream is 3 instead of 5 — a plausible-looking wrong number.
+        // Get(Velocity) inside the function. Velocity is a vector: if the pin types as Float only x survives, and the
+        // length downstream is 3 instead of 5.
         var innerGet = (NodeModel) CustomGraphModelImpl.createNodeFromData(
                 new GraphNodeCreationData(inner, new Vector2f(0, 0), SpawnFlags.DEFAULT, null),
                 EsEventNodes.GetVariable.class);
@@ -902,15 +881,15 @@ public final class EventGraphGameTest {
     /**
      * A damped value that reads and writes the same variable keeps its memory.
      *
-     * <p>The most natural self-smoothing graph an author writes: {@code Set(X, InterpTo(Get(X)))}.
-     * The statement after a write reads the new value, because a pure node is worked out again for
-     * each exec node that reads it — and the Interp To is read by more than one: its statement, and
-     * the end-of-run sweep. Losing its <b>memory</b> to any of that resets it to zero every frame, so it
-     * outputs {@code target x alpha} forever and never converges, with nothing logged.
+     * <p>The most natural self-smoothing graph an author writes: {@code Set(X, InterpTo(Get(X)))}. The statement after
+     * a write reads the new value, because a pure node is worked out again for each exec node that reads it, and the
+     * Interp To is read by more than one: its statement and the end-of-run sweep. Losing its memory to any of that
+     * resets it to zero every frame, so it outputs {@code target x alpha} forever and never converges, with nothing
+     * logged.
      *
-     * <p>Also pins the other half: a node that remembers steps <b>once</b> per update. Stepping it on
-     * every read would step it twice a frame here, which converges to the right value along the wrong
-     * curve — the kind of difference only a mid-flight sample sees.
+     * <p>Also pins the other half: a node that remembers steps once per update. Stepping on every read would step it
+     * twice a frame here, which converges to the right value along the wrong curve, a difference only a mid-flight
+     * sample sees.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -929,8 +908,8 @@ public final class EventGraphGameTest {
         wire(event, getTarget, "out", setSpeed, "value");
         wire(event, entry, "next", setSpeed, "trigger");
 
-        // statement 2: Smoothed = InterpTo(Speed). The Interp To is DOWNSTREAM of Get(Speed), so it
-        // reads statement 1's write — which is the whole point.
+        // statement 2: Smoothed = InterpTo(Speed). The Interp To is downstream of Get(Speed), so it reads statement 1's
+        // write, which is the point.
         NodeModel getSpeed = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 60));
         setOption(getSpeed, "var", "Speed");
         NodeModel getRate = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-900, 210));
@@ -943,9 +922,9 @@ public final class EventGraphGameTest {
         wire(event, interp, "out", setSmoothed, "value");
         wire(event, setSpeed, "next", setSmoothed, "trigger");
 
-        // statement 3: write Speed AGAIN, after the damped node has already been pulled. This is the
-        // ordering that makes a second step observable: the end-of-run sweep reads the Interp To again
-        // after a statement it did not belong to, and a node that stepped on every read would step twice.
+        // statement 3: write Speed again, after the damped node has been pulled. The ordering that makes a second step
+        // observable: the end-of-run sweep reads the Interp To again after a statement it did not belong to, and a node
+        // that stepped on every read would step twice.
         NodeModel setSpeedAgain = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(0, -150));
         setOption(setSpeedAgain, "var", "Speed");
         wire(event, getTarget, "out", setSpeedAgain, "value");
@@ -963,10 +942,9 @@ public final class EventGraphGameTest {
             instance.update(1f / 20f);
         }
         float smoothed = instance.getParam(instance.paramIndex("Smoothed"));
-        // Sampled MID-FLIGHT, and against the analytic curve, because three different defects all
-        // end somewhere plausible: memory wiped every frame parks it at target*alpha = 1.0; stepping
-        // twice a frame (stepped again by the sweep's read) reaches about 8.7; stepping once
-        // reaches 10*(1-0.9^10) = 6.51. Only the exact curve tells them apart.
+        // Sampled mid-flight and against the analytic curve, because each outcome is plausible: memory wiped every
+        // frame parks it at target*alpha = 1.0; stepping twice a frame (again on the sweep's read) reaches about 8.7;
+        // stepping once reaches 10*(1-0.9^10) = 6.51. Only the exact curve tells them apart.
         assertEq(helper, "it stepped exactly once per update", 6.513f, smoothed, 0.05f);
         helper.succeed();
     }
@@ -974,9 +952,9 @@ public final class EventGraphGameTest {
     /**
      * Previous Value read by two statements in one update hands both the value from the update before.
      *
-     * <p>A second read in the same run is not a later run. A node that stepped on every read would hand
-     * the second statement this update's value — it had just remembered it — and every "did it just
-     * change" test built on the second read would never see a change.
+     * <p>A second read in the same run is not a later run. A node that stepped on every read would hand the second
+     * statement this update's value (it had just remembered it), and every "did it just change" test built on the
+     * second read would never see a change.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1022,8 +1000,8 @@ public final class EventGraphGameTest {
                 3f,
                 instance.getParam(instance.paramIndex("Second")),
                 EPS);
-        // ...and the next update moves on by one — a memory that never stepped again after its first read would
-        // still be answering 3
+        // and the next update moves on by one: a memory that never stepped again after its first read would still
+        // answer 3
         instance.setFloat(instance.paramIndex("Target"), 11f);
         instance.update(1f / 20f);
         assertEq(helper, "the next update reads this one's", 7f, instance.getParam(instance.paramIndex("First")), EPS);
@@ -1106,10 +1084,10 @@ public final class EventGraphGameTest {
         setOption(get, "var", "Target");
         NodeModel interp = addNode(event, EsEventNodes.InterpTo.class, new Vector2f(-350, 0));
         wire(event, get, "out", interp, "target");
-        // Gentle on purpose, and fed by a wire so the value is unmistakably in effect: at the
-        // default rate ten updates have already reached the target, and a converged value cannot
-        // show whether skipped time was carried or thrown away. rate x 6dt must stay under 1, or
-        // the slower cadence snaps and the two curves agree for the wrong reason.
+        // Gentle on purpose, and fed by a wire so the value is unmistakably in effect: at the default rate ten updates
+        // have already reached the target, and a converged value cannot show whether skipped time was carried or
+        // thrown away. rate x 6dt must stay under 1, or the slower cadence snaps and the two curves agree for the
+        // wrong reason.
         NodeModel getRate = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-600, 160));
         setOption(getRate, "var", "Rate");
         wire(event, getRate, "out", interp, "rate");

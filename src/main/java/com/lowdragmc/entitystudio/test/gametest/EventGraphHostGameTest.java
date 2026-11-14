@@ -66,7 +66,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>An Animation Blueprint's Event Graph is a script graph, its blueprint the host</b> (doc 14 §8): it offers what a
+ * An Animation Blueprint's Event Graph is a script graph, its blueprint the host (doc 14 §8): it offers what a
  * script does but the entries its blueprint does not run, and runs its own — Initialize, Begin Play, Post Evaluate,
  * Linked Layers Initialized — with a Delay that comes back and a custom event called, as Unreal's AnimInstance does.
  */
@@ -132,7 +132,7 @@ public final class EventGraphHostGameTest {
     }
 
     /**
-     * ⭐ Initialize Animation as the component first prepares a frame; Begin Play, whose Delay comes back on the tree's
+     * Initialize Animation as the component first prepares a frame; Begin Play, whose Delay comes back on the tree's
      * timers and calls a custom event of the graph; Post Evaluate; and retired, a wait left pending never comes back.
      */
     @GameTest(template = "empty")
@@ -349,7 +349,8 @@ public final class EventGraphHostGameTest {
 
     /**
      * A layer overlay's Event Graph runs its Initialize Animation after the base is bound to its tree — its owner there
-     * to read — as Unreal's {@code InitializeGroupedLayers} follows the base's Initialize ({@code AnimInstance.cpp:431-443}).
+     * to read — as Unreal's {@code InitializeGroupedLayers} follows the base's Initialize in
+     * {@code UAnimInstance::InitializeAnimation}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -365,7 +366,7 @@ public final class EventGraphHostGameTest {
                 1f,
                 read(component.instance(), "LayersReady"),
                 0f);
-        // Post Evaluate: the base's, then each layer's (SkeletalMeshComponent.cpp:2824-2834)
+        // Post Evaluate: the base's, then each layer's (USkeletalMeshComponent::DoInstancePostEvaluation)
         assertEq(helper, "the overlay heard Post Evaluate as well", 1f, read(layer, "Evaluated"), 0f);
         component.advance(1f / 60f);
         assertEq(helper, "every evaluated frame", 2f, read(layer, "Evaluated"), 0f);

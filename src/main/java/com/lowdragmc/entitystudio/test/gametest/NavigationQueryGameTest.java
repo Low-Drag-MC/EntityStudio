@@ -33,7 +33,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The questions navigation answers, in a real level</b> (doc 50 G2) — Unreal's {@code FindPathSync},
+ * The questions navigation answers, in a real level (doc 50 G2) — Unreal's {@code FindPathSync},
  * {@code FindPathAsync} and its abort, {@code TestPathSync}, {@code GetPathLength}, {@code ProjectPointToNavigation},
  * {@code GetRandomReachablePointInRadius} and {@code NavigationRaycast}, over sections the workers built from real
  * blocks: a room whose only way in is a door, and a platform whose only way up for a body that cannot jump is a
@@ -88,9 +88,7 @@ public final class NavigationQueryGameTest {
         return invoker;
     }
 
-    /**
-     * ⭐ <b>Paths through a door and up a stair, the other questions, and the asynchronous one</b>.
-     */
+    /** Paths through a door and up a stair, the other questions, and the asynchronous one. */
     @GameTest(template = "nav_area", batch = "navigation_queries", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void navigationAnswersItsQuestions(GameTestHelper helper) {
@@ -234,10 +232,14 @@ public final class NavigationQueryGameTest {
     }
 
     /**
-     * ⭐ <b>An answer is given in a later server tick than its question — also to a listener that asks again</b>
-     * (G2 review R1, R2). Asked from inside the level's own tick, as an agent's component asks; then the listener
+     * An answer is given in a later server tick than its question — also to a listener that asks again.
+     * Asked from inside the level's own tick, as an agent's component asks; then the listener
      * asks the same thing again, and its answer too must wait for a tick after. Once with the workers, once with
      * none (the inline path: two cores or fewer, or the setting at 0).
+     *
+     * <p>Answered in the same pass, a listener that asks again is answered again and the server thread never gets out
+     * (the watchdog kills it); asked from the test's own step instead, an answer comes next tick anyway and this could
+     * not fail.
      */
     @GameTest(template = "nav_area", batch = TICKS_BATCH, timeoutTicks = 500)
     @PrefixGameTestTemplate(false)

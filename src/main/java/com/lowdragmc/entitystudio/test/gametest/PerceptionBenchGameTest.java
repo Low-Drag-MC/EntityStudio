@@ -34,7 +34,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>What perception costs</b> (doc 50 §6) — reported, asserted only as far as "it measured what it says": fifty
+ * What perception costs (doc 50 §6) — reported, asserted only as far as "it measured what it says": fifty
  * watchers with the example's senses ({@link PerceptionExample#perception()}, its sight held to 20 / 25 / 60°;
  * hearing 16, damage) and a hundred pigs, at random over a field 96 blocks a side with walls across it, nothing moving.
  * Its own batch, so nothing else runs beside it.

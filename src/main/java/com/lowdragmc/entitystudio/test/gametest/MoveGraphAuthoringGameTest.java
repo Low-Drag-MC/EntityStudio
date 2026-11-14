@@ -48,18 +48,16 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>A movement graph drawn out of real editor nodes, compiled, and run in a solver.</b>
+ * A movement graph drawn out of real editor nodes, compiled, and run in a solver.
  *
- * <p>{@code MoveGraphCompilerTest} builds IR by hand and {@code GraphLayeredMoveTest} runs
- * hand-assembled programs — deliberately, so that each proves its own half with nothing in between.
- * Neither touches the <b>front end</b>: the step that turns the node models an author actually
- * places into that IR, carrying their options, their pin literals and their wires. This is the only
- * test of the whole chain, and it is the one that would go red if a node forgot to export an option
- * or was registered for the wrong graph type.
+ * <p>{@code MoveGraphCompilerTest} builds IR by hand and {@code GraphLayeredMoveTest} runs hand-assembled programs,
+ * deliberately, so each proves its own half. Neither touches the front end: the step that turns the node models an
+ * author places into that IR, carrying their options, pin literals and wires. This covers the whole chain, and goes
+ * red if a node forgets to export an option or is registered for the wrong graph type.
  *
- * <p>⚠️ A GameTest rather than a JUnit because building editor node models touches the toolkit's
- * registries, which only exist in a loaded game — the same reason {@code ESCommonComponentsTest}
- * cannot construct certain components outside one.
+ * <p>A GameTest rather than a JUnit because building editor node models touches the toolkit's registries, which only
+ * exist in a loaded game (the same reason {@code ESCommonComponentsTest} cannot construct certain components outside
+ * one).
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MoveGraphAuthoringGameTest {
@@ -89,12 +87,11 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The whole chain</b>: nodes an author places → IR → a program → a body being pushed.
+     * The whole chain: nodes an author places → IR → a program → a body being pushed.
      *
-     * <p>The graph is Unreal's {@code FLayeredMove_LinearVelocity} as a drawing: an exposed
-     * {@code speed} parameter, scaled along the body's own facing, proposed as the velocity. Reading
-     * the facing rather than taking a vector parameter is the point — it makes the graph depend on
-     * the <b>frame</b>, which is the thing only this test exercises end to end.
+     * <p>The graph is Unreal's {@code FLayeredMove_LinearVelocity} as a drawing: an exposed {@code speed} parameter,
+     * scaled along the body's own facing, proposed as the velocity. Reading the facing rather than taking a vector
+     * parameter is the point: it makes the graph depend on the frame, which only this test exercises end to end.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -152,7 +149,7 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⚠️ <b>A pin literal an author typed in reaches the program.</b>
+     * A pin literal an author typed in reaches the program.
      *
      * <p>Nothing else covers it for these nodes: the front end carries unwired pin constants into
      * the IR as {@code pin.<port>} options, and the movement compiler reads them for the proposal's
@@ -169,7 +166,7 @@ public final class MoveGraphAuthoringGameTest {
         CustomGraphModelImpl model = document.graph().graphModel;
         GraphAuthoring.setInputConstant(proposalOf(model), "yaw", 45f);
 
-        // asserted on the IR first: if the literal is lost it is lost HERE, in the front end, and a
+        // asserted on the IR first: if the literal is lost it is lost here, in the front end, and a
         // reading of zero further down would look like the compiler's fault
         var ir = document.toIR();
         var proposedIR = ir.nodes().stream()
@@ -203,13 +200,11 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Saved, loaded the way a server loads it, and still the same move.</b>
+     * Saved, loaded the way a server loads it, and still the same move.
      *
-     * <p>This is the path that actually runs in a world: the editor writes a document, and the
-     * runtime reads back the {@code ir} segment and the declared variables — <b>never the node
-     * models</b>. That split is what lets a dedicated server run an authored move at all, since it
-     * has no editor and no graph toolkit to load one with, and it is exactly the half that a test
-     * driving the document object would skip.
+     * <p>The path that runs in a world: the editor writes a document, and the runtime reads back the {@code ir} segment
+     * and the declared variables, never the node models. That split is what lets a dedicated server (no editor, no
+     * graph toolkit) run an authored move at all, and it is the half a test driving the document object would skip.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -271,13 +266,12 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * <b>A state variable that is a vector</b> — carried, written and read back a tick later.
+     * A state variable that is a vector: carried, written and read back a tick later.
      *
-     * <p>⚠️⚠️ The table, the compiler and the asset were width-aware from the start, and the
-     * <b>editor</b> was not: {@code Set State} took a float pin and nothing else, so a vector state
-     * variable was declarable and unwritable — a slot an author could read and never fill. Written
-     * as a test of the run rather than of the node's existence, because a node with the right pin
-     * that lands in the wrong slots looks identical from the palette.
+     * <p>The table, the compiler and the asset were width-aware from the start and the editor was not: {@code Set
+     * State} took only a float pin, so a vector state variable was declarable and unwritable. A test of the run rather
+     * than of the node's existence, because a node with the right pin that lands in the wrong slots looks identical
+     * from the palette.
      *
      * <p>The graph accumulates the body's velocity into {@code drift} and proposes the total, so
      * getting the width wrong in either direction moves the wrong numbers and the second tick says
@@ -288,9 +282,8 @@ public final class MoveGraphAuthoringGameTest {
     public static void aVectorStateVariableIsCarriedBetweenTicks(GameTestHelper helper) {
         MoveGraphDocument document = new MoveGraphDocument()
                 .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
-                // ⚠️ Long enough to see a second tick: the default is 0, which means ONE tick, and
-                // a move that has ended proposes nothing — which reads exactly like state that did
-                // not carry
+                // Long enough to see a second tick: the default is 0, which means one tick, and a move that has
+                // ended proposes nothing, which reads exactly like state that did not carry
                 .duration(1f)
                 .declare(MoveGraphDocument.Var.of("drift", VarType.VECTOR, 0f, 0f, 0f));
 
@@ -341,17 +334,15 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The worked example, run</b> — {@link KnockUpExample}, which is what a person opens to
-     * see what a movement graph looks like.
+     * The worked example, run: {@link KnockUpExample}, which is what a person opens to see what a movement graph looks
+     * like.
      *
-     * <p>Two things are asserted and the second is the point. It reaches the height its parameter
-     * names, so the arithmetic in the drawing is right; and it <b>hangs</b> — it spends far longer
-     * near the top than a parabola reaching the same height would. An example whose comment claims
-     * a hang and whose curve does not have one is worse than no example.
+     * <p>Two things are asserted and the second is the point. It reaches the height its parameter names, so the
+     * arithmetic in the drawing is right; and it hangs, spending far longer near the top than a parabola reaching the
+     * same height would. An example whose comment claims a hang and whose curve does not have one is worse than none.
      *
-     * <p>⚠️ At the dial's <b>top</b> rather than its default. The claim below is about what the
-     * cube does, so it is asked of the cube; {@code theHeightMeansBlocksAtEveryHangSetting} is
-     * what covers the settings a caller will actually use.
+     * <p>At the dial's top rather than its default: the claim is about what the cube does, so it is asked of the cube;
+     * {@code theHeightMeansBlocksAtEveryHangSetting} covers the settings a caller will use.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -397,11 +388,10 @@ public final class MoveGraphAuthoringGameTest {
                 Math.abs(peak - wanted) < 0.15f);
         assertTrue(helper, "and it keeps the horizontal it was given, got " + drift, Math.abs(drift - 3f) < 1e-4f);
 
-        // ⭐ The claim is comparative, so the thing it is compared against is computed rather than
-        // guessed at: a PARABOLA through the same height in the same time — vy = p·s with
-        // p = 4H/T — is slower than `slow` for the fraction slow/p of its flight. The cubic's
-        // vy = c·s³ with c = 8H/T is, for the cube root of slow/c. Written out because "it hangs"
-        // is not a property of one number, and a threshold picked by hand would drift with DURATION.
+        // The claim is comparative, so what it is compared against is computed rather than guessed: a parabola
+        // through the same height in the same time (vy = p·s with p = 4H/T) is slower than `slow` for the fraction
+        // slow/p of its flight; the cubic's vy = c·s³ with c = 8H/T is, for the cube root of slow/c. A threshold
+        // picked by hand would drift with DURATION.
         float parabola = slow / (4f * wanted / KnockUpExample.DURATION);
         float cubic = (float) Math.cbrt(slow / (8f * wanted / KnockUpExample.DURATION));
         assertTrue(
@@ -417,19 +407,16 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * <b>What the node does to the move it queues</b> — the parameters an author fills in, by name.
+     * What the node does to the move it queues: the parameters an author fills in, by name.
      *
-     * <p>This is the half of {@code Queue Layered Move} that is testable without a library: the
-     * graph says which parameters it has, the node turns a pin into one by name, and a name the
-     * graph does not have is refused rather than dropped.
+     * <p>The half of {@code Queue Layered Move} testable without a library: the graph says which parameters it has,
+     * the node turns a pin into one by name, and a name the graph does not have is refused rather than dropped.
      *
-     * <p>⚠️⚠️ <b>Running it on a body is NOT tested here, and that is not an omission.</b> A
-     * {@code GraphLayeredMove} looks its graph up <b>by reference</b> every tick, through the
-     * resolver on whichever side it is running — which is what lets it replicate as a name rather
-     * than as a program. A graph compiled inside a test and never put in a library resolves to
-     * nothing there, the move contributes nothing, and the lent mover hands itself back: the pig
-     * simply does not move, with no error anywhere. The world path belongs where a library exists,
-     * which is {@code es_launch}.
+     * <p>Running it on a body is deliberately not tested here. A {@code GraphLayeredMove} looks its graph up by
+     * reference every tick, through the resolver on whichever side it runs (which lets it replicate as a name rather
+     * than a program). A graph compiled inside a test and never put in a library resolves to nothing, the move
+     * contributes nothing, and the pig does not move, with no error anywhere. The world path belongs where a library
+     * exists: {@code es_launch}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -488,19 +475,17 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A vector state variable starts at the default it was declared with — all three
-     * components of it.</b>
+     * A vector state variable starts at the default it was declared with, all three components of it.
      *
-     * <p>An activation's starting state comes from one of two places and they have to agree. With
-     * no {@code Initial State} node anywhere, {@code CompiledMoveGraph.defaultState} is used, and
-     * that is built slot by slot — correct. With one, {@code OnStart} runs instead, and variables
-     * it has no node for fall back to their declared default there too.
+     * <p>An activation's starting state comes from one of two places and they have to agree. With no
+     * {@code Initial State} node anywhere, {@code CompiledMoveGraph.defaultState} is used, built slot by slot. With
+     * one, {@code OnStart} runs instead, and variables it has no node for fall back to their declared default there
+     * too.
      *
-     * <p>⚠️⚠️⚠️ That fallback was <b>one float</b>, broadcast across the variable's width, so a
-     * vector declared {@code (1, 2, 3)} began at {@code (1, 1, 1)}. What makes it nasty is the
-     * trigger: the graph below is correct until somebody adds an {@code Initial State} node for
-     * {@code hops}, a completely unrelated scalar — that switches {@code push} onto the other path
-     * and changes its starting value, with nothing said anywhere.
+     * <p>That fallback was once one float broadcast across the variable's width, so a vector declared
+     * {@code (1, 2, 3)} began at {@code (1, 1, 1)}. The trigger is what makes it nasty: the graph below is correct
+     * until somebody adds an {@code Initial State} node for {@code hops}, an unrelated scalar, which switches
+     * {@code push} onto the other path and silently changes its starting value.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -517,16 +502,15 @@ public final class MoveGraphAuthoringGameTest {
         GraphAuthoring.setOption(push, "var", "push");
         GraphAuthoring.wire(model, push, "out", proposalOf(model), "velocity");
 
-        // ⚠️⚠️ And it has to be written somewhere, or it is not STATE at all — `stateVariablesOf`
-        // decides that from what writes a variable, so a vector only ever read is a parameter and
-        // takes the (correct) parameter-defaults path. The first version of this test had no Set
-        // State node and passed with the defect in place, for exactly that reason.
+        // And it has to be written somewhere, or it is not state at all: `stateVariablesOf` decides that from what
+        // writes a variable, so a vector only ever read is a parameter and takes the (correct) parameter-defaults
+        // path. Without the Set State node this test passes with the defect in place.
         NodeModel carry = add(model, MoveResultEditorNodes.SetStateVector.class, 60, 200);
         GraphAuthoring.setOption(carry, "var", "push");
         GraphAuthoring.wire(model, push, "out", carry, "value");
 
-        // ⚠️ An Initial State node for the OTHER variable. This is the whole trigger: it makes
-        // OnStart exist, which puts `push` on the fallback path without mentioning `push`.
+        // An Initial State node for the other variable. This is the whole trigger: it makes OnStart exist, which puts
+        // `push` on the fallback path without mentioning `push`.
         NodeModel initial = add(model, MoveResultEditorNodes.InitialState.class, -200, 200);
         GraphAuthoring.setOption(initial, "var", "hops");
         GraphAuthoring.setInputConstant(initial, "value", 7f);
@@ -554,28 +538,21 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Is Finished, placed the way an author places it.</b>
+     * Is Finished, placed the way an author places it.
      *
-     * <p>{@code MoveGraphCompilerTest} covers what the compiler does with a {@code rule.result}
-     * node — by hand-building that node in IR. That is the right shape for a compiler test and it
-     * is exactly why this was missed: <b>no editor node emitted that id for a movement graph</b>.
-     * {@code RuleResultEditorNode} declares {@code graphTypes = TransitionRuleGraph.class} and
-     * {@code graphTypes} is an exact match, so Is Finished was absent from the node menu, and a
-     * feature that compiled, was documented and had a green test could not be authored at all.
+     * <p>{@code MoveGraphCompilerTest} covers what the compiler does with a {@code rule.result} node by hand-building
+     * it in IR, which is why this was missed: no editor node emitted that id for a movement graph (the only one was
+     * {@code RuleResultEditorNode}, whose exact-match {@code graphTypes} is {@code TransitionRuleGraph}), so a feature
+     * that compiled, was documented and had a green test could not be authored.
      *
-     * <h2>⚠️⚠️⚠️ The registry assertion is the one that catches it</h2>
-     *
-     * <p>The first version of this test only built and ran the graph, and it <b>passed with the
-     * defect deliberately put back</b> — {@code GraphAuthoring.addNode} instantiates a node class
-     * directly and never consults {@code graphTypes}, so a test that authors through it proves the
-     * compiler works and says nothing about whether an author could have placed the node. Checking
-     * {@code MoveGraph.NODE_REGISTRY} is checking the list the node menu is actually built from,
-     * which is the thing that was wrong.
+     * <p>The registry assertion is the one that catches it. {@code GraphAuthoring.addNode} instantiates a node class
+     * directly and never consults {@code graphTypes}, so building and running the graph alone passes with the defect
+     * put back. {@code MoveGraph.NODE_REGISTRY} is the list the node menu is built from.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAuthoredIsFinishedNodeEndsTheMove(GameTestHelper helper) {
-        // ⭐ First: an author can actually reach it. This is the assertion the defect fails.
+        // first: an author can reach it; this is the assertion the defect fails
         assertTrue(
                 helper,
                 "Is Finished is in the movement graph's node menu",
@@ -622,20 +599,15 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A parameter's declared default reaches the pin that sends it.</b>
+     * A parameter's declared default reaches the pin that sends it.
      *
-     * <p>The defect this pins down was invisible in every way a defect can be. {@code Queue
-     * Layered Move} mirrors a graph's parameters as pins and sends what they hold; an input pin
-     * nothing is wired to reads back as its <b>type's zero</b>, not as null; so every declared
-     * default was overwritten with 0 by callers that never touched it. Nothing threw and nothing
-     * logged — the arc simply came out half the height it was asked for, in the wrong shape, and
-     * the handler's own comment claimed an untouched pin would fall through to "the author's
-     * default" through a branch that could not be reached.
+     * <p>{@code Queue Layered Move} mirrors a graph's parameters as pins and sends what they hold; an input pin nothing
+     * is wired to reads back as its type's zero, not as null; so every declared default was once overwritten with 0
+     * by callers that never touched it, silently: the arc came out half the height it was asked for, in the wrong
+     * shape.
      *
-     * <p>⚠️ What makes it worth a test of its own rather than a line in another one: it is a
-     * property of the <b>seam</b>, not of any graph. It would come back the moment a pin is
-     * defined somewhere without carrying its declaration across, and the symptom would again be a
-     * number that is quietly wrong rather than anything that fails.
+     * <p>A test of its own because it is a property of the seam, not of any graph: it comes back the moment a pin is
+     * defined somewhere without carrying its declaration across, and the symptom is again a number quietly wrong.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -673,17 +645,15 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A declared default has to arrive as the type of the pin it is going on.</b>
+     * A declared default has to arrive as the type of the pin it is going on.
      *
-     * <p>The two sides of that are derived differently and do not agree by construction: the pin's
-     * type comes from the variable's <b>kind</b> ({@code EsTypeHandles.forVarType} gives a boolean
-     * a {@code BOOL} pin) and the default came from its <b>width</b>, which is 1 for a boolean just
-     * as it is for a float. So a bool parameter got a {@code Float} default on a checkbox, and the
-     * toolkit accepts a mismatched default without a word.
+     * <p>The two sides are derived differently and do not agree by construction: the pin's type comes from the
+     * variable's kind ({@code EsTypeHandles.forVarType} gives a boolean a {@code BOOL} pin) and the default came from
+     * its width, which is 1 for a boolean as for a float. So a bool parameter got a {@code Float} default on a
+     * checkbox, and the toolkit accepts a mismatched default without a word.
      *
-     * <p>⚠️ Covered here rather than left to the float case because floats are the only kind any
-     * example currently declares — the mismatch is invisible until somebody authors the first bool,
-     * which is exactly when nobody will be looking for it.
+     * <p>Covered here rather than left to the float case because floats are the only kind any example declares: the
+     * mismatch is invisible until somebody authors the first bool, when nobody will be looking for it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -724,14 +694,12 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐ <b>{@code height} means blocks wherever the hang dial is set.</b>
+     * {@code height} means blocks wherever the hang dial is set.
      *
-     * <p>The dial changes the shape of the velocity curve, and the area under that curve is the
-     * height — so the peak coefficient has to move with it, {@code 8/(2-hang)}. That is the one
-     * piece of arithmetic in {@link KnockUpExample} that a reader cannot check by looking, and
-     * getting it wrong is <b>invisible</b>: the arc still runs, still hangs, still lands. It just
-     * stops going as high as it was asked to, and {@code height} quietly becomes a number with no
-     * unit — the kind of defect that gets discovered by someone tuning a boss fight.
+     * <p>The dial changes the shape of the velocity curve, and the area under that curve is the height, so the peak
+     * coefficient has to move with it: {@code 8/(2-hang)}. That is the one piece of arithmetic in
+     * {@link KnockUpExample} a reader cannot check by looking, and getting it wrong is invisible: the arc still runs,
+     * hangs and lands, it just stops going as high as asked, and {@code height} quietly becomes a number with no unit.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -766,45 +734,34 @@ public final class MoveGraphAuthoringGameTest {
                     helper,
                     "at hang " + hang + " it peaked at " + peak + ", not " + wanted,
                     Math.abs(peak - wanted) < 0.15f);
-            // ⭐ The cost of hang, as a number rather than an adjective: the same height in the
-            // same time, bought with a faster tick at the ends. This is what "it teleports to the
-            // ground" was, and why the dial does not rest at 1.
+            // The cost of hang, as a number: the same height in the same time, bought with a faster tick at the
+            // ends. This is what "it teleports to the ground" was, and why the dial does not rest at 1.
             EntityStudio.LOGGER.info("[es] hang {} peaks at {} and its fastest tick covers {}", hang, peak, fastest);
         }
         helper.succeed();
     }
 
     /**
-     * ⭐⭐ <b>The handover when a layered move ends, on the authority alone.</b>
+     * The handover when a layered move ends, on the authority alone.
      *
-     * <p>Reported from a world as "it teleports to the ground": a knocked-up body drawn falling
-     * smoothly, then stopping dead for a beat, then finishing the drop. A watcher's trace put the
-     * stall exactly at the frame the move ended — and a watcher has a network, a proxy and an
-     * interpolator between it and the truth, any of which could own a stall.
+     * <p>Reported as "it teleports to the ground": a knocked-up body drawn falling smoothly, then stopping dead for a
+     * beat, then finishing the drop, the stall at the frame the move ended. A watcher has a network, a proxy and an
+     * interpolator between it and the truth, any of which could own a stall, so this asks with all three removed: one
+     * pig, one server, one tick at a time. A pause here is one every client draws because it is really there.
      *
-     * <p>So this asks the question with all three removed. One pig, one server, one tick at a time.
-     * If the body pauses here, nothing about replication is involved and every client is drawing a
-     * pause that is really there.
-     *
-     * <h2>⚠️⚠️⚠️ Two ways this measured nothing before it measured anything</h2>
-     *
-     * <p>The first version spawned the pig twelve blocks up in an empty room, so what it recorded
-     * was a nine-block free fall ending on the floor — and it read the landing as the dropped tick
-     * it was hunting for. A fall's last step is always followed by the body not moving again.
-     *
-     * <p>The second read as a clean fall and proved nothing at all, because the move was inert:
-     * {@link GraphLayeredMove} re-resolves its graph <b>by reference every tick</b> against
-     * {@code MoveEnv.moveGraphs}, and a graph compiled on the side ({@link MoveGraphAssetCompiler}) is
-     * not in the library that resolver reads. It bound to nothing on tick two, ended itself, and
-     * left the pig falling under plain gravity — evenly, which is what a check for evenness then
-     * happily confirmed. The graph has to be <b>written where the server reads assets from</b>,
-     * which is what {@code writeHandoverGraph} does and what the multiplayer scenario already did.
+     * <p>Two ways this can measure nothing. A pig dropped from high up records a free fall, and its landing reads as
+     * the dropped tick being hunted (a fall's last step is always followed by the body not moving). And an inert move
+     * reads as a clean fall: {@link GraphLayeredMove} re-resolves its graph by reference every tick against
+     * {@code MoveEnv.moveGraphs}, and a graph compiled on the side ({@link MoveGraphAssetCompiler}) is not in the
+     * library that resolver reads, so it binds to nothing on tick two, ends itself, and leaves the pig falling evenly
+     * under plain gravity. The graph has to be where the server reads assets from, which is what installing
+     * {@link #handover} as the server's library does.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void theBodyDoesNotPauseWhenTheMoveEnds(GameTestHelper helper) {
-        // ⚠️ On the floor, not in the air: the arc has to be the only thing moving the body, or a
-        // free fall it was already in is what gets measured.
+        // On the floor, not in the air: the arc has to be the only thing moving the body, or a free fall it was
+        // already in is what gets measured.
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 3, 1));
         for (int tick = 0; tick < 2; tick++) {
             ESGameTestHelpers.tick(pig);
@@ -837,8 +794,8 @@ public final class MoveGraphAuthoringGameTest {
         move.setParameter(KnockUpExample.HEIGHT, 3f);
         assertTrue(helper, "the pig took the move", TemporaryMovers.start(pig, move));
 
-        // ⚠️ The per-tick heights, kept rather than summarised: what is in question is whether ONE
-        // tick is missing from an otherwise even sequence, and an average cannot answer that.
+        // The per-tick heights, kept rather than summarised: what is in question is whether one tick is missing from
+        // an otherwise even sequence, and an average cannot answer that.
         List<Double> heights = new ArrayList<>();
         List<Boolean> carrying = new ArrayList<>();
         for (int tick = 0; tick < 40; tick++) {
@@ -855,9 +812,8 @@ public final class MoveGraphAuthoringGameTest {
                 peak = i;
             }
         }
-        // ⚠️⚠️ Stop at the ground. The last step of any fall is followed by the body not moving
-        // again, and a check that does not know that reports the landing as a dropped tick — which
-        // is exactly what the first version of this did, on a fall that was in fact perfectly even.
+        // Stop at the ground: the last step of any fall is followed by the body not moving again, and a check that
+        // does not know that reports the landing as a dropped tick.
         int landed = heights.size() - 1;
         for (int i = peak + 1; i < heights.size() - 1; i++) {
             if (Math.abs(heights.get(i) - heights.get(i + 1)) < 1e-6) {
@@ -882,10 +838,9 @@ public final class MoveGraphAuthoringGameTest {
                 heights.subList(peak, heights.size()),
                 carrying.subList(peak, carrying.size()));
 
-        // ⚠️⚠️ The guard that makes everything below mean something. An inert move draws a
-        // textbook gravity curve, and a check for evenness passes on it — so establish first that
-        // the arc really ran. Eighteen ticks of a 0.9s move; ten carried is well clear of both a
-        // move that bound to nothing (one) and the handful either end.
+        // The guard that makes everything below mean something: an inert move draws a textbook gravity curve that a
+        // check for evenness passes, so establish first that the arc ran. Eighteen ticks of a 0.9 s move; ten
+        // carried is well clear of both a move that bound to nothing (one) and the handful either end.
         int carried = (int) carrying.stream().filter(Boolean::booleanValue).count();
         assertTrue(helper, "the move actually carried the body, got " + carried + " ticks", carried >= 10);
         assertTrue(
@@ -902,7 +857,7 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⚠️ The Proposed Move node is created with the graph and cannot be removed — a movement graph
+     * The Proposed Move node is created with the graph and cannot be removed — a movement graph
      * that proposes nothing is refused by the compiler, so it is better that it cannot be made.
      */
     @GameTest(template = "empty")
@@ -918,20 +873,19 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A turning rule somebody drew gives the same answers as the one somebody wrote.</b>
+     * A turning rule somebody drew gives the same answers as the one somebody wrote.
      *
-     * <p>{@code LeashTurnExample} reproduces {@code LeashedTurnGenerator} out of nodes, and this
-     * runs the two side by side over the cases that distinguish a leash from a rate: inside the
-     * leash, dragged past it, dragged the other way, and a rate that reaches inside on its own.
+     * <p>{@code LeashTurnExample} reproduces {@code LeashedTurnGenerator} out of nodes, and this runs the two side by
+     * side over the cases that distinguish a leash from a rate: inside the leash, dragged past it, dragged the other
+     * way, a rate that reaches inside on its own, and across the wrap.
      *
-     * <p>⚠️ It is a comparison rather than four expected numbers on purpose. The question the pair
-     * exists to answer is <b>"is the graph route real"</b> — that an author who cannot write Java
-     * can express the same rule — and a drawing that merely produced <i>some</i> plausible turn
-     * would pass a table of its own numbers forever.
+     * <p>A comparison rather than expected numbers on purpose: the pair exists to answer "is the graph route real"
+     * (an author who cannot write Java can express the same rule), and a drawing that produced some plausible turn
+     * would pass a table of its own numbers for ever.
      *
-     * <p>⚠️⚠️ The {@code LOOK} flag is set throughout, because the drawing cannot test it (a
-     * movement graph has {@code flags} as a number and no node that reads a bit in it). Without
-     * that the two differ for an unsteered body, and the example says so in as many words.
+     * <p>The {@code LOOK} flag is set throughout, because the drawing cannot test it (a movement graph has
+     * {@code flags} as a number and no node that reads a bit in it). Without it the two differ for an unsteered body,
+     * as the example says.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -982,7 +936,7 @@ public final class MoveGraphAuthoringGameTest {
                     1e-2f);
         }
 
-        // ⚠️ and the cases are not all the same answer, or agreeing would mean nothing
+        // and the cases are not all the same answer, or agreeing would mean nothing
         MoveState still = new MoveState();
         MoveInput look = new MoveInput();
         look.dt = 0.05f;
@@ -1001,9 +955,9 @@ public final class MoveGraphAuthoringGameTest {
                 graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed, new Vector3f()).y,
                 1e-2f);
 
-        // ⭐⭐⭐ And the values an AUTHOR typed on the generator's own rows beat the graph's
-        // defaults — which is the whole difference between a blueprint turn generator and a
-        // hard-coded one. Tightening the leash to 10 has to drag a body the 50 left alone.
+        // And the values an author typed on the generator's own rows beat the graph's defaults, which is the whole
+        // difference between a blueprint turn generator and a hard-coded one. Tightening the leash to 10 has to drag
+        // a body the 50 left alone.
         graphed.setValue("leash", 0, 1, 10f);
         byHand.leashDegrees = 10f;
         look.controlYaw = 40f;

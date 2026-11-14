@@ -35,8 +35,8 @@ import org.joml.Vector2f;
  * <p>The blend arithmetic has unit tests; what needs a GameTest is the <b>node</b>, because building
  * one requires the KilaGraph registry. And the thing most worth pinning is the shape of the read:
  * Unreal does <b>not</b> bind a curve to a same-named variable, and neither do we — a curve called
- * {@code FootIK} does nothing at all until an author asks for it by name
- * ({@code AnimInstance.h:1239-1265}). That is a decision, not an omission, so it gets an assertion.
+ * {@code FootIK} does nothing at all until an author asks for it by name (Unreal's
+ * {@code UAnimInstance::GetCurveValue}). That is a decision, not an omission, so it gets an assertion.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CurveValueGameTest {
@@ -75,12 +75,11 @@ public final class CurveValueGameTest {
     }
 
     /**
-     * ⚠️ A curve does <b>not</b> write the variable of the same name.
+     * A curve does <b>not</b> write the variable of the same name.
      *
-     * <p>This project has already shipped the other arrangement once and taken it out again:
-     * {@code AnimContext}'s derived bits overwrote same-named variables every frame, so an author's
-     * own wire into their own variable did nothing, with nothing to say so (design doc README §6).
-     * A curve named exactly like a variable has to leave it alone.
+     * <p>The other arrangement shipped once and was taken out: {@code AnimContext}'s derived bits
+     * overwrote same-named variables every frame, so an author's own wire into their own variable did
+     * nothing, with nothing to say so (design doc README §6).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

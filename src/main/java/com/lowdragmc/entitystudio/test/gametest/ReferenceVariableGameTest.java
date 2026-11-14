@@ -56,16 +56,14 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 /**
- * <b>A variable that holds a mover</b> — design doc 14 §7.4, through the real nodes.
+ * A variable that holds a mover — design doc 14 §7.4, through the real nodes.
  *
- * <p>{@code ReferenceVariableTest} covers the half {@code core} can be held to on its own: the
- * layout, and the refusals. What needs a world is everything the editor and the node library build —
- * the pin a reference variable mints, whether two different reference types can be wired together,
- * and the value actually travelling from the reference lane through a Get into a read node.
+ * <p>{@code ReferenceVariableTest} covers what {@code core} can be held to alone: the layout and the refusals. This
+ * covers what the editor and node library build — the pin a reference variable mints, whether two reference types can
+ * be wired together, and the value travelling from the reference lane through a Get into a read node.
  *
- * <p>Nothing here fills the variable from an asset: a reference has no authored value, it is set at
- * runtime by whatever decides which object the graph is about. So the tests set it the way a host
- * would, with {@link AnimGraphInstance#setRef}.
+ * <p>A reference has no authored value; it is set at runtime by whatever decides which object the graph is about, so
+ * the tests set it as a host would, with {@link AnimGraphInstance#setRef}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ReferenceVariableGameTest {
@@ -77,8 +75,8 @@ public final class ReferenceVariableGameTest {
     /**
      * {@code Get Variable("Mover") → Get Ground Speed's Target → Set Variable("Speed")}.
      *
-     * <p>The target pin is <b>wired</b> here, which is the whole difference from
-     * {@code MovementNodesGameTest}: there the graph asks what it is animating, here it is told.
+     * <p>The target pin is wired here, the difference from {@code MovementNodesGameTest}: there the graph asks what it
+     * is animating, here it is told.
      */
     private static AnimationBlueprint blueprintReadingVariable() {
         AnimGraph main = new AnimGraph(true);
@@ -136,7 +134,7 @@ public final class ReferenceVariableGameTest {
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
 
         ESObject root = new ESObject();
-        // ⚠️ the blueprint's own mover on the tree, at a speed no variable here holds: a reference that fell back to it
+        // the blueprint's own mover on the tree, at a speed no variable here holds: a reference that fell back to it
         // would read 9 instead of what it holds, or of nothing
         root.addComponent(moverAt(9f));
         PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
@@ -160,12 +158,9 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>The value travels: reference lane → Get → read node.</b>
-     *
-     * <p>Everything between is a place it could be lost — the Get could read the float lane and
-     * publish a number, the pin could be minted from a width and refuse the wire, the read node
-     * could ignore what it was handed. Any of those reads zero, which is why the mover's speed is
-     * deliberately not zero.
+     * The value travels: reference lane → Get → read node. The Get could read the float lane, the pin could be minted
+     * from a width and refuse the wire, the read node could ignore what it was handed; any of those reads zero, which is
+     * why the mover's speed is not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -200,12 +195,8 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * The pin a reference variable mints is the value class's own, so a Get wires straight into a
-     * read node's target.
-     *
-     * <p>If it were minted from a width instead, the Get would produce a pin that looks correct in
-     * the editor and connects to nothing — and there is no compile error for "the author could not
-     * draw the wire", only an author giving up.
+     * The pin a reference variable mints is the value class's own, so a Get wires straight into a read node's target.
+     * Minted from a width, it would look right in the editor and connect to nothing, with no error to say so.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -222,17 +213,13 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * Two different reference types must not be interchangeable.
-     *
-     * <p>They are all width zero, so the numeric compatibility rule declares every reference
-     * compatible with every other — and would happily let a mover be wired into a pin expecting
-     * something else entirely, where the reading end's cast then yields null forever.
+     * Two different reference types must not be interchangeable. All are width zero, so the numeric rule alone would
+     * let a mover be wired into a pin expecting something else, where the reading end's cast yields null forever.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void twoDifferentReferenceTypesDoNotWireTogether(GameTestHelper helper) {
-        // Derived, not registered — there is no registry to put it in any more, and none needed:
-        // a reference type is its value class, and that is what the pin is minted from.
+        // derived, not registered: a reference type is its value class, which is what the pin is minted from
         VarType other = EsVarTypes.of(EsVarTypes.handleFor(Runnable.class));
 
         TypeHandle movement = EsTypeHandles.forVarType(EsVarTypes.MOVEMENT);
@@ -251,20 +238,13 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * A reference variable's getter is <b>its own node</b>, in either kind of graph.
+     * A reference variable's getter is its own node, in either kind of graph.
      *
-     * <p>⚠️⚠️⚠️ <b>This test asserted the opposite until doc 39 §8.</b> The drop was refused in a
-     * pose graph, and the reasoning was sound at the time: the getter is chosen by SHAPE — width 3
-     * is a vector, BOOLEAN is a checkbox, everything else is a float — so a width-zero reference
-     * fell through to "everything else" and produced a Float getter that looks entirely reasonable,
-     * wires into a blend alpha, and reads whichever variable happens to be laid out where the
-     * reference is not. Refusing was cheaper than letting the compiler say so later.
-     *
-     * <p>What changed is that {@link AbpVariableNodes#getterFor} now answers a reference BEFORE it
-     * asks about width, so the wrong-node trap is gone — and a pose graph now has both somewhere to
-     * keep an object (the instance's reference lane) and something to plug one into (a node setting
-     * promoted to an asset-typed port). The refusal's only remaining effect was an author dragging a
-     * Clip variable onto the canvas and watching nothing happen.
+     * <p>Until doc 39 §8 the drop was refused in a pose graph: the getter was chosen by shape (width 3 a vector, BOOLEAN
+     * a checkbox, else a float), so a width-zero reference got a Float getter that wires into a blend alpha and reads
+     * whatever is laid out where the reference is not. {@link AbpVariableNodes#getterFor} now answers a reference before
+     * asking about width, and a pose graph has somewhere to keep an object (the reference lane) and something to plug it
+     * into (a node setting promoted to an asset-typed port).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -278,9 +258,8 @@ public final class ReferenceVariableGameTest {
 
         NodeModel inPose = AbpVariableNodes.create(pose.graphModel, mover, new Vector2f(0, 0), false);
         assertTrue(helper, "a reference gets a getter in a pose graph now", inPose != null);
-        // ⚠️ The node CLASS, not just "a node". The whole reason the drop used to be refused was
-        // that the shape-based chain handed back a Float getter, and a test that only counted nodes
-        // would score that identically.
+        // the node class, not just "a node": a test that only counted nodes would pass the Float getter the shape-based
+        // chain used to hand back
         assertTrue(
                 helper,
                 "and it is the reference getter, never the float one",
@@ -302,14 +281,12 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>A getter for a multi-component variable can build its pin</b> — which means building the
-     * {@code Constant} behind it, which means the type having a default value to seed it from.
+     * A getter for a multi-component variable can build its pin — building the {@code Constant} behind it, which needs a
+     * default value for the type to seed it from.
      *
-     * <p>⚠️ This is the shape that "used to take the whole screen down with an NPE" (the note in
-     * {@code EsFixtures}): a vector pin asks for a constant editor and the editor reads {@code .x}
-     * off a default the type never declared. LDLib2 caches a handle's default <b>lazily, per handle
-     * instance</b>, so whether it is there at all depends on load order — and a GameTest is the
-     * cheapest place that order is real.
+     * <p>The shape that once took the screen down with an NPE: a vector pin asks for a constant editor, which reads
+     * {@code .x} off a default the type never declared. LDLib2 caches a handle's default lazily per handle instance, so
+     * whether it is there depends on load order — real in a GameTest.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -339,16 +316,13 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>A blueprint declares a variable of a type the animation system was never told about, and it
-     * survives the bake</b> — design doc 39 §4.1, and the gate for the whole change.
+     * A blueprint declares a variable of a type the animation system was never told about, and it survives the bake —
+     * design doc 39 §4.1. Neither type is registered with {@code VarType}: the lane is derived from the
+     * {@code TypeHandle} — an {@code ItemStack} is not a bundle of numbers, so a reference; a {@code Vector4f} is four,
+     * so four slots.
      *
-     * <p>Neither of these was ever {@code VarType.register}ed and neither could have been declared
-     * before: the ABP's table only offered the four types {@code core} defines. They work because
-     * the lane is <b>derived</b> from the {@code TypeHandle} — an {@code ItemStack} is not a bundle
-     * of numbers, so it is a reference; a {@code Vector4f} is four of them, so it takes four slots.
-     *
-     * <p>The float variable after them carries a distinctive number on purpose: getting a width
-     * wrong has no symptom on the variable itself, only on whatever was laid out after it.
+     * <p>The float after them carries a distinctive number: a wrong width has no symptom on the variable itself, only on
+     * whatever was laid out after it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -389,28 +363,12 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>Swapping a clip on the component reaches the graph</b> — design doc 39 §6 V2, and the
-     * whole point of the change: pick a blueprint, replace the animations it exposes, done.
+     * A binding does not hold the component that built it. A binding keeps its asset resolvers (a driven Clip pin looks a
+     * name up while the graph runs), and a shareable one is cached under (blueprintRef, skeletonRef), outliving the
+     * entity that built it: a resolver written as {@code this::…} would pin that entity's whole tree. The library is fine
+     * to hold; the binding already refers to its assets.
      *
-     * <p>Through the real asset path, not a live document: the override rows exist precisely
-     * because an author sets them where nothing is running, so a test that handed the component a
-     * live IR would skip the only part that is new.
-     *
-     * <p>⚠️ The last assertion is the one that would catch a silent failure. Everything before it
-     * passes just as happily when the override is stored, saved and never applied — which is what
-     * "the value is on the component but the character still plays the old clip" looks like.
-     */
-    /**
-     * <b>A binding does not hold the component that built it</b>.
-     *
-     * <p>⚠️⚠️ A binding keeps its asset resolvers now — a driven Clip pin has to look a name up
-     * while the graph runs — and a shareable one is cached under (blueprintRef, skeletonRef) and
-     * outlives whichever entity happened to build it. A resolver written as {@code this::…} would
-     * pin that entity's whole object tree for as long as the cache holds the binding. The library
-     * is fine to hold: the binding already refers to its assets.
-     *
-     * <p>Asked of the captured fields rather than of the garbage collector, so it answers the same
-     * way every run.
+     * <p>Asked of the captured fields rather than the garbage collector, so it answers the same every run.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -464,6 +422,14 @@ public final class ReferenceVariableGameTest {
         }
     }
 
+    /**
+     * Swapping a clip on the component reaches the graph — design doc 39 §6 V2: pick a blueprint, replace the
+     * animations it exposes. Through the real asset path, not a live document: the override rows exist because an author
+     * sets them where nothing is running, so a live IR would skip the only part that is new.
+     *
+     * <p>The last assertion catches the silent failure: everything before it passes when the override is stored, saved
+     * and never applied — the component has the value and the character still plays the old clip.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anOverriddenClipReachesTheGraph(GameTestHelper helper) {
@@ -471,9 +437,8 @@ public final class ReferenceVariableGameTest {
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
         var walk = blueprint.addVariable(EsAssetTypeHandles.of(ESAssetKinds.CLIP));
         blueprint.renameVariable(walk, "Walk");
-        // ⚠️ Said out loud, because a variable is LOCAL until an author widens it — Unreal's
-        // "Instance Editable". The override layer is exactly the thing that scope gates, so a test
-        // of it that did not set the scope would be testing the default rather than the feature.
+        // explicit, because a variable is LOCAL until an author widens it (Unreal's "Instance Editable"), and the scope
+        // is what gates the override layer
         walk.setScope(VariableScope.EXPOSED);
 
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
@@ -507,18 +472,12 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>A node dragged out of the blackboard reads the variable's real value</b> — design doc 39
-     * §4.8 / V5, and the assertion the whole seed/harvest exists for.
+     * A node dragged out of the blackboard reads the variable's real value — design doc 39 §4.8 / V5, what the
+     * seed/harvest exists for (the Event Graph refused to create these nodes until it did).
      *
-     * <p>⚠️ <b>4.25 is chosen, and 0 is the failure.</b> LDLib2's {@code VariableNodeModel} reads
-     * KilaGraph's {@code VariableStore}; an ABP variable lives in the {@code AnimGraphInstance}'s
-     * float block. Before the store was seeded from the block, such a node missed every value,
-     * fell back to the declaration's default and read <b>that same number for ever</b> — so a test
-     * whose variable happened to default to what it was set to would pass while proving nothing.
-     * The default here is 0 and the value is 4.25 precisely so the two cannot be confused.
-     *
-     * <p>The Event Graph refused to create these nodes at all rather than ship that. This is what
-     * lifting the refusal has to be worth.
+     * <p>LDLib2's {@code VariableNodeModel} reads KilaGraph's {@code VariableStore}, while an ABP variable lives in the
+     * {@code AnimGraphInstance}'s float block; unseeded, such a node reads the declaration's default for ever. So the
+     * default is 0 and the value 4.25: a variable defaulting to what it was set to would pass while proving nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -551,17 +510,12 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>A blackboard node sees a write made earlier in the same run</b> — the other half of V5.
+     * A blackboard node sees a write made earlier in the same run — the other half of V5. The seed happens once, before
+     * the run, so a value ES's own {@code Set Variable} writes during it is not in the store unless something
+     * republishes it. The Event Graph guarantees this ordering for its own {@code Get} nodes; it has to hold across
+     * families, or "the statement above me ran" depends on which panel the author dragged from.
      *
-     * <p>The seed happens once, before the run. So a value ES's own {@code Set Variable} writes
-     * <i>during</i> the run is not in the store unless something republishes it — and a blackboard
-     * node reading it afterwards would hand on the value from before the statement above it ran.
-     * That is the ordering guarantee the Event Graph already makes for its own {@code Get} nodes;
-     * it has to hold across families or "the statement above me ran" stops being true depending on
-     * which panel the author dragged from.
-     *
-     * <p>⚠️ 1 → 6 → 6, not 1 → 6 → 1. The variable starts at 1 so the failure has a distinct value
-     * rather than a zero that could come from anywhere.
+     * <p>1 → 6 → 6, not 1 → 6 → 1: starting at 1 gives the failure a distinct value rather than a zero from anywhere.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -601,8 +555,8 @@ public final class ReferenceVariableGameTest {
     /**
      * Installs a blueprint, lets a caller set values on the fresh instance, runs one update.
      *
-     * @param prime runs after the graph is built and before the Event Graph has ever run, which is
-     *              where a value the graph is supposed to READ has to be put
+     * @param prime runs after the graph is built and before the Event Graph has ever run, which is where a value the
+     *              graph is supposed to read has to be put
      */
     private static AnimGraphInstance runWith(
             GameTestHelper helper, AnimationBlueprint blueprint, Consumer<AnimGraphInstance> prime) {
@@ -626,17 +580,14 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>A dedicated server can read the Replicate ticks off a blueprint file</b> — design doc 39 §7.
+     * A dedicated server can read the Replicate ticks off a blueprint file — design doc 39 §7. The server decides what
+     * goes on the wire, and once could not answer: its library deliberately loads neither the pose graph nor the Event
+     * Graph (a server draws nothing), this segment fell through the same way, and every blueprint replicated nothing
+     * outside the editor.
      *
-     * <p>⚠️⚠️⚠️ The server is the side that decides what goes on the wire, and it was the one side
-     * that could not answer the question. A server's library deliberately loads neither the pose
-     * graph nor the Event Graph — a server draws nothing — and this segment was left to fall through
-     * the same way, so every blueprint replicated <b>nothing</b> outside the editor.
-     *
-     * <p>⚠️ Through a real file and the real server library, because everything cheaper misses it: the
-     * component-level test above hands the projection over directly, and the editor's own bridge
-     * has always implemented this. What was missing was a reader that works where no editor class
-     * can be loaded.
+     * <p>Through a real file and the real server library, because anything cheaper misses it: the component-level test
+     * hands the projection over directly, and the editor's bridge always had it. What was missing was a reader that
+     * works where no editor class can be loaded.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -666,19 +617,13 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>A component takes its replicate set from the blueprint ASSET, with no overrides and no
-     * graph</b> — design doc 39 §7.
+     * A component takes its replicate set from the blueprint asset, with no overrides and no graph — design doc 39 §7,
+     * and the case a server is. Reading the projection once happened only in {@code applyVariableOverrides}, which
+     * returns early for a component that overrides nothing and is not reached on a side that builds no graph instance;
+     * a server is both, so it ticked the box and sent nothing.
      *
-     * <p>⚠️⚠️⚠️ This is the half nothing covered, and it is the half a server is. Reading the
-     * projection used to happen in one place only — {@code applyVariableOverrides} — which returns
-     * early for a component that overrides nothing and is not reached at all on a side that builds
-     * no graph instance. A server is both. The gap was invisible while an untold context fell back
-     * to "every number goes"; the moment that fallback was removed for being history-dependent, a
-     * server ticked the box and sent nothing.
-     *
-     * <p>Only a second client can witness it in a running game — {@code es_mp_sword} waits ten
-     * seconds for a blade that is out on everybody else's screen — so the gate is asserted here,
-     * where it costs twenty seconds instead of four minutes.
+     * <p>In a running game only a second client sees it ({@code es_mp_sword} waits for a blade out on everyone else's
+     * screen), so the gate is asserted here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -687,8 +632,8 @@ public final class ReferenceVariableGameTest {
         var armed = blueprint.addVariable(VarType.BOOL);
         blueprint.renameVariable(armed, "Armed");
         assertTrue(helper, "the tick was accepted", blueprint.setReplicated(armed, true));
-        // ⚠️ Left LOCAL on purpose: this is the sword's shape. Nothing outside the graph sets Armed,
-        // so it is nobody's to override — and it still has to reach the other client.
+        // left LOCAL on purpose, the sword's shape: nothing outside the graph sets Armed, so it is nobody's to
+        // override, and it still has to reach the other client
         var quiet = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(quiet, "Speed");
 
@@ -705,8 +650,7 @@ public final class ReferenceVariableGameTest {
         root.addComponent(component);
         component.resolveNow();
 
-        // nobody called setVariable, so applyVariableOverrides returns early — the set still has to
-        // be there, which is the whole point
+        // nobody called setVariable, so applyVariableOverrides returns early, and the set still has to be there
         assertTrue(
                 helper,
                 "no override was authored",
@@ -724,16 +668,13 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>The replicate tick lives on the declaration and survives a reload</b> — design doc 39 §7.2.
+     * The replicate tick lives on the declaration and survives a reload — design doc 39 §7.2. {@code GraphModel}
+     * honoured {@code getVariableDeclarationModelType()} when a variable was created but hard-coded the base class when
+     * one was read back, so before LDLib2 {@code 2.2.41.1} the reload half failed: a flag ticked, saved and lost, with
+     * nothing logged.
      *
-     * <p>⚠️ This is the assertion the whole LDLib2 fix exists for. {@code GraphModel} honoured
-     * {@code getVariableDeclarationModelType()} when a variable was <i>created</i> and hard-coded
-     * the base class when one was <i>read back</i>, so before {@code 2.2.41.1} the second half of
-     * this test failed while the first half passed — a flag an author ticked, saw ticked, saved,
-     * and lost, with nothing logged.
-     *
-     * <p>The rename is here for the same reason: the tick used to be a name-keyed set that had to
-     * be re-keyed by hand, so a variable renamed after ticking quietly stopped being sent.
+     * <p>The rename is here because the tick was once a name-keyed set re-keyed by hand, so a variable renamed after
+     * ticking quietly stopped being sent.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -762,15 +703,11 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>An asset reference survives the wire</b> — design doc 39 §7, wire tag 4.
+     * An asset reference survives the wire — design doc 39 §7, wire tag 4. A GameTest because the encoder is LDLib2's,
+     * and {@code AccessorRegistries.init()} scans {@code ModList}: a bare JVM would fail for want of a registry, not of
+     * the feature.
      *
-     * <p>⚠️ A GameTest because the encoder is LDLib2's, and {@code AccessorRegistries.init()} scans
-     * {@code ModList} — so in a bare JVM this would fail for want of a registry rather than for
-     * want of the feature.
-     *
-     * <p>This is the tag that makes the tick honest for a Clip variable. Before it, the editor
-     * offered "replicate" for one and {@code AnimContext} dropped it on the floor: a checkbox that
-     * read like a feature, which is the exact failure the tick's own javadoc warns about.
+     * <p>Without this tag the editor offered "replicate" for a Clip variable and {@code AnimContext} dropped it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -794,13 +731,9 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>Which variables may be ticked "replicate"</b> — design doc 39 §7.
-     *
-     * <p>⚠️ A GameTest rather than a unit test, and that is the point of it: the rule's second arm
-     * asks {@code AccessorRegistries}, whose {@code init()} scans {@code ModList} and cannot run
-     * outside a launched game. In a bare JVM every non-numeric type answers "not replicable", so
-     * the assertion below would pass because nothing is registered rather than because the answer
-     * is right — which is the shape of a test that guards nothing.
+     * Which variables may be ticked "replicate" — design doc 39 §7. A GameTest on purpose: the rule's second arm asks
+     * {@code AccessorRegistries}, which cannot initialise outside a launched game, and in a bare JVM every non-numeric
+     * type answers "not replicable", so the last assertion would pass because nothing is registered.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -826,17 +759,13 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * <b>"Which clip does this play" is declarable as a variable</b> — design doc 39 §6, the
-     * precondition for overriding it on a component.
+     * "Which clip does this play" is declarable as a variable — design doc 39 §6, the precondition for overriding it on
+     * a component. An asset handle's value is the library path, a plain {@code String}, so it lands in the reference
+     * lane like anything that is not a bundle of numbers, with the library's picker attached
+     * ({@code EsAssetTypeHandles}).
      *
-     * <p>An asset handle's value is the library path, a plain {@code String}, so it lands in the
-     * reference lane by the same arithmetic as anything else that is not a bundle of numbers — and
-     * it arrives with that library's picker already attached ({@code EsAssetTypeHandles}), which is
-     * the row an author edits.
-     *
-     * <p>⚠️ The <b>offered</b> assertion is the load-bearing one. The type works either way; what
-     * decides whether an author can ever declare one is whether the blackboard's picker lists it,
-     * and that list is a different method from the one that types pins.
+     * <p>The "offered" assertion is the load-bearing one: the type works either way, but whether an author can declare
+     * one is whether the blackboard's picker lists it, a different method from the one that types pins.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -882,8 +811,8 @@ public final class ReferenceVariableGameTest {
         ESObject template = new ESObject("root");
         ESObject hand = new ESObject("hand");
         template.addChild(hand);
-        // ⚠️ A blueprint name of its own: a binding is cached under (blueprint, skeleton) and shared,
-        // and the other tests here call theirs "bp" — whose one reference lane is named "Walk"
+        // a blueprint name of its own: a binding is cached under (blueprint, skeleton) and shared, and the other tests
+        // here call theirs "bp", whose one reference lane is named "Walk"
         String blueprintRef = "bp_object_override";
         var library = ESGameTestHelpers.blueprintAssets(blueprintRef, ir, exposed)
                 .put(ESAssetKinds.PREFAB, id.toString(), template)

@@ -82,7 +82,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector2f;
 
 /**
- * <b>The {@code state_tree} component runs its asset on its body</b> (doc 52 §3.4) — Unreal's {@code UStateTreeComponent}:
+ * The {@code state_tree} component runs its asset on its body (doc 52 §3.4) — Unreal's {@code UStateTreeComponent}:
  * started at begin, asleep while the tree has nothing to do and woken by an event, stopped, paused and resumed, restarted
  * when its asset is saved over; the body's components handed to the nodes that ask for them, and a tree that cannot have
  * them not started; parameters set on the component reaching the tree; a body of another class than the asset expects
@@ -469,9 +469,9 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
-     * ⭐ <b>Its body dying stops it</b> (doc 52 §4.18.7): the AI controller beside it lets the dead body go as Unreal's lets
-     * a dead pawn go, and stops its brain — Unreal's {@code bStopAILogicOnUnposses}, on unless set off: its state left, the
-     * tree stopped. Set off, the tree runs on past the body.
+     * Its body dying stops it (doc 52 §4.18.7): the AI controller beside it lets the dead body go as Unreal's lets a
+     * dead pawn go, and stops its brain — Unreal's {@code bStopAILogicOnUnposses}, on unless set off: its state left,
+     * the tree stopped. Set off, the tree runs on past the body.
      */
     @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -568,7 +568,7 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
-     * ⭐ The same for a tree its Linked Asset state runs — which collects its external data of its own: the controller the
+     * The same for a tree its Linked Asset state runs — which collects its external data of its own: the controller the
      * linked tree's node needs is the one handed it before, as the root tree's is, and every frame's state is left rather
      * than the stop failing to find it (doc 52 §4.19.14).
      */
@@ -663,7 +663,7 @@ public final class StateTreeComponentGameTest {
                 .thenExecute(() -> {
                     component.stopLogic("test");
                     helper.assertFalse(component.isRunning(), "stopped");
-                    // Unreal's Stop resets the instance data as it ends (EC:1745): the status reads Unset again
+                    // Unreal's Stop resets the instance data as it ends: the status reads Unset again
                     helper.assertTrue(
                             component.getStateTreeRunStatus() == StateTreeRunStatus.UNSET,
                             "status " + component.getStateTreeRunStatus());
@@ -736,8 +736,8 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
-     * ⭐ <b>A tree linking a subtree and another tree</b> (doc 52 §4.19.6, 2c-3 — the component's schema allows them, as
-     * Unreal's): the Linked state runs its subtree, the root's value bound into it; the Linked Asset state runs the other
+     * A tree linking a subtree and another tree (doc 52 §4.19.6; the component's schema allows them, as Unreal's): the
+     * Linked state runs its subtree, the root's value bound into it; the Linked Asset state runs the other
      * tree, handed the value set on the state (7, not its 5). Then the component's linked state tree overrides — Unreal's
      * {@code LinkedStateTreeOverrides}, handed to every context it makes — make the state with their tag run a third tree
      * as it is next entered, with the parameter set on the row (9, not its 3) — saved with the component — or, the row
@@ -868,8 +868,8 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
-     * ⭐ <b>The linked state tree overrides kept as Unreal's are</b> (doc 52 §4.19.9): a tag's row replaced where it is, else
-     * one more; one taken off the way Unreal's {@code RemoveAtSwap} does — the last row moved into its place; a row with no
+     * The linked state tree overrides kept as Unreal's are (doc 52 §4.19.9): a tag's row replaced where it is, else one
+     * more; one taken off the way Unreal's {@code RemoveAtSwap} does — the last row moved into its place; a row with no
      * tree kept (Unreal's null reference). Refused, the rows as they were: a tree that cannot be found, a tree of another
      * kind, a tree that is no asset (built in code: it would name nothing), and a whole table with one tree of another
      * kind in it; a table that fits replaces every row. Saved in order.
@@ -961,7 +961,7 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
-     * ⭐ The overrides reach the start as they reach a tick — the first state entered, a Linked Asset state, runs the
+     * The overrides reach the start as they reach a tick — the first state entered, a Linked Asset state, runs the
      * override's tree; and a row whose tree is there and does not compile is Unreal's tree not ready to run, which the
      * context refuses with every override: said, and the state runs its own tree (doc 52 §4.19.9).
      */
@@ -1090,8 +1090,8 @@ public final class StateTreeComponentGameTest {
                             Float.valueOf(7f).equals(saved.get("Amount")), "and saved as one: " + saved.entries());
                 })
                 .thenExecute(() -> {
-                    // Amount gone; the recorders' Input bound to another parameter instead, or the tree would not
-                    // compile
+                    // Amount gone; the recorders' Input bound to another parameter instead, or the tree would
+                    // not compile
                     StateTreeEditorData removed = StateTreeCodec.read(asset[0]);
                     removed.rootParameters.remove("Amount");
                     removed.rootParameters.add("Fallback", int.class);
@@ -1125,10 +1125,10 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
-     * ⭐ <b>An override is its parameter's, not its name's</b> — Unreal's {@code SyncParameters} matches by id alone
-     * ({@code StateTreeReference.cpp:8-33}): the parameter taken out of the asset and another made under the same name, the
-     * override goes, as it does from a linked override row given another tree with a parameter of that name. Only one set in
-     * code before there was an asset to ask is matched by name.
+     * An override is its parameter's, not its name's — Unreal's {@code SyncParameters} matches by id alone: the
+     * parameter taken out of the asset and another made under the same name, the override goes, as it does from a
+     * linked override row given another tree with a parameter of that name. Only one set in code before there was an
+     * asset to ask is matched by name.
      */
     @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 150)
     @PrefixGameTestTemplate(false)
@@ -1301,8 +1301,8 @@ public final class StateTreeComponentGameTest {
         CompoundTag asset = StateTreeCodec.write(delayed("A", 1.0f, "B"));
         StateTreeComponent component = body(helper, 2, library(() -> asset));
         // when A was seen, paused and resumed — the Delay's twenty ticks are the ones it ran, unpaused (the user's
-        // ruling,
-        // doc 52 §3.5.1 ①): not Unreal's tick bookkeeping (nearly forty more), not a Delay begun again (twenty more)
+        // ruling, doc 52 §3.5.1 ①): not Unreal's tick bookkeeping (nearly forty more), not a Delay begun again
+        // (twenty more)
         long[] at = new long[3];
         helper.startSequence()
                 .thenWaitUntil(
@@ -1886,8 +1886,8 @@ public final class StateTreeComponentGameTest {
         data.addSubTree("Root").addTask(new NeedsMany());
         CompoundTag asset = StateTreeCodec.write(data);
         StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {}, () -> {
-            // its brain left running as the controller goes (Stop AI Logic On Unpossess off): the tree ticks on without
-            // it
+            // its brain left running as the controller goes (Stop AI Logic On Unpossess off): the tree ticks on
+            // without it
             AIControllerComponent controller = new AIControllerComponent();
             controller.setStopAILogicOnUnpossess(false);
             return List.of(controller);

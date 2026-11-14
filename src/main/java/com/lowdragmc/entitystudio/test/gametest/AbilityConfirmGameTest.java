@@ -318,7 +318,7 @@ public final class AbilityConfirmGameTest {
             f.system().inputConfirm();
             assertEq(helper, "a second confirm is nobody's", 1, CONFIRMS.get());
 
-            // ⚠️ And by the ability system itself, not only by the wait letting go: whatever is bound hears
+            // And by the ability system itself, not only by the wait letting go: whatever is bound hears
             // one confirm and is forgotten (Unreal's LocalInputConfirm clears the list before telling it)
             AtomicInteger heard = new AtomicInteger();
             f.system().addGenericLocalConfirmCallback(heard::incrementAndGet);

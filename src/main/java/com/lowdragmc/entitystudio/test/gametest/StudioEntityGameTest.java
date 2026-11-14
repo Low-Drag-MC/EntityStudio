@@ -24,12 +24,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * The server half of the in-world runtime (design doc 16 §4).
- *
- * <p>These run on a real server, which is the only place the central claim can be checked: the
- * server carries animation <b>references</b> and nothing else — no skeleton, no clip, no graph,
- * no evaluation. Everything here would still pass on a dedicated server that has never seen an
- * EntityStudio asset in its life, which is exactly the property that makes the design work.
+ * The server half of the in-world runtime (design doc 16 §4), on a real server, the only place the central claim can be
+ * checked: the server carries animation references and nothing else — no skeleton, no clip, no graph, no evaluation.
+ * Everything here would pass on a dedicated server that has never seen an EntityStudio asset.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class StudioEntityGameTest {
@@ -58,17 +55,13 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * The headline property of doc 16 §4.1: the server never resolves what those strings name.
+     * Doc 16 §4.1: the server never resolves what those strings name. The prefab resolves — structure is entity data
+     * and the server holds the tree — but nothing inside it does: no mesh, no skeleton, no blueprint. The entity still
+     * spawns, ticks and moves, because movement is the server's job and animation is not. If the server were quietly
+     * loading skeletons or compiling graphs, this is the test that would start failing.
      *
-     * <p>The prefab resolves — structure is entity data and the server holds the tree — but nothing
-     * <i>inside</i> it does: no mesh, no skeleton, no blueprint. The entity still spawns, ticks and
-     * <b>moves</b>, because movement is the server's job and animation is not. If the server were
-     * quietly loading skeletons or compiling graphs, this is the test that would start failing.
-     *
-     * <p>It used to prove this with an entity whose prefab reference was garbage too, which meant it
-     * had no mover at all and the motion it asserted came from a second, cruder movement
-     * implementation living on this class. That implementation is gone, and so is the version of
-     * this test that depended on it.
+     * <p>The prefab here is real so that a real mover moves it: an earlier version used a garbage prefab reference, and
+     * the motion it asserted came from a cruder movement implementation that is gone.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -92,14 +85,12 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>What is saved is exactly what is replicated.</b>
+     * What is saved is what is replicated: the components' state, through the same schema (in its named form). It used
+     * to be two {@code CompoundTag}s whose shape only the entity class knew, so a new kind of component state meant
+     * editing an entity class.
      *
-     * <p>One representation, and this is the second of its three uses. It used to be two
-     * {@code CompoundTag}s whose shape only this class knew, so a new kind of component state meant
-     * editing an entity class — which is the thing the component-owned form exists to remove.
-     *
-     * <p>Restored on a tick rather than on load: the trees are built by the entity tick, and a blob
-     * applied before there is anything to apply it to would address slots that do not exist.
+     * <p>Restored on a tick rather than on load: the trees are built by the entity tick, and state applied before there
+     * is anything to apply it to would address slots that do not exist.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -124,17 +115,12 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>Changing one value sends one value.</b>
+     * Changing one value sends one value — a claim only the bytes can show: a test of the far end would pass against a
+     * channel that re-sent the entity every time, which is what this replaced (a movement mode change used to carry the
+     * blueprint reference, the playback speed, the overlay list and the whole variable table).
      *
-     * <p>The claim the whole design rests on, and one that can only be made about the bytes: a test
-     * that checked the far end would pass equally against a channel that re-sent the entity every
-     * time, which is exactly what this replaced — a movement mode change used to carry the animation
-     * blueprint reference, the playback speed, the overlay list and the whole variable table with
-     * it.
-     *
-     * <p>Asserted three ways, because each fails differently. Nothing queued when nothing moved is
-     * the dirty flag working; one slot in the message is the per-component filter; one field in the
-     * mask is the per-field one.
+     * <p>Asserted three ways, because each fails differently: nothing queued when nothing moved is the dirty flag; one
+     * slot in the message is the per-component filter; one field in the mask is the per-field one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -195,16 +181,13 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>A player who arrives after everything was decided is told everything.</b>
+     * A player who arrives after everything was decided is told everything. Nothing has changed recently, so nothing is
+     * being sent, and a client that has just loaded the chunk would see the prefab's defaults for as long as the state
+     * stays decided — a boss drawn in the wrong pose for the whole fight. Answered by the full snapshot on
+     * {@code PlayerEvent.StartTracking}.
      *
-     * <p>The half of the lifecycle a change-driven channel cannot demonstrate: nothing has changed
-     * recently, so nothing is being sent, and a client that has just loaded the chunk would see the
-     * prefab's own defaults for as long as the state stays decided — a boss drawn in the wrong pose
-     * for the whole fight. Answered by the full snapshot on {@code PlayerEvent.StartTracking}, which
-     * had no test at all until this one.
-     *
-     * <p>Asserted on the message rather than through a client, because a {@code GameTestServer} has
-     * none. What the client then does with it is the same decode as a first spawn.
+     * <p>Asserted on the message, because a {@code GameTestServer} has no client; what the client does with it is the
+     * same decode as a first spawn.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -268,14 +251,11 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>A message numbered against a different tree is held, not decoded.</b>
-     *
-     * <p>A slot is a position and the two sides can legitimately disagree for a tick — a mount
-     * arrives, a nested prefab expands. During that window the server's slot 0 and this side's slot
-     * 0 can be different components, and applying the message anyway would interpret one component's
-     * field mask against another's schema. The frame length stops that from reaching the slots
-     * <i>after</i> it; nothing stopped it reaching this one, which is why every message carries the
-     * shape it was numbered against.
+     * A message numbered against a different tree is held, not decoded. A slot is a position and the two sides can
+     * legitimately disagree for a tick — a mount arrives, a nested prefab expands — when the server's slot 0 and this
+     * side's can be different components, and applying the message would read one component's field mask against
+     * another's schema. The frame length keeps that from the slots after it; only the shape every message carries keeps
+     * it from this one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -307,13 +287,10 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>A change nobody declared is still found, on an entity that declares one every tick.</b>
-     *
-     * <p>The dirty flag is what makes the per-tick cost one boolean instead of four microseconds, and
-     * the price is that forgetting one is silent. The audit is the net under it — and it very nearly
-     * had a hole exactly where it matters: it used to run only for entities that had declared
-     * <i>nothing</i>, and a mover declares something every tick, so on anything that moves it would
-     * never have looked at the other components at all.
+     * A change nobody declared is still found, on an entity that declares one every tick. The dirty flag makes the
+     * per-tick cost one boolean instead of four microseconds, and forgetting one is silent; the audit is the net under
+     * it. It used to run only for entities that had declared nothing, and a mover declares something every tick, so on
+     * anything that moves it never looked at the other components.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -340,23 +317,16 @@ public final class StudioEntityGameTest {
         probe.value = "after";
         probe.clearStateDirty();
 
-        // ⚠️⚠️⚠️ <b>Waited for, not timed.</b> This was a fixed delay — first 140 ticks, then 400 —
-        // and it went red about once every four suite runs, always as "expected 0, got 1". That is
-        // not a bug in the audit and it never was: the audit fires on the ticks where
-        // `(entityId + gameTime) % 64 == 0`, the entity id depends on how many entities the rest of
-        // the suite happened to spawn first, and a fixed delay is therefore a bet on an arithmetic
-        // nobody controls. Adding a test anywhere else in the suite re-rolls that bet, which is why
-        // this kept coming back after being "fixed" twice by waiting longer.
-        //
-        // What is being asserted is "the audit finds it EVENTUALLY", which is a waits-for. So wait
-        // for it: `succeedWhen` re-runs this every tick until it passes or the test times out, and
-        // the timeout is the only number left to get wrong.
+        // Waited for, not timed. The audit fires on ticks where `(entityId + gameTime) % 64 == 0`, and
+        // the entity id depends on how many entities the rest of the suite spawned first, so a fixed
+        // delay (140 ticks, then 400) went red about one suite run in four as "expected 0, got 1".
+        // What is asserted is that the audit finds it eventually; the timeout is the only number left.
         helper.succeedWhen(() -> {
             // capturing reports nothing new only if something already published it — and the one
             // thing that could have is the audit, because nobody declared this change
             var schema = probe.stateSchema();
             long unpublished = schema.capture(probe, schema.netMask(), probe.stateShadow(schema), new ESStateBytes());
-            // ⚠️ First, that there is still something to audit. A tree rebuilt under this test — by a
+            // First, that there is still something to audit. A tree rebuilt under this test — by a
             // level-wide reload running beside it — leaves the probe behind in the old one, and that
             // read as "expected 0, got 1": a missed audit, which it never was.
             assertTrue(
@@ -368,16 +338,12 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>A player is told about the prefab on their own body.</b>
-     *
-     * <p>Nobody tracks themselves — {@code ChunkMap.TrackedEntity.updatePlayer} opens with
-     * {@code if (player != this.entity)} and {@code ServerEntity} is built with {@code this::broadcast}
-     * rather than {@code broadcastAndSend}. That is right for vanilla, whose per-entity channel
-     * carries a position the player already owns; it is wrong for this one, which carries what the
-     * <i>server</i> decided. Without this, mounting a prefab on a player told everybody except the
-     * person playing them, and the only symptom would have been that one client drawing the default.
-     *
-     * <p>Not future work: a prefab can be mounted on a player today.
+     * A player is told about the prefab on their own body. Nobody tracks themselves —
+     * {@code ChunkMap.TrackedEntity.updatePlayer} opens with {@code if (player != this.entity)} and
+     * {@code ServerEntity} is built with {@code this::broadcast} rather than {@code broadcastAndSend}. Right for
+     * vanilla, whose per-entity channel carries a position the player already owns; wrong for this one, which carries
+     * what the server decided. Without it a prefab mounted on a player was told to everybody but them, their client
+     * alone drawing the default.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -414,13 +380,9 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * A copy that cannot apply what it was sent asks once per shape, not once per tick.
-     *
-     * <p>The price of sending differences instead of whole states: a whole state can simply be tried
-     * again, and a difference that is missed is wrong until the value it carried moves again. So a
-     * copy that finds a slot it does not have asks for everything — and has to be stopped from
-     * asking for ever, because an entity whose prefab this side does not have will never be able to
-     * use the reply.
+     * A copy that cannot apply what it was sent asks once per shape, not once per tick. A missed difference stays wrong
+     * until its value moves again, so a copy that finds a slot it does not have asks for everything — and must not ask
+     * for ever: an entity whose prefab this side does not have can never use the reply.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -440,14 +402,10 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>A replicating component inside a <i>nested</i> prefab gets a slot too, from the first tick.</b>
-     *
-     * <p>A mover or a blueprint inside a sword that never got a slot would replicate nothing, and
-     * nothing would throw or log; the component would simply never be sent. The slot list is derived
-     * when the set of trees changes, so it sees the nested mover only if the mover is already there.
-     * It used not to be: a nested prefab was expanded by a component on a tick, after the list was
-     * built, and the cache had to notice the tree changing underneath it. It is placed with the
-     * prefab now (doc 42 §7.3), so the first list is already the whole one.
+     * A replicating component inside a nested prefab gets a slot too, from the first tick. A mover or a blueprint
+     * inside a sword with no slot would replicate nothing, silently. The slot list is derived when the set of trees
+     * changes, so it sees the nested mover only if it is already there: a nested prefab is placed with its prefab (doc
+     * 42 §7.3), where it used to be expanded on a tick after the list was built.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -469,16 +427,11 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * <b>An authored slot reaches the graph a prefab is playing.</b>
-     *
-     * <p>Through the whole path, deliberately: set on the entity, carried by the tick into the
-     * body's animation context, and written into the graph's parameter block by the animator. The
-     * previous version of this test called {@code mergeAuthoredInto} on a context of its own — which
-     * proved the tag types survive and nothing else, and the thing it did not prove was the one that
-     * was broken. <b>Nothing outside a test called that method.</b> {@code /es authored} replicated a
-     * value that reached no blueprint at all, and it went unnoticed because something plausible was
-     * always in the context: the derived half wrote {@code Speed} and {@code Grounded} every frame.
-     * Delete the derived half and the channel is visibly empty.
+     * An authored slot reaches the graph a prefab is playing, through the whole path: set on the entity, carried by the
+     * tick into the body's animation context, written into the graph's parameter block by the animator. An earlier
+     * version called {@code mergeAuthoredInto} on a context of its own, a method nothing outside a test called, while
+     * {@code /es authored} replicated a value that reached no blueprint — unnoticed because the derived half kept
+     * writing plausible {@code Speed} and {@code Grounded} into the context every frame.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

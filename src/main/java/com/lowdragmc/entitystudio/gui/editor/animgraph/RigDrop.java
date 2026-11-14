@@ -31,8 +31,9 @@ public final class RigDrop {
 
     /**
      * The table name a dragged object offers a layer in Blend Mask mode, or {@code null}. Only a mask: a transition
-     * profile on a mask layer defaults every bone it does not name to "no time at all" rather than zero weight, a
-     * plausible pose with no message, and refusing the drop is cheaper than a warning explaining it.
+     * profile on a mask layer defaults every bone it does not name to 1 rather than zero weight, so the layer replaces
+     * the whole skeleton ({@code BlendProfileSlot}), a plausible pose, and refusing the drop is better than the warning
+     * it would otherwise earn.
      */
     @Nullable
     public static String maskOf(@Nullable Object dragged) {

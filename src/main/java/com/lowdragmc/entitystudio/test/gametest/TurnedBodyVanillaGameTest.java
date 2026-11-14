@@ -29,11 +29,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>The vanilla that measures from a body's feet or its eyes the world's way up, turned</b> (doc 43):
- * where its eyes are under water, which way what it shoots goes and where it leaves from, what it can
- * see and be seen from.
+ * The vanilla that measures from a body's feet or its eyes the world's way up, turned (doc 43): where its eyes are
+ * under water, which way what it shoots goes and where it leaves from, what it can see and be seen from.
  *
- * <p>⚠️ Everything above y = 3, clear of the barriers GameTest rings every structure with at y = 1..2
+ * <p>Everything above y = 3, clear of the barriers GameTest rings every structure with at y = 1..2
  * (see {@code WallWalkGameTest.buildWall}).
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -65,7 +64,7 @@ public final class TurnedBodyVanillaGameTest {
     }
 
     /**
-     * ⭐ A body on a ceiling has its eyes in the water that is at its eyes — a hand's breadth under
+     * A body on a ceiling has its eyes in the water that is at its eyes — a hand's breadth under
      * the ceiling, where the world's way up would look inside the ceiling and find it dry. What
      * drowning, a swimmer's breath and the fog under water read.
      *
@@ -90,7 +89,7 @@ public final class TurnedBodyVanillaGameTest {
     }
 
     /**
-     * ⚠️ Waits for the <b>body's</b> tick, not the test's: {@code isEyeInFluid} is only looked up in {@code baseTick},
+     * Waits for the body's tick, not the test's: {@code isEyeInFluid} is only looked up in {@code baseTick},
      * which the level runs on its own schedule. Three test ticks once read a body the level had not ticked yet, and
      * went red wherever the batch's layout put the test.
      */
@@ -105,7 +104,7 @@ public final class TurnedBodyVanillaGameTest {
      * head is in a pool beside the wall has its eyes in the water, though under its feet the world's
      * way up is dry.
      *
-     * <p>⚠️ The pocket is sealed on the body's side by a sign, which water will not flow into and a
+     * <p>The pocket is sealed on the body's side by a sign, which water will not flow into and a
      * body walks through: the body lies across two blocks, and the one at its feet has to stay dry.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -149,7 +148,7 @@ public final class TurnedBodyVanillaGameTest {
     }
 
     /**
-     * ⭐ What a body on a wall throws or shoots leaves from its eyes and goes where it looks — a
+     * What a body on a wall throws or shoots leaves from its eyes and goes where it looks — a
      * snowball's and an arrow's start, and {@code shootFromRotation}'s direction, which vanilla works
      * out with its own trigonometry the world's way up.
      */
@@ -243,7 +242,7 @@ public final class TurnedBodyVanillaGameTest {
     }
 
     /**
-     * ⭐ A rider on a mount standing on a wall sits along the mount's up, and is in the mount's frame
+     * A rider on a mount standing on a wall sits along the mount's up, and is in the mount's frame
      * — its eyes and its box the mount's way up, where vanilla would seat it the world's way up,
      * floating beside the wall.
      */

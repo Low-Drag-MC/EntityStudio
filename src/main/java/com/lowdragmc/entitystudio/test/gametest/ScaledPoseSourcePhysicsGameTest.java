@@ -23,7 +23,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A pose source's physics on a scaled rig or a scaled entity</b> does what it does unscaled: each check run on the plain
+ * A pose source's physics on a scaled rig or a scaled entity does what it does unscaled: each check run on the plain
  * rig, on the same rig under a Mixamo export's armature (every bone turned a quarter and scaled 0.01) and on the plain rig
  * stood twice the size, read in the model so the three are compared alike.
  */

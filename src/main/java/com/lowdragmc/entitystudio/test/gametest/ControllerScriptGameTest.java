@@ -91,7 +91,7 @@ public final class ControllerScriptGameTest {
     }
 
     /**
-     * ⭐ <b>A graph aims the view and reads it back</b> — Set and Get Control Rotation, the absolute pair a cutscene or
+     * <b>A graph aims the view and reads it back</b> — Set and Get Control Rotation, the absolute pair a cutscene or
      * a lock-on needs, on the body the script runs on. In Minecraft's angles, pitch first as Unreal's rotator is.
      */
     @GameTest(template = "empty")
@@ -121,7 +121,7 @@ public final class ControllerScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Client Ignore Move Input on a body no player owns takes the lock where its input is made — here</b>, and
+     * <b>Client Ignore Move Input on a body no player owns takes the lock where its input is made — here</b>, and
      * the locks stack: two taken, one given back, still locked; Reset Ignore Input Flags frees it. Nothing is sent
      * down a connection there is not.
      */
@@ -167,7 +167,7 @@ public final class ControllerScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body a player owns or drives, but is not, is locked here</b> — where its input is made, the server: a
+     * <b>A body a player owns or drives, but is not, is locked here</b> — where its input is made, the server: a
      * tamed wolf's walk is its AI's, whatever its owner may call; a boat's controller is read here, its driver steering
      * through their own. A lock sent to the player's machine would stop nothing on either. Only a player's own body is
      * locked on theirs ({@code es_mp_input_lock}).
@@ -219,7 +219,7 @@ public final class ControllerScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A rider keeps their controller</b> — the view is still theirs to aim, read and lock while something else
+     * <b>A rider keeps their controller</b> — the view is still theirs to aim, read and lock while something else
      * carries them, as the input and {@code /es lock} find it: a graph on a body riding a pig aims its view and locks
      * it, rather than being told it has no controller.
      */
@@ -254,7 +254,7 @@ public final class ControllerScriptGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Unwired, a call answering a hit is aimed at the body the hit struck</b>, not the attacker whose script it
+     * <b>Unwired, a call answering a hit is aimed at the body the hit struck</b>, not the attacker whose script it
      * is — the movement nodes' rule, kept: "On Hit → lock its walk" stuns what was hit. Without a hit, the script's
      * own body.
      */
@@ -301,7 +301,7 @@ public final class ControllerScriptGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Wired, the body that arrives is the one aimed at</b> — an entity found by a graph, here the nearest other
+     * <b>Wired, the body that arrives is the one aimed at</b> — an entity found by a graph, here the nearest other
      * one — and a wire that brings nothing is not "me": the call is dropped.
      */
     @GameTest(template = "empty")

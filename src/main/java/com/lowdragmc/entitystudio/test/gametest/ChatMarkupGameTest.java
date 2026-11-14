@@ -17,7 +17,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>A command in the example command's lines copies itself on click</b>, as vanilla's {@code /seed} does, and goes into
+ * A command in the example command's lines copies itself on click, as vanilla's {@code /seed} does, and goes into
  * the chat box on shift-click. Here rather than beside the rest of {@code ChatMarkupTest}: its hover text needs the
  * game's registries.
  */

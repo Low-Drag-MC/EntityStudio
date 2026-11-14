@@ -39,12 +39,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Cues reach the notify that answers them, on the copies that draw</b> (doc 33 §29) — the routing by tag and by
+ * Cues reach the notify that answers them, on the copies that draw (doc 33 §29): the routing by tag and by
  * parent tag, a looping notify kept per body until the last effect that plays it comes off, a client's copy hearing a
  * new effect go on and a server's body playing nothing. When the effect layer fires which event is
  * {@code GameplayCueEventsTest}'s; what crosses the wire between two processes is {@code es_mp_gameplay_cue}'s.
  *
- * <p>⚠️ Each test registers its notifies under a tag of its own and takes them off again: the registry is global.
+ * <p>Each test registers its notifies under a tag of its own and takes them off again: the registry is global.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class GameplayCueGameTest {
@@ -113,7 +113,7 @@ public class GameplayCueGameTest {
     }
 
     /**
-     * ⭐ <b>A client's copy hears the effect go on and come off</b> — from the list it is sent, after the list is in,
+     * A client's copy hears the effect go on and come off: from the list it is sent, after the list is in,
      * with what the effect does as the cue's magnitude: the copy plays its own, and nothing is sent for it.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -159,10 +159,11 @@ public class GameplayCueGameTest {
     }
 
     /**
-     * ⚠️ <b>A copy that another's going wakes plays its going on once</b> — a list's removals are read before its
-     * additions, as Unreal reads them ({@code FastArraySerializer.h:1139-1176}): holy water that sleeps while she burns
-     * reaches a client in the same list as the burning going, and is played going on once — not added asleep, woken by
-     * the going as its tags move, and played again by the list's cues.
+     * A copy that another's going wakes plays its going on once. A list's removals are read before its additions, as
+     * Unreal reads them ({@code FFastArraySerializer}'s {@code PostReceiveCleanup} calls {@code PreReplicatedRemove}
+     * before {@code PostReplicatedAdd}): holy water that sleeps while she burns reaches a client in the same list as
+     * the burning going, and is played going on once — not added asleep, woken by the going as its tags move, and
+     * played again by the list's cues.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -206,7 +207,7 @@ public class GameplayCueGameTest {
     }
 
     /**
-     * <b>The nearest parent answers a tag with no notify of its own</b>, told which tag it matched — and a notify that
+     * The nearest parent answers a tag with no notify of its own, told which tag it matched; and a notify that
      * is not an override lets the next parent's play as well (Unreal's {@code IsOverride}).
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -246,7 +247,7 @@ public class GameplayCueGameTest {
     }
 
     /**
-     * ⭐ <b>A looping notify keeps going until the last effect that plays it comes off</b> — the body holds the cue tag
+     * A looping notify keeps going until the last effect that plays it comes off: the body holds the cue tag
      * once for each, and the notify does not stop while it is still held (Unreal's tag check on remove).
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -288,7 +289,7 @@ public class GameplayCueGameTest {
         helper.succeed();
     }
 
-    /** <b>A body going away stops what its cues keep playing</b> — Unreal's {@code EndGameplayCuesFor}. */
+    /** A body going away stops what its cues keep playing: Unreal's {@code EndGameplayCuesFor}. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aBodyGoingAwayEndsItsLoops(GameTestHelper helper) {
@@ -308,7 +309,7 @@ public class GameplayCueGameTest {
         helper.succeed();
     }
 
-    /** <b>A notify asset is found by its tag</b> — the library is listed, not asked by reference. */
+    /** A notify asset is found by its tag: the library is listed, not asked by reference. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aNotifyAssetIsFoundByItsTag(GameTestHelper helper) {
@@ -341,7 +342,7 @@ public class GameplayCueGameTest {
     }
 
     /**
-     * ⭐ <b>A server's body plays nothing</b> — its clients play their own, from what they are sent; a server that
+     * A server's body plays nothing: its clients play their own, from what they are sent; a server that
      * played too would show the host of a single-player world every cue twice.
      */
     @GameTest(template = "empty", batch = BATCH)

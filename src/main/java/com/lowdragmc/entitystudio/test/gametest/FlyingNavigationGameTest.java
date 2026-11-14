@@ -47,10 +47,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Bodies that fly, finding their way through the air</b> (doc 59 V1, §9.4): a {@code studio_living} whose mover
- * starts in flight and whose nav mover can fly — its ways found by the volume search, its moves only asked of its mover
- * — sent to places in the air, out of a box by its one hole, over a wall, round a wall put up while it flies, and a body
- * too big for the hole kept in; and a wyvern with a mover of its own, no character's, flown the same way.
+ * Bodies that fly, finding their way through the air (doc 59 V1, §9.4): a {@code studio_living} whose mover starts in
+ * flight and whose nav mover can fly (its ways found by the volume search, its moves only asked of its mover), sent to
+ * places in the air, out of a box by its one hole, over a wall, round a wall put up while it flies, and a body too big
+ * for the hole kept in; and a wyvern with a mover of its own, no character's, flown the same way.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class FlyingNavigationGameTest {
@@ -526,9 +526,8 @@ public final class FlyingNavigationGameTest {
                         "nobody built the air far ahead"))
                 .thenExecute(() -> {
                     // water is no block in a flyer's way by its kind, and in its way all the same: it raises the sky.
-                    // Put well under the way, the sky still starts under it — but a section stopped being sky, and a
-                    // way
-                    // over that chunk is stale
+                    // Put well under the way, the sky still starts under it, but a section stopped being sky, and a
+                    // way over that chunk is stale
                     NavAgent agent = ESEntityRuntime.find(flyer.body, NavMoverComponent.class)
                             .agent();
                     NavPath probe = system.findPathSync(NavPathQuery.of(

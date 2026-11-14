@@ -68,7 +68,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>What an ability puts into the effects it makes, from its grant</b> — doc 33 §36.1 (36a): its asset tags, its grant's
+ * What an ability puts into the effects it makes, from its grant (doc 33 §36.1): its asset tags, its grant's
  * dynamic source tags, set-by-caller numbers and source object, what an effect's grant carries over from the effect, and
  * how much of it reaches the owner's client. Each against Unreal 5.8's {@code MakeOutgoingGameplayEffectSpec},
  * {@code ApplyAbilityTagsToGameplayEffectSpec}, {@code MakeEffectContext}, {@code FGameplayAbilitySpec} and
@@ -111,11 +111,10 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A spec an ability makes carries its asset tags and its grant's dynamic source tags, source object's tags and
-     * numbers, and says where it came from</b> — Unreal's {@code ApplyAbilityTagsToGameplayEffectSpec}
-     * ({@code GameplayAbility.cpp:1381-1403}) into the spec's source tags, its set-by-caller copy ({@code :1372-1375}) and
-     * {@code MakeEffectContext}'s source object ({@code :1922}) — all in place before Edit Spec Values ({@code :1376}).
-     * With the grant gone, only the ability's own tags.
+     * A spec an ability makes carries its asset tags and its grant's dynamic source tags, source object's tags and
+     * numbers, and says where it came from: Unreal's {@code ApplyAbilityTagsToGameplayEffectSpec} into the spec's source
+     * tags, {@code MakeOutgoingGameplayEffectSpec}'s set-by-caller copy and {@code MakeEffectContext}'s source object,
+     * all in place before Edit Spec Values. With the grant gone, only the ability's own tags.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -188,10 +187,9 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Java ability may add to what its specs carry, and the grant's numbers still replace the spec's</b> —
-     * Unreal's virtual {@code ApplyAbilityTagsToGameplayEffectSpec} ("likely to be overridden per project",
-     * {@code GameplayAbility.h:212-213}), followed by the set-by-caller copy that overwrites what it merged
-     * ({@code GameplayAbility.cpp:1372-1375}).
+     * A Java ability may add to what its specs carry, and the grant's numbers still replace the spec's: Unreal's virtual
+     * {@code ApplyAbilityTagsToGameplayEffectSpec} ("likely to be overridden per project"), followed in
+     * {@code MakeOutgoingGameplayEffectSpec} by the set-by-caller copy that overwrites what it merged.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -233,9 +231,9 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An ability an effect grants comes from what the effect came from, with the numbers it was given</b> — Unreal's
-     * {@code GrantAbilities} ({@code AbilitiesGameplayEffectComponent.cpp:93-96}): the effect context's source object and
-     * the effect spec's tag set-by-callers — not its named ones.
+     * An ability an effect grants comes from what the effect came from, with the numbers it was given: Unreal's
+     * {@code UAbilitiesGameplayEffectComponent::GrantAbilities} takes the effect context's source object and the effect
+     * spec's tag set-by-callers, not its named ones.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -277,10 +275,10 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The owner's client is told a grant's source object and dynamic source tags, and their changes — not its
-     * numbers</b> — Unreal replicates {@code SourceObject} and the dynamic source tags ({@code GameplayAbilitySpec.h:209-211,
-     * 241-249}) and not {@code SetByCallerTagMagnitudes} ({@code :271-272}); and an effect's context carries its source
-     * object across ({@code GameplayEffectTypes.h:334-337}). What cannot cross arrives as nothing.
+     * The owner's client is told a grant's source object and dynamic source tags, and their changes, but not its
+     * numbers: Unreal's {@code FGameplayAbilitySpec} replicates {@code SourceObject} and the dynamic source tags and not
+     * {@code SetByCallerTagMagnitudes}; and an effect's context carries its source object across. What cannot cross
+     * arrives as nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -343,7 +341,7 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐ <b>What can cross, and what it is found as</b> — {@link NetObjects}, Unreal's {@code IsSupportedForNetworking}: an
+     * What can cross, and what it is found as: {@link NetObjects}, Unreal's {@code IsSupportedForNetworking}. An
      * entity by its id, an item by its name, an object or a component of an entity's tree by the entity, the mount and its
      * ids there. Anything else — an item stack, which is a value with no identity to find again — does not cross. A cue's
      * parameters bring their context's source across with them.
@@ -385,11 +383,11 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>One prefab mounted twice: each object is found in its own mount</b> — an instance keeps its prefab's ids, so
-     * two mounts of one prefab have the same ones ({@code ESObject.copy}), and what names an object across the wire names
-     * its mount too, as {@code ComponentAddress} does. Unreal's object crosses as itself
-     * ({@code GameplayAbilitySpec.h:209-211}): the right hand's sword was found as the left's — as a source object, as the
-     * volume a hit met, as a place to aim from and as what a cue plays on.
+     * One prefab mounted twice: each object is found in its own mount. An instance keeps its prefab's ids, so two mounts
+     * of one prefab have the same ones ({@code ESObject.copy}), and what names an object across the wire names its mount
+     * too, as {@code ComponentAddress} does; Unreal's object crosses as itself. When only the ids crossed, the right
+     * hand's sword was found as the left's: as a source object, as the volume a hit met, as a place to aim from and as
+     * what a cue plays on.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -452,10 +450,10 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A source that goes is gone at once, and what was sent of it does not change</b> — Unreal's weak pointer reads
-     * null as soon as its actor is destroyed ({@code LevelActor.cpp:1055}, {@code WeakObjectPtr.h:215-218}); and a grant and
-     * a held cue are sent as they are added ({@code MarkItemDirty}), so a source destroyed afterwards is no change to them.
-     * Here every audit compares the bytes, and a change nobody declared is an error in the log.
+     * A source that goes is gone at once, and what was sent of it does not change. Unreal's weak pointer reads null as
+     * soon as its actor is destroyed ({@code UWorld::DestroyActor} marks it garbage); and a grant and a held cue are sent
+     * as they are added ({@code MarkItemDirty}), so a source destroyed afterwards is no change to them. Here every audit
+     * compares the bytes, and a change nobody declared is an error in the log.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -508,9 +506,8 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐ <b>Give Ability And Activate Once takes a grant built in full</b> — Unreal's {@code GiveAbilityAndActivateOnce}
-     * takes its caller's whole spec ({@code AbilitySystemComponent_Abilities.cpp:333}): the one run makes what its source
-     * object, dynamic source tags and numbers say.
+     * Give Ability And Activate Once takes a grant built in full, as Unreal's {@code GiveAbilityAndActivateOnce} takes its
+     * caller's whole spec: the one run makes what its source object, dynamic source tags and numbers say.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -541,9 +538,9 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐ <b>Everything a grant starts with is there when its ability is told it was given</b> — Unreal's caller fills the
-     * spec before {@code GiveAbility}, inside which {@code OnGiveAbility} runs ({@code AbilitySystemComponent_Abilities.cpp:317-326}):
-     * a passive an item grants, starting itself as it is given, already makes what the item says.
+     * Everything a grant starts with is there when its ability is told it was given: Unreal's caller fills the spec
+     * before {@code GiveAbility}, inside which {@code OnGiveAbility} runs. A passive an item grants, starting itself as it
+     * is given, already makes what the item says.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -579,10 +576,10 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐ <b>A graph ability's specs carry its grant as a Java ability's do</b> — the graph has no hook of its own here, as a
+     * A graph ability's specs carry its grant as a Java ability's do. The graph has no hook of its own here, as a
      * Blueprint has none ({@code ApplyAbilityTagsToGameplayEffectSpec} is not a Blueprint event), so it takes the built-in
      * one. And an ability system as the source gives its owned tags, as Unreal's does through
-     * {@code IGameplayTagAssetInterface} ({@code GameplayAbility.cpp:1392-1399}).
+     * {@code IGameplayTagAssetInterface}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -625,9 +622,9 @@ public final class AbilityGrantSourceGameTest {
     }
 
     /**
-     * ⭐⭐ <b>What a run applies, its cost and its cooldown included, says where its grant came from</b> — every effect the
-     * ability makes starts from {@code MakeEffectContext} ({@code GameplayAbility.cpp:1907-1928}), the graph's Apply
-     * nodes and the built-in cost and cooldown ({@code :1106-1145}) alike.
+     * What a run applies, its cost and its cooldown included, says where its grant came from: every effect the ability
+     * makes starts from {@code MakeEffectContext}, the graph's Apply nodes and the built-in cost and cooldown
+     * ({@code ApplyCooldown}, {@code ApplyCost}) alike.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

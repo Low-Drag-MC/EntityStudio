@@ -31,7 +31,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A collider on a real body, in a real level</b> — doc 28 §2 layer two, end to end.
+ * A collider on a real body, in a real level — doc 28 §2 layer two, end to end.
  *
  * <p>A GameTest and not a unit test on purpose: what is being proved is the wiring between four
  * things that only exist together — the component's tick order (after the pose), the composition
@@ -39,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
  * at the native filter. Every one of those is a seam a unit test would have to stub, and a stub is
  * what would be tested.
  *
- * <p>⚠️ The ones that need a query <b>skip rather than fail</b> when the natives are absent — there
+ * <p>The ones that need a query skip rather than fail when the natives are absent — there
  * is no linux-arm64 build upstream, so "no backend" is a supported state of this project (see
  * {@link CollisionBackendGameTest}). The mask arithmetic below needs no natives and always runs.
  */
@@ -56,12 +56,9 @@ public final class ColliderGameTest {
     }
 
     /**
-     * A pig carrying one collider, a block above its feet.
-     *
-     * <p>⚠️ Through {@code MoverPrefabs.giveBody}, which is the mount path the game uses, rather
-     * than a hand-built {@code PrefabInstance}. A tree nothing mounted is never ticked, and a test
-     * of a component that follows its object every tick would then be testing an object that never
-     * moves — the twentieth entry in this project's list of ways to be green without testing.
+     * A pig carrying one collider, a block above its feet. Through {@code MoverPrefabs.giveBody}, the mount path the
+     * game uses, rather than a hand-built {@code PrefabInstance}: a tree nothing mounted is never ticked, and a test of
+     * a component that follows its object every tick would then be testing an object that never moves.
      */
     static ColliderComponent mounted(GameTestHelper helper, Pig pig, Consumer<ColliderComponent> setup) {
         return mounted(helper, pig, setup, false);
@@ -98,8 +95,8 @@ public final class ColliderGameTest {
             return root;
         });
         assertTrue(helper, "the tree built", tree != null);
-        // ⚠️ From the INSTANCE. `instantiate` deep-copies, so the component built above is on an
-        // object nothing owns and never ticks.
+        // From the instance: `instantiate` deep-copies, so the component built above is on an object nothing owns and
+        // never ticks.
         ColliderComponent live = tree.root().getComponentInChildren(ColliderComponent.class);
         assertTrue(helper, "the instantiated tree carries the collider", live != null);
         return live;
@@ -111,11 +108,9 @@ public final class ColliderGameTest {
     /**
      * A short ray along +X at a height, through wherever the pig currently is.
      *
-     * <p>⚠️ <b>Short — 2.4 blocks, not 8.</b> Game test scenes share one level and the collision
-     * world is per level, so a long horizontal ray runs straight into the neighbouring test's
-     * bodies. {@code CollisionQueryGameTest} was written with an eight-block ray first and reported
-     * somebody else's pig three times before that was noticed; this one kept the long ray a while
-     * longer, and would go the same way the moment a scene landed close enough.
+     * <p>Short — 2.4 blocks, not 8. GameTest scenes share one level and the collision world is per level, so a long
+     * horizontal ray runs straight into the neighbouring test's bodies: {@code CollisionQueryGameTest}'s first,
+     * eight-block ray reported somebody else's pig.
      */
     @Nullable
     private static Object rayAt(Pig pig, double height, long queryChannel, long target) {
@@ -123,7 +118,7 @@ public final class ColliderGameTest {
         if (world == null) {
             return null;
         }
-        // ⚠️ Doubles all the way. Building these as floats is what made these tests intermittent:
+        // Doubles all the way. Building these as floats is what made these tests intermittent:
         // a game test's structures sit eleven million blocks out, where a float cannot express half
         // a block and the ray and the volume it is aimed at round apart by more than the volume's
         // own radius.
@@ -148,7 +143,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐ <b>The whole chain</b>: a collider mounted on a body is in that level's world, where it is,
+     * The whole chain: a collider mounted on a body is in that level's world, where it is,
      * and answers with itself.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -176,18 +171,14 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A collider that is switched off is not there</b> — Unreal's {@code SetCollisionEnabled},
-     * and the difference between "this volume is gone" and "this volume answers nothing".
+     * A collider that is switched off is not there — Unreal's {@code SetCollisionEnabled}, and the difference between
+     * "this volume is gone" and "this volume answers nothing". (The overlap-pair tests are further down, under
+     * {@code OverlapLog}.)
      *
-     * <p>(The overlap-pair tests are further down, under {@code OverlapLog}.)
-     *
-     * <p>⚠️⚠️ <b>The reading is a QUERY, not the flag.</b> Asserting {@code isCollisionEnabled()}
-     * after setting it would pass with the whole mechanism deleted — the field would still hold what
-     * it was handed. Only a ray that used to find the volume and now does not says the switch
-     * reaches the world.
-     *
-     * <p>⚠️ And it comes back. A switch that could only turn things off would be indistinguishable
-     * from one that destroys the volume, which is a different feature with the same first symptom.
+     * <p>The reading is a query, not the flag: asserting {@code isCollisionEnabled()} after setting it would pass with
+     * the whole mechanism deleted. Only a ray that used to find the volume and now does not says the switch reaches the
+     * world. And it comes back: a switch that could only turn things off would be indistinguishable from one that
+     * destroys the volume, a different feature with the same first symptom.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -204,9 +195,9 @@ public final class ColliderGameTest {
         assertTrue(helper, "it is found to begin with", rayAt(pig, 1.0, ANY, hurt()) != null);
 
         collider.setCollisionEnabled(false);
-        // ⚠️ No tick between the call and the reading, on purpose: turning one off has to be
+        // No tick between the call and the reading, on purpose: turning one off has to be
         // immediate or an attack already sweeping this tick still finds a volume the graph just
-        // took away. Turning it ON is the other way round — it needs a transform, so it waits.
+        // took away. Turning it on is the other way round — it needs a transform, so it waits.
         assertTrue(helper, "off at once, without waiting for a tick", rayAt(pig, 1.0, ANY, hurt()) == null);
 
         collider.setCollisionEnabled(true);
@@ -216,7 +207,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⚠️ <b>Off survives the thing that would put it back.</b> A collider is re-placed every tick,
+     * Off survives the thing that would put it back. A collider is re-placed every tick,
      * and the enabled bit is written in the same call as the transform — so the obvious way to build
      * this is also the way that quietly switches every off volume back on at the next sync.
      */
@@ -245,16 +236,13 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The volume is where the body is to within a millimetre</b>, eleven million blocks from
-     * spawn.
+     * The volume is where the body is to within a millimetre, eleven million blocks from spawn.
      *
-     * <p>⚠️ This is the assertion that pins the collision world's origin, and it is worth having
-     * because the bug it guards looked for three rounds like a flaky test. A {@code float}'s
-     * resolution is relative to its magnitude: near spawn the gap between two representable numbers
-     * is a ten-thousandth of a block, at a million it is 6 cm, and <b>here — where every game test's
-     * structures are placed — it is a whole block</b>. A collider is smaller than a block, so a
-     * position narrowed to a float out here is not slightly wrong, it is further out than the volume
-     * is wide, and a ray aimed at the body misses it about one time in five.
+     * <p>This pins the collision world's origin; the bug it guards long looked like a flaky test. A {@code float}'s
+     * resolution is relative to its magnitude: near spawn the gap between two representable numbers is a
+     * ten-thousandth of a block, at a million it is 6 cm, and here — where every GameTest's structures are placed — it
+     * is a whole block. A collider is smaller than a block, so a position narrowed to a float out here is further out
+     * than the volume is wide, and a ray aimed at the body misses it about one time in five.
      *
      * <p>The tolerance is a millimetre rather than a block on purpose: it passes only while the
      * whole chain keeps its doubles until the numbers are small, and fails the moment anything casts
@@ -273,15 +261,10 @@ public final class ColliderGameTest {
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
-        // The test is only worth anything where a float cannot do the job — so that is what is
-        // asserted, rather than a coordinate being past a round number.
-        //
-        // ⚠️⚠️ It used to read `|x| > 1_000_000`, and that is a proxy for the real requirement
-        // rather than the requirement. Where the harness puts a scene depends on <b>how many tests
-        // are in the suite</b>, so adding seven elsewhere moved this one to −995 406 — just inside
-        // the round number, and the test failed on its own premise while the thing it guards was
-        // perfectly fine. A float's gap out there is still 12 cm against a tolerance of one
-        // millimetre, so the test was as meaningful as ever.
+        // The test is only worth anything where a float cannot do the job, so that is what is asserted rather than a
+        // coordinate past a round number: where the harness puts a scene depends on how many tests are in the suite,
+        // and a `|x| > 1_000_000` premise once failed at −995 406, where a float's gap is still 12 cm against the
+        // millimetre tolerance.
         double ulpX = Math.ulp((float) pig.getX());
         double ulpZ = Math.ulp((float) pig.getZ());
         assertTrue(
@@ -290,12 +273,10 @@ public final class ColliderGameTest {
                         + " ulp=" + ulpX + ", z=" + pig.getZ() + " ulp=" + ulpZ + ")",
                 Math.max(ulpX, ulpZ) > 0.001);
 
-        // ⚠️ Nudged onto a coordinate a float cannot hold out here, and that is the difference
-        // between this test and a decorative one. Game test scenes are placed at different offsets,
-        // and a scene that happened to land on a whole number would round exactly — so the first
-        // draft of this passed against a version that narrowed each side before subtracting, which
-        // is precisely the mistake it is here to catch. A fraction of a block cannot survive a cast
-        // at eleven million; it survives the subtraction.
+        // Nudged onto a coordinate a float cannot hold out here. A scene that happened to land on a whole number would
+        // round exactly, and the first draft of this test passed that way against a version that narrowed each side
+        // before subtracting — the mistake it is here to catch. A fraction of a block cannot survive a cast at eleven
+        // million; it survives the subtraction.
         pig.setPos(pig.getX() + 0.317, pig.getY(), pig.getZ() + 0.719);
         ESGameTestHelpers.tick(pig);
 
@@ -308,10 +289,8 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>It follows.</b> The body moves and the volume is where the body now is, not where it
-     * was placed.
-     *
-     * <p>The assertion that a cached transform written once would fail — and the reason the
+     * It follows: the body moves and the volume is where the body now is, not where it was placed. The assertion that
+     * a cached transform written once would fail — and the reason the
      * component writes every tick rather than on a change it would have to detect.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -328,7 +307,7 @@ public final class ColliderGameTest {
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "found where it started", rayAt(pig, 1.0, ANY, hurt()) != null);
 
-        // ⚠️ A ray fixed in space, so that "it moved" cannot be satisfied by a ray that moved with
+        // A ray fixed in space, so that "it moved" cannot be satisfied by a ray that moved with
         // it — rayAt follows the pig, and on its own would pass against a volume welded to the world
         Vec3 from = new Vec3(pig.getX() - 1.2, pig.getY() + 1.0, pig.getZ());
         Vec3 to = new Vec3(pig.getX() + 1.2, pig.getY() + 1.0, pig.getZ());
@@ -344,7 +323,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * <b>A collider is invisible to a channel it ignores</b>, and the table is what decides.
+     * A collider is invisible to a channel it ignores, and the table is what decides.
      *
      * <p>Both ways round, because a mask that admitted everything and one that admitted nothing are
      * equally green against one direction.
@@ -366,9 +345,9 @@ public final class ColliderGameTest {
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
-        // ⚠️ Both of these look for the same kind of volume (this collider's own channel, es:hurt).
-        // What differs is what is DOING the asking — which is the half of the filter the response
-        // table writes, and the half that was missing until this assertion asked for it.
+        // Both of these look for the same kind of volume (this collider's own channel, es:hurt). What differs is what
+        // is doing the asking — the half of the filter the response table writes, which was missing until this
+        // assertion asked for it.
         long hurt = hurt();
         assertTrue(helper, "an attack-flavoured query finds it", rayAt(pig, 1.0, attack, hurt) != null);
         assertTrue(
@@ -387,9 +366,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Rule one: a bone with no pose is not in the world.</b>
-     *
-     * <p>The collider is mounted on an object bound to a joint of a rig nothing is posing — which is
+     * Rule one: a bone with no pose is not in the world. The collider is mounted on an object bound to a joint of a rig nothing is posing — which is
      * a dedicated server outside a montage window, all the time ({@code ServerPoseEvaluation}
      * defaults to {@code NEVER}). Its object still has a matrix, the reference pose, and being found
      * there is exactly the bug: an arrow hits a sword where the sword is not.
@@ -446,10 +423,10 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A query that arrives before the collider's own tick still gets this tick's place.</b>
+     * A query that arrives before the collider's own tick still gets this tick's place.
      *
      * <p>The ordering this fixes is real and invisible: a collider ticks at {@code COLLISION} = 200,
-     * <i>after</i> the animation that moves it — and everything that asks it questions runs earlier.
+     * after the animation that moves it — and everything that asks it questions runs earlier.
      * A script component ticks at {@code DEFAULT} = 0; an attack notify fires from inside the
      * animation update. Both are before 200, so a query that trusted the tick order would be
      * answered against last tick's blade, every time, for ever.
@@ -486,9 +463,8 @@ public final class ColliderGameTest {
     }
 
     /**
-     * <b>Destroying the tree takes its volumes out of the world</b>, and the world survives it.
-     *
-     * <p>The lifetime half of rule two. A volume left behind is a hit box belonging to an entity
+     * Destroying the tree takes its volumes out of the world, and the world survives it — the lifetime half of rule
+     * two. A volume left behind is a hit box belonging to an entity
      * that no longer exists — and, because these hold native memory, one nothing in a heap dump
      * would ever name.
      */
@@ -516,9 +492,9 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A volume follows its profile until it is edited</b> — Unreal's profile rules
-     * ({@code BodyInstance.cpp:564–611}): picking a profile writes its three values; changing any of
-     * them makes the volume Custom, <i>even onto exactly another profile's values</i>; writing the same
+     * A volume follows its profile until it is edited — Unreal's profile rules ({@code FBodyInstance}): picking a
+     * profile writes its three values; changing any of them makes the volume Custom, even onto exactly another
+     * profile's values; writing the same
      * answer changes nothing. And the masks the backend filters on are the table, read out. No natives
      * and no level — a failure here names itself rather than as "the ray missed".
      */
@@ -580,9 +556,9 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Borrowing the switch</b> (doc 41 §4.3): two windows swinging one blade cannot switch each
-     * other off; the last one closed puts back what the switch says; a write during a lease wins for
-     * good; and borrowing writes nothing, so the blade stays on its profile.
+     * Borrowing the switch (doc 41 §4.3): two windows swinging one blade cannot switch each other off; the last one
+     * closed puts back what the switch says; a write during a lease wins until the last lease is returned; and
+     * borrowing writes nothing, so the blade stays on its profile.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -627,7 +603,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * <b>A volume that is off has nothing to ask with</b> — Unreal's component with no collision
+     * A volume that is off has nothing to ask with — Unreal's component with no collision
      * (doc 41 §5): asked as itself it finds nothing, and in particular not what stood where it was
      * last placed.
      */
@@ -703,20 +679,16 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A collider costs no replication slot</b>, and that is a decision rather than an
-     * accident.
+     * A collider costs no replication slot, and that is a decision rather than an accident.
      *
-     * <p>Unreal replicates none of this — {@code UPrimitiveComponent} has no {@code DOREPLIFETIME}
-     * at all — because collision state is <b>derived</b>: a montage notify, an ability or a script
-     * flips it, and all of those already happen on every machine. The same holds here, because a
-     * script graph runs on every copy of the entity.
+     * <p>Unreal replicates none of this — {@code UPrimitiveComponent} has no {@code DOREPLIFETIME} at all — because
+     * collision state is derived: a montage notify, an ability or a script flips it, and all of those already happen on
+     * every machine. The same holds here, because a script graph runs on every copy of the entity.
      *
-     * <p>⚠️⚠️ <b>The guard is worth the four lines.</b> A collider is the component this project has
-     * the most instances of, and one {@code ESStateField.NET} added to it later — for a reason that
-     * will look perfectly good at the time — puts every one of them into the per-entity slot list,
-     * into the per-tick dirty scan and into the periodic audit. Nothing would fail; a body with a
-     * dozen volumes would simply start costing a dozen more slots than it did, and this is the line
-     * that says somebody chose otherwise.
+     * <p>A collider is the component this project has the most instances of, and one {@code ESStateField.NET} added to
+     * it later puts every one of them into the per-entity slot list, the per-tick dirty scan and the periodic audit.
+     * Nothing would fail; a body with a dozen volumes would simply cost a dozen more slots, and this is the line that
+     * says somebody chose otherwise.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -751,11 +723,11 @@ public final class ColliderGameTest {
     /**
      * A trigger volume on {@code watcher} that reports what walks in, and the log it writes to.
      *
-     * <p>⚠️ Radius 1.5 and no offset, so a pig on the same block is inside and one six blocks away
+     * <p>Radius 1.5 and no offset, so a pig on the same block is inside and one six blocks away
      * is not — the two places the tests below move between. Wide enough that a tick of settling
      * cannot carry a body across the boundary by accident.
      *
-     * <p>⚠️ A <b>trigger</b>, not the hurt box a new volume is: a hurt box and a body ignore each
+     * <p>A trigger, not the hurt box a new volume is: a hurt box and a body ignore each
      * other (doc 41 §3.3), so a hurt box reporting overlaps would report nothing, and every test
      * below would be asserting silence for the wrong reason.
      */
@@ -770,16 +742,13 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Begin and end, both of them</b> — Unreal's {@code OnComponentBeginOverlap} and
-     * {@code OnComponentEndOverlap}, which this layer had neither of.
+     * Begin and end, both of them — Unreal's {@code OnComponentBeginOverlap} and {@code OnComponentEndOverlap}.
      *
-     * <p>⚠️⚠️ <b>The end is the assertion.</b> A begin on its own is what the attack window already
-     * gave; everything this pair exists for — a body that stops standing in fire, a beam that leaves
-     * its target, a door that closes — is the other half, and a test that checked only the begin
-     * would pass with the whole end path deleted.
-     *
-     * <p>⚠️ And once each. A volume that re-reported a body it already knew about, every tick, would
-     * be the stream of pulses that was already there under another name.
+     * <p>The end is the assertion. A begin on its own is what the attack window already gave; everything this pair
+     * exists for — a body that stops standing in fire, a beam that leaves its target, a door that closes — is the
+     * other half, and a test that checked only the begin would pass with the whole end path deleted. And once each: a
+     * volume that re-reported a body it already knew about every tick would be the stream of pulses the attack window
+     * already gives, under another name.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -814,13 +783,12 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Switching the volume off ends what was inside it</b> — Unreal says this in a comment
-     * on the line that does it: <i>"End all overlaps that exist, in case GetGenerateOverlapEvents()
-     * was true last tick (i.e. was just turned off)"</i>.
+     * Switching the volume off ends what was inside it — Unreal says this in a comment on the line that does it: "End
+     * all overlaps that exist, in case GetGenerateOverlapEvents() was true last tick (i.e. was just turned off)".
      *
-     * <p>⚠️⚠️ Without it the body never left as far as any graph is concerned, and a door opened on
-     * begin stays open for ever. It is the easiest half of this feature to leave out, because
-     * everything looks correct until somebody switches a volume off with something standing in it.
+     * <p>Without it the body never left as far as any graph is concerned, and a door opened on begin stays open
+     * forever. The easiest half of this feature to leave out: everything looks correct until somebody switches a volume
+     * off with something standing in it.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -831,7 +799,7 @@ public final class ColliderGameTest {
         }
         ESGameTestHelpers.buildFloor(helper);
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        // ⚠️ Spawned apart and moved in, not spawned on top: two bodies in one block are pushed
+        // Spawned apart and moved in, not spawned on top: two bodies in one block are pushed
         // apart by vanilla before the third tick, and "it is inside" then depends on which way.
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
         ColliderComponent volume = watcher(helper, body);
@@ -843,7 +811,7 @@ public final class ColliderGameTest {
             assertEq(helper, "it is inside", List.of("+" + walker.getId()), log.events);
 
             volume.setCollisionEnabled(false);
-            // ⚠️ No tick in between: the end is sent by the switch itself, as Unreal's is, not by the
+            // No tick in between: the end is sent by the switch itself, as Unreal's is, not by the
             // next update — by which time whatever it was meant to undo has run a tick longer
             assertEq(
                     helper,
@@ -855,10 +823,10 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>What a volume is overlapping can be asked, and the answer is the same set the events
-     * maintain</b> — Unreal's {@code GetOverlappingActors} / {@code IsOverlappingActor}.
+     * What a volume is overlapping can be asked, and the answer is the same set the events maintain — Unreal's
+     * {@code GetOverlappingActors} / {@code IsOverlappingActor}.
      *
-     * <p>⚠️⚠️ <b>Not a fresh query, and that is the point.</b> Answering by sweeping the world again
+     * <p>Not a fresh query, and that is the point: answering by sweeping the world again
      * would let a graph that counted begins and ends disagree with a graph that asked — the same
      * question with two answers, and a bug nobody could reproduce. So the reading below is taken
      * against the events: what walked in is in the list, and what walked out is not.
@@ -897,13 +865,12 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⚠️ <b>A volume reports nothing until it is asked to.</b> A volume made bare starts with its
-     * events off, as Unreal's skeletal mesh does ({@code SkeletalMeshComponent.cpp:449}) — a hurt box
-     * is the commonest volume there is, and one reporting by default would put an overlap query on
-     * every one of them every tick. The presets that exist to report (a trigger, a blade) are made
-     * with it on ({@code ColliderComponent.trigger}).
+     * A volume reports nothing until it is asked to. A volume made bare starts with its events off, as Unreal's
+     * skeletal mesh does (its constructor calls {@code SetGenerateOverlapEvents(false)}) — a hurt box is the commonest
+     * volume there is, and one reporting by default would put an overlap query on every one of them every tick. The
+     * presets that exist to report (a trigger, a blade) are made with it on ({@code ColliderComponent.trigger}).
      *
-     * <p>⚠️ On the trigger preset, which pairs with a body: on a hurt box — which ignores bodies —
+     * <p>On the trigger preset, which pairs with a body: on a hurt box — which ignores bodies —
      * the silence below would say nothing about the flag.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -917,7 +884,7 @@ public final class ColliderGameTest {
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
         walker.moveTo(body.getX(), body.getY(), body.getZ());
-        // ⚠️ On the walker's entity, and before the volume exists: mounting places the volume and runs
+        // On the walker's entity, and before the volume exists: mounting places the volume and runs
         // its first update, so a log on the volume itself would come too late to hear a begin that
         // the flag failed to stop
         List<String> walkerHeard = new ArrayList<>();
@@ -948,7 +915,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A volume that loses its pose ends what was inside it</b> — the third way out of the world
+     * A volume that loses its pose ends what was inside it — the third way out of the world
      * beside the switch and the release: a joint nobody is posing (a server outside a montage window).
      * Unreal's {@code UpdateOverlaps} ends everything a component is holding once it stops generating
      * overlaps, for whatever reason, and says so in a comment on the line.
@@ -986,11 +953,11 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>On a machine with no backend, a body of ours is still met as its box</b> (doc 41 §3.4,
+     * On a machine with no backend, a body of ours is still met as its box (doc 41 §3.4,
      * §14): its volumes hold nothing, so precise first must not step the body aside for them — or
      * nothing could hit an ES character at all where the natives are missing.
      *
-     * <p>⚠️ In the Nether, with the backend swapped out for the empty one ({@link CollisionWorld#useBackend}):
+     * <p>In the Nether, with the backend swapped out for the empty one ({@link CollisionWorld#useBackend}):
      * a world keeps the backend it was made with, and the overworld's was made long ago by the other
      * scenes — the Nether's is made here, and nothing else in a run lives there.
      */
@@ -1036,13 +1003,13 @@ public final class ColliderGameTest {
         helper.succeed();
     }
 
-    // ---- the review round (2026-09-25) ----
+    // ---- edge cases ----
 
     /**
-     * ⭐⭐ <b>A level's world made again takes its volumes in</b> — what switching the backend does to a live
+     * A level's world made again takes its volumes in — what switching the backend does to a live
      * level.
      *
-     * <p>⚠️⚠️ Matched by level alone, a collider kept the closed world's volume, called itself in the
+     * <p>Matched by level alone, a collider kept the closed world's volume, called itself in the
      * world — so its body stepped aside, precise first — and could be found by nothing.
      */
     @GameTest(template = "empty", batch = "collider_world_swap")
@@ -1094,9 +1061,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A switched-off component asked a question stays out of the world</b>.
-     *
-     * <p>⚠️⚠️ A query aimed at a volume places it first, and that used to bring a disabled component's volume
+     * A switched-off component asked a question stays out of the world. A query aimed at a volume places it first, and that used to bring a disabled component's volume
      * back — where nothing ticked it again, so it stayed there for triggers to pair with for good.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1135,7 +1100,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐ <b>A profile set while a window borrows the volume wins over the borrow</b> — its switch is written,
+     * A profile set while a window borrows the volume wins over the borrow — its switch is written,
      * as {@code Set Collision Enabled} writes it. A blade given NoCollision mid-swing used to keep hitting
      * until the window ended, while its profile already said NoCollision.
      */
@@ -1165,8 +1130,8 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐ <b>A profile nothing registered makes the volume Custom</b> and changes no value — Unreal's
-     * {@code InvalidateCollisionProfileName} ({@code BodyInstance.cpp:4508–4512}). Kept as a name, it read
+     * A profile nothing registered makes the volume Custom and changes no value — Unreal's
+     * {@code InvalidateCollisionProfileName}. Kept as a name, it read
      * back as a preset that had applied nothing.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1184,9 +1149,7 @@ public final class ColliderGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A frame never moves the volume in the world</b> — only where it is drawn.
-     *
-     * <p>⚠️⚠️ Frames wrote the collision world: between a frame and the next tick every client volume stood
+     * A frame never moves the volume in the world — only where it is drawn. Frames once wrote the collision world: between a frame and the next tick every client volume stood
      * at a render-interpolated pose, and whatever ticked first on the client met it where the server's copy
      * never was.
      */

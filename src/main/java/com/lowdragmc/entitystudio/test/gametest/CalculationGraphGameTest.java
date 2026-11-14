@@ -35,13 +35,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>A damage formula an author wrote</b> — {@code es_calculation}, the graph face of
+ * A damage formula an author wrote — {@code es_calculation}, the graph face of
  * {@code UGameplayEffectExecutionCalculation} (doc 33 §4.3).
  *
- * <h2>⚠️ Why a world test</h2>
+ * <h2>Why a world test</h2>
  *
- * <p>The graph is the easy half. What only a world shows is the <b>chain</b>: an effect asset names
- * a calculation by reference, the reference is looked up in the <i>applier's</i> library, the tag
+ * <p>The graph is the easy half. What only a world shows is the chain: an effect asset names
+ * a calculation by reference, the reference is looked up in the applier's library, the tag
  * that comes back is turned into a runner, the runner is entered with a context nothing else in the
  * project produces, what it writes to a meta attribute is consumed, and the number ends up on a
  * health bar. Seven links, and six of them fail as "the hit did nothing".
@@ -54,7 +54,7 @@ public class CalculationGraphGameTest {
     private static final String STRIKE_EVENT = "strike";
     /** The effect whose one execution row names an authored formula. */
     private static final String STRIKE_REF = "estest:authored_strike";
-    /** ⚠️ Mixed case on purpose — an id is its reference case-folded, and that has bitten twice. */
+    /** Mixed case on purpose — an id is its reference case-folded, and that has caused bugs twice. */
     private static final String FORMULA_REF = "estest:MyFormula";
     /** A formula that decides the hit is worth nothing and says so. */
     private static final String BLOCKED_FORMULA_REF = "estest:blocked_formula";
@@ -70,7 +70,7 @@ public class CalculationGraphGameTest {
     private static final String PASSED_TAG = "hit.critical";
 
     /**
-     * <b>{@code dealt = attack power (source) − armour (target)}</b>, as a graph.
+     * {@code dealt = attack power (source) − armour (target)}, as a graph.
      *
      * <pre>
      *   [Event Calculate] ───────────────────────────► [Add Output Modifier es:damage]
@@ -78,8 +78,8 @@ public class CalculationGraphGameTest {
      *   [Capture TARGET es:armor] ────────┴─► [Subtract a−b] ────────┘
      * </pre>
      *
-     * <p>⚠️ The two captures are the point of the test: a formula that read both off one side is
-     * right by accident on a single body, which is why this file hits a <b>second</b> pig.
+     * <p>The two captures are the point of the test: a formula that read both off one side is
+     * right by accident on a single body, which is why this file hits a second pig.
      */
     private static CompoundTag formula() {
         EsCalculationGraph graph = new EsCalculationGraph();
@@ -105,7 +105,7 @@ public class CalculationGraphGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** A formula as the library holds it — a <b>document</b>: the graph and the class defaults beside it (doc 33 §24). */
+    /** A formula as the library holds it — a document: the graph and the class defaults beside it (doc 33 §24). */
     private static CompoundTag declaring(CompoundTag graph, CalculationSettings settings) {
         return CalculationCodec.write(new CalculationDef("", graph, settings));
     }
@@ -166,7 +166,7 @@ public class CalculationGraphGameTest {
     }
 
     private static EffectDef strikeEffect(String formulaRef, boolean withIgnite) {
-        // ⚠️ The row always carries the tag. Whether the formula SEES it is the formula's own
+        // The row always carries the tag. Whether the formula sees it is the formula's own
         // declaration — which is the thing under test, so the effect side must not vary.
         return EffectDef.builder(STRIKE_REF)
                 .execution(new ExecutionDef(
@@ -198,7 +198,7 @@ public class CalculationGraphGameTest {
                             default -> null;
                         }),
                 ref -> switch (ref) {
-                    // ⚠️ Compared case-INSENSITIVELY on purpose: a reference reaches the resolver as
+                    // Compared case-insensitively on purpose: a reference reaches the resolver as
                     // the author typed it, and a library that only answered the folded form would
                     // work for every all-lowercase test asset and fail for every real one.
                     case String r
@@ -206,12 +206,12 @@ public class CalculationGraphGameTest {
                     case String r
                     when r.equalsIgnoreCase(BLOCKED_FORMULA_REF) ->
                         declaring(blockedFormula(), CalculationSettings.NONE);
-                    // ⚠️⚠️ And one deliberately squatting on a built-in's name — see
+                    // And one deliberately squatting on a built-in's name — see
                     // anAssetCannotShadowABuiltInFormula.
                     case String r
                     when r.equalsIgnoreCase(DamageExecution.ID) ->
                         declaring(blockedFormula(), CalculationSettings.NONE);
-                    // ⚠️ Declares the TARGET's armour and nothing else, so the source capture the
+                    // Declares the target's armour and nothing else, so the source capture the
                     // very same graph performs is one it is not allowed to make.
                     case String r
                     when r.equalsIgnoreCase(HALF_DECLARED_REF) ->
@@ -263,16 +263,15 @@ public class CalculationGraphGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A formula only reads what it declared</b> — Unreal's
-     * {@code RelevantAttributesToCapture}, which is a <b>permission</b> and not a hint
-     * ({@code AttemptCalculateCapturedAttributeMagnitude} returns false for anything else).
+     * A formula only reads what it declared — Unreal's {@code RelevantAttributesToCapture}, which is a permission and
+     * not a hint ({@code AttemptCalculateCapturedAttributeMagnitude} returns false for anything else).
      *
-     * <p>The graph is the identical one every other test here uses: attack power (source) minus
-     * armour (target). The document declares the target's armour and nothing more, so the source
-     * capture the same graph performs reads <b>0</b> — power 7, armour 2, and the answer is −2
-     * rather than 5, which then does nothing to the health bar because a negative hit is not a heal.
+     * <p>The graph is the one every other test here uses: attack power (source) minus armour (target). The document
+     * declares the target's armour and nothing more, so the source capture the same graph performs reads 0 — power 7,
+     * armour 2, and the answer is −2 rather than 5, which does nothing to the health bar because a negative hit is not
+     * a heal.
      *
-     * <p>⚠️ The reading is the damage, not a log line: a check that the warning was printed would
+     * <p>The reading is the damage, not a log line: a check that the warning was printed would
      * pass for an implementation that warned and then read the attribute anyway.
      */
     @GameTest(template = "empty")
@@ -297,10 +296,10 @@ public class CalculationGraphGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The row's passed-in tags reach a formula that asked for them, and only that one.</b>
+     * The row's passed-in tags reach a formula that asked for them, and only that one.
      * Unreal's {@code bRequiresPassedInTags}, and the default is off there too.
      *
-     * <p>Two runs of the <b>same graph</b> against the <b>same effect row</b> — the only difference
+     * <p>Two runs of the same graph against the same effect row — the only difference
      * is one word in the formula's Details — so nothing but the declaration can explain the two
      * answers.
      */
@@ -337,10 +336,8 @@ public class CalculationGraphGameTest {
     }
 
     /**
-     * ⭐ <b>M3c's exit gate: a formula nobody wrote in Java decides what a hit is worth.</b>
-     *
-     * <p>Attack power 7 against armour 2 takes 5, and the only place that subtraction exists is in a
-     * graph held in an asset.
+     * A formula nobody wrote in Java decides what a hit is worth: attack power 7 against armour 2 takes 5, and the
+     * only place that subtraction exists is in a graph held in an asset.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -365,7 +362,7 @@ public class CalculationGraphGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The captures are on the right sides.</b> The test above passes for a formula that read
+     * The captures are on the right sides. The test above passes for a formula that read
      * armour off the attacker too, because the attacker's is 99 and the answer would be clamped —
      * so this one moves the numbers so the two readings cannot agree.
      *
@@ -390,7 +387,7 @@ public class CalculationGraphGameTest {
     }
 
     /**
-     * ⚠️ A formula can refuse the row's conditional effects, which is what a blocked hit does — "and
+     * A formula can refuse the row's conditional effects, which is what a blocked hit does — "and
      * also set them on fire" firing off a hit that did nothing is the bug that makes players say the
      * armour is not working.
      */
@@ -428,7 +425,7 @@ public class CalculationGraphGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An asset cannot take a built-in formula's name.</b> The library above answers for
+     * An asset cannot take a built-in formula's name. The library above answers for
      * {@code es:damage_execution} with a formula that does nothing; the registry must win, so the
      * shipped one still runs and the hit still lands.
      *
@@ -458,7 +455,7 @@ public class CalculationGraphGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A formula the library has not got does not become a free hit.</b> A missing
+     * A formula the library has not got does not become a free hit. A missing
      * calculation leaves the row without an answer, and a row without an answer must not fire the
      * effects it would have gated — the same rule a missing built-in already follows.
      */

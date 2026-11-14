@@ -31,11 +31,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * it cannot reach is the thing that makes {@code enabled} dangerous: a mover is not merely a
  * component that does work, it is the reason <b>vanilla has been told to stop moving this entity</b>.
  * Switching one off without saying so leaves a body that vanilla will not move and that nothing else
- * is moving — standing still in the middle of the world, with no error anywhere.
- *
- * <p>That failure has happened four times in this project under different names, always by
- * suppressing something broad and losing a small thing with it. This is the test that says it will
- * not happen a fifth time by this route.
+ * is moving — standing still in the middle of the world, with no error anywhere. That failure has
+ * happened before under other names, always by suppressing something broad and losing a small thing
+ * with it.
  *
  * <p>Both directions, because they are not equally hard: letting go is a flag, and taking the body
  * back has to undo {@code adoptProxyRoleIfNotOurs}, which only ever demotes.
@@ -111,7 +109,7 @@ public final class ComponentSwitchGameTest {
      * <p>The harder direction, and the one a "disable" feature is most likely to get wrong: letting
      * go is a flag turning false, while taking over again has to undo the demotion to proxy that
      * {@code adoptProxyRoleIfNotOurs} performed — a function that only ever demotes. The same
-     * asymmetry cost this project a body frozen in place once already, through the mount flags.
+     * asymmetry once froze a body in place through the mount flags.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -158,9 +156,8 @@ public final class ComponentSwitchGameTest {
      *
      * <p>The entity-level lookup returns the first component of a type and then asks whether it is
      * running. Asked in that order it never reaches the second: a prefab whose first mover is
-     * switched off looks like a prefab with no mover at all — and "no mover" is how a body gets
-     * handed back to vanilla while a perfectly good mover is sitting right there wanting to drive
-     * it. One disabled component, and the whole tree goes quiet.
+     * switched off looks like a prefab with no mover at all, and the body is handed back to vanilla
+     * while a good mover sits right there.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -195,10 +192,9 @@ public final class ComponentSwitchGameTest {
     /**
      * <b>A despawned entity's components are told.</b>
      *
-     * <p>Until {@code PrefabInstance.destroy()} there was no such call: a tree was freed by removing
-     * a map entry, so a {@code PoseSourceComponent} on a despawned entity left every bone it had
-     * bound pointing at a pose that would never be evaluated again. A map entry disappearing is not
-     * a lifecycle, and nothing in the old shape could have noticed.
+     * <p>Before {@code PrefabInstance.destroy()} a tree was freed by removing a map entry, so a
+     * {@code PoseSourceComponent} on a despawned entity left every bone it had bound pointing at a
+     * pose that would never be evaluated again.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -215,9 +211,9 @@ public final class ComponentSwitchGameTest {
         Epitaph epitaph = tree.root().getComponent(Epitaph.class);
         assertTrue(helper, "and it is running", epitaph.events.toString().equals("[enable]"));
 
-        // ⚠️ No prune. This used to call it by hand, which meant it proved the sweep did the right
-        // thing and said nothing about whether anything ever called the sweep. Removal is now driven
-        // by EntityLeaveLevelEvent, synchronously — see EntityLifecycleGameTest.
+        // No prune by hand: that would prove the sweep is right and nothing about whether anything
+        // calls it. Removal is driven by EntityLeaveLevelEvent, synchronously — see
+        // EntityLifecycleGameTest.
         pig.discard();
 
         assertEq(
@@ -229,12 +225,10 @@ public final class ComponentSwitchGameTest {
     /**
      * Removing a mount destroys that tree and leaves the entity's others alone.
      *
-     * <p>⚠️ <b>Two mounts, and it has to be two.</b> With one, removing it empties the mount list
+     * <p><b>Two mounts, and it has to be two.</b> With one, removing it empties the mount list
      * entirely, and an entity that declares nothing is torn down by {@code ESLevelRuntime.tick}
-     * without the per-entity reconcile ever running — so the half of the code this test is named
-     * after was never reached. It was written that way, and the gap surfaced on 2026-08-26 when
-     * {@code removeMountsThatAreGone} gained a fast path and every one of the 174 GameTests still
-     * passed with the reconcile disabled outright.
+     * without the per-entity reconcile ({@code removeMountsThatAreGone}) ever running. Written with
+     * one, every GameTest once passed with the reconcile disabled outright.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

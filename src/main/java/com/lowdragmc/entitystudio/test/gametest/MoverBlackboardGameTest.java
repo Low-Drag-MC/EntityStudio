@@ -15,9 +15,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The floor a real body stands on, as its blackboard has it</b> — Unreal's
- * {@code TryGetFloorCheckHitResult}, on a mover walking on real blocks, jumping off them and landing
- * again.
+ * The floor a real body stands on, as its blackboard has it — Unreal's {@code TryGetFloorCheckHitResult}, on a mover
+ * walking on real blocks, jumping off them and landing again.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MoverBlackboardGameTest {
@@ -43,8 +42,8 @@ public final class MoverBlackboardGameTest {
         assertTrue(helper, "a walkable one, facing up", floor.walkableFloor && floor.normal.y > 0.99f);
         assertEq(helper, "where the body stands on it", entity.getY(), floor.y, 1e-6);
 
-        // ⚠️ Walked on, not only landed on: the landing leaves a floor too, so a walk that never
-        // wrote one would pass every check above. Walking keeps it under the body as it goes.
+        // Walked on, not only landed on: the landing leaves a floor too, so a walk that never
+        // wrote one would pass every check above.
         double startZ = floor.z;
         for (int i = 0; i < 5; i++) {
             movement.addInputVector(0f, 0f, 1f);

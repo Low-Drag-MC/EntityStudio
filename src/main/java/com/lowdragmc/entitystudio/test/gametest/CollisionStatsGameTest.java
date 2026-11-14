@@ -22,7 +22,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <b>{@code /es collision stats} counts what it says</b> (doc 41 §13.3), and a volume remembers when
  * it last began an overlap — what F3+B flashes on.
  *
- * <p>⚠️ By differences: the collision world is the level's, and the other scenes of a run have volumes
+ * <p>By differences: the collision world is the level's, and the other scenes of a run have volumes
  * in it too. A difference taken inside one synchronous test body is this scene's alone.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -110,7 +110,7 @@ public final class CollisionStatsGameTest {
         ESGameTestHelpers.tick(carrier);
         assertTrue(helper, "nothing has come in yet", trigger.overlapBeganAt() == Long.MIN_VALUE);
 
-        // ⚠️ Three blocks up, where the carrier's own box is not and no other scene reaches
+        // Three blocks up, where the carrier's own box is not and no other scene reaches
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(5, 2, 3));
         walker.setNoGravity(true);
         ColliderComponent blade = ColliderGameTest.mounted(helper, walker, c -> {

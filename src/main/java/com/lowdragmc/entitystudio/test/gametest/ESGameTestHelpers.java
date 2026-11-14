@@ -79,28 +79,21 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * Programmatic graph construction + full-pipeline helpers for animgraph GameTests
- * (KGGameTestHelpers pattern — lives in main sources because GameTests register at mod load).
- * The full pipeline mirrors what AnimationBlueprintComponent does: blueprint → front-end IR →
- * core compile → bind against a tiny hand-built skeleton/clip set → run the instance.
+ * Helpers every GameTest shares: graph construction, fixtures, the animgraph pipeline, and the harness traps written
+ * down once. In main sources because GameTests register at mod load. The full pipeline mirrors what
+ * AnimationBlueprintComponent does: blueprint → front-end IR → core compile → bind against a tiny hand-built
+ * skeleton/clip set → run the instance.
  */
 public final class ESGameTestHelpers {
 
     /**
      * Stone under a test that needs somewhere to walk, because {@code empty} is a single block.
      *
-     * <p><b>Keep it small, and this is not tidiness.</b> {@code GameTestHelper.setBlock} takes a
-     * position relative to the structure and does not clamp it to the structure's bounds, while
-     * GameTest lays 1×1×1 tests out only a few blocks apart. A floor spanning x −2..10 and z −2..14
-     * — which four test classes each had a private copy of — therefore paints stone across half a
-     * dozen neighbouring tests' ground.
-     *
-     * <p>That was live: {@code StudioEntityGameTest.serverNeedsNoAssetsAtAll} spawns an entity with
-     * no floor of its own and asserts it is still moving after a second, and it began failing the
-     * moment two more movement tests were added and the stone reached it. Every movement test had
-     * been doing this since it was written; the suite was green because no neighbour happened to
-     * care yet. One copy, one comment, and a size that covers what the movers actually reach —
-     * roughly two and a half blocks of travel from spawns at x 1..6.
+     * <p>Small on purpose: {@code GameTestHelper.setBlock} does not clamp to the structure's bounds, and GameTest lays
+     * 1×1×1 tests out only a few blocks apart, so a bigger floor paints stone over neighbouring tests' ground. One of
+     * x −2..10, z −2..14 did, and broke {@code StudioEntityGameTest.serverNeedsNoAssetsAtAll}, which asserts its
+     * entity is still moving after a second. This size covers what the movers reach: about two and a half blocks of
+     * travel from spawns at x 1..6.
      */
     public static void buildFloor(GameTestHelper helper) {
         for (int x = -1; x <= 8; x++) {
@@ -172,9 +165,6 @@ public final class ESGameTestHelpers {
      * {@code var = from.port} — a {@code Set Var} node wired to one output, which is how every
      * script suite makes what a graph did observable.
      *
-     * <p>Five suites had a byte-identical private copy of this; the others can take a static import
-     * of this one whenever they are next touched.
-     *
      * @return the Set Var node, so the caller can chain its {@code trigger}
      */
     public static NodeModel setFrom(
@@ -225,8 +215,7 @@ public final class ESGameTestHelpers {
 
     /**
      * A 1 s clip with no tracks whose <b>root travels {@code dx} blocks along the model's +x</b>,
-     * offered as root motion. Three montage suites each had a byte-identical private copy of this
-     * called {@code lunge()}; only the name and the distance were ever going to differ.
+     * offered as root motion.
      */
     public static Clip rootMotionClip(String name, float dx) {
         Track travel = new Track(
@@ -260,10 +249,6 @@ public final class ESGameTestHelpers {
      * {@code SequencePlayer(clipRef) → Slot(slotName) → Output} — the shape every montage suite
      * needs, because a montage reaches a pose only through a Slot node.
      *
-     * <p>Five suites had a copy of this, differing only in the clip, whether there was a Slot at
-     * all and whether the Slot was named; the identical four fifths was the hunt for the Output
-     * node, which {@link #findCustom} already does.
-     *
      * @param slotName {@code null} for no Slot node at all, {@code ""} for one left at its default
      *                 slot, otherwise the slot to name
      */
@@ -287,11 +272,10 @@ public final class ESGameTestHelpers {
     }
 
     /**
-     * {@code SequencePlayer(clipRef) → Slot(DefaultSlot) → Output}: the shape a montage needs, in
-     * one spelling. ⚠️ Naming the slot explicitly and leaving the Slot node's option at its
-     * declared default are the same thing — {@code SlotEditorNode}'s default value <i>is</i>
-     * {@link com.lowdragmc.entitystudio.core.montage.MontageSlotTrack#DEFAULT_SLOT} — but the
-     * montage suites spelled it both ways, which read like a difference that mattered.
+     * {@code SequencePlayer(clipRef) → Slot(DefaultSlot) → Output}: the shape a montage needs. Naming
+     * the slot explicitly and leaving the Slot node's option at its default are the same thing —
+     * {@code SlotEditorNode}'s default value <i>is</i>
+     * {@link com.lowdragmc.entitystudio.core.montage.MontageSlotTrack#DEFAULT_SLOT}.
      */
     public static AnimationBlueprint montageSlotBlueprint(String clipRef) {
         return clipBlueprint(clipRef, MontageSlotTrack.DEFAULT_SLOT);
@@ -303,13 +287,7 @@ public final class ESGameTestHelpers {
         return blueprint;
     }
 
-    /**
-     * One segment of {@code clipRef}, {@code length} long, on the default slot.
-     *
-     * <p>The four montage suites each wrote this constructor out; what actually differed between
-     * them was the name, the sections, the blend out and the notifies, so those stay arguments and
-     * the eleven-argument call does not have to be read four times to see that.
-     */
+    /** One segment of {@code clipRef}, {@code length} long, on the default slot. */
     public static Montage montageOf(
             String name,
             String clipRef,
@@ -405,12 +383,9 @@ public final class ESGameTestHelpers {
     }
 
     /**
-     * ⚠️ <b>Negated, rather than {@code if (Math.abs(...) > epsilon) fail}.</b> Every comparison
-     * against NaN is false, so the straightforward form <i>passes</i> on a NaN — the one value a
-     * measurement most needs to be caught producing, and one this suite can really produce (a
-     * joint nothing posed, a rate divided by a zero delta, a pose read off an instance that has
-     * none). Asking for {@code <= epsilon} and failing when that is not true rejects NaN along
-     * with everything else that is not close enough.
+     * Negated, rather than {@code if (Math.abs(...) > epsilon) fail}: every comparison against NaN
+     * is false, so that form <i>passes</i> on a NaN, which this suite can really produce (a joint
+     * nothing posed, a rate divided by a zero delta). Failing unless {@code <= epsilon} rejects it.
      */
     public static void assertEq(GameTestHelper helper, String label, float expected, float actual, float epsilon) {
         if (!(Math.abs(expected - actual) <= epsilon)) {
@@ -421,9 +396,9 @@ public final class ESGameTestHelpers {
     /**
      * The same in double, for a world coordinate.
      *
-     * <p>⚠️ Not an overload for tidiness: a {@code float} version silently narrows both sides, and a
-     * measurement about whether a level position survived its arithmetic would then be made with the
-     * very conversion it is checking for. Negated for NaN exactly as above.
+     * <p>Not an overload for tidiness: the {@code float} version narrows both sides, so a check that
+     * a level position survived its arithmetic would be made with the very conversion it is checking
+     * for. Negated for NaN as above.
      */
     public static void assertEq(GameTestHelper helper, String label, double expected, double actual, double epsilon) {
         if (!(Math.abs(expected - actual) <= epsilon)) {
@@ -445,23 +420,17 @@ public final class ESGameTestHelpers {
     /**
      * A pig with <b>no goals</b> — the standard movement subject and the standard control.
      *
-     * <p>⚠️ <b>Never {@code helper.spawn(EntityType.PIG, …)} directly in a movement test.</b> A pig
-     * out of the box strolls, panics and jumps, and every one of those writes {@code deltaMovement}
-     * from outside the solver. Since the external-push channel landed
-     * ({@code MovementComponent.absorbExternalPush}) that write is <i>absorbed into the mover</i> as
-     * an additive layered move — so an idle pig does not merely add noise to a measurement, it
-     * accelerates the thing being measured. Observed as three different intermittent failures over
-     * twenty runs: a control that moved 3.63 blocks where the note said 6.61, a walk of 6.67 against
-     * an authored 4.317, and two side-by-side pigs 4.8 blocks apart when the whole assertion was
-     * that they are identical.
+     * <p><b>Never {@code helper.spawn(EntityType.PIG, …)} directly in a movement test.</b> A pig out
+     * of the box strolls, panics and jumps, each a {@code deltaMovement} write from outside the
+     * solver, which {@code MovementComponent.absorbExternalPush} takes into the mover as an additive
+     * layered move: an idle pig does not add noise to a measurement, it accelerates the thing being
+     * measured (intermittently: two side-by-side pigs once ended 4.8 blocks apart).
      *
-     * <p>⚠️ <b>Goals, not {@code setNoAi(true)}.</b> {@code Mob.isEffectiveAi()} is
-     * {@code super.isEffectiveAi() && !isNoAi()} (Mob.java:1421) and {@code LivingEntity.aiStep}
-     * gates {@code travel()} on it — so a no-AI pig never applies {@code deltaMovement} at all. That
-     * is harmless for a pig our mover moves (the mover writes through {@code Entity.move} directly)
-     * and <b>wrong</b> for a plain vanilla control, which then cannot be knocked back and reads a
-     * flat 0.00. Removing the goals takes away the wandering and leaves vanilla's physics running,
-     * which is correct for both.
+     * <p><b>Goals, not {@code setNoAi(true)}.</b> {@code Mob.isEffectiveAi()} is false for a no-AI
+     * mob and {@code LivingEntity.aiStep} gates {@code travel()} on it, so a no-AI pig never applies
+     * {@code deltaMovement}. Harmless for a pig our mover moves (it writes through
+     * {@code Entity.move}), wrong for a vanilla control, which then cannot be knocked back. Removing
+     * the goals stops the wandering and leaves vanilla's physics running, correct for both.
      */
     public static Pig pig(GameTestHelper helper, BlockPos at) {
         clearStanding(helper, at);
@@ -473,21 +442,17 @@ public final class ESGameTestHelpers {
     /**
      * <b>Ground under the body and air where the body goes.</b>
      *
-     * <p>⚠️⚠️⚠️ These bodies have been <b>suffocating</b> for as long as they have existed: one suite
-     * run logged 148 {@code inWall} hits across 24 pigs, some standing in the structure's barrier
-     * wall and some sinking into the floor. Nothing could see it, because {@code es:health} used to
-     * be a private number Minecraft could not reach — the moment it became a view of the real health
-     * bar (M3b-2), eleven gameplay tests started quietly measuring suffocation instead of whatever
-     * they were about.
+     * <p>Without it test bodies <b>suffocate</b>, standing in the structure's barrier wall or sunk
+     * into the floor, and since {@code es:health} is a view of the real health bar a gameplay test
+     * then quietly measures suffocation instead of whatever it is about.
      *
-     * <p>⚠️ Ground and air rather than {@code setNoGravity} or invulnerability: a floating body is
-     * not what any of these tests mean, and an invulnerable one cannot be hurt by the effects they
-     * are about either — that would replace a wrong reading with no reading.
+     * <p>Ground and air rather than {@code setNoGravity} or invulnerability: a floating body is not
+     * what these tests mean, and an invulnerable one cannot be hurt by the effects they are about —
+     * a wrong reading replaced with no reading.
      *
-     * <p>⚠️⚠️ <b>Only where it is actually wrong.</b> An earlier cut set stone below and air at the
-     * body unconditionally and broke {@code aBubbleColumnLiftsADrivenBody} — that test's pig stands
-     * in water over a magma block <b>on purpose</b>. So: ground only where there is none, and air
-     * only where the block would suffocate. Water does not, and magma is not air.
+     * <p><b>Only where it is actually wrong:</b> {@code aBubbleColumnLiftsADrivenBody}'s pig stands in
+     * water over a magma block on purpose. So ground only where there is none, and air only where the
+     * block would suffocate. Water does not, and magma is not air.
      */
     private static void clearStanding(GameTestHelper helper, BlockPos at) {
         if (helper.getBlockState(at.below()).isAir()) {
@@ -507,15 +472,12 @@ public final class ESGameTestHelpers {
      * <b>A test body with a player's twenty health</b>, set on Minecraft's attribute so that both
      * sides of the bridge agree about it.
      *
-     * <p>⚠️⚠️⚠️ This is a <b>declaration</b>, where it used to be an assumption. The gameplay tests
-     * have said "starts at 20, took one, now 19" since M1, and the bodies they say it about are
-     * pigs, who have ten — {@code es:health} simply never had to agree with anybody. Once it became a
-     * view of the real health bar (M3b-2) the fiction had to go one way or the other: either every
-     * assertion learns a different opaque number, or the fixture says out loud what it always meant.
-     * This is the second.
+     * <p>The gameplay tests count in a player's health ("starts at 20, took one, now 19") on pigs,
+     * who have ten; with {@code es:health} a view of the real health bar, the fixture says so out
+     * loud rather than every assertion learning a different number.
      *
-     * <p>⚠️ On the vanilla attribute and then healed: raising a ceiling does not raise what is under
-     * it, so a body given 20 max health would otherwise stand there with 10 of 20.
+     * <p>Healed after raising the attribute: raising a ceiling does not raise what is under it, so
+     * the body would otherwise stand at 10 of 20.
      */
     public static <T extends LivingEntity> T withPlayerHealth(T living) {
         var maxHealth = living.getAttribute(Attributes.MAX_HEALTH);
@@ -530,11 +492,10 @@ public final class ESGameTestHelpers {
      * <b>One rendered frame, then one simulation tick</b> — the order a client actually runs them
      * in, and the only order in which an input script produces anything.
      *
-     * <p>⚠️ {@link #tick} alone is not enough for anything driven by a {@code PlayerInputComponent}.
-     * The author's handlers run on the <b>frame</b> pass and write a cache; the tick pass only
-     * assembles that cache into a request. A test that ticks without ever framing is asking a
-     * component that has never been given a chance to decide anything, and gets a body that stands
-     * still — which reads exactly like the feature being broken.
+     * <p>{@link #tick} alone is not enough for anything driven by a {@code PlayerInputComponent}: the
+     * author's handlers run on the <b>frame</b> pass and write a cache, and the tick pass only
+     * assembles that cache into a request. Ticking without framing gets a body that stands still,
+     * which reads exactly like the feature being broken.
      *
      * <p>Below about 20 fps a real tick can contain no frame, which is why the two are separable at
      * all; a test that wants to model that calls {@link #tick} on its own, deliberately.
@@ -554,17 +515,16 @@ public final class ESGameTestHelpers {
     /**
      * One tick of an entity <b>and of the prefabs attached to it</b>.
      *
-     * <p>In the world those are two things: {@code Entity.tick()}, and then {@code ESEntityTicker}
-     * pumping the trees on {@code EntityTickEvent.Post}. A test that drives an entity by hand only
-     * does the first, which used to be enough because the mover was a field on the entity and ticked
-     * itself. It is a component on an attached prefab now, so a hand-driven tick that skips the pump
-     * is an entity whose mover never runs — and the symptom is every movement assertion reading zero.
+     * <p>In the world those are two things: {@code Entity.tick()}, then {@code ESEntityTicker}
+     * pumping the trees on {@code EntityTickEvent.Post}. A hand-driven {@code entity.tick()} alone
+     * never runs the mover, which is a component on an attached prefab, and every movement assertion
+     * reads zero.
      */
     public static void tick(Entity entity) {
         entity.tick();
         var handle = ESLevelRuntime.tick(entity);
-        // and publish what the components decided, which is the third thing ESEntityTicker does —
-        // a hand-driven tick that skips it is an entity whose state is never captured or saved
+        // and publish what the components decided, as ESEntityTicker does; skipped, the entity's
+        // state is never captured or saved
         if (handle != null && !entity.level().isClientSide) {
             ESStateSync.tick(entity, handle);
         }
@@ -576,10 +536,10 @@ public final class ESGameTestHelpers {
      * {@code NET} fields), read into {@code proxy} and filed under the frame — and the frame heard by
      * the level's timeline, which is what the copy is drawn from.
      *
-     * <p>⚠️ A fresh authority each call, so anything {@code said} does not set is that mover's
+     * <p>A fresh authority each call, so anything {@code said} does not set is that mover's
      * default — the location included, which is the origin. Say where the body is.
      *
-     * <p>⚠️ The timeline is the level's, and GameTests share a level. Do the hearing, the advancing
+     * <p>The timeline is the level's, and GameTests share a level. Do the hearing, the advancing
      * and the ticking in one synchronous run, and start {@link #clearFrame} past whatever an earlier
      * test left.
      */
@@ -650,12 +610,11 @@ public final class ESGameTestHelpers {
         PrefabInstance.in(clipLibrary()).host(entity).controlledBy(() -> true).adopt(instance.root());
         component.setLiveIr(() -> ir);
         component.resolveNow();
-        // ⚠️⚠️ Asked for by name, because a variable is off the wire until an author ticks Replicate.
-        // A real component reads that set out of its blueprint's `exposed` projection; this one has
-        // no asset behind it — it is handed live IR — so the set is handed over the same way. Every
-        // caller of this helper is testing the state channel and needs its vehicle to travel; a test
-        // that wanted to prove the gate would tick nothing and assert the value does NOT arrive,
-        // which is what AnimContextTest#nothingIsSentUntilSomebodyTicksIt does.
+        // Asked for by name, because a variable is off the wire until an author ticks Replicate. A
+        // real component reads that set out of its blueprint's `exposed` projection; this one is
+        // handed live IR, so the set is handed over the same way. Every caller tests the state
+        // channel and needs its vehicle to travel; the gate itself is
+        // AnimContextTest#nothingIsSentUntilSomebodyTicksIt.
         component.animContext().setReplicated(new LinkedHashSet<>(Arrays.asList(variables)));
         return component;
     }
@@ -702,10 +661,10 @@ public final class ESGameTestHelpers {
             boolean resolve) {
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
         CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
-        // ⚠️⚠️ The library goes in with the mount rather than being swapped in afterwards. This used
-        // to re-adopt the same root into a second PrefabInstance carrying `assets`, which left the
-        // component on a tree that ESEntityRuntime does not tick — so its TIMERS never advanced and
-        // every latent node inside it waited for ever, silently. See MoverPrefabs.BuiltResolver.
+        // The library goes in with the mount rather than being swapped in afterwards: re-adopting the
+        // root into a second PrefabInstance carrying `assets` leaves the component on a tree that
+        // ESEntityRuntime does not tick, so its timers never advance and every latent node inside it
+        // waits for ever, silently. See MoverPrefabs.giveBody.
         var instance = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, assets, () -> {
             var root = new ESObject();
             var fresh = new AnimationBlueprintComponent();
@@ -724,11 +683,8 @@ public final class ESGameTestHelpers {
     }
 
     /**
-     * A library holding the two clips and the skeleton the graph tests use, and nothing else.
-     *
-     * <p>Shared because two suites now build a resolved {@code AnimationBlueprintComponent} on a
-     * hand-made tree, and a second copy of this would be a second thing to keep in step with the
-     * clip names the fixtures compile against.
+     * A library holding the two clips and the skeleton the graph tests use, and nothing else; one
+     * copy, kept in step with the clip names the fixtures compile against.
      */
     public static ESAssets clipLibrary() {
         return clipAssets(ESGameTestHelpers::twoClips, ref -> null, ref -> null).build();
@@ -805,16 +761,13 @@ public final class ESGameTestHelpers {
     /**
      * How far round its structure a test's scene reaches, in blocks: its floor and the entities on and off it.
      *
-     * <p>⚠️ Every chunk that far out is forced, and ticking entities, before one of this mod's tests starts
+     * <p>Every chunk that far out is forced, and ticking entities, before one of this mod's tests starts
      * ({@code GameTestInfoMixin}, which ships and so keeps its own copy of the number — {@code TestSceneGameTest}
-     * fails when it covers less than this) — vanilla waits only for the chunks under the structure, and {@code empty}
+     * fails when it covers less than this). Vanilla waits only for the chunks under the structure, and {@code empty}
      * is one block, while {@link #buildFloor} and the bodies on it reach a dozen blocks out. A body in the next chunk
-     * over was in no lookup and no scan ("scanned false … counted by the level false, its chunk entity-ticking
-     * false"), was never ticked (a pig at (4, 2, 2) ticked zero times in a hundred whenever the test's x fell 12 or
-     * more into its chunk), or was never tracked, so no {@code EntityLeaveLevelEvent} when it was discarded —
-     * whichever test the batch's layout put near a chunk's edge (2026-08..10-04). Ticking, not merely loaded: waiting
-     * only for full chunks brought the misses straight back (2026-10-03). A scene that reaches further needs both
-     * numbers raised.
+     * over was in no lookup or scan, never ticked, or never tracked (so no {@code EntityLeaveLevelEvent} when it was
+     * discarded), in whichever test the batch's layout put near a chunk's edge. Ticking, not merely loaded: waiting
+     * only for full chunks brought the misses straight back. A scene that reaches further needs both numbers raised.
      */
     public static final int SCENE_REACH = 12;
 
@@ -865,10 +818,10 @@ public final class ESGameTestHelpers {
 
     // ---- state machines, authored the way the editor authors them
     //
-    // ⚠️ Shared rather than private to one test class. These are the ONLY route from an author's
-    // click to the IR — a state's body, a transition wire, its rule graph, the options on its Result
-    // node — so a test that hand-built the IR instead is blind to exactly the joins that break: an
-    // option written under one key on the editor side and read under another by the front-end.
+    // Shared, because the editor's models are the only route from an author's click to the IR — a
+    // state's body, a transition wire, its rule graph, the options on its Result node. A test that
+    // hand-built the IR is blind to exactly the joins that break: an option written under one key
+    // by the editor and read under another by the front-end.
 
     public static NodeModel findCustom(GraphModel model, Class<? extends Node> nodeClass) {
         for (var node : model.getNodeModels()) {

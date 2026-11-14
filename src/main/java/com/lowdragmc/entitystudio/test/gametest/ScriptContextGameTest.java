@@ -57,16 +57,14 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>What a script knows about where it runs</b> (doc 24 §5): the {@code ScriptContext} behind
- * every run, the {@code ScriptComponent} that starts runs on its lifecycle and tick, and the
- * {@code es:script} notify handler that starts one from a clip.
+ * What a script knows about where it runs (doc 24 §5): the {@code ScriptContext} behind every run, the
+ * {@code ScriptComponent} that starts runs on its lifecycle and tick, and the {@code es:script} notify handler that
+ * starts one from a clip.
  *
- * <p>All on the server, which is the one side a GameTest has. Every "is server" here therefore
- * answers yes; the client answers — autonomous versus simulated, the remote exit of
- * {@code Switch Has Authority} — are the multi-client scenario's to make.
+ * <p>All on the server, the one side a GameTest has, so every "is server" answers yes; the client answers (autonomous
+ * versus simulated, the remote exit of {@code Switch Has Authority}) are the multi-client scenario's.
  *
- * <p>GameTests rather than JUnit for the same reason as {@link PlayerScriptGameTest}: building a
- * KilaGraph blueprint needs the node registry, which comes from the ModList annotation scan.
+ * <p>Not JUnit: building a KilaGraph blueprint needs the node registry, which comes from the ModList annotation scan.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ScriptContextGameTest {
@@ -182,7 +180,6 @@ public final class ScriptContextGameTest {
 
     // ---- an entity wearing the script ----
 
-    /** A library holding one prefab — a mover and the script — and the script itself. */
     /**
      * Exposed variables (design doc 24 §12.3 item 5). A script declares {@code speed} in the
      * blackboard's Exposed scope with a default of 2 and a private {@code hidden}; the instance
@@ -333,10 +330,8 @@ public final class ScriptContextGameTest {
         ESObject weapon = new ESObject("weapon");
         component.owner().addChild(weapon);
         ESLevelRuntime.tick(entity);
-        // ⚠️ all three at once: KilaGraph used to throw on a variable whose declared default is
-        // null (DataResult.result() on a null success), which took the whole script down — the
-        // read after it never ran and the runner went silent for good. Fixed in KilaGraph
-        // 21.1.0.13.1; this is what would come back.
+        // all three at once: KilaGraph before 21.1.0.13.1 threw on a variable whose declared default is null
+        // (DataResult.result() on a null success), and the runner went silent for good
         assertTrue(
                 helper,
                 "unset, the script reads null and keeps running (failed=" + runner.hasFailed() + ", label="
@@ -408,7 +403,7 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * A reference saved in a prefab names the <b>template's</b> object; every instance gets its own
+     * A reference saved in a prefab names the template's object; every instance gets its own
      * copy of the tree, and its script must read its own copy — not the template's object, not null.
      * The copy keeps the ids ({@code ESObject.copy}), so the saved reference already names the
      * instance's own object when resolved against the instance: this is that, end to end.
@@ -511,12 +506,6 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * The rest of the object and component kit (design doc 24 §12.9): a path into the tree, the
-     * list forms, the index among several components of one type, the enabled read, the way back
-     * from a component to its object. The tree: root (this script) → brain (two script components)
-     * → hand.
-     */
-    /**
      * The latent nodes (design doc 24 §14) on the tree's timers, on the tick clock, before the
      * components: {@code Delay} completes once its seconds have passed and ignores a trigger while
      * pending; {@code Retriggerable Delay} fed every tick never completes; {@code Delay Until Next
@@ -595,9 +584,9 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Delay whose Completed leads back into it waits again</b> — Unreal's "every N seconds" loop. The run its
-     * wait came back in still carries the resume, and a node that took it a second time completed at once, round
-     * and round: the Do Once in the loop is what makes that a failure here rather than a hung server.
+     * A Delay whose Completed leads back into it waits again — Unreal's "every N seconds" loop. The run its wait came
+     * back in still carries the resume, and a node that took it a second time completed at once, round and round: the
+     * Do Once in the loop is what makes that a failure here rather than a hung server.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1054,7 +1043,7 @@ public final class ScriptContextGameTest {
     }
 
     private static boolean wired(CustomGraphModelImpl model, NodeModel from, String out, NodeModel to, String in) {
-        // ⚠️ null-safe: the wire list keeps a hole where a deleted wire was
+        // null-safe: the wire list keeps a hole where a deleted wire was
         return model.getWireModels().stream()
                 .anyMatch(w -> w != null
                         && w.getFromPort() == from.getOutputsById().get(out)
@@ -1299,8 +1288,8 @@ public final class ScriptContextGameTest {
 
     /**
      * An event that calls itself runs inside itself no deeper than Unreal's limit ({@code GScriptRecurseLimit}, 120 runs
-     * in one another — {@code ScriptCore.cpp:79, 1241}), Begin Play's own run the first of them: there the call is
-     * dropped, said once, and the flow that started it goes on; the next outermost run starts afresh (doc 52 §4.15).
+     * in one another), Begin Play's own run the first of them: there the call is dropped, said once, and the flow that
+     * started it goes on; the next outermost run starts afresh (doc 52 §4.15).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1473,18 +1462,13 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * <b>Out of the tree and back down into another one.</b> The entity is the only thing that sees
-     * across mounts (README §3.0), and until now no script node took one: a prefab could reach
-     * around inside itself and no further.
+     * Out of the tree and back down into another one: the entity is the only thing that sees across mounts (README
+     * §3.0). Two mounts on one entity, a script on the first: it gets the entity's prefabs (both roots, both mount ids),
+     * finds a component on the other mount, a tree it is not in, and asks an object which prefab it belongs to.
      *
-     * <p>Two mounts on one entity, a script on the first. It asks for
-     * <b>the entity's</b> prefabs and gets both roots and both mount ids; it asks the entity for a
-     * component of a kind and finds the one on the <b>other</b> mount, a tree it is not in; and it
-     * asks an object which prefab it belongs to and gets the mount and the asset id back.
-     *
-     * <p>Both ways of naming the entity are asserted to agree: unwired (this script's host) and
-     * wired from {@code Get Host Entity}. The wired path is the one anything the {@code mc/} library
-     * found arrives on, which is the whole point of the pin.
+     * <p>Both ways of naming the entity must agree: unwired (this script's host) and wired from
+     * {@code Get Host Entity}. The wired path is how anything the {@code mc/} library found arrives, the point of the
+     * pin.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1538,18 +1522,15 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * <b>A component search across an entity answers from the driving mount, whichever mount was
-     * attached first.</b>
+     * A component search across an entity answers from the driving mount, whichever mount was attached first.
      *
-     * <p>⚠️ The observing mount is attached <b>first</b> here, and that is the whole test: with the
-     * driving one first, "ranked by who drives" and "the first one found" give the same answer, and
-     * the test above — which attaches them that way — cannot tell them apart. {@code Find ESComponent
-     * On Entity} promised the ranking in its javadoc and its tooltip while walking
-     * {@link ESEntityRuntime#findAll}, whose contract is the opposite ("mount then document order,
-     * deliberately not ranked"), so a body's own prefab lost to a decoration attached before it.
+     * <p>The observing mount is attached first, which is the whole test: driving one first, "ranked by who drives" and
+     * "the first found" agree, as in the test above. {@code Find ESComponent On Entity} once promised the ranking while
+     * walking {@link ESEntityRuntime#findAll}, whose contract is the opposite (mount then document order, not ranked),
+     * so a body's own prefab lost to a decoration attached before it.
      *
-     * <p>Both ways in are asserted, because the node picks by <b>type id</b> rather than by Java
-     * type and that is the one that had its own copy of the walk.
+     * <p>Both ways in are asserted, because the node picks by type id rather than Java type, and that path had its own
+     * copy of the walk.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1582,8 +1563,8 @@ public final class ScriptContextGameTest {
                 MOUNT,
                 runtime.mountIdOf(byId.owner().tree()));
 
-        // ⚠️ And through the NODE, which is where the ranking was lost: it walked findAll and took
-        // the first. Both scripts on this entity run this graph, so both answers are checked.
+        // and through the node, where the ranking was lost (it walked findAll and took the first); both scripts on this
+        // entity run this graph, so both answers are checked
         ESLevelRuntime.tick(entity);
         for (String mount : runtime.mountIds()) {
             ScriptComponent scripted = runtime.instance(mount).root().getComponentInChildren(ScriptComponent.class);
@@ -1642,17 +1623,15 @@ public final class ScriptContextGameTest {
     private static final Vector3f WRITE_TO = new Vector3f(7.5f, 3.25f, 11.5f);
 
     /**
-     * <b>Every world answer is in the same space, and a world write lands where it was aimed.</b>
+     * Every world answer is in the same space, and a world write lands where it was aimed.
      *
-     * <p>⚠️ The defect this exists for: World Position came from the level matrix and World Rotation
-     * from {@code ESTransform.rotation()}, which stops at the tree's root. On a body that had turned,
-     * "spawn something at World Position facing World Rotation" then mixed two spaces and pointed the
-     * wrong way — and nothing went red, because on an unturned body the two agree. So the assertion
-     * is <b>turn the host and watch the rotation follow</b>, which only the level-space answer does.
+     * <p>The defect this exists for: World Position came from the level matrix and World Rotation from
+     * {@code ESTransform.rotation()}, which stops at the tree's root, so on a turned body "spawn at World Position facing
+     * World Rotation" mixed two spaces — invisible on an unturned body, where they agree. Hence: turn the host and watch
+     * the rotation follow, which only the level-space answer does.
      *
-     * <p>The axes are asserted against the rotation rather than against fixed numbers: a prefab's
-     * space is the host's turned by {@code MODEL_HALF_TURN}, so a hardcoded direction would be
-     * asserting that constant rather than that these six outputs agree with each other.
+     * <p>The axes are asserted against the rotation, not fixed numbers: a prefab's space is the host's turned by
+     * {@code MODEL_HALF_TURN}, and a hardcoded direction would assert that constant instead.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1683,12 +1662,10 @@ public final class ScriptContextGameTest {
         assertEq(helper, "World Rotation and Forward describe the same facing", 0f, rebuilt.distance(forward), 1e-3f);
 
         assertTrue(helper, "the world write was accepted", Boolean.TRUE.equals(runner.variable("moveOk")));
-        // ⚠️ The tolerance is a float's own resolution AT THIS DISTANCE, not a fixed epsilon. A game
-        // test's structures live seven million blocks out, where the gap between two representable
-        // floats is half a block — and a world position on a pin is a float. So what can be asserted
-        // is that the write lands within what the representation can express, which is also exactly
-        // what the node promises; a fixed 0.01 here would be asserting that this test runs near
-        // spawn. See PrefabInstance.hostToWorld for the same problem and its origin-relative answer.
+        // the tolerance is a float's resolution at this distance, not a fixed epsilon: GameTest structures can live
+        // seven million blocks out, where floats are half a block apart, and a world position on a pin is a float. A
+        // fixed 0.01 would assert that the test runs near spawn (PrefabInstance.hostToWorld answers the same problem
+        // with an origin-relative overload).
         float grain = 4f * Math.ulp((float) Math.max(Math.abs(entity.getX()), Math.abs(entity.getZ())));
         Vector3f landed = (Vector3f) runner.variable("worldPos");
         assertEq(
@@ -1699,10 +1676,9 @@ public final class ScriptContextGameTest {
                 landed.distance(WRITE_TO),
                 Math.max(1e-2f, grain));
 
-        // ⚠️ The regression itself. Nothing about the object changed; the body under it turned.
-        // ⚠️ Through the MOVER, not setYRot: a driven body's facing is its mover's, and
-        // IESEntity.esOrientation asks the mover first — vanilla's yRot is only the fallback for a
-        // body nothing is driving, so turning it here would have turned nothing and passed.
+        // the regression itself: nothing about the object changed, the body under it turned. Through the mover, not
+        // setYRot: IESEntity.esOrientation asks the mover first, and yRot is only the fallback for an undriven body, so
+        // setYRot would have turned nothing and passed.
         float before = angles.y;
         var mover = ESEntityRuntime.drivingMover(entity);
         assertTrue(helper, "the fixture's body has a mover to turn", mover != null);
@@ -1766,6 +1742,12 @@ public final class ScriptContextGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /**
+     * The rest of the object and component kit (design doc 24 §12.9): a path into the tree, the
+     * list forms, the index among several components of one type, the enabled read, the way back
+     * from a component to its object. The tree: root (this script) → brain (two script components)
+     * → hand.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theObjectAndComponentKitReachesEverythingInTheTree(GameTestHelper helper) {
@@ -1797,10 +1779,9 @@ public final class ScriptContextGameTest {
                 2f,
                 ((Number) runner.variable("allBelow")).floatValue(),
                 EPS);
-        // ⚠️ From itself counts when it carries the name asked for — the rule Find Object already
-        // had (findByName answers the root first) and which Find Objects was silently missing, so
-        // a search for the object you are standing on came back empty. The empty name above still
-        // means "what is below me", and the root is not in that answer; these two are the pair.
+        // From itself counts when it carries the name asked for, as Find Object's findByName answers the root first;
+        // Find Objects once missed it, so a search for the object you stand on came back empty. The empty name above
+        // still means "what is below me", without the root.
         assertEq(
                 helper,
                 "Find Objects named after the root itself finds it, and only it",
@@ -1827,10 +1808,9 @@ public final class ScriptContextGameTest {
                         .toList()
                         .get(1),
                 runner.variable("secondScript"));
-        // ⚠️ An empty type means "any kind", so the index counts EVERY component rather than every
-        // component of one type. The root carries the mover first and this script second, so index
-        // 1 with no type is the script — and the same index with the script's type would be
-        // nothing. A tree whose components were all one kind could not tell those apart.
+        // an empty type means "any kind", so the index counts every component: the root carries the mover then this
+        // script, so index 1 with no type is the script and with the script's type is nothing. A tree of one kind of
+        // component could not tell those apart.
         assertEq(
                 helper,
                 "Get Component with an empty type counts every kind: index 1 on the root "
@@ -2061,21 +2041,17 @@ public final class ScriptContextGameTest {
         NodeModel wrong = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 350));
         GraphAuthoring.setInputConstant(wrong, "path", "hand/brain");
         NodeModel all = GraphAuthoring.addFunction(model, ESObject.class, "findObjects", new Vector2f(0, 450));
-        // the same function asked for the name the root itself carries: the object searched from counts when it
-        // matches
+        // the same function asked for the name the root itself carries: the object searched from counts when it matches
         NodeModel rootNamed = GraphAuthoring.addFunction(model, ESObject.class, "findObjects", new Vector2f(0, 480));
         GraphAuthoring.setInputConstant(rootNamed, "name", "Root");
-        // ⚠️ …and asked for one nothing in the tree carries, so "it counts itself" cannot be read as "it always
-        // counts itself": without the name test that rule would answer this one too
+        // and for one nothing carries, so "it counts itself" cannot be read as "it always counts itself"
         NodeModel noneNamed = GraphAuthoring.addFunction(model, ESObject.class, "findObjects", new Vector2f(0, 500));
         GraphAuthoring.setInputConstant(noneNamed, "name", "NoSuchObject");
-        // and one Get Component left with NO type, which means any kind — so its index counts the
-        // mover as well as the script, and index 1 on the root is the script behind it
+        // a Get Component with no type (any kind): index 1 on the root is the script behind the mover
         NodeModel anySecond = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(300, 480));
         GraphAuthoring.setInputConstant(anySecond, "index", 1);
-        // ⚠️ …and the same index WITH the script's type, which must find nothing: the root carries
-        // one script and one mover, so this is the reading that says the type is a filter at all.
-        // Without it, a search that ignored its type argument would answer every check here.
+        // and the same index with the script's type, which must find nothing: without it a search that ignored its
+        // type argument would answer every check here
         NodeModel typedSecond =
                 GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(300, 500));
         GraphAuthoring.setInputConstant(typedSecond, "type", ScriptComponent.TYPE);
@@ -2248,7 +2224,7 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * An exposed <b>ESComponent</b> variable: set to the brain's script component, the running
+     * An exposed ESComponent variable: set to the brain's script component, the running
      * script reads that component; the component keeps it as a reference by object uuid and the
      * component's own id, which survives its NBT.
      */
@@ -2361,6 +2337,7 @@ public final class ScriptContextGameTest {
         ESAssets.installServer(ESAssets.of(library));
     }
 
+    /** A library holding one prefab — a mover and the script — and the script itself. */
     private record Library(
             CompoundTag script,
             @Nullable CompoundTag savedComponent,
@@ -2504,14 +2481,11 @@ public final class ScriptContextGameTest {
      * The whole of {@code NetRole.of} — all three branches — which is the rule {@code NetRole} and
      * {@code MovementRole} are two spellings of (doc 24 §5.2).
      *
-     * <p>⚠️ This used to read {@code assertEq("same answer from both", mover.role().name(),
-     * context.role().name())} on a hand-built context, and that comparison could not fail: on a
-     * server both sides are {@code AUTHORITY} by construction — {@code of} does not so much as look
-     * at its second argument when the level is not client-side — so it put one constant beside
-     * another. The two <i>client</i> roles, the only place the two spellings could disagree, were
-     * never reached, and cannot be from a GameTest at all, which has no client level. So this
-     * asserts the rule directly; that a real connection's two copies each report the branch this
-     * table gives them is {@code es_mp_script_role}'s.
+     * <p>Asserted on the rule directly, not by comparing a mover's role with a hand-built context's: on a server both
+     * are {@code AUTHORITY} by construction ({@code of} ignores its second argument off a client level), so that
+     * comparison could not fail. The two client roles, the only place the spellings could disagree, cannot be reached
+     * from a GameTest, which has no client level; that a real connection's two copies report the branch this table gives
+     * them is {@code es_mp_script_role}'s.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2598,7 +2572,7 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * ⭐ <b>The notify blueprint, end to end on an entity</b>: a clip notify whose handler is
+     * The notify blueprint, end to end on an entity: a clip notify whose handler is
      * {@code es:script} enters the script's {@code Anim Notify} entry with the notify's name, its
      * arguments and the animated entity — delivered by the frame's join, on the game thread, with
      * nothing hand-driven in between.

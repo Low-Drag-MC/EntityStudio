@@ -41,16 +41,12 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>Being stopped by something is an event a graph can answer</b> — Unreal's
- * {@code HandleImpact}, end to end.
+ * Being stopped by something is an event a graph can answer: Unreal's {@code HandleImpact}, end to end. Before it,
+ * every mode read {@code horizontalCollision} to repair the velocity and dropped it, so nothing could tell a body had
+ * touched a wall.
  *
- * <p>The mechanism was half present and entirely unreachable: every mode read
- * {@code horizontalCollision} to repair the velocity and then dropped it, so a body could slide
- * along a wall forever and nothing in the world could tell that it had touched one.
- *
- * <p>⚠️ The assertions that matter most here are the <b>negative</b> ones. An impact event that
- * fires on every tick a body stands on the floor is worse than no event: it is twenty callbacks a
- * second, per body, for something that never happened.
+ * <p>The assertions that matter most are the negative ones: an impact event that fires on every tick a body stands on
+ * the floor is worse than no event, twenty callbacks a second per body for something that never happened.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementImpactGameTest {
@@ -76,8 +72,8 @@ public final class MovementImpactGameTest {
         NodeModel normal = setFrom(model, "normal", entry, "normal", 1200, 0);
         GraphAuthoring.wire(model, mode, "next", normal, "trigger");
 
-        // ⭐ count = count + 1. A variable holding the LAST impact cannot say whether a second one
-        // happened, and "did this fire again" is the whole of the standing-still claim.
+        // count = count + 1: a variable holding the last impact cannot say whether a second one happened, and "did
+        // this fire again" is the whole of the standing-still claim
         var count = (VariableDeclarationModelBase) model.createVariable("count", float.class, 0f, VariableKind.LOCAL);
         var readCount = model.createVariableNode(count, new Vector2f(1200, -200), null, null);
         NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(1400, -200));
@@ -140,9 +136,8 @@ public final class MovementImpactGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The event can be picked.</b> An event an author cannot place is the failure this suite
-     * keeps finding; behaviour and reachability are two properties and only the registries answer the
-     * second — the Event node's in the menu, and the event in the list it offers.
+     * The event can be picked. Behaviour and reachability are two properties, and only the registries answer the
+     * second: the Event node in the menu, and the event in the list it offers.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -158,11 +153,11 @@ public final class MovementImpactGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A body driven into a wall tells its script which way the wall pushed back.</b>
+     * A body driven into a wall tells its script which way the wall pushed back.
      *
-     * <p>The wall is built rather than borrowed from the template's barrier: GameTest sizes its
-     * barrier to the structure, so "ran into the edge of the test" would pass for the wrong reason
-     * and would move if the template ever changed size.
+     * <p>The wall is built rather than borrowed from the template's barrier: GameTest sizes its barrier to the
+     * structure, so "ran into the edge of the test" would pass for the wrong reason and would move if the template
+     * changed size.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -193,16 +188,11 @@ public final class MovementImpactGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Standing on the floor raises nothing.</b>
+     * Standing on the floor raises nothing. Gravity pulls a standing body down every tick and the floor stops it every
+     * tick; without the grounded rule this fires every tick for every body not falling.
      *
-     * <p>Gravity pulls a standing body down every tick and the floor stops it every tick. Without
-     * the grounded rule this fires twenty times a second, for every body in the world that is not
-     * falling, and the useful events are lost in it.
-     *
-     * <p>⚠️ Counted rather than read, and settled first. A freshly spawned body has never been told
-     * it is standing on anything, so its first tick <b>is</b> a landing and reports one — which is
-     * correct, and is why the naive form of this test ("the variable is still zero") failed for a
-     * reason that had nothing to do with what it was checking.
+     * <p>Counted rather than read, and settled first: a freshly spawned body's first tick is a landing and correctly
+     * reports one, so "the variable is still zero" fails for a reason unrelated to the claim.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -228,15 +218,12 @@ public final class MovementImpactGameTest {
     }
 
     /**
-     * ⚠️ <b>A switched-off script hears nothing</b> — the same gate the tick and the montage events
-     * have.
+     * A switched-off script hears nothing, the same gate the tick and the montage events have. Without it, switching
+     * a component off stops it ticking and leaves it answering events, which reads as "the switch does not work".
      *
-     * <p>Without it, switching a component off stops it ticking and leaves it answering events,
-     * which is the half-off state that reads as "the switch does not work".
-     *
-     * <p>⚠️ The runner is captured while the component is still on: a disabled one is entitled to
-     * drop its runner, and reading the count through {@code script.runner()} afterwards would
-     * either throw or read a fresh zero — both of which would pass for the wrong reason.
+     * <p>The runner is captured while the component is still on: a disabled one may drop its runner, and reading the
+     * count through {@code script.runner()} afterwards would throw or read a fresh zero, either passing for the wrong
+     * reason.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -272,7 +259,7 @@ public final class MovementImpactGameTest {
     }
 
     /**
-     * And the tick a fall ends on <b>is</b> one: it is not grounded yet, which is what tells a
+     * And the tick a fall ends on is one: it is not grounded yet, which is what tells a
      * landing apart from standing.
      */
     @GameTest(template = "empty", timeoutTicks = 400)

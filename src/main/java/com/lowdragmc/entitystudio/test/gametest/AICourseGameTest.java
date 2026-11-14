@@ -43,10 +43,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>A body following somebody over the obstacle course</b> (doc 50 §5.11, G3c's second commit): {@link NavCourse}'s
- * stairs up and down, slab, moss carpet, shut wooden door, jump, three-block drop, ladder and water, behind a leader
- * walking it a little faster than the body walks — so the body is chasing the whole way, finding its way again every
- * time the leader gets a block further on, as a body following a player does.
+ * A body following somebody over the obstacle course (doc 50 §5.11): {@link NavCourse}'s stairs up and down, slab,
+ * moss carpet, shut wooden door, jump, three-block drop, ladder and water, behind a leader walking it a little faster
+ * than the body walks, so the body is chasing the whole way and finding its way again every time the leader gets a
+ * block further on, as a body following a player does.
  *
  * <p>The body is a script's: AI MoveTo, its Target Actor the leader. It is judged on what it does, not on what its
  * path says: it gets there, On Success once and On Fail never; no tick moves it as far as a teleport would; no two
@@ -67,9 +67,9 @@ public final class AICourseGameTest {
     private AICourseGameTest() {}
 
     /**
-     * ⭐ <b>Over the whole course after a leader, and it looks right doing it.</b> The numbers it comes out with are
-     * logged — how long, the furthest a tick moved it, the least it moved in two seconds with the leader ahead, how
-     * often it turned back — so a change that makes it worse shows before it fails.
+     * Over the whole course after a leader, and it looks right doing it. The numbers it comes out with are logged (how
+     * long, the furthest a tick moved it, the least it moved in two seconds with the leader ahead, how often it turned
+     * back) so a change that makes it worse shows before it fails.
      */
     @GameTest(template = "nav_maze", batch = "ai_course", timeoutTicks = 2000)
     @PrefixGameTestTemplate(false)
@@ -275,7 +275,7 @@ public final class AICourseGameTest {
 
     /**
      * The furthest it went back down the course, blocks along x from the furthest it had got — what a turn back the
-     * tick-by-tick count cannot see does: one slowed through a stop, or swung round a curve (review M1).
+     * tick-by-tick count cannot see does: one slowed through a stop, or swung round a curve.
      */
     private static double furthestBack(List<Vec3> track) {
         double peak = Double.NEGATIVE_INFINITY;

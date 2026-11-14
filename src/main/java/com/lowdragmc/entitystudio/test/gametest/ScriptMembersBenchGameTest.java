@@ -38,7 +38,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>What a script member node costs</b> (doc 47 §8.2) — per call, against a node that does nothing, so what is
+ * What a script member node costs (doc 47 §8.2) — per call, against a node that does nothing, so what is
  * left is the member machinery: the target, the arguments, the call, the result; and per load, against the
  * hand-written nodes members replace, since every graph a spawning entity carries is loaded node by node.
  *
@@ -47,7 +47,7 @@ import org.joml.Vector2f;
  * KilaGraph's {@code KGBench} measures: warm first, the fastest of five timed passes, allocation in a pass of its
  * own through the per-thread counter — everything warmed together and timed in turns ({@link #inTurns}).
  *
- * <p>⚠️ Wall-clock time is logged, never asserted: it is noise on a busy machine. Allocation is asserted — a member
+ * <p>Wall-clock time is logged, never asserted: it is noise on a busy machine. Allocation is asserted — a member
  * call allocates nothing beyond what a node that does nothing allocates. A load allocates by nature, so it is
  * logged only. Its own batch, so nothing runs beside it.
  */
@@ -78,7 +78,7 @@ public final class ScriptMembersBenchGameTest {
     @PrefixGameTestTemplate(false)
     public static void reportsWhatAMemberCallCosts(GameTestHelper helper) {
         ScriptMembersGameTest.Run run = ScriptMembersGameTest.run(helper, script());
-        // ⚠️ every chain really calls what it names before anything is measured: a call dropped for want of a target
+        // every chain really calls what it names before anything is measured: a call dropped for want of a target
         // allocates nothing either, and would pass the check below for the wrong reason
         for (String event : EVENTS) {
             assertTrue(helper, event + " runs", run.script().callCustomScriptEvent(event, (Map<String, Object>) null));
@@ -242,7 +242,7 @@ public final class ScriptMembersBenchGameTest {
     }
 
     /**
-     * Each body's cost, in order. ⚠️ Warmed all together and timed in turns — each pass times every body once — so
+     * Each body's cost, in order. Warmed all together and timed in turns — each pass times every body once — so
      * none is timed while the path they share is still being compiled: timed alone and first, the Noop chain came
      * out slower than a chain of member calls on top of it.
      */

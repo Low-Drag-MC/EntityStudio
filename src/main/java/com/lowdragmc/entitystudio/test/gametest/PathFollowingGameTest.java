@@ -63,7 +63,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Following paths with real ticks</b> (doc 50 §5.5, the G3b exit): a {@code studio_living} — 0.8 wide, so a
+ * Following paths with real ticks (doc 50 §5.5): a {@code studio_living} — 0.8 wide, so a
  * doorway leaves it a sixteenth and a fifth to spare — with a mover, an {@code ai_controller}, {@code path_following}
  * and {@code nav_mover}, asked to go somewhere over each kind of move: walking straight and round, up a slab and a
  * jump, down a drop, a ladder and scaffolding both ways, across water and out of it, through a door and a gate it
@@ -279,11 +279,11 @@ public final class PathFollowingGameTest {
     }
 
     /**
-     * ⭐ <b>An add-on's door</b> (doc 50 §5.10): cherry doors made keycard doors by an openable registered for them —
+     * An add-on's door (doc 50 §5.10): cherry doors made keycard doors by an openable registered for them —
      * opening one is the add-on's own area, which needs its own capability: a body with a keycard and no hand for
      * doors plans through one, opens it and shuts it behind; one with a hand for doors and no keycard stays out.
      *
-     * <p>⚠️ Its own batch: it builds the block table again, which every level's navigation is built from — nothing
+     * <p>Its own batch: it builds the block table again, which every level's navigation is built from — nothing
      * else may be building then. Cherry doors stay keycard doors for the rest of the run; nothing else uses them.
      */
     @GameTest(template = "nav_area", batch = "navigation_openables", timeoutTicks = 900)
@@ -363,8 +363,7 @@ public final class PathFollowingGameTest {
                 },
                 w -> helper.startSequence()
                         // the door's shutting rebuilds its section: asked before that is published, the search would
-                        // still
-                        // see it open
+                        // still see it open
                         .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "rebuilding after the door shut"))
                         .thenExecute(() -> {
                             Vec3 from = at(helper, 4.5, DECK + 1, 5.5);
@@ -386,11 +385,11 @@ public final class PathFollowingGameTest {
     private static volatile boolean brokenPassage;
 
     /**
-     * An add-on's openable that throws (doc 50 §5.10, second commit review round 2): its matcher on one block — a class
+     * An add-on's openable that throws (doc 50 §5.10): its matcher on one block — a class
      * its optional dependency did not bring — is taken not to match, so that block is still the built-in gate rather
      * than solid; its opening, shutting and kind of passage throwing are taken as shut, and the tick goes on.
      *
-     * <p>⚠️ Its own batch, as {@link #opensAnAddOnsDoorAsItsOpenableSays}. Warped and crimson fence gates stay this
+     * <p>Its own batch, as {@link #opensAnAddOnsDoorAsItsOpenableSays}. Warped and crimson fence gates stay this
      * add-on's for the rest of the run; nothing else uses them.
      */
     @GameTest(template = "nav_area", batch = "navigation_openables_broken")
@@ -611,7 +610,7 @@ public final class PathFollowingGameTest {
     /**
      * Asked again every tick from inside the body's own tick, as a chase written on a tick event asks: an answer lands
      * after the level's tick that follows its asking, so a request that cancelled the search out would never get one
-     * (G3b review R1) — it gets there all the same. Asked from the test's own step instead, which runs after the level
+     * — it gets there all the same. Asked from the test's own step instead, which runs after the level
      * hands its answers out, it would get there either way.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
@@ -698,8 +697,7 @@ public final class PathFollowingGameTest {
 
     /**
      * Its nav mover switched off part way: the move ends, and none is taken while it is off; its mover switched off
-     * part way: the move ends a second later, rather than waiting for ever on a mover that no longer asks
-     * (G3b review R2).
+     * part way: the move ends a second later, rather than waiting for ever on a mover that no longer asks.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 700)
     @PrefixGameTestTemplate(false)
@@ -883,7 +881,7 @@ public final class PathFollowingGameTest {
     /**
      * A body on a ledge two blocks over the one it is sent to, right beside it: not there — its feet are two blocks
      * above the other's, as Unreal measures while following. Measured to the other's middle with its half height
-     * added, it counted as there and stood on the ledge (G3b review S2).
+     * added, it once counted as there and stood on the ledge.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 500)
     @PrefixGameTestTemplate(false)
@@ -1216,7 +1214,7 @@ public final class PathFollowingGameTest {
 
     /**
      * A search that never got going — its goal on no cell — is kept too, empty, in place of the one before: shown the
-     * older one, the view would say the body has a way it has not (G3c review S1).
+     * older one, the view would say the body has a way it has not.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -1237,8 +1235,8 @@ public final class PathFollowingGameTest {
                     PathFollowingComponent.SearchRecord found = walker.following.lastSearch();
                     helper.assertTrue(found != null && found.explored().count() > 0, "that search kept");
                     // over built ground, no floor in reach: refused before any search, as Unreal's — ground known to
-                    // have none, not ground nobody knows yet (doc 50 §5.8 review T3d). Asked for on this thread, as a
-                    // search would be kept at once — one on a worker is kept a tick on at the soonest (review U9)
+                    // have none, not ground nobody knows yet (doc 50 §5.8). Asked for on this thread, as a search
+                    // would be kept at once — one on a worker is kept a tick on at the soonest
                     helper.assertTrue(
                             walker.ai
                                             .moveTo(MoveRequest.toLocation(inTheAir)
@@ -1272,7 +1270,7 @@ public final class PathFollowingGameTest {
      * one farther — and the one their crosshair is on; never their own body. And the bodies told to keep their
      * searches are those, and let go of when nobody looks.
      *
-     * <p>⚠️ Other tests' bodies in this batch may be near enough to be listed too, so this asks only after its own.
+     * <p>Other tests' bodies in this batch may be near enough to be listed too, so this asks only after its own.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 300)
     @PrefixGameTestTemplate(false)

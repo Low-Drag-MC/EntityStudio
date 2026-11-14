@@ -44,9 +44,9 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Can Character Step Up On</b> (MineBox3D doc 04 §11.2 #1, as Unreal's Mover): a vanilla mob and a body set to push walk
- * up the seesaw from its grounded end; a low crate whose collider says no is pushed along and one that says yes is stepped
- * onto; an owner answers as Unreal's pawn, asked of every part that does not say no itself.
+ * Can Character Step Up On (MineBox3D doc 04 §11.2 #1, as Unreal's Mover): a vanilla mob and a body set to push walk
+ * up the seesaw from its grounded end; a low crate whose collider says no is pushed along and one that says yes is
+ * stepped onto; an owner answers as Unreal's pawn, asked of every part that does not say no itself.
  *
  * <p>The floor's top is at y = 2. Armor stands given a player's step (theirs is 0), walked by their motion set each tick.
  */
@@ -130,7 +130,7 @@ public final class StepUpOnGameTest {
     }
 
     /**
-     * ⭐ The user's seesaw: from its grounded end a vanilla mob walks up the board, and so does a body whose mover pushes
+     * The user's seesaw: from its grounded end a vanilla mob walks up the board, and so does a body whose mover pushes
      * with its body shape — both through Minecraft's move, whose step-up used to give way to a push for any moving body.
      */
     @GameTest(template = "empty", batch = BATCH + "_seesaw", timeoutTicks = 300)

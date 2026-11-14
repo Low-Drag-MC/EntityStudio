@@ -28,7 +28,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * A montage on a server that has <b>no graph and no frame</b> (doc 24 §4.5–4.6): the tick advances
+ * A montage on a server that has no graph and no frame (doc 24 §4.5–4.6): the tick advances
  * it, its notify window opens and closes on the tick through its handler, its root motion moves
  * the tree, and it ends. Nothing here calls the frame driver — the shape a dedicated server has.
  */
@@ -43,13 +43,9 @@ public class MontageServerGameTest {
     }
 
     /**
-     * A 1 s montage over {@code clip} with a hit window at 0.2–0.4 s on its own track, sections
-     * A@0 → B@0.5. Not a wrapper of {@link ESGameTestHelpers#montageOf} but this suite's fixture
-     * built on it — named apart from the shared helper so the two cannot be mistaken.
-     *
-     * <p>The montage is named after the clip it wraps: the fixture is used with the lunge and with
-     * a swing, and calling both of them {@code lunge_montage} made a failure message name the wrong
-     * asset.
+     * A 1 s montage over {@code clip} with a hit window at 0.2–0.4 s on its own track, sections A@0 → B@0.5. Built on
+     * {@link ESGameTestHelpers#montageOf}, named apart from it so the two cannot be mistaken. The montage is named
+     * after the clip it wraps, so a failure message names the right one of the lunge and the swing.
      */
     private static Montage montageWithWindow(Clip clip) {
         return ESGameTestHelpers.montageOf(
@@ -92,15 +88,11 @@ public class MontageServerGameTest {
         var owner = component.owner();
         var pig = owner.tree().host();
         List<String> heard = new ArrayList<>();
-        // ⚠️ Where each notify fired is collected as NUMBERS beside the record, rather than printed
-        // into the record's strings. It used to be spliced in — {@code "begin:DamageWindow@" +
-        // position(montage)} — and compared against the literal {@code "begin:DamageWindow@0.2"},
-        // an exact decimal rendering of a value accumulated four ticks at a time and one ulp away
-        // from red.
-        // ⚠️ And the TICK, not only the position: the position the handler reads is the same float
-        // the assertion below reads a line later, so pinning it twice is one claim, not two. Which
-        // tick the handler ran on is the thing actually in doubt — a window that opened a tick late
-        // would still report 0.2 by the time this test looked.
+        // Where each notify fired is collected as numbers beside the record, not printed into its strings: an exact
+        // decimal rendering of a position accumulated four ticks at a time is one ulp away from red.
+        // And the tick, not only the position: the position the handler reads is the same float the assertion below
+        // reads, so pinning it twice is one claim. Which tick the handler ran on is what is in doubt; a window that
+        // opened a tick late would still report 0.2 by the time this test looked.
         List<Float> firedAt = new ArrayList<>();
         List<Integer> firedOnTick = new ArrayList<>();
         int[] ticks = {0};
@@ -189,7 +181,7 @@ public class MontageServerGameTest {
     }
 
     /**
-     * <b>Server pose evaluation</b> (doc 24 §4.6): with the switch on, the server lays the playing
+     * Server pose evaluation (doc 24 §4.6): with the switch on, the server lays the playing
      * montage over the bind pose each tick and an object bound to a joint gets a real matrix from
      * it — Unreal's {@code OnlyTickMontagesAndRefreshBonesWhenPlayingMontages}. Off, or once the
      * montage is over, the bones are handed back to their own transforms.

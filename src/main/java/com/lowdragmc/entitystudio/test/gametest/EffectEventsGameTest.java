@@ -43,7 +43,7 @@ import org.joml.Vector2f;
  * with the other body named: an effect applied to one body is told to it and to whoever applied it, a period on both,
  * and a script on the body hears the same through its entries.
  *
- * <p>⚠️ Two bodies, because a delegate that names the wrong one of them is right in every one-body test: the body that
+ * <p>Two bodies, because a delegate that names the wrong one of them is right in every one-body test: the body that
  * applies an effect to itself is its own instigator.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -127,10 +127,10 @@ public class EffectEventsGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An effect one body applies to another is told to both, each naming the other</b> — Unreal's
+     * <b>An effect one body applies to another is told to both, each naming the other</b> — Unreal's
      * {@code OnGameplayEffectAppliedDelegateToSelf} on the receiver with the instigator's ability system, and then
-     * {@code …ToTarget} on the instigator with the receiver's ({@code AbilitySystemComponent.cpp:1170-1176}); a period
-     * the same way ({@code GameplayEffect.cpp:4788-4792}).
+     * {@code …ToTarget} on the instigator with the receiver's ({@code ApplyGameplayEffectSpecToSelf}); a period the same
+     * way ({@code InternalExecutePeriodicGameplayEffect}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -181,7 +181,7 @@ public class EffectEventsGameTest {
     }
 
     /**
-     * ⚠️ <b>A source requirement asks what the applier held when it made the spec</b> — captured into it, Unreal's
+     * <b>A source requirement asks what the applier held when it made the spec</b> — captured into it, Unreal's
      * {@code CapturedSourceTags} — not what the receiver holds, which is what a spec with an applier used to be asked.
      */
     @GameTest(template = "empty")
@@ -275,9 +275,8 @@ public class EffectEventsGameTest {
     }
 
     /**
-     * ⚠️ <b>The tags an application grants on top of its effect's reach a client's copy</b> — Unreal replicates
-     * {@code DynamicGrantedTags} with the spec ({@code GameplayEffect.h:1238-1240}), and a copy holds them as it holds
-     * the effect's own.
+     * <b>The tags an application grants on top of its effect's reach a client's copy</b> — Unreal replicates
+     * {@code FGameplayEffectSpec::DynamicGrantedTags} with the spec, and a copy holds them as it holds the effect's own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

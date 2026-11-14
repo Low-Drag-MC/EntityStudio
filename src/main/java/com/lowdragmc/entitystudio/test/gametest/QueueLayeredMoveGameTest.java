@@ -27,8 +27,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Queue Layered Move finds the graph where the body's mover runs it, and a queued move can be ended by its tag</b>
- * (doc 52 §4.19.21): a body whose tree carries a library of its own — a test's, a preview's — queued a move this side's
+ * Queue Layered Move finds the graph where the body's mover runs it, and a queued move can be ended by its tag (doc 52
+ * §4.19.21): a body whose tree carries a library of its own — a test's, a preview's — queued a move this side's
  * library had and its own did not, or failed one its own had; and a move a script queued carried no tag to be cancelled
  * by.
  */
@@ -40,7 +40,7 @@ public final class QueueLayeredMoveGameTest {
     private QueueLayeredMoveGameTest() {}
 
     /**
-     * ⭐ A movement graph only the body's own library has: this side's library has not got it, the body's queue makes it;
+     * A movement graph only the body's own library has: this side's library has not got it, the body's queue makes it;
      * tagged, the move is ended by its tag (Cancel Features With Tag), and the body no longer carries it.
      */
     @GameTest(template = "empty")
@@ -63,7 +63,7 @@ public final class QueueLayeredMoveGameTest {
             helper.fail("no mover on the pig");
             return;
         }
-        // ⚠️ the fixture installs the body's library as this side's too; taken away for the asking, and put back in the
+        // the fixture installs the body's library as this side's too; taken away for the asking, and put back in the
         // same tick, so that only the body's own can answer
         ESAssets installed = ESAssets.server();
         LayeredMove made;

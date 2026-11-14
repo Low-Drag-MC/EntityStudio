@@ -47,15 +47,15 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Teams on any entity, who may hurt whom, and vanilla's targeting hearing it</b> (doc 52 §4.19.20–§4.19.21):
- * Unreal's {@code SetGenericTeamId} / {@code GetTeamAttitudeTowards} with a team named by a tag ({@link Teams}), the team
- * settings tables, Lyra's {@code CanCauseDamage} at every damage's door ({@link TeamDamageGate}), and vanilla's allies and
- * can-attack questions answering for teammates ({@code EntityMixin}, {@code LivingEntityMixin}, {@code TamableAnimalMixin},
- * {@code AbstractIllagerMixin}).
+ * Teams on any entity, who may hurt whom, and vanilla's targeting hearing it (doc 52 §4.19.20–§4.19.21): Unreal's
+ * {@code SetGenericTeamId} / {@code GetTeamAttitudeTowards} with a team named by a tag ({@link Teams}), the team
+ * settings tables, Lyra's {@code CanCauseDamage} at every damage's door ({@link TeamDamageGate}), and vanilla's allies
+ * and can-attack questions answering for teammates ({@code EntityMixin}, {@code LivingEntityMixin},
+ * {@code TamableAnimalMixin}, {@code AbstractIllagerMixin}).
  *
- * <p>⚠️ Each test its own teams: what is set while running is one table for the server, and a batch runs side by side.
- * Everything here happens in the tick it is spawned in: a body standing outside the small template is in a neighbouring
- * test's ground, which takes its entities away as it finishes.
+ * <p>Each test its own teams: what is set while running is one table for the server, and a batch runs side by side.
+ * Everything here happens in the tick it is spawned in: a body standing outside the small template is in a
+ * neighbouring test's ground, which takes its entities away as it finishes.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class TeamGameTest {
@@ -69,8 +69,8 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐ A vanilla mob put on a team is on it — by its team, its attitude to others, through a save — and put on none is on
-     * none again, nothing left on it.
+     * A vanilla mob put on a team is on it — by its team, its attitude to others, through a save — and put on none is
+     * on none again, nothing left on it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -112,9 +112,9 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A team settings table says how teams take each other</b>: a pair's row, one way or both; a team's friendly
-     * fire; what is set while running over the table, until cleared; the table taken back, the default again. And the
-     * table survives its codec.
+     * A team settings table says how teams take each other: a pair's row, one way or both; a team's friendly fire; what
+     * is set while running over the table, until cleared; the table taken back, the default again. And the table
+     * survives its codec.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -189,12 +189,12 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Vanilla's targeting leaves a teammate alone</b>, every way: a goal's choice ({@code TargetingConditions}),
-     * a brain's ({@code Sensor.isEntityAttackable}), Hurt By Target — which turns on whoever hurt it — and a target it
-     * already had, dropped when that body joins its side ({@code TargetGoal.canContinueToUse}, which asks
-     * {@code canAttack}). Each against a body of another team beside it, which it does take.
+     * Vanilla's targeting leaves a teammate alone, every way: a goal's choice ({@code TargetingConditions}), a brain's
+     * ({@code Sensor.isEntityAttackable}), Hurt By Target — which turns on whoever hurt it — and a target it already
+     * had, dropped when that body joins its side ({@code TargetGoal.canContinueToUse}, which asks {@code canAttack}).
+     * Each against a body of another team beside it, which it does take.
      *
-     * <p>⚠️ Their clocks put on: Hurt By Target goes by when the last blow came, and a body spawned this tick is at tick 0
+     * <p>Their clocks put on: Hurt By Target goes by when the last blow came, and a body spawned this tick is at tick 0
      * — the time it starts from, so a blow then is no news to it, from anybody.
      */
     @GameTest(template = "empty")
@@ -243,8 +243,8 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐ <b>A tamed animal and an illager on teams of ours answer by them</b>: vanilla answers a tamed wolf's allies
-     * question by its owner, and makes every two illagers allies — a wolf on a team, its owner on none, took its own
+     * A tamed animal and an illager on teams of ours answer by them: vanilla answers a tamed wolf's allies question by
+     * its owner, and makes every two illagers allies — a wolf on a team, its owner on none, took its own
      * teammates for strangers, and two illagers on enemy teams of ours were allies. Where either is on no team of ours,
      * vanilla's word stands.
      */
@@ -273,9 +273,9 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A teammate takes nothing</b> — from our damage or vanilla's — unless the blow says it hurts allies or the team
-     * lets its members hurt each other; another team, and a body on none, are hurt as ever, and hurt back. An attack's
-     * hit gets through when the attack strikes allies; vanilla's aiming does not.
+     * A teammate takes nothing — from our damage or vanilla's — unless the blow says it hurts allies or the team lets
+     * its members hurt each other; another team, and a body on none, are hurt as ever, and hurt back. An attack's hit
+     * gets through when the attack strikes allies; vanilla's aiming does not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -350,8 +350,8 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐ <b>A refused blow is heard by nobody</b>: the gate is first, so a body's own On Damage Incoming — any incoming
-     * listener after it — never hears a blow its side refused, as Unreal's {@code ShouldTakeDamage} turns one away before
+     * A refused blow is heard by nobody: the gate is first, so a body's own On Damage Incoming — any incoming listener
+     * after it — never hears a blow its side refused, as Unreal's {@code ShouldTakeDamage} turns one away before
      * anything reacts. One that lands is heard.
      */
     @GameTest(template = "empty")
@@ -380,10 +380,9 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐ <b>Two AI controllers on their default team</b> — none — are friends to perception, as Unreal's two NoTeam agents
-     * are; but not allies to vanilla and free to hurt each other, as two bodies on no team are. Put on one team by Set
-     * Team (their controllers'), they are allies and their blows refused — and the change is marked to go to their
-     * clients.
+     * Two AI controllers on their default team — none — are friends to perception, as Unreal's two NoTeam agents are;
+     * but not allies to vanilla and free to hurt each other, as two bodies on no team are. Put on one team by Set Team
+     * (their controllers'), they are allies and their blows refused — and the change is marked to go to their clients.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -427,8 +426,8 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐ <b>A sweep leaves a teammate out</b> ({@link AttackExclusion}) — unless the attack hits allies, or the team lets
-     * its members hurt each other; another team's is struck.
+     * A sweep leaves a teammate out ({@link AttackExclusion}) — unless the attack hits allies, or the team lets its
+     * members hurt each other; another team's is struck.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -457,7 +456,7 @@ public final class TeamGameTest {
     }
 
     /**
-     * ⭐ <b>A blast leaves a teammate out</b> as a body that cannot be damaged — not among those it reached, unhurt —
+     * A blast leaves a teammate out as a body that cannot be damaged — not among those it reached, unhurt —
      * and another team's in it is hurt; with Hit Allies the teammate is hurt too.
      */
     @GameTest(template = "empty")

@@ -37,7 +37,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A pose source's physics</b> (doc 56 §7.1, §17.13, 2d-1) — UE's skeletal mesh component's: a source that simulates
+ * A pose source's physics (doc 56 §7.1, §17.13, 2d-1) — UE's skeletal mesh component's: a source that simulates
  * falls to the floor and its pose lies there; the bodies that do not simulate follow the animation; how much of a body the
  * pose takes is its weight, in its parent's space; a part switched on alone moves alone. Each in a scene of its own (the
  * editor preview's kind), stepped by the test a drawn frame at a time.
@@ -269,8 +269,7 @@ public final class PoseSourcePhysicsGameTest {
                     "at a half the root is halfway: " + half + " / " + expected,
                     half.distance(expected) < 2e-3f);
             // UE's reason for blending in local space: every link stays on its joint, however far the physics is from
-            // the
-            // animation — taken against the parent as already blended, each would be pulled off it
+            // the animation — taken against the parent as already blended, each would be pulled off it
             Skeleton skeleton = model.skeleton();
             for (int i = 1; i < skeleton.jointCount(); i++) {
                 int parent = skeleton.joint(i).parent();
@@ -373,8 +372,7 @@ public final class PoseSourcePhysicsGameTest {
             run(scene, rig, 0.2f);
 
             // its weight edited alone, its shapes as they were: weighed from the shapes again, the nudge and the
-            // inertia
-            // stretch taken once — not on top of the last weighing
+            // inertia stretch taken once — not on top of the last weighing
             source.centerOfMassNudge.set(0, 0.05f, 0);
             source.inertiaScale.set(1, 2, 1);
             rig.physics.refresh();
@@ -566,9 +564,9 @@ public final class PoseSourcePhysicsGameTest {
                 Vector3d bindTip = rig.boneInWorld("braid_5");
                 // made at the bind pose; then the animation lifts the braid
                 raise(rig, "braid_1", 40);
-                // ⚠️ the drives are per unit of each link's own inertia (acceleration mode, UE's), so the five links
-                // turn
-                // as a slow pendulum that swings past and back: not where it is at one moment, but where it gets to
+                // the drives are per unit of each link's own inertia (acceleration mode, UE's), so the five links turn
+                // as a slow pendulum that swings past and back: measured where it gets to, not where it is at one
+                // moment
                 for (int frame = 0; frame < 3 / FRAME; frame++) {
                     run(scene, rig, FRAME);
                     toAnimation[update] = Math.min(
@@ -705,7 +703,6 @@ public final class PoseSourcePhysicsGameTest {
         helper.succeed();
     }
 
-    /** A pull of {@code hertz}, critically damped: orientation only (local), or orientation and position (world). */
     /** Whose the pulls in these tests are: a physical animation component's would be its own */
     static final Object PULLER = new Object();
 
@@ -715,6 +712,7 @@ public final class PoseSourcePhysicsGameTest {
                 bone, true, each -> rig.physics.setPhysicalAnimation(PULLER, each, data, strength));
     }
 
+    /** A pull of {@code hertz}, critically damped: orientation only (local), or orientation and position (world). */
     static PhysicalAnimationSettings pull(boolean local, float hertz) {
         PhysicalAnimationSettings settings = new PhysicalAnimationSettings();
         settings.local = local;

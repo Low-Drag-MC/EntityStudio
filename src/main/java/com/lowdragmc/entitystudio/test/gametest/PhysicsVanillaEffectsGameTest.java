@@ -23,7 +23,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
 
 /**
- * <b>What a move does besides colliding, for a body the physics moves</b> (doc 61 §3.12): a fall hurts, slime bounces it,
+ * What a move does besides colliding, for a body the physics moves (doc 61 §3.12): a fall hurts, slime bounces it,
  * a pressure plate is pressed, its steps are counted and a web slows it — by the default backend's own steps for a move
  * made without {@code Entity.move}, each beside the default backend's, on the level's own ticks. (A sneaking player kept
  * from an edge is vanilla's {@code Player} alone: no test body is one.)
@@ -33,7 +33,7 @@ public final class PhysicsVanillaEffectsGameTest {
 
     private PhysicsVanillaEffectsGameTest() {}
 
-    /** ⭐ <b>A fall hurts it as much as the default backend's</b>: five blocks onto stone. */
+    /** A fall hurts it as much as the default backend's: five blocks onto stone. */
     @GameTest(template = "empty", batch = "es_physics_fall_damage", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aFallHurtsAsTheDefaultBackends(GameTestHelper helper) {
@@ -61,7 +61,7 @@ public final class PhysicsVanillaEffectsGameTest {
                 });
     }
 
-    /** <b>A slime block bounces it back up</b> as it bounces the default backend's: the move it came down with, turned round. */
+    /** A slime block bounces it back up as it bounces the default backend's: the move it came down with, turned round. */
     @GameTest(template = "empty", batch = "es_physics_slime", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aSlimeBlockBouncesItAsTheDefaultBackends(GameTestHelper helper) {
@@ -96,7 +96,7 @@ public final class PhysicsVanillaEffectsGameTest {
         });
     }
 
-    /** <b>It presses a pressure plate it walks over</b>: the blocks it goes through are touched. */
+    /** It presses a pressure plate it walks over: the blocks it goes through are touched. */
     @GameTest(template = "empty", batch = "es_physics_plate", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void itPressesAPressurePlate(GameTestHelper helper) {
@@ -120,7 +120,7 @@ public final class PhysicsVanillaEffectsGameTest {
                 });
     }
 
-    /** <b>Its steps are counted as the default backend's</b>: the distance its footsteps fall on, six tenths a block walked. */
+    /** Its steps are counted as the default backend's: the distance its footsteps fall on, six tenths a block walked. */
     @GameTest(template = "empty", batch = "es_physics_steps", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void itsStepsAreCountedAsTheDefaultBackends(GameTestHelper helper) {
@@ -165,7 +165,7 @@ public final class PhysicsVanillaEffectsGameTest {
                 });
     }
 
-    /** <b>A web slows it</b>, as it slows the default backend's: well under half its pace on open ground. */
+    /** A web slows it, as it slows the default backend's: well under half its pace on open ground. */
     @GameTest(template = "empty", batch = "es_physics_web", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aWebSlowsIt(GameTestHelper helper) {
@@ -219,8 +219,8 @@ public final class PhysicsVanillaEffectsGameTest {
     }
 
     /**
-     * <b>A web slows it once along a wall</b> (§3.12 review M3): pushed into a wall in webs, what got along the wall is
-     * the mode's — taken up before the web, the frame's end slowing it once — as fast as the default backend's.
+     * A web slows it once along a wall: pushed into a wall in webs, what got along the wall is the mode's — taken up
+     * before the web, the frame's end slowing it once — as fast as the default backend's.
      */
     @GameTest(template = "empty", batch = "es_physics_web_wall", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -275,9 +275,9 @@ public final class PhysicsVanillaEffectsGameTest {
     }
 
     /**
-     * ⭐ <b>Its predicting copy run again in a web keeps the web's slowdown and its steps</b> (§3.12 review H1, M2): the
-     * frames run again take the slowdown each took the first time, and touch what they went through — so the frame after
-     * goes on as slowly, and the steps the run again took back are counted again.
+     * Its predicting copy run again in a web keeps the web's slowdown and its steps: the frames run again take the
+     * slowdown each took the first time, and touch what they went through — so the frame after goes on as slowly, and
+     * the steps the run again took back are counted again.
      */
     @GameTest(template = "empty", batch = "es_physics_web_resim", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)

@@ -76,10 +76,10 @@ import org.joml.Vector3f;
  * Motion warping on a body in the world (doc 34): a montage's lunge bent onto a warp target the
  * body carries, through the real component, the real notify and the real mover.
  *
- * <p>Every body here faces {@code +z} (yaw 0), so the model's {@code +x} — the lunge's direction —
- * is the world's {@code −x}, as {@code MontageMoverGameTest} checks. The driver advances the
- * montage a sixtieth and the mover a twentieth per call, so a one-second lunge is twenty calls of
- * travel; what is asserted is where the body ended up.
+ * <p>Every body here faces {@code +z} (yaw 0), so the model's {@code +x} (the lunge's direction) is the world's
+ * {@code −x}, as {@code MontageMoverGameTest} checks. These are server entities, whose montages and mover both advance
+ * by the tick, a twentieth per call, so a one-second lunge is twenty calls of travel; what is asserted is where the
+ * body ended up.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class MotionWarpingGameTest {
@@ -199,8 +199,7 @@ public class MotionWarpingGameTest {
         GraphAuthoring.setFilter(elsewhere, "target", "somebody_else");
         wire(model, elsewhere, "next", setFrom(model, "wrong", elsewhere, "target", 300, 720), "trigger");
 
-        // ⚠️ So that "no warp event arrived" and "this graph never ran at all" are different
-        // failures rather than the same null
+        // so that "no warp event arrived" and "this graph never ran at all" are different failures, not the same null
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 960));
         wire(model, tick, "next", setFrom(model, "ticked", tick, "deltaSeconds", 300, 960), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -215,11 +214,10 @@ public class MotionWarpingGameTest {
     /**
      * Ticks until the script's graph is resolved and running.
      *
-     * <p>⚠️ A script resolves its asset <b>on a tick</b>, not when the tree is built. Playing the
-     * montage before that raises the window's begin into a component that has nothing to run yet and
-     * drops it — which is not a defect (there is genuinely nothing to run) but is a way for a test to
-     * be about the wrong thing. The {@code ticked} variable is written by a {@code Tick} entry, so it
-     * separates "the graph is loaded" from "the graph is running".
+     * <p>A script resolves its asset on a tick, not when the tree is built. Playing the montage before that raises
+     * the window's begin into a component with nothing to run yet, which drops it: not a defect, but a way for a test
+     * to be about the wrong thing. The {@code ticked} variable is written by a {@code Tick} entry, so it separates
+     * "the graph is loaded" from "the graph is running".
      */
     private static void letTheScriptResolve(GameTestHelper helper) {
         assertTrue(helper, "the script component rides beside the blueprint", scripted != null);
@@ -251,10 +249,9 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * The unwarped lunge on this harness, as blocks per authored block: the test driver's frame and
-     * tick clocks do not agree exactly ({@code MontageMoverGameTest} allows the same slack), so
-     * every warped distance below is measured against a control run on the same body rather than
-     * against the authored number.
+     * The unwarped lunge on this harness, as blocks per authored block. Every warped distance below is measured against
+     * this control run on the same body rather than against the authored number, so the comparison holds whatever the
+     * harness does to the unwarped travel.
      */
     private static float controlUnit(AnimationBlueprintComponent component, Montage montage, GameTestHelper helper) {
         double x0 = body.getX();
@@ -287,8 +284,8 @@ public class MotionWarpingGameTest {
         double x0 = body.getX();
         double z0 = body.getZ();
         // facing +z, the lunge goes −x; the target is twice as far along it and two blocks to +z
-        // ⚠️ Doubles all the way: a test world sits thirteen million blocks out, where a float
-        // holds a position to a whole block — the reason every world position in the warp is a double
+        // Doubles all the way: a test world sits thirteen million blocks out, where a float holds a position to a
+        // whole block, which is why every world position in the warp is a double
         assertTrue(
                 helper,
                 "the target was set",
@@ -425,8 +422,7 @@ public class MotionWarpingGameTest {
 
     /**
      * Remove All Warp Targets takes the targets' conditions with them, and only theirs: a condition waiting on a name
-     * no target has yet stays for when one is added — Unreal's {@code RemoveAllWarpTargets}
-     * ({@code MotionWarpingComponent.cpp:832-839}).
+     * no target has yet stays for when one is added, as Unreal's {@code RemoveAllWarpTargets}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -493,15 +489,13 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * <b>The component the mover warps against is looked up per entity, and the answer is
-     * remembered</b> ({@code MovementComponent.refreshWarpSources}) — so this is the test that the
-     * memo cannot go stale.
+     * The component the mover warps against is looked up per entity and the answer remembered
+     * ({@code MovementComponent.refreshWarpSources}); this is the test that the memo cannot go stale.
      *
-     * <p>Three ways the answer changes, and only the first one moves the entity's shape epoch:
-     * a component is <b>added</b> to the live tree; a component is <b>switched off</b>
-     * ({@code Set Component Enabled} is a script node, so a body can lose its warping mid-fight);
-     * and it is switched back <b>on</b>. The last two change no structure at all, which is why only
-     * a running answer is remembered and an absent one is not remembered at all.
+     * <p>Three ways the answer changes, and only the first moves the entity's shape epoch: a component is added to
+     * the live tree; a component is switched off ({@code Set Component Enabled} is a script node, so a body can lose
+     * its warping mid-fight); and it is switched back on. The last two change no structure, which is why only a
+     * running answer is remembered and an absent one is not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -527,7 +521,7 @@ public class MotionWarpingGameTest {
                 1,
                 mover.stateEnvWarpTargetsForTest().all().size());
 
-        // ⚠️ No structural change whatsoever: the shape epoch is the same before and after
+        // No structural change whatsoever: the shape epoch is the same before and after
         added.setEnabled(false);
         frameThenTick(body);
         assertTrue(helper, "a switched-off component is let go of", mover.warpSource() == null);
@@ -549,7 +543,7 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * A body carrying <b>two</b> warping components says so once. {@code ESEntityRuntime.find} ranks
+     * A body carrying two warping components says so once. {@code ESEntityRuntime.find} ranks
      * the controlling mount first and returns one, silently; the other's targets are never read, and
      * a script writing to it would look like a warp that does nothing.
      */
@@ -582,7 +576,7 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * A component that <b>outranks</b> the remembered one replaces it, though the remembered one is
+     * A component that outranks the remembered one replaces it, though the remembered one is
      * still running — the half of the memo's key that a liveness check cannot cover.
      *
      * <p>The search returns the nearest match from the mount's root downwards, so one added to the
@@ -614,7 +608,7 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * <b>A script hears a window begin, update and end</b> — the three entry nodes end to end, which
+     * A script hears a window begin, update and end: the three entry nodes end to end, which
      * nothing else in any suite reaches.
      *
      * <p>The name filter is part of the claim: a handler aimed at another target's name never runs.
@@ -650,13 +644,12 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An interrupted montage still ends its open windows.</b>
+     * An interrupted montage still ends its open windows.
      *
-     * <p>A window ends by itself when the playhead leaves it — which a montage that is cut short
-     * never reaches. The animation layer cancels the whole root-motion move on a montage ending, so
-     * without {@code LayeredMove.onRemoved} the begin was heard and the end never was: a script that
-     * takes something on begin and gives it back on end (invulnerability during a lunge is the
-     * obvious one) keeps it for ever the first time the player is staggered mid-lunge.
+     * <p>A window ends by itself when the playhead leaves it, which a montage cut short never reaches. The animation
+     * layer cancels the whole root-motion move on a montage ending, so without {@code LayeredMove.onRemoved} the begin
+     * is heard and the end never is: a script that takes something on begin and gives it back on end (invulnerability
+     * during a lunge) keeps it for ever the first time the player is staggered mid-lunge.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -680,7 +673,7 @@ public class MotionWarpingGameTest {
         assertEq(helper, "the window is open and the script heard it", TARGET, scriptVariable("begunOn"));
         assertTrue(helper, "and has not heard it end, because it has not", scriptVariable("endedOn") == null);
 
-        // ⚠️ Not the same tick: the montage's end is dispatched by the animation update, which runs
+        // Not the same tick: the montage's end is dispatched by the animation update, which runs
         // after the mover has already drained this tick's events, so the end lands on the next one
         component.montages().stop(0f, montage);
         for (int i = 0; i < 4 && scriptVariable("endedOn") == null; i++) {
@@ -696,20 +689,15 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>And so does a body whose moves are cleared out from under it</b> — the same claim as
-     * the test above, through the <b>other</b> door.
+     * And so does a body whose moves are cleared out from under it: the same claim as the test above, through the
+     * other door.
      *
-     * <p>That one cuts the montage; this one runs what the shipped {@code Cancel Movement Effects}
-     * node runs, {@code MovementComponent.clearLayeredMoves}. They read like the same path and were
-     * not: a cancel is a request that the group's flush carries out, and flush is where a move is
-     * told it is going — while clearing used to empty the list directly and skip all of it. A lunge
-     * ended that way fired {@code On Warp Begin} and never {@code On Warp End}, and nothing was
-     * logged, because from the group's side a move that has been removed is just a move that is not
-     * there.
-     *
-     * <p>⚠️ Two branches that never met: the deferred cancel and {@code clearLayeredMoves} came from
-     * the movement line, {@code onRemoved} from the ability line. Each was right alone. Nothing
-     * failed when they were merged, which is why this test exists rather than a fix on its own.
+     * <p>That one cuts the montage; this one runs what the shipped {@code Cancel Movement Effects} node runs,
+     * {@code MovementComponent.clearLayeredMoves}. They read like the same path and were not: a cancel is a request
+     * that the group's flush carries out, and flush is where a move is told it is going, while clearing used to empty
+     * the list directly and skip all of it. A lunge ended that way fired {@code On Warp Begin} and never
+     * {@code On Warp End}, silently. The deferred cancel and {@code onRemoved} were each right alone and nothing
+     * failed when they met, which is why this test exists rather than only a fix.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -812,7 +800,7 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * ⭐ <b>A weapon's script aims its wearer's lunge</b> — Unreal's {@code AddOrUpdateWarpTargetFromComponent},
+     * A weapon's script aims its wearer's lunge: Unreal's {@code AddOrUpdateWarpTargetFromComponent},
      * {@code CreateSwitchOffDistanceCondition} and {@code AddSwitchOffCondition} as the component's own functions, the
      * target pin unwired: the body's Motion Warping component is found from the child object the script is on, as
      * the sword's lunge needs it.
@@ -946,8 +934,8 @@ public class MotionWarpingGameTest {
     }
 
     /**
-     * ⭐ <b>A script reads what a montage would do before it plays it</b> — Unreal's {@code UMotionWarpingUtilities}
-     * ({@code MotionWarpingComponent.h:69-81}) as script functions, the montage named by reference and resolved through
+     * A script reads what a montage would do before it plays it: Unreal's {@code UMotionWarpingUtilities} as script
+     * functions, the montage named by reference and resolved through
      * the script's own library, its clips with it: how far the lunge carries the body, how far it turns it, and its
      * windows. The snow sword aims every move this way (where it would land, then a target looked for there).
      */
@@ -1030,7 +1018,7 @@ public class MotionWarpingGameTest {
         GraphAuthoring.setInputConstant(toTarget, "animation", MONTAGE_REF);
         GraphAuthoring.setInputConstant(toTarget, "warpTargetName", TARGET);
         NodeModel targeted = size(model, toTarget, 300, 1500);
-        // ⚠️ the element type first: the output is defined from it
+        // the element type first: the output is defined from it
         NodeModel first = addNode(model, ListGetNode.class, new Vector2f(300, 1700));
         setOption(first, "type", MotionWarpingWindowData.class.getName());
         wire(model, toTarget, MemberNodes.RESULT, first, "list");

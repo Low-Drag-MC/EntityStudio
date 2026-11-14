@@ -22,15 +22,15 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Navigation data in a real level</b> (doc 50 G1): built on workers around an invoker, published, and
+ * Navigation data in a real level (doc 50 G1): built on workers around an invoker, published, and
  * rebuilt after an edit — the whole pipeline the builder's JUnit tests cannot reach: the block table, the
  * chunk hook, the copies, the workers, the versions.
  *
- * <p>⚠️ Each test's invoker dies on its own by the time the test would time out, whatever happens to the
+ * <p>Each test's invoker dies on its own by the time the test would time out, whatever happens to the
  * test: a test that fails half way must not leave an invoker building navigation data over its neighbours'
  * ground for the rest of the run.
  *
- * <p>⚠️ A timeout here is not much time. The test server runs its ticks as fast as it can — thousands a
+ * <p>A timeout here is not much time. The test server runs its ticks as fast as it can — thousands a
  * second — while the building runs on the workers in real time: on a loaded machine 400 ticks went by in
  * under a tenth of a second with twenty builds still queued.
  */
@@ -105,7 +105,7 @@ public final class NavigationSystemGameTest {
     }
 
     /**
-     * ⭐ <b>A course of the blocks users asked about, built and read back</b> — slab, moss carpet, fence,
+     * A course of the blocks users asked about, built and read back — slab, moss carpet, fence,
      * stairs, door, ladder, water, magma — then a slab placed on the ground, and the cell under it seen to
      * rise. It waits for the whole of its invoker's range built, the most building any test here waits for,
      * and timed out so with 400 ticks under load.
@@ -231,13 +231,13 @@ public final class NavigationSystemGameTest {
     }
 
     /**
-     * <b>Sections pinned outlive the invoker they were built for</b>, for as long as they were pinned for (doc 50
+     * Sections pinned outlive the invoker they were built for, for as long as they were pinned for (doc 50
      * §5.8: what a body going on through ground not built yet has seen is kept, or a dead end it turned back from looks
      * walkable again) — kept through range updates with no invoker near, built again when a block in them changes, and
-     * dropped at the first range update after their time is up: pinned again for longer, kept longer (V6); pinned
-     * again for less, the longer still holds (U8). Pinned by time, nothing is left behind whatever a failed step skips.
-     * It waits for its own ground built, not for all navigation to settle: other tests' building — one that failed and
-     * left its invokers to their deadline — is not its to wait for (seen: it timed out so, review U11).
+     * dropped at the first range update after their time is up: pinned again for longer, kept longer; pinned again for
+     * less, the longer still holds. Pinned by time, nothing is left behind whatever a failed step skips. It waits for
+     * its own ground built, not for all navigation to settle: other tests' building — one that failed and left its
+     * invokers to their deadline — is not its to wait for (it once timed out so).
      */
     @GameTest(template = "nav_area", batch = "navigation_pins", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -286,7 +286,7 @@ public final class NavigationSystemGameTest {
     }
 
     /**
-     * <b>Whether the ground round a place is all built</b> (after Unreal's {@code HasCompleteDataInRadius}, doc 50
+     * Whether the ground round a place is all built (after Unreal's {@code HasCompleteDataInRadius}, doc 50
      * §5.8): yes round the middle of what an invoker built, no where some of it was never built, and yes reaching
      * below the bottom of the world — nothing is built there, and nothing ever will be.
      */
@@ -316,7 +316,7 @@ public final class NavigationSystemGameTest {
     }
 
     /**
-     * <b>A change that alters nothing navigation reads costs nothing</b>: a redstone wire's power is no
+     * A change that alters nothing navigation reads costs nothing: a redstone wire's power is no
      * part of its info, so its section's version does not move — read in the same tick as the change, so
      * nothing else that happens to the level in between can make it look otherwise. A slab in the same
      * place does move it, which says the reading is not blind.
@@ -350,7 +350,7 @@ public final class NavigationSystemGameTest {
     }
 
     /**
-     * ⭐ <b>A change reaches the sections whose cells read it</b>, across section borders: magma on the last
+     * A change reaches the sections whose cells read it, across section borders: magma on the last
      * column of one section makes the next section's cell beside it dangerous; a block on a section's top
      * layer is the floor of the section above; a ceiling on a section's bottom layer is the headroom of the
      * section below. Each is placed after everything has settled, and seen in the other section.
@@ -412,7 +412,7 @@ public final class NavigationSystemGameTest {
     }
 
     /**
-     * <b>A chunk that stops being accessible takes its sections with it</b>, and they come back when it is
+     * A chunk that stops being accessible takes its sections with it, and they come back when it is
      * accessible again — what {@code ChunkMapNavMixin} reports as players come and go. Told by hand here: a
      * GameTest's chunks never leave.
      */

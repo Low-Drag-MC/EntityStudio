@@ -15,14 +15,13 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>An obstacle course for a body following somebody</b> (doc 50 §5.11, G3c's second commit) — the same every time,
- * for the GameTest, the uitest and the multi-client scenario alike, as {@link NavMaze} is for its three.
+ * An obstacle course for a body following somebody (doc 50 §5.11) — the same every time, for the GameTest, the uitest
+ * and the multi-client scenario alike, as {@link NavMaze} is for its three.
  *
  * <p>A corridor three blocks wide along +x, walled in on both sides and at both ends, high enough that nothing goes
- * over or round what is in it. In order: a start; <b>stairs up</b>, two; a <b>slab</b>, half a block and then another,
- * no jump; <b>moss carpet</b>; a <b>wooden door</b>, shut, in a wall across the corridor; a block up with no stairs —
- * <b>a jump</b>; <b>three blocks down</b>; a <b>ladder</b>, four up, the only way on; <b>stairs down</b>, three; <b>water</b>
- * two deep, its banks level with its top; the end.
+ * over or round what is in it. In order: a start; stairs up, two; a slab, half a block and then another, no jump; moss
+ * carpet; a wooden door, shut, in a wall across the corridor; a block up with no stairs — a jump; three blocks down; a
+ * ladder, four up, the only way on; stairs down, three; water two deep, its banks level with its top; the end.
  *
  * <p>Laid out in the course's own blocks: x along it, {@code 0 .. LENGTH-1}; z across, {@code 0 .. WIDTH-1}; y up from
  * its base, where the lowest floor's blocks are. Its walls stand at x {@code -1} and {@code LENGTH}, z {@code -1} and
@@ -54,10 +53,9 @@ public final class NavCourse {
      */
     public static final double LEADER_SPEED = 4.5;
     /**
-     * How far along the way the leader starts. ⚠️ Well ahead: the way climbs and drops where the body only walks on, so
+     * How far along the way the leader starts. Well ahead: the way climbs and drops where the body only walks on, so
      * the leader gains on it along the way and loses on it across — straight up the ladder it gains nothing across at
-     * all — and three blocks let the body catch it at the ladder's foot, its move over half way (obstacle course review
-     * M1).
+     * all — and three blocks let the body catch it at the ladder's foot, its move over half way.
      */
     public static final double HEAD_START = 6.0;
 
@@ -187,11 +185,11 @@ public final class NavCourse {
     }
 
     /**
-     * <b>Where somebody walking it puts their feet</b>, corner by corner along its middle: up the stairs and the slab
-     * step by step, through the door, up onto the block before going on, off the ledge before dropping, up the ladder,
-     * down the stairs, into the water and across it at its top, out up the bank, to the end. In the course's blocks.
-     * Every leg stays out of what is solid — a player walked along it is never put inside a block (obstacle course
-     * review M1: the drop's leg went through the ledge, the jump's through the block's corner).
+     * Where somebody walking it puts their feet, corner by corner along its middle: up the stairs and the slab step by
+     * step, through the door, up onto the block before going on, off the ledge before dropping, up the ladder, down the
+     * stairs, into the water and across it at its top, out up the bank, to the end. In the course's blocks. Every leg
+     * stays out of what is solid, so a player walked along it is never put inside a block (the drop's leg once went
+     * through the ledge, the jump's through the block's corner).
      */
     public static List<Vec3> way() {
         List<Vec3> way = new ArrayList<>();
@@ -255,7 +253,7 @@ public final class NavCourse {
     }
 
     /**
-     * How far a leg takes to walk, blocks. ⚠️ A drop — straight down — takes nothing: a fall is over in a few ticks,
+     * How far a leg takes to walk, blocks. A drop — straight down — takes nothing: a fall is over in a few ticks,
      * and somebody walked down one at a walk would hang in the air over it for most of a second, more than the 2.5
      * blocks a goal is put on the ground from, over the ground — and a body following them that looked for a way
      * again just then would find none and give up, as Unreal's does (a goal projected no further,

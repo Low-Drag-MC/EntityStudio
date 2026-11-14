@@ -44,7 +44,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A body's health is its ability system's</b> (doc 52 §4.18.3 item 4, the user's "有属性集就以属性集为准"): when the
+ * A body's health is its ability system's (doc 52 §4.18.3 item 4, the user's "有属性集就以属性集为准"): when the
  * sets on its ability system have {@code es:health} and {@code es:max_health}, the body starts at their numbers — once,
  * the first time, the ceiling as Minecraft's base — and from then on a change on either side is the other's: ours
  * written into Minecraft at once, Minecraft's taken back each tick. Minecraft's health bar is still what is saved.
@@ -148,7 +148,7 @@ public class BodyVitalsGameTest {
     // ---- starting ----
 
     /**
-     * ⭐ <b>A body starts at its sets' health</b>: a pig hurt to six, given an ability system whose set says two hundred
+     * A body starts at its sets' health: a pig hurt to six, given an ability system whose set says two hundred
      * and fifty of four hundred, is that — the health the set's, not its own and not full — on Minecraft's own ceiling
      * base, and marked started.
      */
@@ -167,7 +167,7 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * ⭐ <b>The default set counts too</b> — the user's ruling B: a pig given an ability system with the default sets is
+     * The default set counts too — the user's ruling B: a pig given an ability system with the default sets is
      * twenty of twenty, not its own ten, and so is an iron golem, not its hundred. A pig hurt to six whose sets have no
      * health keeps its own six of ten and is not marked; a pig with no ability system keeps its own.
      */
@@ -194,7 +194,7 @@ public class BodyVitalsGameTest {
         done(helper, given, noHealth, plain, golem);
     }
 
-    /** <b>A ceiling and no health</b>: the body starts full under it, as every new Minecraft body does. */
+    /** A ceiling and no health: the body starts full under it, as every new Minecraft body does. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void withACeilingAndNoHealthItStartsFull(GameTestHelper helper) {
@@ -209,7 +209,7 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * ⭐ <b>What is on the body already counts on top of the sets' ceiling</b> — the sets' number is Minecraft's base, as
+     * What is on the body already counts on top of the sets' ceiling — the sets' number is Minecraft's base, as
      * a base under modifiers is in Unreal: a pig under Health Boost started at four hundred is four hundred and four, and
      * four hundred when the boost ends; a pig with its ceiling tripled, as a leader zombie's is, started at the default
      * set's twenty, is sixty — not a base pushed down by the bonus until the body has one health.
@@ -240,7 +240,7 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * ⭐ <b>A body loaded from a save keeps its health and its ceiling</b> — it started once, when it first spawned;
+     * A body loaded from a save keeps its health and its ceiling — it started once, when it first spawned;
      * loading it again does not start it over at the sets' numbers, health or ceiling.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -270,7 +270,7 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * ⭐ <b>A mob that turns into another starts again</b> — a zombie turned drowned has the drowned's bases, so the mark
+     * A mob that turns into another starts again — a zombie turned drowned has the drowned's bases, so the mark
      * that the zombie started does not go with it: the drowned, which keeps the prefab, starts at the sets' numbers.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -295,7 +295,7 @@ public class BodyVitalsGameTest {
     // ---- changes on either side ----
 
     /**
-     * ⭐ <b>A permanent change to the ceiling is the body's</b> — at once, and still a few ticks later, where it used to
+     * A permanent change to the ceiling is the body's — at once, and still a few ticks later, where it used to
      * be put back to Minecraft's the next tick. Minecraft's own changes go on composing with it: Health Boost on top of
      * it, a permanent change of ours while the boost is on, and the boost wearing off, each counted once.
      */
@@ -338,7 +338,7 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * ⭐ <b>Both sides moved before the next tick</b>: a write straight into the ceiling's base — what an execution's
+     * Both sides moved before the next tick: a write straight into the ceiling's base — what an execution's
      * output does ({@code ActiveEffects}' execution pass) — and Health Boost going on, in the same tick. The next tick
      * counts each once: our hundred on Minecraft's base, the boost's four on top.
      */
@@ -360,7 +360,7 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * ⭐ <b>A level's ceiling is the body's base</b> — Unreal's {@code InitAttributeSetDefaults}, at once: what else is on
+     * A level's ceiling is the body's base — Unreal's {@code InitAttributeSetDefaults}, at once: what else is on
      * the body stays on top of it (a Health Boost is not taken in as part of the level's number), a level gained leaves
      * the health where it was, and starting over at a level refills it under the new ceiling, not the old one.
      */
@@ -394,7 +394,7 @@ public class BodyVitalsGameTest {
     // ---- a client's copy ----
 
     /**
-     * ⭐ <b>A client's copy never writes the body</b>: it is not started at its sets' numbers and does not mark the body,
+     * A client's copy never writes the body: it is not started at its sets' numbers and does not mark the body,
      * and a change to its ceiling's base is not pushed into Minecraft's — only the server's copy does either.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -421,11 +421,11 @@ public class BodyVitalsGameTest {
     // ---- a player ----
 
     /**
-     * ⭐ <b>A player who respawns is not started over</b>: the mark that it started goes with it, and Minecraft gives the
+     * A player who respawns is not started over: the mark that it started goes with it, and Minecraft gives the
      * new player the old one's attribute bases and a full health bar ({@code ServerPlayer.restoreFrom}) — so a permanent
      * change of ours outlives a death, and the player comes back full.
      *
-     * <p>⚠️ Without a prefab: a mock player's connection negotiated no channels, and a mount is sent to its own player
+     * <p>Without a prefab: a mock player's connection negotiated no channels, and a mount is sent to its own player
      * ({@code neoforge:sync_attachments}). So the mark — ours — and Minecraft's half are what is tested here; an ability
      * system loading onto a body that has the mark is {@link #aBodyLoadedFromASaveKeepsItsHealth}.
      */

@@ -36,7 +36,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>The Rigid Body node's simulation</b> (doc 56 §18, 3a): a braid on a head, the head following the animation and the
+ * The Rigid Body node's simulation (doc 56 §18, 3a): a braid on a head, the head following the animation and the
  * braid simulated, driven a frame at a time as the node drives it — World Space trails and hangs back, Component Space with
  * its space settings off moves as one with the body and with them on feels the moving, a gap starts again from the
  * animation, and only the simulated bones are written.
@@ -75,8 +75,7 @@ public final class RigidBodyNodeGameTest {
             for (PhysicsBody body : asset.bodies) {
                 body.physicsType = body.bone.equals("head") ? PhysicsType.KINEMATIC : PhysicsType.SIMULATED;
                 // UE's damping (0.01, 0) leaves a pendulum swinging for many seconds; a hanging chain's swing is its
-                // bodies'
-                // linear speed, so it is the linear damping that settles it in a test's three
+                // bodies' linear speed, so it is the linear damping that settles it in a test's three
                 body.linearDamping = 3f;
                 body.angularDamping = 1f;
             }
@@ -187,7 +186,7 @@ public final class RigidBodyNodeGameTest {
     }
 
     /**
-     * Air around where the braid hangs, {@code y} to {@code y + 3}: ⚠️ the framework leaves barriers beside a one-block test
+     * Air around where the braid hangs, {@code y} to {@code y + 3}: the framework leaves barriers beside a one-block test
      * area, and a braid hanging into one is pushed up by it.
      */
     private static void clear(GameTestHelper helper, int y) {
@@ -213,8 +212,7 @@ public final class RigidBodyNodeGameTest {
         try (Run run = new Run(RigidBodySimulationSpace.WorldSpace).in(helper, new Vec3(1.5, 4, 1.5))) {
             run.frames(120, 0);
             // straight up, nothing to tip it over: the braid is squeezed rather than folded, so the tip rises less than
-            // the
-            // stone's top is above it — through it, it would be where it hangs
+            // the stone's top is above it — through it, it would be where it hangs
             Vector3f lifted = run.offset("braid_5");
             assertTrue(helper, "the stone pushes the tip up: " + lifted, lifted.y > 0.1f);
             assertTrue(
@@ -291,8 +289,7 @@ public final class RigidBodyNodeGameTest {
             run.frames(20, 0.1);
             int held = RigidBodySimulation.liveWorlds();
             assertTrue(helper, "simulating, it holds a world", run.sim.isRunning() && held > 0);
-            // what the client's frame driver does every frame, seen or not: five seconds of the world's time pass
-            // unevaluated
+            // what the client's frame driver does every frame, seen or not: five seconds of world time pass unevaluated
             FrameTime.advanceWorld(6f);
             RigidBodySimulation.sweepIdle();
             assertTrue(

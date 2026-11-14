@@ -34,8 +34,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Target data and gameplay events on the wire</b> (doc 41 §17.10): what a client aimed at, as it
- * arrives on the server — bodies looked up again, numbers exactly as sent.
+ * Target data and gameplay events on the wire (doc 41 §17.10): what a client aimed at, as it arrives on the server —
+ * bodies looked up again, numbers exactly as sent.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class TargetDataWireGameTest {

@@ -23,16 +23,15 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Minecraft's own aiming finds our colliders</b> — doc 28 §5, through the real helper.
+ * Minecraft's own aiming finds our colliders — doc 28 §5, through the real helper.
  *
- * <p>Not a test of {@code VanillaHits} in isolation: it calls {@code ProjectileUtil} itself, which
- * is what an arrow, a snowball and the crosshair all call. If the mixin does not apply — a wrong
- * descriptor, a remap that missed, an overload hooked and the other forgotten — these go red, and
- * that is the failure mode a unit test of our own class would have been blind to.
+ * <p>Not a test of {@code VanillaHits} in isolation: it calls {@code ProjectileUtil} itself, which is what an arrow, a
+ * snowball and the crosshair all call. If the mixin does not apply — a wrong descriptor, a remap that missed, an
+ * overload hooked and the other forgotten — these go red, where a unit test of our own class would be blind.
  *
- * <p>⚠️ The volume is put <b>three blocks above the body</b> on purpose. That puts it outside the
- * pig's own bounding box, so vanilla's broad phase does not even return the pig — which is the case
- * a narrow-phase-only refinement could never have fixed, and the case a dragon's wing actually is.
+ * <p>The volume is put well above the body on purpose (see {@link #scene}): outside the pig's own bounding box, so
+ * vanilla's broad phase does not even return the pig — the case a narrow-phase-only refinement could never have fixed,
+ * and the case a dragon's wing actually is.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class VanillaHitGameTest {
@@ -44,7 +43,7 @@ public final class VanillaHitGameTest {
     /** Vanilla's own crosshair predicate. */
     private static final Predicate<Entity> PICKABLE = e -> !e.isSpectator() && e.isPickable();
 
-    /** A body carrying one hurt volume three blocks over its head, and a shooter well away from both. */
+    /** A body carrying one hurt volume six blocks over it, and a shooter well away from both. */
     private record Scene(Pig target, Pig shooter, ColliderComponent volume) {}
 
     private static Scene scene(GameTestHelper helper) {
@@ -53,7 +52,7 @@ public final class VanillaHitGameTest {
         Pig target = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         ColliderComponent volume = ColliderGameTest.mounted(helper, target, c -> {
             c.shape().radius = 0.6f;
-            // ⚠️ Six blocks up, not one or two. It has to be outside the search box a real caller
+            // Six blocks up, not one or two. It has to be outside the search box a real caller
             // builds (the line, inflated by one) AND further from the body than a player's reach,
             // or the two premises these tests rest on are quietly false — which is how the first
             // draft of this file passed its setup and proved nothing.
@@ -77,11 +76,9 @@ public final class VanillaHitGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The crosshair's overload finds a volume the body's box does not contain.</b>
-     *
-     * <p>The search box handed to vanilla is the line's own, inflated by one — exactly the shape a
-     * real caller builds — and the pig's body is nowhere near it. So vanilla's own loop has nothing
-     * to iterate, and every part of the answer comes from the collider.
+     * The crosshair's overload finds a volume the body's box does not contain. The search box handed to vanilla is the
+     * line's own, inflated by one — the shape a real caller builds — and the pig's body is nowhere near it, so
+     * vanilla's own loop has nothing to iterate and every part of the answer comes from the collider.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -131,11 +128,8 @@ public final class VanillaHitGameTest {
     }
 
     /**
-     * <b>A volume that ignores {@code es:vanilla_aim} is invisible to Minecraft's aiming</b> — a row of
-     * the response table.
-     *
-     * <p>The other direction of the same assertion, and the one that stops "always hits" from
-     * passing the two above.
+     * A volume that ignores {@code es:vanilla_aim} is invisible to Minecraft's aiming — a row of the response table.
+     * The other direction of the same assertion, which stops "always hits" from passing the two above.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -163,8 +157,8 @@ public final class VanillaHitGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Precise first, for vanilla's aim too</b> (doc 41 §18 #5): while a volume answers the aim,
-     * the body's own box is not aimed at — a line through the pig's box and nowhere near its volume
+     * Precise first, for vanilla's aim too (doc 41 §18 #5): while a volume answers the aim, the body's own box is not
+     * aimed at — a line through the pig's box and nowhere near its volume
      * meets nothing — and once no volume answers, the box does, rather than the entity becoming
      * unhittable. The second half is what a server not posing a rig relies on.
      */
@@ -198,12 +192,10 @@ public final class VanillaHitGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The server's reach check reaches a collider the body's box cannot.</b>
-     *
-     * <p>The half a player would notice as "I clicked the wing, the sword swung, nothing happened":
-     * the client picks the target and sends its id, and the server re-measures to
-     * {@code entity.getBoundingBox()}. Asserted against the body's own box first, so that the
-     * collider is doing the work rather than the player merely being close enough anyway.
+     * The server's reach check reaches a collider the body's box cannot — the half a player would notice as "I clicked
+     * the wing, the sword swung, nothing happened": the client picks the target and sends its id, and the server
+     * re-measures to {@code entity.getBoundingBox()}. Asserted against the body's own box first, so the collider is
+     * doing the work rather than the player merely being close enough anyway.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -234,7 +226,7 @@ public final class VanillaHitGameTest {
     }
 
     /**
-     * <b>A volume inside a nested prefab is within reach too</b> (doc 42 §7.1) — a dragon whose wing
+     * A volume inside a nested prefab is within reach too (doc 42 §7.1) — a dragon whose wing
      * is a prefab of its own. The reach check gathers the body's colliders by walking its trees, and
      * that walk used to stop at a nested prefab: the wing was in the level and took arrows, and a
      * player standing at it could not strike it.

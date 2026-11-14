@@ -43,7 +43,7 @@ import org.joml.Vector2f;
  * Vanilla Mob Effect and UI Data, which used to be data nothing read — and the grants that go by themselves: Give
  * Ability And Activate Once, Set Remove Ability On End, and the spec's own tags, length and stacks.
  *
- * <p>⚠️ Every "taken back" is read as the grant list, not as "the ability refuses to start": a grant left behind and
+ * <p>Every "taken back" is read as the grant list, not as "the ability refuses to start": a grant left behind and
  * refused for another reason reads the same through the second, and a grant that outlives its effect is the failure
  * here.
  */
@@ -215,7 +215,7 @@ public class EffectComponentsGameTest {
     // ---- Grant Abilities ----
 
     /**
-     * ⭐ <b>An effect's abilities come with it and go as each grant's policy says</b> — Unreal's
+     * <b>An effect's abilities come with it and go as each grant's policy says</b> — Unreal's
      * {@code UAbilitiesGameplayEffectComponent}: granted at the level the grant works out, taken away at once, left
      * alone, or taken away once the run in progress ends.
      */
@@ -264,13 +264,13 @@ public class EffectComponentsGameTest {
     }
 
     /**
-     * ⭐ <b>A cure an effect granted, started by the tag a poison grants, takes the poison off as it lands</b> — a ward
+     * <b>A cure an effect granted, started by the tag a poison grants, takes the poison off as it lands</b> — a ward
      * gives the body a cure whose trigger is {@code state.poisoned}, and the cure runs inside the poison's own
      * application (doc 33 §26.7). The poison comes off whole — neither of its two tags held, the second of which it had
      * not granted yet when the cure ran — and never bites, though it bites on application: Unreal's first bite is next
      * tick, against a handle that names nothing by then.
      *
-     * <p>⚠️ On the real body's tag counts, which do not go below none: undone part-way, the poison released the second
+     * <p>On the real body's tag counts, which do not go below none: undone part-way, the poison once released the second
      * tag before holding it, and then held it for good.
      */
     @GameTest(template = "empty")
@@ -305,16 +305,16 @@ public class EffectComponentsGameTest {
     }
 
     /**
-     * ⚠️ <b>A dormant effect's grants follow its policy, and waking grants once</b> — Unreal grants on
-     * {@code OnInhibitionChanged(false)} and removes on {@code (true)} ({@code AbilitiesGameplayEffectComponent.cpp:33-57}),
-     * and never grants what this effect granted already ({@code :84-88}). An effect that arrives dormant grants nothing
-     * until it wakes.
+     * <b>A dormant effect's grants follow its policy, and waking grants once</b> — Unreal grants on
+     * {@code OnInhibitionChanged(false)} and removes on {@code (true)} ({@code UAbilitiesGameplayEffectComponent}), and
+     * never grants what this effect granted already ({@code GrantAbilities}). An effect that arrives dormant grants
+     * nothing until it wakes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aDormantEffectsGrantsGoAndWakingGrantsOnce(GameTestHelper helper) {
         Fixture f = fixture(helper);
-        // ⚠️ reads the totem without minding it, so the totem landing asks it again and the answer stays the same
+        // reads the totem without minding it, so the totem landing asks it again and the answer stays the same
         EffectDef suspended = EffectDef.builder("estest:grant_suspended")
                 .lasting(30f)
                 .component(new EffectComponents.TargetTagRequirements(
@@ -381,8 +381,8 @@ public class EffectComponentsGameTest {
     // ---- Target Tag Requirements, answered as the tags move ----
 
     /**
-     * ⭐ <b>A tag requirement is answered as its tags move, the change announced, and nothing is left listening</b> —
-     * Unreal binds the tags it reads as the effect goes on ({@code TargetTagRequirementsGameplayEffectComponent.cpp:40-151}):
+     * <b>A tag requirement is answered as its tags move, the change announced, and nothing is left listening</b> —
+     * Unreal binds the tags it reads as the effect goes on ({@code UTargetTagRequirementsGameplayEffectComponent}):
      * a stun puts it to sleep and a cure takes it off there and then, no tick between, each change marking the body for
      * its clients as a tick's change would; a tag it does not read marks nothing; and once it is off the body has as many
      * tag listeners as before.
@@ -485,7 +485,7 @@ public class EffectComponentsGameTest {
     // ---- Apply Vanilla Mob Effect ----
 
     /**
-     * ⭐ <b>A vanilla potion effect beside a gameplay effect</b> — held as long as it, refreshed when its clock is, taken
+     * <b>A vanilla potion effect beside a gameplay effect</b> — held as long as it, refreshed when its clock is, taken
      * back with it; a potion of another level drunk meanwhile is left alone. An instant effect gives an instantaneous one.
      */
     @GameTest(template = "empty")

@@ -64,12 +64,11 @@ public class EffectNodesGameTest {
     private static final String DAMAGE_REF = "estest:damage_one";
     private static final String BUFF_REF = "estest:a_buff";
     /**
-     * ⚠️⚠️ <b>Deliberately mixed case.</b> A definition's id is its reference <b>case-folded</b>
-     * ({@code EffectDef.idOf}), so any code that compares a typed reference to an id with a plain
+     * <b>Deliberately mixed case.</b> A definition's id is its reference <b>case-folded</b>
+     * ({@code EffectDef.idOf}), so code that compares a typed reference to an id with a plain
      * {@code equals} works for every all-lowercase test asset and fails for every asset an author
-     * named with a capital letter. That is exactly how it shipped: three world assertions and a
-     * script node were all comparing raw strings, and only {@code es_gas} — whose assets are called
-     * {@code GasDemoPoison} — ever said so.
+     * named with a capital letter — which once shipped, caught only by a demo whose assets had
+     * capitals.
      */
     private static final String POISON_REF = "estest:A_Poison";
     /** Names nothing in the library — a typo, or an asset renamed under a graph that still points at it. */
@@ -107,7 +106,7 @@ public class EffectNodesGameTest {
 
     /**
      * One that lasts, stacks twice, carries an asset tag a cure can ask for, and whose magnitude is
-     * <b>the level</b> — so one effect answers four of M2's questions at once.
+     * <b>the level</b> — so one effect answers four questions at once.
      */
     private static EffectDef poison() {
         CustomMagnitudes.define(PER_LEVEL, (level, source, target, caller) -> -level);
@@ -141,7 +140,7 @@ public class EffectNodesGameTest {
                                 0f)));
     }
 
-    /** The whole of M3a as an asset: one row naming the built-in formula, nothing else. */
+    /** An execution as an asset: one row naming the built-in formula, nothing else. */
     private static EffectDef damageByExecution() {
         return EffectDef.builder(EXECUTION_REF).execution(DamageExecution.ID).build();
     }
@@ -208,8 +207,7 @@ public class EffectNodesGameTest {
         NodeModel setRefused = setFrom(model, "buffApplied", buff, MemberNodes.RESULT, 800, 0);
         wire(model, buff, "next", setRefused, "trigger");
 
-        // ⚠️ And one naming an effect the library has not got — a typo, or an asset that was
-        // renamed under a graph that still points at the old name
+        // And one naming an effect the library has not got
         NodeModel missing = applyToSelf(model, MISSING_REF, 1000, 0);
         wire(model, setRefused, "next", missing, "trigger");
         NodeModel setMissing = setFrom(model, "missingApplied", missing, MemberNodes.RESULT, 1200, 0);
@@ -285,13 +283,11 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A body is told when the WORLD hits it</b> — Unreal's {@code OnTakeAnyDamage}, and the
-     * event this project had no equivalent of at all.
+     * <b>A body is told when the WORLD hits it</b> — Unreal's {@code OnTakeAnyDamage}.
      *
-     * <p>⚠️⚠️ The damage here is dealt <b>by plain {@code hurt()}</b>, exactly as a zombie or a fall
-     * would: nothing about this hit goes through an attack window, an effect or a node. That is the
-     * whole point — {@code On Hit} fired only for our own windows and only on the attacker, so this
-     * arrival used to reach no graph anywhere in the world.
+     * <p>The damage here is dealt <b>by plain {@code hurt()}</b>, exactly as a zombie or a fall would:
+     * nothing about this hit goes through an attack window, an effect or a node. That is the point —
+     * {@code On Hit} fires only for our own windows and only on the attacker.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -320,10 +316,10 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>And it can tell our own damage apart from the world's</b> — by the source alone, since
+     * <b>And it can tell our own damage apart from the world's</b> — by the source alone, since
      * our hits are spelled with the same damage types as everybody else's.
      *
-     * <p>⚠️ The SAME damage type both times: nothing but the {@code EsDamageSource} tells them apart.
+     * <p>The SAME damage type both times: nothing but the {@code EsDamageSource} tells them apart.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -353,17 +349,16 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>"Already computed" is about ONE hit, and it is on the hit.</b>
+     * <b>"Already computed" is about ONE hit, and it is on the hit.</b>
      *
      * <p>A formula that has read this body's own armour hands Minecraft a final number, and the
-     * incoming pipeline must let that one through untouched or the mitigations come off twice
-     * (measured: nine damage against three armour arrived as 5.856 instead of 6). Other damage — thorns
-     * reflected from inside that {@code hurt()}, a graph hitting a third body — has been computed by
-     * nobody.
+     * incoming pipeline must let that one through untouched or the mitigations come off twice (nine
+     * damage against three armour arrived as 5.856 instead of 6). Other damage — thorns reflected from
+     * inside that {@code hurt()}, a graph hitting a third body — has been computed by nobody.
      *
-     * <p>⚠️⚠️ And the level's {@code generic()} source is one shared instance: the per-thread context
-     * this replaced compared sources by identity, so any generic damage arriving while ours was open
-     * — a {@code /kill}, another mod's — was waved through as ours (doc 41 §2.4).
+     * <p>And the level's {@code generic()} source is one shared instance: the per-thread context this
+     * replaced compared sources by identity, so any generic damage arriving while ours was open — a
+     * {@code /kill}, another mod's — was waved through as ours (doc 41 §2.4).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -389,15 +384,14 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A graph can refuse the damage it is offered.</b>
+     * <b>A graph can refuse the damage it is offered.</b>
      *
-     * <p>⚠️⚠️ <b>Two bodies, one hit each, and only the graph differs</b> — the same script with and
+     * <p><b>Two bodies, one hit each, and only the graph differs</b> — the same script with and
      * without a {@code Cancel Damage} wired to it. Asserting the refused one alone would pass with
      * the whole feature deleted: "no damage" is also what a broken fixture, a wrong damage source
-     * and an invulnerable pig all look like. The one that is <i>not</i> guarded is what makes the
-     * other reading mean anything.
+     * and an invulnerable pig all look like.
      *
-     * <p>⚠️ And {@code On Damaged} must not have fired on the guarded one: a refusal that still ran
+     * <p>And {@code On Damaged} must not have fired on the guarded one: a refusal that still ran
      * the after-the-fact reaction would play a hit animation for a hit that did not happen.
      */
     @GameTest(template = "empty")
@@ -466,7 +460,7 @@ public class EffectNodesGameTest {
      * <b>The sphere can be somewhere the caster is not</b> — Unreal's {@code SpherePos}, which this
      * node shipped without.
      *
-     * <p>⚠️⚠️ <b>Both directions are asserted, and neither alone is enough.</b> A pin that is read
+     * <p><b>Both directions are asserted, and neither alone is enough.</b> A pin that is read
      * but ignored leaves both spheres on the body; a pin that is always used leaves both at the
      * point. Only "the near one finds it and the far one does not, and the far one finds the other
      * and the near one does not" separates the three cases — so the victim is placed out of reach of
@@ -484,9 +478,8 @@ public class EffectNodesGameTest {
         Fixture f = fixture(helper, overlapScript(away, 2f));
         ticks(f.pig, 4);
 
-        // ⚠️⚠️ "here" has to FIND something, and it did not use to: its only assertion was that it
-        // found nothing, which a sphere sitting at the world's origin — where an unwired pin's (0,0,0)
-        // put every one of them — passes as well as one on the body does.
+        // "here" has to FIND something: "found nothing" alone is passed as well by a sphere sitting
+        // at the world's origin, where an unwired pin's (0,0,0) once put every one of them.
         List<?> here = (List<?>) f.script.runner().variable("here");
         List<?> there = (List<?>) f.script.runner().variable("there");
         assertTrue(helper, "both answers were written", here != null && there != null);
@@ -527,7 +520,7 @@ public class EffectNodesGameTest {
      * <b>The stacks pin reaches the spec</b> — Unreal's {@code Stacks} argument on
      * {@code ApplyGameplayEffectToTarget}.
      *
-     * <p>⚠️ <b>One node.</b> {@link #theLevelScalesTheMagnitudeAndTheLimitCapsTheStack} reaches two
+     * <p><b>One node.</b> {@link #theLevelScalesTheMagnitudeAndTheLimitCapsTheStack} reaches two
      * stacks by running three Apply nodes; this reaches the same two with one, which is the only
      * reading that says the pin was read at all. Both numbers are asserted because a pin that
      * silently delivered its type's zero would leave one stack and half the damage — and a zero here
@@ -557,14 +550,14 @@ public class EffectNodesGameTest {
      *   [tick]  Effect Stacks(poison) → stacks
      * </pre>
      *
-     * ⚠️ The cure runs <b>after</b> the handle has already taken the poison off, so what it reports
+     * The cure runs <b>after</b> the handle has already taken the poison off, so what it reports
      * is zero — which is the reading that separates "the query matched the poison" from "the query
      * matched everything", and the buff surviving both is the other half of the same question.
      *
-     * <p>⚠️⚠️ <b>The buff goes on first, on purpose.</b> With the poison first it is also the first
-     * entry in the body's list, so "took off the one it was handed" and "took off whatever was at
-     * the front" are the same removal and no assertion here can tell them apart — a mutation survived
-     * exactly that way. Second in, the handle has to be read for the right effect to come off.
+     * <p><b>The buff goes on first, on purpose.</b> With the poison first it is also the first entry
+     * in the body's list, so "took off the one it was handed" and "took off whatever was at the
+     * front" are the same removal and no assertion here can tell them apart. Second in, the handle has
+     * to be read for the right effect to come off.
      */
     private static CompoundTag removalScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -581,7 +574,7 @@ public class EffectNodesGameTest {
 
         NodeModel remove =
                 addFunction(model, AbilitySystemComponent.class, "removeActiveGameplayEffect", new Vector2f(900, 0));
-        // ⚠️ Wired, not typed: the handle is a number the graph was handed, and a test that typed a
+        // Wired, not typed: the handle is a number the graph was handed, and a test that typed a
         // literal 1 would pass for a node that ignored the pin and took off the first thing it found.
         wire(model, poison, MemberNodes.RESULT, remove, "handle");
         wire(model, setHandle, "next", remove, "trigger");
@@ -640,7 +633,7 @@ public class EffectNodesGameTest {
 
         NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         setOption(event, "name", STRIKE_EVENT);
-        // ⚠️ The declaration, not just the name: the event's output pins ARE its parameters, so an
+        // The declaration, not just the name: the event's output pins ARE its parameters, so an
         // event declared with none has nothing to wire the victim out of.
         setOption(
                 event,
@@ -732,7 +725,7 @@ public class EffectNodesGameTest {
     /**
      * A <b>lasting</b> effect applies too, and holds its modifier rather than moving a base.
      *
-     * <p>⚠️ The two halves are the whole difference between the durations: the instant one took a
+     * <p>The two halves are the whole difference between the durations: the instant one took a
      * health permanently, and this one raised a ceiling that will come back down when it expires —
      * without anything having to remember what the ceiling was.
      */
@@ -756,7 +749,7 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️ <b>A reference that names nothing is refused, and the graph can see that too.</b> Reporting
+     * <b>A reference that names nothing is refused, and the graph can see that too.</b> Reporting
      * it as applied is the worst of the three outcomes: the graph carries on as though the damage
      * landed, and the only evidence is a number that did not move.
      */
@@ -788,7 +781,7 @@ public class EffectNodesGameTest {
      * effect stacks, so {@code −6} says the stack multiplied it; and the third application is
      * refused, so {@code −9} would say the limit did not hold.
      *
-     * <p>⚠️ Held, not spent: the base is untouched and the current carries both stacks — which is
+     * <p>Held, not spent: the base is untouched and the current carries both stacks — which is
      * what makes a stack count something that can go back down.
      */
     @GameTest(template = "empty")
@@ -812,7 +805,7 @@ public class EffectNodesGameTest {
     /**
      * <b>A handle takes off exactly the effect it names</b>, and leaves the other one alone.
      *
-     * <p>⚠️ The buff surviving is the assertion. "Remove" that removed everything would pass every
+     * <p>The buff surviving is the assertion. "Remove" that removed everything would pass every
      * reading about the poison and be the worse bug of the two: a cure that also strips your buffs
      * looks like a balance complaint rather than a missing argument.
      */
@@ -831,8 +824,7 @@ public class EffectNodesGameTest {
                 "and nothing answers to the poison any more",
                 0,
                 ((Number) f.script.runner().variable("stacks")).intValue());
-        // ⚠️ Zero, because the handle had already taken it off — a cure that reported 1 here would
-        // be matching something other than the effect's own asset tags.
+        // Zero, because the handle had already taken it off — see removalScript.
         assertEq(
                 helper,
                 "so the cure after it found nothing left to cure",
@@ -852,7 +844,7 @@ public class EffectNodesGameTest {
     /**
      * <b>A cure takes off what matches its query and nothing else</b> — the antidote, as one node.
      *
-     * <p>⚠️ Against the effect's own <b>asset</b> tags, which is what makes "cure poison" a statement
+     * <p>Against the effect's own <b>asset</b> tags, which is what makes "cure poison" a statement
      * about which effects are poisons rather than about which bodies look poisoned.
      */
     @GameTest(template = "empty")
@@ -882,15 +874,14 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Whose numbers the effect reads</b> — the question Unreal's {@code ToTarget} and
+     * <b>Whose numbers the effect reads</b> — the question Unreal's {@code ToTarget} and
      * {@code ToSelf} exist to separate, and the one thing about {@code Apply Effect} that no
      * single-body test can fail.
      *
      * <p>The attacker's attack power is 7 and the victim's is 1, and the effect is "take the
      * <b>source's</b> attack power". Seven means the node treated the script's own body as the
-     * source; one means it read the receiver's, which is the shape a node that only ever applied to
-     * itself would grow into and the bug that would then make every scaling effect in the game read
-     * the wrong stats — while still looking like it worked.
+     * source; one means it read the receiver's — every scaling effect reading the wrong stats while
+     * still looking like it worked.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -924,13 +915,13 @@ public class EffectNodesGameTest {
     // ---- executions (M3a) ---------------------------------------------------------------------
 
     /**
-     * ⭐ <b>M3a's exit gate: the number is computed, not written down.</b> Attack power 5 against
-     * armour 2 takes 3 — and the only place the 3 exists is inside the formula.
+     * <b>The number is computed, not written down.</b> Attack power 5 against armour 2 takes 3 — and
+     * the only place the 3 exists is inside the formula.
      *
-     * <p>⚠️⚠️ <b>Two bodies, for the reason the test above it gives.</b> An execution reads the
-     * attacker on one side and the victim on the other, and on a single body those are the same
-     * container — so a formula that read armour off the <i>attacker</i> would be right by accident
-     * in every single-body test that could ever be written.
+     * <p><b>Two bodies, for the reason the test above it gives.</b> An execution reads the attacker
+     * on one side and the victim on the other, and on a single body those are the same container — so
+     * a formula that read armour off the <i>attacker</i> would be right by accident in every
+     * single-body test.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -941,13 +932,11 @@ public class EffectNodesGameTest {
         attacker.system.attributes().setBase(AttributeSets.ARMOR, 99f); // the attacker's armour is irrelevant
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         ticks(attacker.pig, 2);
-        // ⚠️⚠️ Read off <b>Minecraft's</b> health, and that is the M3b claim: an execution's damage
-        // goes through {@code hurt()}, so it is the health bar that moves, not a private number
-        // beside it.
+        // Read off Minecraft's health: an execution's damage goes through hurt(), so it is the
+        // health bar that moves, not a private number beside it.
         //
-        // ⚠️ As a <b>delta</b>, not "a pig has ten so it now has seven": nothing between the two
-        // readings ticks the world, whereas the absolute is only right while no other test fixture
-        // and no stray suffocation has touched this body first.
+        // As a delta: nothing between the two readings ticks the world, whereas an absolute is only
+        // right while nothing else (another fixture, a stray suffocation) has touched this body.
         float before = ((LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
@@ -960,11 +949,12 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️ Armour above the damage blocks it — and does not turn the hit into healing.
+     * Armour above the damage blocks it — and must not turn the hit into healing.
      *
-     * <p>⚠️⚠️ <b>The victim starts hurt on purpose</b>: at full health the max-health clamp would
-     * swallow a heal and this would pass on a formula that adds six. The mutation table proved it —
-     * see the unit test of the same name.
+     * <p>The healing half needs a hurt victim: at full health the max-health clamp swallows a heal,
+     * and a formula that adds six would pass. This victim starts at full health, so only the block is
+     * pinned here; the healing half is {@code ExecutionsTest.armourAboveTheDamageBlocksItRatherThanHealing}, which
+     * starts its victim hurt for that reason.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1002,7 +992,7 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️ And the blocked hit brings nothing with it. This is the pair that makes the previous test
+     * And the blocked hit brings nothing with it. This is the pair that makes the previous test
      * mean something: without it, a build that ignored {@code shouldTriggerConditionalEffects}
      * entirely would pass every other execution test in the project.
      */
@@ -1022,7 +1012,7 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The meta attribute is never replicated and never persists.</b> {@code es:damage} is
+     * <b>The meta attribute is never replicated and never persists.</b> {@code es:damage} is
      * a scratchpad inside one execution; a body left carrying one would send it to every client and
      * add it again the next time anything touched them.
      */
@@ -1047,14 +1037,14 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Two hits in the same tick both land.</b> Minecraft grants twenty ticks of
+     * <b>Two hits in the same tick both land.</b> Minecraft grants twenty ticks of
      * invulnerability after every hit so a sword cannot be spammed, and that rate limit belongs to
      * vanilla melee — a gameplay effect has its own (an ability's cooldown, an effect's period, an
      * attack window's re-hit time). Left on, the second hit is refused <b>silently</b>: {@code hurt}
      * returns false, no effect reports a failure, and a poison ticking faster than twice a second
      * simply does half of what it says.
      *
-     * <p>⚠️ Three and not five: two hits have to leave the pig alive, or the second one is refused
+     * <p>Three and not five: two hits have to leave the pig alive, or the second one is refused
      * for a different reason and this passes for the wrong one.
      */
     @GameTest(template = "empty")
@@ -1076,7 +1066,7 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The hit is credited to whoever swung.</b> The amount landing is only half of what a
+     * <b>The hit is credited to whoever swung.</b> The amount landing is only half of what a
      * damage source is for: the other half is the attacker on it, which is what decides the death
      * message, the kill credit, the aggro and every {@code LivingDamageEvent} listener's idea of who
      * did this. A build that passed {@code null} there takes exactly the same health off.
@@ -1097,7 +1087,7 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A hit does not overwrite our own ceiling.</b> Mirroring {@code getMaxHealth()} beside
+     * <b>A hit does not overwrite our own ceiling.</b> Mirroring {@code getMaxHealth()} beside
      * {@code getHealth()} reads like finishing the method, and it silently replaces whatever
      * {@code es:max_health} anything else was holding — a boss phase, a buff, a counter — on every
      * single hit. That direction belongs to M3b-2, which watches vanilla's attribute rather than
@@ -1127,7 +1117,7 @@ public class EffectNodesGameTest {
      * {@code es:damage} and goes out through {@code LivingEntity.heal}, so a regeneration effect
      * moves the health bar and anything watching for a heal sees one.
      *
-     * <p>⚠️ The pig is hurt first on purpose: at full health Minecraft's own ceiling swallows the
+     * <p>The pig is hurt first on purpose: at full health Minecraft's own ceiling swallows the
      * heal, and a build that healed nothing at all would read exactly the same.
      */
     @GameTest(template = "empty")

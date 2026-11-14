@@ -72,7 +72,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The ability tasks doc 33 §37.1 adds (37a1)</b> — tasks that tick, tasks that wait on the body, and Unreal 5.8's
+ * The ability tasks doc 33 §37.1 adds: tasks that tick, tasks that wait on the body, and Unreal 5.8's
  * Wait Delay, Repeat Action, the two attribute thresholds, Wait Gameplay Tag Count Change, Wait Gameplay Tag Query, Wait
  * Velocity Change and Wait Movement Mode Change, each against its source.
  */
@@ -176,10 +176,10 @@ public final class AbilityWaitTasksGameTest {
         public void cancel() {}
     }
 
-    // ---- the task tick (GameplayTask.h:170-171, 343-344; GameplayTasksComponent.cpp:258-307) ----
+    // ---- the task tick (UGameplayTask::bTickingTask / TickTask, UGameplayTasksComponent::TickComponent) ----
 
     /**
-     * ⭐⭐ <b>A task that ticks is ticked from its host's tick, never as it starts</b> — once a tick, over a copy: one
+     * A task that ticks is ticked from its host's tick, never as it starts: once a tick, over a copy; one
      * another's tick ended that tick is not ticked; one that throws is said once and ended; none once the ability ends.
      */
     @GameTest(template = "empty")
@@ -235,7 +235,7 @@ public final class AbilityWaitTasksGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>A character script's tasks tick too</b> — the general half of a task, as Unreal's tasks component ticks any. */
+    /** A character script's tasks tick too: the general half of a task, as Unreal's tasks component ticks any. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCharacterScriptsTaskTicksToo(GameTestHelper helper) {
@@ -281,7 +281,7 @@ public final class AbilityWaitTasksGameTest {
     }
 
     /**
-     * ⭐ <b>A predicted run's tasks tick on the client</b> — the ability system ticks its runs' tasks on both sides, as
+     * A predicted run's tasks tick on the client: the ability system ticks its runs' tasks on both sides, as
      * Unreal's tasks component ticks wherever the ability runs.
      */
     @GameTest(template = "empty")
@@ -304,10 +304,10 @@ public final class AbilityWaitTasksGameTest {
         helper.succeed();
     }
 
-    // ---- Wait Delay (AbilityTask_WaitDelay.cpp:21-50) ----
+    // ---- Wait Delay (AbilityTask_WaitDelay.cpp) ----
 
     /**
-     * ⭐⭐ <b>Wait Delay finishes once its time is up, each on its own</b> — no time at all is the next tick; two side by
+     * Wait Delay finishes once its time is up, each on its own: no time at all is the next tick; two side by
      * side both finish, as tasks do and the script's {@code Delay} does not; the ability's end takes its timer.
      */
     @GameTest(template = "empty")
@@ -359,10 +359,10 @@ public final class AbilityWaitTasksGameTest {
         helper.succeed();
     }
 
-    // ---- Repeat Action (AbilityTask_Repeat.cpp:14-73) ----
+    // ---- Repeat Action (AbilityTask_Repeat.cpp) ----
 
     /**
-     * ⭐⭐ <b>Repeat Action does the first at once and the rest apart, then finishes with -1</b> — none to do finishes at
+     * Repeat Action does the first at once and the rest apart, then finishes with -1: none to do finishes at
      * once; with no time between them, one a tick and it finishes, where Unreal's never would.
      */
     @GameTest(template = "empty")
@@ -460,7 +460,7 @@ public final class AbilityWaitTasksGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** ⭐ <b>From a graph</b>: each action, and the end, run their own chains with the number on the output. */
+    /** From a graph: each action, and the end, run their own chains with the number on the output. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aGraphsRepeatRunsAChainForEachAction(GameTestHelper helper) {
@@ -486,7 +486,7 @@ public final class AbilityWaitTasksGameTest {
     // ---- the attribute thresholds (AbilityTask_WaitAttributeChangeThreshold.cpp / …RatioThreshold.cpp) ----
 
     /**
-     * ⭐⭐ <b>A threshold answers as it starts, then only when the answer flips</b> — trigger once ends it at the first
+     * A threshold answers as it starts, then only when the answer flips; trigger once ends it at the first
      * flip, not at the answer it starts with.
      */
     @GameTest(template = "empty")
@@ -525,8 +525,8 @@ public final class AbilityWaitTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A ratio threshold looks a tick later, and holds with nothing to divide by</b> — a max moving before the
-     * health it caps is not taken for a crossing ({@code AbilityTask_WaitAttributeChangeRatioThreshold.h:52-53}).
+     * A ratio threshold looks a tick later, and holds with nothing to divide by: a max moving before the health it caps
+     * is not taken for a crossing (Unreal's {@code CheckAttributeTimer}, which delays the look for the same reason).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -566,7 +566,7 @@ public final class AbilityWaitTasksGameTest {
         frameThenTick(pig);
         assertEq(helper, "and a real crossing back is told", List.of("false 0.5", "true 0.2", "false 0.5"), heard);
 
-        // with nothing to divide by as it starts: 0, and not passing — Unreal's (:34-41, 100-105)
+        // with nothing to divide by as it starts: 0, and not passing, as Unreal's Activate and DoesValuePassComparison
         system.attributes().setBase(HP_MAX, 0f);
         List<String> once = new ArrayList<>();
         WaitAttributeChangeRatioThresholdTask first =
@@ -598,7 +598,7 @@ public final class AbilityWaitTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The waits watch another body they are handed</b> — its attribute, its ratio, its tag's count, its tags — and
+     * The waits watch another body they are handed (its attribute, its ratio, its tag's count, its tags) and
      * not their own; the thresholds handed a body with no ability system watch their own, as Unreal's fall back.
      */
     @GameTest(template = "empty")
@@ -676,8 +676,8 @@ public final class AbilityWaitTasksGameTest {
     // ---- the tag waits (AbilityTask_WaitGameplayTagCountChanged.cpp / …Query.cpp) ----
 
     /**
-     * ⭐⭐ <b>Every change of a tag's count is told, children included; nothing as it starts, and it never ends by
-     * itself</b> — and, not Unreal's, its listener goes with it ({@code :60} unbinds from the wrong list).
+     * Every change of a tag's count is told, children included; nothing as it starts, and it never ends by itself.
+     * Not Unreal's: its listener goes with it (Unreal's {@code OnDestroy} unbinds from the wrong list).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -717,7 +717,7 @@ public final class AbilityWaitTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A tag query triggers at once when already met, then each time it crosses in</b> — When False the other
+     * A tag query triggers at once when already met, then each time it crosses in; When False the other
      * way; only once ends it; an empty query never triggers; another body with no ability system is nothing to watch.
      * Not Unreal's: "exactly {@code a}" is not met by {@code a}'s child alone.
      */
@@ -773,14 +773,14 @@ public final class AbilityWaitTasksGameTest {
                         && !heard.contains("empty false")
                         && !heard.contains("elsewhere"));
 
-        // met at once and only once: it lets go of every tag it listened to — Unreal's never does (:90)
+        // met at once and only once: it lets go of every tag it listened to — Unreal's never does (its OnDestroy)
         int listening = system.tagListenerCount();
         WaitGameplayTagQueryTask atOnce =
                 query(run, marked, null, WaitGameplayTagQueryTask.TriggerCondition.WHEN_TRUE, true, "at once", heard);
         assertTrue(helper, "triggered and ended", heard.contains("at once") && !run.hasTask(atOnce));
         assertEq(helper, "⭐ and its listener is gone", listening, system.tagListenerCount());
 
-        // ⭐ exactly the tag, with its child held all along: its count never crosses zero, and each change is heard
+        // exactly the tag, with its child held all along: its count never crosses zero, and each change is heard
         system.removeLooseTag(MARK);
         system.addLooseTag(MARK_CHILD);
         WaitGameplayTagQueryTask exact = query(
@@ -808,7 +808,7 @@ public final class AbilityWaitTasksGameTest {
                 "⭐ and its going, its child still held",
                 heard.contains("exact gone") && !run.hasTask(exactGone) && run.hasTask(exact));
 
-        // ⭐ told among the tag's waits where Unreal tells it — the new-or-removed list, the last started first: a Wait
+        // told among the tag's waits where Unreal tells it — the new-or-removed list, the last started first: a Wait
         // Gameplay Tag Added started after it, ending the ability as it hears, leaves it unheard (Unreal's order)
         system.removeLooseTag(MARK_CHILD);
         AbilityActivation other = running(helper, system);
@@ -847,8 +847,8 @@ public final class AbilityWaitTasksGameTest {
     // ---- the movement waits (AbilityTask_WaitVelocityChange.cpp / …MovementModeChange.cpp) ----
 
     /**
-     * ⭐⭐ <b>Wait Velocity Change ticks until the body goes faster than the minimum along the direction</b> — the
-     * direction's length does not count; a direction of nothing is not met by a minimum of 0; with no mover it ends on its first tick
+     * Wait Velocity Change ticks until the body goes faster than the minimum along the direction: the direction's length
+     * does not count; a direction of nothing is not met by a minimum of 0; with no mover it ends on its first tick
      * without telling anyone.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -905,7 +905,7 @@ public final class AbilityWaitTasksGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Wait Movement Mode Change hears the change into its mode, or any change</b> — each wait on the same change
+     * Wait Movement Mode Change hears the change into its mode, or any change: each wait on the same change
      * hears it, even as an earlier one lets go as it hears; a change into another mode is not its own.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -958,9 +958,9 @@ public final class AbilityWaitTasksGameTest {
     // ---- waiting on the body: not ported (doc 33 §37.2) ----
 
     /**
-     * ⭐ <b>A run ends with its body, its waits with it</b> — why Unreal's {@code SetWaitingOnAvatar}, which cancels an
-     * ability whose task waits on an avatar that is gone ({@code AbilityTask.cpp:253-260}), has nothing to do here: the
-     * body going takes the run down, cancelled, and every task it held.
+     * A run ends with its body, its waits with it. That is why Unreal's {@code UAbilityTask::SetWaitingOnAvatar}, which
+     * cancels an ability whose task waits on an avatar that is gone, has nothing to do here: the body going takes the
+     * run down, cancelled, and every task it held.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -979,7 +979,7 @@ public final class AbilityWaitTasksGameTest {
     // ---- the nodes ----
 
     /**
-     * ⭐ <b>Each is a task node in an ability's graph and not a character script's</b> — with an output per delegate and
+     * Each is a task node in an ability's graph and not a character script's, with an output per delegate and
      * per payload field, the task's own, and no pin for the ability it waits in.
      */
     @GameTest(template = "empty")

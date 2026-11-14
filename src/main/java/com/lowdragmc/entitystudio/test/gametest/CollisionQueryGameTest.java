@@ -49,14 +49,14 @@ import org.joml.Vector3f;
  * an entity's own box and a block are met through <b>one</b> set of rules: precise first, and the
  * three filters.
  *
- * <p>⚠️ The volume tests skip when the natives are absent, like every other query test — see
+ * <p>The volume tests skip when the natives are absent, like every other query test — see
  * {@link CollisionBackendGameTest}. Bodies and blocks do not need them.
  *
- * <p>⚠️⚠️ <b>Anything that reaches sideways is filtered to this test's own body.</b> The template is
+ * <p><b>Anything that reaches sideways is filtered to this test's own body.</b> The template is
  * one block and the scenes are laid a few blocks apart, so a pig from the next scene stands a block
- * from this one: a sphere of 1.5 around a pig found it, once bodies became answers (doc 41), and the
- * test reported three things where it made two. A filter to the test's own entity still lets a wrong
- * answer about <i>that</i> entity through — its box, a volume too many — which is what is asserted.
+ * from this one (a sphere of 1.5 around a pig found it). A filter to the test's own entity still
+ * lets a wrong answer about <i>that</i> entity through — its box, a volume too many — which is what
+ * is asserted.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionQueryGameTest {
@@ -70,12 +70,10 @@ public final class CollisionQueryGameTest {
      * One body carrying two hurt volumes, stacked — {@code high} at three blocks up and {@code low}
      * at one.
      *
-     * <p>⚠️ <b>Stacked, and cast at from above, because game test scenes share one level and the
-     * collision world is per level.</b> A horizontal ray is the obvious way to line two volumes up
-     * and it runs straight into the neighbouring test's scene: written that way first, three of
-     * these reported one contact too many, and every one of the extras belonged to somebody else's
-     * pig six blocks along. Nothing is ever above a scene, so a vertical cast can only meet what
-     * this test put there.
+     * <p><b>Stacked, and cast at from above, because game test scenes share one level and the
+     * collision world is per level.</b> A horizontal ray runs into the neighbouring test's scene
+     * (written that way first, three of these met another scene's pig six blocks along). Nothing is
+     * ever above a scene, so a vertical cast can only meet what this test put there.
      */
     private record Stack(Pig body, ColliderComponent high, ColliderComponent low) {}
 
@@ -122,17 +120,12 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>An overlapping volume does not stop a cast</b>, and the one behind it is still met.
+     * <b>An overlapping volume does not stop a cast</b>, and the one behind it is still met.
      *
      * <p>The assertion this whole multi-hit path exists for, and the one that a nearest-hit cast
      * cannot pass: with both volumes merely overlapping, a cast through both must report
-     * <b>both</b>, in order.
-     *
-     * <p>⚠️ It is also what <b>verifies Box3D's callback contract</b>, which the bindings do not
-     * write down. {@code ReportHit} steers the cast by its return value, and this project is
-     * relying on {@code -1} meaning "ignore and carry on unclipped" — read off Box2D v3, which this
-     * is a port of, rather than measured. If that is wrong, this test says so instead of a sword
-     * quietly stopping at the first thing it grazed.
+     * <b>both</b>, in order. A native cast that stopped at the first thing it grazed fails here
+     * rather than as a sword that quietly stops on a cape.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -164,7 +157,7 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>{@code BLOCK} ends the cast where it stands</b> — nothing behind it is met.
+     * <b>{@code BLOCK} ends the cast where it stands</b> — nothing behind it is met.
      *
      * <p>The other half, and the half that proves the clip actually happens: with the <i>near</i>
      * volume blocking, the far one must be absent. A callback that reported everything regardless
@@ -260,13 +253,11 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A blocker hides everything behind it, and the overlaps in front of it stay.</b>
+     * <b>A blocker hides everything behind it, and the overlaps in front of it stay.</b>
      *
-     * <p>The truncation was once done by returning "stop" from the sink <b>during</b> Box3D's tree walk,
-     * which is not ordered by distance ({@link #fanned}): the cast ended at whichever blocking volume the
-     * tree reached first and reported, sorted and blameless-looking, a list with things in it that were
-     * <i>behind</i> the blocker. The cast reports nearest first now, and the query still collects
-     * everything and cuts by time.
+     * <p>The cut was once made by returning "stop" from the sink <b>during</b> Box3D's tree walk, which
+     * is not ordered by distance ({@link #fanned}), so the answer held things <i>behind</i> the blocker.
+     * The cast reports nearest first now, and the query still collects everything and cuts by time.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -311,7 +302,7 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "and it is that volume", fan.get(0), hits.get(0).volume());
         assertTrue(helper, "reported as blocking", hits.get(0).blocking());
 
-        // ---- (b) ⭐ the blocker is NOT the nearest ----
+        // ---- (b) the blocker is NOT the nearest ----
         //
         // Doc 28's own example: an arrow that stops at a shield has still passed through the cape in
         // front of it.
@@ -447,8 +438,8 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A volume on a prefab put in the level by itself is in the collision world, where it stands</b> — found
-     * by a query there, with no entity behind it. ⚠️ It took its level from the entity under its tree, and had
+     * <b>A volume on a prefab put in the level by itself is in the collision world, where it stands</b> — found
+     * by a query there, with no entity behind it. It once took its level from the entity under its tree, and had
      * none: every tick it let go of its volume, and nothing ever found it.
      */
     @GameTest(template = "empty")
@@ -516,9 +507,9 @@ public final class CollisionQueryGameTest {
                 stack.low(),
                 hits.get(0).volume());
 
-        // ⚠️ And back again, which is the half that proves the filter is REBUILT rather than only
-        // read: the volume was already in the world when the table changed, and its native filter
-        // is fixed at creation. Editing the table and seeing nothing happen is what this catches.
+        // And back again, the half that proves the filter is REBUILT rather than only read: the
+        // volume was already in the world when the table changed, and its native filter is fixed at
+        // creation. Editing the table and seeing nothing happen is what this catches.
         stack.high().setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.OVERLAP);
         ESGameTestHelpers.tick(stack.body());
         assertEq(
@@ -530,15 +521,13 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A scaled object scales its volume</b> — the size as well as the place.
+     * <b>A scaled object scales its volume</b> — the size as well as the place.
      *
      * <p>Unity scales a collider by its Transform's lossy scale and Unreal by the component's world
-     * scale; this does the same through {@code ColliderComponent.worldScale}. ⚠️ The half that is
-     * easy to get wrong is the <b>size</b>: a version of this took the object's position and heading
-     * and handed the physics world the authored radius, so a volume on a scaled bone moved with it
-     * and stayed the size it was typed at. Nothing said so — the queries all passed, the outline was
-     * drawn at the number in the field, and the only symptom was a hurt box that did not match the
-     * model it was on.
+     * scale; this does the same through {@code ColliderComponent.worldScale}. The half that is easy to
+     * get wrong is the <b>size</b>: a version once handed the physics world the authored radius, so a
+     * volume on a scaled bone moved with it and stayed the size it was typed at, with nothing to show
+     * for it but a hurt box that did not match its model.
      *
      * <p>Measured where it can only be the size: a point a quarter of a block outside the authored
      * sphere and a quarter inside the doubled one.
@@ -553,10 +542,9 @@ public final class CollisionQueryGameTest {
         CollisionProfiles.bootstrap();
         ESGameTestHelpers.buildFloor(helper);
         Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
-        // ⚠️ The place is on the OBJECT and the offset is ZERO, which is what makes this a test about
-        // size. Put the height on the collider's offset instead and scaling the object moves the
-        // volume as well as growing it — correctly, since an offset is a distance in the object's own
-        // space — and a probe at a fixed point then cannot tell "it grew" from "it moved".
+        // The place is on the OBJECT and the offset is ZERO, which makes this a test about size: an
+        // offset is a distance in the object's own space, so scaling would move the volume as well as
+        // grow it, and a probe at a fixed point could not tell "it grew" from "it moved".
         var tree = MoverPrefabs.giveBody(body, () -> {
             var root = new ESObject("body");
             var carrier = new ESObject("Ball");
@@ -581,7 +569,7 @@ public final class CollisionQueryGameTest {
                 "nothing is there at the authored radius of 0.4",
                 volumesAt(body, probe, justOutside).isEmpty());
 
-        // ⚠️ Two ticks: the volume is rebuilt at its new size on the tick after the scale changed.
+        // Two ticks: the volume is rebuilt at its new size on the tick after the scale changed.
         ball.owner().transform().localScale(2f, 2f, 2f);
         ESGameTestHelpers.tick(body);
         ESGameTestHelpers.tick(body);
@@ -606,14 +594,13 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A scale that differs per axis stretches a box along that axis and nowhere else — and keeps a
+     * <b>A scale that differs per axis stretches a box along that axis and nowhere else — and keeps a
      * sphere a sphere</b>, of its smallest axis: Unreal's shape components ({@code GetScaledBoxExtent},
      * {@code USphereComponent::GetShapeScale}).
      *
-     * <p>⚠️ It used to take the largest axis for every shape. A box scaled (1, 3, 1) to make a blade went
-     * into the world as a cube three times the size — as wide as it was long — and F3+B drew the cube
-     * while the editor drew the blade. Both probes beside the blade and the one along the ball's long
-     * axis met a volume that is not there.
+     * <p>It used to take the largest axis for every shape: a box scaled (1, 3, 1) to make a blade went
+     * into the world as a cube as wide as it was long, and F3+B drew the cube while the editor drew the
+     * blade.
      *
      * <p>Probed along each collider's own axes, from where the world put it, so the body's heading and
      * the prefab's half turn cannot be what decides.
@@ -688,10 +675,10 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>A shape edited in place is the shape in the world</b> — {@code shape()} is the component's to be
+     * <b>A shape edited in place is the shape in the world</b> — {@code shape()} is the component's to be
      * edited, and the volume is made again at the next tick from what it now says.
      *
-     * <p>⚠️ The volume was keyed on its filter and scale and never on its shape: an edited radius was the
+     * <p>The volume was once keyed on its filter and scale and never on its shape: an edited radius was the
      * one its own queries asked with, while everything else met the old one.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -745,12 +732,12 @@ public final class CollisionQueryGameTest {
     // ---- one set of rules for volumes, bodies and blocks (doc 41 §3.4, §5) ----
 
     /**
-     * ⭐⭐⭐ <b>Precise first</b>: an entity with a live volume answering the question is met by that
+     * <b>Precise first</b>: an entity with a live volume answering the question is met by that
      * volume and never by its box — so a line through the box that misses both spheres meets
      * nothing — and the moment its volumes are gone (switched off here; a server not posing a rig in
      * the game) the box answers instead of nothing.
      *
-     * <p>⚠️ The line is inside the box and outside the spheres by construction, and that is
+     * <p>The line is inside the box and outside the spheres by construction, and that is
      * asserted: a line that also grazed a sphere would pass the first half for the wrong reason.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -849,7 +836,7 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A wall stops a blade</b> and nothing behind it is in the answer; leave blocks out and the
+     * <b>A wall stops a blade</b> and nothing behind it is in the answer; leave blocks out and the
      * pig behind it is.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -919,7 +906,7 @@ public final class CollisionQueryGameTest {
      * boxes (neither side answers the other), so precise first does not apply — it finds the entity's
      * own box.
      *
-     * <p>⚠️ Then one hurt box is made to answer triggers. It is still not met — the trigger's own table
+     * <p>Then one hurt box is made to answer triggers. It is still not met — the trigger's own table
      * ignores hurt boxes, and a meeting is the weaker of the two answers — and, the half that is easy
      * to get wrong, the body is <b>still</b> met: precise first yields only to a volume the query would
      * actually meet. Asking only "does a volume answer the channel" would leave this entity invisible
@@ -987,10 +974,10 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A ray that starts inside a volume meets it first, where it starts</b> — Unreal's initial
+     * <b>A ray that starts inside a volume meets it first, where it starts</b> — Unreal's initial
      * overlap for a raycast: time zero, starting penetrating, facing back along the ray
-     * ({@code CollisionConversions.cpp:378–421}). Whatever it was told about initial overlaps: only a
-     * sweep's filter ever discards one ({@code CollisionQueryFilterCallback.cpp:211–219}).
+     * ({@code ConvertQueryImpactHitImp}). Whatever it was told about initial overlaps: only a sweep's
+     * filter ever discards one ({@code FCollisionQueryFilterCallback::PostFilterImp}).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1043,9 +1030,9 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>A sweep told not to find initial overlaps leaves out what it starts in</b> — a volume and a
+     * <b>A sweep told not to find initial overlaps leaves out what it starts in</b> — a volume and a
      * body alike — and still meets what it travels into. Unreal's {@code bFindInitialOverlaps}, which
-     * until now changed nothing but the volumes, and those only by accident of Box3D's own casts.
+     * once changed nothing but the volumes, and those only by accident of Box3D's own casts.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1112,7 +1099,7 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A sweep meets the blocks with its shape</b> (doc 41 §16.1 #7) — Unreal's sweep against static
+     * <b>A sweep meets the blocks with its shape</b> (doc 41 §16.1 #7) — Unreal's sweep against static
      * geometry: a sphere dropped onto the floor stops with its middle a radius above it, one sent at a wall runs
      * into it a radius short of its face, and one skimming the floor from the start is inside the blocks and meets
      * nothing more of them — they are one body to a sweep, as Unreal's level geometry is one mesh.
@@ -1183,10 +1170,10 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A sphere grazing a body's top edge</b>: its {@code Impact Normal} is the face it ran into —
-     * Unreal's {@code FindGeometryOpposingNormal} for a box ({@code AABB.h:249–285}) — and its
-     * {@code Normal} leans from the edge towards the sphere's middle, as a sweep's does in Unreal. Until
-     * this round both were the direction from the box's middle, which on an edge is neither.
+     * <b>A sphere grazing a body's top edge</b>: its {@code Impact Normal} is the face it ran into —
+     * Unreal's {@code FindGeometryOpposingNormal} for a box ({@code Chaos/AABB.h}) — and its
+     * {@code Normal} leans from the edge towards the sphere's middle, as a sweep's does in Unreal. Both
+     * were once the direction from the box's middle, which on an edge is neither.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1215,7 +1202,7 @@ public final class CollisionQueryGameTest {
         helper.succeed();
     }
 
-    /** ⭐ The same on a box volume, in the volume's own frame whichever way the body faces. */
+    /** The same on a box volume, in the volume's own frame whichever way the body faces. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aSphereGrazingABoxVolumesEdgeFacesTheFaceItRanInto(GameTestHelper helper) {
@@ -1267,7 +1254,7 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>A volume told to ignore a body leaves it out of its own sweeps</b> — Unreal's
+     * <b>A volume told to ignore a body leaves it out of its own sweeps</b> — Unreal's
      * {@code IgnoreActorWhenMoving}, which counts for the component's moves: {@code Collision.sweepVolume}
      * and an attack swinging that volume alike; and takes it back when told to.
      */
@@ -1317,13 +1304,13 @@ public final class CollisionQueryGameTest {
         helper.succeed();
     }
 
-    // ---- the review round (2026-09-25) ----
+    // ---- edge cases ----
 
     /**
-     * ⭐⭐ <b>A ray's normal on a volume is the surface's</b> — Unreal's line trace: {@code Normal} is the
-     * {@code ImpactNormal} and {@code Location} the {@code ImpactPoint} ({@code HitResult.h:40, :56}).
+     * <b>A ray's normal on a volume is the surface's</b> — Unreal's line trace: {@code Normal} is the
+     * {@code ImpactNormal} and {@code Location} the {@code ImpactPoint} (as {@code FHitResult} documents them).
      *
-     * <p>⚠️⚠️ It used to be the direction between the location, worked out in doubles, and the backend's
+     * <p>It used to be the direction between the location, worked out in doubles, and the backend's
      * point, a float measured from an origin up to a thousand blocks off: the float noise between the two.
      * Straight down onto a sphere, this very scene read (0, ±1, 0) at random.
      */
@@ -1344,8 +1331,8 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Initial overlaps, as Unreal's three questions treat them</b> ({@code SceneQuery.cpp:390–409},
-     * {@code CollisionQueryFilterCallback.cpp:211–227}): a sweep's multi goes on past a blocker it starts
+     * <b>Initial overlaps, as Unreal's three questions treat them</b> ({@code TSQTraits::GetQueryFlags},
+     * {@code FCollisionQueryFilterCallback::PostFilterImp}): a sweep's multi goes on past a blocker it starts
      * inside, a sweep's test does not count one, a sweep's single does whatever it was told about initial
      * overlaps — and a ray stops at one, every question.
      */
@@ -1415,10 +1402,10 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A sweep setting off beside a body has not started inside it</b> — the capsule is half a block
+     * <b>A sweep setting off beside a body has not started inside it</b> — the capsule is half a block
      * from the pig, inside the box grown by its bounding radius and not touching it.
      *
-     * <p>⚠️⚠️ That grown box was answered as "starts inside": moving through the pig, it was an initial
+     * <p>That grown box was once answered as "starts inside": moving through the pig, it was an initial
      * overlap and dropped with {@code findInitialOverlaps(false)}; moving away, it hit the pig at time zero.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1463,9 +1450,9 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A filter that asks a question of its own does not cut the cast short</b>.
+     * <b>A filter that asks a question of its own does not cut the cast short</b>.
      *
-     * <p>⚠️⚠️ The filter used to run inside the native cast. A line of sight asked from it re-aimed the
+     * <p>The filter used to run inside the native cast. A line of sight asked from it re-aimed the
      * backend's one cast callback, and the outer cast saw no volume after the first it filtered.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1495,7 +1482,7 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Precise first steps aside only for volumes the query would really meet</b> (doc 41 §3.4) — as
+     * <b>Precise first steps aside only for volumes the query would really meet</b> (doc 41 §3.4) — as
      * this query asks them: left out ({@code volumes(false)}, {@code ignoreVolumes}), or the very volume
      * asking, the body is met instead.
      */
@@ -1546,10 +1533,10 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>A query at nowhere meets nothing and moves nothing</b> — a not-a-number point, an infinite end — and
+     * <b>A query at nowhere meets nothing and moves nothing</b> — a not-a-number point, an infinite end — and
      * one with a shape of no size or a turn of no direction is asked rather than thrown at.
      *
-     * <p>⚠️⚠️ MineBox3D refuses all four with an exception, which from a script's zero radius was a failed tick.
+     * <p>MineBox3D refuses all four with an exception, which from a script's zero radius was a failed tick.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1589,9 +1576,9 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Blocks are asked without loading anything, and without end</b>.
+     * <b>Blocks are asked without loading anything, and without end</b>.
      *
-     * <p>⚠️⚠️ A trace used {@code Level.clip}, which on a server loads — and generates — every chunk it
+     * <p>A trace once used {@code Level.clip}, which on a server loads — and generates — every chunk it
      * crosses; an overlap far outside the world's height ran a loop whose bound had overflowed an
      * {@code int}, forever.
      */
@@ -1636,9 +1623,9 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>A name nothing registered finds nothing</b> — not even a body whose table answers every channel.
+     * <b>A name nothing registered finds nothing</b> — not even a body whose table answers every channel.
      *
-     * <p>⚠️ The body's table answered the unknown name with its {@code *} row, and a typo in a channel found
+     * <p>The body's table once answered the unknown name with its {@code *} row, and a typo in a channel found
      * every body on {@code OverlapAll}.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1682,10 +1669,10 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>An object-type query finds a volume that ignores every channel</b> — it asks what a volume is,
+     * <b>An object-type query finds a volume that ignores every channel</b> — it asks what a volume is,
      * never what it answers, as Unreal's does.
      *
-     * <p>⚠️ Such a volume had no bit in its native mask, and Box3D wants one either way.
+     * <p>Such a volume once had no bit in its native mask, and Box3D wants one either way.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1716,7 +1703,7 @@ public final class CollisionQueryGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>A box with a negative half extent is the same box</b> — a pin can hand one in; sizes are sizes. */
+    /** <b>A box with a negative half extent is the same box</b> — a pin can hand one in; sizes are sizes. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aBoxWithANegativeHalfExtentIsTheSameBox(GameTestHelper helper) {
@@ -1738,9 +1725,9 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐ <b>A ray that starts inside a block meets it where it starts, facing back</b> — the initial overlap,
+     * <b>A ray that starts inside a block meets it where it starts, facing back</b> — the initial overlap,
      * as for a volume, where vanilla's clip reports it a thousandth of the way along facing an axis. And a ray
-     * of no length meets nothing at all, as Unreal traces none ({@code SceneQuery.cpp:512–515}).
+     * of no length meets nothing at all, as Unreal traces none ({@code TSceneCastCommonImpWithRetryRequest}).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1772,9 +1759,9 @@ public final class CollisionQueryGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A dying body's volumes are out of every query</b>, as its box already was.
+     * <b>A dying body's volumes are out of every query</b>, as its box already was.
      *
-     * <p>⚠️ Through the twenty ticks of a death, a mob's hurt boxes still took a cleave's hits, its grabs and
+     * <p>Through the twenty ticks of a death, a mob's hurt boxes once still took a cleave's hits, its grabs and
      * its radial damage.
      */
     @GameTest(template = "empty", batch = BATCH)

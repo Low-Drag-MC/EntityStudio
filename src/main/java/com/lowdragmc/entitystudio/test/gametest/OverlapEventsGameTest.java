@@ -30,11 +30,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>Overlaps, from both sides</b> — doc 41 §6.1–§6.2: Unreal's component events on both volumes of a
+ * Overlaps, from both sides — doc 41 §6.1–§6.2: Unreal's component events on both volumes of a
  * pair, its actor events on both entities for the first and the last pair, and the end sent on the
  * spot when one side leaves.
  *
- * <p>Every reading here is taken on a subscription to <b>one</b> object, never on everything in the
+ * <p>Every reading here is taken on a subscription to one object, never on everything in the
  * world: the tests of a batch share one level, and a log of every overlap in it is a log of the
  * neighbours' too.
  */
@@ -91,9 +91,9 @@ public final class OverlapEventsGameTest {
     /**
      * The entries of a log naming one of {@code scene}.
      *
-     * <p>⚠️ The batch's scenes stand a few blocks apart, and a volume of the next one within reach of
+     * <p>The batch's scenes stand a few blocks apart, and a volume of the next one within reach of
      * this one's spheres makes a pair as real as the ones asserted — which it did the day one more test
-     * joined the batch and moved its neighbours (2026-09-25).
+     * joined the batch and moved its neighbours.
      */
     private static List<String> naming(List<String> log, Entity... scene) {
         List<String> kept = new ArrayList<>();
@@ -182,10 +182,10 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Both volumes of a pair hear it, once each</b> — Unreal's {@code BeginComponentOverlap}
-     * broadcasting on both components ({@code PrimitiveComponent.cpp:4135/4140}).
+     * Both volumes of a pair hear it, once each — Unreal's {@code BeginComponentOverlap} broadcasting on both
+     * components.
      *
-     * <p>⚠️⚠️ <b>Once</b> is the half that can go wrong. Both volumes report, so both run the overlap
+     * <p>Once is the half that can go wrong. Both volumes report, so both run the overlap
      * query every tick and both find the other — a pipeline that trusted each volume's own list would
      * send every pair twice, and one that recorded the pair on the noticing side only would have the
      * other side begin it again the next tick.
@@ -237,19 +237,19 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Entity level: the first pair begins it and the last pair ends it, on both entities</b> —
+     * Entity level: the first pair begins it and the last pair ends it, on both entities —
      * Unreal's {@code OnActorBeginOverlap} / {@code OnActorEndOverlap}, which it sends only when the two
-     * actors were not already overlapping and only when they stop entirely
-     * ({@code PrimitiveComponent.cpp:4124, 4160–4165, 4219}).
+     * actors were not already overlapping and only when they stop entirely ({@code BeginComponentOverlap},
+     * {@code EndComponentOverlap}).
      *
-     * <p>⚠️ Two volumes find the walker at once, so a pipeline that sent the entity event per pair
+     * <p>Two volumes find the walker at once, so a pipeline that sent the entity event per pair
      * would say "began" twice; one that ended it with the first volume to let go would say "ended"
      * while the second volume still has it. The ending volume below is switched off rather than moved,
      * so nothing else changes at that moment.
      *
-     * <p>⚠️ And the carrier's two volumes overlap each other: that is a volume-level pair (Unreal's
-     * components on one actor do overlap, {@code PrimitiveComponent.cpp:4528}), and never an
-     * entity-level one — an entity does not begin overlapping itself.
+     * <p>And the carrier's two volumes overlap each other: that is a volume-level pair (Unreal's
+     * components on one actor do overlap, {@code UpdateOverlapsImpl}), and never an entity-level one —
+     * an entity does not begin overlapping itself.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -260,7 +260,7 @@ public final class OverlapEventsGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig carrier = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
-        // ⚠️ Subscribed on the ENTITY before it carries anything: mounting places the volumes, and
+        // Subscribed on the entity before it carries anything: mounting places the volumes, and
         // their own pair opens with that — a listener added afterwards would find it already open.
         // That the entity's volume-level delegate hears volumes added after it is the other thing
         // this shows.
@@ -325,10 +325,10 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The gate (doc 41 §17.5 C2): a plain Minecraft pig that walks into a trigger is told it
-     * did, and told it left</b> — once each, with no volume of its own and nothing of ours on it.
+     * The gate (doc 41 §17.5 C2): a plain Minecraft pig that walks into a trigger is told it
+     * did, and told it left — once each, with no volume of its own and nothing of ours on it.
      *
-     * <p>⚠️⚠️ This is the half the volume events never had: the trigger knew, and the thing that walked
+     * <p>This is the half the volume events never had: the trigger knew, and the thing that walked
      * in had no way to. Subscribed on {@code Body.of(pig)}, which is what an addon does for any mob.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -365,10 +365,10 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An entity leaving the world ends its overlaps on the spot</b> — both halves, without a
-     * tick. Unreal ends a destroyed actor's overlaps in its teardown ({@code Actor.cpp:2357–2384}).
+     * An entity leaving the world ends its overlaps on the spot — both halves, without a
+     * tick. Unreal ends a destroyed actor's overlaps in its teardown ({@code AActor::ClearComponentOverlaps}).
      *
-     * <p>⚠️ Without it the volume still holds the pair until its next update, and the entity-level
+     * <p>Without it the volume still holds the pair until its next update, and the entity-level
      * count between the two never comes down — so the next thing to walk in from that entity's side
      * would never be "first".
      */
@@ -401,7 +401,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Switching a body's collision off ends its overlaps on the spot</b> — Unreal's
+     * Switching a body's collision off ends its overlaps on the spot — Unreal's
      * {@code SetActorEnableCollision(false)} ends its components' overlaps where it is called — and
      * nothing begins again while it stays off.
      */
@@ -440,7 +440,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⚠️ <b>A closed subscription hears nothing more</b> — the other half of subscribing. Beside one
+     * A closed subscription hears nothing more — the other half of subscribing. Beside one
      * left open on the same body, which does hear it: silence alone is also what a dead pipeline says.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -473,10 +473,10 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A handler that removes what touched it leaves nothing open</b> — the pickup: a coin's
+     * A handler that removes what touched it leaves nothing open — the pickup: a coin's
      * trigger hears a body walk in and takes the coin away, from inside the begin.
      *
-     * <p>⚠️⚠️ The pair ends before the entity-level begin would have gone out, and the two entities
+     * <p>The pair ends before the entity-level begin would have gone out, and the two entities
      * must end up where they started — not overlapping, and never told they were. Counting the pair
      * after its handlers ran left it counted for good: the coin's begin went out with no end ever to
      * follow, and the removed coin stayed in the level's ledger.
@@ -523,7 +523,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A pair ended from the side that did not open it ends on both</b> — the other volume holds
+     * A pair ended from the side that did not open it ends on both — the other volume holds
      * it too (the mirror), and switching that one off is as good as switching off the one that
      * noticed.
      */
@@ -574,11 +574,11 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A blade lighting up does not take its body out of a trigger</b> — the trigger meets the
+     * A blade lighting up does not take its body out of a trigger — the trigger meets the
      * blade as one more thing of that entity's, as Unreal's {@code UpdateOverlaps} meets every
      * component on its own.
      *
-     * <p>⚠️⚠️ Precise-first (doc 41 §3.4) is a rule for attacks and traces: a body with a live volume
+     * <p>Precise-first (doc 41 §3.4) is a rule for attacks and traces: a body with a live volume
      * the query would meet is met by the volume instead. Applied to overlap events, the moment the
      * blade lit the body stepped aside — its pair ended and the blade's began, so the entity was told
      * it left the trigger and came back, in the middle of standing still.
@@ -630,11 +630,11 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The gate (doc 41 §17.5 C2): a shield sees the blade that is lit and not the one in its
-     * sheath</b> — the same preset twice on one attacker, one borrowed by a window, both inside the
+     * The gate (doc 41 §17.5 C2): a shield sees the blade that is lit and not the one in its
+     * sheath — the same preset twice on one attacker, one borrowed by a window, both inside the
      * shield; and when the borrow is returned, the lit one is seen to go.
      *
-     * <p>⚠️ A shield blocks the attack channel and a blade overlaps hurt boxes: the weaker of the two
+     * <p>A shield blocks the attack channel and a blade overlaps hurt boxes: the weaker of the two
      * is Overlap (§1.2), so the pair is an overlap — with events on both sides, as the two presets
      * make them — and the blade hears the shield as the shield hears the blade.
      */
@@ -701,11 +701,11 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A blade handed from one window to the next stays lit</b> — a combo's two swings: the old
+     * A blade handed from one window to the next stays lit — a combo's two swings: the old
      * window's end and the new one's begin arrive in one dispatch, the end first, and a shield the blade is
      * in hears nothing of it.
      *
-     * <p>⚠️ Switched off the moment its last lease came back, the blade left the world and came straight
+     * <p>Switched off the moment its last lease came back, the blade left the world and came straight
      * back, and the shield heard an end and a fresh begin — a parry on begin, twice (doc 41 §7.1).
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -738,7 +738,7 @@ public final class OverlapEventsGameTest {
                 .get(0);
         var first = blade.lease();
         try (Log log = new Log().volume("S", shield)) {
-            // ⚠️ Far enough apart that the two pigs' boxes do not touch, and near enough that the blade is in the
+            // Far enough apart that the two pigs' boxes do not touch, and near enough that the blade is in the
             // shield: pigs inside each other push apart, and across seven ticks that alone ended the pair
             attacker.moveTo(defender.getX(), defender.getY(), defender.getZ() + 1.1);
             ticks(3, defender, attacker);
@@ -769,11 +769,11 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A begin handler that ends its own pair: every listener hears the begin before the end</b> —
+     * A begin handler that ends its own pair: every listener hears the begin before the end —
      * the pickup's handler runs first here, so every other listener is told the begin of a pair that is
      * already over.
      *
-     * <p>⚠️⚠️ Told on the spot, the end reached them first and the begin after: a listener keeping a count
+     * <p>Told on the spot, the end reached them first and the begin after: a listener keeping a count
      * went to −1 and back, and one keeping the last word believed it was inside a coin that was gone.
      * Unreal tells the end on the spot and has that order; ours holds the end until the begin is told.
      */
@@ -787,14 +787,14 @@ public final class OverlapEventsGameTest {
         Pig coin = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
         Pig picker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
         ColliderComponent trigger = trigger(helper, coin);
-        // the pickup FIRST: a delegate tells its listeners in the order they subscribed
+        // the pickup first: a delegate tells its listeners in the order they subscribed
         Subscription pickUp = trigger.onBeginOverlap(overlap -> coin.discard());
         try (Log log = new Log().volume("T", trigger).components("V", coin).body("P", picker)) {
             picker.moveTo(coin.getX(), coin.getY(), coin.getZ());
             ticks(3, coin, picker);
             assertTrue(helper, "the coin was picked up", coin.isRemoved());
-            // naming this scene only: a body left standing by an earlier batch meets the coin too (2026-09-25,
-            // the day the C5 batches changed which batch runs before this one)
+            // naming this scene only: a body left standing by an earlier batch meets the coin too (it did once
+            // another batch came to run before this one)
             assertEq(
                     helper,
                     "the trigger's other listener heard the begin, then the end",
@@ -817,12 +817,12 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A volume made again in place keeps its pairs</b> — scaled, its shape edited, its answer to some
+     * A volume made again in place keeps its pairs — scaled, its shape edited, its answer to some
      * other channel changed: each remakes the native volume, and what it still meets is told nothing. Unreal's
-     * {@code UpdateOverlaps} after a settings change keeps what still overlaps
-     * ({@code PrimitiveComponentPhysics.cpp:1352–1358}).
+     * {@code UpdateOverlaps} after a settings change keeps what still overlaps ({@code SetCollisionResponseToChannel}
+     * → {@code OnComponentCollisionSettingsChanged}).
      *
-     * <p>⚠️⚠️ Released and made again instead, every pair ended and began anew — on every tick of an
+     * <p>Released and made again instead, every pair ended and began anew — on every tick of an
      * animation keying a bone's scale.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -869,7 +869,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐ <b>Unreal's component-level ignore</b> — {@code IgnoreComponentWhenMoving}: a volume ignoring one
+     * Unreal's component-level ignore — {@code IgnoreComponentWhenMoving}: a volume ignoring one
      * other volume keeps that pair from forming from either side; Clear lets it form, and the list forgets a
      * volume whose entity is gone for good. The actor-level list forgets its gone entities the same way.
      */
@@ -897,9 +897,8 @@ public final class OverlapEventsGameTest {
         } finally {
             listening.close();
         }
-        // ⚠️ Counted, not only looked at: a begins on its own update and b's query, which leaves a out, ends it
-        // on b's — a pair that flickers every tick and is closed again by the time anybody asks (the review
-        // round's one surviving mutation)
+        // Counted, not only looked at: a begins on its own update and b's query, which leaves a out, ends it
+        // on b's — a pair that flickers every tick and is closed again by the time anybody asks
         assertEq(helper, "a never began a pair with b", 0, begun.size());
         assertTrue(helper, "a has not paired with b", !a.isOverlapping(b));
         assertTrue(helper, "nor b with a", !b.isOverlapping(a));
@@ -928,7 +927,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐ <b>What one begin handler takes away does not begin afterwards</b> — the query found two bodies
+     * What one begin handler takes away does not begin afterwards — the query found two bodies
      * at once, and the first one's handler removed the second: the second is asked again before its
      * pair opens, as Unreal's {@code CanComponentsGenerateOverlap} is before every begin.
      */
@@ -959,10 +958,9 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐ <b>What a begin handler stops answering does not begin afterwards</b> — the query found two bodies
+     * What a begin handler stops answering does not begin afterwards — the query found two bodies
      * at once, and the first one's handler set the trigger to ignore bodies: the second is asked again,
-     * responses and all, as Unreal's {@code CanComponentsGenerateOverlap} asks before every begin
-     * ({@code PrimitiveComponent.cpp:223–231}).
+     * responses and all, as Unreal's {@code CanComponentsGenerateOverlap} asks before every begin.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -996,7 +994,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An entity its level stops tracking takes its volumes out with it</b> — untracked is not
+     * An entity its level stops tracking takes its volumes out with it — untracked is not
      * removed: its trees stay, it stops ticking, and its volumes would stay where it was, for a
      * trigger to find again on its next update and tell everybody it had come back.
      */
@@ -1048,7 +1046,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐ <b>The bus carries every side of it</b> — a volume-level event for the trigger, and an
+     * The bus carries every side of it — a volume-level event for the trigger, and an
      * entity-level one for each entity — for the addon that wants everything rather than one object.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1086,7 +1084,7 @@ public final class OverlapEventsGameTest {
     }
 
     /**
-     * ⭐ <b>A pair is both volumes'</b>, so either one ignoring the other's body keeps it from forming —
+     * A pair is both volumes', so either one ignoring the other's body keeps it from forming —
      * from whichever side the query that would have found it runs. Unreal's {@code IgnoreActorWhenMoving}
      * is on the component that moves; ours is asked of both, because both look every tick.
      */
@@ -1099,7 +1097,7 @@ public final class OverlapEventsGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig left = ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 3));
         Pig right = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 3));
-        // ⚠️ Seeing only each other: triggers by type that answer triggers alone, which nothing else in
+        // Seeing only each other: triggers by type that answer triggers alone, which nothing else in
         // this batch is — its other scenes stand a few blocks off, and their spheres answer everything
         BiConsumer<String, ColliderComponent> onlyEachOther = (name, volume) -> {
             volume.setResponseToAll(ChannelResponse.IGNORE);
@@ -1119,9 +1117,8 @@ public final class OverlapEventsGameTest {
             listening.close();
         }
 
-        // ⚠️ Counted, not just looked at: without the rule a opens the pair on its update and b's own
-        // query, which does not see a, closes it on b's — a pair that flickers every tick and is
-        // closed again by the time anybody asks
+        // Counted, not just looked at: without the rule a opens the pair on its update and b's query, which
+        // does not see a, closes it on b's — a flicker closed again by the time anybody asks
         assertEq(
                 helper,
                 "a never began a pair with b: "

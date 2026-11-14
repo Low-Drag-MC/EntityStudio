@@ -29,13 +29,11 @@ public final class ControllerGameTest {
     private ControllerGameTest() {}
 
     /**
-     * ⭐ <b>The component is registered</b>, so a prefab carrying one loads and an author can add it.
+     * <b>The component is registered</b>, so a prefab carrying one loads and an author can add it.
      *
-     * <p>⚠️ A type a dedicated server does not know is discarded on load — <b>and it takes the whole
-     * object under it with it</b>. A controller registered on the client alone would mean a prefab
-     * that opens fine in the editor and arrives on a server missing a branch, which is the shape
-     * this project has paid for before. This runs on the server, so getting an answer here is the
-     * assertion.
+     * <p>A type a dedicated server does not know loads as an inert placeholder (data kept, behaviour
+     * gone): a controller registered on the client alone would open fine in the editor and do nothing
+     * on a server. This runs on the server, so getting an answer here is the assertion.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -53,7 +51,7 @@ public final class ControllerGameTest {
      * <b>What a handler asks for is spent once, on the entity.</b> Unreal's {@code RotationInput} →
      * {@code UpdateRotation}.
      *
-     * <p>⚠️ Through {@code Entity.turn}, whose scale is {@code 0.15} — these are vanilla's mouse
+     * <p>Through {@code Entity.turn}, whose scale is {@code 0.15} — these are vanilla's mouse
      * units, not degrees, which is what lets a script hand the mouse axis straight through and get
      * exactly the turn the game would have made.
      */
@@ -71,26 +69,24 @@ public final class ControllerGameTest {
         controller.updateRotation();
         assertEq(helper, "and then by the sum, in vanilla's units", before + 100f * 0.15f, entity.getYRot(), 1e-3f);
 
-        // ⚠️ and the accumulator is empty, or every frame would re-apply the last one
+        // and the accumulator is empty, or every frame would re-apply the last one
         controller.updateRotation();
         assertEq(helper, "spending it twice turns nothing twice", before + 100f * 0.15f, entity.getYRot(), 1e-3f);
         helper.succeed();
     }
 
     /**
-     * ⭐⭐⭐ <b>A held look lock drops the ask, not the apply.</b> Unreal's line is
-     * {@code RotationInput.Yaw += !IsLookInputIgnored() ? Val : 0.0f}
-     * ({@code PlayerController.cpp:6087}) — inside {@code AddYawInput}.
+     * <b>A held look lock drops the ask, not the apply.</b> Unreal's {@code APlayerController::AddYawInput} adds to
+     * {@code RotationInput.Yaw} only when {@code !IsLookInputIgnored()}.
      *
-     * <p>⚠️ Which is the assertion at the end and the reason the check is where it is: if the lock
+     * <p>Which is the assertion at the end and the reason the check is where it is: if the lock
      * merely suppressed {@code updateRotation}, everything asked for while it was held would be
-     * banked and the camera would <b>snap</b> the moment it came off. That is a worse bug than not
-     * locking at all, and it is what the obvious implementation does.
+     * banked and the camera would <b>snap</b> the moment it came off — worse than not locking at all,
+     * and what the obvious implementation does.
      *
-     * <p>⚠️⚠️ This also closes a hole the old placement had. The lock used to be checked only in
-     * {@code MouseHandlerMixin}, where vanilla's mouse becomes a turn — and a prefab whose script
-     * consumes the mouse itself never goes through that mixin, so a held camera turned anyway for
-     * exactly the authors who had done the most work.
+     * <p>It also covers scripts that consume the mouse themselves: a lock checked only in
+     * {@code MouseHandlerMixin}, where vanilla's mouse becomes a turn, once let their camera turn
+     * anyway.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -116,7 +112,7 @@ public final class ControllerGameTest {
     }
 
     /**
-     * ⚠️ <b>Pointing the camera is not input, so the lock has nothing to say about it.</b> Unreal's
+     * <b>Pointing the camera is not input, so the lock has nothing to say about it.</b> Unreal's
      * {@code SetControlRotation} is not gated either, and the asymmetry is the point: a cutscene
      * takes the look lock <i>in order to</i> aim the camera itself, and one that could not would
      * have locked itself out of the thing it locked everyone else out for.
@@ -132,9 +128,8 @@ public final class ControllerGameTest {
 
         assertEq(helper, "the cutscene aimed it", 90f, controller.controlYaw(), 1e-3f);
         assertEq(helper, "pitch too", 20f, controller.controlPitch(), 1e-3f);
-        // ⚠️ And the previous-frame angles came with it. The renderer interpolates FROM those, so a
-        // cut that left them behind is drawn as a one-frame pan across the whole angle — which
-        // looks like a camera bug and is a line of missing bookkeeping.
+        // And the previous-frame angles came with it. The renderer interpolates FROM those, so a
+        // cut that left them behind is drawn as a one-frame pan across the whole angle.
         assertEq(helper, "the renderer will not pan there", 90f, entity.yRotO, 1e-3f);
         assertEq(helper, "in pitch either", 20f, entity.xRotO, 1e-3f);
         helper.succeed();
@@ -143,11 +138,10 @@ public final class ControllerGameTest {
     /**
      * <b>The three calls that reach a player's own machine are client calls.</b>
      *
-     * <p>⚠️⚠️⚠️ The kind is the whole of it. A player's request is built on their client and sent
-     * upstream, so a lock taken on the server's copy gates a path nothing walks — {@code /es lock}
-     * reported success and changed nothing for its whole first day. Declaring one of these
-     * {@code SERVER} by mistake would put it straight back, and every behavioural test here would
-     * still pass, because they all call the plain setters.
+     * <p>The kind is the whole of it. A player's request is built on their client and sent upstream,
+     * so a lock taken on the server's copy gates a path nothing walks ({@code /es lock} once reported
+     * success and changed nothing). Declaring one of these {@code SERVER} by mistake would bring that
+     * back and still pass every behavioural test here, because they all call the plain setters.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -170,11 +164,11 @@ public final class ControllerGameTest {
      * {@code addInputVector} — so this walks the long way to the same gate, which is worth one test
      * because "the lock covers keys but not AI" is a plausible thing to be wrong.
      *
-     * <p>⚠️ It is <b>not</b> what holds the zeroing in {@code gatherInput}. That one decides what
-     * the recorded request <i>says</i>, which matters on the wire and not here; a mutation sweep
-     * proved this test indifferent to it, and {@code MoveInputGateTest} is where it is pinned.
+     * <p>It does <b>not</b> pin the zeroing in {@code gatherInput}, which decides what the recorded
+     * request <i>says</i> — that matters on the wire, this test is indifferent to it, and
+     * {@code MoveInputGateTest} pins it.
      *
-     * <p>⚠️ Against a control walking the same speed unlocked, because "it did not move" is also
+     * <p>Against a control walking the same speed unlocked, because "it did not move" is also
      * what a test that forgot to set a speed reports.
      */
     @GameTest(template = "empty")

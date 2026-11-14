@@ -69,13 +69,10 @@ import org.joml.Vector3f;
  * event with no notify, no montage and no animation involved, which is what "I want to trigger it
  * myself" needs.
  *
- * <h2>What the target is</h2>
+ * <p>The target is <b>an ordinary pig</b>, with no prefab and no volume of ours on it: almost
+ * everything a character fights is a vanilla entity.
  *
- * <p><b>An ordinary pig</b>, with no prefab and no volume of ours anywhere on it. That is the case
- * that matters in Minecraft and the one the window could not answer at all until doc 32's plain-body
- * pass: almost everything a character fights is a vanilla entity.
- *
- * <p>⚠️ Skips when the natives are absent, like every query test.
+ * <p>Skips when the natives are absent, like every query test.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CombatNodesGameTest {
@@ -96,10 +93,9 @@ public final class CombatNodesGameTest {
     private static final GameplayTag DAMAGE_TAG = GameplayTag.of("damage");
     /**
      * The reach of the attacker's volume: it sits on the body, so it has to cover the gap itself — with room to spare.
-     * ⚠️ Not 2: the near pig's box starts 1.55 blocks out. 2 missed now and then at 8.4 million blocks
-     * (x = 8404112.5), and 2.5 still did at 14 million (x = -14045768.5), both 2026-10-01 — but a volume is placed
-     * from its collision world's origin ({@code ColliderComponent.placeInWorld}), so a float a block apart out there
-     * is not why. The overlap test prints what each stage saw when it misses.
+     * Not 2: the near pig's box starts 1.55 blocks out. 2 missed now and then millions of blocks out, and 2.5 still
+     * did once — but a volume is placed from its collision world's origin ({@code ColliderComponent.placeInWorld}), so
+     * float precision out there is not why. The overlap test prints what each stage saw when it misses.
      */
     private static final float BLADE_REACH = 2.5f;
 
@@ -113,7 +109,7 @@ public final class CombatNodesGameTest {
      *   Custom Script Event("smash") ─► Attack Overlap(window = "Smash") ─► Set smashHits (its size)
      * </pre>
      *
-     * ⚠️ The damage is <b>not</b> a constant here: it is read back out of the notify's Set By Caller
+     * The damage is <b>not</b> a constant here: it is read back out of the notify's Set By Caller
      * row with {@code Get Hit Set By Caller Magnitude}, which is the arrangement the sword example ships for its
      * launch height and the one that would break silently if the row did not survive the window.
      */
@@ -131,10 +127,9 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, hit, "next", damage, "trigger");
         GraphAuthoring.wire(model, carried, MemberNodes.RESULT, damage, "baseDamage");
         GraphAuthoring.setInputConstant(damage, "bypassCooldown", true);
-        // ⚠️⚠️ Deliberately FIVE TIMES vanilla's own melee push, and that is what makes the pin
-        // assertable at all: Minecraft knocks a body back by 0.4 for <b>any</b> damage from an
-        // entity ({@code LivingEntity.hurt}), so "it moved" says nothing about our pin. Only a
-        // magnitude vanilla's own could not produce does.
+        // Deliberately FIVE TIMES vanilla's own melee push, which is what makes the pin assertable:
+        // Minecraft knocks a body back by 0.4 for any damage from an entity (LivingEntity.hurt), so
+        // "it moved" says nothing about our pin. Only a magnitude vanilla could not produce does.
         GraphAuthoring.setInputConstant(damage, "knockback", 2f);
         NodeModel through = GraphAuthoring.addNode(model, GreaterThanNode.class, new Vector2f(450, 200));
         GraphAuthoring.wire(model, damage, MemberNodes.RESULT, through, "a");
@@ -148,11 +143,11 @@ public final class CombatNodesGameTest {
         NodeModel window = set(model, "window", any, "name", 300, 400);
         GraphAuthoring.wire(model, any, "next", window, "trigger");
 
-        // ⚠️ A window of the script's own, disarmed half way: Borrow Collision lights the attacker's
-        // OWN attack volume — the target pin unwired means the script's owner, and ScriptTargets looks
-        // below it, which is where the es:attack collider is — then Set Collision Enabled turns it off
-        // while the borrow is open, which is what a disarm, a broken weapon or a parried swing is. The
-        // attack in between must find nobody, and Return Collision hands the borrow back.
+        // A window of the script's own, disarmed half way: Borrow Collision lights the attacker's OWN
+        // attack volume (the target pin unwired means the script's owner, and ScriptTargets looks
+        // below it, where the es:attack collider is), then Set Collision Enabled turns it off while
+        // the borrow is open — a disarm, a broken weapon or a parried swing. The attack in between
+        // must find nobody, and Return Collision hands the borrow back.
         NodeModel disarmEvent =
                 GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1300));
         GraphAuthoring.setOption(disarmEvent, "name", "disarmedSmash");
@@ -193,10 +188,9 @@ public final class CombatNodesGameTest {
         NodeModel smashWho = set(model, "smashEntities", who(model, smash, 750, 850), MemberNodes.RESULT, 900, 700);
         GraphAuthoring.wire(model, hits, "next", smashWho, "trigger");
 
-        // ⚠️ The other script-driven shape: a sweep between two points the AUTHOR chose, which is
-        // what a thrust or a dash is. The ends are baked as absolute world coordinates because a
-        // constant pin cannot ask where the scene ended up — the same reason CollisionNodesGameTest
-        // builds its graph per test.
+        // The other script-driven shape: a sweep between two points the AUTHOR chose, which is what
+        // a thrust or a dash is. The ends are baked as absolute world coordinates, as in
+        // CollisionNodesGameTest.
         NodeModel lungeEvent =
                 GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1000));
         GraphAuthoring.setOption(lungeEvent, "name", "lunge");
@@ -269,11 +263,11 @@ public final class CombatNodesGameTest {
      * An attacker carrying the graph, an {@code es:attack} volume <b>on its body</b> and a montage;
      * a plain pig two blocks away.
      *
-     * <p>⚠️ The volume is on the root object and not on a joint, deliberately: a joint-mounted volume
+     * <p>The volume is on the root object and not on a joint, deliberately: a joint-mounted volume
      * needs the server to be posing the montage, which is {@code AttackWindowGameTest}'s subject.
-     * What is under test here is what a graph does <i>with</i> a hit, so the volume is one that has
-     * somewhere to be whenever a window borrows it, and the fixture cannot fail for that reason. It is
-     * an ordinary blade otherwise — off until a window or an attack node lights it (doc 41 §4.3).
+     * What is under test here is what a graph does <i>with</i> a hit, so the volume always has
+     * somewhere to be when a window borrows it. It is an ordinary blade otherwise — off until a window
+     * or an attack node lights it (doc 41 §4.3).
      */
     private static Fight fight(GameTestHelper helper) {
         return fight(helper, notify -> {}, null);
@@ -369,14 +363,12 @@ public final class CombatNodesGameTest {
      * Dresses {@code victim} with a volume that <b>blocks</b> the attack channel, and a script that
      * listens for the block.
      *
-     * <p>⚠️ The script has to be on the <b>victim's</b> tree. That is the whole point of the event:
-     * before it existed the only body told about a block was the one whose swing was stopped.
+     * <p>The script has to be on the <b>victim's</b> tree: that is the whole point of the event.
      */
     private static ScriptComponent guarded(GameTestHelper helper, Pig victim) {
-        // ⚠️⚠️ Built ONCE and captured. A resolver that returns a fresh tag per call is a resolver
-        // saying "the author just saved" on every tick — the component re-resolves, and the runner
-        // (with every variable in it) is replaced underneath whatever just wrote one. The entry ran
-        // correctly all along; the reading was of a runner that had been thrown away.
+        // Built ONCE and captured. A resolver that returns a fresh tag per call says "the author just
+        // saved" on every tick: the component re-resolves, and the runner (with every variable in it)
+        // is replaced underneath whatever just wrote one, so the test reads a thrown-away runner.
         return guarded(helper, victim, guardScript());
     }
 
@@ -409,13 +401,11 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The body that blocked is told it blocked</b> — the defender's half of a {@code Block}
-     * response, which produced no event at all.
-     *
-     * <p>⚠️⚠️ Until this existed a shield could stop an arrow and the body holding it had no way to
-     * know — no spark, no sound, no durability, no stagger — while the archer's graph was told in
-     * full through {@code Hit.blocked}. The reading is on the <b>victim's</b> script, not the
-     * attacker's, and that is the entire assertion.
+     * <b>The body that blocked is told it blocked</b> — the defender's half of a {@code Block}
+     * response, which once produced no event at all: a shield could stop an arrow and the body
+     * holding it could not know (no spark, no sound, no durability, no stagger) while the archer's
+     * graph was told in full through {@code Hit.blocked}. The reading is on the <b>victim's</b>
+     * script, not the attacker's, and that is the entire assertion.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -427,19 +417,17 @@ public final class CombatNodesGameTest {
         Fight fight = fight(helper);
         ScriptComponent guard = guarded(helper, fight.victim());
 
-        // ⚠️⚠️ A SWEEP, not an overlap, and that is not incidental: BLOCK is defined as "a ray or a
-        // sweep stops at me" ({@code ChannelResponse}), and {@code overlapContacts} reports every
-        // contact as non-blocking because an overlap is neither. A shield is hit by a moving blade,
-        // which is a sweep; this test asked with Attack Overlap first and got a hit that was not
-        // blocked, correctly.
-        // ⚠️ A spy on the global hit stream, so the weaker reading below can tell "the guard heard
-        // nothing" apart from "the sweep never met the shield" — those are different bugs with the
-        // same symptom, and this test spent a long afternoon on the second one.
+        // A SWEEP, not an overlap: BLOCK is defined as "a ray or a sweep stops at me"
+        // (ChannelResponse), and overlapContacts reports every contact as non-blocking because an
+        // overlap is neither. A shield is hit by a moving blade, which is a sweep; asked with Attack
+        // Overlap, the hit is correctly not blocked.
+        // A spy on the global hit stream, so the weaker reading below can tell "the guard heard
+        // nothing" apart from "the sweep never met the shield": different bugs, same symptom.
         List<String> seen = new ArrayList<>();
-        // ⚠️ On the bus and on the defending body both: an addon that could see every hit and not
-        // which were blocked — while a script on the defending body could — would be exactly the
-        // one-way street this layer exists to remove. The bus listener is filtered to this fight,
-        // because the tests of a batch share one level.
+        // On the bus and on the defending body both: an addon that could see every hit but not which
+        // were blocked, while a script on the defending body could, is the one-way street this layer
+        // exists to remove. The bus listener is filtered to this fight, because the tests of a batch
+        // share one level.
         var blockedOnTheBody = new ArrayList<String>();
         Consumer<AttackHitEvent> spy = event -> {
             var h = event.hit();
@@ -480,8 +468,7 @@ public final class CombatNodesGameTest {
                 List.of(GUARD_VOLUME + ":blocked"),
                 struckVolume);
 
-        // ⚠️ The weaker reading first: "the guard heard nothing" is also what a sweep that never
-        // reached the shield looks like, and those are different bugs.
+        // The weaker reading first (see the spy above).
         assertTrue(
                 helper,
                 "the sweep met the shield and was blocked by it, saw " + seen,
@@ -509,8 +496,8 @@ public final class CombatNodesGameTest {
                 fight.attacker(),
                 guard.runner().variable("blockedCauser"));
         assertEq(helper, "and not vanilla's", Boolean.FALSE, guard.runner().variable("blockedVanilla"));
-        // ⚠️ The other half, and the reason this is not just "an event fired": a block stops the
-        // attack, so the body must not also have taken damage from it.
+        // The other half, and why this is not just "an event fired": a block stops the attack, so
+        // the body must not also have taken damage from it.
         assertEq(
                 helper,
                 "and it took no damage — the block stopped it",
@@ -521,9 +508,9 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Each side is told body first, then the volume — the attacker's side before the
-     * defender's, and the bus after both</b>: Unreal's {@code InternalDispatchBlockingHit} calls the
-     * actor and then the component ({@code Actor.cpp:3525–3548}).
+     * <b>Each side is told body first, then the volume — the attacker's side before the
+     * defender's, and the bus after both</b>: Unreal's {@code AActor::InternalDispatchBlockingHit}
+     * calls the actor and then the component.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -583,13 +570,13 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A defender answering with Apply Damage hurts whoever hit it</b> — thorns, a riposte — with
+     * <b>A defender answering with Apply Damage hurts whoever hit it</b> — thorns, a riposte — with
      * nothing wired: unwired, the node is about the other side of the hit seen from this body, and
      * the blame is this body's.
      *
-     * <p>⚠️⚠️ And it is a <b>new</b> blow, not the swing it answers: the attacker must not be told it
-     * was struck in the defender's shield by its own window. Carried in, the incoming hit said exactly
-     * that, and the damage events of the attacker read the defender's part and the attacker's window.
+     * <p>And it is a <b>new</b> blow, not the swing it answers: the attacker must not be told it was
+     * struck in the defender's shield by its own window, which is what carrying the incoming hit in
+     * once made its damage events say.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -622,7 +609,7 @@ public final class CombatNodesGameTest {
                 fight.attacker().getHealth(),
                 0.001f);
         assertEq(helper, "the attacker heard one blow", 1, taken.size());
-        // ⚠️ By identity: both bodies are pigs, and "Pig" blamed on "Pig" reads the same either way round
+        // By identity: both bodies are pigs, and "Pig" blamed on "Pig" reads the same either way round
         assertTrue(helper, "blamed on the defender, not on itself", taken.get(0).attacker() == fight.victim());
         assertTrue(
                 helper,
@@ -645,7 +632,7 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The whole chain</b>: a montage's Attack Window meets an ordinary pig, the graph's
+     * <b>The whole chain</b>: a montage's Attack Window meets an ordinary pig, the graph's
      * {@code On Hit} runs, and the pig loses exactly what the window's Set By Caller said — to a damage
      * source that names the attacker.
      */
@@ -671,22 +658,21 @@ public final class CombatNodesGameTest {
                 DAMAGE,
                 lost,
                 0.01f);
-        // ⚠️⚠️ The assertion Apply Damage exists for: KilaGraph's own damage node uses
+        // The assertion Apply Damage exists for: KilaGraph's own damage node uses
         // damageSources().generic(), which has nobody on it — no death message, no aggro, no stats.
         assertEq(
                 helper,
                 "and the server blames the attacker",
                 fight.attacker().getName().getString(),
                 blamed(fight.victim()));
-        // ⚠️ A bar above what vanilla alone could have done: it pushes a body by 0.4 for any entity's
-        // damage, so "it moved" says nothing about our pin — only a magnitude does. See the script.
+        // A bar above vanilla's own 0.4 push — see the knockback pin in the script.
         assertTrue(
                 helper,
                 "the node's own knockback pushed it harder than vanilla's would: " + swung.peakPush(),
                 swung.peakPush() > 1.0);
-        // ⚠️ The reach is the volume's, not the level's: a pig three times the volume's radius away is
-        // untouched. Without this the fixture would pass just as well with a volume the size of the
-        // scene, which is the shape of every "it hits everything" bug.
+        // The reach is the volume's, not the level's: a pig more than twice the volume's radius away
+        // is untouched. Without this the fixture would pass just as well with a volume the size of
+        // the scene, which is the shape of every "it hits everything" bug.
         assertEq(
                 helper,
                 "and the pig " + FAR + " blocks away was not touched",
@@ -698,26 +684,17 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A sweep goes where the graph told it</b>, not where the volume happens to be:
-     * {@code Attack Sweep} between two points reaches a body {@value #FAR} blocks away that
-     * {@code Attack Overlap} cannot touch at all.
-     *
-     * <p>The two nodes differ in exactly this, and a fixture where the volume already overlaps its
-     * target cannot tell them apart — which is how a build where both did the same thing would look
-     * perfectly fine.
-     */
-    /**
-     * ⭐⭐ <b>A graph can disarm its own blade in the middle of a window</b> — Unreal's
+     * <b>A graph can disarm its own blade in the middle of a window</b> — Unreal's
      * {@code SetCollisionEnabled}, reached from a script, against a volume something is borrowing
      * (doc 41 §4.3): the write wins at once and for as long as the borrow lasts, even over the
      * attack's own borrow; the next window lights the blade again, as {@code NotifyBegin} would.
      *
-     * <p>⚠️⚠️ <b>The same swing, three times, is the assertion.</b> The first one has to land or the
+     * <p><b>The same swing, three times, is the assertion.</b> The first one has to land or the
      * second proves nothing: "found nobody" is also what a broken fixture, a missing volume and a
      * pig that wandered off all look like. And the third says the disarm lasted exactly as long as
      * the borrow it was written under — a switch that stuck for ever would be a different rule.
      *
-     * <p>⚠️ And it is the nodes under test, not the component: Is Collision Enabled answering <b>true</b> right after
+     * <p>And it is the nodes under test, not the component: Is Collision Enabled answering <b>true</b> right after
      * the borrow says the pin resolved to the collider at all — a call dropped for want of a target answers false,
      * the same as the disarm — and the lease count says Return Collision gave the borrow back.
      */
@@ -763,6 +740,12 @@ public final class CombatNodesGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>A sweep goes where the graph told it</b>, not where the volume happens to be:
+     * {@code Attack Sweep} between two points reaches a body {@value #FAR} blocks away that
+     * {@code Attack Overlap} cannot touch at all. A fixture where the volume already overlaps its
+     * target cannot tell the two nodes apart, so a build where both did the same would look fine.
+     */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aScriptCanSweepTheAttackBetweenTwoPointsItChose(GameTestHelper helper) {
@@ -778,17 +761,16 @@ public final class CombatNodesGameTest {
         EsScriptRunner runner = fight.script().runner();
 
         assertTrue(helper, "the overlap runs", fight.script().callCustomScriptEvent("smash"));
-        // ⚠️ What each stage saw, read at once, while the blade is where the attack asked it: this missed now and then
-        // far
-        // from spawn (see BLADE_REACH), and a next failure should say which stage dropped the pig
+        // What each stage saw, read at once, while the blade is where the attack asked it: this missed now
+        // and then far from spawn (see BLADE_REACH), and a next failure should say which stage dropped the pig
         String stages = runner.variable("smashEntities") instanceof List<?> found && found.contains(fight.victim())
                 ? ""
                 : stages(fight);
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
-        // ⚠️ By membership, as the lunge below: the blade's sphere reaches the next scene's bodies
-        // whenever the batch's layout puts one that near (2026-09-25, after tests joined other batches)
+        // By membership, as the lunge below: the blade's sphere reaches the next scene's bodies
+        // whenever the batch's layout puts one that near
         var world = CollisionWorld.of(fight.attacker().level());
         String where = " (" + world.volumeCount() + " volumes; attacker at "
                 + fight.attacker().position() + ", near pig at "
@@ -812,11 +794,10 @@ public final class CombatNodesGameTest {
             frameThenTick(fight.attacker());
         }
 
-        // ⚠️ Both, which is the whole difference from the overlap: the near pig ON the way and the far
+        // Both, which is the whole difference from the overlap: the near pig ON the way and the far
         // pig at the end. An overlap from the volume's own place can only ever reach the first.
-        // ⚠️ By membership, not by count. The segment's ends are float pins, and a scene placed eleven to
-        // thirteen million blocks out gets them a block apart; twice (2026-09-25) the count came back
-        // three there and two everywhere nearer. What the sweep is for is that it met these two.
+        // By membership, not by count: the segment's ends are float pins, a block apart in a scene
+        // placed eleven million blocks out, where the count once came back three.
         assertTrue(
                 helper,
                 "the sweep crossed the whole segment and met both: " + runner.variable("lungeEntities"),
@@ -828,7 +809,7 @@ public final class CombatNodesGameTest {
                 "and the hits came through On Hit under the sweep's own name",
                 LUNGE,
                 runner.variable("window"));
-        // ⚠️ And no damage, deliberately: this graph's Apply Damage sits behind On Hit("Slash"), so a
+        // And no damage, deliberately: this graph's Apply Damage sits behind On Hit("Slash"), so a
         // window called Lunge produces hits that nothing in it answers. That is the filter working,
         // and it is why the damage half is asserted on the Slash window instead.
         assertEq(
@@ -881,8 +862,8 @@ public final class CombatNodesGameTest {
                 + profile.responses().get(CollisionChannels.ATTACK_ID)
                 + ", live volumes " + Body.liveVolumes(pig).size() + ", channels v" + CollisionChannels.version()
                 + ", attack bit " + CollisionChannels.bit(CollisionChannels.ATTACK_ID)
-                // ⚠️ "scanned false" with all of the above right (2026-10-01, twice): is the pig still alive and in
-                // the world — a neighbouring scene's blast or clean-up — or alive in a chunk the level does not count?
+                // "scanned false" with all of the above right has been seen: is the pig still alive and in the
+                // world (a neighbouring scene's blast or clean-up), or alive in a chunk the level does not count?
                 + "; alive " + pig.isAlive() + " (health " + pig.getHealth() + ", removed " + pig.getRemovalReason()
                 + "), counted by the level "
                 + (((ServerLevel) level).getEntity(pig.getUUID()) == pig)
@@ -891,7 +872,7 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A body that declares hurt volumes is hit through them or not at all</b> — never through
+     * <b>A body that declares hurt volumes is hit through them or not at all</b> — never through
      * its bounding box instead (doc 32 §7.5).
      *
      * <p>Here the near pig carries one hurt volume six blocks over its head, far outside the blade's
@@ -921,7 +902,7 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A body whose hurt boxes are out of the world is cut on its box</b> — doc 41's C1 gate:
+     * <b>A body whose hurt boxes are out of the world is cut on its box</b> — doc 41's C1 gate:
      * a server that is not posing a rig has no live hurt boxes, and before precise first that rig
      * could not be hit at all (it "declared" volumes, so its box was refused, and the volumes were
      * nowhere). Out of the world here by the switch, which is the same fact to the query layer as an
@@ -964,9 +945,8 @@ public final class CombatNodesGameTest {
      * What one swing did: the health taken off the near pig, and the hardest the pig was pushed at
      * any point during it.
      *
-     * <p>⚠️ The <b>peak</b> push, not the one left at the end. A knockback decays over the ticks that
-     * follow it, and the window runs for several — read afterwards, a hard push and a light one are
-     * a few hundredths apart, which is no basis for an assertion about either.
+     * <p>The <b>peak</b> push, not the one left at the end: a knockback decays over the ticks the
+     * window runs for, and read afterwards a hard push and a light one are a few hundredths apart.
      */
     private record Swung(float lost, double peakPush) {}
 
@@ -1008,15 +988,13 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A re-hit window keeps landing</b>, which in Minecraft it only does because
+     * <b>A re-hit window keeps landing</b>, which in Minecraft it only does because
      * {@code Apply Damage} was told to ignore the invulnerability window.
      *
      * <p>Vanilla gives a body twenty ticks of invulnerability and ignores any later hit of the same
      * size or smaller for the first ten of them — longer than the gap between two stages of a combo.
-     * So without {@code bypassCooldown} a flurry lands <b>once</b> however many times the blade goes
-     * through, and the second and third swings of every chain in the game are cosmetic. The window
-     * here re-hits every tenth of a second for four tenths, and what is asserted is that more than
-     * one of those took.
+     * So without {@code bypassCooldown} a flurry lands <b>once</b>, and the second and third swings of
+     * every chain are cosmetic. The window here re-hits every tenth of a second for four tenths.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1025,25 +1003,24 @@ public final class CombatNodesGameTest {
             helper.succeed();
             return;
         }
-        // ⚠️ One point of damage per hit, not five: a window that re-hits eight times for five would
-        // kill the pig, and a dead body stops being hit — the test would then be measuring its health
-        // bar hitting the floor rather than the rule.
+        // One point of damage per hit, not five: re-hits at five would kill the pig, and the test would
+        // measure its health bar hitting the floor rather than the rule.
         Fight fight = fight(helper, notify -> {
             notify.rules().reHitSeconds = 0.1f;
             notify.actions().setByCaller(DAMAGE_TAG, 1f);
         });
-        // ⚠️⚠️ And it must not be knocked back, which the graph's own Apply Damage does: half a block
-        // of push takes a body out of a two-block volume's reach, and the second hit then misses for
-        // a reason that has nothing to do with the cooldown this test is about. No AI is what stops
-        // vanilla applying the velocity at all (LivingEntity.aiStep skips travel).
+        // And it must not be knocked back, which the graph's own Apply Damage does: a knockback push
+        // takes a body out of the volume's reach, and the next hit then misses for a reason
+        // that has nothing to do with the cooldown. No AI stops vanilla applying the velocity at all
+        // (LivingEntity.aiStep skips travel; see ESGameTestHelpers.pig).
         fight.victim().setNoAi(true);
 
         Swung swung = swing(helper, fight);
         float lost = swung.lost();
 
-        // ⚠️ "More than once", not a count: how many re-hits fit depends on how the window's time is
-        // fed to it, and pinning a number here would be pinning the harness's tick pattern. One is
-        // what vanilla's invulnerability window allows; anything above it is the rule working.
+        // "More than once", not a count: how many re-hits fit depends on how the window's time is fed
+        // to it, and a number would pin the harness's tick pattern. One is what vanilla's
+        // invulnerability window allows; anything above it is the rule working.
         assertTrue(helper, "it was hit more than once over the window: lost " + lost, lost > 1.5f);
         assertTrue(
                 helper,
@@ -1053,7 +1030,7 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A teammate is not hit</b> unless the window says so — Minecraft's own notion of a side
+     * <b>A teammate is not hit</b> unless the window says so — Minecraft's own notion of a side
      * (a scoreboard team, an owner), which is the answer to "I do not want to cut my own party down".
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -1065,7 +1042,7 @@ public final class CombatNodesGameTest {
         }
         Fight fight = fight(helper);
         var scoreboard = helper.getLevel().getScoreboard();
-        // ⚠️ A name of this test's own: the scoreboard belongs to the level, which every scene in the
+        // A name of this test's own: the scoreboard belongs to the level, which every scene in the
         // batch shares, so a team called "allies" would be whoever got there first.
         String teamName = "es_combat_" + fight.attacker().getId();
         var team = scoreboard.addPlayerTeam(teamName);
@@ -1107,7 +1084,7 @@ public final class CombatNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The pipeline with no notify anywhere</b>: a {@code Custom Script Event} runs
+     * <b>The pipeline with no notify anywhere</b>: a {@code Custom Script Event} runs
      * {@code Attack Overlap}, which produces real hits through the same {@code On Hit} — what "I do
      * not want to author a notify for this" means. No montage is played in this test at all.
      */
@@ -1134,7 +1111,7 @@ public final class CombatNodesGameTest {
                 "which came through On Hit under the name the node was given",
                 SMASH,
                 runner.variable("window"));
-        // ⚠️ The filtered entry did NOT run: its window is Slash, and nothing called Slash happened.
+        // The filtered entry did NOT run: its window is Slash, and nothing called Slash happened.
         // Without that, "the filter works" would be untested and every graph would hear every window.
         assertTrue(helper, "and the Slash-only handler stayed out of it", runner.variable("damaged") == null);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());

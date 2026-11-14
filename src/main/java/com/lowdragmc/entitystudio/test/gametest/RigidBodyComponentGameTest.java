@@ -30,9 +30,9 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>A rigid body made of colliders</b> (doc 56 §21.7, 6b): a crate falls and its entity goes with it, weighing what
+ * A rigid body made of colliders (doc 56 §21.7, 6b): a crate falls and its entity goes with it, weighing what
  * Unreal weighs it; not simulating it follows its object and pushes; on a child object it leaves its parent behind and
- * is not synced; saved, it comes back where it was and turned as it was. ⚠️ A batch each: the prefab a body is given is
+ * is not synced; saved, it comes back where it was and turned as it was. A batch each: the prefab a body is given is
  * the server's one test prefab.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -82,7 +82,7 @@ public final class RigidBodyComponentGameTest {
     }
 
     /**
-     * ⭐ Dropped four blocks, it lands on the floor and its entity is where it is; it weighs Unreal's mass of its box, it is
+     * Dropped four blocks, it lands on the floor and its entity is where it is; it weighs Unreal's mass of its box, it is
      * the level's synced body, its collider is a shape of it and not a solid of its own, and the collider's volume went
      * down with it.
      */
@@ -131,10 +131,9 @@ public final class RigidBodyComponentGameTest {
                     helper,
                     "its volume went down with it, half a block up: " + volume.y,
                     Math.abs(volume.y - (at.y + 0.5)) < 0.05);
-            // ⚠️ made once, then left alone: made again every tick, it never slept and its copies were sent anew to
-            // every
-            // client every tick (review H1)
-            // ⚠️ waited for, not read at a tick: when it settles enough to sleep depends on how it landed
+            // made once, then left alone: made again every tick, it never slept and its copies were sent anew to every
+            // client every tick
+            // waited for, not read at a tick: when it settles enough to sleep depends on how it landed
             helper.succeedWhen(() -> {
                 assertTrue(helper, "the same body it was made as", body.currentBody() == first[0]);
                 assertTrue(
@@ -146,7 +145,7 @@ public final class RigidBodyComponentGameTest {
     }
 
     /**
-     * ⭐ Not simulating, it follows its object — the entity, moved — and pushes a crate that is in the way; simulating
+     * Not simulating, it follows its object — the entity, moved — and pushes a crate that is in the way; simulating
      * again, it starts where it was carried to, weighing what it did.
      */
     @GameTest(template = "empty", batch = BATCH + "_follow", timeoutTicks = 200)
@@ -201,7 +200,7 @@ public final class RigidBodyComponentGameTest {
     }
 
     /**
-     * ⭐ A body on a child object leaves its parent: the lid falls to the floor while the entity hangs where it was; it is
+     * A body on a child object leaves its parent: the lid falls to the floor while the entity hangs where it was; it is
      * this side's own, not synced.
      */
     @GameTest(template = "empty", batch = BATCH + "_child", timeoutTicks = 200)
@@ -242,7 +241,7 @@ public final class RigidBodyComponentGameTest {
         });
     }
 
-    /** ⭐ Its collider resized as it runs: the same body, its shape made again, weighing what the new box weighs. */
+    /** Its collider resized as it runs: the same body, its shape made again, weighing what the new box weighs. */
     @GameTest(template = "empty", batch = BATCH + "_reshape", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)
     public static void resizedItsShapeIsMadeAgainAndItWeighsIt(GameTestHelper helper) {
@@ -276,7 +275,7 @@ public final class RigidBodyComponentGameTest {
         });
     }
 
-    /** ⭐ Saved turned and moving, read back into a new entity: its body starts where it was, turned as it was. */
+    /** Saved turned and moving, read back into a new entity: its body starts where it was, turned as it was. */
     @GameTest(template = "empty", batch = BATCH + "_save", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aSavedCrateComesBackAsItWas(GameTestHelper helper) {
@@ -300,8 +299,7 @@ public final class RigidBodyComponentGameTest {
             crate.discard();
             StudioEntity copy = ESEntities.STUDIO_ENTITY.get().create(helper.getLevel());
             copy.load(saved);
-            // ⚠️ read back somewhere else, as vanilla does through a portal: it comes back where its entity is (review
-            // H2)
+            // read back somewhere else, as vanilla does through a portal: it comes back where its entity is
             copy.setPos(copy.getX() + 2, copy.getY(), copy.getZ());
             helper.getLevel().addFreshEntity(copy);
             loaded[0] = copy;
@@ -340,8 +338,8 @@ public final class RigidBodyComponentGameTest {
     }
 
     /**
-     * ⭐ Teleported, its body goes along (Unreal's teleport of a simulating root, review M2); and a rigid body with no
-     * collider that has physics makes no body — a shapeless one fell through the world (review H3).
+     * Teleported, its body goes along (Unreal's teleport of a simulating root); and a rigid body with no collider that
+     * has physics makes no body — a shapeless one fell through the world.
      */
     @GameTest(template = "empty", batch = BATCH + "_teleport", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -385,7 +383,7 @@ public final class RigidBodyComponentGameTest {
         });
     }
 
-    /** ⭐ A script's push moves it; its velocity reads back. */
+    /** A script's push moves it; its velocity reads back. */
     @GameTest(template = "empty", batch = BATCH + "_push", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void anImpulseMovesIt(GameTestHelper helper) {

@@ -38,17 +38,13 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The third movement channel, reached from a graph.</b>
+ * The third movement channel, reached from a graph.
  *
- * <p>{@code MovementModifierTest} proves the queueing rules and {@code MovementModifierGameTest}
- * proves the solver runs under the derived settings. Neither is reachable by an author: until these
- * nodes existed, the only way to start a modifier was to write Java, and the two production call
- * sites of {@code queueModifier} were both tests. A whole channel of Unreal's three was compiled,
- * documented and unusable.
- *
- * <p>⚠️ So the assertions here are deliberately about the <b>author surface</b> — that the kind can
- * be picked, that picking it grows the pins the kind declares, that the pins carry the kind's own
- * defaults rather than zero, and that a graph an author could draw actually reaches the mover.
+ * <p>{@code MovementModifierTest} proves the queueing rules and {@code MovementModifierGameTest} proves the solver
+ * runs under the derived settings; neither proves an author can reach them (before these nodes, starting a modifier
+ * took Java). So these are about the author surface: the kind can be picked, picking it grows the pins the kind
+ * declares, the pins carry the kind's own defaults rather than zero, and a graph an author could draw reaches the
+ * mover.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MovementModifierNodesGameTest {
@@ -76,8 +72,8 @@ public final class MovementModifierNodesGameTest {
     /**
      * {@code Begin Play -> Queue Movement Modifier}, with the kind picked and its own pins filled.
      *
-     * <p>⚠️ The pins are set <b>after</b> the kind option, and that ordering is the node's contract
-     * rather than this test's convenience: the pins do not exist until a kind says what they are.
+     * <p>The pins are set after the kind option, and that ordering is the node's contract, not this test's
+     * convenience: the pins do not exist until a kind says what they are.
      */
     private static CompoundTag queueScript(String kind, float duration, String tags, String param, Object value) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -109,12 +105,10 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Queue Movement Modifier and the three functions are in the menu a script graph offers.</b>
-     *
-     * <p>The assertion this project learned to write the expensive way: {@code Is Finished} compiled,
-     * was documented, had a passing test — and no author could place it, because its
-     * {@code graphTypes} named a graph the editor does not use. Behaviour and reachability are two
-     * different properties and only the menu's list answers the second.
+     * Queue Movement Modifier and the three functions are in the menu a script graph offers. Behaviour and
+     * reachability are two properties and only the menu's list answers the second: {@code Is Finished} once compiled,
+     * was documented and had a passing test, and no author could place it, because its {@code graphTypes} named a
+     * graph the editor does not use.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -133,7 +127,7 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * ⭐ <b>What Queue Movement Modifier hands back ends it</b>: its handle wired into Cancel Modifier From Handle, and
+     * What Queue Movement Modifier hands back ends it: its handle wired into Cancel Modifier From Handle, and
      * Is Modifier Active Or Queued asked before and after — the route a buff with an early end takes.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -182,12 +176,9 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Picking a kind grows the pins that kind declares</b>, and every shipped kind offers
-     * something to fill in.
-     *
-     * <p>This is what makes the node one node rather than one per kind. The list is read off the
-     * kind's own {@code @ScriptProperty} fields, so the check that matters is that a kind nobody wrote
-     * a pin for still has pins.
+     * Picking a kind grows the pins that kind declares, and every shipped kind offers something to fill in. This is
+     * what makes the node one node rather than one per kind. The list is read off the kind's own
+     * {@code @ScriptProperty} fields, so the check that matters is that a kind nobody wrote a pin for still has pins.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -236,7 +227,7 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * ⭐ <b>A kind's settings are described, not placed</b>: its properties are the queue node's pins and nothing else —
+     * A kind's settings are described, not placed: its properties are the queue node's pins and nothing else —
      * no Get or Set of a speed scale in the menu, since no wire ever carries a modifier to read one off.
      */
     @GameTest(template = "empty")
@@ -256,13 +247,10 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An untouched pin sends the kind's own default, not zero.</b>
-     *
-     * <p>An input pin nothing is wired to reads back as its type's zero, never as null, so a default
-     * that is not on the pin is a default nothing can reach. That exact mistake cost this repository
-     * a knock-up arc that came out half the height it asked for, in silence. Here it would be worse:
-     * a speed scale of zero stops the body dead, and the author would be looking at a "slow" they
-     * never configured.
+     * An untouched pin sends the kind's own default, not zero. An input pin nothing is wired to reads back as its
+     * type's zero, never as null, so a default that is not on the pin is one nothing can reach (it once silently
+     * halved a knock-up arc). Here a speed scale of zero would stop the body dead, a "slow" the author never
+     * configured.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -288,14 +276,10 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * ⭐ <b>A graph an author could draw slows the body</b>, end to end: pins to modifier to derived
-     * settings to distance covered.
-     *
-     * <p>Distance rather than reading the setting back, for {@code MovementModifierGameTest}'s
-     * reason — reading it back would re-check arithmetic the unit tests already cover, and what is
-     * in question is whether the solver uses it. ⚠️ Two bodies two blocks apart, and only ten ticks:
-     * {@code empty} is one block and GameTest sizes its barrier to the structure, so a longer run
-     * measures the free body against a wall and inverts the comparison.
+     * A graph an author could draw slows the body, end to end: pins to modifier to derived settings to the speed
+     * reached. Speed rather than the setting read back, and two bodies two blocks apart for only ten ticks, for
+     * {@code MovementModifierGameTest.aSlowIsFeltByTheSolver}'s reasons (a longer run measures the free body against
+     * the test's barrier and inverts the comparison).
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -326,7 +310,7 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * <b>A cleanse written as a graph clears what it named and leaves the rest.</b>
+     * A cleanse written as a graph clears what it named and leaves the rest.
      *
      * <p>Two tags, one cancelled: the thing that removes a debuff is usually not the thing that
      * applied it, which is the whole reason the tag route exists beside the handle route.
@@ -363,12 +347,10 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * <b>A turn rate scaled to nothing holds the body pointing where it was</b> while it goes on
-     * moving — and while it is being <i>asked</i> to face somewhere else, which is the case that
-     * matters: a heavy swing or a stun, with the player still steering.
-     *
-     * <p>⚠️ Asked, explicitly: nothing turns a body its producer did not ask to turn, so a test that
-     * only pushed would pass with or without the modifier.
+     * A turn rate scaled to nothing holds the body pointing where it was while it goes on moving, and while it is
+     * being asked to face somewhere else, which is the case that matters: a heavy swing or a stun, with the player
+     * still steering. Asked explicitly: nothing turns a body its producer did not ask to turn, so a test that only
+     * pushed would pass with or without the modifier.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

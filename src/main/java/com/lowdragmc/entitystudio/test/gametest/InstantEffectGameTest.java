@@ -32,13 +32,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>The instant effect channel, on a real mover in a real world.</b>
+ * The instant effect channel, on a real mover in a real world.
  *
- * <p>{@code InstantMoveEffectTest} covers what each effect does to a {@code MoveState} and that it
- * survives the wire; both are arithmetic and neither needs a world. What only a world can answer is
- * whether an effect queued on a mover is <b>picked up by the tick that follows</b> and applied
- * where it has to be — before the mode, so a forced mode is the one that runs — and whether it is
- * then really gone.
+ * <p>{@code InstantMoveEffectTest} covers what each effect does to a {@code MoveState} and that it survives the wire;
+ * both are arithmetic and neither needs a world. Only a world can answer whether an effect queued on a mover is picked
+ * up by the tick that follows and applied where it has to be (before the mode, so a forced mode is the one that runs),
+ * and whether it is then really gone.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class InstantEffectGameTest {
@@ -60,11 +59,10 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * ⭐ <b>A queued effect is applied by the next tick and then gone.</b>
+     * A queued effect is applied by the next tick and then gone.
      *
-     * <p>"Then gone" is half the contract and the half that would fail quietly: an effect left in
-     * the queue is an impulse re-applied every tick, which is not a stutter or an error — it is a
-     * body that accelerates for ever.
+     * <p>"Then gone" is half the contract and the half that would fail quietly: an effect left in the queue is an
+     * impulse re-applied every tick, not a stutter or an error but a body that accelerates for ever.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -80,8 +78,8 @@ public final class InstantEffectGameTest {
         float afterOne = mover.state().velocity.y;
         assertTrue(helper, "it went up, got " + afterOne, afterOne > 6f);
 
-        // ⚠️ Gravity is pulling it down every tick, so "applied again" does not look like a bigger
-        // number — it looks like the number NOT falling. Two ticks of falling is unmistakable.
+        // Gravity pulls it down every tick, so "applied again" does not look like a bigger number but like the
+        // number not falling. Two ticks of falling is unmistakable.
         tick(entity, 2);
         float afterThree = mover.state().velocity.y;
         assertTrue(
@@ -93,12 +91,12 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The forced mode is the one the tick runs in.</b>
+     * The forced mode is the one the tick runs in.
      *
-     * <p>This is why {@code applyInstantEffects} is called before {@code MoveSolver.step} rather
-     * than after it. Applied afterwards, the impulse would be added to a body that had already
-     * spent the tick in its walking mode — where ground friction eats it — and the launch would
-     * come out at a fraction of what was asked for, with nothing to show why.
+     * <p>This is why {@code applyInstantEffects} is called before {@code MoveSolver.step} rather than after it.
+     * Applied afterwards, the impulse would be added to a body that had already spent the tick in its walking mode,
+     * where ground friction eats it, and the launch would come out at a fraction of what was asked for, with nothing to
+     * show why.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -118,20 +116,19 @@ public final class InstantEffectGameTest {
         helper.succeed();
     }
 
-    /** A jump replaces the fall rather than being added to it — the same claim, on a real body. */
+    /** A jump replaces the fall rather than being added to it: the same claim, on a real body. */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aJumpImpulseReplacesAFallInProgress(GameTestHelper helper) {
         var entity = body(helper);
         MovementComponent mover = entity.movement();
 
-        // ⚠️ It has to be genuinely airborne to prove anything: a jump applied to a body at rest
-        // says nothing about REPLACING a fall. So throw it up first and wait for the way down.
-        // ⚠️⚠️ Thrown up with JumpImpulse ITSELF, from the ground. This used to use ApplyVelocity
-        // because JumpImpulse did not change the movement mode and so did nothing to a standing
-        // body — and that was written up as "Unreal is the same". It is not: UE's
-        // FJumpImpulseEffect writes AirMovementModeName before the velocity. The empty reading was
-        // the bug, not a fact about the engine.
+        // It has to be genuinely airborne to prove anything: a jump applied to a body at rest says nothing about
+        // replacing a fall. So throw it up first and wait for the way down.
+        // Thrown up with JumpImpulse itself, from the ground. This once used ApplyVelocity because JumpImpulse did not
+        // change the movement mode and so did nothing to a standing body, written up as "Unreal is the same". It is
+        // not: UE's FJumpImpulseEffect writes AirMovementModeName before the velocity. That was our bug, not a fact
+        // about the engine.
         tick(entity, 4);
         mover.queueInstantEffect(JumpImpulseEffect.of(8f));
         float falling = 0f;
@@ -151,8 +148,8 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * A teleport moves the body, and the facing it asks for reaches {@code MoveState} rather than
-     * only the entity — or the first tick that turned the body toward its movement would undo it.
+     * A teleport moves the body, and the facing it asks for reaches {@code MoveState} rather than only the entity, or
+     * the first tick that turned the body toward its movement would undo it.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -178,19 +175,17 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>An effect that changes the mode runs the mode's own enter and exit hooks.</b>
+     * An effect that changes the mode runs the mode's own enter and exit hooks.
      *
-     * <p>An instant effect changes the mode by <b>writing {@code state.modeId}</b>, and the
-     * solver's {@code switchMode} — the only thing that fires {@code onExit}/{@code onEnter} — is
-     * reached from the transition rules and from a mode's own request, neither of which is
-     * involved here. So the hooks were skipped: the mode being left never tidied up and the mode
-     * being entered never initialised. Unreal has the same seam and closes it in
+     * <p>An instant effect changes the mode by writing {@code state.modeId}, and the solver's {@code switchMode}, the
+     * only thing that fires {@code onExit}/{@code onEnter}, is reached from the transition rules and from a mode's own
+     * request, neither of which is involved here. So the hooks were skipped: the mode being left never tidied up and
+     * the mode being entered never initialised. Unreal has the same seam and closes it in
      * {@code UpdateWorkingStateFromSyncState}.
      *
-     * <p>⚠️⚠️ On a mover with <b>two modes of its own and no transition rules</b>, not on the stock
-     * character. The first version used the character's modes and read {@code es:falling} where it
-     * expected {@code es:flying} — which was the transition rules doing their job, exactly as
-     * {@code ChangeModeEffect} documents ("a request, not a lock"). A test of the hooks must not
+     * <p>On a mover with two modes of its own and no transition rules, not on the stock character. A first version
+     * used the character's modes and read {@code es:falling} where it expected {@code es:flying}: the transition rules
+     * doing their job, as {@code ChangeModeEffect} documents ("a request, not a lock"). A test of the hooks must not
      * also be a test of the rules, or it cannot tell a missing hook from a rule disagreeing.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -213,7 +208,7 @@ public final class InstantEffectGameTest {
         assertEq(helper, "the mode it left was told so", HookRecordingMover.FIRST, EXITED.toString());
         assertEq(helper, "and the mode it entered was told so", HookRecordingMover.SECOND, ENTERED.toString());
 
-        // ⭐ And a re-entry, which the before/after comparison cannot see on its own
+        // and a re-entry, which the before/after comparison cannot see on its own
         ENTERED.setLength(0);
         EXITED.setLength(0);
         assertTrue(helper, "re-entry queued", mover.queueNextMode(HookRecordingMover.SECOND, true));
@@ -224,11 +219,11 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * ⭐ <b>A request's suggested mode puts the body there, hooks and all, for the tick it rides</b>
-     * — Unreal's {@code SuggestedMovementMode}, queued before the tick is simulated. And the two
-     * ways it must not go wrong: a suggestion is not latched (the next tick without one leaves the
-     * body wherever it is), and a mode the body does not have is ignored rather than written — which
-     * froze the body, since the solver skips every tick of a mode it cannot find.
+     * A request's suggested mode puts the body there, hooks and all, for the tick it rides: Unreal's
+     * {@code SuggestedMovementMode}, queued before the tick is simulated. And the two ways it must not go wrong: a
+     * suggestion is not latched (the next tick without one leaves the body wherever it is), and a mode the body does
+     * not have is ignored rather than written, which froze the body, since the solver skips every tick of a mode it
+     * cannot find.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -268,13 +263,13 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * ⭐ <b>{@code Queue Next Mode(flying)} flies a body until something sends it on</b> — with no
-     * leave to fly, which a studio entity never has. Unreal's {@code QueueNextMode} into its flying,
-     * which is what a montage that rises is played in (the wither queen's moves that fly, {@code AresMoves});
-     * sent to falling afterwards, it drops and lands like any fall.
+     * {@code Queue Next Mode(flying)} flies a body until something sends it on, with no leave to fly, which a studio
+     * entity never has. Unreal's {@code QueueNextMode} into its flying, which is what a montage that rises is played in
+     * (the wither queen's moves that fly, {@code AresMoves}); sent to falling afterwards, it drops and lands like any
+     * fall.
      *
-     * <p>Through the node, on the body's own tree with the target unwired, because that is how the
-     * example uses it: the owner is who it acts on.
+     * <p>Through the node, on the body's own tree with the target unwired, because that is how the example uses it:
+     * the owner is who it acts on.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -290,8 +285,8 @@ public final class InstantEffectGameTest {
         assertEq(helper, "flying ten ticks later, with no leave to fly", MovementModes.FLYING, mover.modeId());
         assertEq(helper, "and holding its height rather than falling", height, entity.getY(), 1e-3);
 
-        // up off the floor, or falling finds the ground under it on the tick it starts and the
-        // rules have it walking before anything can see it fall
+        // up off the floor, or falling finds the ground under it on the tick it starts and the rules have it walking
+        // before anything can see it fall
         mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f));
         tick(entity, 4);
         assertTrue(
@@ -331,7 +326,7 @@ public final class InstantEffectGameTest {
     private static final StringBuilder ENTERED = new StringBuilder();
     private static final StringBuilder EXITED = new StringBuilder();
 
-    /** Two modes, no transition rules — so what happens is the effect and the hooks, nothing else. */
+    /** Two modes, no transition rules, so what happens is the effect and the hooks, nothing else. */
     private static final class HookRecordingMover extends MovementComponent {
         static final String FIRST = "test:first";
         static final String SECOND = "test:second";
@@ -389,14 +384,14 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A teleport into a wall lifts the body clear instead of burying it.</b>
+     * A teleport into a wall lifts the body clear instead of burying it.
      *
-     * <p>A body placed inside a block suffocates, and vanilla's own push-out then moves it
-     * somewhere the mover did not decide — a displacement nothing predicted. Unreal's
-     * {@code TeleportTo} resolves the destination for the same reason.
+     * <p>A body placed inside a block suffocates, and vanilla's own push-out then moves it somewhere the mover did not
+     * decide, a displacement nothing predicted. Unreal's {@code TeleportTo} resolves the destination for the same
+     * reason.
      *
-     * <p>⚠️ Only a world can answer this: the unit test can say the effect honours a refusal, but
-     * whether a real destination is refused is a question about blocks.
+     * <p>Only a world can answer this: the unit test can say the effect honours a refusal, but whether a real
+     * destination is refused is a question about blocks.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -405,7 +400,7 @@ public final class InstantEffectGameTest {
         MovementComponent mover = entity.movement();
         tick(entity, 4);
 
-        // aim at the floor itself — the y the floor blocks occupy
+        // aim at the floor itself: the y the floor blocks occupy
         double floorY = helper.absolutePos(new BlockPos(1, 2, 1)).getY();
         mover.queueInstantEffect(TeleportEffect.to(entity.getX(), floorY, entity.getZ()));
         tick(entity, 1);
@@ -420,9 +415,9 @@ public final class InstantEffectGameTest {
     }
 
     /**
-     * ⚠️ A proxy refuses. It does not simulate its own movement, so an effect applied there would
-     * be overwritten by the next packet — and under forward prediction it would be applied twice,
-     * once locally and once in the state that arrives.
+     * A proxy refuses. It does not simulate its own movement, so an effect applied there would be overwritten by the
+     * next packet, and under forward prediction it would be applied twice, once locally and once in the state that
+     * arrives.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

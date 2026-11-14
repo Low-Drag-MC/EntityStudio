@@ -27,15 +27,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * <b>A body with no mover can still be knocked about</b> — {@link TemporaryMovers}.
+ * A body with no mover can still be knocked about — {@link TemporaryMovers}.
  *
- * <p>The subject is a pig, for the reason {@code ESMountGameTest} gives: it is not one of our entity
- * types, it has no prefab, nobody wrote a line of code for it, and a knock-up should work on it
- * anyway. A layered move needs a {@code MoveState} and a pig has none, so the question these answer
- * is whether one can be <b>lent</b> and, just as importantly, <b>taken back</b>.
+ * <p>The subject is a pig: not one of our entity types, no prefab, nobody wrote a line of code for it, and a knock-up
+ * should work on it anyway. A layered move needs a {@code MoveState} and a pig has none, so the question is whether
+ * one can be lent and, as importantly, taken back.
  *
- * <p>⚠️ A GameTest rather than a JUnit because this registers a component type and mounts a prefab:
- * both are registry work, and the registries only exist in a loaded game.
+ * <p>A GameTest rather than a JUnit because this registers a component type and mounts a prefab: both are registry
+ * work, and the registries only exist in a loaded game.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class TemporaryMoverGameTest {
@@ -54,14 +53,11 @@ public final class TemporaryMoverGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The whole loop: lend, run, hand back.</b>
-     *
-     * <p>Every step of it is load-bearing and each fails differently. No mount and the move has
-     * nowhere to live. A mount that builds but never receives the move is a mover that does nothing
-     * — the case {@link TemporaryMovers#start} queues through {@code PENDING} for, because on the
-     * tick the mount is added the tree does not exist yet. And a mount that is never removed leaves
-     * vanilla unable to move the pig for the rest of its life, because {@code DrivenEntities} keeps
-     * answering that something else is in charge.
+     * The whole loop: lend, run, hand back — each step fails differently. No mount and the move has nowhere to live. A
+     * mount that builds but never receives the move is a mover that does nothing — the case
+     * {@link TemporaryMovers#start} queues through {@code PENDING} for, because on the tick the mount is added the tree
+     * does not exist yet. And a mount never removed leaves vanilla unable to move the pig for good,
+     * {@code DrivenEntities} answering that something else is in charge.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -89,10 +85,10 @@ public final class TemporaryMoverGameTest {
     }
 
     /**
-     * ⭐ <b>A mover lent to a minecart reads and writes its facing in one convention</b>: a cart's {@code yRot} is
-     * measured from east, a quarter turn from a body's — read back as a body's, the mover starts facing the way the cart
-     * does, and what it writes back is the cart's {@code yRot} again. Read converted and written raw, the cart turned a
-     * quarter turn on the mover's first tick, and kept it after.
+     * A mover lent to a minecart reads and writes its facing in one convention: a cart's {@code yRot} is measured from
+     * east, a quarter turn from a body's — read back as a body's, the mover starts facing the way the cart does, and
+     * what it writes back is the cart's {@code yRot} again. Read converted and written raw, the cart turned a quarter
+     * turn on the mover's first tick, and kept it after.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -118,9 +114,8 @@ public final class TemporaryMoverGameTest {
     }
 
     /**
-     * ⚠️ <b>A body that already has a mover is never lent a second one.</b> Two movers on one body
-     * is two things writing one velocity, which does not throw and presents as an entity travelling
-     * at about twice the speed it animates at.
+     * A body that already has a mover is never lent a second one: two movers on one body is two things writing one
+     * velocity, which does not throw and presents as an entity travelling at about twice the speed it animates at.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -149,10 +144,9 @@ public final class TemporaryMoverGameTest {
     }
 
     /**
-     * ⚠️ <b>A mount left behind by a crash cleans itself up.</b> The mount attachment is serialised
-     * with the entity, so a server that stopped mid-launch brings it back with an empty group. The
-     * passenger treats that exactly as it treats a finished launch, which is what it is — without
-     * this, one unlucky shutdown leaves a mob that vanilla will never move again.
+     * A mount left behind by a crash cleans itself up. The mount attachment is saved with the entity, so a server that
+     * stopped mid-launch brings it back with an empty group, which the passenger treats as a finished launch — without
+     * that, one unlucky shutdown leaves a mob vanilla will never move again.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

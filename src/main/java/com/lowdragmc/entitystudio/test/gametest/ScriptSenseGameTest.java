@@ -50,7 +50,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>A sense written as a graph</b> (doc 50 §6, Unreal's {@code UAISense_Blueprint}): an {@code es_sense} asset whose
+ * A sense written as a graph (doc 50 §6, Unreal's {@code UAISense_Blueprint}): an {@code es_sense} asset whose
  * {@code On Update} tells every listener of every event reported to it, and answers a second's wait; whose
  * {@code On New Pawn}, its settings asking for it, tells them of each living body that comes.
  */
@@ -132,7 +132,7 @@ public final class ScriptSenseGameTest {
                             .findFirst()
                             .orElseThrow();
                     int at = told.indexOf(ping);
-                    // ⚠️ a script's vectors are floats: a GameTest stands millions of blocks out, where a float's
+                    // a script's vectors are floats: a GameTest stands millions of blocks out, where a float's
                     // step is a block
                     double step = 2 * Math.ulp((float) Math.max(Math.abs(where.x), Math.abs(where.z)));
                     helper.assertTrue(
@@ -229,7 +229,7 @@ public final class ScriptSenseGameTest {
 
     /**
      * A sense asset with no {@code On Update} — its graph empty — takes no turns while nothing asks it: not one every
-     * tick (P2 cleanup review B2).
+     * tick.
      */
     @GameTest(template = "nav_area", batch = "perception_script_sense_idle", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

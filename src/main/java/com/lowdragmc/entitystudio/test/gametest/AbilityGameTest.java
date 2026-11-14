@@ -61,21 +61,18 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>An ability is its own graph</b> — doc 33 §4.4 / §13: a body granted an ability, an
- * <b>activation</b> that runs the ability's own graph, a wind-up it waits through, an effect it
- * applies when it lands, and an {@code On End Ability} that runs however it ended.
+ * An ability is its own graph (doc 33 §4.4 / §13): a body granted an ability, an activation that runs the ability's
+ * own graph, a wind-up it waits through, an effect it applies when it lands, and an {@code On End Ability} that runs
+ * however it ended.
  *
- * <p>Every link in that chain is a separate way for the whole thing to do nothing, and all of them
- * look identical from outside: an ability that was never granted, one that was refused, a graph with
- * no entry, an effect reference that resolved to null. Each assertion here is about one link, so
- * that a failure says which.
+ * <p>Every link in that chain is a separate way for the whole thing to do nothing, and all of them look identical from
+ * outside: an ability that was never granted, one that was refused, a graph with no entry, an effect reference that
+ * resolved to null. Each assertion here is about one link, so that a failure says which.
  *
- * <h2>⚠️ Everything is read off the world, not off a variable</h2>
- *
- * <p>A Per Execution activation's runner goes away with the activation, so a variable it set cannot be read after
- * it ends — which is most of what these tests want to assert about. Each stage therefore moves a
- * <b>different attribute</b>: health for "the body ran", stamina for "the end entries ran", armour
- * for "it ended as a cancellation". Three readings on one body, each of which a working ability
+ * <p>Everything is read off the world, not off a variable: a Per Execution activation's runner goes away with the
+ * activation, so a variable it set cannot be read after it ends, which is most of what these tests assert about. Each
+ * stage therefore moves a different attribute: health for "the body ran", and counters of this file's own
+ * ({@link #MARK_SET}) for "the end entries ran" and "it ended as a cancellation", each of which a working ability
  * changes exactly once.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -90,19 +87,16 @@ public class AbilityGameTest {
     private static final String CANCEL_MARK_REF = "estest:ability_cancelled";
 
     private static final String SWING_REF = "estest:swing";
-    /** What the swing <b>is</b>, for the cancel set to match — a tag, not the id. */
+    /** What the swing is, for the cancel set to match — a tag, not the id. */
     private static final String CANCELLABLE_TAG = "ability.swing";
     /** A cost whose magnitude is a curve over level — {@code level → level} stamina. */
     private static final String SCALING_COST_REF = "estest:scaling_cost";
 
     /**
-     * <b>This file's two counters, as attributes of its own.</b>
-     *
-     * <p>⚠️ Declared rather than borrowed. Every built-in attribute is now something the framework
-     * itself may reason about — a vital Minecraft owns, a number the damage formula reads, one the
-     * bridge pushes onto Minecraft's — so "nothing else touches this one" is no longer a property
-     * any of them have. A set nobody but this file grants is the only thing that keeps a counter a
-     * counter.
+     * This file's counters, as attributes of its own. Declared rather than borrowed: every built-in attribute is
+     * something the framework itself may reason about (a vital Minecraft owns, a number the damage formula reads, one
+     * the bridge pushes onto Minecraft's), so "nothing else touches this one" holds for none of them. A set nobody but
+     * this file grants is the only thing that keeps a counter a counter.
      */
     private static final String MARK_SET = "estest:ability_marks";
 
@@ -139,15 +133,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ On a counter of this test's own. It was on stamina until the cost tests arrived and spent
-     * stamina too — and then "how many ends have there been" and "how much has been paid" were the
-     * same reading, which is a test that cannot fail for the right reason.
-     *
-     * <p>⚠️⚠️ Then it was on {@code es:max_health}, "which nothing else in this file touches" — and
-     * M3b-2 gave that a meaning: for a {@code LivingEntity} the ceiling is now Minecraft's, brought
-     * back in line every tick. A counter parked on it was being <b>wiped between ends</b>. A
-     * declared test attribute cannot be taken over by anything, which is the property this needed
-     * all along.
+     * On a counter of this test's own. On stamina, "how many ends have there been" and "how much the cost tests paid"
+     * were one reading, a test that cannot fail for the right reason; on {@code es:max_health}, a living body's ceiling
+     * is Minecraft's, brought back in line every tick, and the counter was wiped between ends.
      */
     private static EffectDef endMark() {
         return EffectDef.instant(END_MARK_REF, EffectModifier.of(MARK_ENDS, ModOp.ADD_BASE, 1f));
@@ -168,7 +156,7 @@ public class AbilityGameTest {
                 EffectDef.instant(AFTER_END_MARK_REF, EffectModifier.of(MARK_AFTER_END, ModOp.ADD_BASE, 1f));
             case PAST_BROKEN_MARK_REF ->
                 EffectDef.instant(PAST_BROKEN_MARK_REF, EffectModifier.of(MARK_PAST_BROKEN, ModOp.ADD_BASE, 1f));
-            // ⚠️ A curve over level, which is the only magnitude form that can tell "checked at
+            // A curve over level, which is the only magnitude form that can tell "checked at
             // level 5" apart from "checked at level 1" — a constant reads the same either way.
             case SCALING_COST_REF ->
                 EffectDef.instant(
@@ -190,7 +178,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * <b>The ability an author would write.</b>
+     * The ability an author would write.
      *
      * <pre>
      *   [Activate Ability] → (Wait castSeconds) → Apply Effect(damage) → (End Ability)
@@ -206,7 +194,7 @@ public class AbilityGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        // ⚠️ Commit, then branch on it — the shape every ability has. Without it a cost is never
+        // Commit, then branch on it — the shape every ability has. Without it a cost is never
         // spent and a cooldown never starts, however carefully the asset declares them: activation
         // only CHECKS the gates, and this is what pays them.
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(200, 0));
@@ -233,9 +221,8 @@ public class AbilityGameTest {
             wire(model, paid, "falseExec", end, "trigger");
         }
 
-        // ⚠️ The ability's OWN custom event — the thing that makes "its variables are its own" more
-        // than a slogan. Read back by anEndedGraphRefusesItsOwnEvents; harmless to every other test
-        // here, because nothing calls it.
+        // The ability's OWN custom event, read back by anEndedGraphRefusesItsOwnEvents; harmless to every other
+        // test using this graph, because nothing else calls it.
         NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
         setOption(event, "name", EVENT_NAME);
         NodeModel eventMark = addApplyEffectToSelf(model, new Vector2f(300, 800));
@@ -330,9 +317,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A cost is checked and spent at the ability's level, not at one</b>, as Unreal passes
-     * {@code GetAbilityLevel} to both: an ability granted at level 5 with a cost curve of {@code level → level} takes
-     * <b>five</b> — the reading is the stamina, not the refusal.
+     * A cost is checked and spent at the ability's level, not at one, as Unreal passes {@code GetAbilityLevel} to both:
+     * an ability granted at level 5 with a cost curve of {@code level → level} takes five. The reading is the stamina,
+     * not the refusal.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -356,23 +343,13 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Being interrupted by an effect is a CANCELLATION, and the graph is told so.</b>
+     * Being interrupted by an effect is a cancellation, and the graph is told so. It was once ended as a completion: a
+     * stun landing mid-cast fired the cast's {@code On End Ability} with {@code wasCancelled = false}, and the graph
+     * played the follow-through (released the projectile it was charging, applied the hit it was winding up) as though
+     * the cast had finished.
      *
-     * <p>{@code EffectTarget.cancelAbilities} called {@code endAbility(handle)} — the one-argument
-     * form, i.e. {@code cancelled = false} — while its sibling {@code cancelAbilitiesWithTags}
-     * correctly passed {@code true}. Its own local variable is called {@code cancelled}.
-     *
-     * <p>⚠️ What that costs is the whole point of the distinction: a stun lands on a body that is
-     * mid-cast, the cast's {@code On End Ability} fires with {@code wasCancelled = false}, and the
-     * graph plays the follow-through — releases the projectile it was charging, applies the hit it
-     * was winding up — exactly as though the cast had finished. The interrupt is visible to the
-     * player and invisible to the ability.
-     *
-     * <p>⚠️⚠️ Writing this test found the bigger half: the loop matched the ability's <b>id read as
-     * a tag</b>, and a tag segment is {@code [a-z0-9_-]+} — a colon is illegal, so
-     * {@code tryOf("estest:swing")} is null for every namespaced id, which is every real one. The
-     * component had never matched anything. It matches <b>asset tags</b> now, like the sibling
-     * method that was already right.
+     * <p>The effect's cancel set matches the ability's asset tags. It once matched the ability's id read as a tag, and a
+     * colon is illegal in a tag, so it matched nothing for every namespaced id, which is every real one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -403,17 +380,14 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An ability whose graph has ended does not run its own events.</b>
+     * An ability whose graph has ended does not run its own events. The companion to
+     * {@code JavaAbilityGameTest.anEndedAbilityRefusesItsOwnEvents}, there for the same reason: a mutation that deleted
+     * the gate once survived, because no test had called a custom event on an ability graph at all.
      *
-     * <p>The companion to {@code JavaAbilityGameTest.anEndedAbilityRefusesItsOwnEvents}, and it
-     * exists for the same reason: a mutation that deleted the gate survived, because <b>no test in
-     * this project had ever called a custom event on an ability graph at all</b>.
-     *
-     * <p>⚠️ Note what the two answers are. The call still returns <b>true</b> — the graph owns an
-     * event by that name, and the caller is entitled to know that it exists — while nothing runs.
-     * The Java route returns false in the same situation, because {@code onCustomScriptEvent} is its only
-     * lookup. That asymmetry is documented on {@code AbilityBody#onCustomScriptEvent} and asserted on both
-     * sides so it cannot drift into being an accident.
+     * <p>The call still returns true (the graph owns an event by that name, and the caller is entitled to know it
+     * exists) while nothing runs. The Java route returns false in the same situation, because
+     * {@code onCustomScriptEvent} is its only lookup. That asymmetry is documented on {@code AbilityBody} and asserted
+     * on both sides so it cannot drift into being an accident.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -463,10 +437,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * <b>Granted, activated, the graph ran, and something changed because of it.</b>
-     *
-     * <p>⚠️ The last two assertions are the ones the old shape could not make: the ability's
-     * <b>own</b> {@code On End Ability} ran, and it ran as a completion rather than a cancellation.
+     * Granted, activated, the graph ran, and something changed because of it; and the ability's own
+     * {@code On End Ability} ran, as a completion rather than a cancellation.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -489,13 +461,10 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Every node an ability graph was authored with survives the round trip.</b>
-     *
-     * <p>LDLib2 resolves a saved node by fully-qualified class name against the graph type's support
-     * list and <b>silently drops</b> anything missing — so an ability graph whose type forgot to
-     * include the script library would load as its entry node and nothing else, activate happily,
-     * and do nothing. That failure is indistinguishable from every other "nothing happened" in this
-     * layer, and it is one assertion away.
+     * Every node an ability graph was authored with survives the round trip. LDLib2 resolves a saved node by
+     * fully-qualified class name against the graph type's support list and silently drops anything missing, so an
+     * ability graph whose type forgot to include the script library would load as its entry node and nothing else,
+     * activate happily, and do nothing: indistinguishable from every other "nothing happened" in this layer.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -525,16 +494,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The ability waits, and while it waits it is running and has done nothing.</b>
-     *
-     * <p>This is the assertion that separates an ability from a function call, and the one the first
-     * cut of this layer structurally could not make: the wait is a node inside the ability's own
-     * graph, resumed through the activation. The middle reading — running, no damage — is the whole
-     * point; without it a cast time would be indistinguishable from an instant hit.
-     */
-    /**
-     * <b>A wait started after the ability ended is let go as it starts</b> — {@code End Ability} then a {@code Delay}:
-     * the end swept the waits already, and one kept after it would be held by nothing, counting on a dead activation.
+     * A wait started after the ability ended is let go as it starts: {@code End Ability} then a {@code Delay}. The end
+     * swept the waits already, and one kept after it would be held by nothing, counting on a dead activation.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -561,6 +522,11 @@ public class AbilityGameTest {
         helper.succeed();
     }
 
+    /**
+     * The ability waits, and while it waits it is running and has done nothing: the assertion that separates an ability
+     * from a function call. The wait is a node inside the ability's own graph, resumed through the activation; the
+     * middle reading (running, no damage) is the point, or a cast time would be indistinguishable from an instant hit.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityWaitsInsideItsOwnGraph(GameTestHelper helper) {
@@ -574,7 +540,7 @@ public class AbilityGameTest {
                 helper,
                 "and is still running, because it is winding up",
                 f.system.ability(handle).isActive());
-        // ⚠️ "Active" alone would also be true of an ability whose graph stopped at a dead end. The
+        // "Active" alone would also be true of an ability whose graph stopped at a dead end. The
         // pending wait is what says the wind-up is a wind-up.
         var running = f.system.activation(handle);
         assertTrue(helper, "there is an activation on the body", running != null);
@@ -584,22 +550,21 @@ public class AbilityGameTest {
                 "the wait is a timer on the body's tree",
                 1,
                 f.system.owner().tree().timers().size());
-        // ⚠️⚠️ And that tree is the one the entity ticks. This is not a tautology and it is here
-        // because it was false: the fixture used to adopt the body into a SECOND PrefabInstance to
-        // give it a library, and nothing advances a detached tree's timers — so the wind-up above
-        // waited for ever while every other assertion in the file stayed green.
+        // And that tree is the one the entity ticks. Not a tautology: it was once false (the fixture adopted the body
+        // into a SECOND PrefabInstance to give it a library, and nothing advances a detached tree's timers), so the
+        // wind-up waited for ever while every other assertion in the file stayed green.
         assertTrue(
                 helper,
                 "which is the tree the entity ticks",
                 f.system.owner().tree() == ESEntityRuntime.instance(f.pig, MoverPrefabs.MOUNT));
         assertEq(helper, "with nothing hurt yet", 20f, health(f), EPS);
         assertEq(helper, "and no end yet", 0f, ends(f), EPS);
-        // ⚠️ A press during the wind-up is refused — a Per Actor ability's rule, the same as a mashed key's, and the
+        // A press during the wind-up is refused — a Per Actor ability's rule, the same as a mashed key's, and the
         // reason "it is still running" has to be true for a wait rather than only for a stuck ability.
         assertTrue(helper, "a second press during the wind-up is refused", !f.system.tryActivateAbility(handle));
 
         ticks(f.pig, 14); // 0.5 s is ten ticks; a few more for the resume to land
-        // ⚠️ Before the damage: "the wait finished" and "the chain after it ran" are two claims,
+        // Before the damage: "the wait finished" and "the chain after it ran" are two claims,
         // and only asserting the second cannot tell a stopped clock from a broken wire.
         assertTrue(helper, "the wind-up finished", !running.isWaiting());
         assertEq(helper, "then it lands", 19f, health(f), EPS);
@@ -609,13 +574,12 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Cancelling an ability mid-wind-up takes the wind-up with it</b> — Unreal's
-     * {@code bStopWhenAbilityEnds}, and the thing an ability's waits have to belong to an activation
-     * <i>for</i>.
+     * Cancelling an ability mid-wind-up takes the wind-up with it: Unreal's {@code bStopWhenAbilityEnds}, and the thing
+     * an ability's waits have to belong to an activation for.
      *
-     * <p>The reading that matters is the one taken after the wait would have finished: no damage,
-     * ever. A timer owned by the character rather than by the activation delivers the payoff of a
-     * cancelled cast a moment later, which is a bug that looks like a balance complaint.
+     * <p>The reading that matters is the one taken after the wait would have finished: no damage, ever. A timer owned by
+     * the character rather than by the activation delivers the payoff of a cancelled cast a moment later, which is a bug
+     * that looks like a balance complaint.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -633,10 +597,10 @@ public class AbilityGameTest {
         assertEq(helper, "its On End ran", 1f, ends(f), EPS);
         assertEq(helper, "as a cancellation", 1f, cancellations(f), EPS);
 
-        // ⚠️⚠️ Two separate claims, and a mutation survived because only the second was asserted:
-        // the pending timer is CLEARED (it does not sit in the tree's timer list for ever, firing
-        // into nothing), and a resume that does arrive is REFUSED. Either one alone stops the cast
-        // landing, which is why "the cast never landed" passes with either one broken.
+        // Two separate claims (a mutation once survived with only the second asserted): the pending timer is
+        // CLEARED (it does not sit in the tree's timer list for ever, firing into nothing), and a resume that does
+        // arrive is REFUSED. Either one alone stops the cast landing, so "the cast never landed" passes with either
+        // one broken.
         assertEq(
                 helper,
                 "the wait was taken off the tree's clock",
@@ -651,7 +615,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A body that stops takes its running abilities with it</b> — Unreal's {@code DestroyActiveState}: what a
+     * A body that stops takes its running abilities with it, as Unreal's {@code DestroyActiveState}: what a
      * run put in the world (a target actor, a reticle, a pushed mapping context) is not on the tree and would outlive
      * it, and its {@code On End} is where the graph takes it back.
      */
@@ -685,14 +649,14 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Actor ability that is already running is refused</b> — Unreal's rule for one instance per grant
-     * ({@code AbilitySystemComponent_Abilities.cpp:1831-1852}), and the reason a mashed key does not restart a swing.
-     * This is the assertion a re-entrancy bug fails.
+     * A Per Actor ability that is already running is refused: Unreal's rule for one instance per grant (in
+     * {@code InternalTryActivateAbility}), and the reason a mashed key does not restart a swing. This is the assertion a
+     * re-entrancy bug fails.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityThatIsStillRunningRefusesToStartAgain(GameTestHelper helper) {
-        Fixture f = perActorFixture(helper, 0f, false); // ⚠️ its graph does NOT end it
+        Fixture f = perActorFixture(helper, 0f, false); // its graph does NOT end it
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
@@ -704,7 +668,7 @@ public class AbilityGameTest {
 
         assertTrue(helper, "so the second is refused", !f.system.tryActivateAbility(handle));
         ticks(f.pig, 2);
-        // ⚠️ 19 and not 18: the graph ran once. A re-entrancy bug lands the damage twice, and this
+        // 19 and not 18: the graph ran once. A re-entrancy bug lands the damage twice, and this
         // is the reading that says so.
         assertEq(helper, "and the graph did not run a second time", 19f, health(f), EPS);
         assertEq(helper, "with no end at all, because nothing ended it", 0f, ends(f), EPS);
@@ -730,7 +694,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Two grants of the same ability are two things.</b> A weapon and a trinket may both grant
+     * Two grants of the same ability are two things. A weapon and a trinket may both grant
      * it; revoking one must not take the other away. Same rule as removing a modifier by source.
      */
     @GameTest(template = "empty")
@@ -751,10 +715,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Revoking a running ability ends it</b>, so that nothing it had claimed is left held by a grant nothing
-     * can reach any more — and <b>not</b> as a cancellation: Unreal's {@code OnRemoveAbility} ends every running
-     * instance with {@code bWasCancelled = false} ({@code AbilitySystemComponent_Abilities.cpp:645-650}). Every run of
-     * it, the two a Per Execution grant has going here.
+     * Revoking a running ability ends it, so that nothing it had claimed is left held by a grant nothing can reach any
+     * more, and not as a cancellation: Unreal's {@code OnRemoveAbility} ends every running instance with
+     * {@code bWasCancelled = false}. Every run of it, the two a Per Execution grant has going here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -782,9 +745,9 @@ public class AbilityGameTest {
     // ---- instancing (doc 33 §35.1): what an ability runs on ------------------------------------
 
     /**
-     * ⭐ <b>A Per Execution ability runs again beside itself</b> — Unreal's default ({@code GameplayAbility.cpp:102}):
-     * a new instance for every activation, and nothing refuses a second while the first runs — only a Per Actor one is
-     * asked whether it is already active ({@code AbilitySystemComponent_Abilities.cpp:1831}).
+     * A Per Execution ability runs again beside itself: Unreal's default instancing policy, a new instance for every
+     * activation, and nothing refuses a second while the first runs; only a Per Actor one is asked whether it is already
+     * active ({@code InternalTryActivateAbility}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -820,9 +783,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * And each run holds its own {@code ActivationOwnedTags} — Unreal adds them per instance in {@code PreActivate}
-     * ({@code GameplayAbility.cpp:990}) and takes them off per instance in {@code EndAbility} ({@code :870}): the tag
-     * stays while either run does.
+     * And each run holds its own {@code ActivationOwnedTags}: Unreal adds them per instance in {@code PreActivate} and
+     * takes them off per instance in {@code EndAbility}, so the tag stays while either run does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -849,7 +811,7 @@ public class AbilityGameTest {
     private static final String SEEN_VAR = "seen";
 
     /**
-     * <b>An ability that remembers</b> — a mark when a run finds what a run before it left.
+     * An ability that remembers: a mark when a run finds what a run before it left.
      *
      * <pre>
      *   [Activate] → Branch(seen) ─true→ Apply Effect(eventMark) ─┐
@@ -870,7 +832,7 @@ public class AbilityGameTest {
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(480, -160));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, branch, "trueExec", mark, "trigger");
-        // ⚠️ true written as Not(false) — the graph's way of writing a bool literal into a variable's own type
+        // true written as Not(false) — the graph's way of writing a bool literal into a variable's own type
         NodeModel literal = addNode(model, NotNode.class, new Vector2f(720, 160));
         setInputConstant(literal, "in", false);
         NodeModel set = addNode(model, SetVarNode.class, new Vector2f(720, 0));
@@ -884,9 +846,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Per Actor ability is one instance, made as it is granted, and keeps what its graph holds</b> —
-     * Unreal's "State is saved between activations" ({@code GameplayAbilityTypes.h:48-49}): its instance is made by
-     * {@code GiveAbility} ({@code AbilitySystemComponent_Abilities.cpp:550-556}) and every activation runs it again.
+     * A Per Actor ability is one instance, made as it is granted, and keeps what its graph holds: Unreal's "State is
+     * saved between activations" ({@code EGameplayAbilityInstancingPolicy}); its instance is made by
+     * {@code GiveAbility} and every activation runs it again.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -930,7 +892,7 @@ public class AbilityGameTest {
 
     /**
      * <b>A Per Actor ability that retriggers ends its run and runs its one instance again</b> — Unreal's "Ending %s
-     * prematurely to retrigger": an end, replicated, not a cancel ({@code AbilitySystemComponent_Abilities.cpp:1835-1844}).
+     * prematurely to retrigger" in {@code InternalTryActivateAbility}: an end, replicated, not a cancel.
      * A Per Execution ability does not read the switch: it simply runs again beside the first.
      */
     @GameTest(template = "empty")
@@ -1089,9 +1051,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>A wait that comes back after its run ended is dropped</b> — its wait finished inside the run and came back
-     * queued behind it, and the rest of that run ended the ability first. Unreal removes an ability's latent actions as
-     * it ends ({@code GameplayAbility.cpp:828-836}).
+     * A wait that comes back after its run ended is dropped: its wait finished inside the run and came back queued
+     * behind it, and the rest of that run ended the ability first. Unreal removes an ability's latent actions as it
+     * ends ({@code EndAbility}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1137,7 +1099,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>A firing set off inside its run runs there and then</b> — a {@code Bind Event}'s {@code On Fired} told by a tag
+     * A firing set off inside its run runs there and then: a {@code Bind Event}'s {@code On Fired} told by a tag
      * the run's own flow adds runs inside that broadcast ({@link AbilityActivation#resumeNow}), as Unreal's VM runs a
      * delegate's bound event, so before the {@code End Ability} the flow goes on to (doc 33 §35.6): it arrives whether
      * the flow then ends the ability or not.
@@ -1162,7 +1124,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>A custom event the run calls on itself runs there and then</b>, as Unreal's call of a custom event runs its
+     * A custom event the run calls on itself runs there and then, as Unreal's call of a custom event runs its
      * chain before it returns: the first run of a Per Actor instance calls its own {@code Ping}, ends and starts again —
      * the Ping has run by then, so it is the first run's; queued behind the flow, it would have gone with that run.
      */
@@ -1184,7 +1146,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A flow that breaks loses only itself</b>: what it queued behind it still runs — the wait it set off, which
+     * A flow that breaks loses only itself: what it queued behind it still runs — the wait it set off, which
      * finished at once and came back queued. A runner that retired at the first throw cleared the queue with it.
      * (Unreal's Blueprint VM loses less still: it goes on past a runtime error in the same flow, which a KilaGraph node
      * that throws cannot.)
@@ -1242,8 +1204,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * <b>On Commit Execute runs inside the commit</b> — Unreal calls {@code K2_CommitExecute} from inside
-     * {@code CommitAbility} ({@code GameplayAbility.cpp:600-606}), before the flow that committed goes on to end it.
+     * On Commit Execute runs inside the commit: Unreal calls {@code K2_CommitExecute} from inside
+     * {@code CommitAbility}, before the flow that committed goes on to end it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1258,7 +1220,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A Commit Execute that breaks does not cost the run its On End</b> — it runs nested inside the flow that
+     * A Commit Execute that breaks does not cost the run its On End: it runs nested inside the flow that
      * committed, and a runner that retired at its throw skipped the end that flow then reached.
      */
     @GameTest(template = "empty")
@@ -1356,7 +1318,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>A chain one run of a Per Actor instance asked for does not go on in the next run</b> — the first run's wait
+     * A chain one run of a Per Actor instance asked for does not go on in the next run: the first run's wait
      * finishes as it starts (its {@code Completed} queued behind the flow it is in), and the run ends and starts again;
      * when the queue drains the instance is in its second run, and the first run's {@code Completed} is not run as the
      * second's.
@@ -1380,10 +1342,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>A run started from inside its own instance's flow starts there and then</b> — Unreal's
-     * {@code CallActivateAbility} is {@code PreActivate} and then {@code ActivateAbility}, before it returns
-     * ({@code GameplayAbility.cpp:1020-1024}): the new run's start runs whole before the flow that started it goes on —
-     * here, to end it, which finds it already over.
+     * A run started from inside its own instance's flow starts there and then: Unreal's {@code CallActivateAbility} is
+     * {@code PreActivate} and then {@code ActivateAbility}, before it returns. The new run's start runs whole before the
+     * flow that started it goes on (here, to end it, which finds it already over).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1432,7 +1393,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A question that throws once does not refuse every event after it</b>. A Per Actor grant is asked on its
+     * A question that throws once does not refuse every event after it. A Per Actor grant is asked on its
      * one instance, and a node that throws used to make that graph's runner give up — which refused every later event
      * for as long as the grant lasted. An ability's runner keeps a failure in its flow.
      */
@@ -1465,7 +1426,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A Per Actor run whose graph threw still runs its On End, and the next run starts clean</b> — the throw
+     * A Per Actor run whose graph threw still runs its On End, and the next run starts clean: the throw
      * lost the flow it was in, not the runner.
      */
     @GameTest(template = "empty")
@@ -1497,9 +1458,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * <b>A cancel set spares only the run that is starting</b> — Unreal's {@code RequestingAbility} is one instance
-     * ({@code AbilitySystemComponent_Abilities.cpp:1350-1365}): another run of the same Per Execution grant whose asset
-     * tags the set names is cancelled like any other.
+     * A cancel set spares only the run that is starting: Unreal's {@code RequestingAbility} (in
+     * {@code CancelAbilities}) is one instance, so another run of the same Per Execution grant whose asset tags the set
+     * names is cancelled like any other.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1523,8 +1484,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * <b>Remove After Activation waits for the last run</b> — Unreal takes the grant away only once nothing of it is
-     * active ({@code AbilitySystemComponent_Abilities.cpp:1285-1291}).
+     * Remove After Activation waits for the last run: Unreal's {@code NotifyAbilityEnded} takes the grant away only once
+     * nothing of it is active.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1563,10 +1524,10 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A Per Actor ability that its own owned tag triggers does not start over itself as it starts</b>. Its tag
-     * goes on before its body runs and starts it again from inside its own start — a retriggering one would end the
-     * run being set up and run the instance a second time on top of it. Unreal finds the grant inactive there
-     * ({@code ActiveCount++} comes last) and does run it twice; here it is refused.
+     * A Per Actor ability that its own owned tag triggers does not start over itself as it starts. Its tag goes on
+     * before its body runs and starts it again from inside its own start: a retriggering one would end the run being
+     * set up and run the instance a second time on top of it. Unreal finds the grant inactive there
+     * ({@code ActiveCount++} comes last) and does run it twice; here it is refused, a deviation.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1616,9 +1577,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * <b>The editor keeps a requirement's query it does not draw</b> — an ability opened and saved in the ability
-     * editor, whose requirements carry a query written in Java, starts where it was refused before once the query
-     * is lost.
+     * The editor keeps a requirement's query it does not draw. Were the query lost, an ability opened and saved in the
+     * ability editor, whose requirements carry a query written in Java, would start where it was refused before.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1659,7 +1619,10 @@ public class AbilityGameTest {
         helper.succeed();
     }
 
-    /** And the switch on a Per Execution ability changes nothing: the second press runs beside the first. */
+    /**
+     * The retrigger switch on a Per Execution ability changes nothing (see
+     * {@link #aPerActorAbilityRetriggersOnItsOneInstance}): the second press runs beside the first.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPerExecutionAbilityDoesNotReadTheRetriggerSwitch(GameTestHelper helper) {
@@ -1723,12 +1686,12 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A cost is checked before the graph runs and spent by {@code Commit Ability} inside
-     * it</b> — Unreal's split, and the one thing about ability cost that surprises people.
+     * A cost is checked before the graph runs and spent by {@code Commit Ability} inside it: Unreal's split, and the one
+     * thing about ability cost that surprises people.
      *
-     * <p>Four swings at five stamina is twenty, and the fifth is refused <b>before anything
-     * happens</b>: no health lost, no end, no stamina. The last reading is the one that separates
-     * "refused" from "ran and failed to pay".
+     * <p>Four swings at five stamina is twenty, and the fifth is refused before anything happens: no health lost to it,
+     * and the grant left ready rather than stuck. Both a refusal and a run that failed to pay leave health alone (the
+     * graph only deals damage down Commit's true branch); what tells them apart is the refusal itself.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1753,16 +1716,13 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An ability can cost more than one thing, and all of them are checked and all of them
-     * are paid.</b>
+     * An ability can cost more than one thing, and all of them are checked and all of them are paid. Unreal ships a
+     * single {@code CostGameplayEffectClass}; every project that uses it grows a second kind of cost (an item, a charge,
+     * a durability point), and each of those is an effect too, so the extras join the same two loops.
      *
-     * <p>Unreal ships a single {@code CostGameplayEffectClass}; every project that uses it grows a
-     * second kind of cost (an item, a charge, a durability point), and each of those is an effect
-     * too. So the extras are not a special case — they join the same two loops.
-     *
-     * <p>The assertion that matters is the <b>refusal</b>: the body can afford the stamina and
-     * cannot afford the armour, and an implementation that only looked at the first cost would let
-     * it through and then apply both, going negative on one of them.
+     * <p>The assertion that matters is the refusal: the body can afford the stamina and cannot afford the armour, and an
+     * implementation that only looked at the first cost would let it through and then apply both, going negative on
+     * one of them.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1803,24 +1763,20 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The commit can fail even though the activation check passed</b>, and the graph has to
-     * act on the pin rather than assume.
+     * The commit can fail even though the activation check passed, and the graph has to act on the pin rather than
+     * assume. The case the split exists for: the ability is checked, begins, waits, and during the wait the body spends
+     * what it was going to pay with. Unreal's {@code CommitAbility} then applies nothing and returns false, and the
+     * ability ends down that branch. An ability that ignored the pin would do its whole job for free.
      *
-     * <p>This is the case the split exists for: the ability is checked, begins, <b>waits</b> — and
-     * during the wait the body spends what it was going to pay with. Unreal's answer is that
-     * {@code CommitAbility} applies <b>nothing</b> and returns false, and the ability ends down that
-     * branch. An ability that ignored the pin would do its whole job for free.
-     *
-     * <p>⚠️ It is also the only shape in which the false branch is reachable at all, which is why
-     * the world table has no entry for it: in the example nothing happens between the check and the
-     * commit, so the commit there can never fail.
+     * <p>It is also the only shape in which the false branch is reachable at all: in the example nothing happens between
+     * the check and the commit, so the commit there can never fail.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityThatCannotPayWhenItCommitsDoesNotDoItsJob(GameTestHelper helper) {
         Fixture f = fixture(helper, true);
         ticks(f.pig, 2);
-        // ⚠️ Commits AFTER its wind-up, not before — a spell that charges on confirm
+        // Commits AFTER its wind-up, not before — a spell that charges on confirm
         int handle = f.system.grantAbility(
                 AbilityDef.of(SWING_REF, commitAfterWaitGraph(), gates(COST_REF, "", "", "", "", "", "")), 1);
 
@@ -1870,11 +1826,10 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A cooldown is an effect, and being on cooldown is holding a tag that effect grants.</b>
-     *
-     * <p>Which is what lets two abilities share one cooldown by naming the same effect, and what
-     * lets anything that removes the tag clear it. The assertion that matters is the one after the
-     * effect expires: it comes back by itself, with nothing having been told to un-set it.
+     * A cooldown is an effect, and being on cooldown is holding a tag that effect grants: which is what lets two
+     * abilities share one cooldown by naming the same effect, and what lets anything that removes the tag clear it. The
+     * assertion that matters is the one after the effect expires: it comes back by itself, with nothing having been told
+     * to un-set it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1897,9 +1852,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The tag gates, both ways round</b> — Unreal checks <b>blocked before required</b>
-     * ({@code GameplayAbility.cpp:406}) because "you are stunned" is a better answer than "you are
-     * not holding a sword".
+     * The tag gates, both ways round. Unreal's {@code DoesAbilitySatisfyTagRequirements} checks blocked before required
+     * because "you are stunned" is a better answer than "you are not holding a sword".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1920,13 +1874,11 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>What an ability holds while it runs, and what that holds off.</b>
-     *
-     * <p>The interlock two abilities have without naming each other: one holds a tag while it runs,
-     * the other refuses to start alongside that tag. The assertion that matters is the <b>last</b>
-     * one — the tag comes off when the ability ends, so the interlock is not permanent. An owned tag
-     * that is never given back is a character that can never act again, and it looks exactly like a
-     * key that stopped working.
+     * What an ability holds while it runs, and what that holds off: the interlock two abilities have without naming each
+     * other, one holding a tag while it runs and the other refusing to start alongside that tag. The assertion that
+     * matters is the last one: the tag comes off when the ability ends, so the interlock is not permanent. An owned tag
+     * that is never given back is a character that can never act again, and it looks exactly like a key that stopped
+     * working.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1948,10 +1900,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An ability that ends itself runs {@code On End} while it is still whole</b> — Unreal calls
-     * {@code K2_OnEndAbility} there and then, nested in the {@code End Ability} that asked for it
-     * ({@code GameplayAbility.cpp:819}), before its {@code ActivationOwnedTags} come off ({@code :870}); and the node
-     * after the {@code End Ability} goes on with the ability gone.
+     * An ability that ends itself runs {@code On End} while it is still whole: Unreal's {@code EndAbility} calls
+     * {@code K2_OnEndAbility} there and then, nested in the {@code End Ability} that asked for it, before its
+     * {@code ActivationOwnedTags} come off; and the node after the {@code End Ability} goes on with the ability gone.
      *
      * <pre>
      *   [Activate] → End Ability → Branch(has casting) →(true) Apply(afterMark)   ← the tag is gone: not applied
@@ -2017,13 +1968,13 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Cancel is about the past, block is about the future</b>, and an ability usually wants
-     * both: it interrupts what is already running and stops it restarting while it runs.
+     * Cancel is about the past, block is about the future, and an ability usually wants both: it interrupts what is
+     * already running and stops it restarting while it runs.
      *
-     * <p>⚠️ The cancel set spares the run that is starting — Unreal passes it as {@code RequestingAbility}
-     * ({@code GameplayAbility.cpp:999}) — otherwise a set that matches its own asset tags cancels the ability that is
-     * starting. The second assertion is that one: the interrupter names {@code ability.swing}, which is its own tag
-     * too, and it survives.
+     * <p>The cancel set spares the run that is starting (Unreal's {@code PreActivate} passes it as
+     * {@code RequestingAbility}), otherwise a set that matches its own asset tags cancels the ability that is starting.
+     * The second assertion is that one: the interrupter names {@code ability.swing}, which is its own tag too, and it
+     * survives.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2033,7 +1984,7 @@ public class AbilityGameTest {
         int held = f.system.grantAbility(gated(0.5f, gates("", "", "", "", "", "", "")), 1);
         // the interrupter: cancels and blocks everything tagged ability.swing — including itself,
         // which is exactly the case the ordering above exists for
-        // ⚠️ It ends itself, so the block it holds can be shown to LIFT — a block asserted only
+        // It ends itself, so the block it holds can be shown to LIFT — a block asserted only
         // while its owner runs is a block that could be permanent and still pass.
         int interrupter = f.system.grantAbility(
                 AbilityDef.of(
@@ -2056,9 +2007,9 @@ public class AbilityGameTest {
         ticks(f.pig, 20);
         assertEq(helper, "the cancelled wind-up never landed, only the interrupter's", 19f, health(f), EPS);
 
-        // ⚠️⚠️ And the block LIFTS. Only asserting that it blocks passes for a block that is
-        // permanent — which is a character who can never swing again, and reads from outside as a
-        // key that stopped working. A mutation survived on exactly this missing half.
+        // And the block LIFTS. Only asserting that it blocks passes for a block that is permanent — a character who
+        // can never swing again, which reads from outside as a key that stopped working. A mutation once survived on
+        // exactly this missing half.
         assertTrue(
                 helper,
                 "the interrupter is finished",
@@ -2069,29 +2020,14 @@ public class AbilityGameTest {
         helper.succeed();
     }
 
-    /**
-     * ⚠️⚠️⚠️ <b>{@code Play Montage} is {@code PlayMontageAndWait} inside an ability</b> — the task
-     * Unreal's abilities are mostly made of, and the one an author reaches for first.
-     *
-     * <p>The node already had the callback pins; what it did not have was a way to deliver them to a
-     * graph that is <b>not</b> a script component's. It looked the tracker up on the run's component
-     * and an ability's run is started by the ability system, so every one of those pins was a wire
-     * that appeared connected and never fired. Nothing would have said so: the montage plays, the
-     * ability sits waiting, and the key stops working.
-     *
-     * <p>Here the ability plays a montage, waits on its {@code ended} pin, and applies its effect
-     * from there — so the damage landing at all is the proof that the pin fired, and the reading
-     * while it plays is the proof that it waited rather than falling through.
-     */
     private static final String MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/swing.es_montage.nbt)";
 
     /**
-     * A body with a <b>resolved</b> blueprint, so a montage really plays and really ends.
+     * A body with a resolved blueprint, so a montage really plays and really ends.
      *
-     * <p>⚠️ And a {@code ScriptComponent} with no script on it, which is not a mistake: the montage
-     * <i>listener</i> lives on that component whoever asked for the play, and an ability that plays
-     * a montage on a body with no script component has nothing watching it. The node says so out
-     * loud rather than waiting for ever.
+     * <p>And a {@code ScriptComponent} with no script on it, which is not a mistake: the montage listener lives on that
+     * component whoever asked for the play, and an ability that plays a montage on a body with no script component has
+     * nothing watching it. The node says so out loud rather than waiting for ever.
      */
     private static Fixture montageFixture(GameTestHelper helper) {
         buildFloor(helper);
@@ -2125,6 +2061,16 @@ public class AbilityGameTest {
                 pig, root.getComponent(ScriptComponent.class), root.getComponent(AbilitySystemComponent.class), null);
     }
 
+    /**
+     * {@code Play Montage} is {@code PlayMontageAndWait} inside an ability: the task Unreal's abilities are mostly made
+     * of, and the one an author reaches for first. Its callback pins once never fired in an ability's graph (it looked
+     * the montage tracker up on the run's component, and an ability's run is started by the ability system), and
+     * nothing said so: the montage played, the ability sat waiting, and the key stopped working.
+     *
+     * <p>Here the ability plays a montage, waits on its {@code onCompleted} pin, and applies its effect from there, so
+     * the damage landing at all is the proof that the pin fired, and the reading while it plays is the proof that it
+     * waited rather than falling through.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityWaitsOnAMontageItPlayed(GameTestHelper helper) {
@@ -2151,13 +2097,11 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A montage callback that arrives after the ability was cancelled is refused.</b>
-     *
-     * <p>This is the half of {@code bStopWhenAbilityEnds} that clearing timers does <b>not</b> cover,
-     * and it took a surviving mutation to notice: a cancelled cast's pending <i>timer</i> is swept
-     * up, but a montage goes on playing on the body and its {@code onCompleted} still fires at the
-     * player's listener. Only the activation refusing the resume stops the effect landing a second
-     * later — on an ability the player has already been told is over.
+     * A montage callback that arrives after the ability was cancelled is refused: the half of
+     * {@code bStopWhenAbilityEnds} that clearing timers does not cover (a surviving mutation once showed it). A cancelled
+     * cast's pending timer is swept up, but a montage goes on playing on the body and its {@code onCompleted} still
+     * fires at the player's listener. Only the activation refusing the resume stops the effect landing a second later,
+     * on an ability the player has already been told is over.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2172,7 +2116,7 @@ public class AbilityGameTest {
                 helper, "it is waiting on the montage", f.system.ability(handle).isActive());
 
         assertTrue(helper, "cancel it mid-montage", f.system.endAbility(handle, true));
-        // ⚠️ The montage is NOT stopped — it goes on playing and will complete. That is the point:
+        // The montage is NOT stopped — it goes on playing and will complete. That is the point:
         // the event still arrives, and the activation is what has to turn it away.
         ticks(f.pig, 30);
         assertEq(helper, "the montage finished and its effect did not land", 20f, health(f), EPS);
@@ -2193,7 +2137,7 @@ public class AbilityGameTest {
         wire(model, activate, "next", play, "trigger");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
-        // ⚠️ From `onCompleted`, not from `next`: `next` fires the instant the montage is asked to
+        // From `onCompleted`, not from `next`: `next` fires the instant the montage is asked to
         // play, which is what an ability that did NOT wait would look like.
         wire(model, play, "onCompleted", hurt, "trigger");
         NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(900, 0));
@@ -2230,7 +2174,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * <b>Play Montage and Wait waits, exactly as the hand-wired node does.</b> The same claim as
+     * Play Montage and Wait waits, exactly as the hand-wired node does. The same claim as
      * {@link #anAbilityWaitsOnAMontageItPlayed}, through the task — so that what the task adds can
      * be measured against a version that is known to work.
      */
@@ -2255,16 +2199,13 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>{@code stopWhenAbilityEnds}</b> — Unreal's {@code bStopWhenAbilityEnds}, and the whole
-     * reason this task exists beside the plain node.
+     * {@code stopWhenAbilityEnds}: Unreal's {@code bStopWhenAbilityEnds}, and the whole reason this task exists beside
+     * the plain node. The montage belongs to the cast; interrupt the cast and the animation has to go with it, or a
+     * character finishes a swing it was staggered out of, which reads as an animation fault and is a missing line in a
+     * script.
      *
-     * <p>The montage belongs to the cast. Interrupt the cast and the animation has to go with it;
-     * the alternative is a character finishing a swing it was staggered out of, which reads as an
-     * animation fault and is a missing line in a script.
-     *
-     * <p>⚠️ The assertion is that the montage is <b>no longer playing</b>, not that the graph stopped:
-     * the graph stops either way, because a resume onto an ended activation is refused. Only the
-     * body still swinging tells the two apart.
+     * <p>The assertion is that the montage is no longer playing, not that the graph stopped: the graph stops either way,
+     * because a resume onto an ended activation is refused. Only the body still swinging tells the two apart.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2285,7 +2226,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ And the switch is a switch: turned off, the montage outlives the ability — which is a thing
+     * And the switch is a switch: turned off, the montage outlives the ability — which is a thing
      * an author legitimately asks for (a finisher whose animation plays out after control returns)
      * and the reason Unreal makes it a parameter rather than a rule.
      */
@@ -2307,8 +2248,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>Nothing to play says On Cancelled</b> — Unreal's {@code Activate} ({@code AbilityTask_PlayMontageAndWait.cpp:177-184}):
-     * a montage the library has not got is not a wait that hangs for ever.
+     * Nothing to play says On Cancelled, as Unreal's {@code UAbilityTask_PlayMontageAndWait::Activate}: a montage the
+     * library has not got is not a wait that hangs for ever.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2334,9 +2275,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐ <b>A cancel stops it whatever {@code stopWhenAbilityEnds} says</b> — Unreal's {@code OnGameplayAbilityCancelled}
-     * ({@code AbilityTask_PlayMontageAndWait.cpp:67-83}): the flag is about an ability that ends; one taken away stops
-     * its montage and says {@code On Interrupted}.
+     * A cancel stops it whatever {@code stopWhenAbilityEnds} says, as the task's {@code OnGameplayAbilityCancelled} in
+     * Unreal: the flag is about an ability that ends; one taken away stops its montage and says {@code On Interrupted}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2356,7 +2296,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Activating an ability the body has not got does nothing and says so.</b> "Exists" and
+     * Activating an ability the body has not got does nothing and says so. "Exists" and
      * "granted" are different questions, and the failure looks exactly like an activation that was
      * never reached.
      */
@@ -2374,12 +2314,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An ability whose graph has no {@code Activate Ability} entry is refused, not
-     * "activated".</b>
-     *
-     * <p>The worst of the available answers is the one the first cut gave: report success, mark the
-     * grant as running, and run nothing — which leaves the ability permanently busy and looks
-     * exactly like an effect that failed to apply.
+     * An ability whose graph has no {@code Activate Ability} entry is refused, not "activated". The worst answer, which
+     * it once gave, is to report success, mark the grant as running, and run nothing: the ability is permanently busy and
+     * it looks exactly like an effect that failed to apply.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2404,14 +2341,10 @@ public class AbilityGameTest {
     // ---- target data (doc 33 §28): an area attack -------------------------------------------
 
     /**
-     * ⭐⭐⭐ <b>One effect, a crowd</b> — Unreal's target data applying a gameplay effect spec, which
-     * is what an area attack is made of.
-     *
-     * <p>⚠️ The assertions are the three things a hand-written {@code For Each} around
-     * {@code Apply Effect} gets wrong, and every one of them is a real bug rather than a style
-     * point: <b>everything</b> in the list is hit (not just the first), the <b>caster is not</b>,
-     * and a body with <b>no ability system</b> takes it too — which is almost everything a
-     * character fights in Minecraft.
+     * One effect, a crowd: Unreal's target data applying a gameplay effect spec, which is what an area attack is made
+     * of. The assertions are the three things a hand-written {@code For Each} around {@code Apply Effect} gets wrong:
+     * everything in the list is hit (not just the first), the caster filtered out is not, and a body with no ability
+     * system takes it too, which is almost everything a character fights in Minecraft.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2429,8 +2362,8 @@ public class AbilityGameTest {
         }
         float casterBefore = health(f);
 
-        // ⚠️ The caster is IN the list, and Unreal applies to whatever the list names — leaving yourself
-        // out is Filter Target Data with No Self (GameplayAbilityTargetDataFilter.h:34–61)
+        // The caster is IN the list, and Unreal applies to whatever the list names — leaving yourself
+        // out is Filter Target Data with No Self (FGameplayTargetDataFilter, TDFS_NoSelf)
         var aimed = new ArrayList<>(crowd);
         aimed.add(f.pig);
         var handle = TargetDataHandle.fromActors(aimed, false).filter(TargetDataFilter.noSelf(f.pig));
@@ -2455,13 +2388,10 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>One spec per target, not one shared between them.</b> A spec carries the magnitudes it
-     * was captured with, so a shared one hands every victim the <i>first</i> victim's numbers — an
-     * effect that reads the target's armour would take the same amount off a naked body and an
-     * armoured one, and look exactly like armour not working.
-     *
-     * <p>Measured through the context rather than through a formula: each spec's context names its
-     * own target, so a shared spec would make every applied effect claim the same one.
+     * One spec per target, not one shared between them. A spec carries the magnitudes it was captured with, so a shared
+     * one hands every victim the first victim's numbers: an effect that reads the target's armour would take the same
+     * amount off a naked body and an armoured one, and look exactly like armour not working. Measured through a
+     * magnitude that reads each target's own health.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2481,7 +2411,7 @@ public class AbilityGameTest {
                 "the two differ to begin with: " + weakHealth + " and " + toughHealth,
                 Math.abs(weakHealth - toughHealth) > 0.5f);
 
-        // ⚠️ A magnitude that reads the TARGET's own health. One spec shared between the two would
+        // A magnitude that reads the TARGET's own health. One spec shared between the two would
         // capture the first target's and take the same amount off both.
         EffectDef proportional = EffectDef.instant(
                 "estest:proportional",
@@ -2507,8 +2437,8 @@ public class AbilityGameTest {
                 helper,
                 "both took something: " + weakLost + " and " + toughLost,
                 weakLost > 0.01f && toughLost > 0.01f);
-        // ⚠️⚠️ THE assertion. Written first as "both lost health", which a shared spec produces too —
-        // it was a strict subset of the test above it and could not fail for its own claim.
+        // THE assertion. "Both lost health" alone, which a shared spec produces too, could not fail for this
+        // test's own claim.
         assertTrue(
                 helper,
                 "each was scaled by ITS OWN health, not the first target's: " + weakLost + " against " + toughLost,
@@ -2520,7 +2450,7 @@ public class AbilityGameTest {
 
     private static final String EVENT_TAG = "event.blocked";
 
-    /** {@code On Activate → Apply Effect(event mark)} — an ability that only records that it ran. */
+    /** {@code On Activate → Apply Effect(event mark) → End Ability}: an ability that only records that it ran. */
     private static CompoundTag markingGraph() {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -2560,8 +2490,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A task let go of runs nothing of its chain, even when a broadcast under way as it went still calls it</b> —
-     * the second wait is told first, the last added first as Unreal's broadcast goes, and its chain ends the run and
+     * A task let go of runs nothing of its chain, even when a broadcast under way as it went still calls it. The second
+     * wait is told first, the last added first as Unreal's broadcast goes, and its chain ends the run and
      * starts it again; the first wait, swept with the first run, is still in the event's list as it was when the event
      * began, and its chain would have run in the second run. Unreal unbinds a task's delegates as it ends, and a
      * broadcast skips what was unbound.
@@ -2637,11 +2567,11 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A Bind Event let go of with its run runs nothing of its On Fired, even when a broadcast under way as it went
-     * still calls it</b> — as a task does ({@link #aTaskLetGoOfRunsNothingOfItsChain}): the first binding's On Fired ends
-     * the run and starts it again; the second, swept with the first run, is still in the delegate's list as it was when
-     * the broadcast began, and its On Fired would have run in the second run. A run's end is not an Unbind Event: what it
-     * let go of runs nothing, as Unreal's ended task is garbage ({@code GameplayTask.cpp:220}).
+     * A Bind Event let go of with its run runs nothing of its On Fired, even when a broadcast under way as it went still
+     * calls it, as a task does ({@link #aTaskLetGoOfRunsNothingOfItsChain}). The first binding's On Fired ends the run
+     * and starts it again; the second, swept with the first run, is still in the delegate's list as it was when the
+     * broadcast began, and its On Fired would have run in the second run. A run's end is not an Unbind Event: what it let
+     * go of runs nothing, as Unreal's ended task is garbage ({@code UGameplayTask::OnDestroy} marks it so).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2664,7 +2594,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The same when the run unbound it cleanly first</b> — the first binding's On Fired unbinds every binding to
+     * The same when the run unbound it cleanly first: the first binding's On Fired unbinds every binding to
      * the event, then ends the run and starts it again: the second, unbound cleanly and so still told a broadcast under
      * way within its run, is the first run's, and runs nothing in the second. (Unreal's Bind Event goes with the instance,
      * which for a Per Actor ability outlives the run — ours goes with the run: doc 33 §35.26.)
@@ -2710,7 +2640,7 @@ public class AbilityGameTest {
 
     /**
      * {@code On Activate → Apply Effect(event mark)} and {@code On End → Apply Effect(end mark)},
-     * and it <b>does not end itself</b> — so that whether it is still running is a reading.
+     * and it does not end itself, so that whether it is still running is a reading.
      */
     private static CompoundTag triggeredStateGraph() {
         EsAbilityGraph graph = new EsAbilityGraph();
@@ -2723,7 +2653,7 @@ public class AbilityGameTest {
         NodeModel endMark = addApplyEffectToSelf(model, new Vector2f(300, 400));
         setInputConstant(endMark, EFFECT_CLASS_PIN, END_MARK_REF);
         wire(model, ended, "next", endMark, "trigger");
-        // ⚠️ The wasCancelled branch, as abilityGraph has it — without it `cancellations()` reads 0
+        // The wasCancelled branch, as abilityGraph has it — without it `cancellations()` reads 0
         // whatever the ability was told, and an assertion about being cancelled could not fail.
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(600, 400));
         wire(model, ended, "wasCancelled", branch, "cond");
@@ -2740,11 +2670,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>{@code OWNED_TAG_ADDED}: the tag arriving starts it, and the tag leaving does NOT stop
-     * it.</b> Unreal's {@code MonitoredTagChanged} cancels only for the other kind.
-     *
-     * <p>"When I am set on fire, scream" is a thing that happens once and finishes on its own — an
-     * ability cancelled the moment the fire went out would be cut off mid-scream.
+     * {@code OWNED_TAG_ADDED}: the tag arriving starts it, and the tag leaving does NOT stop it. Unreal's
+     * {@code MonitoredTagChanged} cancels only for the other kind. "When I am set on fire, scream" happens once and
+     * finishes on its own; an ability cancelled the moment the fire went out would be cut off mid-scream.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2769,7 +2697,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>{@code OWNED_TAG_PRESENT}: the same start, and the tag leaving ends it.</b> For an
+     * {@code OWNED_TAG_PRESENT}: the same start, and the tag leaving ends it. For an
      * ability that is a state rather than an act — while stunned, stand there.
      */
     @GameTest(template = "empty")
@@ -2796,15 +2724,14 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A second stack is not the body becoming stunned again.</b> The trigger answers a
-     * crossing of zero, so refreshing a stacking effect does not restart the ability — which would
-     * show as an animation that starts over every time the stun is re-applied.
+     * A second stack is not the body becoming stunned again. The trigger answers a crossing of zero, so refreshing a
+     * stacking effect does not restart the ability, which would show as an animation that starts over every time the
+     * stun is re-applied.
      *
-     * <p>⚠️⚠️⚠️ <b>The ability here ENDS ITSELF, and that is the whole test.</b> Written with one
-     * that stays running, the second trigger is refused by "it is already active" and the assertion
-     * passes whether or not anything checks for a crossing of zero — measured, by widening the
-     * check and watching the test stay green. An ability that has finished is the only state in
-     * which the two answers differ.
+     * <p>The ability here ENDS ITSELF, and that is the whole test. With one that stays running, the second trigger can
+     * be refused as "already active" (a Per Actor grant's rule), and the assertion passes whether or not anything checks
+     * for a crossing of zero (widening the check once left such a test green). An ability that has finished is the only
+     * state in which the two answers differ.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2844,11 +2771,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A triggered ability can read the event that started it</b> — Unreal's
-     * {@code CurrentEventData}, which its {@code ActivateAbilityFromEvent} entry hands the graph.
-     *
-     * <p>⚠️ Both halves: activated by an event, the graph sees one; activated by name, it does not.
-     * Without the second the test would pass on a node that always answers true.
+     * A triggered ability can read the event that started it: Unreal's {@code CurrentEventData}, which its
+     * {@code ActivateAbilityFromEvent} entry hands the graph. Both halves: activated by an event, the graph sees one;
+     * activated by name, it does not. Without the second the test would pass on a node that always answers true.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2899,7 +2824,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A graph answers whether an event starts it</b> — Unreal's {@code K2_ShouldAbilityRespondToEvent}, a
+     * A graph answers whether an event starts it, as Unreal's {@code K2_ShouldAbilityRespondToEvent}, a
      * Blueprint function override: {@code Should Ability Respond To Event} hands the graph the event, a
      * {@code Return Node} gives the answer. Activated by name, nothing is asked.
      */
@@ -2939,7 +2864,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An entry whose flow reaches no {@code Return Node} refuses every event</b> — Unreal's function override
+     * An entry whose flow reaches no {@code Return Node} refuses every event: Unreal's function override
      * returns its result pin's default, false. By name it still starts.
      */
     @GameTest(template = "empty", batch = "ability_event_gates")
@@ -2987,12 +2912,10 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Two abilities waiting on the same attribute both hear it change.</b>
-     *
-     * <p>⚠️⚠️ {@code Wait Attribute Change} was the first listener in this repo to remove itself
-     * from inside its own callback, and {@code AttributeContainer} was dispatching over the live
-     * list by index — so the listener registered <i>after</i> the one that fired was stepped over
-     * and its ability hung, with nothing logged. One waiter could never see it; two can.
+     * Two abilities waiting on the same attribute both hear it change. {@code Wait Attribute Change} removes itself from
+     * inside its own callback, and {@code AttributeContainer} once dispatched over the live list by index, so the
+     * listener registered after the one that fired was stepped over and its ability hung, with nothing logged. One
+     * waiter could never see it; two can.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3014,11 +2937,10 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>An ability starts because something happened, not because anything called it.</b>
-     *
-     * <p>Unreal's {@code EGameplayAbilityTriggerSource::GameplayEvent}. The ability declares the tag
-     * it answers to and is never named by the sender — which is what makes it an asset a designer
-     * adds to a body rather than a thing the character's script has to be edited to know about.
+     * An ability starts because something happened, not because anything called it: Unreal's
+     * {@code EGameplayAbilityTriggerSource::GameplayEvent}. The ability declares the tag it answers to and is never
+     * named by the sender, which is what makes it an asset a designer adds to a body rather than a thing the character's
+     * script has to be edited to know about.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3039,7 +2961,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Hierarchically</b>, like everything else about tags here: an ability that answers
+     * Hierarchically, like everything else about tags here: an ability that answers
      * {@code event.blocked} is started by {@code event.blocked.perfect}. A sender that adds detail
      * to what it reports must not silently stop reaching whoever asked for the general case.
      */
@@ -3073,7 +2995,7 @@ public class AbilityGameTest {
     }
 
     /**
-     * The other half: an ability already running <b>waits</b> for an event — Unreal's
+     * The other half: an ability already running waits for an event, as Unreal's
      * {@code UAbilityTask_WaitGameplayEvent}, and the payload's magnitude comes with it.
      */
     @GameTest(template = "empty")
@@ -3106,8 +3028,8 @@ public class AbilityGameTest {
     /**
      * {@code On Activate → Wait Gameplay Tag Added/Removed(tag) → Apply Effect(event mark)}.
      *
-     * <p>⚠️ It never ends itself: the point of every test below is what the <b>wait</b> does, and an
-     * ability that ended would sweep the wait up before anything could be observed about it.
+     * <p>It never ends itself: the point of every test below is what the wait does, and an ability that ended would
+     * sweep the wait up before anything could be observed about it.
      */
     private static CompoundTag waitTagGraph(boolean added) {
         return waitTagGraph(added, false);
@@ -3132,17 +3054,15 @@ public class AbilityGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** {@code On Activate → Wait Attribute Change(armor) → Apply Effect(event mark)}. */
+    /** {@code On Activate → Wait Attribute Change(stamina) → Apply Effect(event mark)}. */
     private static CompoundTag waitAttributeGraph() {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait =
                 addFunction(model, WaitAttributeChangeTask.class, "waitForAttributeChange", new Vector2f(200, 0));
-        // ⚠️⚠️ Stamina, and NOT armour, which is what this was written with first: armour on this
-        // body has base 0 and a floor of 0 (AttributeSets.COMBAT), so the effect that was supposed to
-        // move it was clamped back to where it started and the value never changed at all. The task
-        // was right and the test was asking it to notice nothing happening.
+        // Stamina, and NOT armour: armour on this body has base 0 and a floor of 0 (AttributeSets.COMBAT), so an
+        // effect taking from it is clamped back to where it started and the value never changes at all.
         setInputConstant(wait, "attribute", AttributeSets.STAMINA);
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
@@ -3157,12 +3077,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>An ability can wait on something that is not the clock.</b>
-     *
-     * <p>The first ability task — Unreal's {@code UAbilityTask_WaitGameplayTagAdded}. The graph
-     * stops at the wait and goes no further until the tag arrives, which is the verb an ability
-     * graph did not have: a {@code Delay} could wait for a number of seconds, and nothing could
-     * wait for something to <i>happen</i>.
+     * An ability can wait on something that is not the clock: Unreal's {@code UAbilityTask_WaitGameplayTagAdded}. The
+     * graph stops at the wait and goes no further until the tag arrives; a {@code Delay} waits for a number of seconds,
+     * this for something to happen.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3186,13 +3103,12 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The other half of the pair</b> — Unreal's {@code UAbilityTask_WaitGameplayTagRemoved},
-     * and the arm of {@link #waitTagGraph} that had no caller for a round: three tests passed
-     * {@code true} and the {@code false} branch was a node nothing built.
+     * The other half of the pair: Unreal's {@code UAbilityTask_WaitGameplayTagRemoved}, the {@code false} arm of
+     * {@link #waitTagGraph}, which once had no caller.
      *
-     * <p>⚠️ The body is put INTO the state first. "Wait until it is over" on a body that was never
-     * in it is the already-satisfied case, which the test below covers for the other node — here
-     * that would make the wait fire at once and prove nothing about the removal.
+     * <p>The body is put INTO the state first. "Wait until it is over" on a body that was never in it is the
+     * already-satisfied case, which the test below covers for the other node; here that would make the wait fire at
+     * once and prove nothing about the removal.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3213,11 +3129,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A body already in the state being waited for answers now, not never.</b>
-     *
-     * <p>Unreal's task does the same, and the alternative is the failure an author cannot see: "wait
-     * until stunned" on a body that is already stunned would hang until it was stunned a
-     * <i>second</i> time, and the graph past it would simply never run.
+     * A body already in the state being waited for answers now, not never. Unreal's task does the same, and the
+     * alternative is the failure an author cannot see: "wait until stunned" on a body that is already stunned would hang
+     * until it was stunned a second time, and the graph past it would simply never run.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3230,7 +3144,7 @@ public class AbilityGameTest {
         assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
         assertEq(helper, "and went straight through the wait", 1f, resumes(f), EPS);
 
-        // ⚠️ and is still listening, as Unreal's Activate stays after it broadcasts
+        // and is still listening, as Unreal's Activate stays after it broadcasts
         f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
         f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
         ticks(f.pig, 2);
@@ -3239,8 +3153,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A tag task keeps answering until the ability ends</b> — Unreal's default
-     * ({@code OnlyTriggerOnce = false}) — <b>and answers once when told to</b>.
+     * A tag task keeps answering until the ability ends (Unreal's default, {@code OnlyTriggerOnce = false}), and answers
+     * once when told to.
      *
      * <p>On the removal half, so both nodes' reading of the pin is covered: the added half's default is
      * the test above.
@@ -3268,16 +3182,13 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Ending the ability gives the subscription back</b> — Unreal's
-     * {@code bStopWhenAbilityEnds}, and the whole reason {@code AbilityTask} exists rather than a
-     * node registering a listener itself.
+     * Ending the ability gives the subscription back: Unreal's {@code bStopWhenAbilityEnds}, and the whole reason
+     * {@code AbilityTask} exists rather than a node registering a listener itself.
      *
-     * <p>⚠️⚠️⚠️ <b>The listener COUNT is the assertion, and "the graph did not resume" is not.</b>
-     * This test was written the second way first and it passed with the teardown deleted — because a
-     * resume onto an ended activation is refused by a second guard, so the graph stays quiet whether
-     * or not anybody removed the listener. The leak is invisible from the outside: nothing
-     * misbehaves, the body simply goes on hearing about tags for ever. Checked by deleting the
-     * teardown and watching this go red.
+     * <p>The listener COUNT is the assertion, and "the graph did not resume" is not: that passes with the teardown
+     * deleted, because a resume onto an ended activation is refused by a second guard, so the graph stays quiet whether
+     * or not anybody removed the listener. The leak is invisible from the outside: nothing misbehaves, the body simply
+     * goes on hearing about tags for ever.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3308,8 +3219,8 @@ public class AbilityGameTest {
     }
 
     /**
-     * The same shape on an attribute — Unreal's {@code UAbilityTask_WaitAttributeChange}. The
-     * <b>current</b> value, so a modifier that never touches the base still counts as a change.
+     * The same shape on an attribute: Unreal's {@code UAbilityTask_WaitAttributeChange}. The current value, so a
+     * modifier that never touches the base still counts as a change.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

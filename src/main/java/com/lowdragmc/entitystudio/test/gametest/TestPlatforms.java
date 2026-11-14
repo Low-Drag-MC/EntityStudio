@@ -24,10 +24,10 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /**
- * <b>A kind of movement base the tests drive by hand</b>, as another mod's would be — platforms standing wherever a
- * test says, under the bodies it says, moving and turning when it says.
+ * A kind of movement base the tests drive by hand, as another mod's would be — platforms standing wherever a test says,
+ * under the bodies it says, moving and turning when it says.
  *
- * <p>⚠️ Registered while worlds are running, which a real kind must not do (a registration shifts the positions of
+ * <p>Registered while worlds are running, which a real kind must not do (a registration shifts the positions of
  * the kinds sorted after it): its namespace sorts after every real one, so nothing already found changes number. And
  * on the server only — no multi-client scenario may stand on one.
  */
@@ -89,7 +89,7 @@ final class TestPlatforms implements MovementBaseKind {
     }
 
     /**
-     * A body standing on the floor, its mover settled. ⚠️ In the middle of the floor, at (3, 2, 2): GameTest lays tests
+     * A body standing on the floor, its mover settled. In the middle of the floor, at (3, 2, 2): GameTest lays tests
      * six blocks apart and a neighbour's blocks may stand at this test's x 0..2 — a body carried there was once stopped
      * by a wall that was not its test's.
      */

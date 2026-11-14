@@ -59,7 +59,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * <b>What a script and a Java caller can ask about the base a body stands on</b> (doc 58-4): the mover's Get Movement
+ * What a script and a Java caller can ask about the base a body stands on (doc 58-4): the mover's Get Movement
  * Base and the velocities, On Based Movement Applied, Supports Based Movement, and Unreal's {@code UBasedMovementUtils}
  * as Based Movement Library.
  */
@@ -79,7 +79,7 @@ public final class BasedMovementApiGameTest {
     }
 
     /**
-     * ⭐ <b>The mover says what it stands on, and how fast that goes under its feet</b> — and once it has jumped off, that
+     * The mover says what it stands on, and how fast that goes under its feet — and once it has jumped off, that
      * it stands on nothing, as Unreal's does, though its state is still measured against the deck.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
@@ -159,8 +159,8 @@ public final class BasedMovementApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>On Based Movement Applied is told once a frame what the base did, both carries summed — and nothing, once,
-     * when the body steps off.</b> The carry at the start of the tick and the one after the level's both count; a pass
+     * On Based Movement Applied is told once a frame what the base did, both carries summed — and nothing, once,
+     * when the body steps off. The carry at the start of the tick and the one after the level's both count; a pass
      * of the level with no frame of the body's own in it tells nothing and keeps what it carried for the next telling.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
@@ -267,7 +267,7 @@ public final class BasedMovementApiGameTest {
     }
 
     /**
-     * <b>Supports Based Movement off</b> — Unreal's {@code bSupportsKinematicBasedMovement}: the body is carried at the
+     * Supports Based Movement off — Unreal's {@code bSupportsKinematicBasedMovement}: the body is carried at the
      * start of its tick and not after the level's, and the event is never told, stepping off included. Turned on again
      * on a moving base, the first telling is that frame's carry, not everything carried while it was off.
      */
@@ -324,7 +324,7 @@ public final class BasedMovementApiGameTest {
     }
 
     /**
-     * ⭐ <b>Places, directions and rotations go onto a base and back</b> — Unreal's {@code Transform*} functions, by
+     * Places, directions and rotations go onto a base and back — Unreal's {@code Transform*} functions, by
      * the base and by its numbers, against a base that is turned and tipped. A turn of yaw 90 faces west, as a body's
      * does, and the rotations are the body's three angles.
      */
@@ -471,7 +471,7 @@ public final class BasedMovementApiGameTest {
         helper.succeed();
     }
 
-    /** <b>An entity as a base says which entity it is</b> — a boat, by the Movement Base Entity function. */
+    /** An entity as a base says which entity it is — a boat, by the Movement Base Entity function. */
     @GameTest(template = "empty", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void anEntityBaseSaysWhichEntity(GameTestHelper helper) {
@@ -565,7 +565,7 @@ public final class BasedMovementApiGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A script hears the base carry its body</b>: the event can be placed, and its pins say how far and how much
+     * A script hears the base carry its body: the event can be placed, and its pins say how far and how much
      * the base turned it.
      */
     @GameTest(template = "empty", timeoutTicks = 400)

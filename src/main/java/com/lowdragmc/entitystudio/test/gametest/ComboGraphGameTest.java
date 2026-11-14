@@ -243,7 +243,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * One graph for the library: an asset is shared by every body playing it. ⚠️ Two tests set a move's
+     * One graph for the library: an asset is shared by every body playing it. Two tests set a move's
      * {@code latePress} on it for their own synchronous run, and put it back.
      */
     private static final ComboGraph GRAPH_ASSET = graph();
@@ -350,7 +350,7 @@ public final class ComboGraphGameTest {
         }
     }
 
-    // ⚠️ Defined as each test asks, not in static fields: the Java ability registry is the running game's
+    // Defined as each test asks, not in static fields: the Java ability registry is the running game's
     private static AbilityDef moves(Heard heard) {
         return GameplayAbilities.define("estest:combo_moves", settings(GRAPH), () -> heard);
     }
@@ -404,7 +404,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A chain, as a player taps it</b>: the first tap starts it; a tap before the stage's window does nothing — the
+     * <b>A chain, as a player taps it</b>: the first tap starts it; a tap before the stage's window does nothing — the
      * next stage is not the first one again; a tap inside the window before the cancel point waits for it, and the next
      * stage starts there; the finisher takes no tap, of its own string or another, until it ends; then the ability ends,
      * and a press starts afresh. The ability's own code heard every move begin and end, in order, from the one before.
@@ -472,7 +472,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>Another string during a swing waits for it and then follows</b> — the playing move has no link for the press,
+     * <b>Another string during a swing waits for it and then follows</b> — the playing move has no link for the press,
      * so the entry's is taken at its cancel point; the first press wins, one after it while it waits does nothing.
      */
     @GameTest(template = "empty")
@@ -502,7 +502,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A move's own key past its windows does what the move says</b> (doc 57 §11.16): by default nothing, the move
+     * <b>A move's own key past its windows does what the move says</b> (doc 57 §11.16): by default nothing, the move
      * plays out; set to the entry, the chain starts over; set to itself, the move starts over — and its own key pressed
      * while it swings, before its cancel point, is nothing whatever it is set to. The modes are set on the shared asset
      * for the test's own synchronous run and put back.
@@ -562,7 +562,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Both sides start a move over under one key</b> — the way a move starts itself over is no arrow of the graph's,
+     * <b>Both sides start a move over under one key</b> — the way a move starts itself over is no arrow of the graph's,
      * and the server must know the one the client names: the same id on both.
      */
     @GameTest(template = "empty")
@@ -594,7 +594,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>Requirements and cooldowns choose the way; a move's cooldown, start effects and held tags go on as it
+     * <b>Requirements and cooldowns choose the way; a move's cooldown, start effects and held tags go on as it
      * starts</b>: not hot-blooded, the skill press takes its second link; the skill's cooldown goes on and it holds its tag
      * while it plays, given back as it ends; on cooldown nothing starts; hot-blooded, the first link is taken.
      */
@@ -630,7 +630,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A dodge waiting for the recovery goes before the move waiting for the cancel point</b> — the same point: the
+     * <b>A dodge waiting for the recovery goes before the move waiting for the cancel point</b> — the same point: the
      * press waiting for a window has its turn first (doc 57 §4.4), and takes the waiting move back by cancelling the combo.
      * The next move never begins. This side's update ticks its tasks before it retries what waits for a window, so the
      * combo used to go on first and the dodge then waited on the next move's committed part.
@@ -681,7 +681,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A move holds its committed tags from the instant it starts to its cancel point</b> — before its montage has
+     * <b>A move holds its committed tags from the instant it starts to its cancel point</b> — before its montage has
      * updated once, with no frame between one move's and the next's — <b>and lets go of them there before the move waiting
      * there goes on</b>: what waits on them hears they went while the move before is still the one playing, and goes
      * first. A window on the montage opens only on its first update, and a waiter took that gap and cut the next move on
@@ -732,7 +732,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>The Ignore Cooldowns cheat covers a move's cooldown</b>, as it covers an ability's: a move started under it puts
+     * <b>The Ignore Cooldowns cheat covers a move's cooldown</b>, as it covers an ability's: a move started under it puts
      * no cooldown on, and one cooling down already is not passed over — Unreal's {@code CheckCooldown} and
      * {@code CommitAbilityCooldown} asking {@code ShouldIgnoreCooldowns}.
      */
@@ -773,7 +773,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>An AI starts at a move by name, and goes on to another</b> ({@code tryActivateComboAt}): started there when the
+     * <b>An AI starts at a move by name, and goes on to another</b> ({@code tryActivateComboAt}): started there when the
      * combo is not going, on to it at once when it is; a move the graph has not got, or one on cooldown, refused.
      */
     @GameTest(template = "empty")
@@ -812,7 +812,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>Cut short</b>: an ability that cancels the combo's ends it — what the move held is given back, its own code told
+     * <b>Cut short</b>: an ability that cancels the combo's ends it — what the move held is given back, its own code told
      * the move was cut short, and its montage stopped.
      */
     @GameTest(template = "empty")
@@ -853,7 +853,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Cut by another play, the combo is over at once</b> — not when the blend out ends: a press waiting at the cancel
+     * <b>Cut by another play, the combo is over at once</b> — not when the blend out ends: a press waiting at the cancel
      * point does not go on over what cut it, and the move is told it was cut short.
      */
     @GameTest(template = "empty")
@@ -881,7 +881,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>A montage that marks no cancel point plays out</b>: a press during the move waits for the montage's end and goes
+     * <b>A montage that marks no cancel point plays out</b>: a press during the move waits for the montage's end and goes
      * on there.
      */
     @GameTest(template = "empty")
@@ -904,7 +904,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>Two moves playing one montage go on at their own cancel points</b> — the marker each picks by name: pressed at
+     * <b>Two moves playing one montage go on at their own cancel points</b> — the marker each picks by name: pressed at
      * the same point of the same montage, the one whose point is behind it goes on at once, the other waits for its own.
      */
     @GameTest(template = "empty")
@@ -932,7 +932,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>A play held at its end takes a press at once</b> — its montage marks no cancel point and does not blend out:
+     * <b>A play held at its end takes a press at once</b> — its montage marks no cancel point and does not blend out:
      * the play runs off its end and parks just inside it, for good. The end it waits for has to be one it reaches; a
      * press there used to wait for ever, and every press after it was refused.
      */
@@ -961,7 +961,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>One press is one press</b>, with inputs one under another: a light tap starts the chain at its own tag and is not
+     * <b>One press is one press</b>, with inputs one under another: a light tap starts the chain at its own tag and is not
      * also taken by the first move's link on the tag above it.
      */
     @GameTest(template = "empty")
@@ -985,7 +985,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>The ability ended from inside a move's start</b> (its own code's End Ability): the move is told once, what it
+     * <b>The ability ended from inside a move's start</b> (its own code's End Ability): the move is told once, what it
      * holds is given back, its montage stopped — none of it left behind.
      */
     @GameTest(template = "empty")
@@ -1005,7 +1005,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The ability's code hears a move starting before its montage plays, and may lock its play's turning</b>: each
+     * <b>The ability's code hears a move starting before its montage plays, and may lock its play's turning</b>: each
      * move's play takes its own mix and turn; the code locks the second's as it starts — what an aimed move does — and
      * outside that moment it is not heard.
      */
@@ -1053,7 +1053,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>Ended as the next move is starting, before it plays</b> — the ability's code giving up on it (a "nothing to aim
+     * <b>Ended as the next move is starting, before it plays</b> — the ability's code giving up on it (a "nothing to aim
      * at, don't"): the last move's montage, still the body's, stops with the ability rather than playing on with no
      * ability — its blows landing for nobody.
      */
@@ -1080,7 +1080,7 @@ public final class ComboGraphGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>A Montage Notify of the move playing</b> reaches the ability's own code, with the move — once. */
+    /** <b>A Montage Notify of the move playing</b> reaches the ability's own code, with the move — once. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMovesMontageNotifyReachesTheAbilitysCode(GameTestHelper helper) {
@@ -1110,7 +1110,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐ <b>A body with two combos</b>: Try Activate Combo At goes to the one whose graph has the move — not the first one
+     * <b>A body with two combos</b>: Try Activate Combo At goes to the one whose graph has the move — not the first one
      * it finds that has the tags; and with no tags, to any combo of the body's whose graph has it, as Get Combo Move reads
      * any.
      */
@@ -1207,7 +1207,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Both sides, joined by a wire with a delay</b>: the player taps the next stage inside its window before the
+     * <b>Both sides, joined by a wire with a delay</b>: the player taps the next stage inside its window before the
      * cancel point; the client tells the server at once, and each side starts the next stage as its own play reaches the
      * cancel point — the server's behind — under one key, acknowledged by the server. Nobody is refused.
      */
@@ -1250,7 +1250,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A press the server will not go on with is taken back</b>: the client holds the tag a way on needs and goes on
+     * <b>A press the server will not go on with is taken back</b>: the client holds the tag a way on needs and goes on
      * at once; the server's body does not — it refuses the key, and the client's predicted move stops, ending its combo.
      * The server never plays it.
      */
@@ -1288,7 +1288,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>The server holds a press made ahead of its play</b>: the wire got faster after the attack began, so a press the
+     * <b>The server holds a press made ahead of its play</b>: the wire got faster after the attack began, so a press the
      * client went on with at once, past the cancel point, reaches the server while its own play is well short of where
      * the press was made — it is held, not refused, and goes on as the server's play gets within the slack of it.
      */
@@ -1328,7 +1328,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A move the client began after waiting begins on the server as it hears</b>: the server is well behind; the press
+     * <b>A move the client began after waiting begins on the server as it hears</b>: the server is well behind; the press
      * made before the cancel point waits on both sides, and the client tells the server as its own play reaches the point
      * and the move begins — the server begins it then, not at its own cancel point, so what the client sends next finds
      * it in that move.
@@ -1367,7 +1367,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A refused move takes back the moves predicted after it</b>: the client may go on from A and the server's body
+     * <b>A refused move takes back the moves predicted after it</b>: the client may go on from A and the server's body
      * may not; the client goes on to B, and from B to C, before the refusal of B arrives — both are refused, and the
      * refusal of B ends the client's combo there, C's play with it. The server never left A.
      */
@@ -1409,7 +1409,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A waiting press the server refuses is let go</b>: pressed before A's cancel point, it waits on the client; the
+     * <b>A waiting press the server refuses is let go</b>: pressed before A's cancel point, it waits on the client; the
      * refusal arrives before the point — the press is let go, A plays on, and nothing begins at the point.
      */
     @GameTest(template = "empty")
@@ -1441,7 +1441,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>An ability the client starts after a press finds the server in the move it went on to</b>: the client goes on
+     * <b>An ability the client starts after a press finds the server in the move it went on to</b>: the client goes on
      * from A at once — the server, behind, holds the press — and then starts one A's tag blocks. Its request arrives
      * behind the press; the server catches up with the press first, so the request is asked in B, and the ability starts
      * on both sides.
@@ -1491,7 +1491,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A press held past the patience is refused</b>: the server is far behind — a long move's press, made past its
+     * <b>A press held past the patience is refused</b>: the server is far behind — a long move's press, made past its
      * cancel point, would be held longer than {@link ComboRun#CLIENT_PRESS_PATIENCE_SECONDS} before the server's play got
      * near it; it is refused then, and the client's combo ends.
      */
@@ -1526,7 +1526,7 @@ public final class ComboGraphGameTest {
         helper.succeed();
     }
 
-    /** ⭐⭐ <b>A combo the server ends refuses the presses it holds</b> — the client takes back what it predicted under them. */
+    /** <b>A combo the server ends refuses the presses it holds</b> — the client takes back what it predicted under them. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aComboTheServerEndsRefusesThePressesItHolds(GameTestHelper helper) {
@@ -1550,7 +1550,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A press arriving just after the server's play ended is still taken</b>: the wire slowed as the client pressed
+     * <b>A press arriving just after the server's play ended is still taken</b>: the wire slowed as the client pressed
      * near the end of A — the press reaches the server after its own play of A has played out, and the server, waiting a
      * moment for such a press, goes on with it.
      */
@@ -1582,7 +1582,7 @@ public final class ComboGraphGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A press made in a move the server is not in yet waits for it</b>: the player taps the second and the third stage
+     * <b>A press made in a move the server is not in yet waits for it</b>: the player taps the second and the third stage
      * fast; the third is made in the second, which the server, behind, has still to go on to — it holds the press until it
      * has, and both end in the third stage under its key.
      */
@@ -1609,7 +1609,7 @@ public final class ComboGraphGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>An ability instanced per actor</b> plays its combo, and the next one after it ends, on its one instance. */
+    /** <b>An ability instanced per actor</b> plays its combo, and the next one after it ends, on its one instance. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPerActorAbilityPlaysItsComboEachTime(GameTestHelper helper) {

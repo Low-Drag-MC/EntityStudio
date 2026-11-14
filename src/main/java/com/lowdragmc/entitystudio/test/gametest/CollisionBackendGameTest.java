@@ -22,16 +22,16 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 /**
- * <b>The native query layer, end to end</b> — doc 28 §6, on MineBox3D since doc 56 §19.
+ * The native query layer, end to end — doc 28 §6, on MineBox3D since doc 56 §19.
  *
  * <p>A GameTest rather than a unit test, and deliberately: what is being proved is that the natives
- * <i>load in a real Minecraft process</i> and answer, which is exactly the thing a JUnit run on a
+ * load in a real Minecraft process and answer, which is exactly the thing a JUnit run on a
  * bare classpath cannot tell us — and the wiring: the channel bits reaching the native filter, the
  * turn of a query shape, the pose-validity switch. Each world here is a physics world of the test's
  * own ({@link MineBox3DBackend#over}), with nothing else in it; a level's own is
  * {@link MineBox3DGameTest}'s.
  *
- * <p>⚠️ Every one of these <b>skips rather than fails</b> when the natives are absent: "no backend"
+ * <p>Every one of these skips rather than fails when the natives are absent: "no backend"
  * is a supported state of this project, and a test suite that went red on it would be reporting the
  * platform, not a defect.
  */
@@ -102,7 +102,7 @@ public final class CollisionBackendGameTest {
      * The natives load inside a running server, and a ray finds a sphere sitting on the axis.
      *
      * <p>The smallest thing that proves the whole chain: loader, body creation, transform write,
-     * broad phase, narrow phase, and the shape id coming back as <i>our</i> owner object rather than
+     * broad phase, narrow phase, and the shape id coming back as our owner object rather than
      * a native handle.
      */
     @GameTest(template = "empty")
@@ -125,7 +125,7 @@ public final class CollisionBackendGameTest {
     }
 
     /**
-     * <b>A disabled body is not in the world.</b> The pose-validity rule, at the level that
+     * A disabled body is not in the world. The pose-validity rule, at the level that
      * implements it.
      *
      * <p>This is the switch {@code CollisionWorld} flips when a bone-driven collider has no pose to
@@ -151,7 +151,7 @@ public final class CollisionBackendGameTest {
     }
 
     /**
-     * <b>The channel bits reach the native filter.</b> A volume on one channel is invisible to a
+     * The channel bits reach the native filter. A volume on one channel is invisible to a
      * query that is not looking for it.
      *
      * <p>Asserted both ways round, because a filter that admitted everything and a filter that
@@ -191,7 +191,7 @@ public final class CollisionBackendGameTest {
      * A box and a capsule have an orientation — the two shapes Minecraft cannot express, tested
      * where their orientation matters.
      *
-     * <p>The capsule is laid along its own local Y and then <b>turned on its side</b>: a ray that
+     * <p>The capsule is laid along its own local Y and then turned on its side: a ray that
      * would miss the upright one hits the turned one. That is the whole point of the query layer
      * (doc 28 §2.2), so it is worth one assertion that could not pass by accident.
      */
@@ -221,14 +221,12 @@ public final class CollisionBackendGameTest {
     }
 
     /**
-     * <b>The shape a query is made <i>with</i> has an orientation too</b> — not just the volumes it
-     * is testing against.
+     * The shape a query is made with has an orientation too — not just the volumes it is testing against.
      *
-     * <p>⚠️ The native cast and overlap calls take a <b>position and nothing else</b>, so a rotation
-     * has to be baked into the query shape's points before the call; built from a hull, as the first
-     * backend's was, the rotation argument was taken and thrown away and every swept query answered
-     * axis-aligned — green against a test that only ever asked upright. So it is asserted both ways
-     * with the same stick and the same target: upright it cannot reach, turned it can.
+     * <p>The native cast and overlap calls take a position and nothing else, so a rotation has to be baked into the
+     * query shape's points before the call; in the first backend's hull-built shapes the rotation argument was taken
+     * and thrown away and every swept query answered axis-aligned — green against a test that only ever asked upright.
+     * So it is asserted both ways with the same stick and the same target: upright it cannot reach, turned it can.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -263,7 +261,7 @@ public final class CollisionBackendGameTest {
     }
 
     /**
-     * <b>Every volume in the way, nearest first, until the sink says stop</b> — what {@code BLOCK} is built
+     * Every volume in the way, nearest first, until the sink says stop — what {@code BLOCK} is built
      * on: the overlaps in front of a blocker are met, nothing behind it is.
      */
     @GameTest(template = "empty")
@@ -296,7 +294,7 @@ public final class CollisionBackendGameTest {
     }
 
     /**
-     * ⭐ <b>A volume twenty million blocks out is where it is put</b>, to the millimetre — what the first
+     * A volume twenty million blocks out is where it is put, to the millimetre — what the first
      * backend's float world needed an origin for, and lost a block to when two groups of bodies were far apart.
      */
     @GameTest(template = "empty")
@@ -318,7 +316,7 @@ public final class CollisionBackendGameTest {
     }
 
     /**
-     * <b>Closing a world that still holds bodies, and then closing the bodies</b> — and the level's physics
+     * Closing a world that still holds bodies, and then closing the bodies — and the level's physics
      * closing first, as it may when a level unloads: the two unload handlers run in either order.
      */
     @GameTest(template = "empty")

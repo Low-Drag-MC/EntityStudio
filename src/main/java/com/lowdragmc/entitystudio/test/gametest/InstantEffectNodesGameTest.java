@@ -47,10 +47,10 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The instant effect channel, reached from a graph</b> — {@code Queue Instant Movement Effect} and its two
+ * The instant effect channel, reached from a graph: {@code Queue Instant Movement Effect} and its two
  * scheduling kin: one node, the kind searched on it, the kind's settings its pins ({@link KindExpansion}).
  *
- * <p>{@code InstantEffectGameTest} proves what each effect does to a body from Java; these prove the author surface —
+ * <p>{@code InstantEffectGameTest} proves what each effect does to a body from Java; these prove the author surface:
  * that every shipped kind can be picked and configured, that a pin left alone hands over the kind's own default, and
  * that a graph an author could draw reaches the mover.
  */
@@ -106,8 +106,8 @@ public final class InstantEffectNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>The three are in the menu a script graph offers, and the kinds' settings are not</b> — the effect is made
-     * by the node that takes it, so a Get or Set of a teleport's target would be a node with nothing to read it off.
+     * The three are in the menu a script graph offers, and the kinds' settings are not: the effect is made by the node
+     * that takes it, so a Get or Set of a teleport's target would be a node with nothing to read it off.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -129,8 +129,8 @@ public final class InstantEffectNodesGameTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>Every shipped kind can be picked and has something to set</b>, each pin the kind's own property — a
-     * mode is a mode pin, searched as the mode list is, not a text box.
+     * Every shipped kind can be picked and has something to set, each pin the kind's own property: a mode is a mode
+     * pin, searched as the mode list is, not a text box.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -177,8 +177,8 @@ public final class InstantEffectNodesGameTest {
     }
 
     /**
-     * ⭐ <b>A drawn teleport moves the body and turns it</b> — the pins to the effect to the body, with Use Actor
-     * Rotation switched off and a yaw given.
+     * A drawn teleport moves the body and turns it: the pins to the effect to the body, with Use Actor Rotation
+     * switched off and a yaw given.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -196,8 +196,8 @@ public final class InstantEffectNodesGameTest {
         }));
         assertEq(helper, "it was queued", true, runner.variable("queued"));
         ESGameTestHelpers.tick(entity);
-        // ⚠️ To where the pin said, which is a float: a GameTest stands ten million blocks out, where a float is
-        // a block apart — the graph's own precision, as it was for the function this node replaced
+        // To where the pin said, which is a float: a GameTest stands ten million blocks out, where floats are a block
+        // apart. The graph's own precision, as it was for the function this node replaced.
         assertTrue(
                 helper,
                 "the body went where the pin said, got " + entity.getX() + " for " + to.x,
@@ -208,8 +208,8 @@ public final class InstantEffectNodesGameTest {
                 Math.abs(mover.state().yaw - 90f) < 1f);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
 
-        // ⚠️ and a pin left alone reaches the effect as the kind's own default: Use Actor Rotation's true keeps the
-        // facing — read as its type's false, the body would be turned to a Target Yaw of 0
+        // and a pin left alone reaches the effect as the kind's own default: Use Actor Rotation's true keeps the
+        // facing; read as its type's false, the body would be turned to a Target Yaw of 0
         Vector3f back = new Vector3f((float) wasX, to.y, to.z);
         run(
                 entity,
@@ -225,9 +225,9 @@ public final class InstantEffectNodesGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An untouched pin sends the kind's own default, not zero</b> — a teleport left alone keeps the facing the
-     * body has, as the effect starts out doing: a box reading false would turn every body it moved to face north.
-     * And Apply Velocity's mode, named, makes a launch a launch.
+     * An untouched pin sends the kind's own default, not zero: a teleport left alone keeps the facing the body has, as
+     * the effect starts out doing; a box reading false would turn every body it moved to face north. And Apply
+     * Velocity's mode, named, makes a launch a launch.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -258,7 +258,7 @@ public final class InstantEffectNodesGameTest {
     }
 
     /**
-     * <b>Scheduled, it lands a few frames later rather than on the next</b> — Event Scheduling Min Delay ahead, so two
+     * Scheduled, it lands a few frames later rather than on the next: Event Scheduling Min Delay ahead, so two
      * ends that schedule it run it on the same frame. On the server's own clock: a body nobody drives counts its frames
      * in game ticks, which a hand-ticked test does not advance.
      */
@@ -285,7 +285,7 @@ public final class InstantEffectNodesGameTest {
                 helper, "but a few frames on, got " + (entity.getX() - wasX), Math.abs(entity.getX() - to.x) < 0.5));
     }
 
-    /** <b>No kind picked, nothing queued — said once</b>, rather than a node that silently does nothing. */
+    /** No kind picked, nothing queued, said once, rather than a node that silently does nothing. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void noKindPickedQueuesNothingAndSaysSo(GameTestHelper helper) {
@@ -303,11 +303,11 @@ public final class InstantEffectNodesGameTest {
     private static final int WARMUP = 40000;
 
     /**
-     * ⭐ <b>The node allocates the effect and nothing else</b> — what queueing the same effect from Java allocates: the
-     * kind's pins are read off the graph's lanes unboxed and its vectors copied into its own (doc 47 §13.3). Each run
-     * against one {@code Noop}, its queue emptied after it so every effect is really kept, as in play, rather than
-     * turned away by a full queue — which would let the JIT drop the effect and flatter whichever path it could see
-     * through. Time is logged, never asserted; it was measured against the per-kind functions this node replaced
+     * The node allocates the effect and nothing else, what queueing the same effect from Java allocates: the kind's
+     * pins are read off the graph's lanes unboxed and its vectors copied into its own (doc 47 §13.3). Each run against
+     * one {@code Noop}, its queue emptied after it so every effect is really kept, as in play, rather than turned away
+     * by a full queue, which would let the JIT drop the effect and flatter whichever path it could see through. Time
+     * is logged, never asserted; it was measured against the per-kind functions this node replaced
      * ({@code teleportBody}: 92 ns against 108; {@code jumpImpulse}: 62 against 95, the node reading one more pin).
      */
     @GameTest(template = "empty", batch = "instant_effect_nodes_bench", timeoutTicks = 2000)

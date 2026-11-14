@@ -391,7 +391,7 @@ public final class WorldUINodesGameTest {
                 "Set Geometry Mode — a registered id through the graph's NBT",
                 WorldUIGeometry.Cylinder.ID,
                 ui.geometry().id());
-        // ⚠️ After Set Geometry Mode, on the cylinder it made: the angle is the cylinder's own setting
+        // After Set Geometry Mode, on the cylinder it made: the angle is the cylinder's own setting
         assertEq(helper, "Set Cylinder Arc Angle", 120f, ((WorldUIGeometry.Cylinder) ui.geometry()).arcAngle());
         assertEq(
                 helper,

@@ -55,7 +55,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
 /**
- * <b>The ability tasks as script members</b> (doc 47 §13) — what they took on from Unreal's signatures when they stopped
+ * The ability tasks as script members (doc 47 §13): what they took on from Unreal's signatures when they stopped
  * being hand-written nodes: another body to watch, an attribute change asked which effect made it, tasks found by their
  * instance name, and Wait Target Data's class drawn as Unreal's spawn pins. Through the Java API each one is: the
  * factory, a listener on the delegate, the run.
@@ -108,7 +108,7 @@ public final class AbilityTasksGameTest {
         system.applyEffect(spec, 0);
     }
 
-    /** ⭐ A tag wait watches another body when it is handed one — Unreal's {@code InOptionalExternalTarget}. */
+    /** A tag wait watches another body when it is handed one — Unreal's {@code InOptionalExternalTarget}. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTagWaitWatchesTheBodyItIsHanded(GameTestHelper helper) {
@@ -139,7 +139,7 @@ public final class AbilityTasksGameTest {
     }
 
     /**
-     * ⭐⭐ An attribute wait asks the effect whose execution moved it — Unreal's {@code WithSrcTag} /
+     * An attribute wait asks the effect whose execution moved it — Unreal's {@code WithSrcTag} /
      * {@code WithoutSrcTag} against {@code GEModData} — and a change no execution made fails a {@code With} tag and
      * passes a {@code Without} one; with a comparison, only a value that passes it.
      */
@@ -186,7 +186,7 @@ public final class AbilityTasksGameTest {
     }
 
     /**
-     * ⭐ A tag wait answered at once whose answer ends the ability leaves no listener behind — the answer runs before the
+     * A tag wait answered at once whose answer ends the ability leaves no listener behind — the answer runs before the
      * wait would start listening, and the ability ending took the task with it.
      */
     @GameTest(template = "empty")
@@ -210,7 +210,7 @@ public final class AbilityTasksGameTest {
     }
 
     /**
-     * ⭐ Once is once: a wait whose answer sets it off again inside the broadcast — an event wait that sends its own event —
+     * Once is once: a wait whose answer sets it off again inside the broadcast (an event wait that sends its own event)
      * answers the first time only.
      */
     @GameTest(template = "empty")
@@ -274,7 +274,7 @@ public final class AbilityTasksGameTest {
     }
 
     /**
-     * ⭐ A task is offered where a run can hold one — an ability's graph and a character script's — and not in a
+     * A task is offered where a run can hold one — an ability's graph and a character script's — and not in a
      * calculation's, which runs through and is gone, as Unreal offers no latent node in a function.
      */
     @GameTest(template = "empty")
@@ -319,7 +319,7 @@ public final class AbilityTasksGameTest {
     }
 
     /**
-     * ⭐ The ability finds its tasks by instance name — Unreal's {@code ConfirmTaskByInstanceName} now, and
+     * The ability finds its tasks by instance name — Unreal's {@code ConfirmTaskByInstanceName} now, and
      * {@code EndTaskByInstanceName} / {@code CancelTaskByInstanceName} on the next tick; others are left alone.
      */
     @GameTest(template = "empty")
@@ -376,7 +376,7 @@ public final class AbilityTasksGameTest {
     }
 
     /**
-     * ⭐ Wait Target Data's class is picked on the node, and its spawn parameters are the pins in the class parameter's
+     * Wait Target Data's class is picked on the node, and its spawn parameters are the pins in the class parameter's
      * place — Unreal's class pin and {@code ExposeOnSpawn} pins — each with its Details row's tooltip.
      */
     @GameTest(template = "empty")

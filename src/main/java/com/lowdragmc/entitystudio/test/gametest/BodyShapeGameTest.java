@@ -30,11 +30,11 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>The box a body wears is the prefab's, at the stance its mover is in</b> — doc 28 §3–§4, on
+ * The box a body wears is the prefab's, at the stance its mover is in — doc 28 §3–§4, on
  * a pig, because a mock player cannot carry a prefab here (see {@code VanillaMovementGameTest}).
  *
  * <p>A pig is the right subject for exactly this reason: it has no pose logic, no shift key and no
- * abilities, so every change to its box below came from us and nowhere else. What a <i>player</i>
+ * abilities, so every change to its box below came from us and nowhere else. What a player
  * wearing a shape does with the shift key and the bed is the client's half, in {@code es_body_shape}.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -46,13 +46,11 @@ public final class BodyShapeGameTest {
     private static final float PIG_SIZE = 0.9f;
 
     /**
-     * Where the subject stands: <b>away from the template's footprint</b>.
-     *
-     * <p>⚠️ The {@code empty} template is two blocks square, and the test framework encases a
-     * structure in barrier blocks — which puts an invisible lid over {@code (0..1, 2, 0..1)}, exactly
-     * where {@code BlockPos(1, 2, 1)} spawns a body. Vanilla lets an entity walk <i>out</i> of a
-     * block it started inside, so every other test here gets away with it; a fit test asked "is there
-     * room here" cannot, and answers no for ever. Found by asking the world what was at the feet.
+     * Where the subject stands: away from the template's footprint. The {@code empty} template is two blocks square,
+     * and the test framework encases a structure in barrier blocks, which puts an invisible lid over
+     * {@code (0..1, 2, 0..1)} — exactly where {@code BlockPos(1, 2, 1)} spawns a body. Vanilla lets an entity walk out
+     * of a block it started inside, so every other test here gets away with it; a fit test asking "is there room here"
+     * cannot, and answers no forever.
      */
     private static final BlockPos SPAWN = new BlockPos(4, 2, 4);
 
@@ -499,9 +497,9 @@ public final class BodyShapeGameTest {
                 "the pig's own 0.6 does not, rose " + (stopped.getY() - floor) + " and stands at z=" + stopped.getZ()
                         + " against a step face at " + stepFace,
                 stopped.getY() < floor + 0.1 && stopped.getZ() < stepFace);
-        // ⚠️ Taken down again: the step runs well past this test's one-block structure, into the
-        // cells the batch gives its neighbours, and a body a neighbour moves there walks into it —
-        // measured, MovementBackendGameTest's corrected replay did, and came out 0.026 short
+        // Taken down again: the step runs well past this test's one-block structure, into the cells the batch gives its
+        // neighbours, and a body a neighbour moves there walks into it (MovementBackendGameTest's corrected replay did,
+        // and came out 0.026 short)
         for (int x = -1; x <= 8; x++) {
             for (int z = 3; z <= 7; z++) {
                 helper.setBlock(new BlockPos(x, 2, z), Blocks.AIR);
@@ -555,7 +553,7 @@ public final class BodyShapeGameTest {
     }
 
     /**
-     * <b>The same on a body with no attributes</b> (doc 50 §4.10 ①). A living host takes the shape's step through
+     * The same on a body with no attributes (doc 50 §4.10 ①). A living host takes the shape's step through
      * {@code STEP_HEIGHT}; a {@code StudioEntity} answered 0.6 whatever its shape said, so a spider-like body of
      * ours never climbed what its shape promised — and navigation, which builds its agent from the same number,
      * would have planned steps the mover then refused.

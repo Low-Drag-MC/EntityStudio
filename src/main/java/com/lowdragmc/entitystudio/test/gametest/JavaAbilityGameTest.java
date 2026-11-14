@@ -31,18 +31,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An ability written in Java is the same ability</b> — doc 33 §20.
+ * An ability written in Java is the same ability (doc 33 §20).
  *
- * <h2>⚠️ What this file has to prove, and what it must not settle for</h2>
- *
- * <p>Not "Java code ran". That would pass for a second, parallel ability system bolted on beside the
- * real one. What matters is that a Java ability goes through <b>the same machinery in the same
- * order</b>: it is granted by reference like any other, its cost and cooldown and tag gates are
- * checked before it is entered, its instancing policy decides whether it may run again while it runs, its {@code On End} runs
- * however it ended, and cancelling it sweeps up what it was waiting on.
- *
- * <p>⇒ Every test below asserts a <i>gate</i>, not an effect. The one that asserts the ability ran
- * at all is the first one.
+ * <p>Not "Java code ran", which would pass for a second, parallel ability system bolted on beside the real one. A
+ * Java ability goes through the same machinery in the same order: it is granted by reference like any other, its
+ * cost, cooldown and tag gates are checked before it is entered, its instancing policy decides whether it may run
+ * again while it runs, its {@code On End} runs however it ended, and cancelling it sweeps up what it was waiting on.
+ * So the tests assert gates, not effects; the first one is the one that asserts the ability ran at all.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class JavaAbilityGameTest {
@@ -53,7 +48,7 @@ public class JavaAbilityGameTest {
     private static final String GATED = "estest:java_gated";
     private static final String WAITING = "estest:java_waiting";
     private static final String LISTENING = "estest:java_listening";
-    /** Two that hold the SAME owned tag — see {@link #endingOneAbilityDoesNotTakeAnothersOwnedTag}. */
+    /** Two that hold the same owned tag — see {@link #endingOneAbilityDoesNotTakeAnothersOwnedTag}. */
     private static final String HOLDER_A = "estest:java_holder_a";
 
     private static final String HOLDER_B = "estest:java_holder_b";
@@ -109,7 +104,7 @@ public class JavaAbilityGameTest {
     /** The task {@link Abandons} left behind, when it threw. */
     private static Recording abandoned;
 
-    /** Ones for the second review round: a grant's effect handle, owned tags cut short, a counted factory, an event kept, an end that throws. */
+    /** A grant's effect handle, owned tags cut short, a counted factory, an event kept, an end that throws. */
     private static final String GIVE_RECORDER = "estest:java_give_recorder";
 
     private static final String OWNS_TWO = "estest:java_owns_two";
@@ -125,7 +120,7 @@ public class JavaAbilityGameTest {
     private static final AtomicInteger FACTORY_CALLS = new AtomicInteger();
 
     /**
-     * Ones for the third round: a run its own setting up ends, a body that goes inside its own revoke, a task that breaks
+     * A run its own setting up ends, a body that goes inside its own revoke, a task that breaks
      * as it is let go, and a start that throws after asking for its target data.
      */
     private static final String SET_OFF = "estest:java_set_off";
@@ -195,7 +190,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the fourth round: runs being set up — something their own tags set off ends, revokes or takes the body
+     * Runs being set up — something their own tags set off ends, revokes or takes the body
      * away — runs that what hears their cancel ends or starts again, and a wait that throws as it is let go.
      */
     private static final String SET_OFF_ONE = "estest:java_set_off_one";
@@ -277,7 +272,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the fifth round: a revoke from inside On Activate, a revoke waiting on a setting up that throws, and a
+     * A revoke from inside On Activate, a revoke waiting on a setting up that throws, and a
      * start that ends its own run, starts it again and throws.
      */
     private static final String REVOKES_ITSELF = "estest:java_revokes_itself";
@@ -289,7 +284,7 @@ public class JavaAbilityGameTest {
     /** How many times {@link RestartsThenThrows} was started. */
     private static final AtomicInteger RESTART_THROWS_STARTS = new AtomicInteger();
 
-    /** Ones for the sixth round: one the server starts, counting what is made of it, and one that ends as it starts. */
+    /** One the server starts, counting what is made of it, and one that ends as it starts. */
     private static final String SERVER_STARTED = "estest:java_server_started";
 
     private static final String ENDS_AS_IT_STARTS = "estest:java_ends_as_it_starts";
@@ -297,7 +292,7 @@ public class JavaAbilityGameTest {
     private static final AtomicInteger SERVER_STARTED_MADE = new AtomicInteger();
 
     /**
-     * Ones for the eighth round, read off a client copy that writes down what it would tell the server
+     * Read off a client copy that writes down what it would tell the server
      * ({@code AbilityCopies.Telling}): one the server starts that throws on a client, one the server starts holding a
      * tag, and a predicted one that a client's cancel listener starts again.
      */
@@ -345,8 +340,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the ninth round: a run whose end ends another's, one a tag's child starts that waits on its parent, ones
-     * started by events up a tag's chain, and one a tag starts that says so.
+     * A run whose end ends another's, one a tag's child starts that waits on its parent, ones started by events up a
+     * tag's chain, and one a tag starts that says so (doc 33 §35.12).
      */
     private static final String ENDS_ANOTHER = "estest:java_ends_another";
 
@@ -362,7 +357,7 @@ public class JavaAbilityGameTest {
     private static final String ORDER_TAG = "state.java.order.it";
     private static final String LEVEL_PARENT = "event.java.level";
     private static final String LEVEL_CHILD = "event.java.level.child";
-    /** What the ninth round's abilities and listeners said, in the order they said it. */
+    /** What the abilities and listeners above said, in the order they said it. */
     private static final List<String> TOLD = new ArrayList<>();
     /** The run {@link EndsAnotherAsItEnds} ends as it ends. */
     @Nullable
@@ -409,9 +404,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the tenth round: a run whose end starts another's, ones a tag's child starts and ones an event starts —
-     * one of each that throws, one that says so — one a tag both starts and keeps, and one that grants another as it
-     * starts.
+     * A run whose end starts another's, ones a tag's child starts and ones an event starts — one of each that throws,
+     * one that says so — one a tag both starts and keeps, and one that grants another as it starts (doc 33 §35.13).
      */
     private static final String STARTS_ANOTHER = "estest:java_starts_another";
 
@@ -452,8 +446,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the eleventh round: one that retriggers and lets its body go as it ends, one whose owned tag sets off
-     * abilities that throw — the same throw twice among them — and two an event starts that throw the same throw.
+     * One that retriggers and lets its body go as it ends, one whose owned tag sets off abilities that throw — the
+     * same throw twice among them — and two an event starts that throw the same throw (doc 33 §35.14).
      */
     private static final String RETRIGGER_LETS_GO = "estest:java_retrigger_lets_go";
 
@@ -479,7 +473,7 @@ public class JavaAbilityGameTest {
     private static final String FIRSTS_TAG = "state.java.firsts.it";
     private static final String NESTED_TAG = "state.java.nested";
     private static final String OTHER_TAG = "state.java.other";
-    /** What the eleventh round's abilities throw — made again for each test, as a throw keeps what it suppressed. */
+    /** What the abilities above throw — made again for each test, as a throw keeps what it suppressed. */
     private static RuntimeException first;
 
     private static RuntimeException second;
@@ -513,7 +507,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the thirteenth round: ones that break as a class that is not there does — started by a tag and by an
+     * Ones that break as a class that is not there does — started by a tag and by an
      * event, one as it is given, one whose every hook after that does, one the server starts that does so on a client —
      * each beside one that says it started; three under one asset tag, the first two throwing; and one whose trigger row
      * was left unset.
@@ -570,7 +564,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the fourteenth round: one that cannot be made — ever, or only the first time, started by a tag — one that
+     * One that cannot be made — ever, or only the first time, started by a tag — one that
      * breaks as it is taken away, one whose start the other side asks for that throws, one triggered both by a tag and
      * an event of the same name and one by the event alone, and the many's third.
      */
@@ -612,7 +606,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the fifteenth round: one made only at its second making that says everything it is told, Per Execution
+     * One made only at its second making that says everything it is told, Per Execution
      * ones that cannot be made — asked by name and by an event — one asked for by its client that cannot be made, one the
      * server starts that can be made twice and never after, and one whose cost cannot be worked out.
      */
@@ -632,7 +626,7 @@ public class JavaAbilityGameTest {
     private static final AtomicInteger SENT_MAKES = new AtomicInteger();
 
     /**
-     * Ones for the sixteenth round: one the server starts that its client cannot make as it is given, one whose cost
+     * One the server starts that its client cannot make as it is given, one whose cost
      * cannot be worked out started on a client, and one whose hooks for a task waiting on the confirm break.
      */
     private static final String MIRROR_LATE = "estest:java_mirror_late";
@@ -721,7 +715,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the seventeenth round: one made late that takes its own grant away as it is told it was given — Per Actor
+     * One made late that takes its own grant away as it is told it was given — Per Actor
      * and Per Execution — one made as it is given whose runs cannot be made, one made late behind a gate, and one whose
      * own On Commit Execute breaks.
      */
@@ -753,7 +747,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * Ones for the eighteenth round: one made late whose giving switches its body off — asked about an event — and one
+     * One made late whose giving switches its body off — asked about an event — and one
      * the server starts whose client copy, made late, does that, holding a tag as it runs; and one whose factory makes
      * nothing.
      */
@@ -1012,10 +1006,9 @@ public class JavaAbilityGameTest {
     /**
      * How many times each kind of callback has run, so "it ended" has a reading.
      *
-     * <p>⚠️ Static, and shared by every test here, which is only safe because <b>each of these runs
-     * to completion inside one tick</b>: the fixture is built, the ability is activated and the
-     * assertions are read without ever returning to the game loop. A test in this file that waited
-     * for anything would have to stop sharing them.
+     * <p>Static and shared by every test here, which is only safe because each of these runs to completion inside one
+     * tick: the fixture is built, the ability is activated and the assertions are read without returning to the game
+     * loop. A test in this file that waited for anything would have to stop sharing them.
      */
     private static final AtomicInteger ACTIVATIONS = new AtomicInteger();
 
@@ -1026,7 +1019,7 @@ public class JavaAbilityGameTest {
     private static final AtomicInteger ASKED = new AtomicInteger();
 
     /**
-     * <b>The ability, as a project would write one.</b> Commit, do the thing, end — the three lines
+     * The ability, as a project would write one: commit, do the thing, end — the three lines
      * the graph's {@code Commit Ability} / {@code Apply Effect} / {@code End Ability} draw.
      */
     private static class Swing implements GameplayAbility {
@@ -1550,8 +1543,8 @@ public class JavaAbilityGameTest {
         GameplayAbilities.define(GOES_WITH_BODY, GoesWithItsBody::new);
         GameplayAbilities.define(LEAVES_BROKEN_TASK, LeavesABrokenTask::new);
         GameplayAbilities.define(THROWS_WAITING, ThrowsWaitingForData::new);
-        // ⚠️ Both hold the same tag, and neither ends itself — which is the only shape in which a
-        // count of two is reachable, and therefore the only one in which a double removal shows.
+        // Both hold the same tag, and neither ends itself: the only shape in which a count of two is reachable, and so
+        // the only one in which a double removal shows.
         GameplayAbilities.define(
                 EXPLODING,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(HELD_TAG), null, null, "", ""),
@@ -1562,9 +1555,8 @@ public class JavaAbilityGameTest {
                     AbilitySettings.of(null, null, GameplayTagContainer.parse(HELD_TAG), null, null, "", ""),
                     Waiting::new);
         }
-        // ⚠️ The settings are registered WITH it — Unreal's class defaults are set in the C++
-        // constructor, and an ability that needed a companion asset to say what it costs would not
-        // really be written in Java.
+        // The settings are registered with it, as Unreal's class defaults are set in the C++ constructor: an ability
+        // that needed a companion asset to say what it costs would not really be written in Java.
         GameplayAbilities.define(COSTLY, AbilitySettings.of(null, null, null, null, null, COST_REF, ""), Swing::new);
         GameplayAbilities.define(
                 GATED,
@@ -1635,8 +1627,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⭐ <b>The exit gate.</b> An ability nobody drew is granted by reference, activates, pays,
-     * changes the world and ends.
+     * The exit gate: an ability nobody drew is granted by reference, activates, pays, changes the world and ends.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1655,8 +1646,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Reaching the end of {@code onActivate} does not end it</b> — Unreal's contract, and the
-     * reason is waiting. An ability that ended when its body returned could not wait for anything.
+     * Reaching the end of {@code onActivate} does not end it: Unreal's contract, and the reason is waiting. An ability
+     * that ended when its body returned could not wait for anything.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1694,8 +1685,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>The cost is checked before it is entered and paid when it commits</b> — the same
-     * two-step the graph gets, from the same settings, declared in Java.
+     * The cost is checked before it is entered and paid when it commits: the same two-step the graph gets, from the
+     * same settings, declared in Java.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1706,7 +1697,7 @@ public class JavaAbilityGameTest {
         assertTrue(helper, "it activated", f.system.tryActivateAbility(handle));
         assertEq(helper, "and paid", 16f, f.system.attribute(AttributeSets.STAMINA), EPS);
 
-        // ⚠️ Four left and the cost is four: the fifth must be refused BEFORE the body runs.
+        // Four left and the cost is four: the fifth must be refused before the body runs.
         f.system.attributes().setBase(AttributeSets.STAMINA, 2f);
         int before = ACTIVATIONS.get();
         assertTrue(helper, "and is refused when it cannot pay", !f.system.tryActivateAbility(handle));
@@ -1716,7 +1707,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ And the tag gates, declared in Java, are checked in the same place — an ability blocked by
+     * And the tag gates, declared in Java, are checked in the same place: an ability blocked by
      * {@code state.stunned} does not get to run its first line.
      */
     @GameTest(template = "empty")
@@ -1736,7 +1727,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⭐ <b>By tag: what the abilities are, not which</b> — Unreal's {@code TryActivateAbilitiesByTag}. Two
+     * By tag: what the abilities are, not which, as Unreal's {@code TryActivateAbilitiesByTag}. Two
      * abilities under {@code ability.swing} choose between themselves by a chain tag: only the one whose
      * requirements hold is tried, the one under another tag is never touched, and nothing is found by no tags.
      */
@@ -1782,21 +1773,13 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A registration is not shadowed by a file.</b> The library answers for the same
-     * reference, and the registry must win.
+     * A registration is not shadowed by a file: the library answers for the same reference, and the registry must
+     * win.
      *
-     * <h3>⚠️⚠️⚠️ What this test asserts, and what it used to assert by mistake</h3>
-     *
-     * <p>It used to name {@code PLAIN}, let the library offer a graph-less def under that name, and
-     * assert "its body ran". <b>That passes either way</b>, and a mutation proved it: which
-     * {@code AbilityDef} wins decides the <i>settings</i>, while which <i>body</i> runs is decided
-     * separately by {@code AbilityActivation.of}, which asks the registry itself. So the reading was
-     * of something the precedence does not control.
-     *
-     * <p>⇒ The reading is now the <b>cost</b>. {@code COSTLY} is registered with one; the library
-     * offers a same-named def with none. If a file could shadow a registration, the swing would be
-     * free — and "the ability worked" would still be true, which is exactly why that is not the
-     * question to ask.
+     * <p>The reading is the cost, not "its body ran". Which {@code AbilityDef} wins decides the settings, while which
+     * body runs is decided separately by {@code AbilityActivation.of}, which asks the registry itself, so "its body
+     * ran" passes either way. {@code COSTLY} is registered with a cost; the library offers a same-named def with none.
+     * If a file could shadow a registration the swing would be free, and "the ability worked" would still be true.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1836,20 +1819,15 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An ability whose body throws does not wedge the body for ever.</b>
+     * An ability whose body throws does not wedge the body for ever.
      *
-     * <p>{@code tryActivateAbility} adds the owned tags, applies the cancel/block sets and marks the
-     * grant running, and only then calls {@code activation.start()} — with <b>no try/finally</b>.
-     * A graph that threw (an unwired pin is enough) left every one of those in place: the tag stayed
-     * on the body for the rest of its life, everything blocked by that tag stayed blocked, and
+     * <p>{@code tryActivateAbility} adds the owned tags, applies the cancel/block sets and marks the grant running,
+     * then calls {@code activation.start()}. Unguarded, a graph that threw (an unwired pin is enough) left every one of
+     * those in place: the tag stayed on the body for life, everything it blocked stayed blocked, and
      * {@code spec.isActive()} stayed true so the ability could never be activated again.
      *
-     * <p>⚠️ The asymmetry is what gave it away — {@code AbilityActivation.end} already guards
-     * {@code onEnd} with a finally, so nobody decided that start should not be guarded.
-     *
-     * <p>⚠️⚠️ The exception still propagates. Swallowing it would turn "a node in your ability is
-     * broken" into "your ability quietly does nothing", which is the failure mode this whole layer
-     * keeps being bitten by. What is fixed is the wreckage it left behind, not the noise it makes.
+     * <p>The exception still propagates: swallowing it would turn "a node in your ability is broken" into "your ability
+     * quietly does nothing". What is fixed is the wreckage it leaves behind, not the noise it makes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1886,16 +1864,12 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Ending one ability does not take a tag another one is still holding.</b>
+     * Ending one ability does not take a tag another one is still holding.
      *
-     * <p>{@code finish(handle)} ran <b>twice</b> for every end: {@code endAbility} calls
-     * {@code activation.end(…)}, which calls back into {@code onActivationEnded} → {@code finish},
-     * and then calls {@code finish} itself. Its javadoc said "Safe to call twice" and it was not —
-     * {@code activations.remove} and {@code setActive(false)} are idempotent, the
-     * {@code removeLooseTag} loop is not.
-     *
-     * <p>⚠️ Invisible with one holder, because the count container clamps at zero. It only shows
-     * when the count is two or more — i.e. exactly when the tag is doing something.
+     * <p>The end once ran its bookkeeping twice ({@code endAbility} calling {@code activation.end(…)}, which calls back
+     * into it, then doing it again itself): removing from the activations and clearing the active flag are idempotent,
+     * removing the owned tags is not. Invisible with one holder, because the count container clamps at zero; it only
+     * shows when the count is two or more, exactly when the tag is doing something.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1918,20 +1892,16 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>An ability that has ended does not answer its own events.</b>
+     * An ability that has ended does not answer its own events.
      *
-     * <p>Unreal's rule, and ours: {@code end()} is the point after which a cast cannot do anything
-     * else, which is what makes cancelling one mean something. An event arriving afterwards — a
-     * montage callback, a hit, another ability calling it — must find it closed.
+     * <p>Unreal's rule, and ours: {@code end()} is the point after which a cast cannot do anything else, which is what
+     * makes cancelling one mean something. An event arriving afterwards (a montage callback, a hit, another ability
+     * calling it) must find it closed. Without this test, removing the gate on either route changed nothing any test
+     * could see.
      *
-     * <p>⚠️ This test exists because <b>two mutations survived without it</b>: removing the gate on
-     * either route changed nothing any test could see. The gate had been carefully written, moved
-     * intact through a refactor, and never once read.
-     *
-     * <p>⚠️⚠️ The two routes answer differently <b>on purpose</b> and that is asserted here too: a
-     * graph knows its events up front, so it can still say "yes I have one, but I did not run it";
-     * a Java ability cannot — {@code onCustomScriptEvent} <i>is</i> the lookup — so it reports "not handled".
-     * See {@code AbilityBody#onCustomScriptEvent}.
+     * <p>The two routes answer differently on purpose, and that is asserted too: a graph knows its events up front, so
+     * it can still say "yes I have one, but I did not run it"; a Java ability cannot ({@code onCustomScriptEvent} is
+     * the lookup), so it reports "not handled". See {@code AbilityBody#onCustomScriptEvent}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1953,7 +1923,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One instance per activation</b> for a Per Execution ability — Unreal's default — so an ability
+     * One instance per activation for a Per Execution ability (Unreal's default), so an ability
      * may keep per-cast state in fields. A registry that handed out one shared object would make two
      * casts tread on each other, which is the kind of thing that only shows up under load.
      */
@@ -1975,10 +1945,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Per Actor Java ability is one object for the grant</b> — made as it is granted and told so
-     * ({@code OnGiveAbility}, which tells {@code OnAvatarSet}: {@code GameplayAbility.cpp:2009-2018}), run again and
-     * again with its fields kept, and told it was taken away only after its run has been ended — not cancelled —
-     * ({@code AbilitySystemComponent_Abilities.cpp:645-650}, then {@code :675-680}).
+     * A Per Actor Java ability is one object for the grant: made as it is granted and told so ({@code OnGiveAbility},
+     * which tells {@code OnAvatarSet}), run again and again with its fields kept, and told it was taken away only after
+     * its run has been ended, not cancelled (Unreal's {@code UAbilitySystemComponent::OnRemoveAbility}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2007,7 +1976,7 @@ public class JavaAbilityGameTest {
     /**
      * And a Per Execution one is a new object for every run, while what is told before any run exists — given, taken
      * away — is told on one made for the grant, as Unreal tells its class default object
-     * ({@code AbilitySystemComponent_Abilities.cpp:580-589}).
+     * ({@code UAbilitySystemComponent::OnGiveAbility}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2035,7 +2004,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** <b>A body that is gone tells its abilities they were taken away</b> — Unreal's ClearAllAbilities as the component is destroyed. */
+    /** A body that is gone tells its abilities they were taken away — Unreal's ClearAllAbilities as the component is destroyed. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBodyThatIsGoneTellsItsAbilitiesTheyWereTakenAway(GameTestHelper helper) {
@@ -2047,7 +2016,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** <b>A hook that throws is said once and the grant stands</b> — what the body does about being given is not what makes it given. */
+    /** A hook that throws is said once and the grant stands — what the body does about being given is not what makes it given. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aGiveThatThrowsLeavesTheGrantStanding(GameTestHelper helper) {
@@ -2059,7 +2028,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Actor ability that retriggers is not started again from inside its own On End</b> — the instance is
+     * A Per Actor ability that retriggers is not started again from inside its own On End: the instance is
      * still unwinding the run it would be restarted over; once that run has gone it starts as ever.
      */
     @GameTest(template = "empty")
@@ -2076,7 +2045,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A retrigger does not start a grant its end took away</b> — Remove After Activation goes as its last run ends,
+     * A retrigger does not start a grant its end took away: Remove After Activation goes as its last run ends,
      * and the run the retrigger ended was that.
      */
     @GameTest(template = "empty")
@@ -2103,7 +2072,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** <b>A commit runs its own run's On Commit Execute</b> — a Per Execution grant may have several runs going. */
+    /** A commit runs its own run's On Commit Execute — a Per Execution grant may have several runs going. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCommitRunsItsOwnRunsCommitExecute(GameTestHelper helper) {
@@ -2119,7 +2088,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A run whose start threw lets go of what it set going</b> — a Per Actor instance runs again, and a task
+     * A run whose start threw lets go of what it set going: a Per Actor instance runs again, and a task
      * its first run started would otherwise fire into the next.
      */
     @GameTest(template = "empty")
@@ -2148,7 +2117,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A grant taken away while it runs is told so once</b>, even when its run going is what Remove After Activation
+     * A grant taken away while it runs is told so once, even when its run going is what Remove After Activation
      * waited for — the end inside the revoke does not start a second one (Unreal's {@code PendingRemove}).
      */
     @GameTest(template = "empty")
@@ -2166,7 +2135,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A run cut short while its owned tags go on takes off only those it put on</b> — the first one set off an
+     * A run cut short while its owned tags go on takes off only those it put on: the first one set off an
      * ability that broke as only an {@code Error} that is not a {@code LinkageError} does (an exception or a missing
      * class is said and kept where the tag started it), the second never went on, and the second's count belongs to
      * whoever else holds it.
@@ -2192,8 +2161,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * <b>A refused press builds nothing</b> — Unreal asks the class default object and makes a Per Execution run's
-     * instance only after {@code CanActivateAbility} ({@code AbilitySystemComponent_Abilities.cpp:1915-1919}).
+     * A refused press builds nothing: Unreal asks the class default object and makes a Per Execution run's instance
+     * only after {@code CanActivateAbility} ({@code InternalTryActivateAbility}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2209,7 +2178,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** <b>A run's event goes as it ends</b> — Unreal resets {@code CurrentEventData} in {@code EndAbility} ({@code :897-900}). */
+    /** A run's event goes as it ends — Unreal resets {@code CurrentEventData} in {@code EndAbility}. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRunsEventGoesAsItEnds(GameTestHelper helper) {
@@ -2224,8 +2193,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * <b>A grant an effect makes knows its effect by the time it is given</b> — Unreal links the handle inside
-     * {@code OnGiveAbility} ({@code AbilitySystemComponent_Abilities.cpp:560-575}).
+     * A grant an effect makes knows its effect by the time it is given: Unreal links the handle inside
+     * {@code UAbilitySystemComponent::OnGiveAbility}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2242,7 +2211,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** <b>A teardown that throws still ends the run</b> — its tag comes off, and the grant can be taken away. */
+    /** A teardown that throws still ends the run — its tag comes off, and the grant can be taken away. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTeardownThatThrowsStillEndsTheRun(GameTestHelper helper) {
@@ -2266,7 +2235,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⭐ <b>The owner's client gives itself the grant as the server's arrives</b> — Unreal's {@code PostReplicatedAdd}
+     * The owner's client gives itself the grant as the server's arrives: Unreal's {@code PostReplicatedAdd}
      * calls {@code OnGiveAbility} there too, which makes a Per Actor grant's instance.
      */
     @GameTest(template = "empty")
@@ -2297,12 +2266,11 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A run is not cancelled by what its own setting up set off</b> — its owned tag starts an ability whose cancel
-     * set names it, and it begins all the same, as in Unreal: counted active only once its owned tags and its cancel and
-     * block sets are on ({@code ActiveCount++}, {@code GameplayAbility.cpp:1012}), "otherwise the ability runs the risk
-     * of cancelling itself inadvertently before it completely activates" ({@code :1001}) — a cancel finds the grant not
-     * running ({@code AbilitySystemComponent_Abilities.cpp:1334}). It used to be counted first, and was cancelled before
-     * its body was reached.
+     * A run is not cancelled by what its own setting up set off: its owned tag starts an ability whose cancel set names
+     * it, and it begins all the same, as in Unreal: counted active only once its owned tags and its cancel and block
+     * sets are on ({@code ActiveCount++} in {@code PreActivate}), "otherwise the ability runs the risk of cancelling
+     * itself inadvertently before it completely activates", so a cancel ({@code CancelAbilities}) finds the grant not
+     * running. Counted first, it was cancelled before its body was reached.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2328,9 +2296,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An end asked of a run while it is being set up is refused</b> — Unreal's {@code IsEndAbilityValid} refuses an
-     * ability whose spec is not counted active yet ({@code GameplayAbility.cpp:791-797}). It begins, and can be ended once
-     * it runs.
+     * An end asked of a run while it is being set up is refused: Unreal's {@code IsEndAbilityValid} refuses an ability
+     * whose spec is not counted active yet. It begins, and can be ended once it runs.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2358,10 +2325,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A revoke made while a run is being set up waits for it to begin</b> — Unreal locks the ability list over the
-     * whole activation ({@code AbilitySystemComponent_Abilities.cpp:1723-1724}) and a {@code ClearAbility} inside waits for
-     * the lock ({@code :516-524}): the run begins, is ended as the grant goes, and the ability is told it was taken away —
-     * in that order.
+     * A revoke made while a run is being set up waits for it to begin: Unreal locks the ability list over the whole
+     * activation ({@code InternalTryActivateAbility}) and a {@code ClearAbility} inside waits for the lock: the run
+     * begins, is ended as the grant goes, and the ability is told it was taken away, in that order.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2390,7 +2356,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A body that goes while a run is being set up does not begin it</b> — the grant went with it, and the run is
+     * A body that goes while a run is being set up does not begin it: the grant went with it, and the run is
      * given up on: no body ran, nothing of it is held. (Unreal puts off clearing the abilities until the activation is
      * through, {@code bAbilityPendingClearAll}; a body here is gone at once, and nothing runs on it.)
      */
@@ -2413,10 +2379,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A run that what heard its cancel ended runs its On End once</b>, told what that end said — Unreal's
-     * {@code CancelAbility} broadcasts before its own {@code EndAbility}, which {@code IsEndAbilityValid} then refuses
-     * ({@code GameplayAbility.cpp:759-767}, {@code :775}). The examples' montage tasks do exactly this: On Interrupted
-     * reaches End Ability. It used to run On End a second time, cancelled.
+     * A run that what heard its cancel ended runs its On End once, told what that end said: Unreal's
+     * {@code CancelAbility} broadcasts before its own {@code EndAbility}, which {@code IsEndAbilityValid} then refuses.
+     * The examples' montage tasks do exactly this (On Interrupted reaches End Ability); it used to run On End a second
+     * time, cancelled.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2432,10 +2398,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A Per Actor run that what heard its cancel started again is cancelled too</b> — Unreal's
-     * {@code EndAbility} after the broadcast finds the run now going active and ends it, cancelled
-     * ({@code GameplayAbility.cpp:767}, {@code IsEndAbilityValid} passing for it): the cancel lands on whatever the
-     * ability is running. Told to the other side as well, which Unreal leaves out — not seen here, there is no client.
+     * A Per Actor run that what heard its cancel started again is cancelled too: Unreal's {@code EndAbility} after the
+     * broadcast in {@code CancelAbility} finds the run now going active and ends it, cancelled
+     * ({@code IsEndAbilityValid} passing for it): the cancel lands on whatever the ability is running. Told to the other side as well, which
+     * Unreal leaves out; not seen here, there is no client.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2455,7 +2421,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An ability system that is switched off starts nothing</b>, and says why — what it ran ended as it was
+     * An ability system that is switched off starts nothing, and says why — what it ran ended as it was
      * switched off, and a run begun on it would have nothing left to end it. Ours, not Unreal's, whose component switch
      * does not touch abilities.
      */
@@ -2478,9 +2444,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A switched-off ability system asks nothing of an event</b> — refused before the question and before an
-     * instance is made to ask it on, as Unreal refuses a body that is gone first thing in {@code InternalTryActivateAbility}
-     * ({@code AbilitySystemComponent_Abilities.cpp:1729-1732}), before {@code ShouldAbilityRespondToEvent}.
+     * A switched-off ability system asks nothing of an event: refused before the question and before an instance is
+     * made to ask it on, as Unreal refuses a body that is gone first thing in {@code InternalTryActivateAbility}, before
+     * {@code ShouldAbilityRespondToEvent}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2498,12 +2464,12 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A listener taken out by one told before it is not told after it</b>, and one added meanwhile is not told
-     * this change — one listening to the tag, one to every tag, each list told the last added first as Unreal's native
-     * broadcast goes ({@code MulticastDelegateBase.h:299}): a task a chain let go of would otherwise act on the next run
-     * of its ability (a press sent under the new run's key). Unreal skips an ended task, which is garbage
-     * ({@code GameplayTask.cpp:220}); we skip whatever was taken out — stricter than Unreal for a listener that is not a
-     * task, whose tag dispatch runs copies it gathered first ({@code GameplayEffectTypes.cpp:847-899}).
+     * A listener taken out by one told before it is not told after it, and one added meanwhile is not told this change
+     * — one listening to the tag, one to every tag, each list told the last added first as Unreal's native broadcast
+     * goes ({@code TMulticastDelegateBase::Broadcast}): a task a chain let go of would otherwise act on the next run of
+     * its ability (a press sent under the new run's key). Unreal skips an ended task, which is garbage
+     * ({@code UGameplayTask::OnDestroy}); we skip whatever was taken out, stricter than Unreal for a listener that is
+     * not a task, whose tag dispatch runs copies it gathered first ({@code GatherTagChangeDelegates}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2546,8 +2512,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The same for a gameplay event's listeners</b> — what Wait Gameplay Event listens with — in Unreal's order
-     * ({@code AbilitySystemComponent_Abilities.cpp:2587-2601}): those hearing the event's own tag alone first; then each
+     * The same for a gameplay event's listeners (what Wait Gameplay Event listens with), in Unreal's order
+     * ({@code HandleGameplayEvent}): those hearing the event's own tag alone first; then each
      * tag it is under, in the order those were first listened on — here the tag above, though the event's own came after
      * — taken once the first are told, so one those add is told, and one they add is not; each list the last added
      * first.
@@ -2581,7 +2547,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The same for what a run's replicated signals and target data are waited on with</b> — what Wait Input Press,
+     * The same for what a run's replicated signals and target data are waited on with: what Wait Input Press,
      * Wait Confirm Cancel and Wait Target Data listen with: one let go of by a chain told before it does not send a press
      * under the next run's key.
      */
@@ -2592,7 +2558,7 @@ public class JavaAbilityGameTest {
         var key = new PredictionKey(9, 0, false);
         var pressed = GenericReplicatedEvent.INPUT_PRESSED;
         List<String> told = new ArrayList<>();
-        // the last added is told first, as Unreal's native broadcast goes (MulticastDelegateBase.h:299)
+        // the last added is told first, as Unreal's native broadcast goes (TMulticastDelegateBase::Broadcast)
         Runnable second = f.system.addReplicatedEventListener(pressed, 1, key, () -> told.add("second press"));
         f.system.addReplicatedEventListener(pressed, 1, key, () -> {
             told.add("first press");
@@ -2610,7 +2576,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The same for the player's confirm and cancel</b> — cleared before anybody is told, as Unreal's are; one taken
+     * The same for the player's confirm and cancel: cleared before anybody is told, as Unreal's are; one taken
      * back by a callback told before it is not told after (Unreal's dynamic delegate calls only what is still bound,
      * and a task is garbage by then — stricter here for what is not a task).
      */
@@ -2637,7 +2603,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** ⚠️ <b>The same for what hears an ability commit</b>. */
+    /** The same for what hears an ability commit. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCommitListenerTakenOutByAnotherIsNotToldAfterIt(GameTestHelper helper) {
@@ -2658,10 +2624,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A client copy switched off runs nothing the server starts for it, and says nothing back</b> — nothing is
-     * made for it, nothing runs, and the server's run is the server's: Unreal's client returns as quietly when its owner
-     * is gone ({@code AbilitySystemComponent_Abilities.cpp:2389-2394}). It used to make the run, give it up at once and
-     * tell the server to end its own.
+     * A client copy switched off runs nothing the server starts for it, and says nothing back: nothing is made for it,
+     * nothing runs, and the server's run is the server's. Unreal's client returns as quietly when its owner is gone
+     * ({@code ClientActivateAbilitySucceedWithEventData}). It used to make the run, give it up at once and tell the
+     * server to end its own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2687,8 +2653,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A client copy whose run of a server-started ability throws as it starts tells the server it ended</b> — as
-     * Unreal's ended instance replicates its end ({@code GameplayAbility.cpp:864-867}): the server's run, which may be
+     * A client copy whose run of a server-started ability throws as it starts tells the server it ended, as Unreal's
+     * ended instance replicates its end ({@code EndAbility}): the server's run, which may be
      * waiting on this player's data, hears its other half went. Read off the copy's own record of what it sent. The throw
      * itself is said on the client and gone past: the server's word is not a start anybody here asked for.
      */
@@ -2715,7 +2681,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A client copy switched off while it sets a run up tells the server nothing</b> — that is where a body is let
+     * A client copy switched off while it sets a run up tells the server nothing: that is where a body is let
      * go of, and a client that stopped keeping the body does not end the server's run.
      */
     @GameTest(template = "empty")
@@ -2742,7 +2708,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A client copy switched off tells the server nothing of what its runs do as they go</b> — its run is
+     * A client copy switched off tells the server nothing of what its runs do as they go: its run is
      * cancelled as it is switched off, and what hears that ends it (a montage's On Interrupted reaching End Ability):
      * that end is not told either. Stricter than Unreal, whose Blueprint End Ability there replicates.
      */
@@ -2766,7 +2732,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A run started again inside a cancel the server sent is cancelled too, and the server is told</b> — the
+     * A run started again inside a cancel the server sent is cancelled too, and the server is told: the
      * server heard of the new run as it started, and nothing else would tell it the run is over: its copy would run on
      * with nobody to end it (doc 33 §35.9 D1).
      */
@@ -2800,9 +2766,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A run's confirm listener taken back by one told before it is not told after</b> — the confirm clears its list
-     * before it tells anybody, the last added first, as Unreal's broadcasts in place and skips what was unbound
-     * ({@code GameplayAbility.cpp:1035-1036}).
+     * A run's confirm listener taken back by one told before it is not told after: the confirm clears its list before
+     * it tells anybody, the last added first, as Unreal's broadcasts in place and skips what was unbound
+     * ({@code ConfirmActivateSucceed}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2826,7 +2792,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A run's data listener taken out by one told before it is not told after, on every path that tells them</b> —
+     * A run's data listener taken out by one told before it is not told after, on every path that tells them:
      * the data arriving and its cancel, each told again on asking ({@code call…IfSet}), and a signal told again.
      */
     @GameTest(template = "empty")
@@ -2910,10 +2876,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Given to run once, an instant ability goes once its start has returned</b> — it ends inside its On Activate,
-     * Remove After Activation asks for the grant to go, and that waits for the activation, as Unreal's ClearAbility from
-     * {@code NotifyAbilityEnded} waits for its ability list lock ({@code AbilitySystemComponent_Abilities.cpp:1285-1291},
-     * {@code :516-524}): On End, the rest of On Activate, then On Remove.
+     * Given to run once, an instant ability goes once its start has returned: it ends inside its On Activate, Remove
+     * After Activation asks for the grant to go, and that waits for the activation, as Unreal's ClearAbility from
+     * {@code NotifyAbilityEnded} waits for its ability list lock: On End, the rest of On Activate, then On Remove.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -2932,7 +2897,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An ability system switched off while a run is being set up does not begin it</b> — the run would hold its
+     * An ability system switched off while a run is being set up does not begin it: the run would hold its
      * tags on a body nothing ends anything on any more.
      */
     @GameTest(template = "empty")
@@ -2956,8 +2921,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A revoke made inside On Activate waits for it to return</b> — Unreal's ability list lock covers
-     * {@code ActivateAbility} as well ({@code AbilitySystemComponent_Abilities.cpp:1723-1724}): what On Activate does
+     * A revoke made inside On Activate waits for it to return: Unreal's ability list lock in
+     * {@code InternalTryActivateAbility} covers {@code ActivateAbility} as well: what On Activate does
      * after the revoke goes on, and the run is ended as the grant goes once it has returned — as Remove After Activation
      * takes an instant ability away.
      */
@@ -2977,7 +2942,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A revoke waiting on a run whose setting up throws still takes the grant away</b> — its owned tag starts an
+     * A revoke waiting on a run whose setting up throws still takes the grant away: its owned tag starts an
      * ability that breaks as only an {@code Error} that is not a {@code LinkageError} does: the run never begins, the
      * throw goes on out, and the grant goes as its activation is given up on, told once.
      */
@@ -3013,7 +2978,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A revoke waiting on a setting up during which the body goes tells the grant once</b> — the body's going
+     * A revoke waiting on a setting up during which the body goes tells the grant once: the body's going
      * leaves the grant to the revoke, and the revoke tells it as the activation is given up on.
      */
     @GameTest(template = "empty")
@@ -3039,8 +3004,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Actor start that ends its run, starts it again and then throws leaves the run it started going</b> —
-     * what is given up on is the run whose start threw, and the instance is in its next one by then.
+     * A Per Actor start that ends its run, starts it again and then throws leaves the run it started going: what is
+     * given up on is the run whose start threw, and the instance is in its next one by then.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3066,7 +3031,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A run given up on while it was being set up takes no other run's count</b> — it was never counted. The first
+     * A run given up on while it was being set up takes no other run's count: it was never counted. The first
      * run's owned tag is taken off by hand, so the second run's putting it on sets off an ability that breaks as only an
      * {@code Error} that is not a {@code LinkageError} does: the second is given up on, and the first is still counted,
      * running.
@@ -3103,7 +3068,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An unbind that throws does not keep the rest bound</b>, nor the run from being let go — the binding after it
+     * An unbind that throws does not keep the rest bound, nor the run from being let go — the binding after it
      * is let go of, the grant is ready again, and the throw is said once.
      */
     @GameTest(template = "empty")
@@ -3131,7 +3096,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A wait that throws as it is let go does not keep the rest</b> — the run's task is let go and the grant is
+     * A wait that throws as it is let go does not keep the rest: the run's task is let go and the grant is
      * ready again.
      */
     @GameTest(template = "empty")
@@ -3150,10 +3115,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A body that goes inside its own revoke tells the grant once</b> — the ability takes its body down as it is
-     * taken away, and the ability system going with it leaves the grant already on its way out to that revoke. Unreal
-     * gets there by putting off a {@code ClearAllAbilities} made inside an ability scope lock until the lock ends
-     * ({@code bAbilityPendingClearAll}, {@code AbilitySystemComponent_Abilities.cpp:437-445}, {@code :882}).
+     * A body that goes inside its own revoke tells the grant once: the ability takes its body down as it is taken
+     * away, and the ability system going with it leaves the grant already on its way out to that revoke. Unreal gets
+     * there by putting off a {@code ClearAllAbilities} made inside an ability scope lock until the lock ends
+     * ({@code bAbilityPendingClearAll}, acted on in {@code DecrementAbilityListLock}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3172,7 +3137,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A listener that throws as a run's tag goes does not stop the run being let go</b> — one listening to that
+     * A listener that throws as a run's tag goes does not stop the run being let go: one listening to that
      * tag, one listening to every tag: every tag it held comes off and its grant is ready again; each throw is said
      * once. It used to come out of the end there: the second tag held for good, the grant counted active, the key dead.
      */
@@ -3213,7 +3178,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A task that throws as it is let go does not keep the rest</b> — the run's other task is let go and the grant
+     * A task that throws as it is let go does not keep the rest: the run's other task is let go and the grant
      * is ready again. It used to come out of the end there: the task after it left to fire into the next run, and the
      * run never let go of.
      */
@@ -3233,7 +3198,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * <b>A run whose start threw lets go of what was kept for its target data</b>, as an end does (Unreal's
+     * A run whose start threw lets go of what was kept for its target data, as an end does (Unreal's
      * {@code ClearAbilityReplicatedDataCache}) — and tells the other side it ended, which a GameTest has no client to
      * see.
      */
@@ -3258,10 +3223,10 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    // ---- the ninth round (doc 33 §35.12) ----
+    // ---- doc 33 §35.12 ----
 
     /**
-     * ⚠️⚠️ <b>The authority switched off tells its owner each run is over</b> — the switch is not sent, and the owner's
+     * The authority switched off tells its owner each run is over: the switch is not sent, and the owner's
      * copy, told the run started, would hold its tags, play on and refuse every press of a Per Actor ability with nothing
      * to end it. Read off a server copy that writes down what it would tell its owner.
      */
@@ -3287,7 +3252,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The same with what its run does as it goes</b> — a cancel's listener ending the run (a montage's On
+     * The same with what its run does as it goes: a cancel's listener ending the run (a montage's On
      * Interrupted reaching End Ability): the cancel is told, and the end, as Unreal's cancel and Blueprint end are.
      */
     @GameTest(template = "empty")
@@ -3312,7 +3277,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The authority switched off while it sets a run up tells its owner the run ended</b> — it told the owner the
+     * The authority switched off while it sets a run up tells its owner the run ended: it told the owner the
      * run started before entering it, as Unreal's {@code ClientActivateAbilitySucceed} comes first, and the owner's mirror
      * would run on with nothing to end it.
      */
@@ -3343,9 +3308,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The authority's tree thrown away tells its owner nothing</b> — the owner's copy goes with its entity or mount,
-     * as both of Unreal's go through {@code DestroyActiveState}, cancelling without a word
-     * ({@code AbilitySystemComponent_Abilities.cpp:1362}).
+     * The authority's tree thrown away tells its owner nothing: the owner's copy goes with its entity or mount, as both
+     * of Unreal's go through {@code DestroyActiveState}, cancelling without a word ({@code CancelAbilitySpec}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3362,7 +3326,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The authority's object switched off tells its owner what goes before its ability system</b> — a component
+     * The authority's object switched off tells its owner what goes before its ability system: a component
      * told first (here another ability system, on the object above, whose run's end ends this one's) acts while this one
      * still reads running; on the authority that is told all the same, as the owner's copy is only ended by being told.
      */
@@ -3400,7 +3364,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A client copy let go of with its object or its tree tells the server nothing of what goes before it</b> — an
+     * A client copy let go of with its object or its tree tells the server nothing of what goes before it: an
      * object above it switched off, its tree thrown away, its branch taken out: each tells its components one at a time,
      * and what one told before the ability system does (an animation blueprint stopping a montage a run waits on, here
      * another ability system's run ending it) comes while the ability system still reads running. Read off the tree.
@@ -3452,10 +3416,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A tag's change tells its parent's listeners as they were when it came, on every path that changes it</b> —
-     * the tag's and every parent's are gathered before any is told, as Unreal gathers them
-     * ({@code GameplayEffectTypes.cpp:847-899}): one a listener of the tag adds on its parent is not told of the change
-     * that added it. A loose tag on and off, a replicated one on, off and set, and on a client, a count it is told.
+     * A tag's change tells its parent's listeners as they were when it came, on every path that changes it: the tag's
+     * and every parent's are gathered before any is told, as Unreal gathers them ({@code GatherTagChangeDelegates}):
+     * one a listener of the tag adds on its parent is not told of the change that added it. A loose tag on and off, a
+     * replicated one on, off and set, and on a client, a count it is told.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3513,7 +3477,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A run a tag starts, waiting on that tag's parent, answers once</b> — the parent already counts the tag, so the
+     * A run a tag starts, waiting on that tag's parent, answers once: the parent already counts the tag, so the
      * wait answers as it begins, and it is not told the same change again as Unreal's is not: what the parent's change
      * tells was gathered before the run started.
      */
@@ -3528,11 +3492,11 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Tags taken off together are all off before anybody hears</b> — a run's owned tags as it ends, an effect's
-     * granted tags and a cue's as it comes off, Remove Loose Gameplay Tags, an effect's granted tags as it goes dormant,
-     * an application's own granted tags as it comes off: Unreal takes a container off and then calls what that gathered
-     * ({@code AbilitySystemComponent.cpp:830-872}, {@code GameplayEffect.cpp:4971-4972}, {@code :5040}), so a listener
-     * of one finds the other gone already.
+     * Tags taken off together are all off before anybody hears: a run's owned tags as it ends, an effect's granted tags
+     * and a cue's as it comes off, Remove Loose Gameplay Tags, an effect's granted tags as it goes dormant, an
+     * application's own granted tags as it comes off. Unreal takes a container off and then calls what that gathered
+     * ({@code UpdateTagMap_Internal}, {@code RemoveActiveGameplayEffectGrantedTagsAndModifiers}), so a listener of one
+     * finds the other gone already.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3573,7 +3537,7 @@ public class JavaAbilityGameTest {
         f.system.addLooseTag(b);
         f.system.removeLooseGameplayTags(null, both, false);
         // and an effect going dormant, whose granted tags come off as they do when it comes off
-        // (GameplayEffect.cpp:4971)
+        // (RemoveActiveGameplayEffectGrantedTagsAndModifiers)
         EffectDef dormant = EffectDef.builder("estest:java_dormant_two")
                 .lasting(30f)
                 .component(new EffectComponents.TargetTagRequirements(
@@ -3588,7 +3552,7 @@ public class JavaAbilityGameTest {
         f.system.applyEffect(EffectSpec.of(dormant), 0);
         f.system.addLooseTag(GameplayTag.of(BLOCKING_TAG));
         frameThenTick(f.pig);
-        // and an application's own tags on top of its effect's, as it comes off (GameplayEffect.cpp:4972)
+        // and an application's own tags on top of its effect's, as it comes off (the same function)
         EffectDef plain =
                 EffectDef.builder("estest:java_plain_lasting").lasting(30f).build();
         f.system.removeEffect(f.system.applyEffect(EffectSpec.of(plain).addDynamicGrantedTags(both), 0));
@@ -3601,9 +3565,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Who a tag's change tells, in Unreal's order</b> ({@code GameplayEffectTypes.cpp:870-897}): for the tag and
-     * then each parent, those hearing every tag, the tag's own hearing every count, its own hearing it come and go, and the
-     * abilities it starts last; each list the last added first ({@code MulticastDelegateBase.h:299}).
+     * Who a tag's change tells, in Unreal's order ({@code GatherTagChangeDelegates}): for the tag and then each parent,
+     * those hearing every tag, the tag's own hearing every count, its own hearing it come and go, and the abilities it
+     * starts last; each list the last added first ({@code TMulticastDelegateBase::Broadcast}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3646,8 +3610,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An event starts what its own tag triggers first, then what each tag above it does</b>, in grant order on
-     * each — Unreal's walk up the tag ({@code AbilitySystemComponent_Abilities.cpp:2569-2585}); one triggered on two of
+     * An event starts what its own tag triggers first, then what each tag above it does, in grant order on each:
+     * Unreal's walk up the tag ({@code HandleGameplayEvent}); one triggered on two of
      * those tags is tried on each, as Unreal lists it under both.
      */
     @GameTest(template = "empty")
@@ -3664,7 +3628,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One listener registered twice loses only the registration taken out</b> — taken out by itself, not as the
+     * One listener registered twice loses only the registration taken out: taken out by itself, not as the
      * first one equal to it, so the other is still told: Unreal's handles each name one binding. On a tag, on every tag,
      * on an event's own tag and on a tag above it.
      */
@@ -3725,17 +3689,17 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    // ---- the tenth round (doc 33 §35.13) ----
+    // ---- doc 33 §35.13 ----
 
     /**
-     * ⚠️⚠️ <b>A body being let go of starts nothing</b> — an object above its ability system switched off, its tree thrown
-     * away, its branch taken out: what a component told before it sets off (an animation blueprint stopping a montage,
-     * On Interrupted reaching End Ability and Try Activate) comes while it still reads running, and a run started then
-     * would be ended without a word as it is let go of — the server running a client's run nobody ends, the owner's mirror
-     * of a server's. Neither copy starts one, nor asks the other side to: by name, one that runs on the other side (a
-     * client asking for a server-started one, the server for a predicted one), and by an event, one that runs here —
-     * which is not even asked whether to answer it, as Unreal refuses a body that is gone first thing
-     * ({@code AbilitySystemComponent_Abilities.cpp:1729-1732}).
+     * A body being let go of starts nothing: an object above its ability system switched off, its tree thrown away, its
+     * branch taken out. What a component told before it sets off (an animation blueprint stopping a montage, On
+     * Interrupted reaching End Ability and Try Activate) comes while it still reads running, and a run started then
+     * would be ended without a word as it is let go of: the server running a client's run nobody ends, the owner's
+     * mirror of a server's. Neither copy starts one, nor asks the other side to: by name, one that runs on the other
+     * side (a client asking for a server-started one, the server for a predicted one), and by an event, one that runs
+     * here, which is not even asked whether to answer it, as Unreal refuses a body that is gone first thing in
+     * {@code InternalTryActivateAbility}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3802,8 +3766,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>What a tag's coming gathered is told even after a listener of the tag took it back off</b> — Unreal takes the
-     * counts by value as it gathers ({@code GameplayEffectTypes.cpp:875}, {@code :885}, {@code :893}), so the parent's
+     * What a tag's coming gathered is told even after a listener of the tag took it back off: Unreal takes the counts
+     * by value as it gathers ({@code GatherTagChangeDelegates}), so the parent's
      * listener hears the taking off, told where it was made, and then the coming on it was gathered for. Pinned so that
      * leaving Unreal here is a decision (doc 33 §35.13).
      */
@@ -3831,7 +3795,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One that throws as a tag starts it costs nobody else anything</b> — the other abilities the tag starts start,
+     * One that throws as a tag starts it costs nobody else anything: the other abilities the tag starts start,
      * the parent's listeners are told, as Unreal's loop over what it gathered calls every one; and whoever put the tag on
      * goes on, as a Blueprint error stays in its ability (said once). The same for an event: what it starts and every
      * listener — one of them broken, and told first — and whoever sent it.
@@ -3880,8 +3844,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An event's filters are told in the order they were first listened on</b> — Unreal's array of filters
-     * ({@code AbilitySystemComponent_Abilities.cpp:2607-2643}): the event's own tag before the one above it when it was
+     * An event's filters are told in the order they were first listened on: Unreal's array of filters
+     * ({@code AddGameplayEventTagContainerDelegate}): the event's own tag before the one above it when it was
      * listened on first, and one emptied and listened on again goes last.
      */
     @GameTest(template = "empty")
@@ -3904,7 +3868,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>The authority switched off tells its owner its predicted run was cancelled</b> — the run it started under the
+     * The authority switched off tells its owner its predicted run was cancelled: the run it started under the
      * owner's key, cancelled under that key, as a server-started one is under its own.
      */
     @GameTest(template = "empty")
@@ -3929,8 +3893,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Every trigger of an ability that names the tag answers</b> — Unreal's loop goes through them all
-     * ({@code AbilitySystemComponent_Abilities.cpp:2668-2692}): one the tag starts as it comes and keeps while it is
+     * Every trigger of an ability that names the tag answers: Unreal's loop goes through them all
+     * ({@code MonitoredTagChanged}): one the tag starts as it comes and keeps while it is
      * there is cancelled as it goes, though its trigger for the coming is listed first.
      */
     @GameTest(template = "empty")
@@ -3949,8 +3913,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A grant given while an event is handled is not started by it</b> — Unreal's ability list lock holds it back
-     * until the event is done ({@code AbilitySystemComponent_Abilities.cpp:2568}, {@code :308-314}).
+     * A grant given while an event is handled is not started by it: Unreal's ability list lock, taken in
+     * {@code HandleGameplayEvent}, holds a {@code GiveAbility} back until the event is done.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -3963,7 +3927,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A count moved across layers is told where it ends</b> — a removal taking from two layers is one step, as in
+     * A count moved across layers is told where it ends: a removal taking from two layers is one step, as in
      * Unreal's one container, and a tag filed again as the replication mode changes is no step at all.
      */
     @GameTest(template = "empty")
@@ -4001,10 +3965,10 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    // ---- the eleventh round (doc 33 §35.14) ----
+    // ---- doc 33 §35.14 ----
 
     /**
-     * ⚠️ <b>A retrigger whose end lets the body go asks for nothing</b> — the run it ends lets go of its body as it ends
+     * A retrigger whose end lets the body go asks for nothing: the run it ends lets go of its body as it ends
      * (On End switching its object off), and the start it was making way for would be sent and then given up on without a
      * word: the server running a run nobody ends, the owner's mirror flashing on and off. Neither copy asks.
      */
@@ -4038,9 +4002,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>What a run's owned tag starts that throws costs the run nothing</b> — as Unreal's {@code PreActivate} never
-     * hears what {@code MonitoredTagChanged} started ({@code AbilitySystemComponent_Abilities.cpp:2683} drops the result,
-     * {@code GameplayAbility.cpp:1022-1023} goes on to {@code ActivateAbility}): the run begins holding its tag, every
+     * What a run's owned tag starts that throws costs the run nothing, as Unreal's {@code PreActivate} never hears what
+     * {@code MonitoredTagChanged} started ({@code MonitoredTagChanged} drops the result, {@code CallActivateAbility}
+     * goes on to {@code ActivateAbility}): the run begins holding its tag, every
      * other ability the tag starts is tried — one of them a run of its own whose owned tag starts one that throws, which
      * begins too — every one listening above is told, and each that threw is said by its own name. The same for an event:
      * two that throw one throw, and the third still started.
@@ -4116,7 +4080,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A change whose ability throws still goes on and out</b> — an effect's tags all go on, each starting one that
+     * A change whose ability throws still goes on and out: an effect's tags all go on, each starting one that
      * throws (so whichever goes first, the other goes on past it), and a replicated tag's change is still declared to the
      * watchers.
      */
@@ -4145,7 +4109,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A start that waited for its grant and throws does not stop the read that brought the grant</b> — the server
+     * A start that waited for its grant and throws does not stop the read that brought the grant: the server
      * started three before this client heard of their grants; when the grants arrive in the state the server sends, the
      * starts run there: the first throws as its body starts, the second breaks as a class that is not there does, each
      * said on this side by its own name — and the third still starts, and the rest of the message is still read.
@@ -4185,8 +4149,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A start the server sends for a run still going here, whose end lets the body go, starts nothing after it</b> —
-     * the stale run is let go, its On End switches the body off, and nothing of the new one is put on to be taken off
+     * A start the server sends for a run still going here, whose end lets the body go, starts nothing after it: the
+     * stale run is let go, its On End switches the body off, and nothing of the new one is put on to be taken off
      * again: its owned tag does not flash on and off for those listening.
      */
     @GameTest(template = "empty")
@@ -4214,9 +4178,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Wait Gameplay Event with no tag hears every event</b> — Unreal's makes a filter of no tag, which is an empty
-     * one ({@code AbilityTask_WaitGameplayEvent.cpp:39}, {@code AbilitySystemComponent_Abilities.cpp:2598}); and it says it
-     * was given none.
+     * A Wait Gameplay Event with no tag hears every event: Unreal's makes a filter of no tag, which is an empty one
+     * ({@code UAbilityTask_WaitGameplayEvent::Activate}, {@code HandleGameplayEvent}); and it says it was given none.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -4234,7 +4197,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** ⚠️ <b>An event sent with no tag reaches those listening with none</b> — Unreal's has no early return. */
+    /** An event sent with no tag reaches those listening with none — Unreal's has no early return. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEventSentWithNoTagReachesThoseListeningWithNone(GameTestHelper helper) {
@@ -4252,7 +4215,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A client reading the tags it is told goes on past one whose ability throws</b> — the state a server sends is
+     * A client reading the tags it is told goes on past one whose ability throws: the state a server sends is
      * read whole: both tags start an ability there that throws as it starts (so whichever is read first, the other is
      * read past it), each said by its own name on the client's side — the server's copy, which steers itself here,
      * throws too as it puts them on, and must not be what is read — and both are taken.
@@ -4288,8 +4251,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One listening with no tag hears every event</b> — Unreal's empty filter
-     * ({@code AbilitySystemComponent_Abilities.cpp:2598}).
+     * One listening with no tag hears every event: Unreal's empty filter ({@code HandleGameplayEvent}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -4304,9 +4266,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An exact Wait Gameplay Event with no tag hears only an event sent with none</b> — Unreal's exact wait listens
-     * on the tag itself ({@code AbilityTask_WaitGameplayEvent.cpp:35}, {@code AbilitySystemComponent_Abilities.cpp:2587});
-     * and it says which of the two it does.
+     * An exact Wait Gameplay Event with no tag hears only an event sent with none: Unreal's exact wait listens on the
+     * tag itself ({@code UAbilityTask_WaitGameplayEvent::Activate}, {@code HandleGameplayEvent}); and it says which of
+     * the two it does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -4326,10 +4288,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An event sent with no tag starts nothing, and what it returns counts only what it started</b> — Unreal's
-     * {@code HandleGameplayEvent} walks no tag for it ({@code AbilitySystemComponent_Abilities.cpp:2569}), an ability whose
-     * trigger row was left unset answers to nothing, and the count is {@code TriggeredCount} ({@code :2566-2604}): those it
-     * reaches are not in it.
+     * An event sent with no tag starts nothing, and what it returns counts only what it started: Unreal's
+     * {@code HandleGameplayEvent} walks no tag for it, an ability whose trigger row was left unset answers to nothing,
+     * and the count is its {@code TriggeredCount}: the listeners it reaches are not in it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -4358,8 +4319,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>What a script sends with no tag goes with the payload's, or with none</b> — the payload's own tag stands in
-     * for the call's left empty (ours, from when this was a node, waiting on the user's word, doc 33 §35.16), and neither
+     * What a script sends with no tag goes with the payload's, or with none: the payload's own tag stands in for the
+     * call's left empty (ours, from when this was a node, waiting on the user's word, doc 33 §35.16), and neither
      * having one, it is sent with none, as Unreal's {@code HandleGameplayEvent} takes it: it reaches those listening with
      * no tag — from Send Gameplay Event To Actor and from an ability's own Send Gameplay Event.
      */
@@ -4384,7 +4345,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One given that breaks as a class that is not there does is given all the same</b> — an optional mod missing
+     * One given that breaks as a class that is not there does is given all the same: an optional mod missing
      * is that ability broken and nothing else, kept where an exception is and said on this side by its own name.
      */
     @GameTest(template = "empty")
@@ -4407,7 +4368,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A tag goes on past what breaks as a class that is not there does</b> — a listener told first and an ability it
+     * A tag goes on past what breaks as a class that is not there does: a listener told first and an ability it
      * starts, each kept where an exception is and said on this side by its own name: the other listener is told, the
      * other ability starts, and whoever put the tag on goes on.
      */
@@ -4443,7 +4404,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An event goes on past what breaks as a class that is not there does</b> — a listener told first, an ability
+     * An event goes on past what breaks as a class that is not there does: a listener told first, an ability
      * it starts and one asked whether it should start, each kept where an exception is and said on this side by its own
      * name: the other ability starts — the only one counted — the other listener is told, the one asked does not start,
      * and whoever sent it goes on.
@@ -4486,7 +4447,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A run hears its input past its own hearing breaking as a class that is not there does</b> — kept where an
+     * A run hears its input past its own hearing breaking as a class that is not there does: kept where an
      * exception is and said on this side by its own name: whoever pressed goes on, and the press still reaches the run's
      * wait for it.
      */
@@ -4552,7 +4513,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A run ends past its own end, a task and a binding breaking as a class that is not there does</b> — each kept
+     * A run ends past its own end, a task and a binding breaking as a class that is not there does: each kept
      * where an exception is, two said on this side by the ability's name: the run is over and its grant ready again.
      */
     @GameTest(template = "empty")
@@ -4582,7 +4543,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One of a list that throws costs the others nothing, on every list here</b> — what hears a commit (one breaking
+     * One of a list that throws costs the others nothing, on every list here: what hears a commit (one breaking
      * as a class that is not there does), a run's signal and its targeting cancelled, the player's confirm and cancel, and
      * what waits on a predicted run's confirmation: the others are told, the one that threw is said, and whatever told
      * them goes on — as a Blueprint's broken handler costs Unreal's broadcast nothing.
@@ -4620,8 +4581,7 @@ public class JavaAbilityGameTest {
             throw new IllegalStateException("a target data listener that breaks");
         });
         f.system.serverSetReplicatedTargetData(handle, runKey, TargetDataHandle.EMPTY, GameplayTag.NONE, runKey);
-        // the player's confirm and cancel go first to last, so the one that throws is added first on these — each with
-        // a
+        // the player's confirm and cancel go first to last, so the one that throws is added first on these, each with a
         // class of its own, as these two lists name no ability
         f.system.addGenericLocalConfirmCallback(() -> {
             throw new ConfirmBreaks();
@@ -4671,8 +4631,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Abilities started by tag are each tried whatever one throws</b> — as Unreal's loop calls each
-     * ({@code AbilitySystemComponent_Abilities.cpp:1562-1584}): the second breaks as a class that is not there does, the
+     * Abilities started by tag are each tried whatever one throws, as Unreal's loop calls each
+     * ({@code TryActivateAbilitiesByTag}): the second breaks as a class that is not there does, the
      * third throws the first's throw again, the last starts, and the caller is handed the first throw, the second under it
      * — and not the first under itself.
      */
@@ -4698,8 +4658,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A press starts every grant on its input whatever one throws</b> — as Unreal's
-     * {@code AbilityLocalInputPressed} goes through them all ({@code AbilitySystemComponent_Abilities.cpp:2793-2844}): the
+     * A press starts every grant on its input whatever one throws, as Unreal's {@code AbilityLocalInputPressed} goes
+     * through them all: the
      * first breaks as a class that is not there does, the second throws, the last starts, and the caller is handed the
      * first — an {@code Error}, as it was — the second under it.
      */
@@ -4730,7 +4690,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One that cannot be made is given all the same, and a start of it is refused</b> — an optional mod missing as
+     * One that cannot be made is given all the same, and a start of it is refused: an optional mod missing as
      * its constructor runs: the grants after it go on, the grant is declared, each start of it is refused rather than
      * thrown, and it is said once by its own name. Unreal's instance is an object it always gets.
      */
@@ -4775,7 +4735,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One that could not be made as it was given still answers its tag</b> — the tag's hook goes in before it is
+     * One that could not be made as it was given still answers its tag: the tag's hook goes in before it is
      * made: the first making breaks, the tag comes on, and the start it makes then runs.
      */
     @GameTest(template = "empty")
@@ -4789,7 +4749,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One taken away that breaks as a class that is not there does is taken away all the same</b> — its grant gone,
+     * One taken away that breaks as a class that is not there does is taken away all the same: its grant gone,
      * whoever took it away gone on, and said by its own name.
      */
     @GameTest(template = "empty")
@@ -4813,7 +4773,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A start its client asked for that throws is said on the server and gone past</b> — the client was told the
+     * A start its client asked for that throws is said on the server and gone past: the client was told the
      * run started and then that it ended, and nothing comes out of the request's reading. And one that cannot be made is
      * refused there, the client told so — not left waiting on an answer.
      */
@@ -4845,11 +4805,11 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A start the server sent that throws on the client is said there and gone past</b> — one it hands the client to
-     * start, one it says it started: nothing comes out of reading what it sent, and each is said on the client by its name.
+     * A start the server sent that throws on the client is said there and gone past: one it hands the client to start,
+     * one it says it started: nothing comes out of reading what it sent, and each is said on the client by its name.
      * One it says it started that could be made as it was given on both sides, and not as it starts here, is refused as
-     * one that cannot be made, not said as a throw — and, as Unreal's client missing its instance
-     * ({@code AbilitySystemComponent_Abilities.cpp:2459-2463}), tells the server nothing.
+     * one that cannot be made, not said as a throw, and, as Unreal's client missing its instance
+     * ({@code ClientActivateAbilitySucceedWithEventData}), tells the server nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -4893,9 +4853,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A grant a tag trigger and an event trigger of one name both name is tried twice as the tag comes</b> — Unreal
-     * looks at the grants a tag trigger names the tag on, and asks every trigger of theirs naming it, an event trigger
-     * included ({@code AbilitySystemComponent_Abilities.cpp:2651-2683}); one triggered by the event alone is not tried by
+     * A grant a tag trigger and an event trigger of one name both name is tried twice as the tag comes: Unreal looks at
+     * the grants a tag trigger names the tag on, and asks every trigger of theirs naming it, an event trigger included
+     * ({@code MonitoredTagChanged}); one triggered by the event alone is not tried by
      * the tag. The event then starts both once.
      */
     @GameTest(template = "empty")
@@ -4912,7 +4872,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** ⚠️ <b>A script graph whose load breaks as a class that is not there does is no graph</b>, not a throw. */
+    /** A script graph whose load breaks as a class that is not there does is no graph, not a throw. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aGraphWhoseLoadBreaksAsAMissingClassDoesIsNoGraph(GameTestHelper helper) {
@@ -4936,10 +4896,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Execution one that could not be made as it was given is told it was given as it is first asked about
-     * an event</b> — the one the question is asked on is the one kept for the grant (Unreal's class default object,
-     * which hears {@code OnGiveAbility} at the grant, {@code AbilitySystemComponent_Abilities.cpp:586-589}), and it is
-     * the one told it is taken away.
+     * A Per Execution one that could not be made as it was given is told it was given as it is first asked about an
+     * event: the one the question is asked on is the one kept for the grant (Unreal's class default object, which hears
+     * {@code OnGiveAbility} at the grant in {@code UAbilitySystemComponent::OnGiveAbility}), and it is the one told it
+     * is taken away.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -4973,8 +4933,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Execution one that could not be made as it was given is told it was given as it is first started by
-     * name</b> — no event, so nothing asks its question; the one kept for the grant (Unreal's class default object) is
+     * A Per Execution one that could not be made as it was given is told it was given as it is first started by name:
+     * no event, so nothing asks its question; the one kept for the grant (Unreal's class default object) is
      * made first all the same, told it was given, and told it went.
      */
     @GameTest(template = "empty")
@@ -5002,8 +4962,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One the server starts that its client could not make as it was given is told it was given there as the start
-     * arrives</b> — made then, on the client, and told before it runs.
+     * One the server starts that its client could not make as it was given is told it was given there as the start
+     * arrives: made then, on the client, and told before it runs.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -5046,8 +5006,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A press on a client whose gate throws is refused there</b> — a server-started ability is asked on the client
-     * first, as Unreal's is ({@code AbilitySystemComponent_Abilities.cpp:1660-1670}); its cost cannot be worked out: refused
+     * A press on a client whose gate throws is refused there: a server-started ability is asked on the client first,
+     * as Unreal's is ({@code TryActivateAbility}); its cost cannot be worked out: refused
      * and said, as on the server, and nothing sent — not handed to the press's caller.
      */
     @GameTest(template = "empty")
@@ -5087,10 +5047,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Tasks ended by name are each ended whatever one throws, and a name added as one ends is ended in the same
-     * pass</b> — as Unreal's {@code EndOrCancelTasksByInstanceName} walks its lists as they stand and empties them
-     * ({@code GameplayAbility.cpp:1613-1672}): the one that throws is let go of and said, the rest are ended, the name
-     * the second asks for is ended too, and nothing is left on the lists for a later pass to end a newer task by.
+     * Tasks ended by name are each ended whatever one throws, and a name added as one ends is ended in the same pass,
+     * as Unreal's {@code EndOrCancelTasksByInstanceName} walks its lists as they stand and empties them: the one that
+     * throws is let go of and said, the rest are ended, the name the second asks for is ended too, and nothing is left
+     * on the lists for a later pass to end a newer task by.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -5140,10 +5100,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>Tasks confirmed by name are each confirmed whatever one throws, and each ended when asked</b> — as Unreal's
-     * {@code ExternalConfirm(bEndTask)} always ends it ({@code GameplayTask.cpp:185-195}): the caller is handed the throw
-     * once the rest are through. And one cancelled by name whose own cancel throws is still ended
-     * ({@code ExternalCancel} always ends it, {@code :197-204}).
+     * Tasks confirmed by name are each confirmed whatever one throws, and each ended when asked, as Unreal's
+     * {@code ExternalConfirm(bEndTask)} ends it: the caller is handed the throw once the rest are through. And one
+     * cancelled by name whose own cancel throws is still ended ({@code ExternalCancel} always ends it).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -5199,7 +5158,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A task whose name cannot be told answers to none</b> — a mod's that throws as it is asked: a confirm by name
+     * A task whose name cannot be told answers to none: a mod's that throws as it is asked: a confirm by name
      * goes on past it to the task it names, and the next tick's end by name does too and empties its lists; said once.
      * It used to stop the confirm before anything was confirmed, and the pass with both lists left full.
      */
@@ -5257,9 +5216,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A task asked to end twice is ended once</b> — as Unreal's {@code EndTask} does nothing to one already finished
-     * ({@code GameplayTask.cpp:171}): one that ends itself as it is confirmed by name, and is asked to end by that
-     * confirm too, is let go of once; one the run's end let go of is not let go of again when it ends itself after.
+     * A task asked to end twice is ended once, as Unreal's {@code EndTask} does nothing to one already finished: one
+     * that ends itself as it is confirmed by name, and is asked to end by that confirm too, is let go of once; one the
+     * run's end let go of is not let go of again when it ends itself after.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -5287,10 +5246,10 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One made late that takes its own grant away as it is told it was given is not made again</b> — the start that
-     * made it asks again after its giving, finds the grant gone, and stops: given once, taken away once, nothing left over.
-     * Unreal's lock keeps a ClearAbility inside a start from landing ({@code AbilitySystemComponent_Abilities.cpp:1723-1724},
-     * {@code :495-524}). Per Actor started by name, Per Execution by an event.
+     * One made late that takes its own grant away as it is told it was given is not made again: the start that made it
+     * asks again after its giving, finds the grant gone, and stops: given once, taken away once, nothing left over.
+     * Unreal's lock in {@code InternalTryActivateAbility} keeps a {@code ClearAbility} inside a start from landing. Per
+     * Actor started by name, Per Execution by an event.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -5316,7 +5275,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Execution one whose runs cannot be made is refused</b> — made as it was given, so the start goes past its
+     * A Per Execution one whose runs cannot be made is refused: made as it was given, so the start goes past its
      * giving; the run's own instance breaks as it is made: refused, not thrown, said by its name.
      */
     @GameTest(template = "empty")
@@ -5342,7 +5301,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One made late is told it was given before a start's gates are asked</b> — so a start the gates refuse still
+     * One made late is told it was given before a start's gates are asked, so a start the gates refuse still
      * makes and tells it: the giving is the grant's, not the start's, as Unreal's comes at the grant.
      */
     @GameTest(template = "empty")
@@ -5357,9 +5316,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Java ability's On Commit Execute that breaks costs the commit nothing</b> — the cost is paid before it, and
-     * who listens for commits is told after it, as Unreal's {@code NotifyAbilityCommit} always follows
-     * {@code K2_CommitExecute} ({@code GameplayAbility.cpp:600}, {@code :603}, {@code :606}).
+     * A Java ability's On Commit Execute that breaks costs the commit nothing: the cost is paid before it, and who
+     * listens for commits is told after it, as Unreal's {@code NotifyAbilityCommit} always follows
+     * {@code K2_CommitExecute} in {@code CommitAbility}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -5386,7 +5345,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One made late whose giving switches its body off is asked nothing after</b> — the start that made it asks,
+     * One made late whose giving switches its body off is asked nothing after: the start that made it asks,
      * once it is given, whether the body is still there to run on, and stops: not asked about the event on a body
      * switched off, where nothing is asked anything ({@code internalTryActivateAbility}).
      */
@@ -5405,7 +5364,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A client copy made late that switches its body off as it is given is not run there</b> — the client asks, once
+     * A client copy made late that switches its body off as it is given is not run there: the client asks, once
      * it is given, whether it is still on, and stops: its owned tag never goes on a body switched off, where the run
      * used to be set up — the tag on, heard — and only then given up.
      */
@@ -5435,7 +5394,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One whose factory makes nothing could not be made</b> — given all the same, its start refused and not thrown,
+     * One whose factory makes nothing could not be made: given all the same, its start refused and not thrown,
      * and said as one that could not be made, as one whose factory throws: not as one with nothing to run.
      */
     @GameTest(template = "empty")
@@ -5461,7 +5420,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Java ability's hooks for a task waiting on the confirm that break cost the wait nothing</b> — the wait starts
+     * A Java ability's hooks for a task waiting on the confirm that break cost the wait nothing: the wait starts
      * past the beginning's throw and answers the confirm past the end's missing class, each said by the ability's name.
      */
     @GameTest(template = "empty")
@@ -5491,9 +5450,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>One made after it could not be made as it was given is told it was given then, before it runs — and so is
-     * told it is taken away</b> — Unreal tells its {@code OnGiveAbility} at the grant
-     * ({@code AbilitySystemComponent_Abilities.cpp:580-589}); here, where it is first made: its give-time setting up (a
+     * One made after it could not be made as it was given is told it was given then, before it runs, and so is told
+     * it is taken away. Unreal tells its {@code OnGiveAbility} at the grant
+     * ({@code UAbilitySystemComponent::OnGiveAbility}); here, where it is first made: its give-time setting up (a
      * passive starting itself) is not skipped, and it is not told it was taken away without having been told it was
      * given.
      */
@@ -5518,11 +5477,11 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A Per Execution one that cannot be made is refused, by name and by an event</b> — the one kept for the grant,
-     * which each start makes first ({@code madeAsGiven}), breaks: each start refused, not thrown. (One made as it was given
+     * A Per Execution one that cannot be made is refused, by name and by an event: the one kept for the grant, which
+     * each start makes first ({@code madeAsGiven}), breaks: each start refused, not thrown. (One made as it was given
      * whose runs cannot be made is {@link #aPerExecutionOneWhoseRunsCannotBeMadeIsRefused}.) Unreal's Per Execution
      * instance is always made; its nearest is the Per Actor one it refuses when its instance is missing
-     * ({@code AbilitySystemComponent_Abilities.cpp:1854-1859}).
+     * ({@code InternalTryActivateAbility}).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -5547,7 +5506,7 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>A start whose gate throws is refused, and the client that asked for it answered</b> — its cost's own
+     * A start whose gate throws is refused, and the client that asked for it answered: its cost's own
      * calculation throws (a Java magnitude): refused and said once, the client told no and its input let go, where the
      * throw used to leave its prediction waiting on an answer that never came.
      */
@@ -5604,11 +5563,11 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>An event's two tag containers are checked against the ability's source and target tags</b> — Unreal's
-     * Source/Target Required/Blocked Tags, read off {@code InstigatorTags} and {@code TargetTags}
-     * ({@code GameplayAbility.cpp:409-427}): required means every one, blocked means any one.
+     * An event's two tag containers are checked against the ability's source and target tags: Unreal's Source/Target
+     * Required/Blocked Tags, read off {@code InstigatorTags} and {@code TargetTags}
+     * ({@code DoesAbilitySatisfyTagRequirements}): required means every one, blocked means any one.
      *
-     * <p>⚠️ Only when an event starts it. Activated by name there is no source or target to check, and Unreal passes
+     * <p>Only when an event starts it. Activated by name there is no source or target to check, and Unreal passes
      * none — so the same ability that refused the bare event starts.
      */
     @GameTest(template = "empty", batch = "ability_event_gates")
@@ -5655,9 +5614,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A Java ability answers whether an event starts it</b> — Unreal's {@code ShouldAbilityRespondToEvent}
-     * ({@code GameplayAbility.cpp:578}): asked with the event, refusing means not starting, and an activation by name
-     * is never asked.
+     * A Java ability answers whether an event starts it, as Unreal's {@code ShouldAbilityRespondToEvent}: asked with
+     * the event, refusing means not starting, and an activation by name is never asked.
      */
     @GameTest(template = "empty", batch = "ability_event_gates")
     @PrefixGameTestTemplate(false)
@@ -5690,9 +5648,9 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>An event refused does not end the run it would have retriggered.</b> Unreal asks before it ends the
-     * running instance to start again ({@code AbilitySystemComponent_Abilities.cpp:1800} before {@code :1838}), so a
-     * refusal leaves the cast that is running alone — and an event it does answer ends it and starts the next.
+     * An event refused does not end the run it would have retriggered. Unreal asks before it ends the running instance
+     * to start again (both in {@code InternalTryActivateAbility}, the question first), so a refusal leaves the cast that
+     * is running alone, and an event it does answer ends it and starts the next.
      */
     @GameTest(template = "empty", batch = "ability_event_gates")
     @PrefixGameTestTemplate(false)
@@ -5732,8 +5690,8 @@ public class JavaAbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An event is asked about before the gates are</b> — Unreal's order: {@code ShouldAbilityRespondToEvent}
-     * and then {@code CanActivateAbility} ({@code AbilitySystemComponent_Abilities.cpp:1799-1829}). It used to be
+     * An event is asked about before the gates are, in Unreal's order: {@code ShouldAbilityRespondToEvent} and then
+     * {@code CanActivateAbility} ({@code InternalTryActivateAbility}). It used to be
      * asked last, because the cast it was asked of had to be built first; it is asked now of the instance kept for the
      * grant, Unreal's {@code AbilitySource}.
      */
@@ -5764,7 +5722,7 @@ public class JavaAbilityGameTest {
         helper.succeed();
     }
 
-    /** ⚠️ <b>An answer that throws is a no</b> — and the body is not left wedged: by name it still starts. */
+    /** An answer that throws is a no — and the body is not left wedged: by name it still starts. */
     @GameTest(template = "empty", batch = "ability_event_gates")
     @PrefixGameTestTemplate(false)
     public static void anAnswerThatThrowsRefusesTheEvent(GameTestHelper helper) {

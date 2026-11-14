@@ -16,19 +16,17 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 /**
- * Foot Placement's ground probe against real blocks — what JUnit cannot reach: the block column
- * scan on a stone top, a slab, both steps of a stair, a fence post and its side, an empty column,
- * a probe that starts inside a block; and the promise doc 36 §6 I2 makes for it, that a frame of
- * probing allocates nothing.
+ * Foot Placement's ground probe against real blocks, what JUnit cannot reach: the block column scan on a stone top, a
+ * slab, both steps of a stair, a fence post and its side, an empty column, a probe that starts inside a block; and the
+ * promise doc 36 §6 I2 makes for it, that a frame of probing allocates nothing.
  *
- * <p>⚠️ Two things about where GameTest puts a test. The columns are built <b>high up</b>, each test
- * on its own storey: these 1×1×1 tests lie only a few blocks apart, {@code setBlock} does not clamp
- * to the structure, and every neighbour's floor is at y = 1 ({@link ESGameTestHelpers#buildFloor}).
- * And the structures sit <b>millions of blocks from the origin</b>, where a {@code float} cannot
- * hold a quarter of a block — so the sub-block probes go through the probe's double-precision
- * {@link BlockColumnProbe#sweepColumn}, and the float {@code sweep} is checked once, on a whole
- * block. The first run of this file read a neighbour's slab for its own stone and a fence for its
- * own stair, for those two reasons.
+ * <p>Two things about where GameTest puts a test. The columns are built high up, each test on its own storey: these
+ * 1×1×1 tests lie only a few blocks apart, {@code setBlock} does not clamp to the structure, and every neighbour's
+ * floor is at y = 1 ({@link ESGameTestHelpers#buildFloor}). And the structures sit millions of blocks from the origin,
+ * where a {@code float} cannot hold a quarter of a block, so the sub-block probes go through the probe's
+ * double-precision {@link BlockColumnProbe#sweepColumn} and the float {@code sweep} is checked once, on a whole block.
+ * For those two reasons the first run of this file read a neighbour's slab for its own stone and a fence for its own
+ * stair.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class FootPlacementGameTest {
@@ -104,7 +102,7 @@ public final class FootPlacementGameTest {
         assertEq(helper, "is half a block", base + 0.5f, hit.y, EPS);
         assertTrue(helper, "the stair's upper step", scan(helper, probe, storey, 4, 0.75, 0f, hit, normal));
         assertEq(helper, "is a whole block", base + 1f, hit.y, EPS);
-        // ⚠️ and the step is told apart along x, not z: VoxelShape.max(Y, a, b) reads a as z and b as x
+        // and the step is told apart along x, not z: VoxelShape.max(Y, a, b) reads a as z and b as x
         assertTrue(
                 helper,
                 "the lower step, further along z",
@@ -140,23 +138,16 @@ public final class FootPlacementGameTest {
                 probe.sweepColumn(worldX(helper, 2, 0.5), worldZ(helper), base + 0.5, base - 0.5, 0f, hit, normal));
         assertEq(helper, "where it started, as a penetrating sweep reports", base + 0.5f, hit.y, EPS);
 
-        // ⚠️ The float entry is the one GroundProbe exposes, and out here it cannot name a column:
-        // at ten million blocks a float holds no fraction left, so the column it rounds to is not the
-        // one these doubles name. That is the whole reason sweepColumn takes doubles and the node
-        // calls it. What is asserted, then, is that the float entry still lands on a real top — the
-        // start is the middle column of five, whose neighbours are built too, so a hit is owed
-        // whichever way the rounding goes — and that the scan handed the float's own numbers agrees.
-        // An earlier version compared the two results with no demand that either hit, which passed
-        // with both of them missing.
+        // The float entry is the one GroundProbe exposes, and out here it cannot name a column: at ten million blocks
+        // a float holds no fraction, so the column it rounds to is not the one these doubles name (the reason
+        // sweepColumn takes doubles and the node calls it). Which column the floats do name depends on where the test
+        // world put this structure, so a block is put under wherever they land and the float entry owes a hit at a
+        // height this test chose; the scan, handed the float's own numbers, must agree. Asserting a hit on one of the
+        // columns built above would be a coin toss on the rounding, and comparing the two with no demand that either
+        // hit passed with both of them missing.
         Vector3f start = new Vector3f((float) worldX(helper, 4, 0.5), base + 2.5f, (float) worldZ(helper));
-        // ⚠️ Which column those floats name is not knowable in advance — it depends on where the test
-        // world happened to put this structure — so put a block under wherever they do land, and then
-        // the float entry owes a hit at a height this test chose. Asserting that it hits one of the
-        // columns built above would be a coin toss on the rounding, and comparing it against the scan
-        // with no demand that either hit passes with both of them missing, which is what it did.
-        // ⚠️ straight into the level at its world position: going through the helper's relative
-        // coordinates puts the structure's rotation between the write and the read, and the block
-        // lands in a different column on the runs where that rotation is not zero
+        // straight into the level at its world position: through the helper's relative coordinates the structure's
+        // rotation sits between the write and the read, and the block lands in a different column when it is not zero
         BlockPos landed = BlockPos.containing(start.x, base, start.z);
         helper.getLevel().setBlock(landed, Blocks.STONE.defaultBlockState(), 3);
         for (int up = 1; up <= 2; up++) {
@@ -172,10 +163,9 @@ public final class FootPlacementGameTest {
                 probe.sweepColumn(start.x, start.z, base + 2.5, base - 0.5, 0f, hit, normal));
         assertEq(helper, "at the same height", hit.y, floatY, EPS);
 
-        // ⚠️ Not the pig's own onGround. The node asks the mover whether the body is walking
-        // (Unreal's IsMovingOnGround), and a client's copy of a mover-driven body has vanilla's flag
-        // false on nine frames in ten of a walk — the defect doc 36 §9.6 records. The game thread
-        // pushes its answer in once a frame and the worker reads that; so push both answers.
+        // Not the pig's own onGround: the node asks the mover whether the body is walking (Unreal's IsMovingOnGround),
+        // and a client's copy of a mover-driven body has vanilla's flag false on nine frames in ten of a walk (doc 36
+        // §9.6). The game thread pushes its answer in once a frame and the worker reads that, so push both answers.
         probe.setGrounded(true);
         assertTrue(helper, "the probe answers the snapshot the game thread gave it", probe.isOnGround());
         probe.setGrounded(false);
@@ -219,10 +209,9 @@ public final class FootPlacementGameTest {
                 hits++;
             }
         }
-        // ⚠️ The gate on the warm-up has to be this run's own doing. Counting the baked shape tables
-        // does not qualify: they live in a static map, another test in the same JVM fills it, and a
-        // scan that returned early without touching a block would still find it full. Five of the
-        // six columns hold something, so five sixths of the sweeps owe a hit.
+        // The gate on the warm-up has to be this run's own doing. Not the baked shape tables: they live in a static
+        // map another test in the same JVM fills, so a scan that returned early without touching a block would still
+        // find it full. Five of the six columns hold something, so five sixths of the sweeps owe a hit.
         assertEq(
                 helper,
                 "the warm-up really scanned the columns (tables baked: " + BlockColumnProbe.bakedStates() + ")",

@@ -29,11 +29,11 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * <b>Who is told about a tag, and how much</b> — Unreal 5.8's {@code EGameplayTagReplicationState}: the authority
- * files each tag under the state it was added with, and a client reads the presence everyone is told, and the counts
- * only its owner is.
+ * Who is told about a tag, and how much — Unreal 5.8's {@code EGameplayTagReplicationState}: the authority files each
+ * tag under the state it was added with, and a client reads the presence everyone is told, and the counts only its
+ * owner is.
  *
- * <p>⚠️ Read into client copies through the fields a client reads — see {@link AbilityCopies}.
+ * <p>Read into client copies through the fields a client reads — see {@link AbilityCopies}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public class TagReplicationGameTest {
@@ -49,10 +49,10 @@ public class TagReplicationGameTest {
     }
 
     /**
-     * ⭐ <b>Each state reaches whom it says.</b> Nobody hears of {@code NONE}; everyone but the owner of
+     * Each state reaches whom it says. Nobody hears of {@code NONE}; everyone but the owner of
      * {@code SIMULATED_TAG_ONLY}; everyone of {@code TAG_ONLY}, as presence; everyone of {@code COUNT_TO_OWNER} as
-     * presence and the owner as a count; everyone of {@code TAG_AND_COUNT_TO_ALL} as a count. A tag held under
-     * several takes the highest ({@code GameplayEffectTypes.cpp:792-808}).
+     * presence and the owner as a count; everyone of {@code TAG_AND_COUNT_TO_ALL} as a count. A tag held under several
+     * takes the highest (Unreal's {@code FGameplayTagCountContainer::UpdateExplicitTags}).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -112,9 +112,8 @@ public class TagReplicationGameTest {
     }
 
     /**
-     * <b>A client takes the larger of what it holds and what it is told</b> — Unreal's client overwrites a told
-     * count ({@code SetTagCount}) rather than adding it to one it predicted or re-derived; the server adds its
-     * layers.
+     * A client takes the larger of what it holds and what it is told — Unreal's client overwrites a told count
+     * ({@code SetTagCount}) rather than adding it to one it predicted or re-derived; the server adds its layers.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -150,9 +149,9 @@ public class TagReplicationGameTest {
     }
 
     /**
-     * <b>An effect's tags are told only when its effect is not</b> — Unreal's {@code GESimOnlyTags}: under Full
-     * every client works them out from its copy of the effect, under Mixed the others are told them and the owner
-     * works them out from its copy. And a tag granted under one mode is let go of under another.
+     * An effect's tags are told only when its effect is not — Unreal's {@code GESimOnlyTags}: under Full every client
+     * works them out from its copy of the effect, under Mixed the others are told them and the owner works them out
+     * from its copy. And a tag granted under one mode is let go of under another.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -212,9 +211,9 @@ public class TagReplicationGameTest {
     }
 
     /**
-     * <b>A tag a listener adds in the middle of another's change is told once, in order</b> — a stun that starts an
-     * ability owning a sibling tag, in another layer: the parent's zero crossing used to be lost, the nested
-     * change having moved the count the outer one read.
+     * A tag a listener adds in the middle of another's change is told once, in order — a stun that starts an ability
+     * owning a sibling tag, in another layer: the parent's zero crossing used to be lost, the nested change having
+     * moved the count the outer one read.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -250,8 +249,8 @@ public class TagReplicationGameTest {
     }
 
     /**
-     * <b>Remove Loose Tag lets go of a tag however it is held</b> — Unreal's one count: an ability's activation-owned
-     * tag, told to its owner, is let go of by the two-argument removal. And a loose change of a tag that is told is a
+     * Remove Loose Tag lets go of a tag however it is held — Unreal's one count: an ability's activation-owned tag,
+     * told to its owner, is let go of by the two-argument removal. And a loose change of a tag that is told is a
      * change of what is told, declared as one.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -276,9 +275,9 @@ public class TagReplicationGameTest {
     }
 
     /**
-     * <b>An ability's activation-owned tags are counted to its owner</b> — Unreal's
-     * {@code ReplicateActivationOwnedTags}, on by default: the others see the ability is running, the owner how
-     * many times; turned off, only the server holds them.
+     * An ability's activation-owned tags are counted to its owner — Unreal's {@code ReplicateActivationOwnedTags}, on
+     * by default: the others see the ability is running, the owner how many times; turned off, only the server holds
+     * them.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

@@ -29,14 +29,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  *
  * <p>GameTests rather than JUnit because a component's fields are written by LDLib2's reflective
  * serializer, which needs the accessor registry — and that comes from the ModList annotation scan,
- * which does not exist under a plain JUnit run. Same reason {@code EventGraphGameTest} gives for
- * the node registry.
+ * which does not exist under a plain JUnit run.
  *
- * <p>What is worth testing here is narrow: that the annotations actually carry each component's
- * state across a round trip. The hand-written {@code serialize}/{@code deserialize} pairs they
- * replaced are gone, so a field that fails to persist would silently come back at its constructor
- * default — an empty mesh reference is an invisible model, and an empty rig is a character standing
- * in bind pose.
+ * <p>What is tested is narrow: that the annotations carry each component's state across a round
+ * trip. A field that fails to persist silently comes back at its constructor default — an empty
+ * mesh reference is an invisible model, and an empty rig is a character standing in bind pose.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ComponentSerializationGameTest {
@@ -44,20 +41,13 @@ public final class ComponentSerializationGameTest {
     private ComponentSerializationGameTest() {}
 
     /**
-     * The renderer and animation types are registered from {@code FMLClientSetupEvent}, so on the
-     * dedicated server a GameTest runs on, {@code ESComponents} does not have them — a prefab loaded
-     * there drops every one of them with a warning.
-     *
-     * <p>That is current production behaviour, not something to paper over from a test, so these
-     * register what they need explicitly. (Whether the server ought to know these types is a
-     * separate question, and the answer arrives with the movement component, which has to exist on
-     * both sides.)
+     * The types these tests round-trip, as the mod ships them. Common setup registers them on both
+     * sides, and {@code ESCommonComponents.register} runs once, so in a running game this is a no-op.
      */
     private static void registerTypes() {
         // the shipped declarations, not a second set of bare ones: re-registering an id keeps the
         // FIRST type, so declaring these again without their categories and tick policies would be
-        // ignored — loudly now, but ignored — and this file would look like it was installing
-        // something it was not
+        // ignored (with a warning) and this file would look like it was installing something it was not
         ESCommonComponents.register();
     }
 
@@ -130,7 +120,7 @@ public final class ComponentSerializationGameTest {
     /**
      * The rigid renderer's two draw settings survive a round trip, and sorting beats instancing.
      *
-     * <p>⚠️ The precedence is the part worth pinning: the two cannot both be honoured, so a
+     * <p>The precedence is the part worth pinning: the two cannot both be honoured, so a
      * {@code sortMode} of anything but none has to take the renderer out of the batch whatever the
      * instancing flag says. Getting that backwards leaves a row on screen that does nothing.
      */
@@ -153,7 +143,7 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "the sort mode came back", MeshSortMode.DISTANCE, reloaded.sortMode());
         assertTrue(helper, "and it still refuses the batch", !reloaded.allowsInstancing());
 
-        // ⚠️ instancing back ON, sorting still on: sorting has to win
+        // instancing back ON, sorting still on: sorting has to win
         reloaded.setGpuInstancing(true);
         assertTrue(helper, "sorting outranks the instancing flag", !reloaded.allowsInstancing());
         reloaded.setSortMode(MeshSortMode.NONE);
@@ -164,11 +154,10 @@ public final class ComponentSerializationGameTest {
     /**
      * The deformation-cache setting survives a round trip, <b>and is written by name</b>.
      *
-     * <p>⚠️ Both halves matter and the second is the one that bites. LDLib2 persists an enum through
-     * {@code getSerializedName()}, so what lands in the prefab is the word, not the ordinal — which
-     * is what makes reordering the constants safe and renaming one of them silently reset every
-     * saved character to {@code AUTO}. A default-valued round trip proves nothing about either, so
-     * this one sets the values that are not the default.
+     * <p>The second half is the one that bites. LDLib2 persists an enum through
+     * {@code getSerializedName()}, so what lands in the prefab is the word, not the ordinal: reordering
+     * the constants is safe, and renaming one silently resets every saved character to {@code AUTO}. A
+     * default-valued round trip proves nothing about either, so this one sets non-default values.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -268,14 +257,13 @@ public final class ComponentSerializationGameTest {
     }
 
     /**
-     * ⚠️ <b>A blank Layers row survives being added.</b> The list editor hands the component a
-     * blank row the instant someone clicks "+", so a setter that dropped empty entries deleted the
-     * row before it could be filled — the Layers list could not be added to at all, and the row
-     * vanished under the cursor with nothing logged.
+     * <b>A blank Layers row survives being added.</b> The list editor hands the component a blank
+     * row the instant someone clicks "+", so a setter that dropped empty entries made the Layers list
+     * impossible to add to.
      *
-     * <p>The filtering it was doing belongs where the refs are <i>used</i>, not where they are
-     * stored: a half-written list is a normal state of an editor field. Pinned here rather than in
-     * the UI test because this is the component's contract, and the UI only exposed it.
+     * <p>Filtering belongs where the refs are <i>used</i>, not where they are stored: a half-written
+     * list is a normal state of an editor field. Pinned here rather than in a UI test because this is
+     * the component's contract, and the UI only exposed it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -345,10 +333,9 @@ public final class ComponentSerializationGameTest {
     /**
      * Every component type exists on the server — <b>this is what stops the drop being reachable</b>.
      *
-     * <p>Four of the six used to be registered only from {@code FMLClientSetupEvent}, so on a
-     * dedicated server the registry held two and everything else was an unknown type. That is the
-     * condition the placeholder above exists to survive, and this is the condition that stops it
-     * from being the normal case.
+     * <p>The renderer and animation types were once registered only on the client, so a dedicated
+     * server saw them as unknown types — what the placeholder of
+     * {@link #unknownComponentTypesKeepTheirData} survives; this keeps that from being the normal case.
      *
      * <p>The list is written out rather than derived from the registry: deriving it would assert
      * that the registry equals itself. These strings are the persistence contract, and a rename that
@@ -369,14 +356,13 @@ public final class ComponentSerializationGameTest {
     /**
      * A component type this installation does not have survives a round trip untouched.
      *
-     * <p>It used to be dropped, <b>with its payload</b>, which was survivable only while nothing
-     * ever wrote a tree back. It stopped being survivable when the server got trees: a server
-     * missing some add-on's type would load a prefab, keep what it understood, and save a file with
-     * that component deleted — data loss with no error, on a path nobody would think to test.
+     * <p>It used to be dropped <b>with its payload</b>: a server missing some add-on's type would load
+     * a prefab, keep what it understood, and save it back with that component deleted — data loss
+     * with no error.
      *
-     * <p>So the assertion is deliberately about the <i>written</i> tag and not just the loaded one.
-     * A placeholder that held the data in memory and dropped it on save would pass a check that only
-     * counted components.
+     * <p>So the assertion is about the <i>written</i> tag and not just the loaded one: a placeholder
+     * that held the data in memory and dropped it on save would pass a check that only counted
+     * components.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -424,7 +410,7 @@ public final class ComponentSerializationGameTest {
     /**
      * The item renderer carries a whole stack — <b>data components included</b>.
      *
-     * <p>⚠️ The components are the half worth asserting: an item alone round-trips through any
+     * <p>The components are the half worth asserting: an item alone round-trips through any
      * accessor that knows the registry, while a damaged, renamed stack is what says the stack codec
      * is in use rather than an item id.
      */
@@ -471,7 +457,7 @@ public final class ComponentSerializationGameTest {
      * The inventory renderer carries which slot it reads, <b>by name</b>, and the container index
      * beside it.
      *
-     * <p>⚠️ The index is persisted without being configurable — its row is built by hand — which is
+     * <p>The index is persisted without being configurable — its row is built by hand — which is
      * exactly the shape that silently stops being saved if the annotation is tidied away.
      */
     @GameTest(template = "empty")
@@ -501,7 +487,7 @@ public final class ComponentSerializationGameTest {
         var renderer = new BlockRendererComponent();
         assertTrue(helper, "nothing is chosen to begin with", renderer.blockState() == null);
 
-        // ⚠️ A state that is NOT the block's default: an accessor that wrote only the block id would
+        // A state that is NOT the block's default: an accessor that wrote only the block id would
         // round-trip a default-state test perfectly and lose every property an author set.
         var state = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
         renderer.setBlockState(state);
@@ -586,7 +572,7 @@ public final class ComponentSerializationGameTest {
      * loads as an inert placeholder (data kept, behaviour gone), and a mis-serialised one loses its
      * fields <b>silently</b>.
      *
-     * <p>⚠️ Every field is set to something that is <b>not its default</b>. A round trip that only
+     * <p>Every field is set to something that is <b>not its default</b>. A round trip that only
      * ever compares defaults passes just as happily when the serialiser writes nothing at all.
      */
     @GameTest(template = "empty")
