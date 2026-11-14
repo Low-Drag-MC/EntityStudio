@@ -87,7 +87,7 @@ public enum SimulationStage implements StringRepresentable {
     }
 
     public String translationKey() {
-        return "entitystudio.simulation.stage." + getSerializedName();
+        return "es.simulation.stage." + getSerializedName();
     }
 
     abstract SandboxSetup setUp(ServerPlayer player);

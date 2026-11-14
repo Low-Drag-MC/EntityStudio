@@ -69,7 +69,7 @@ public final class SimulationSettings {
         }
     }
 
-    private static final String KEY = "entitystudio.simulation.settings.";
+    private static final String KEY = "es.simulation.settings.";
 
     private static final List<Group> GROUPS = new CopyOnWriteArrayList<>(List.of(
             new Builtin(KEY + "player", SimulationSettings::player),

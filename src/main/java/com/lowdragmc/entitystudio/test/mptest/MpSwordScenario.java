@@ -207,7 +207,7 @@ public class MpSwordScenario implements MPScenario {
                                                     .equals(remote.getSkin().texture()));
                         })
                         .step("stop watching", ctx -> MeshDrawing.recordTextures(false)));
-        s.server("the NPC goes away", sc -> EsMpStage.command(sc, "kill @e[type=entitystudio:studio_entity]"));
+        s.server("the NPC goes away", sc -> EsMpStage.command(sc, "kill @e[type=es:studio_entity]"));
 
         // 1. R: the draw everywhere, and Armed on the watcher through replication
         // Walking: the draw is an upper-body montage, so the driver's body keeps moving under it, and the watcher,

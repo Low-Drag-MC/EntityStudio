@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class AnimationComponent extends PoseSourceComponent {
 
-    @Configurable(name = "entitystudio.animation.clip")
+    @Configurable(name = "es.animation.clip")
     @ESAssetRef(ESAssetKinds.CLIP_ID)
     private AssetRef clip = AssetRef.EMPTY;
 

@@ -79,7 +79,7 @@ public final class TargetHealthBars {
     }
 
     /**
-     * The bar — the built-in {@code entitystudio:health_bar}, which reads the health of whoever wears it, laid
+     * The bar — the built-in {@code es:health_bar}, which reads the health of whoever wears it, laid
      * out as the built-in {@code HealthBarPrefab} lays it; set over its wearer's head by its script ({@link #barScript}),
      * which also takes it off again.
      */

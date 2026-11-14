@@ -5,10 +5,7 @@ import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshThumbnails;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.CommandSourceStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,9 +17,7 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 public class EntityStudioClientListeners {
     @SubscribeEvent
     public static void onRegisterCommands(RegisterClientCommandsEvent event) {
-        var dispatcher = event.getDispatcher();
-        List<LiteralArgumentBuilder<CommandSourceStack>> commands = ClientCommands.createClientCommands();
-        commands.forEach(dispatcher::register);
+        event.getDispatcher().register(ClientCommands.create());
     }
 
     /**

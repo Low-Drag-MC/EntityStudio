@@ -84,7 +84,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     private static final double FEET_ON_THE_GROUND = 0.05;
 
     private static final Quaternionfc UPRIGHT = new Quaternionf();
-    public static final String BODY_NAME = "entitystudio:physics_mover";
+    public static final String BODY_NAME = "es:physics_mover";
 
     private final Entity entity;
     private final EntityMovementTarget looks;

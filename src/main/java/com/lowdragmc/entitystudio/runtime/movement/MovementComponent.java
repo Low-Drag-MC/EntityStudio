@@ -5546,11 +5546,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * any child of it.
      */
     public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_ADDED =
-            tagEvent("entitystudio:mover/gameplay_tag_added", "es.event.mover.gameplay_tag_added", true);
+            tagEvent("es:mover/gameplay_tag_added", "es.event.mover.gameplay_tag_added", true);
 
     /** The body stopped holding a tag — Unreal's {@code OnGameplayTagRemoved} on the mover. */
     public static final ESEvent<MovementComponent, GameplayTagChange> ON_GAMEPLAY_TAG_REMOVED =
-            tagEvent("entitystudio:mover/gameplay_tag_removed", "es.event.mover.gameplay_tag_removed", false);
+            tagEvent("es:mover/gameplay_tag_removed", "es.event.mover.gameplay_tag_removed", false);
 
     private static ESEvent<MovementComponent, GameplayTagChange> tagEvent(String id, String label, boolean added) {
         return ESEvent.builder(id, label, MovementComponent.class, GameplayTagChange.class)
@@ -5608,7 +5608,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * server's to do.
      */
     public static final ESEvent<MovementComponent, MovementImpact> ON_MOVEMENT_IMPACT = ESEvent.builder(
-                    "entitystudio:mover/movement_impact",
+                    "es:mover/movement_impact",
                     "es.event.mover.movement_impact",
                     MovementComponent.class,
                     MovementImpact.class)
@@ -5655,7 +5655,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * told as asked: a wall that stopped part of it is not taken off, unlike Unreal's.
      */
     public static final ESEvent<MovementComponent, BasedMovementApplied> ON_BASED_MOVEMENT_APPLIED = ESEvent.builder(
-                    "entitystudio:mover/based_movement_applied",
+                    "es:mover/based_movement_applied",
                     "es.event.mover.based_movement_applied",
                     MovementComponent.class,
                     BasedMovementApplied.class)

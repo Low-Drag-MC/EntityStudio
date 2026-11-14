@@ -1,6 +1,6 @@
 {
-    "vertex": "entitystudio:es_physics_body",
-    "fragment": "entitystudio:es_physics_body",
+    "vertex": "es:es_physics_body",
+    "fragment": "es:es_physics_body",
     "samplers": [
     ],
     "uniforms": [

@@ -208,20 +208,19 @@ class NbtPatchTest {
         assertEquals(before, source);
     }
 
-    /** A key may contain anything — a mode id is {@code entitystudio:modes/walk} — and still address one key. */
+    /** A key may contain anything — a mode id is {@code es:modes/walk} — and still address one key. */
     @Test
     void aKeyWithSlashesAndColonsIsOneSegment() {
         CompoundTag from = new CompoundTag();
         CompoundTag modes = new CompoundTag();
-        modes.putFloat("entitystudio:modes/walk", 1);
+        modes.putFloat("es:modes/walk", 1);
         from.put("modes", modes);
         CompoundTag to = from.copy();
-        to.getCompound("modes").putFloat("entitystudio:modes/walk", 2);
+        to.getCompound("modes").putFloat("es:modes/walk", 2);
 
         List<NbtPatch.Change> changes = NbtPatch.diff(from, to);
 
-        assertEquals(
-                List.of("modes", "entitystudio:modes/walk"), changes.getFirst().path());
+        assertEquals(List.of("modes", "es:modes/walk"), changes.getFirst().path());
         assertRoundTrip(from, to);
     }
 

@@ -343,7 +343,7 @@ public class SkirtPhysicsScenario implements UIScenario {
                     player.setDeltaMovement(0, 0, 0);
                 })
                 // ⚠️ `replace` — CONTROL, so the prefab drives the body, which is what
-                // `/entitystudio_example skirt` tells a person to do and therefore what has to be
+                // `/es example skirt` tells a person to do and therefore what has to be
                 // tested. It became the right mount when this prefab gained the player's controls:
                 // before that CONTROL handed the body to a Walk Forward at zero and the player stood
                 // still for ever while a key was held, which is how the ribbon scenario lost two runs.

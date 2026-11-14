@@ -42,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class AbilityEditorView extends View {
 
-    private static final String VIEW_NAME = "entitystudio.view.ability";
+    private static final String VIEW_NAME = "es.view.ability";
 
     private final AbilityDocument document;
     private final AbilityGraphEditorView graphEditor;

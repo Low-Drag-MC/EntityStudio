@@ -142,7 +142,7 @@ public class AbilitySystemComponent extends ESComponent
      * entry on {@code state} takes the {@code state} change and not also the {@code state.stunned} one.
      */
     public static final ESEvent<AbilitySystemComponent, TagCountChanged> ON_TAG_CHANGED = ESEvent.builder(
-                    "entitystudio:ability_system/tag_changed",
+                    "es:ability_system/tag_changed",
                     "es.event.ability_system.tag_changed",
                     AbilitySystemComponent.class,
                     TagCountChanged.class)
@@ -176,7 +176,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF =
             ESEvent.builder(
-                            "entitystudio:ability_system/effect_applied_to_self",
+                            "es:ability_system/effect_applied_to_self",
                             "es.event.ability_system.effect_applied_to_self",
                             AbilitySystemComponent.class,
                             EffectApplied.class)
@@ -205,7 +205,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_TARGET =
             ESEvent.builder(
-                            "entitystudio:ability_system/effect_applied_to_target",
+                            "es:ability_system/effect_applied_to_target",
                             "es.event.ability_system.effect_applied_to_target",
                             AbilitySystemComponent.class,
                             EffectApplied.class)
@@ -234,7 +234,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_ACTIVE_GAMEPLAY_EFFECT_ADDED =
             ESEvent.builder(
-                            "entitystudio:ability_system/active_effect_added",
+                            "es:ability_system/active_effect_added",
                             "es.event.ability_system.active_effect_added",
                             AbilitySystemComponent.class,
                             EffectApplied.class)
@@ -260,7 +260,7 @@ public class AbilitySystemComponent extends ESComponent
      * ({@link #onAnyGameplayEffectRemoved}).
      */
     public static final ESEvent<AbilitySystemComponent, EffectRemovalInfo> ON_GAMEPLAY_EFFECT_REMOVED = ESEvent.builder(
-                    "entitystudio:ability_system/effect_removed",
+                    "es:ability_system/effect_removed",
                     "es.event.ability_system.effect_removed",
                     AbilitySystemComponent.class,
                     EffectRemovalInfo.class)
@@ -298,7 +298,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_PERIODIC_GAMEPLAY_EFFECT_EXECUTED =
             ESEvent.builder(
-                            "entitystudio:ability_system/periodic_effect_executed",
+                            "es:ability_system/periodic_effect_executed",
                             "es.event.ability_system.periodic_effect_executed",
                             AbilitySystemComponent.class,
                             EffectApplied.class)
@@ -327,7 +327,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public static final ESEvent<AbilitySystemComponent, ImmunityBlocked> ON_GAMEPLAY_EFFECT_BLOCKED_BY_IMMUNITY =
             ESEvent.builder(
-                            "entitystudio:ability_system/effect_blocked_by_immunity",
+                            "es:ability_system/effect_blocked_by_immunity",
                             "es.event.ability_system.effect_blocked_by_immunity",
                             AbilitySystemComponent.class,
                             ImmunityBlocked.class)

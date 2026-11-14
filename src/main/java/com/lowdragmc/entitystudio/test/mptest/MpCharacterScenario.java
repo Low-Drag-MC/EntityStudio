@@ -22,7 +22,7 @@ import org.joml.Vector3f;
  * runs on a fresh clone and an orientation failure can never be blamed on a rig. It shows nothing but the vanilla
  * player model turned by {@code yBodyRot}: real evidence, and not a picture of EntityStudio drawing a character.
  *
- * <p>This is that picture: {@code entitystudio:character}, the example character {@code CharacterExample} builds (a
+ * <p>This is that picture: {@code es:character}, the example character {@code CharacterExample} builds (a
  * skinned {@code mc_man} rig, an Animation Blueprint, three blend spaces and a mover), mounted on one client, walking,
  * and looked at from the other.
  *

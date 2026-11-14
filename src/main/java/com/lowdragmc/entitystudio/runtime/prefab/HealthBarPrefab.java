@@ -7,7 +7,7 @@ import org.joml.Vector3f;
 /**
  * A health bar over a humanoid's head: one object, one {@link WorldUIComponent}, no geometry.
  *
- * <pre>{@code /es mount @e[type=villager,limit=1] hud entitystudio:health_bar additive}</pre>
+ * <pre>{@code /es mount @e[type=villager,limit=1] hud es:health_bar additive}</pre>
  *
  * <p>A built-in for the reason {@code BuiltInPrefabs} gives. Mounted {@code additive} ({@code ESMountFlags} zero,
  * "draw it and touch nothing"): the point of the example is that a world UI goes on a plain vanilla mob whose own AI,

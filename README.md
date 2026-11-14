@@ -30,7 +30,7 @@ Declare the dependency in your `neoforge.mods.toml`:
 
 ```toml
 [[dependencies.${mod_id}]]
-    modId = "entitystudio"
+    modId = "es"
     type = "required"
     versionRange = "[21.0.0.1,)"
     ordering = "AFTER"

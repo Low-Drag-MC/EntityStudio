@@ -45,8 +45,8 @@ import org.joml.Vector2f;
 @GameTestHolder(EntityStudio.MODID)
 public final class TagNodesGameTest {
 
-    private static final String SCRIPT_REF = "file(./ldlib2/assets/entitystudio/scripts/tags.es_script.nbt)";
-    private static final String MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/tagged.es_montage.nbt)";
+    private static final String SCRIPT_REF = "file(./ldlib2/assets/es/scripts/tags.es_script.nbt)";
+    private static final String MONTAGE_REF = "file(./ldlib2/assets/es/montages/tagged.es_montage.nbt)";
     private static final GameplayTag UNCANCELABLE = GameplayTag.of("state.uncancelable");
     private static final GameplayTag PHASE = GameplayTag.of("boss.phase");
 

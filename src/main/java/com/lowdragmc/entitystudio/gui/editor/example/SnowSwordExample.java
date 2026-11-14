@@ -236,7 +236,7 @@ public final class SnowSwordExample {
 
     /** The source file, in the library's {@code sources/} folder — {@code 斩雪刀法.glb}, renamed. */
     public static final String SOURCE = "snow_sword.glb";
-    /** The prefab — {@code entitystudio:snow_sword/snow_sword}, in a folder of its own under {@code prefabs/}. */
+    /** The prefab — {@code es:snow_sword/snow_sword}, in a folder of its own under {@code prefabs/}. */
     public static final String PREFAB = "snow_sword/snow_sword";
     /** The folder of the library every other asset of it is in — see {@code ResourceFolders}. */
     public static final String FOLDER = "snow_sword";

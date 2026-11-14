@@ -1121,7 +1121,7 @@ public class ColliderComponent extends ESComponent {
      * tree and on no object, so a per-object subscription would not hear it. Both sides.
      */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_BEGIN_OVERLAP = overlapEvent(
-                    "entitystudio:collider/begin_overlap",
+                    "es:collider/begin_overlap",
                     "es.event.collider.begin_overlap",
                     "kg.node.es_on_overlap_begin",
                     true,
@@ -1141,7 +1141,7 @@ public class ColliderComponent extends ESComponent {
 
     /** Something stopped overlapping one of this prefab's volumes — Unreal's {@code OnComponentEndOverlap}. */
     public static final ESEvent<PrefabInstance, Overlap> ON_COMPONENT_END_OVERLAP = overlapEvent(
-                    "entitystudio:collider/end_overlap",
+                    "es:collider/end_overlap",
                     "es.event.collider.end_overlap",
                     "kg.node.es_on_overlap_end",
                     false,

@@ -85,7 +85,7 @@ public class WorldReticleComponent extends ESComponent {
 
     /** Unreal's {@code OnValidTargetChanged}: the aim became good, or stopped being. */
     public static final ESEvent<WorldReticleComponent, Boolean> ON_VALID_TARGET_CHANGED = reticleEvent(ESEvent.builder(
-                            "entitystudio:world_reticle/valid_target_changed",
+                            "es:world_reticle/valid_target_changed",
                             "es.event.world_reticle.valid_target_changed",
                             WorldReticleComponent.class,
                             Boolean.class)
@@ -96,7 +96,7 @@ public class WorldReticleComponent extends ESComponent {
 
     /** Unreal's {@code OnTargetingAnActor}: the aim went onto a body, or off one. */
     public static final ESEvent<WorldReticleComponent, Boolean> ON_TARGETING_AN_ACTOR = reticleEvent(ESEvent.builder(
-                            "entitystudio:world_reticle/targeting_an_actor",
+                            "es:world_reticle/targeting_an_actor",
                             "es.event.world_reticle.targeting_an_actor",
                             WorldReticleComponent.class,
                             Boolean.class)
@@ -112,7 +112,7 @@ public class WorldReticleComponent extends ESComponent {
      */
     public static final ESEvent<WorldReticleComponent, Parameters> ON_PARAMETERS_INITIALIZED = reticleEvent(
                     ESEvent.builder(
-                                    "entitystudio:world_reticle/parameters_initialized",
+                                    "es:world_reticle/parameters_initialized",
                                     "es.event.world_reticle.parameters_initialized",
                                     WorldReticleComponent.class,
                                     Parameters.class)
@@ -128,7 +128,7 @@ public class WorldReticleComponent extends ESComponent {
     /** Unreal's {@code SetReticleMaterialParamFloat} — for whatever the reticle's look reads a number from. */
     public static final ESEvent<WorldReticleComponent, MaterialParamFloat> ON_SET_MATERIAL_PARAM_FLOAT = reticleEvent(
                     ESEvent.builder(
-                                    "entitystudio:world_reticle/set_material_param_float",
+                                    "es:world_reticle/set_material_param_float",
                                     "es.event.world_reticle.set_material_param_float",
                                     WorldReticleComponent.class,
                                     MaterialParamFloat.class)
@@ -141,7 +141,7 @@ public class WorldReticleComponent extends ESComponent {
     /** Unreal's {@code SetReticleMaterialParamVector}. */
     public static final ESEvent<WorldReticleComponent, MaterialParamVector> ON_SET_MATERIAL_PARAM_VECTOR = reticleEvent(
                     ESEvent.builder(
-                                    "entitystudio:world_reticle/set_material_param_vector",
+                                    "es:world_reticle/set_material_param_vector",
                                     "es.event.world_reticle.set_material_param_vector",
                                     WorldReticleComponent.class,
                                     MaterialParamVector.class)

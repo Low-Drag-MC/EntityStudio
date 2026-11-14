@@ -51,7 +51,7 @@ class AssetFileTest {
 
             assertNull(AssetFile.fileFor(null));
             assertNull(AssetFile.fileFor(""));
-            assertNull(AssetFile.fileFor("entitystudio:attack"), "a resource location is not a file");
+            assertNull(AssetFile.fileFor("es:attack"), "a resource location is not a file");
             assertNull(AssetFile.fileFor("file(./elsewhere/Attack.nbt)"));
             assertNull(AssetFile.fileFor(ref("../secrets.nbt")), "no climbing out");
             assertNull(AssetFile.fileFor(ref("")));
@@ -112,7 +112,7 @@ class AssetFileTest {
             assertEquals(3, decodes[0], "and clear forgets it outright");
 
             assertNull(cache.get(ref("Missing.es_montage.nbt")), "a reference naming no file is nothing");
-            assertNull(cache.get("entitystudio:attack"), "and so is one that names no file at all");
+            assertNull(cache.get("es:attack"), "and so is one that names no file at all");
             assertEquals(3, decodes[0], "neither of which reached the decoder");
         } finally {
             AssetsDir.restore();

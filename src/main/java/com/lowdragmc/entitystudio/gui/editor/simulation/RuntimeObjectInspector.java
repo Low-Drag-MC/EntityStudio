@@ -133,8 +133,8 @@ public final class RuntimeObjectInspector implements IConfigurable {
         String where = (body == null ? "" : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP)
                 + DebugNames.path(row.resolveObject() == null ? object : row.resolveObject());
         String key = copy == RuntimeCopy.SERVER
-                ? "entitystudio.simulation.inspector.server_copy"
-                : "entitystudio.simulation.inspector.client_copy";
+                ? "es.simulation.inspector.server_copy"
+                : "es.simulation.inspector.client_copy";
         var whereRow = new Configurator();
         whereRow.setLabel(Component.translatable(key, where));
         // a row's label is one line by default; the path can be long

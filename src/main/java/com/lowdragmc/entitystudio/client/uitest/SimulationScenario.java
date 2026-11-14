@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.input.ClientKeyEdges;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
@@ -174,8 +175,8 @@ public class SimulationScenario implements UIScenario {
      */
     private static final String SCREENLESS_RELEASE = "Enter comes up in the game, as its keyboard hands it on";
 
-    private static final String BACK = "entitystudio.simulation.back_to_editor";
-    private static final String STOP = "entitystudio.simulation.stop";
+    private static final String BACK = "es.simulation.back_to_editor";
+    private static final String STOP = "es.simulation.stop";
     private static final String MODE_PREF = "simulation.mode";
     private static final String STAGE_PREF = "simulation.stage";
 
@@ -332,7 +333,7 @@ public class SimulationScenario implements UIScenario {
                 "ask for a prefab the server cannot read",
                 ctx -> ClientSimulation.requestStart(
                         EsUiTest.editor(ctx),
-                        ResourceLocation.fromNamespaceAndPath("entitystudio", "uitest_simulation_missing"),
+                        ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_simulation_missing"),
                         SimulationMode.PLAY,
                         SimulationStage.FLAT));
         s.waitUntil(
@@ -1961,7 +1962,7 @@ public class SimulationScenario implements UIScenario {
             return false;
         }
         ResourceKey<Level> key = player.level().dimension();
-        return key.location().getNamespace().equals("entitystudio")
+        return key.location().getNamespace().equals(EntityStudio.MODID)
                 && key.location().getPath().startsWith("sim/");
     }
 

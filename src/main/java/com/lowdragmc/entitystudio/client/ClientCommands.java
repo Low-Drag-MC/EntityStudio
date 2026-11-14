@@ -40,41 +40,51 @@ import net.neoforged.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 public class ClientCommands {
 
-    @SuppressWarnings("unchecked")
-    public static <S> List<LiteralArgumentBuilder<S>> createClientCommands() {
-        return List.of(
-                (LiteralArgumentBuilder<S>) exampleCommand(),
-                (LiteralArgumentBuilder<S>) spikesCommand(),
-                (LiteralArgumentBuilder<S>) feetLogCommand(),
-                (LiteralArgumentBuilder<S>) debuggerCommand(),
-                (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
-                    if (Platform.getMinecraftServer() != null
-                            && !Platform.getMinecraftServer().isSingleplayer()) {
-                        context.getSource()
-                                .sendFailure(Component.literal("This command can only be used in singleplayer"));
-                        return 0;
-                    }
-                    var minecraft = Minecraft.getInstance();
-                    if (minecraft.player == null) return 0;
-                    // Asked before EditorWindow#open, which would build a second editor beside the one
-                    // already open: a window-hosted editor is not in the minimized map open() reads.
-                    var alreadyOpen = EditorWindow.osWindowOf(ESEditor.WINDOW_ID);
-                    if (alreadyOpen != null && alreadyOpen.isOpen()) {
-                        alreadyOpen.window().focus();
-                        return 1;
-                    }
-                    var editorWindow = EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new);
-                    // The id before it is shown: `elementsById` is filled when hosting registers the
-                    // tree, so an id set afterwards leaves "#es_editor" unfindable to the uitests.
-                    editorWindow.setId("es_editor");
-                    // A window of its own where one can be opened, a game-window screen otherwise.
-                    editorWindow.show();
-                    return 1;
-                }));
+    /**
+     * The client half of {@code /es}; the server registers its own {@code /es} root in {@code ESCommands}.
+     *
+     * <p>Two roots of the same name work because NeoForge runs a command on the client only when the client tree
+     * knows it, and sends an unknown command or first argument on to the server. So no first-level name may be
+     * used on both sides: the client's would shadow the server's.
+     */
+    public static LiteralArgumentBuilder<CommandSourceStack> create() {
+        return createLiteral("es")
+                .then(editorCommand())
+                .then(debuggerCommand())
+                .then(exampleCommand())
+                .then(spikesCommand())
+                .then(feetLogCommand());
+    }
+
+    /** {@code /es editor}: opens the editor, or focuses it when it is already open. */
+    private static LiteralArgumentBuilder<CommandSourceStack> editorCommand() {
+        return createLiteral("editor").executes(context -> {
+            if (Platform.getMinecraftServer() != null
+                    && !Platform.getMinecraftServer().isSingleplayer()) {
+                context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
+                return 0;
+            }
+            var minecraft = Minecraft.getInstance();
+            if (minecraft.player == null) return 0;
+            // Asked before EditorWindow#open, which would build a second editor beside the one
+            // already open: a window-hosted editor is not in the minimized map open() reads.
+            var alreadyOpen = EditorWindow.osWindowOf(ESEditor.WINDOW_ID);
+            if (alreadyOpen != null && alreadyOpen.isOpen()) {
+                alreadyOpen.window().focus();
+                return 1;
+            }
+            var editorWindow = EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new);
+            // The id before it is shown: `elementsById` is filled when hosting registers the
+            // tree, so an id set afterwards leaves "#es_editor" unfindable to the uitests.
+            editorWindow.setId("es_editor");
+            // A window of its own where one can be opened, a game-window screen otherwise.
+            editorWindow.show();
+            return 1;
+        });
     }
 
     /**
-     * {@code /entitystudio_debugger} — the debugger (ability system, mover, and whatever else is
+     * {@code /es debugger} — the debugger (ability system, mover, and whatever else is
      * registered), in a window of its own.
      *
      * <p>Says so when it cannot open one. A second operating-system window is not guaranteed
@@ -82,7 +92,7 @@ public class ClientCommands {
      * indistinguishable from a broken one. {@code F3 + E} is the overlay that needs no window.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> debuggerCommand() {
-        return createLiteral("entitystudio_debugger").executes(context -> {
+        return createLiteral("debugger").executes(context -> {
             if (DebuggerWindow.open()) {
                 return 1;
             }
@@ -93,9 +103,9 @@ public class ClientCommands {
         });
     }
 
-    /** {@code /entitystudio_feetlog [seconds]} — see {@link FeetLog}. */
+    /** {@code /es feetlog [seconds]} — see {@link FeetLog}. */
     private static LiteralArgumentBuilder<CommandSourceStack> feetLogCommand() {
-        return createLiteral("entitystudio_feetlog")
+        return createLiteral("feetlog")
                 .executes(context -> {
                     FeetLog.armFor(10);
                     return 1;
@@ -109,7 +119,7 @@ public class ClientCommands {
     }
 
     /**
-     * {@code /entitystudio_spikes [ms|off]}: records frames that took too long, and what this mod was doing during
+     * {@code /es spikes [ms|off]}: records frames that took too long, and what this mod was doing during
      * them.
      *
      * <p>It exists because a slow frame was unobservable. Everything {@link StudioProfiler} reports is divided by the
@@ -124,9 +134,8 @@ public class ClientCommands {
      * {@code StudioProfiler.onFrame}, which returns on its {@code enabled} flag before reaching any of it. With no
      * threshold set, it changes nothing about a frame.
      */
-    @SuppressWarnings("unchecked")
     private static LiteralArgumentBuilder<CommandSourceStack> spikesCommand() {
-        return ((LiteralArgumentBuilder<CommandSourceStack>) createLiteral("entitystudio_spikes"))
+        return createLiteral("spikes")
                 .executes(context -> report(context.getSource()))
                 .then(LiteralArgumentBuilder.<CommandSourceStack>literal("off").executes(context -> {
                     StudioProfiler.watchSpikes(0);
@@ -142,7 +151,7 @@ public class ClientCommands {
                                     .sendSystemMessage(
                                             Component.literal("[es] frame spikes: watching for frames over " + ms
                                                     + " ms. Play until it stutters, then run "
-                                                    + "/entitystudio_spikes to read them back."));
+                                                    + "/es spikes to read them back."));
                             return 1;
                         }));
     }
@@ -151,7 +160,7 @@ public class ClientCommands {
         var spikes = StudioProfiler.spikes();
         if (!StudioProfiler.watchingSpikes() && spikes.isEmpty()) {
             source.sendSystemMessage(
-                    Component.literal("[es] frame spikes: off. /entitystudio_spikes <ms> to start — 50 is a good "
+                    Component.literal("[es] frame spikes: off. /es spikes <ms> to start — 50 is a good "
                             + "first threshold on a 60 fps target."));
             return 0;
         }
@@ -167,7 +176,7 @@ public class ClientCommands {
     }
 
     /**
-     * {@code /entitystudio_example <character|sword|ares_wither_queen|ribbon|skirt|…>}: builds an example into the open
+     * {@code /es example <character|sword|ares_wither_queen|ribbon|skirt|…>}: builds an example into the open
      * project, and says what to do with it.
      *
      * <p>Why a command at all: an example's {@code install} is what the example is, a recipe over the imported model
@@ -180,7 +189,7 @@ public class ClientCommands {
      * stack trace in the log.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> exampleCommand() {
-        return createLiteral("entitystudio_example")
+        return createLiteral("example")
                 .then(createLiteral("character").executes(context -> install(context.getSource(), Which.CHARACTER)))
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
                 .then(createLiteral("ares_wither_queen")
@@ -307,7 +316,7 @@ public class ClientCommands {
                 point(
                         source,
                         "it runs when a script queues it: a {n:Queue Layered Move} node with this graph picked — "
-                                + "the sword's throw-up ({c:/entitystudio_example sword}) does exactly that");
+                                + "the sword's throw-up ({c:/es example sword}) does exactly that");
                 return 1;
             }
             if (which == Which.LEASH_TURN) {
@@ -410,7 +419,7 @@ public class ClientCommands {
                                 + "es_attribute_set for this prefab, only an input action, a context and a two-block "
                                 + "script — and that script's {n:Activate Ability} pin names something that exists "
                                 + "only in code",
-                        "compare with {c:/entitystudio_example gas}: the same layer, drawn as assets");
+                        "compare with {c:/es example gas}: the same layer, drawn as assets");
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation
@@ -420,7 +429,7 @@ public class ClientCommands {
                 next = List.of(
                         "worn, press {k:F5} and hold {k:A} or {k:D}: the body stays on the camera and the LEGS turn "
                                 + "to where it is going",
-                        "then wear the ordinary one ({c:/entitystudio_example sword}) and hold {k:A} again: same "
+                        "then wear the ordinary one ({c:/es example sword}) and hold {k:A} again: same "
                                 + "character, same animation, legs still pointing at the camera while it slides sideways",
                         "{k:F3+B} draws the three directions the warp is arguing about — red where the body goes, "
                                 + "green where the legs were put");

@@ -77,7 +77,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * blueprint), which also run on the server and answer montages and hits; this is only the binding.
      */
     public static final ESEvent<PlayerInputComponent, PlayerInputComponent> ON_INPUT_ACTION = ESEvent.builder(
-                    "entitystudio:player_input/input_action",
+                    "es:player_input/input_action",
                     "es.event.player_input.input_action",
                     PlayerInputComponent.class,
                     PlayerInputComponent.class)

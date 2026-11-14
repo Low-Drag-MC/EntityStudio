@@ -31,8 +31,10 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class PhysicsCategories {
 
+    // Not "physics_body": the query channel es:physics_body is a category key of its own (MineBox3DBackend.queryKey),
+    // and the two would be one bit. Paths under physics/ are ours; a query channel's key is its id.
     private static final ResourceLocation PHYSICS_BODY_KEY =
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics_body");
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics/asset_body");
     private static int ordered = Integer.MIN_VALUE;
 
     /** A ragdoll's body, and what blocking {@code es:physics_body} meets — the physics-asset bodies' category */

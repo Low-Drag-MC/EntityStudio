@@ -210,7 +210,7 @@ public final class ESEvent<S, P> {
     /**
      * Starts a declaration.
      *
-     * @param id    namespaced and stable — what a saved node names; {@code entitystudio:collider/begin_overlap}
+     * @param id    namespaced and stable — what a saved node names; {@code es:collider/begin_overlap}
      * @param label the translation key of its name — a literal at the call site, so the lang check sees it
      */
     public static <S, P> Builder<S, P> builder(String id, String label, Class<S> sourceType, Class<P> payloadType) {

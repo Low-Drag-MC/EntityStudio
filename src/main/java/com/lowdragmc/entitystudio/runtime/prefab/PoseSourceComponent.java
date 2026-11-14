@@ -51,7 +51,7 @@ import org.joml.Vector3fc;
  */
 public abstract class PoseSourceComponent extends ESComponent implements IPoseSource, PoseSourcePhysics.Host {
 
-    @Configurable(name = "entitystudio.animation.root_bone")
+    @Configurable(name = "es.animation.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
     /**
      * Joint index -> the object driven by that joint; unset entries are not driven. Persisted but not configured, as
@@ -65,14 +65,14 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * UE's skinned mesh component's physics asset ({@code GetPhysicsAsset}): this rig's bodies — what a Rigid Body node
      * with none of its own simulates (doc 56 §18).
      */
-    @Configurable(name = "entitystudio.animation.physics_asset", tips = "entitystudio.animation.physics_asset.tips")
+    @Configurable(name = "es.animation.physics_asset", tips = "es.animation.physics_asset.tips")
     @ESAssetRef(ESAssetKinds.PHYSICS_ASSET_ID)
     private AssetRef physicsAsset = AssetRef.EMPTY;
 
     /** UE's {@code bDisableRigidBodyAnimNode}: this body's Rigid Body nodes pass the animation through and hold nothing. */
     @Configurable(
-            name = "entitystudio.animation.disable_rigid_body_anim_node",
-            tips = "entitystudio.animation.disable_rigid_body_anim_node.tips")
+            name = "es.animation.disable_rigid_body_anim_node",
+            tips = "es.animation.disable_rigid_body_anim_node.tips")
     private boolean disableRigidBodyAnimNode;
 
     /**
@@ -81,8 +81,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @implNote Unreal's {@code KinematicBonesUpdateType}.
      */
     @Configurable(
-            name = "entitystudio.animation.kinematic_bones_update_type",
-            tips = "entitystudio.animation.kinematic_bones_update_type.tips")
+            name = "es.animation.kinematic_bones_update_type",
+            tips = "es.animation.kinematic_bones_update_type.tips")
     @ScriptProperty(getter = "kinematicBonesUpdateType", setter = "setKinematicBonesUpdateType")
     private PoseSourcePhysics.KinematicBonesUpdate kinematicBonesUpdateType =
             PoseSourcePhysics.KinematicBonesUpdate.SKIP_SIMULATING_BONES;
@@ -94,8 +94,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @implNote Unreal's {@code bUpdateJointsFromAnimation}.
      */
     @Configurable(
-            name = "entitystudio.animation.update_joints_from_animation",
-            tips = "entitystudio.animation.update_joints_from_animation.tips")
+            name = "es.animation.update_joints_from_animation",
+            tips = "es.animation.update_joints_from_animation.tips")
     @ScriptProperty(getter = "updateJointsFromAnimation", setter = "setUpdateJointsFromAnimation")
     private boolean updateJointsFromAnimation;
 
@@ -104,9 +104,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      *
      * @implNote Unreal's {@code bIgnoreRadialImpulse}.
      */
-    @Configurable(
-            name = "entitystudio.animation.ignore_radial_impulse",
-            tips = "entitystudio.animation.ignore_radial_impulse.tips")
+    @Configurable(name = "es.animation.ignore_radial_impulse", tips = "es.animation.ignore_radial_impulse.tips")
     @ScriptProperty(getter = "ignoreRadialImpulse", setter = "setIgnoreRadialImpulse")
     private boolean ignoreRadialImpulse;
 
@@ -115,9 +113,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      *
      * @implNote Unreal's {@code bIgnoreRadialForce}.
      */
-    @Configurable(
-            name = "entitystudio.animation.ignore_radial_force",
-            tips = "entitystudio.animation.ignore_radial_force.tips")
+    @Configurable(name = "es.animation.ignore_radial_force", tips = "es.animation.ignore_radial_force.tips")
     @ScriptProperty(getter = "ignoreRadialForce", setter = "setIgnoreRadialForce")
     private boolean ignoreRadialForce;
 
@@ -127,9 +123,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * body's own entity. Each body then as the physics asset says. Only the profile's physics is used: a ragdoll is in
      * no query until hits are talked over (doc 56 §20.4).
      */
-    @Configurable(
-            name = "entitystudio.animation.collision_preset",
-            tips = "entitystudio.animation.collision_preset.tips")
+    @Configurable(name = "es.animation.collision_preset", tips = "es.animation.collision_preset.tips")
     private ProfileName collisionProfile = ProfileName.of(CollisionProfiles.RAGDOLL);
 
     /**
@@ -138,9 +132,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      *
      * @implNote Unreal's skinned mesh's {@code CanCharacterStepUpOn}, whose default is its owner's answer too.
      */
-    @Configurable(
-            name = "entitystudio.animation.can_character_step_up_on",
-            tips = "entitystudio.animation.can_character_step_up_on.tips")
+    @Configurable(name = "es.animation.can_character_step_up_on", tips = "es.animation.can_character_step_up_on.tips")
     @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
     private CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.OWNER;
 
@@ -193,7 +185,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * joint broken on purpose ({@code Break Constraint}), as in Unreal. Where the bodies run.
      */
     public static final ESEvent<PoseSourceComponent, ConstraintBroken> ON_CONSTRAINT_BROKEN = ESEvent.builder(
-                    "entitystudio:pose_source/constraint_broken",
+                    "es:pose_source/constraint_broken",
                     "es.event.pose_source.constraint_broken",
                     PoseSourceComponent.class,
                     ConstraintBroken.class)
@@ -221,7 +213,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * pulls toward where it is. The asset's constraint index and its joint name. Where the bodies run.
      */
     public static final ESEvent<PoseSourceComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION = ESEvent.builder(
-                    "entitystudio:pose_source/plastic_deformation",
+                    "es:pose_source/plastic_deformation",
                     "es.event.pose_source.plastic_deformation",
                     PoseSourceComponent.class,
                     PlasticDeformation.class)

@@ -83,7 +83,7 @@ import org.joml.Vector3f;
  *   <li>The multicast's fan-out is never delivered. {@code ESRpc.call} sends to
  *       {@code ESStateSync.recipients(level, host)}; a GameTest level has no players, and a mock player
  *       ({@code helper.makeMockServerPlayerInLevel}) has a connection that negotiated no channels, so
- *       {@code sendToPlayer} would throw "Payload entitystudio:rpc may not be sent to the client!" (the same reason a mock
+ *       {@code sendToPlayer} would throw "Payload es:rpc may not be sent to the client!" (the same reason a mock
  *       player cannot carry a prefab). Asserted is everything up to the send: the call runs here, reports itself sent,
  *       and its message decodes into the same call on a receiver.</li>
  *   <li>A real client's Server RPC on its own replicated body: mounting a tree on a mock player syncs a data

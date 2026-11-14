@@ -2261,7 +2261,7 @@ public final class AnimGraphGameTest {
      * does, and the reason this can assert about text on a server that draws none.
      */
     static Set<String> langKeys(GameTestHelper helper) {
-        try (var stream = AnimGraphGameTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
+        try (var stream = AnimGraphGameTest.class.getResourceAsStream("/assets/es/lang/en_us.json")) {
             if (stream == null) {
                 helper.fail("the lang file is not on the classpath");
                 return Set.of();

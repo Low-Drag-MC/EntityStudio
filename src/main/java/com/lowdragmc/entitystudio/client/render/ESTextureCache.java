@@ -103,7 +103,7 @@ public final class ESTextureCache {
         }
         String stem = AssetNames.fileSafe(textureName);
         if (stem.isEmpty()) return null;
-        File cacheRoot = new File(LDLib2.getAssetsDir(), "entitystudio/cache");
+        File cacheRoot = new File(LDLib2.getAssetsDir(), "es/cache");
         File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
         if (uuidDirs == null) return null;
         for (File uuidDir : uuidDirs) {

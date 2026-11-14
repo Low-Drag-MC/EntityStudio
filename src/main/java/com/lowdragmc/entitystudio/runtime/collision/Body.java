@@ -283,7 +283,7 @@ public final class Body {
     /**
      * The profile an entity's body answers queries as: a Java override for this entity; else, for an
      * entity of ours, its driving mover's {@code body_shape} ({@code Body} without one); else the data map
-     * {@code entitystudio:body_profile}; else {@code VanillaBody} for something vanilla lets you aim at
+     * {@code es:body_profile}; else {@code VanillaBody} for something vanilla lets you aim at
      * and {@code NoCollision} for the rest. A volume's stand-in part is always {@code NoCollision}.
      */
     public static CollisionProfile profileOf(Entity entity) {
@@ -426,7 +426,7 @@ public final class Body {
      * may deal damage ({@code authority}).
      */
     public static final ESEvent<Entity, Hit> ON_HIT = hitEvent(
-            "entitystudio:body/hit",
+            "es:body/hit",
             "es.event.body.hit",
             "kg.node.es_on_hit",
             (entity, listener) -> Body.of(entity).onHit(listener::accept),
@@ -437,7 +437,7 @@ public final class Body {
      * is already up when they check. Both sides.
      */
     public static final ESEvent<Entity, Hit> ON_TAKE_HIT = hitEvent(
-            "entitystudio:body/take_hit",
+            "es:body/take_hit",
             "es.event.body.take_hit",
             "kg.node.es_on_take_hit",
             (entity, listener) -> Body.of(entity).onTakeHit(listener::accept),
@@ -484,10 +484,7 @@ public final class Body {
      * spawned actor.
      */
     public static final ESEvent<Entity, Overlap> ON_ACTOR_BEGIN_OVERLAP = ESEvent.builder(
-                    "entitystudio:body/actor_begin_overlap",
-                    "es.event.body.actor_begin_overlap",
-                    Entity.class,
-                    Overlap.class)
+                    "es:body/actor_begin_overlap", "es.event.body.actor_begin_overlap", Entity.class, Overlap.class)
             .docs("kg.node.es_on_actor_begin_overlap")
             .category("es.event.category.collision")
             .providedBy("es.event.provider.entity")
@@ -507,10 +504,7 @@ public final class Body {
 
     /** The last pair between this entity and another ended — Unreal's {@code OnActorEndOverlap}. */
     public static final ESEvent<Entity, Overlap> ON_ACTOR_END_OVERLAP = ESEvent.builder(
-                    "entitystudio:body/actor_end_overlap",
-                    "es.event.body.actor_end_overlap",
-                    Entity.class,
-                    Overlap.class)
+                    "es:body/actor_end_overlap", "es.event.body.actor_end_overlap", Entity.class, Overlap.class)
             .docs("kg.node.es_on_actor_end_overlap")
             .category("es.event.category.collision")
             .providedBy("es.event.provider.entity")
@@ -526,7 +520,7 @@ public final class Body {
      */
     public static final ESEvent<Entity, DamageEvents.Incoming> ON_DAMAGE_INCOMING = damageParams(
                     ESEvent.builder(
-                                    "entitystudio:body/damage_incoming",
+                                    "es:body/damage_incoming",
                                     "es.event.body.damage_incoming",
                                     Entity.class,
                                     DamageEvents.Incoming.class)
@@ -547,7 +541,7 @@ public final class Body {
      * mod's spell, told apart by {@code origin}. Server only.
      */
     public static final ESEvent<Entity, DamageEvents.Info> ON_ANY_DAMAGE = damageEvent(
-                    "entitystudio:body/any_damage",
+                    "es:body/any_damage",
                     "es.event.body.any_damage",
                     "kg.node.es_on_damaged",
                     (body, l) -> body.onAnyDamage(l))
@@ -555,7 +549,7 @@ public final class Body {
 
     /** Damage that landed somewhere — Unreal's {@code OnTakePointDamage}; told before any damage. Server only. */
     public static final ESEvent<Entity, DamageEvents.Info> ON_POINT_DAMAGE = damageEvent(
-                    "entitystudio:body/point_damage",
+                    "es:body/point_damage",
                     "es.event.body.point_damage",
                     "kg.node.es_on_point_damage",
                     (body, l) -> body.onPointDamage(l))
@@ -583,7 +577,7 @@ public final class Body {
 
     /** A blast's damage — Unreal's {@code OnTakeRadialDamage}; told before any damage. Server only. */
     public static final ESEvent<Entity, DamageEvents.Info> ON_RADIAL_DAMAGE = damageEvent(
-                    "entitystudio:body/radial_damage",
+                    "es:body/radial_damage",
                     "es.event.body.radial_damage",
                     "kg.node.es_on_radial_damage",
                     (body, l) -> body.onRadialDamage(l))
@@ -603,7 +597,7 @@ public final class Body {
      */
     public static final ESEvent<Entity, DamageEvents.Info> ON_INSTIGATED_ANY_DAMAGE = damageParams(
                     ESEvent.builder(
-                                    "entitystudio:body/instigated_any_damage",
+                                    "es:body/instigated_any_damage",
                                     "es.event.body.instigated_any_damage",
                                     Entity.class,
                                     DamageEvents.Info.class)

@@ -72,7 +72,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
 
     public static final String TYPE = "rigid_body";
     /** What a synced root body is named: how a client tells ours apart ({@link SyncedRigidBodies}) */
-    public static final String BODY_NAME = "entitystudio:rigid_body";
+    public static final String BODY_NAME = "es:rigid_body";
 
     private static final float TICK_SECONDS = 1 / 20f;
     /** Further than this in a tick is a teleport, not a sweep (doc 56 §20.7) */

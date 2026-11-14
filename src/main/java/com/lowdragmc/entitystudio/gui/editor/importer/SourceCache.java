@@ -89,7 +89,7 @@ public final class SourceCache {
     }
 
     public static File sourcesDir() {
-        return new File(LDLib2.getAssetsDir(), "entitystudio/sources");
+        return new File(LDLib2.getAssetsDir(), "es/sources");
     }
 
     public static File cacheDir(String uuid) {
@@ -98,7 +98,7 @@ public final class SourceCache {
 
     /** Where every source's cache folder is: the one {@code cache} folder that is ours to rebuild. */
     public static File cacheRoot() {
-        return new File(LDLib2.getAssetsDir(), "entitystudio/cache");
+        return new File(LDLib2.getAssetsDir(), "es/cache");
     }
 
     /**

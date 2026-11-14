@@ -58,7 +58,7 @@ public class AINodesScenario implements UIScenario {
     private static final String ASSET = "UiTestAINodes";
     private static final String SUBJECT = "AISubject";
     /** Registered by this scenario, as an add-on would: there for the rest of the client's run, used by nobody. */
-    private static final String FILTER = "entitystudio:uitest_wary";
+    private static final String FILTER = "es:uitest_wary";
 
     private static final String AI_MOVE_TO = "aiMoveTo";
     private static final String MOVE_TO_ACTOR = "moveToActor";

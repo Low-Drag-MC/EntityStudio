@@ -16,9 +16,9 @@ public final class ESEditorActions {
         return ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, path);
     }
 
-    public static final String CATEGORY_PLAYBACK = "keymap.category.entitystudio.playback";
-    public static final String CATEGORY_SCENE = "keymap.category.entitystudio.scene";
-    public static final String CATEGORY_SIMULATION = "keymap.category.entitystudio.simulation";
+    public static final String CATEGORY_PLAYBACK = "keymap.category.es.playback";
+    public static final String CATEGORY_SCENE = "keymap.category.es.scene";
+    public static final String CATEGORY_SIMULATION = "keymap.category.es.simulation";
 
     // Playback — act on the transport of whichever pane the author is in
     public static final ResourceLocation PLAY_PAUSE = id("playback.play_pause");

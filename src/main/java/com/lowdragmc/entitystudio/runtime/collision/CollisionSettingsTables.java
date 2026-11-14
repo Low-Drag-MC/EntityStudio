@@ -53,7 +53,7 @@ public final class CollisionSettingsTables {
     public static final String EDITOR = "editor";
 
     /** The import cache and the model files, under the library root; see {@code TagTables.SKIPPED}. */
-    private static final Set<String> SKIPPED = Set.of("entitystudio/cache", "entitystudio/sources");
+    private static final Set<String> SKIPPED = Set.of("es/cache", "es/sources");
 
     /** The paths the last read declared, so that the next can take back a table no longer there. */
     private static Set<String> declared = Set.of();

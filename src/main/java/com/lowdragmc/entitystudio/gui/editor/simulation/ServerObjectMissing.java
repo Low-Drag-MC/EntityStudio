@@ -21,7 +21,7 @@ public record ServerObjectMissing(DebugHierarchyNode row, @Nullable ObjectAddres
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         var note = new Configurator();
-        note.setLabel(Component.translatable("entitystudio.simulation.inspector.server_gone"));
+        note.setLabel(Component.translatable("es.simulation.inspector.server_gone"));
         note.setId("es_runtime_inspector_missing");
         father.addConfigurators(note);
     }

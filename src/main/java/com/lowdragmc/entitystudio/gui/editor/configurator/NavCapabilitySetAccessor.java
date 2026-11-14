@@ -97,7 +97,7 @@ public class NavCapabilitySetAccessor extends TypesAccessor<NavCapabilitySet> {
 
     /**
      * The checkbox's element id: {@code es_nav_capability_} and the capability's id, every character but a letter or
-     * a digit written as {@code _<hex>_} — {@code entitystudio_3a_swim} — so no two ids share one.
+     * a digit written as {@code _<hex>_} — {@code es_3a_swim} — so no two ids share one.
      */
     public static String toggleId(String capabilityId) {
         StringBuilder id = new StringBuilder("es_nav_capability_");

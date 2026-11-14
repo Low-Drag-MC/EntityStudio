@@ -36,7 +36,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * <b>Yunling falls down in the world</b> (doc 56 §20, 5a): {@code /entitystudio_example physics}'s character spawned in front
+ * <b>Yunling falls down in the world</b> (doc 56 §20, 5a): {@code /es example physics}'s character spawned in front
  * of the player, her pose source's bodies put in the client level's physics and simulated — she falls onto the ground and
  * lies there, a push slides her along it and she is still drawn though she has left her entity's box, and let go she stands
  * in her animation again. Her Rigid Body node is switched off while she falls, as a game does in UE (the node's parts
@@ -80,7 +80,7 @@ public class WorldRagdollScenario implements UIScenario {
         s.settleMs(600)
                 .timeoutMs(240_000)
                 .step(
-                        "/entitystudio_example physics",
+                        "/es example physics",
                         ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
                 .check("her character was made", ctx -> !built(ctx).character().isEmpty());
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));

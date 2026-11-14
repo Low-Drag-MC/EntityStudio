@@ -30,7 +30,7 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * The rig this mesh belongs to. Not used for drawing ({@link #bones} is), but what {@link #rebindByName()}
      * searches and the inspector shows as the rig.
      */
-    @Configurable(name = "entitystudio.renderer.root_bone")
+    @Configurable(name = "es.renderer.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
 
     /**
@@ -86,7 +86,7 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * which today means no (doc 35 §6.5). A row because what would change the answer is invisible to the renderer:
      * how many passes a shader pack adds, whether this character moves, whether the frame is CPU-bound.
      */
-    @Configurable(name = "entitystudio.renderer.deform_cache", tips = "entitystudio.renderer.deform_cache.tips")
+    @Configurable(name = "es.renderer.deform_cache", tips = "es.renderer.deform_cache.tips")
     private DeformCacheUsage deformCache = DeformCacheUsage.AUTO;
 
     private ESObject[] resolved = new ESObject[0];

@@ -89,7 +89,7 @@ class TagTablesTest {
                 new GameplayTagTable(List.of(new GameplayTagTable.Entry("state.burning", "")), List.of())));
         // a table in the derived cache is not read, nor one that is not a table
         assertTrue(TagTables.write(
-                root.resolve("entitystudio/cache/abc/hidden.es_tags.nbt").toFile(),
+                root.resolve("es/cache/abc/hidden.es_tags.nbt").toFile(),
                 new GameplayTagTable(List.of(new GameplayTagTable.Entry("should.not.load", "")), List.of())));
         // but a folder of the author's own that is only called cache is theirs, and read
         assertTrue(TagTables.write(

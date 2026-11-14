@@ -647,7 +647,7 @@ tasks.withType(Jar).configureEach {
         // carries their English (gradle/lang.gradle)
         exclude 'META-INF/es-script-members/**'
         // a GameTest's own data — the block tag of an area only NavAreaGameTest registers
-        exclude 'data/entitystudio/tags/block/nav_area/gametest_*'
+        exclude "data/${mod_id}/tags/block/nav_area/gametest_*"
     }
 }
 

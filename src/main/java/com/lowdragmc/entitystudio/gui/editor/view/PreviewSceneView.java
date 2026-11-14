@@ -49,7 +49,7 @@ public class PreviewSceneView extends View {
     private PrefabInstance tree;
 
     public PreviewSceneView() {
-        super("entitystudio.view.preview", Icons.MESH);
+        super("es.view.preview", Icons.MESH);
         sceneEditor.layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);

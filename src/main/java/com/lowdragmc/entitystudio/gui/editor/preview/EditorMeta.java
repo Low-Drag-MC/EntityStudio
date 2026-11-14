@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class EditorMeta {
 
-    static final String FILE = "entitystudio/editor/meta.nbt";
+    static final String FILE = "es/editor/meta.nbt";
     static final String PREVIEW_SKELETON_TAG = "previewSkeleton";
     static final String PREVIEW_ANIMATION_TAG = "previewAnimation";
 

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.HealthBarPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -50,7 +51,7 @@ final class WorldUIFixture {
      * limitation but a confusing thing for the reference screenshots to show.
      */
     static ScenarioBuilder spawnSubject(ScenarioBuilder s) {
-        return spawnSubject(s, "entitystudio:health_bar");
+        return spawnSubject(s, HealthBarPrefab.PREFAB.toString());
     }
 
     /** {@link #spawnSubject(ScenarioBuilder)} with another prefab mounted in the bar's place. */

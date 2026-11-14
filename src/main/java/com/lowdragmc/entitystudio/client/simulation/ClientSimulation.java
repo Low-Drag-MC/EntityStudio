@@ -341,7 +341,7 @@ public final class ClientSimulation {
     private static void refused(@Nullable ESEditor editor, SimulationPayloads.State state) {
         Component why = Component.translatable(state.refusal(), state.refusalArg());
         if (editor != null && editor.isOnScreen() && editor.getModularUI() != null) {
-            Dialog.showNotification("entitystudio.simulation.title", why.getString(), null)
+            Dialog.showNotification("es.simulation.title", why.getString(), null)
                     .show(editor.getModularUI());
         } else if (Minecraft.getInstance().player != null) {
             Minecraft.getInstance().player.displayClientMessage(why, false);
@@ -363,13 +363,13 @@ public final class ClientSimulation {
         int x = (pause.width - PAUSE_BUTTON_WIDTH) / 2;
         int y = bottom + 12;
         if (parked.get() != null) {
-            event.addListener(Button.builder(
-                            Component.translatable("entitystudio.simulation.back_to_editor"), button -> backToEditor())
-                    .bounds(x, Math.min(y, pause.height - 44), PAUSE_BUTTON_WIDTH, 20)
-                    .build());
+            event.addListener(
+                    Button.builder(Component.translatable("es.simulation.back_to_editor"), button -> backToEditor())
+                            .bounds(x, Math.min(y, pause.height - 44), PAUSE_BUTTON_WIDTH, 20)
+                            .build());
             y += 24;
         }
-        event.addListener(Button.builder(Component.translatable("entitystudio.simulation.stop"), button -> {
+        event.addListener(Button.builder(Component.translatable("es.simulation.stop"), button -> {
                     requestStop(null);
                     Minecraft.getInstance().setScreen(null);
                 })

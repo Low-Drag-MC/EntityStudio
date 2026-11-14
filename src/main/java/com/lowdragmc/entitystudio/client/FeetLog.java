@@ -16,7 +16,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * {@code /entitystudio_feetlog <seconds>}: writes the worn character's Foot Placement, every sixth frame, to the
+ * {@code /es feetlog <seconds>}: writes the worn character's Foot Placement, every sixth frame, to the
  * client log — what the body does, what the node saw, what the node put out, where the pose says the bones are. For
  * reading a "the legs are in the ground" report off the machine it happened on, when the scenarios cannot reproduce
  * it.

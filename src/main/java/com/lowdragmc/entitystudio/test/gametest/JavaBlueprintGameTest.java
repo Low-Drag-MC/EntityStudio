@@ -47,7 +47,8 @@ public final class JavaBlueprintGameTest {
     private static final float EPS = 1e-3f;
     private static final int SPINE = 1;
     /** {@code clipLibrary()} answers "a" with spine x=1 and anything else with x=3. */
-    private static final ResourceLocation TEST_ID = ResourceLocation.fromNamespaceAndPath("entitystudio", "test_blend");
+    private static final ResourceLocation TEST_ID =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "test_blend");
 
     private JavaBlueprintGameTest() {}
 

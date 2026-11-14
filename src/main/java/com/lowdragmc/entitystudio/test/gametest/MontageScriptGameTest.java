@@ -50,8 +50,8 @@ import org.joml.Vector2f;
 @GameTestHolder(EntityStudio.MODID)
 public final class MontageScriptGameTest {
 
-    private static final String SCRIPT_REF = "file(./ldlib2/assets/entitystudio/scripts/attack.es_script.nbt)";
-    private static final String MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/attack.es_montage.nbt)";
+    private static final String SCRIPT_REF = "file(./ldlib2/assets/es/scripts/attack.es_script.nbt)";
+    private static final String MONTAGE_REF = "file(./ldlib2/assets/es/montages/attack.es_montage.nbt)";
 
     private MontageScriptGameTest() {}
 
@@ -349,7 +349,7 @@ public final class MontageScriptGameTest {
         helper.succeed();
     }
 
-    private static final String WEAPON_SCRIPT_REF = "file(./ldlib2/assets/entitystudio/scripts/weapon.es_script.nbt)";
+    private static final String WEAPON_SCRIPT_REF = "file(./ldlib2/assets/es/scripts/weapon.es_script.nbt)";
 
     /**
      * The target pin (design doc 24 §12.3), in the one shape that tells "the owner" from "the
@@ -545,7 +545,7 @@ public final class MontageScriptGameTest {
         helper.succeed();
     }
 
-    private static final String OTHER_MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/other.es_montage.nbt)";
+    private static final String OTHER_MONTAGE_REF = "file(./ldlib2/assets/es/montages/other.es_montage.nbt)";
 
     /**
      * Which montages an entry hears. Two montages that share a name and a notify, which a filter comparing only the

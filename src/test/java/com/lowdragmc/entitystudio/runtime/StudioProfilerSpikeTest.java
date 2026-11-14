@@ -8,7 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link StudioProfiler#watchSpikes}: the frame recorder behind {@code /entitystudio_spikes}.
+ * {@link StudioProfiler#watchSpikes}: the frame recorder behind {@code /es spikes}.
  *
  * <p>What is worth pinning is the switch, not the arithmetic: the whole point of the feature is that it is off
  * unless asked and that off is not a cheaper path through the same code.

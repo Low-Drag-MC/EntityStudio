@@ -107,7 +107,7 @@ public final class EditorSimulation {
             return;
         }
         if (!ClientSimulation.canRequest()) {
-            notify("entitystudio.simulation.unavailable");
+            notify("es.simulation.unavailable");
             return;
         }
         if (editor.getCurrentProjectFile() != null && !editor.isCurrentProjectDirty()) {
@@ -119,18 +119,17 @@ public final class EditorSimulation {
         if (ui == null) {
             return;
         }
-        Dialog dialog =
-                Dialog.showCheckBox("entitystudio.simulation.save.title", "entitystudio.simulation.save.info", save -> {
-                    if (save) {
-                        saveThenStart();
-                    }
-                });
+        Dialog dialog = Dialog.showCheckBox("es.simulation.save.title", "es.simulation.save.info", save -> {
+            if (save) {
+                saveThenStart();
+            }
+        });
         dialog.show(ui);
         var buttons = dialog.buttonContainer.getChildren();
         if (buttons.size() == 2
                 && buttons.get(0) instanceof Button confirm
                 && buttons.get(1) instanceof Button reject) {
-            confirm.setText("entitystudio.simulation.save.confirm");
+            confirm.setText("es.simulation.save.confirm");
             reject.setText("ldlib.gui.tips.cancel");
         }
     }
@@ -165,8 +164,7 @@ public final class EditorSimulation {
     private void notify(String message) {
         var ui = editor.getModularUI();
         if (ui != null) {
-            Dialog.showNotification("entitystudio.simulation.title", message, null)
-                    .show(ui);
+            Dialog.showNotification("es.simulation.title", message, null).show(ui);
         }
     }
 }

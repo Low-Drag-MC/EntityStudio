@@ -22,24 +22,24 @@ public final class NavCapabilities {
     private static final List<NavCapability> ORDERED = new CopyOnWriteArrayList<>();
 
     /** Opens a door a hand can open — not an iron one. With {@link #PASS_DOORS}, as vanilla's {@code canOpenDoors}. */
-    public static final NavCapability OPEN_DOORS = register("entitystudio:open_doors");
+    public static final NavCapability OPEN_DOORS = register("es:open_doors");
     /** Opens a fence gate. */
-    public static final NavCapability OPEN_GATES = register("entitystudio:open_gates");
+    public static final NavCapability OPEN_GATES = register("es:open_gates");
     /** Walks through a door that is open. Vanilla's {@code canPassDoors}, on by default there too. */
-    public static final NavCapability PASS_DOORS = register("entitystudio:pass_doors");
+    public static final NavCapability PASS_DOORS = register("es:pass_doors");
     /** Swims across deep water, at its surface. */
-    public static final NavCapability SWIM = register("entitystudio:swim");
+    public static final NavCapability SWIM = register("es:swim");
     /** Climbs ladders, vines and scaffolding. */
-    public static final NavCapability CLIMB = register("entitystudio:climb");
+    public static final NavCapability CLIMB = register("es:climb");
     /** Walks along the bottom of water too deep to keep its head out. */
-    public static final NavCapability WALK_UNDERWATER = register("entitystudio:walk_underwater");
+    public static final NavCapability WALK_UNDERWATER = register("es:walk_underwater");
     /**
      * Flies: while its mover flies, its ways are through the air, not on the ground (doc 59) — on the ground while it
      * walks, as Unreal's navigation goes by how the body moves now; when it takes off or lands is its game's to say.
      */
-    public static final NavCapability FLY = register("entitystudio:fly");
+    public static final NavCapability FLY = register("es:fly");
     /** Dives: while its mover swims, its ways are through the water, up and down as much as along (doc 59 §11). */
-    public static final NavCapability DIVE = register("entitystudio:dive");
+    public static final NavCapability DIVE = register("es:dive");
 
     private NavCapabilities() {}
 

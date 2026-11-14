@@ -218,7 +218,7 @@ public class MoveGraphEditorScenario implements UIScenario {
         // is whole, and that it looks like something. The arc it draws is asserted by
         // MoveGraphAuthoringGameTest, which can integrate it; a screenshot cannot.
         s.group("the worked knock-up example opens and is whole", g -> g.step(
-                        "install it, the way /entitystudio_example knockup does",
+                        "install it, the way /es example knockup does",
                         ctx -> ctx.put(EXAMPLE, KnockUpExample.install(EXAMPLE_ASSET)))
                 .step("open it", ctx -> {
                     ctx.put(EXAMPLE, EsUiTest.openByRef(ctx, MoveGraphResource.INSTANCE, EXAMPLE_ASSET));

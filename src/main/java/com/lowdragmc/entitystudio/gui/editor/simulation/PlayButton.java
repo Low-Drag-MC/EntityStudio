@@ -32,14 +32,14 @@ public final class PlayButton {
                 editor,
                 id,
                 DynamicTexture.of(() -> SimulationState.active() ? STOP : PLAY),
-                "entitystudio.simulation.play.tips",
+                "es.simulation.play.tips",
                 ESEditorActions.SIMULATION_PLAY);
         button.setOnClick(e -> editor.simulation.playOrStop());
         return button;
     }
 
     public static Button resume(ESEditor editor, String id) {
-        Button button = make(editor, id, PLAY, "entitystudio.simulation.resume.tips", ESEditorActions.SIMULATION_PAUSE);
+        Button button = make(editor, id, PLAY, "es.simulation.resume.tips", ESEditorActions.SIMULATION_PAUSE);
         button.setOnClick(e -> ClientSimulation.togglePause());
         return button;
     }

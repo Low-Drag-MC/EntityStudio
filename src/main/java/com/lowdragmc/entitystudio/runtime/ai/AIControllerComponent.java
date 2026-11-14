@@ -110,7 +110,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      * Unreal's says Success (doc 50 §5.5 deviation 2). The server's, where AI runs.
      */
     public static final ESEvent<AIControllerComponent, MoveCompleted> ON_MOVE_COMPLETED = ESEvent.builder(
-                    "entitystudio:ai_controller/move_completed",
+                    "es:ai_controller/move_completed",
                     "es.event.ai_controller.move_completed",
                     AIControllerComponent.class,
                     MoveCompleted.class)

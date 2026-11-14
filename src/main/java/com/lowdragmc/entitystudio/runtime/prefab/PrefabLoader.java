@@ -23,8 +23,8 @@ import org.jetbrains.annotations.Nullable;
  * thing.
  *
  * <pre>{@code
- * entitystudio:character        ->  <assets>/entitystudio/prefabs/character.esprefab
- * entitystudio:mobs/dragon      ->  <assets>/entitystudio/prefabs/mobs/dragon.esprefab
+ * es:character        ->  <assets>/es/prefabs/character.esprefab
+ * es:mobs/dragon      ->  <assets>/es/prefabs/mobs/dragon.esprefab
  * }</pre>
  *
  * <p>The {@code prefabs/} segment and the extension are the loader's business, not part of the id, as with Minecraft's
@@ -222,9 +222,9 @@ public final class PrefabLoader {
     }
 
     /** The namespace anything this mod generates lands in. */
-    public static final String DEFAULT_NAMESPACE = "entitystudio";
+    public static final String DEFAULT_NAMESPACE = EntityStudio.MODID;
 
-    /** {@code entitystudio:<name>} — where a generated or newly-authored prefab goes by default. */
+    /** {@code es:<name>} — where a generated or newly-authored prefab goes by default. */
     public static ResourceLocation defaultId(String name) {
         return ResourceLocation.fromNamespaceAndPath(DEFAULT_NAMESPACE, name);
     }

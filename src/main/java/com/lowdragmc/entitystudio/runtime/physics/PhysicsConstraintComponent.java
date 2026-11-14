@@ -139,7 +139,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      * two bodies go. Not for one broken on purpose ({@code Break Constraint}). Where its bodies run.
      */
     public static final ESEvent<PhysicsConstraintComponent, ConstraintBroken> ON_CONSTRAINT_BROKEN = ESEvent.builder(
-                    "entitystudio:physics_constraint/constraint_broken",
+                    "es:physics_constraint/constraint_broken",
                     "es.event.physics_constraint.constraint_broken",
                     PhysicsConstraintComponent.class,
                     ConstraintBroken.class)
@@ -167,7 +167,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
      */
     public static final ESEvent<PhysicsConstraintComponent, PlasticDeformation> ON_PLASTIC_DEFORMATION =
             ESEvent.builder(
-                            "entitystudio:physics_constraint/plastic_deformation",
+                            "es:physics_constraint/plastic_deformation",
                             "es.event.physics_constraint.plastic_deformation",
                             PhysicsConstraintComponent.class,
                             PlasticDeformation.class)
@@ -565,7 +565,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
                     .createBody(new BodyDef()
                             .type(BodyType.STATIC)
                             .position(at.x, at.y, at.z)
-                            .name("entitystudio:constraint_ground"));
+                            .name("es:constraint_ground"));
         }
         return ground;
     }

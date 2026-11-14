@@ -19,10 +19,10 @@ class NavLinkTest {
     private static final long WATER = NavTestWorld.WATER;
     private static final NavAgent WALKER = NavAgent.HUMANOID;
     private static final NavAgent NON_SWIMMER = NavAgent.HUMANOID.without(NavCapabilities.SWIM);
-    private static final NavCapability WINGS = NavCapabilities.register("entitystudio_test:link_wings");
+    private static final NavCapability WINGS = NavCapabilities.register("es_test:link_wings");
     /** Crossed only by a body with wings. */
-    private static final NavArea GLIDE = NavAreas.register(
-            NavArea.builder("entitystudio_test:link_glide").move().requires(WINGS));
+    private static final NavArea GLIDE =
+            NavAreas.register(NavArea.builder("es_test:link_glide").move().requires(WINGS));
 
     /** Flat ground at y 0 but for a trench x 10..12 its whole length, nothing under it to land on. */
     private static NavTestWorld trench() {
@@ -219,8 +219,8 @@ class NavLinkTest {
         assertNotNull(cheap);
         assertEquals(1, cheap.count(NavPath.LINK), "through the link, not round by the gap");
         assertEquals(12 * 20f / 4.317f, cheap.cost(), 0.5f, "twelve blocks' walk, the link's two among them");
-        NavArea dear = NavAreas.register(
-                NavArea.builder("entitystudio_test:link_dear").move().cost(40f));
+        NavArea dear =
+                NavAreas.register(NavArea.builder("es_test:link_dear").move().cost(40f));
         NavTestWorld dearer = new NavTestWorld()
                 .ground()
                 .fill(10, 1, -8, 10, 3, 29, STONE)

@@ -39,7 +39,7 @@ public final class PreviewSidecarGameTest {
 
     /** A real file under the assets folder, so its path round-trips through {@code IResourcePath.parse}. */
     private static FilePath tempAsset(GameTestHelper helper, String name) {
-        File dir = new File(LDLib2.getAssetsDir(), "entitystudio/gametest_sidecar");
+        File dir = new File(LDLib2.getAssetsDir(), "es/gametest_sidecar");
         assertTrue(helper, "the scratch folder exists", dir.isDirectory() || dir.mkdirs());
         File file = new File(dir, name + ".es_animation.nbt");
         try {
@@ -74,18 +74,13 @@ public final class PreviewSidecarGameTest {
                     ((FilePath) parsed).file.getAbsoluteFile());
 
             assertTrue(helper, "nothing recorded to begin with", !EditorMeta.has(walk));
-            EditorMeta.setPreview(
-                    walk, PreviewSubject.prefab("entitystudio:hfman"), "file(./ldlib2/assets/rig.es_skeleton)");
+            EditorMeta.setPreview(walk, PreviewSubject.prefab("es:hfman"), "file(./ldlib2/assets/rig.es_skeleton)");
             EditorMeta.setPreview(run, PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"), "");
 
             EditorMeta.reload(); // the next read has to come from the file
 
             assertTrue(helper, "walk is recorded", EditorMeta.has(walk));
-            assertEq(
-                    helper,
-                    "walk's subject",
-                    PreviewSubject.prefab("entitystudio:hfman"),
-                    EditorMeta.previewSubject(walk));
+            assertEq(helper, "walk's subject", PreviewSubject.prefab("es:hfman"), EditorMeta.previewSubject(walk));
             assertEq(
                     helper,
                     "walk's skeleton",
@@ -117,13 +112,13 @@ public final class PreviewSidecarGameTest {
         FilePath never = tempAsset(helper, "never");
         FilePath neverEither = tempAsset(helper, "never_either");
         try {
-            EditorMeta.setPreview(before, PreviewSubject.prefab("entitystudio:hfman"), "");
+            EditorMeta.setPreview(before, PreviewSubject.prefab("es:hfman"), "");
             EditorMeta.rename(before, after);
             assertTrue(helper, "the old path has no record", !EditorMeta.has(before));
             assertEq(
                     helper,
                     "the new path has the old record",
-                    PreviewSubject.prefab("entitystudio:hfman"),
+                    PreviewSubject.prefab("es:hfman"),
                     EditorMeta.previewSubject(after));
 
             EditorMeta.rename(never, neverEither);
@@ -144,9 +139,9 @@ public final class PreviewSidecarGameTest {
         FilePath kept = tempAsset(helper, "kept");
         FilePath forgotten = tempAsset(helper, "forgotten");
         try {
-            EditorMeta.setPreview(gone, PreviewSubject.prefab("entitystudio:hfman"), "");
-            EditorMeta.setPreview(kept, PreviewSubject.prefab("entitystudio:hfman"), "");
-            EditorMeta.setPreview(forgotten, PreviewSubject.prefab("entitystudio:hfman"), "");
+            EditorMeta.setPreview(gone, PreviewSubject.prefab("es:hfman"), "");
+            EditorMeta.setPreview(kept, PreviewSubject.prefab("es:hfman"), "");
+            EditorMeta.setPreview(forgotten, PreviewSubject.prefab("es:hfman"), "");
 
             // through the editor: the container forgets on removal
             EditorMeta.forget(forgotten);
@@ -160,7 +155,7 @@ public final class PreviewSidecarGameTest {
 
             // and on demand, without a reload
             FilePath later = tempAsset(helper, "later");
-            EditorMeta.setPreview(later, PreviewSubject.prefab("entitystudio:hfman"), "");
+            EditorMeta.setPreview(later, PreviewSubject.prefab("es:hfman"), "");
             assertTrue(helper, "the second asset file was deleted", later.file.delete());
             assertEq(helper, "pruneDead reports the one that went", 1, EditorMeta.pruneDead());
             assertTrue(helper, "and it is gone", !EditorMeta.has(later));
@@ -200,7 +195,7 @@ public final class PreviewSidecarGameTest {
             assertTrue(
                     helper,
                     "a prefab that is not on disk does not",
-                    !PreviewSubjects.resolves(PreviewSubject.prefab("entitystudio:__never_written__")));
+                    !PreviewSubjects.resolves(PreviewSubject.prefab("es:__never_written__")));
             assertTrue(helper, "nor does nothing", !PreviewSubjects.resolves(PreviewSubject.NONE));
 
             EditorMeta.setPreview(clip, onPrefab, "");
@@ -238,12 +233,12 @@ public final class PreviewSidecarGameTest {
             follower.run();
             assertTrue(helper, "an unchanged choice writes nothing", !EditorMeta.has(clip));
 
-            subject[0] = PreviewSubject.prefab("entitystudio:hfman");
+            subject[0] = PreviewSubject.prefab("es:hfman");
             follower.run();
             assertEq(
                     helper,
                     "a changed subject is written",
-                    PreviewSubject.prefab("entitystudio:hfman"),
+                    PreviewSubject.prefab("es:hfman"),
                     EditorMeta.previewSubject(clip));
 
             skeleton[0] = "file(./ldlib2/assets/rig.es_skeleton)";

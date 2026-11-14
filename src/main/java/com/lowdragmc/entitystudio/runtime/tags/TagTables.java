@@ -34,7 +34,7 @@ public final class TagTables {
      * The import cache and the model files, under the library root — generated and binary, never a table. Those
      * two folders and no other: a folder of an author's own that happens to be called {@code cache} is read.
      */
-    private static final Set<String> SKIPPED = Set.of("entitystudio/cache", "entitystudio/sources");
+    private static final Set<String> SKIPPED = Set.of("es/cache", "es/sources");
 
     private TagTables() {}
 

@@ -16,7 +16,7 @@ public final class NavCapability {
         this.bit = bit;
     }
 
-    /** The registry id, {@code namespace:path} — {@code entitystudio:swim}. */
+    /** The registry id, {@code namespace:path} — {@code es:swim}. */
     public String id() {
         return id;
     }

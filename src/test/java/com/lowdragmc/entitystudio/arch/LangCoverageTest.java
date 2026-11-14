@@ -37,7 +37,7 @@ class LangCoverageTest {
 
     /** Where a translation key can legitimately come from. */
     private static final List<String> LANG_RESOURCES =
-            List.of("/assets/entitystudio/lang/en_us.json", "/assets/ldlib2/lang/en_us.json");
+            List.of("/assets/es/lang/en_us.json", "/assets/ldlib2/lang/en_us.json");
 
     /**
      * Declarations whose captured string is always a translation key, whatever it looks like.

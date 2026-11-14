@@ -36,8 +36,8 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
     private AddComponentLibrary(ESObject object, UIElement host) {
         super(host, Entry::root);
         this.object = object;
-        title.setText("entitystudio.inspector.add_component");
-        tailLabel.setText("entitystudio.inspector.add_component.hint");
+        title.setText("es.inspector.add_component");
+        tailLabel.setText("es.inspector.add_component.hint");
         searchField.setId("es_add_component_search");
         // wider than the graph's default: these rows are words rather than node names, and "Skinned Mesh Renderer"
         // clipped at 150 reads as a different component

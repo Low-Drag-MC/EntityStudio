@@ -29,7 +29,7 @@ class MontageFilterTest {
     void everyProviderIsReadAsAReferenceAndAPlainNameIsNot() {
         assertEquals(MontageFilter.Kind.MONTAGE, MontageFilter.kindOf("file(./montages/attack.nbt)"));
         assertEquals(MontageFilter.Kind.MONTAGE, MontageFilter.kindOf("builtin(attack)"));
-        assertEquals(MontageFilter.Kind.MONTAGE, MontageFilter.kindOf("pack(entitystudio:attack)"));
+        assertEquals(MontageFilter.Kind.MONTAGE, MontageFilter.kindOf("pack(es:attack)"));
         assertEquals(MontageFilter.Kind.NAME, MontageFilter.kindOf("Attack"));
         assertEquals(
                 MontageFilter.Kind.NAME,

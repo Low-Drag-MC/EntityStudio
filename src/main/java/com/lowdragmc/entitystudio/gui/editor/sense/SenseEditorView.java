@@ -36,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class SenseEditorView extends View {
 
-    private static final String VIEW_NAME = "entitystudio.view.sense";
+    private static final String VIEW_NAME = "es.view.sense";
 
     private final SenseDocument document;
     private final SenseGraphEditorView graphEditor;

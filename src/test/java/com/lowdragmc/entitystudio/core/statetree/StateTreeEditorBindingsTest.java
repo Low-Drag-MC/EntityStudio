@@ -42,8 +42,7 @@ class StateTreeEditorBindingsTest {
 
     @BeforeAll
     static void setUp() throws IOException {
-        try (InputStream in =
-                StateTreeEditorBindingsTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
+        try (InputStream in = StateTreeEditorBindingsTest.class.getResourceAsStream("/assets/es/lang/en_us.json")) {
             assertNotNull(in);
             english = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
                     .getAsJsonObject();

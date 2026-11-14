@@ -293,7 +293,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             // asleep, and moved without waking (doc 56 §19.9): awake, every collider that moved was stepped three
             // times a tick for nothing a query needs — 0.85 µs a tick each
             com.lowdragmc.minebox3d.physics.Body body = world.createBody(
-                    new BodyDef().type(BodyType.KINEMATIC).awake(false).name("entitystudio:collider"));
+                    new BodyDef().type(BodyType.KINEMATIC).awake(false).name("es:collider"));
             // what a kinematic body wants already; said, because a hurt box streaming terrain is a cost per mob
             LevelBodies.setNeedsTerrain(body, false);
             LevelBodies.setPushedByEntities(body, false);
@@ -390,7 +390,7 @@ public final class MineBox3DBackend implements CollisionBackend {
                 return null;
             }
             com.lowdragmc.minebox3d.physics.Body body =
-                    world.createBody(new BodyDef().type(BodyType.KINEMATIC).name("entitystudio:solid_collider"));
+                    world.createBody(new BodyDef().type(BodyType.KINEMATIC).name("es:solid_collider"));
             LevelBodies.setNeedsTerrain(body, false);
             LevelBodies.setPushedByEntities(body, false);
             LevelBodies.setIgnoredEntity(body, ignored);

@@ -39,10 +39,10 @@ public final class RuntimeSettingsView extends View {
     private WeakReference<LocalPlayer> lookedAs = new WeakReference<>(null);
 
     public RuntimeSettingsView() {
-        super("entitystudio.view.runtime_settings", Icons.SETTINGS);
+        super("es.view.runtime_settings", Icons.SETTINGS);
         setId(ID);
         layout(l -> l.flexDirection(FlexDirection.COLUMN));
-        idleAs("entitystudio.simulation.settings.idle");
+        idleAs("es.simulation.settings.idle");
         idle.textStyle(
                 style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).adaptiveWidth(false));
         idle.layout(l -> {
@@ -93,8 +93,8 @@ public final class RuntimeSettingsView extends View {
     public void letGo() {
         idleAs(
                 SimulationState.active() && !Minecraft.getInstance().hasSingleplayerServer()
-                        ? "entitystudio.simulation.settings.remote"
-                        : "entitystudio.simulation.settings.idle");
+                        ? "es.simulation.settings.remote"
+                        : "es.simulation.settings.idle");
         idle.setDisplay(true);
         if (shown != null) {
             shown = null;

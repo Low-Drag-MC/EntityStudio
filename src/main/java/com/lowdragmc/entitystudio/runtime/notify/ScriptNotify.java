@@ -94,7 +94,7 @@ public final class ScriptNotify extends ConfiguredInstantNotify implements Relab
         runner.run(ctx, script);
     }
 
-    /** {@code entitystudio:scripts/footstep} → {@code footstep}: what fits on a bar. */
+    /** {@code es:scripts/footstep} → {@code footstep}: what fits on a bar. */
     static String lastSegment(String ref) {
         int slash = ref.lastIndexOf('/');
         int colon = ref.lastIndexOf(':');

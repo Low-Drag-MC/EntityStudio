@@ -36,7 +36,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The watcher, played</b> (doc 50 §6, doc 52 §3.10) — {@code /entitystudio_example watcher}'s NPC in the world: standing
+ * <b>The watcher, played</b> (doc 50 §6, doc 52 §3.10) — {@code /es example watcher}'s NPC in the world: standing
  * with its back to the player it has not seen them; the player walks round in front of it and it comes to them, walking on
  * the sword character's blueprint; looked at with {@code F3 + E}, its card says it perceives them, and its cone and
  * hearing ring are drawn round it.

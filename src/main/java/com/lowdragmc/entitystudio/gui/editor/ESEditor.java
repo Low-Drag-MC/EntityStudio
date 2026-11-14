@@ -89,7 +89,7 @@ public class ESEditor extends Editor {
 
     public final GameView gameView = new GameView(this);
     /** The running world's Hierarchy, beside the document's (doc 63 §11.8). */
-    public final View runtimeView = new View("entitystudio.view.runtime", ESIcons.RUNTIME);
+    public final View runtimeView = new View("es.view.runtime", ESIcons.RUNTIME);
     /** The simulation's player, world, speed and rules, beside the Runtime pane (doc 63 §11.20). */
     public final RuntimeSettingsView runtimeSettingsView = new RuntimeSettingsView();
     /** What the Runtime pane shows, and a live tab per component opened from it — beside the Inspector. */
@@ -637,7 +637,7 @@ public class ESEditor extends Editor {
                                         : Component.translatable(candidate.translationKey())));
         copy.setId("es_runtime_copy");
         copy.layout(l -> l.height(14).flexShrink(0));
-        copy.style(style -> style.tooltips(Component.translatable("entitystudio.simulation.copy.tips")))
+        copy.style(style -> style.tooltips(Component.translatable("es.simulation.copy.tips")))
                 .moveInlineAsDefault();
         runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
         runtimeView.addChildren(copy, runtime.hierarchyContent());
@@ -753,15 +753,14 @@ public class ESEditor extends Editor {
             return;
         }
         askingReload = true;
-        Dialog.showCheckBox(
-                        "entitystudio.prefab.changed_on_disk", "entitystudio.prefab.changed_on_disk.ask", reload -> {
-                            askingReload = false;
-                            if (reload) {
-                                reloadDocument(file);
-                            } else {
-                                diskTag = onDisk;
-                            }
-                        })
+        Dialog.showCheckBox("es.prefab.changed_on_disk", "es.prefab.changed_on_disk.ask", reload -> {
+                    askingReload = false;
+                    if (reload) {
+                        reloadDocument(file);
+                    } else {
+                        diskTag = onDisk;
+                    }
+                })
                 .show(getModularUI());
     }
 
@@ -1314,7 +1313,7 @@ public class ESEditor extends Editor {
                             ResourceLocation id = PrefabLoader.idFor(target);
                             if (id == null) {
                                 Dialog.showNotification(
-                                                "entitystudio.prefab.bad_name",
+                                                "es.prefab.bad_name",
                                                 PrefabLoader.NAMING_RULE,
                                                 () -> saveAsProject(initial, onFinish))
                                         .show(getModularUI());
@@ -1322,8 +1321,8 @@ public class ESEditor extends Editor {
                             }
                             if (prefabs.wouldHoldItselfAs(id)) {
                                 Dialog.showNotification(
-                                                "entitystudio.prefab.nesting",
-                                                "entitystudio.prefab.save_as.cyclic",
+                                                "es.prefab.nesting",
+                                                "es.prefab.save_as.cyclic",
                                                 () -> saveAsProject(initial, onFinish))
                                         .show(getModularUI());
                                 return;

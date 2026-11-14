@@ -33,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
  *       {@code __white_icon__} (ore: {@code button.__white_icon__ > .__icon__ { color: #222 }}) — an icon set as the
  *       button's own texture keeps its white on ore's light button face ({@link #iconButton});</li>
  *   <li>ore draws a configurator group's header line light and darkens only the group's own title; anything else put on
- *       the line keeps the white text of a dark pane ({@link #HEADER_TEXT}, in {@code entitystudio:lss/ore.lss}).</li>
+ *       the line keeps the white text of a dark pane ({@link #HEADER_TEXT}, in {@code es:lss/ore.lss}).</li>
  * </ul>
  */
 public final class StateTreeWidgets {

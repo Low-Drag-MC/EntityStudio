@@ -466,7 +466,7 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Which prefab this object belongs to, by id — {@code entitystudio:character}: the answer to "what is this
+     * Which prefab this object belongs to, by id — {@code es:character}: the answer to "what is this
      * thing I just found".
      *
      * @return the id; empty for a tree built in code, or none

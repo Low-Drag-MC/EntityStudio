@@ -139,15 +139,11 @@ public final class NestedPrefabEditing {
         }
         ESObject placed = PrefabUtility.instantiatePrefab(parent, prefab, library);
         if (placed == null) {
-            tell(
-                    "entitystudio.prefab.nesting",
-                    Component.translatable("entitystudio.prefab.nesting.unreadable", prefab.toString()));
+            tell("es.prefab.nesting", Component.translatable("es.prefab.nesting.unreadable", prefab.toString()));
             return null;
         }
         int index = placed.siblingIndex();
-        push(
-                "entitystudio.prefab.history.instantiate",
-                EditAction.of(() -> attach(placed, parent, index), () -> detach(placed)));
+        push("es.prefab.history.instantiate", EditAction.of(() -> attach(placed, parent, index), () -> detach(placed)));
         select(placed);
         return placed;
     }
@@ -160,14 +156,12 @@ public final class NestedPrefabEditing {
         }
         ESObject built = PrefabBuilder.instantiate(parent, source, true);
         if (built == null) {
-            tell(
-                    "entitystudio.prefab.nesting",
-                    Component.translatable("entitystudio.hierarchy.source_empty", source.fileName()));
+            tell("es.prefab.nesting", Component.translatable("es.hierarchy.source_empty", source.fileName()));
             return null;
         }
         int index = built.siblingIndex();
         push(
-                "entitystudio.hierarchy.history.instantiate_source",
+                "es.hierarchy.history.instantiate_source",
                 EditAction.of(() -> attach(built, parent, index), () -> detach(built)));
         select(built);
         return built;
@@ -181,12 +175,12 @@ public final class NestedPrefabEditing {
         }
         ESObject built = PrefabBuilder.instantiate(parent, skeleton, name);
         if (built == null) {
-            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.hierarchy.skeleton_empty", name));
+            tell("es.prefab.nesting", Component.translatable("es.hierarchy.skeleton_empty", name));
             return null;
         }
         int index = built.siblingIndex();
         push(
-                "entitystudio.hierarchy.history.instantiate_skeleton",
+                "es.hierarchy.history.instantiate_skeleton",
                 EditAction.of(() -> attach(built, parent, index), () -> detach(built)));
         select(built);
         return built;
@@ -210,9 +204,7 @@ public final class NestedPrefabEditing {
         }
         ESObject copy = PrefabUtility.duplicate(object, library());
         int index = object.siblingIndex() + 1;
-        push(
-                "entitystudio.hierarchy.history.duplicate",
-                EditAction.of(() -> attach(copy, parent, index), () -> detach(copy)));
+        push("es.hierarchy.history.duplicate", EditAction.of(() -> attach(copy, parent, index), () -> detach(copy)));
         select(copy);
         return copy;
     }
@@ -242,18 +234,15 @@ public final class NestedPrefabEditing {
             for (ResourceLocation prefab : held) {
                 if (PrefabUtility.wouldNest(document, prefab, library)) {
                     tell(
-                            "entitystudio.prefab.nesting",
-                            Component.translatable(
-                                    "entitystudio.prefab.nesting.cyclic", prefab.toString(), document.toString()));
+                            "es.prefab.nesting",
+                            Component.translatable("es.prefab.nesting.cyclic", prefab.toString(), document.toString()));
                     return null;
                 }
             }
         }
         ESObject pasted = PrefabUtility.duplicate(copied, library);
         int index = parent.childObjects().size();
-        push(
-                "entitystudio.hierarchy.history.paste",
-                EditAction.of(() -> attach(pasted, parent, index), () -> detach(pasted)));
+        push("es.hierarchy.history.paste", EditAction.of(() -> attach(pasted, parent, index), () -> detach(pasted)));
         select(pasted);
         return pasted;
     }
@@ -269,9 +258,7 @@ public final class NestedPrefabEditing {
         int index = object.siblingIndex();
         boolean selected = editor.selectedObject() != null
                 && (editor.selectedObject() == object || editor.selectedObject().isDescendantOf(object));
-        push(
-                "entitystudio.hierarchy.history.remove",
-                EditAction.of(() -> detach(object), () -> attach(object, parent, index)));
+        push("es.hierarchy.history.remove", EditAction.of(() -> detach(object), () -> attach(object, parent, index)));
         if (selected) {
             select(parent); // nothing may keep editing what is no longer in the document
         }
@@ -285,9 +272,7 @@ public final class NestedPrefabEditing {
         }
         ESObject child = new ESObject("Object");
         int index = parent.childObjects().size();
-        push(
-                "entitystudio.hierarchy.history.add_child",
-                EditAction.of(() -> attach(child, parent, index), () -> detach(child)));
+        push("es.hierarchy.history.add_child", EditAction.of(() -> attach(child, parent, index), () -> detach(child)));
         return child;
     }
 
@@ -296,12 +281,12 @@ public final class NestedPrefabEditing {
     public void revertProperty(ESObject object, @Nullable ESComponent component, List<String> path) {
         recordObject(
                 object,
-                "entitystudio.prefab.history.revert",
+                "es.prefab.history.revert",
                 () -> PrefabUtility.revertPropertyOverride(object, component, path));
     }
 
     public void revertObject(ESObject object) {
-        recordObject(object, "entitystudio.prefab.history.revert", () -> PrefabUtility.revertObjectOverride(object));
+        recordObject(object, "es.prefab.history.revert", () -> PrefabUtility.revertObjectOverride(object));
     }
 
     public void revertAddedComponent(ESComponent component) {
@@ -316,7 +301,7 @@ public final class NestedPrefabEditing {
             return;
         }
         push(
-                "entitystudio.prefab.history.revert",
+                "es.prefab.history.revert",
                 EditAction.of(
                         () -> {
                             ESComponent live = owner.componentById(id);
@@ -340,7 +325,7 @@ public final class NestedPrefabEditing {
             return;
         }
         push(
-                "entitystudio.prefab.history.revert",
+                "es.prefab.history.revert",
                 EditAction.of(
                         () -> {
                             if (object.componentById(componentId) == null) {
@@ -366,7 +351,7 @@ public final class NestedPrefabEditing {
             return;
         }
         push(
-                "entitystudio.prefab.history.revert",
+                "es.prefab.history.revert",
                 EditAction.of(() -> detach(object), () -> attach(object, parent, index)),
                 false);
     }
@@ -379,7 +364,7 @@ public final class NestedPrefabEditing {
         ESObject parent = restored.parent();
         int index = restored.siblingIndex();
         push(
-                "entitystudio.prefab.history.revert",
+                "es.prefab.history.revert",
                 EditAction.of(() -> attach(restored, parent, index), () -> detach(restored)),
                 false);
         select(restored);
@@ -402,7 +387,7 @@ public final class NestedPrefabEditing {
             return;
         }
         Map<ESObject, ESObject> replaced = Map.of(instanceRoot, placed);
-        push("entitystudio.prefab.history.revert_all", swaps(replaced), false);
+        push("es.prefab.history.revert_all", swaps(replaced), false);
         afterSwap(replaced, unfolded);
     }
 
@@ -466,8 +451,8 @@ public final class NestedPrefabEditing {
         PrefabUtility.ApplyResult result = operation.apply(library);
         if (!result.applied()) {
             tell(
-                    "entitystudio.prefab.apply.title",
-                    Component.translatable("entitystudio.prefab.apply.refused", target.toString(), result.refused()));
+                    "es.prefab.apply.title",
+                    Component.translatable("es.prefab.apply.refused", target.toString(), result.refused()));
             return;
         }
         CompoundTag after = library.read(target);
@@ -478,7 +463,7 @@ public final class NestedPrefabEditing {
         }
         EditAction swaps = swaps(replaced);
         push(
-                "entitystudio.prefab.history.apply",
+                "es.prefab.history.apply",
                 EditAction.of(
                         () -> {
                             rewrite(library, target, before, after);
@@ -507,9 +492,8 @@ public final class NestedPrefabEditing {
         }
         if (!Objects.equals(library.read(target), from)) {
             tell(
-                    "entitystudio.prefab.apply.title",
-                    Component.translatable(
-                            "entitystudio.prefab.apply.changed_since", PrefabLoader.displayName(target)));
+                    "es.prefab.apply.title",
+                    Component.translatable("es.prefab.apply.changed_since", PrefabLoader.displayName(target)));
             return;
         }
         library.write(target, to);
@@ -531,7 +515,7 @@ public final class NestedPrefabEditing {
         conversion(
                 instanceRoot,
                 PrefabUtility.replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, settings, library),
-                "entitystudio.prefab.history.replace",
+                "es.prefab.history.replace",
                 unfolded,
                 null);
     }
@@ -546,14 +530,14 @@ public final class NestedPrefabEditing {
             return;
         }
         if (plain == editor.prefabRoot()) {
-            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.convert.root_refused"));
+            tell("es.prefab.nesting", Component.translatable("es.prefab.convert.root_refused"));
             return;
         }
         Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
         conversion(
                 plain,
                 PrefabUtility.convertToPrefabInstance(plain, prefab, settings, library),
-                "entitystudio.prefab.history.convert",
+                "es.prefab.history.convert",
                 unfolded,
                 null);
     }
@@ -570,9 +554,7 @@ public final class NestedPrefabEditing {
         }
         ResourceLocation id = newPrefabId(object.name(), directory, library);
         if (id == null) {
-            tell(
-                    "entitystudio.prefab.create.title",
-                    Component.translatable("entitystudio.prefab.create.outside", directory.getName()));
+            tell("es.prefab.create.title", Component.translatable("es.prefab.create.outside", directory.getName()));
             return;
         }
         if (PrefabUtility.isOutermostInstanceRoot(object)
@@ -599,7 +581,7 @@ public final class NestedPrefabEditing {
         conversion(
                 object,
                 PrefabUtility.saveAsPrefabAssetAndConnect(object, id, original, library),
-                "entitystudio.prefab.history.create",
+                "es.prefab.history.create",
                 unfolded,
                 links);
     }
@@ -627,18 +609,18 @@ public final class NestedPrefabEditing {
             return;
         }
         var dialog = new Dialog();
-        dialog.setTitle("entitystudio.prefab.create.title");
+        dialog.setTitle("es.prefab.create.title");
         dialog.addContent(new Label()
                 .textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))
-                .setText("entitystudio.prefab.create.ask")
+                .setText("es.prefab.create.ask")
                 .layout(layout -> layout.widthPercent(100)));
-        var original = new Button().setText("entitystudio.prefab.create.original");
+        var original = new Button().setText("es.prefab.create.original");
         original.setId("es_create_original");
         original.setOnClick(e -> {
             dialog.close();
             chosen.accept(true);
         });
-        var variant = new Button().setText("entitystudio.prefab.create.variant");
+        var variant = new Button().setText("es.prefab.create.variant");
         variant.setId("es_create_variant");
         variant.setOnClick(e -> {
             dialog.close();
@@ -664,9 +646,8 @@ public final class NestedPrefabEditing {
             Set<UUID> unfolded,
             @Nullable Map<ESObject, PrefabLink> linksBefore) {
         if (!result.converted()) {
-            String refusal =
-                    linksBefore != null ? "entitystudio.prefab.create.refused" : "entitystudio.prefab.replace.refused";
-            tell("entitystudio.prefab.nesting", Component.translatable(refusal, original.name(), result.refused()));
+            String refusal = linksBefore != null ? "es.prefab.create.refused" : "es.prefab.replace.refused";
+            tell("es.prefab.nesting", Component.translatable(refusal, original.name(), result.refused()));
             return;
         }
         ESObject placed = result.root();
@@ -711,7 +692,7 @@ public final class NestedPrefabEditing {
             return;
         }
         Dialog.showFileDialog(
-                        "entitystudio.prefab.replace.pick",
+                        "es.prefab.replace.pick",
                         PrefabLoader.assetsRoot(),
                         true,
                         Dialog.suffixFilter(PrefabFile.EXTENSION),
@@ -728,9 +709,8 @@ public final class NestedPrefabEditing {
         ResourceLocation document = documentId();
         if (document != null && PrefabUtility.wouldNest(document, prefab, library)) {
             tell(
-                    "entitystudio.prefab.nesting",
-                    Component.translatable(
-                            "entitystudio.prefab.nesting.cyclic", prefab.toString(), document.toString()));
+                    "es.prefab.nesting",
+                    Component.translatable("es.prefab.nesting.cyclic", prefab.toString(), document.toString()));
             return true;
         }
         return false;
@@ -768,7 +748,7 @@ public final class NestedPrefabEditing {
         PrefabUtility.unpackPrefabInstance(instanceRoot, completely, library());
         Map<ESObject, PrefabLink> after = links(instanceRoot);
         push(
-                completely ? "entitystudio.prefab.history.unpack_completely" : "entitystudio.prefab.history.unpack",
+                completely ? "es.prefab.history.unpack_completely" : "es.prefab.history.unpack",
                 EditAction.of(() -> relink(after), () -> relink(before)),
                 false);
         InspectorRefresh.request();
@@ -781,7 +761,7 @@ public final class NestedPrefabEditing {
         }
         PrefabInstanceHandle.Unused kept = handle.unused();
         push(
-                "entitystudio.prefab.history.remove_unused",
+                "es.prefab.history.remove_unused",
                 EditAction.of(
                         () -> PrefabUtility.removeUnusedOverrides(instanceRoot), () -> handle.restoreUnused(kept)));
     }
@@ -814,7 +794,7 @@ public final class NestedPrefabEditing {
         EditAction swaps = swaps(replaced);
         Object[] entry = {null};
         push(
-                "entitystudio.prefab.history.refresh",
+                "es.prefab.history.refresh",
                 EditAction.of(swaps::execute, () -> {
                     swaps.undo();
                     for (ESObject old : replaced.keySet()) {

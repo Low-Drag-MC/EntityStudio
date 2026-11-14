@@ -534,7 +534,7 @@ public class DebuggerScenario implements UIScenario {
         s.timeoutMs(20_000).waitUntil("the mover's tab says what it stands on, and where on it", ctx -> {
             window().refreshForTests();
             String text = window().tabTextForTests(at(ctx, BODY, MovementComponent.class));
-            return text.contains("entitystudio:entity")
+            return text.contains("es:entity")
                     && text.contains("on it at")
                     && text.contains("base captured")
                     && text.contains("after the level");

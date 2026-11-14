@@ -37,7 +37,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class StateTreeGraphNodeEditorView extends View {
 
-    private static final String VIEW_NAME = "entitystudio.view.state_tree_node";
+    private static final String VIEW_NAME = "es.view.state_tree_node";
 
     private final StateTreeGraphNodeDocument document;
     private final StateTreeGraphNodeGraphView graphEditor;

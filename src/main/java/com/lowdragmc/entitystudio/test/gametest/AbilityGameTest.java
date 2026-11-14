@@ -2020,7 +2020,7 @@ public class AbilityGameTest {
         helper.succeed();
     }
 
-    private static final String MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/swing.es_montage.nbt)";
+    private static final String MONTAGE_REF = "file(./ldlib2/assets/es/montages/swing.es_montage.nbt)";
 
     /**
      * A body with a resolved blueprint, so a montage really plays and really ends.
@@ -2260,7 +2260,7 @@ public class AbilityGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel play = addFunction(model, PlayMontageAndWaitTask.class, "playMontageAndWait", new Vector2f(300, 0));
-        setInputConstant(play, "montageToPlay", "file(./ldlib2/assets/entitystudio/montages/nowhere.es_montage.nbt)");
+        setInputConstant(play, "montageToPlay", "file(./ldlib2/assets/es/montages/nowhere.es_montage.nbt)");
         wire(model, activate, "next", play, "trigger");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);

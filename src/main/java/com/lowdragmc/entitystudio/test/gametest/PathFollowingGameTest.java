@@ -289,10 +289,10 @@ public final class PathFollowingGameTest {
     @GameTest(template = "nav_area", batch = "navigation_openables", timeoutTicks = 900)
     @PrefixGameTestTemplate(false)
     public static void opensAnAddOnsDoorAsItsOpenableSays(GameTestHelper helper) {
-        NavCapability keycard = NavCapabilities.register("entitystudio:gametest_keycard");
-        NavArea swipe = NavAreas.register(
-                NavArea.builder("entitystudio:gametest_swipe").move().requires(keycard));
-        NavOpenables.register("entitystudio:gametest_cherry_doors", new NavOpenable() {
+        NavCapability keycard = NavCapabilities.register("es:gametest_keycard");
+        NavArea swipe =
+                NavAreas.register(NavArea.builder("es:gametest_swipe").move().requires(keycard));
+        NavOpenables.register("es:gametest_cherry_doors", new NavOpenable() {
             @Override
             public boolean matches(BlockState state) {
                 return state.is(Blocks.CHERRY_DOOR);
@@ -395,7 +395,7 @@ public final class PathFollowingGameTest {
     @GameTest(template = "nav_area", batch = "navigation_openables_broken")
     @PrefixGameTestTemplate(false)
     public static void anAddOnsOpenableThatThrowsIsContained(GameTestHelper helper) {
-        NavOpenables.register("entitystudio:gametest_broken_gates", new NavOpenable() {
+        NavOpenables.register("es:gametest_broken_gates", new NavOpenable() {
             @Override
             public boolean matches(BlockState state) {
                 if (state.is(Blocks.WARPED_FENCE_GATE)) {
@@ -495,8 +495,7 @@ public final class PathFollowingGameTest {
     @PrefixGameTestTemplate(false)
     public static void anOpenableOpenedAsNoMoveWalkedIsRefused(GameTestHelper helper) {
         for (NavArea area : List.of(NavAreas.DEFAULT, NavAreas.SWIM, NavAreas.DOORWAY, NavAreas.UNDERWATER)) {
-            String id = "entitystudio:gametest_opened_as_"
-                    + area.id().substring(area.id().indexOf(':') + 1);
+            String id = "es:gametest_opened_as_" + area.id().substring(area.id().indexOf(':') + 1);
             try {
                 NavOpenables.register(id, gateOpenedAs(area));
                 helper.fail("an openable opened as " + area.id() + " was registered");
@@ -505,7 +504,7 @@ public final class PathFollowingGameTest {
             }
         }
         helper.assertTrue(
-                NavOpenables.register("entitystudio:gametest_opened_as_jump", gateOpenedAs(NavAreas.JUMP))
+                NavOpenables.register("es:gametest_opened_as_jump", gateOpenedAs(NavAreas.JUMP))
                                 .area()
                         == NavAreas.JUMP,
                 "a kind of move walked is: a jump's");

@@ -42,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class CalculationEditorView extends View {
 
-    private static final String VIEW_NAME = "entitystudio.view.calculation";
+    private static final String VIEW_NAME = "es.view.calculation";
 
     private final CalculationDocument document;
     private final CalculationGraphEditorView graphEditor;

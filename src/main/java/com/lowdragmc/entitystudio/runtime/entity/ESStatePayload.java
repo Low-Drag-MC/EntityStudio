@@ -10,8 +10,8 @@ import net.minecraft.resources.ResourceLocation;
  * Component state for every entity one player needs told about this tick.
  *
  * <p>Many entities per message, not one each. A mod payload is dispatched by name: {@code CustomPacketPayload}'s codec
- * writes the twenty-eight characters of {@code entitystudio:component_state} before a byte of ours, and with the state
- * a delta of the fields that moved (twenty-odd bytes for a landing) the channel name would be over half the packet.
+ * writes the eighteen characters of {@code es:component_state} before a byte of ours, and with the state a delta of
+ * the fields that moved (twenty-odd bytes for a landing) the channel name would be nearly half the packet.
  * Vanilla's own packets use a one-byte id and so never meet this. And {@code CompressionEncoder} leaves anything under
  * {@code network-compression-threshold} (256 by default) uncompressed, which a per-entity packet always is; a bundle
  * crosses it, and deflates well (a hundred entities that just started walking carry the same mode id).

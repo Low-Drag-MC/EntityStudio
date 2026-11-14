@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.tags;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
@@ -20,7 +21,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTags;
  */
 public final class EsGameplayTags {
 
-    private static final String SOURCE = "entitystudio";
+    private static final String SOURCE = EntityStudio.MODID;
 
     public static final GameplayTag ABILITY = GameplayTag.of("ability");
     public static final GameplayTag STATE = GameplayTag.of("state");

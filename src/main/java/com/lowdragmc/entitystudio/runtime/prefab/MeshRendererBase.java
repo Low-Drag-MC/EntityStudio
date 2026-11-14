@@ -55,7 +55,7 @@ import org.joml.Vector4f;
  */
 public abstract class MeshRendererBase extends ESComponent implements BoundedRenderer {
 
-    @Configurable(name = "entitystudio.renderer.mesh")
+    @Configurable(name = "es.renderer.mesh")
     @ESAssetRef(ESAssetKinds.MESH_ID)
     private AssetRef mesh = AssetRef.EMPTY;
 
@@ -862,24 +862,24 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
                         }
                     }));
             father.addConfigurator(overlayRows(
-                    "entitystudio.renderer.slot_overlays",
-                    "entitystudio.renderer.slot_overlays.tips",
+                    "es.renderer.slot_overlays",
+                    "es.renderer.slot_overlays.tips",
                     () -> s < slotOverlays.size() ? slotOverlays.get(s).materials() : List.of(),
                     list -> setOverlayMaterials(list, true, s)));
         }
         father.addConfigurator(overlayRows(
-                "entitystudio.renderer.overlay_materials",
-                "entitystudio.renderer.overlay_materials.tips",
+                "es.renderer.overlay_materials",
+                "es.renderer.overlay_materials.tips",
                 () -> overlayMaterials,
                 list -> setOverlayMaterials(list, false, 0)));
         NumberConfigurator distance = new NumberConfigurator(
-                "entitystudio.renderer.overlay_max_draw_distance",
+                "es.renderer.overlay_max_draw_distance",
                 () -> overlayMaxDrawDistance,
                 value -> setOverlayMaterialMaxDrawDistance(value.floatValue()),
                 0f,
                 true);
         distance.setRange(0f, 1024f);
-        father.addConfigurator(distance.setTips("entitystudio.renderer.overlay_max_draw_distance.tips"));
+        father.addConfigurator(distance.setTips("es.renderer.overlay_max_draw_distance.tips"));
         addMorphRows(father);
     }
 
@@ -923,7 +923,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
                     name, () -> morphWeight(name), value -> setMorphWeight(name, value.floatValue()), 0f, false);
             row.setRange(0f, 1f);
             if (isCurveDriven(name)) {
-                row.setTips(Component.translatable("entitystudio.renderer.morph.curve_driven"));
+                row.setTips(Component.translatable("es.renderer.morph.curve_driven"));
             }
             father.addConfigurator(row);
         }

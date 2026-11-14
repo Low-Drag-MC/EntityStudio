@@ -33,11 +33,11 @@ class TranslationTest {
     /** {@code TranslatableContents.FORMAT_PATTERN}. */
     private static final Pattern FORMAT = Pattern.compile("%(?:(\\d+)\\$)?([A-Za-z%]|$)");
 
-    private static final Path LANG_DIR = Path.of("src/main/resources/assets/entitystudio/lang");
+    private static final Path LANG_DIR = Path.of("src/main/resources/assets/es/lang");
 
     @Test
     void everyTranslationTakesTheArgumentsItsEnglishTakes() throws IOException {
-        JsonObject english = read(TranslationTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json"));
+        JsonObject english = read(TranslationTest.class.getResourceAsStream("/assets/es/lang/en_us.json"));
         assertTrue(
                 english.keySet().stream().anyMatch(key -> key.startsWith("es.member.")),
                 "the English on the classpath is the jar's, with the script members' in it");

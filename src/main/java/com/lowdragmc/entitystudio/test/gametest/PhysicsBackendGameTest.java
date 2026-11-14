@@ -782,7 +782,7 @@ public final class PhysicsBackendGameTest {
                 send(p, walker, sent, 1, null);
             } else if (t == starvedAt[0] + 4) {
                 helper.assertTrue(frame == sent[0] - 2, "two waiting: the next of the client's, none lost: " + ran);
-                send(p, walker, sent, 1, "entitystudio:not_its_mode");
+                send(p, walker, sent, 1, "es:not_its_mode");
                 heldAt[0] = t;
             } else if (t == heldAt[0] + 2) {
                 helper.assertTrue(frame == sent[0] - 1, "the claim of another mode run, uncorrected: " + ran);

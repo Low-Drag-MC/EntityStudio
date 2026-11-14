@@ -192,7 +192,7 @@ public final class AssetLookup {
      * Forgets when the providers last rescanned, so the very next lookup really does look. The throttle exists
      * because resolving references happens every frame, and it means that for half a second after something writes
      * assets to disk the library still answers from before the write: invisible in the editor, fatal to code that
-     * imports and then immediately builds from what it imported ({@code /entitystudio_example}). Callers that wrote
+     * imports and then immediately builds from what it imported ({@code /es example}). Callers that wrote
      * assets say so here.
      */
     public static synchronized void invalidate() {

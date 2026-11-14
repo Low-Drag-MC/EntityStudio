@@ -528,7 +528,7 @@ public final class ScriptMembers {
         WarnOnce.warn(
                 "script-table-missing:" + owner,
                 "{} has @ScriptCallable / @ScriptProperty members but no "
-                        + "member table, so scripts cannot see them — its mod has to be built with entitystudio's script "
+                        + "member table, so scripts cannot see them — its mod has to be built with EntityStudio's script "
                         + "processor as an annotation processor (doc 47)",
                 owner);
     }

@@ -165,7 +165,7 @@ public final class GameView extends View {
     private KeyChord shownRelease;
 
     public GameView(ESEditor editor) {
-        super("entitystudio.view.game", ESIcons.TRANSPORT_PLAY);
+        super("es.view.game", ESIcons.TRANSPORT_PLAY);
         this.editor = editor;
         setId(ID);
         // the frame and its input are the game window's
@@ -175,7 +175,7 @@ public final class GameView extends View {
         Button fullscreen = button(
                 "es_game_fullscreen",
                 Icons.WINDOW_MAXIMIZE,
-                "entitystudio.simulation.fullscreen.tips",
+                "es.simulation.fullscreen.tips",
                 ESEditorActions.SIMULATION_FULLSCREEN);
         fullscreen.setOnClick(e -> ClientSimulation.playFullscreen(editor));
         // sized as LDLib2's own icon toggles are: the theme's height for a bar's buttons would make its button wider
@@ -201,20 +201,17 @@ public final class GameView extends View {
             style.markTexture(Icons.CURSOR.copy());
         });
         editMode.setId("es_game_select");
-        ShortcutTips.keep(editMode, editor, "entitystudio.simulation.select.tips", ESEditorActions.SIMULATION_SELECT);
+        ShortcutTips.keep(editMode, editor, "es.simulation.select.tips", ESEditorActions.SIMULATION_SELECT);
 
         // Unreal's Pause, then Resume and Frame Skip while paused (doc 63 §11.10): beside Stop, which keeps the middle
         pause = button(
-                "es_game_pause",
-                ESIcons.TRANSPORT_PAUSE,
-                "entitystudio.simulation.pause.tips",
-                ESEditorActions.SIMULATION_PAUSE);
+                "es_game_pause", ESIcons.TRANSPORT_PAUSE, "es.simulation.pause.tips", ESEditorActions.SIMULATION_PAUSE);
         pause.setOnClick(e -> ClientSimulation.togglePause());
         resume = PlayButton.resume(editor, "es_game_resume");
         step = button(
                 "es_game_step",
                 ESIcons.TRANSPORT_STEP_FORWARD,
-                "entitystudio.simulation.step.tips",
+                "es.simulation.step.tips",
                 ESEditorActions.SIMULATION_STEP);
         step.setOnClick(e -> ClientSimulation.requestStep());
         pause.setDisplay(false);
@@ -871,21 +868,21 @@ public final class GameView extends View {
         String releaseKey = release.isBound() ? release.toDisplayString() : "Esc";
         status.setText(
                 captured
-                        ? Component.translatable("entitystudio.simulation.game.captured", releaseKey)
+                        ? Component.translatable("es.simulation.game.captured", releaseKey)
                         : state.active() && editing && flying
-                                ? Component.translatable("entitystudio.simulation.game.flying", "%.1f".formatted(speed))
+                                ? Component.translatable("es.simulation.game.flying", "%.1f".formatted(speed))
                                 : state.active() && editing
-                                        ? Component.translatable("entitystudio.simulation.game.selecting")
+                                        ? Component.translatable("es.simulation.game.selecting")
                                         : paused
-                                                ? Component.translatable("entitystudio.simulation.game.paused")
+                                                ? Component.translatable("es.simulation.game.paused")
                                                 : state.active()
                                                         ? Component.translatable(
-                                                                "entitystudio.simulation.game.running",
+                                                                "es.simulation.game.running",
                                                                 state.prefab().toString(),
                                                                 Component.translatable(state.mode()
                                                                         .translationKey()),
                                                                 Component.translatable(state.stage()
                                                                         .translationKey()))
-                                                        : Component.translatable("entitystudio.simulation.game.idle"));
+                                                        : Component.translatable("es.simulation.game.idle"));
     }
 }

@@ -51,6 +51,6 @@ public enum SimulationMode implements StringRepresentable {
     }
 
     public String translationKey() {
-        return "entitystudio.simulation.mode." + getSerializedName();
+        return "es.simulation.mode." + getSerializedName();
     }
 }

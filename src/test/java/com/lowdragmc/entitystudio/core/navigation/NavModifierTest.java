@@ -20,7 +20,7 @@ class NavModifierTest {
     private static final long STONE = NavTestWorld.STONE;
     /** Shut to everyone, as Null is, but cheap — what a dearer box laid over it opens again. */
     private static final NavArea SHUT = NavAreas.register(
-            NavArea.builder("entitystudio_test:modifier_shut").cost(2f).flags(0).priority(60));
+            NavArea.builder("es_test:modifier_shut").cost(2f).flags(0).priority(60));
 
     private static final int FLIES = NavCapabilities.bits(NavCapabilities.FLY);
     private static final NavAgent FLYER =

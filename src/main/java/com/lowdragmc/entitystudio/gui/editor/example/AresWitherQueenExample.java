@@ -262,7 +262,7 @@ public final class AresWitherQueenExample {
      */
     public static final float FIT_HEIGHT = 2f;
     /**
-     * The prefab's name — {@code entitystudio:ares_wither_queen/ares_wither_queen}: in a folder of its own
+     * The prefab's name — {@code es:ares_wither_queen/ares_wither_queen}: in a folder of its own
      * under {@code prefabs/}, the only place a prefab can be ({@code PrefabLoader}).
      */
     public static final String PREFAB = "ares_wither_queen/ares_wither_queen";

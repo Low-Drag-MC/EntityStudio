@@ -28,7 +28,7 @@ public class ItemRendererComponent extends ItemRendererBase {
     // never bootstrapped Minecraft (see ESComponent's note on field initialisers); do not construct the whole shipped
     // set from a plain unit test.
     @NonNull
-    @Configurable(name = "entitystudio.renderer.item", tips = "entitystudio.renderer.item.tips")
+    @Configurable(name = "es.renderer.item", tips = "es.renderer.item.tips")
     @ScriptProperty(name = "item", getter = "itemCopy", setter = "setItemCopy", category = "es_rendering")
     private ItemStack stack = ItemStack.EMPTY;
 

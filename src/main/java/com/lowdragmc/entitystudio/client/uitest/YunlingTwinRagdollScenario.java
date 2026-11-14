@@ -61,7 +61,7 @@ public class YunlingTwinRagdollScenario implements UIScenario {
         s.settleMs(600)
                 .timeoutMs(240_000)
                 .step(
-                        "/entitystudio_example physics",
+                        "/es example physics",
                         ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
                 .check("her physics twin was made", ctx -> !ctx.<PhysicsAssetExample.Installed>get(BUILT)
                         .physicsCharacter()

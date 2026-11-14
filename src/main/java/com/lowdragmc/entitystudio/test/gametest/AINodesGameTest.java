@@ -680,7 +680,7 @@ public final class AINodesGameTest {
 
     /** A filter without rails, registered once for the run. */
     private static String noRails() {
-        String id = "entitystudio:gametest_no_rails";
+        String id = "es:gametest_no_rails";
         return NavQueryFilters.byId(id) != null
                 ? id
                 : NavQueryFilters.register(

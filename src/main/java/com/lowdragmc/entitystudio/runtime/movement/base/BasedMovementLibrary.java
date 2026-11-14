@@ -176,7 +176,7 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * What kind of thing a base is, by its kind's id: {@code entitystudio:entity}, {@code minebox3d:body}, or one
+     * What kind of thing a base is, by its kind's id: {@code es:entity}, {@code minebox3d:body}, or one
      * another mod adds. Empty with no base.
      *
      * @param movementBase the base

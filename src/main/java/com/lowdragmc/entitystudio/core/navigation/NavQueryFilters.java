@@ -18,7 +18,7 @@ public final class NavQueryFilters {
     private static final Map<String, NavQueryFilter> BY_ID = new ConcurrentHashMap<>();
     private static final List<String> ORDERED = new CopyOnWriteArrayList<>();
 
-    public static final String DEFAULT = register("entitystudio:default", NavQueryFilter.defaults());
+    public static final String DEFAULT = register("es:default", NavQueryFilter.defaults());
 
     private NavQueryFilters() {}
 

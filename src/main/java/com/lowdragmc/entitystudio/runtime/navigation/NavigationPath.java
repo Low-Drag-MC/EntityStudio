@@ -81,7 +81,7 @@ public final class NavigationPath implements ESTarget {
      * it to the path.
      */
     public static final ESEvent<NavigationPath, PathUpdate> ON_PATH_UPDATED = ESEvent.builder(
-                    "entitystudio:navigation_path/path_updated",
+                    "es:navigation_path/path_updated",
                     "es.event.navigation_path.path_updated",
                     NavigationPath.class,
                     PathUpdate.class)

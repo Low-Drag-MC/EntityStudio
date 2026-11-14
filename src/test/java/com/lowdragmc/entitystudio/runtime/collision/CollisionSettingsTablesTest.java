@@ -305,8 +305,7 @@ class CollisionSettingsTablesTest {
                 new CollisionSettings(
                         List.of(), List.of(ward("estest:ward_loaded", ChannelResponse.BLOCK)), List.of(), List.of())));
         assertTrue(CollisionSettingsTables.write(
-                root.resolve("entitystudio/cache/abc/hidden.es_collision_settings.nbt")
-                        .toFile(),
+                root.resolve("es/cache/abc/hidden.es_collision_settings.nbt").toFile(),
                 new CollisionSettings(
                         List.of(), List.of(ward("estest:ward_hidden", ChannelResponse.BLOCK)), List.of(), List.of())));
         assertTrue(CollisionSettingsTables.write(

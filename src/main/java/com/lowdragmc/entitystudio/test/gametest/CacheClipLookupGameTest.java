@@ -27,7 +27,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * and two {@code walk}s as a matter of course. The resource panel cannot show two rows called {@code idle}, so the
  * cache provider renames all but the first claimant — {@code "idle (spider)"} — and that renamed string is what a
  * listing hands back. Matching a wanted clip against the listed name resolved it for only one model in the library:
- * {@code /entitystudio_example spider} once failed with "no clip called 'idle'" while its cache folder held one.
+ * {@code /es example spider} once failed with "no clip called 'idle'" while its cache folder held one.
  *
  * <p>A GameTest and not a unit test because the thing under test is the library: the provider that does the
  * renaming, the path form the cache writes, and {@link AssetLookup} over both. The fixture is two cache folders with

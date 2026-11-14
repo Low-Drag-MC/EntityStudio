@@ -107,8 +107,7 @@ class TurnGeneratorRowsTest {
      */
     @Test
     void everyKindInThePickerHasALabel() throws IOException {
-        String lang = Files.readString(
-                Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"), StandardCharsets.UTF_8);
+        String lang = Files.readString(Path.of("src/main/resources/assets/es/lang/en_us.json"), StandardCharsets.UTF_8);
 
         List<String> unnamed = new ArrayList<>();
         for (String id : TurnGenerators.ids()) {

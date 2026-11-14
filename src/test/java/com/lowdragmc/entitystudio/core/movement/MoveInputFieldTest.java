@@ -382,7 +382,7 @@ class MoveInputFieldTest {
     @Test
     void everyShippedFieldAndModeHasAName() throws Exception {
         JsonObject lang;
-        try (var in = getClass().getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
+        try (var in = getClass().getResourceAsStream("/assets/es/lang/en_us.json")) {
             assertNotNull(in);
             lang = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
                     .getAsJsonObject();

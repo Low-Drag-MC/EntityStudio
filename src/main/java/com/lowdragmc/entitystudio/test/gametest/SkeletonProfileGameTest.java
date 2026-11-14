@@ -183,7 +183,7 @@ public final class SkeletonProfileGameTest {
                 resource.deserializeBlueprint(sourceTag).previewSubject());
 
         AnimationBlueprint onPrefab = new AnimationBlueprint(new AnimGraph(true));
-        onPrefab.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
+        onPrefab.setPreviewSubject(PreviewSubject.prefab("es:hfman"));
         var prefabTag = resource.serializeBlueprint(onPrefab);
         assertEq(
                 helper,
@@ -191,11 +191,7 @@ public final class SkeletonProfileGameTest {
                 "",
                 prefabTag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG));
         AnimationBlueprint loaded = resource.deserializeBlueprint(prefabTag);
-        assertEq(
-                helper,
-                "and comes back as the prefab",
-                PreviewSubject.prefab("entitystudio:hfman"),
-                loaded.previewSubject());
+        assertEq(helper, "and comes back as the prefab", PreviewSubject.prefab("es:hfman"), loaded.previewSubject());
         assertEq(helper, "so the source view of it is empty", "", loaded.previewSource());
         helper.succeed();
     }

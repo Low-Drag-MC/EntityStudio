@@ -11,6 +11,6 @@ public enum RuntimeCopy {
     SERVER;
 
     public String translationKey() {
-        return "entitystudio.simulation.copy." + name().toLowerCase(Locale.ROOT);
+        return "es.simulation.copy." + name().toLowerCase(Locale.ROOT);
     }
 }

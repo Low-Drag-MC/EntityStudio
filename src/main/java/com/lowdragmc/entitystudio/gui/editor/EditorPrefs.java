@@ -35,7 +35,7 @@ public final class EditorPrefs {
     /** The blueprint viewport has a floor at y = 0: drawn as the grid, and stood on by Foot Placement — Persona's Floor. */
     public static final String SHOW_FLOOR = "preview.floor";
 
-    private static final String FILE_NAME = "entitystudio_editor.nbt";
+    private static final String FILE_NAME = "es_editor.nbt";
 
     @Nullable
     private static CompoundTag loaded;

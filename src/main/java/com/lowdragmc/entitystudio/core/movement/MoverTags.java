@@ -19,7 +19,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTags;
  */
 public final class MoverTags {
 
-    private static final String SOURCE = "entitystudio";
+    private static final String SOURCE = "es";
 
     public static final GameplayTag MOVER = GameplayTag.of("mover");
     /** Unreal's {@code Mover_IsOnGround}: walking carries it. */

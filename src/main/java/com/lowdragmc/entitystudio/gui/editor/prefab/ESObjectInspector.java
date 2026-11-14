@@ -98,7 +98,7 @@ public class ESObjectInspector implements IConfigurable {
         if (object.prefabLink() != null && !object.prefabLink().instance().isPlaced()) {
             // a stand-in saves back the record it was read from and nothing else: nothing to edit
             var note = new Configurator();
-            note.setLabel(Component.translatable("entitystudio.prefab.missing.note"));
+            note.setLabel(Component.translatable("es.prefab.missing.note"));
             note.setId("es_missing_prefab_note");
             father.addConfigurators(note);
             return;
@@ -392,7 +392,7 @@ public class ESObjectInspector implements IConfigurable {
     private void addRevertAndApply(TreeBuilder.Menu menu, Runnable revert, IntConsumer apply) {
         List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         menu.crossLine();
-        menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert"), revert);
+        menu.leaf(Icons.REPLAY, Component.translatable("es.prefab.revert"), revert);
         for (int level = 0; level < levels.size(); level++) {
             addApplyLeaf(menu, level, HierarchyView.applyLabel(levels, level), apply);
         }
@@ -406,15 +406,15 @@ public class ESObjectInspector implements IConfigurable {
                     menu,
                     level,
                     HierarchyView.applyLabel(
-                            "entitystudio.prefab.apply_added_component",
-                            "entitystudio.prefab.apply_added_component.override",
+                            "es.prefab.apply_added_component",
+                            "es.prefab.apply_added_component.override",
                             levels,
                             level),
                     at -> editor.prefabs.applyAddedComponent(component, at));
         }
         menu.leaf(
                 Icons.REPLAY,
-                Component.translatable("entitystudio.prefab.revert_added_component"),
+                Component.translatable("es.prefab.revert_added_component"),
                 () -> editor.prefabs.revertAddedComponent(component));
     }
 
@@ -435,13 +435,13 @@ public class ESObjectInspector implements IConfigurable {
             }
             var row = new Configurator();
             row.setLabel(Component.translatable(
-                    "entitystudio.prefab.removed_component",
+                    "es.prefab.removed_component",
                     Component.translatable(source.componentType().displayName())));
             row.label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
-            var revert = new Button().setText("entitystudio.prefab.revert");
+            var revert = new Button().setText("es.prefab.revert");
             revert.setId("es_revert_removed_" + source.type());
             revert.setOnClick(e -> editor.prefabs.revertRemovedComponent(object, id));
-            var apply = new Button().setText("entitystudio.prefab.apply_removal");
+            var apply = new Button().setText("es.prefab.apply_removal");
             apply.setId("es_apply_removed_" + source.type());
             apply.setOnClick(e -> showMenu(
                     apply, e.x, e.y, levelsMenu(level -> editor.prefabs.applyRemovedComponent(object, id, level))));
@@ -463,15 +463,14 @@ public class ESObjectInspector implements IConfigurable {
     private Configurator createPrefabHeader() {
         var handle = PrefabUtility.instanceOf(object);
         var header = new Configurator();
-        header.setLabel(
-                Component.translatable("entitystudio.prefab.header", PrefabLoader.displayName(handle.prefab())));
-        var open = new Button().setText("entitystudio.prefab.header.open");
+        header.setLabel(Component.translatable("es.prefab.header", PrefabLoader.displayName(handle.prefab())));
+        var open = new Button().setText("es.prefab.header.open");
         open.setId("es_prefab_open");
         open.setOnClick(e -> editor.openPrefab(handle.prefab()));
-        var overrides = new Button().setText("entitystudio.prefab.header.overrides");
+        var overrides = new Button().setText("es.prefab.header.overrides");
         overrides.setId("es_prefab_overrides");
         overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object));
-        var replace = new Button().setText("entitystudio.prefab.replace");
+        var replace = new Button().setText("es.prefab.replace");
         replace.setId("es_prefab_replace");
         replace.setOnClick(e -> editor.prefabs.pickPrefab(
                 prefab -> editor.prefabs.replace(object, prefab, PrefabReplacingSettings.DEFAULT)));
@@ -783,16 +782,10 @@ public class ESObjectInspector implements IConfigurable {
         // a nested prefab's own components cannot be reordered (as in Unity); added ones can
         boolean movable = object.prefabLink() == null || overrides == null || overrides.isAdded(component);
         if (movable && index > 0) {
-            menu.leaf(
-                    Icons.UP,
-                    Component.translatable("entitystudio.inspector.move_up"),
-                    () -> moveComponent(component, -1));
+            menu.leaf(Icons.UP, Component.translatable("es.inspector.move_up"), () -> moveComponent(component, -1));
         }
         if (movable && index >= 0 && index < object.components().size() - 1) {
-            menu.leaf(
-                    Icons.DOWN,
-                    Component.translatable("entitystudio.inspector.move_down"),
-                    () -> moveComponent(component, 1));
+            menu.leaf(Icons.DOWN, Component.translatable("es.inspector.move_down"), () -> moveComponent(component, 1));
         }
         if (overrides != null && overrides.isAdded(component)) {
             addAddedComponentEntries(menu, component);
@@ -807,7 +800,7 @@ public class ESObjectInspector implements IConfigurable {
         menu.crossLine();
         menu.leaf(
                 Icons.REMOVE,
-                Component.translatable("entitystudio.inspector.remove_component"),
+                Component.translatable("es.inspector.remove_component"),
                 () -> removeComponent(component));
         showMenu(host, x, y, menu);
     }
@@ -851,7 +844,7 @@ public class ESObjectInspector implements IConfigurable {
         List<ESComponent> brought = new ArrayList<>(companions.size());
         List<CompoundTag> broughtEnvelopes = new ArrayList<>(companions.size());
         pushEdit(
-                "entitystudio.inspector.history.add",
+                "es.inspector.history.add",
                 EditAction.of(
                         () -> {
                             // the way it was picked makes it — a preset's starting values; a redo reads back the
@@ -934,7 +927,7 @@ public class ESObjectInspector implements IConfigurable {
         // the envelope, id included: see addComponent
         CompoundTag[] envelope = {ESObject.writeComponent(component)};
         pushEdit(
-                "entitystudio.inspector.history.remove",
+                "es.inspector.history.remove",
                 EditAction.of(
                         () -> {
                             if (live[0] != null) {
@@ -962,7 +955,7 @@ public class ESObjectInspector implements IConfigurable {
         int from = object.components().indexOf(component);
         int to = from + delta;
         pushEdit(
-                "entitystudio.inspector.history.move",
+                "es.inspector.history.move",
                 EditAction.of(
                         () -> {
                             object.setComponentIndex(component, to);
@@ -979,7 +972,7 @@ public class ESObjectInspector implements IConfigurable {
     /** The trailing "Add Component" row: opens the searchable library at the cursor. */
     private Configurator createAddComponentRow() {
         var button = new Button();
-        button.setText("entitystudio.inspector.add_component");
+        button.setText("es.inspector.add_component");
         button.setId("es_add_component");
         button.setOnClick(e -> AddComponentLibrary.show(object, button, e.x, e.y, this::addComponent));
         button.layout(layout -> {

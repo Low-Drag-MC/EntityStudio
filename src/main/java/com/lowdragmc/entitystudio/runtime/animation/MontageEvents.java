@@ -56,7 +56,7 @@ public final class MontageEvents {
     private MontageEvents() {}
 
     public static final ESEvent<MontagePlayer, Fired> STARTED = lifecycle(
-                    "entitystudio:montage/started",
+                    "es:montage/started",
                     "es.event.montage.started",
                     "kg.node.es_on_montage_started",
                     listener -> new MontageListener() {
@@ -68,7 +68,7 @@ public final class MontageEvents {
             .build();
 
     public static final ESEvent<MontagePlayer, Fired> BLENDING_OUT = lifecycle(
-                    "entitystudio:montage/blending_out",
+                    "es:montage/blending_out",
                     "es.event.montage.blending_out",
                     "kg.node.es_on_montage_blending_out",
                     listener -> new MontageListener() {
@@ -81,7 +81,7 @@ public final class MontageEvents {
             .build();
 
     public static final ESEvent<MontagePlayer, Fired> BLENDED_IN = lifecycle(
-                    "entitystudio:montage/blended_in",
+                    "es:montage/blended_in",
                     "es.event.montage.blended_in",
                     "kg.node.es_on_montage_blended_in",
                     listener -> new MontageListener() {
@@ -93,7 +93,7 @@ public final class MontageEvents {
             .build();
 
     public static final ESEvent<MontagePlayer, Fired> ENDED = lifecycle(
-                    "entitystudio:montage/ended",
+                    "es:montage/ended",
                     "es.event.montage.ended",
                     "kg.node.es_on_montage_ended",
                     listener -> new MontageListener() {
@@ -107,7 +107,7 @@ public final class MontageEvents {
             .build();
 
     public static final ESEvent<MontagePlayer, Fired> SECTION_CHANGED = lifecycle(
-                    "entitystudio:montage/section_changed",
+                    "es:montage/section_changed",
                     "es.event.montage.section_changed",
                     "kg.node.es_on_montage_section_changed",
                     listener -> new MontageListener() {
@@ -121,7 +121,7 @@ public final class MontageEvents {
             .build();
 
     public static final ESEvent<MontagePlayer, Fired> NOTIFY_BEGIN = notify(
-            "entitystudio:montage/notify_begin",
+            "es:montage/notify_begin",
             "es.event.montage.notify_begin",
             "kg.node.es_on_montage_notify_begin",
             (player, listener) -> new MontageListener() {
@@ -132,7 +132,7 @@ public final class MontageEvents {
             });
 
     public static final ESEvent<MontagePlayer, Fired> NOTIFY_END = notify(
-            "entitystudio:montage/notify_end",
+            "es:montage/notify_end",
             "es.event.montage.notify_end",
             "kg.node.es_on_montage_notify_end",
             (player, listener) -> new MontageListener() {

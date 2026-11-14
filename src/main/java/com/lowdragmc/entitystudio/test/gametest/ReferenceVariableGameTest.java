@@ -599,7 +599,7 @@ public final class ReferenceVariableGameTest {
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
 
         CompoundTag data = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
-        File file = new File(LDLib2.getAssetsDir(), "entitystudio/gametest/ServerReplicateProbe.es_abp.nbt");
+        File file = new File(LDLib2.getAssetsDir(), "es/gametest/ServerReplicateProbe.es_abp.nbt");
         assertTrue(helper, "the asset was written", AssetFile.write(file, ExposedVariables.ASSET_TYPE, data));
         String ref = AssetFile.refFor(file);
         assertTrue(helper, "and it has a reference under the assets directory", ref != null);

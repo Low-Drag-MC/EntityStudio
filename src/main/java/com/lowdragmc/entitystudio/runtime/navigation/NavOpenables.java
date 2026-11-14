@@ -41,7 +41,7 @@ public final class NavOpenables {
      * Doors: opened by hand unless their block set says not (an iron door), with {@code DoorBlock.setOpen} — the
      * sound and the game event included — and shut the same way; vanilla's {@code canOpenDoors}.
      */
-    public static final NavOpenable DOORS = register("entitystudio:doors", new NavOpenable() {
+    public static final NavOpenable DOORS = register("es:doors", new NavOpenable() {
         @Override
         public boolean matches(BlockState state) {
             return state.getBlock() instanceof DoorBlock;
@@ -93,7 +93,7 @@ public final class NavOpenables {
     });
 
     /** Fence gates: opened as their {@code useWithoutItem} opens one, swung away from the body, and shut again. */
-    public static final NavOpenable GATES = register("entitystudio:fence_gates", new NavOpenable() {
+    public static final NavOpenable GATES = register("es:fence_gates", new NavOpenable() {
         @Override
         public boolean matches(BlockState state) {
             return state.getBlock() instanceof FenceGateBlock;

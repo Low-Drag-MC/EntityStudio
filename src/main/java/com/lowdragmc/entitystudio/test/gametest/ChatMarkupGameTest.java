@@ -29,18 +29,16 @@ public final class ChatMarkupGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aCommandCopiesItselfOnClickAndGoesIntoTheChatBoxOnShiftClick(GameTestHelper helper) {
-        List<Component> commands =
-                all(ChatMarkup.line("spawn one: {c:/es spawn entitystudio:a/b}, then {c:/es walk 4}")).stream()
-                        .filter(c -> c.getStyle().getClickEvent() != null)
-                        .toList();
+        List<Component> commands = all(ChatMarkup.line("spawn one: {c:/es spawn es:a/b}, then {c:/es walk 4}")).stream()
+                .filter(c -> c.getStyle().getClickEvent() != null)
+                .toList();
         helper.assertTrue(commands.size() == 2, "two commands, found " + commands.size());
         Component spawn = commands.get(0);
         ClickEvent click = spawn.getStyle().getClickEvent();
-        helper.assertValueEqual(spawn.getString(), "/es spawn entitystudio:a/b", "the command shown");
+        helper.assertValueEqual(spawn.getString(), "/es spawn es:a/b", "the command shown");
         helper.assertValueEqual(click.getAction(), ClickEvent.Action.COPY_TO_CLIPBOARD, "what a click does");
-        helper.assertValueEqual(click.getValue(), "/es spawn entitystudio:a/b", "what a click copies");
-        helper.assertValueEqual(
-                spawn.getStyle().getInsertion(), "/es spawn entitystudio:a/b", "what shift-click types");
+        helper.assertValueEqual(click.getValue(), "/es spawn es:a/b", "what a click copies");
+        helper.assertValueEqual(spawn.getStyle().getInsertion(), "/es spawn es:a/b", "what shift-click types");
         helper.assertTrue(
                 spawn.getStyle().getHoverEvent() != null
                         && spawn.getStyle().getHoverEvent().getAction() == HoverEvent.Action.SHOW_TEXT,

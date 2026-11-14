@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final ResourceInstance<T> resourceInstance;
-    /** {@code <gamedir>/ldlib2/assets/entitystudio/cache} — parent of all uuid folders. */
+    /** {@code <gamedir>/ldlib2/assets/es/cache} — parent of all uuid folders. */
     private final File cacheRoot;
     /** Sub-folder inside each uuid folder holding this type: {@link ImportedKind#folder}. */
     private final String kind;
@@ -73,7 +73,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
 
     public CacheResourceProvider(ResourceInstance<T> resourceInstance, String kind) {
         this.resourceInstance = resourceInstance;
-        this.cacheRoot = new File(LDLib2.getAssetsDir(), "entitystudio/cache");
+        this.cacheRoot = new File(LDLib2.getAssetsDir(), "es/cache");
         this.kind = kind;
         this.resourceSuffix = resourceInstance.resource.getFileExtension();
         checkAndUpdateResourceProvider();

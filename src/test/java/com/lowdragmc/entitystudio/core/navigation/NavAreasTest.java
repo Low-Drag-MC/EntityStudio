@@ -14,27 +14,27 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The area, capability and filter registries (doc 50 §5.10): numbering, what a filter makes of an area, and
- * what a body needs whatever the filter. The areas and capabilities this registers are under {@code entitystudio_test:}
+ * what a body needs whatever the filter. The areas and capabilities this registers are under {@code es_test:}
  * and live for the rest of the run — a few, nothing like the limits, which {@link NavRegistryLimitsTest} fills in a
  * class loader of its own.
  */
 class NavAreasTest {
 
-    private static final NavCapability FLY = NavCapabilities.register("entitystudio_test:fly");
+    private static final NavCapability FLY = NavCapabilities.register("es_test:fly");
     /** Twice the time, for a body that flies. */
     private static final NavArea SKY = NavAreas.register(
-            NavArea.builder("entitystudio_test:sky").cost(2f).priority(85).requires(FLY));
+            NavArea.builder("es_test:sky").cost(2f).priority(85).requires(FLY));
     /** Flags 2, not the built-in 1. */
     private static final NavArea ODD =
-            NavAreas.register(NavArea.builder("entitystudio_test:odd").flags(2));
+            NavAreas.register(NavArea.builder("es_test:odd").flags(2));
     /** Flags 0: nobody, whatever a filter says — Unreal's {@code NavArea_Null}. */
     private static final NavArea SHUT =
-            NavAreas.register(NavArea.builder("entitystudio_test:shut").flags(0));
+            NavAreas.register(NavArea.builder("es_test:shut").flags(0));
 
-    private static final NavCapability KEYCARD = NavCapabilities.register("entitystudio_test:keycard");
+    private static final NavCapability KEYCARD = NavCapabilities.register("es_test:keycard");
     /** Opening an add-on's door: a keycard's swipe, three times a door's time. */
-    private static final NavArea SWIPE = NavAreas.register(
-            NavArea.builder("entitystudio_test:swipe").move().cost(3f).requires(KEYCARD));
+    private static final NavArea SWIPE =
+            NavAreas.register(NavArea.builder("es_test:swipe").move().cost(3f).requires(KEYCARD));
 
     @Test
     void theBuiltInAreasAreNumberedFirstAndAlwaysTheSame() {
@@ -75,7 +75,7 @@ class NavAreasTest {
         assertSame(NavAreas.DEFAULT, NavAreas.byIndex(-1));
         assertSame(NavAreas.DEFAULT, NavAreas.byIndex(NavAreas.count()), "a number nobody has is ordinary ground");
         assertEquals(NavAreas.count(), NavAreas.all().size());
-        assertEquals("entitystudio:water", NavAreas.WATER.id());
+        assertEquals("es:water", NavAreas.WATER.id());
     }
 
     @Test
@@ -120,11 +120,10 @@ class NavAreasTest {
 
     @Test
     void registeringAnIdTwiceGivesBackTheFirst() {
-        NavArea again =
-                NavAreas.register(NavArea.builder("entitystudio_test:sky").cost(99f));
+        NavArea again = NavAreas.register(NavArea.builder("es_test:sky").cost(99f));
         assertSame(SKY, again);
         assertEquals(2f, again.defaultCost());
-        assertSame(FLY, NavCapabilities.register("entitystudio_test:fly"));
+        assertSame(FLY, NavCapabilities.register("es_test:fly"));
     }
 
     @Test
@@ -138,7 +137,7 @@ class NavAreasTest {
     void aBuildersNumbersAreKeptInRange() {
         // built, not registered: an area costing nothing, registered, is what every later search in this run
         // would have to allow for — its estimate would be 0, and a test of a search on a tight budget would change
-        NavArea odd = NavArea.builder("entitystudio_test:clamped")
+        NavArea odd = NavArea.builder("es_test:clamped")
                 .cost(-3f)
                 .entering(-5f)
                 .color(0x7F123456)
@@ -147,7 +146,7 @@ class NavAreasTest {
         assertEquals(0f, odd.enteringCost());
         assertEquals(0x123456, odd.color());
         assertEquals(NavArea.WALKABLE, odd.flags(), "Unreal's default AreaFlags of 1");
-        NavArea unknown = NavArea.builder("entitystudio_test:unknown_cost")
+        NavArea unknown = NavArea.builder("es_test:unknown_cost")
                 .cost(Float.NaN)
                 .entering(Float.NaN)
                 .build(NavAreas.MAX - 1);
@@ -197,8 +196,7 @@ class NavAreasTest {
                 9f,
                 sealed.toBuilder().entering(NavAreas.WATER, Float.NaN).build().cost(NavAreas.WATER),
                 "NaN takes the override away");
-        NavArea moat =
-                NavAreas.register(NavArea.builder("entitystudio_test:moat").entering(Float.POSITIVE_INFINITY));
+        NavArea moat = NavAreas.register(NavArea.builder("es_test:moat").entering(Float.POSITIVE_INFINITY));
         assertTrue(defaults.cost(moat) < 0f, "an area's own infinite entering cost keeps everyone out");
         assertEquals(1f, defaults.toBuilder().entering(moat, 5f).build().cost(moat), "unless a filter says otherwise");
     }
@@ -427,7 +425,7 @@ class NavAreasTest {
         }
         assertTrue(FLY.bit() >= builtIn.length);
         assertEquals(1 | 1 << 4, NavCapabilities.bits(NavCapabilities.OPEN_DOORS, NavCapabilities.CLIMB));
-        assertEquals("es.nav_capability.entitystudio.swim", NavCapabilities.SWIM.langKey());
+        assertEquals("es.nav_capability.es.swim", NavCapabilities.SWIM.langKey());
 
         NavAgent humanoid = NavAgent.HUMANOID;
         assertTrue(humanoid.can(NavCapabilities.SWIM)
@@ -443,7 +441,7 @@ class NavAreasTest {
 
     @Test
     void aCapabilitySetKeepsWhatNobodyRegistered() {
-        NavCapabilitySet set = NavCapabilitySet.ofIds(List.of("entitystudio:swim", "othermod:wings"));
+        NavCapabilitySet set = NavCapabilitySet.ofIds(List.of("es:swim", "othermod:wings"));
         assertEquals(NavCapabilities.bits(NavCapabilities.SWIM), set.bits(), "an unknown id gives nothing");
         assertTrue(set.hasId("othermod:wings") && set.has(NavCapabilities.SWIM));
         set.set(FLY, true).set(NavCapabilities.SWIM, false);
@@ -459,7 +457,7 @@ class NavAreasTest {
         copy.set(FLY, false);
         assertTrue(set.has(FLY), "a copy is its own");
         assertEquals(
-                NavCapabilitySet.parse(" entitystudio:climb ,, entitystudio:swim"),
+                NavCapabilitySet.parse(" es:climb ,, es:swim"),
                 NavCapabilitySet.of(NavCapabilities.SWIM, NavCapabilities.CLIMB),
                 "order and blanks do not matter");
         NavCapabilitySet retick =

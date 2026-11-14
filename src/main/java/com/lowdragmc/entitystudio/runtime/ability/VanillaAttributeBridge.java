@@ -26,7 +26,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
  * <ul>
  *   <li>Everything else still composes — worn armour, a Strength potion, another mod's buff are modifiers on the same
  *       attribute. Setting the base value instead would be overwritten by the next recalculation.</li>
- *   <li>Ours is visible and removable: {@code entitystudio:gas} is one entry in {@code getModifiers()}.</li>
+ *   <li>Ours is visible and removable: {@code es:gas} is one entry in {@code getModifiers()}.</li>
  *   <li>It is transient ({@link AttributeInstance#addOrUpdateTransientModifier}, not in the entity's NBT), on
  *       purpose: it is what our effects add, and they are not saved either — a copy in Minecraft's save would outlive
  *       the effects that made it.</li>

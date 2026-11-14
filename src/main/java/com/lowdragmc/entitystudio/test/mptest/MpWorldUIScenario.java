@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -38,7 +39,7 @@ public class MpWorldUIScenario implements MPScenario {
 
     private static final String MOUNT = "hud";
     private static final ResourceLocation HEALTH_BAR =
-            ResourceLocation.fromNamespaceAndPath("entitystudio", "health_bar");
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "health_bar");
 
     private static final String SERVER_HAS_NO_WIDGET = "es.mp.world_ui.server_has_no_widget";
     private static final String RED_FULL = "es.mp.world_ui.red_full";

@@ -26,7 +26,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 /**
- * <b>Yunling walking about, her loose parts simulated</b> (doc 56 §18, 3c): {@code /entitystudio_example physics}'s
+ * <b>Yunling walking about, her loose parts simulated</b> (doc 56 §18, 3c): {@code /es example physics}'s
  * character worn by the player — the snow sword's moves on her body, her blueprint's Rigid Body node simulating her physics
  * asset in Component Space, half her going reaching her parts. Standing, the node runs and her parts hang; walking, they
  * trail. How far a part trails is read as the
@@ -64,7 +64,7 @@ public class RigidBodyWalkScenario implements UIScenario {
         s.settleMs(600)
                 .timeoutMs(240_000)
                 .step(
-                        "/entitystudio_example physics",
+                        "/es example physics",
                         ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
                 .check("her character was made", ctx -> !built(ctx).character().isEmpty());
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));

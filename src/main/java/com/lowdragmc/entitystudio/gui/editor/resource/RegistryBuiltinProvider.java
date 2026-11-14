@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Not just {@code buildBuiltin}, which runs once, in the {@code ResourceInstance} constructor: right for a registry
  * that is full before anything can look at it (the built-in input actions are code), wrong for the gameplay
- * registries, which a mod fills during loading and anything can add to afterwards ({@code /entitystudio_example
+ * registries, which a mod fills during loading and anything can add to afterwards ({@code /es example
  * java_gas} registers three effects and an ability from a command, long after the editor's library was built).
  * Those would have been in the game and silently missing from the panel.
  *

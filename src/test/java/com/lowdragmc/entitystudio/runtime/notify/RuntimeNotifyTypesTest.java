@@ -79,7 +79,7 @@ class RuntimeNotifyTypesTest {
     /** A script with no name says its script; with one, the name — and the name is what a replace carries. */
     @Test
     void aScriptNotifyIsLabelledByItsNameOrElseItsScript() {
-        ScriptNotify script = new ScriptNotify("entitystudio:scripts/footstep");
+        ScriptNotify script = new ScriptNotify("es:scripts/footstep");
         assertEquals("footstep", script.label());
         script.relabel("left");
         assertEquals("left", script.label());

@@ -624,7 +624,7 @@ public final class ComponentSerializationGameTest {
 
     /** A geometry a mod registers, with a setting of its own. */
     public static final class TestDome extends WorldUIGeometry {
-        static final String ID = "entitystudio:test_dome";
+        static final String ID = "es:test_dome";
 
         @Persisted
         float bulge = 0.25f;

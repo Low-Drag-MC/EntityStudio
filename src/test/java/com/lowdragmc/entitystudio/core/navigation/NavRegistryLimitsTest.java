@@ -41,20 +41,20 @@ class NavRegistryLimitsTest {
             Method byId = areas.getMethod("byId", String.class);
             int max = areas.getField("MAX").getInt(null);
             for (int i = 0; (int) count.invoke(null) < max; i++) {
-                register.invoke(null, builderOf.invoke(null, "entitystudio_test:filler_" + i));
+                register.invoke(null, builderOf.invoke(null, "es_test:filler_" + i));
             }
             Object last = areas.getMethod("byIndex", int.class).invoke(null, max - 1);
             assertEquals(max - 1, (int) area.getMethod("index").invoke(last), "the 64th is number 63");
             InvocationTargetException thrown = assertThrows(
                     InvocationTargetException.class,
-                    () -> register.invoke(null, builderOf.invoke(null, "entitystudio_test:one_too_many")));
+                    () -> register.invoke(null, builderOf.invoke(null, "es_test:one_too_many")));
             assertInstanceOf(IllegalStateException.class, thrown.getCause(), "a cell's six bits tell 64 apart");
-            assertNull(byId.invoke(null, "entitystudio_test:one_too_many"));
+            assertNull(byId.invoke(null, "es_test:one_too_many"));
             assertEquals(max, (int) count.invoke(null));
-            Object first = byId.invoke(null, "entitystudio_test:filler_0");
+            Object first = byId.invoke(null, "es_test:filler_0");
             assertSame(
                     first,
-                    register.invoke(null, builderOf.invoke(null, "entitystudio_test:filler_0")),
+                    register.invoke(null, builderOf.invoke(null, "es_test:filler_0")),
                     "one already there is still given");
         }
         assertTrue(NavAreas.count() < NavAreas.MAX, "and this run's own registry was not the one filled");
@@ -67,14 +67,14 @@ class NavRegistryLimitsTest {
             Method register = capabilities.getMethod("register", String.class);
             Method all = capabilities.getMethod("all");
             for (int i = 0; ((Collection<?>) all.invoke(null)).size() < Integer.SIZE; i++) {
-                register.invoke(null, "entitystudio_test:filler_" + i);
+                register.invoke(null, "es_test:filler_" + i);
             }
-            Object last = capabilities.getMethod("byId", String.class).invoke(null, "entitystudio_test:filler_23");
+            Object last = capabilities.getMethod("byId", String.class).invoke(null, "es_test:filler_23");
             assertEquals(31, (int) last.getClass().getMethod("bit").invoke(last), "after the eight built-in ones");
-            InvocationTargetException thrown = assertThrows(
-                    InvocationTargetException.class, () -> register.invoke(null, "entitystudio_test:one_too_many"));
+            InvocationTargetException thrown =
+                    assertThrows(InvocationTargetException.class, () -> register.invoke(null, "es_test:one_too_many"));
             assertInstanceOf(IllegalStateException.class, thrown.getCause(), "an agent's capabilities are an int");
-            assertNull(capabilities.getMethod("byId", String.class).invoke(null, "entitystudio_test:one_too_many"));
+            assertNull(capabilities.getMethod("byId", String.class).invoke(null, "es_test:one_too_many"));
         }
         assertTrue(NavCapabilities.all().size() < Integer.SIZE);
     }

@@ -144,11 +144,11 @@ class CodecRoundTripTest {
         assertSame(AdditiveSettings.NONE, ClipCodec.read(ClipCodec.write(plain)).additive());
 
         Clip additive = plain.withAdditive(new AdditiveSettings(
-                AdditiveType.ROTATION_OFFSET_MESH_SPACE, AdditiveBasePose.ANIM_FRAME, "entitystudio:idle", 7));
+                AdditiveType.ROTATION_OFFSET_MESH_SPACE, AdditiveBasePose.ANIM_FRAME, "es:idle", 7));
         AdditiveSettings back = ClipCodec.read(ClipCodec.write(additive)).additive();
         assertEquals(AdditiveType.ROTATION_OFFSET_MESH_SPACE, back.type());
         assertEquals(AdditiveBasePose.ANIM_FRAME, back.basePose());
-        assertEquals("entitystudio:idle", back.baseClipRef());
+        assertEquals("es:idle", back.baseClipRef());
         assertEquals(7, back.baseFrame());
     }
 

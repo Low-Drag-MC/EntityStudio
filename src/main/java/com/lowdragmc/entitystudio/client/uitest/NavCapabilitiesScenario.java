@@ -31,7 +31,7 @@ public class NavCapabilitiesScenario implements UIScenario {
 
     private static final String SUBJECT = "NavSubject";
     /** Registered by this scenario, as an add-on would: there for the rest of the client's run, ticked by nobody. */
-    private static final String ADD_ON = "entitystudio:uitest_glide";
+    private static final String ADD_ON = "es:uitest_glide";
 
     private static final String OPEN_DOORS = "#" + NavCapabilitySetAccessor.toggleId(NavCapabilities.OPEN_DOORS.id());
     private static final String SWIM = "#" + NavCapabilitySetAccessor.toggleId(NavCapabilities.SWIM.id());

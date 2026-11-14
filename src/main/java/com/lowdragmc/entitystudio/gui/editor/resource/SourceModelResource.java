@@ -415,7 +415,7 @@ public class SourceModelResource extends Resource<SourceModel> {
             tile.addChildren(icon);
             return tile;
         });
-        container.setOnMenu((c, menu) -> menu.leaf("entitystudio.import_gltf", () -> showImportDialog(c)));
+        container.setOnMenu((c, menu) -> menu.leaf("es.import_gltf", () -> showImportDialog(c)));
         // drag a source tile into the Hierarchy = instantiate its object tree
         container.setOnDragProvider(provider::getResource);
         // double-click a source = validate & re-parse when stale (e.g. the glb was re-exported)
@@ -590,7 +590,7 @@ public class SourceModelResource extends Resource<SourceModel> {
     /** The panel's menu: pick a file, then the import dialog, adding a new source to this panel. */
     private void showImportDialog(ResourceProviderContainer<SourceModel> container) {
         Dialog.showFileDialog(
-                        "entitystudio.import_gltf",
+                        "es.import_gltf",
                         LDLib2.getAssetsDir(),
                         true,
                         Dialog.suffixFilter(ModelImporter.extensions()),

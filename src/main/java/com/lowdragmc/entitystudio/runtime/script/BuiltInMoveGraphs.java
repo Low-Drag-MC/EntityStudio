@@ -33,7 +33,7 @@ import org.joml.Vector3f;
  *
  * <p>One implementation per move: the Java class in {@code core/movement/layered} is the move, and an entry here only
  * says which of its properties become the node's pins (named as Unreal's struct names them) and fills them in. So
- * {@code entitystudio:launch} queues a {@link LaunchMove}, not a graph that imitates one.
+ * {@code es:launch} queues a {@link LaunchMove}, not a graph that imitates one.
  *
  * <p>No curve pins: the curves (Path Offset, Time Mapping, Distance Falloff, Magnitude Over Time) are left null, as a
  * script has no pin type that carries a curve. A move that needs one is a Java move queued by hand, or a graph that

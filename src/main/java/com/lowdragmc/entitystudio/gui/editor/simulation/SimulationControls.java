@@ -60,7 +60,7 @@ public final class SimulationControls extends UIElement {
             l.flexShrink(1);
             l.height(PlayButton.SIZE);
         });
-        mode.style(style -> style.tooltips(Component.translatable("entitystudio.simulation.mode.tips")))
+        mode.style(style -> style.tooltips(Component.translatable("es.simulation.mode.tips")))
                 .moveInlineAsDefault();
 
         stage = new Selector<SimulationStage>()
@@ -85,7 +85,7 @@ public final class SimulationControls extends UIElement {
             l.flexShrink(1);
             l.height(PlayButton.SIZE);
         });
-        stage.style(style -> style.tooltips(Component.translatable("entitystudio.simulation.stage.tips")))
+        stage.style(style -> style.tooltips(Component.translatable("es.simulation.stage.tips")))
                 .moveInlineAsDefault();
 
         addChildren(mode, stage);
@@ -99,7 +99,7 @@ public final class SimulationControls extends UIElement {
         }
         Component name = Component.translatable(candidate.translationKey());
         return candidate == recommended
-                ? Component.empty().append(name).append(Component.translatable("entitystudio.simulation.recommended"))
+                ? Component.empty().append(name).append(Component.translatable("es.simulation.recommended"))
                 : name;
     }
 

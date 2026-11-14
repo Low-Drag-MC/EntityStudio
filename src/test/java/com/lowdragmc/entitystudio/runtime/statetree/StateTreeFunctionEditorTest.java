@@ -37,8 +37,7 @@ class StateTreeFunctionEditorTest {
     static void setUp() throws IOException {
         HeadlessAccessors.registerAll();
         StateTreeBuiltins.bootstrap();
-        try (InputStream in =
-                StateTreeFunctionEditorTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
+        try (InputStream in = StateTreeFunctionEditorTest.class.getResourceAsStream("/assets/es/lang/en_us.json")) {
             assertNotNull(in);
             JsonObject english = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
                     .getAsJsonObject();

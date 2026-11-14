@@ -322,7 +322,7 @@ class MontageDocumentTest {
                 "Combo",
                 2,
                 new NotifyEvent[] {TestNotifies.point(0.2f, "hit")}));
-        doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
+        doc.setPreviewSubject(PreviewSubject.prefab("es:hfman"));
         doc.setPreviewSkeletonRef("rig");
         doc.addNotifyTrack();
         doc.addNotifyTrack();
@@ -356,13 +356,13 @@ class MontageDocumentTest {
         assertEquals(1, doc.notifies().size());
         assertEquals("hit", doc.notifies().get(0).label());
         assertEquals(3, doc.notifyTrackCount(), "the two added tracks came back with the snapshot");
-        assertEquals(PreviewSubject.prefab("entitystudio:hfman"), doc.previewSubject());
+        assertEquals(PreviewSubject.prefab("es:hfman"), doc.previewSubject());
         assertEquals("rig", doc.previewSkeletonRef());
         assertEquals("DefaultSlot", doc.previewSlot());
         assertNotEquals(version, doc.version());
 
         MontageDocument reopened = MontageDocument.fromFileTag(doc.toFileTag());
-        assertEquals(PreviewSubject.prefab("entitystudio:hfman"), reopened.previewSubject());
+        assertEquals(PreviewSubject.prefab("es:hfman"), reopened.previewSubject());
         assertEquals("rig", reopened.previewSkeletonRef());
         assertEquals(3, reopened.notifyTrackCount());
         assertEquals("DefaultSlot", reopened.previewSlot());

@@ -23,7 +23,7 @@ import groovy.json.JsonSlurper
 
 import java.security.MessageDigest
 
-def langDir = file('src/main/resources/assets/entitystudio/lang')
+def langDir = file("src/main/resources/assets/${mod_id}/lang")
 def langSidecarDir = file('src/main/i18n')
 def langOutDir = layout.buildDirectory.dir('lang').get().asFile
 def langTarget = { (project.findProperty('lang') ?: 'zh_cn').toString() }
@@ -146,7 +146,7 @@ tasks.named('processResources', ProcessResources) {
     dependsOn 'compileJava'
     inputs.files(fileTree(langManifestDir()))
     doLast {
-        langWrite(new File(destinationDir, 'assets/entitystudio/lang/en_us.json'), langSource())
+        langWrite(new File(destinationDir, "assets/${mod_id}/lang/en_us.json"), langSource())
     }
 }
 

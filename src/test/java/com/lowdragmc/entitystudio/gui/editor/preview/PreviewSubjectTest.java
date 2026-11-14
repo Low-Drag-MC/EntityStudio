@@ -25,7 +25,7 @@ class PreviewSubjectTest {
     @Test
     void eachKindAnswersOnlyItsOwnReference() {
         PreviewSubject source = PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)");
-        PreviewSubject prefab = PreviewSubject.prefab("entitystudio:hfman");
+        PreviewSubject prefab = PreviewSubject.prefab("es:hfman");
 
         assertTrue(source.isSourceModel());
         assertFalse(source.isPrefab());
@@ -33,17 +33,15 @@ class PreviewSubjectTest {
         assertEquals("", source.prefabId(), "a source is not a prefab, so the prefab row shows blank");
 
         assertTrue(prefab.isPrefab());
-        assertEquals("entitystudio:hfman", prefab.prefabId());
+        assertEquals("es:hfman", prefab.prefabId());
         assertEquals("", prefab.sourceRef());
-        assertFalse(
-                prefab.equals(PreviewSubject.source("entitystudio:hfman")),
-                "same text, different kind, different subject");
+        assertFalse(prefab.equals(PreviewSubject.source("es:hfman")), "same text, different kind, different subject");
     }
 
     @Test
     void writingThenReadingAnEditorSegmentGivesTheSameSubjectBack() {
         for (PreviewSubject subject : new PreviewSubject[] {
-            PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"), PreviewSubject.prefab("entitystudio:hfman")
+            PreviewSubject.source("file(./ldlib2/assets/hf_man.es_source)"), PreviewSubject.prefab("es:hfman")
         }) {
             CompoundTag tag = new CompoundTag();
             subject.write(tag);
@@ -55,7 +53,7 @@ class PreviewSubjectTest {
     @Test
     void noneWritesNothingAndClearsWhatWasThere() {
         CompoundTag tag = new CompoundTag();
-        PreviewSubject.prefab("entitystudio:hfman").write(tag);
+        PreviewSubject.prefab("es:hfman").write(tag);
         tag.putString("unrelated", "kept");
 
         PreviewSubject.NONE.write(tag);

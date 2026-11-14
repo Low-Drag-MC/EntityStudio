@@ -80,7 +80,7 @@ public final class SimulationNetwork {
             return;
         }
         if (!mayUse(player)) {
-            refuse(player, "entitystudio.simulation.refused.permission", "");
+            refuse(player, "es.simulation.refused.permission", "");
             return;
         }
         switch (request.action()) {
@@ -88,10 +88,10 @@ public final class SimulationNetwork {
                 if (!Simulations.canRead(request.prefab())) {
                     refuse(
                             player,
-                            "entitystudio.simulation.refused.prefab",
+                            "es.simulation.refused.prefab",
                             request.prefab().toString());
                 } else if (Simulations.start(player, request.prefab(), request.mode(), request.stage()) == null) {
-                    refuse(player, "entitystudio.simulation.refused.travel", "");
+                    refuse(player, "es.simulation.refused.travel", "");
                 }
             }
             case STOP -> Simulations.stop(player);

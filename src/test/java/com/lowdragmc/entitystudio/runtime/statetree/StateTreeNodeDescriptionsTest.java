@@ -64,8 +64,8 @@ class StateTreeNodeDescriptionsTest {
     }
 
     private static JsonObject lang(String name) throws IOException {
-        try (InputStream in = StateTreeNodeDescriptionsTest.class.getResourceAsStream(
-                "/assets/entitystudio/lang/" + name + ".json")) {
+        try (InputStream in =
+                StateTreeNodeDescriptionsTest.class.getResourceAsStream("/assets/es/lang/" + name + ".json")) {
             assertNotNull(in, name);
             return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
                     .getAsJsonObject();

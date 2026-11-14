@@ -314,7 +314,7 @@ public final class NavLinkGameTest {
                 .thenSucceed();
     }
 
-    private static final String LODESTONE_LINK = "entitystudio:gametest_lodestone";
+    private static final String LODESTONE_LINK = "es:gametest_lodestone";
 
     /**
      * A block that makes a link: a lodestone in the floor makes one four blocks on, through the wall, as an add-on's

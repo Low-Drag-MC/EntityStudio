@@ -11,7 +11,7 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.neoforged.neoforge.client.ClientCommandHandler;
 
 /**
- * <b>Every example, built again into the library it is given</b> — {@code /entitystudio_example} for each, typed as a
+ * <b>Every example, built again into the library it is given</b> — {@code /es example} for each, typed as a
  * person types it. What a change to the examples' generators, or to the nodes they are drawn from, is followed by: the
  * library's copies were written by the old code and go on naming whatever it named.
  *
@@ -29,7 +29,7 @@ import net.neoforged.neoforge.client.ClientCommandHandler;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ExampleLibraryScenario implements UIScenario {
 
-    /** Every argument {@code /entitystudio_example} takes. */
+    /** Every argument {@code /es example} takes. */
     private static final List<String> EXAMPLES = List.of(
             "character",
             "sword",
@@ -60,7 +60,7 @@ public class ExampleLibraryScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         for (String example : EXAMPLES) {
-            s.settleMs(500).step("/entitystudio_example " + example, ctx -> {
+            s.settleMs(500).step("/es example " + example, ctx -> {
                 long before = System.currentTimeMillis();
                 // ⚠️ through the dispatcher for its answer: Run Command says only whether the command exists, and a
                 // generator that threw is caught by the command and answered as 0 — a half-built example otherwise
@@ -68,7 +68,7 @@ public class ExampleLibraryScenario implements UIScenario {
                 int built;
                 try {
                     built = ClientCommandHandler.getDispatcher()
-                            .execute("entitystudio_example " + example, ClientCommandHandler.getSource());
+                            .execute("es example " + example, ClientCommandHandler.getSource());
                 } catch (CommandSyntaxException e) {
                     throw new IllegalStateException(e.getMessage(), e);
                 }

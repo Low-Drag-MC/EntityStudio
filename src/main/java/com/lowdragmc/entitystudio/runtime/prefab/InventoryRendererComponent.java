@@ -31,7 +31,7 @@ public class InventoryRendererComponent extends ItemRendererBase {
      * Which of the wearer's slots it draws — a hand, an armour slot, or one of its container's. A client knows only
      * the equipment slots of an entity that is not its own player.
      */
-    @Configurable(name = "entitystudio.renderer.item_slot", tips = "entitystudio.renderer.item_slot.tips")
+    @Configurable(name = "es.renderer.item_slot", tips = "es.renderer.item_slot.tips")
     @ScriptProperty(getter = "slot", setter = "setSlot", category = "es_rendering")
     private EntityItemSlot slot = EntityItemSlot.MAIN_HAND;
 
@@ -82,7 +82,7 @@ public class InventoryRendererComponent extends ItemRendererBase {
             return;
         }
         NumberConfigurator row = new NumberConfigurator(
-                "entitystudio.renderer.container_slot",
+                "es.renderer.container_slot",
                 () -> containerSlot,
                 value -> setContainerSlot(value.intValue()),
                 0,
@@ -90,7 +90,7 @@ public class InventoryRendererComponent extends ItemRendererBase {
         row.setType(ConfigNumber.Type.INTEGER);
         row.setRange(0, Integer.MAX_VALUE);
         row.setWheel(1);
-        row.setTips(Component.translatable("entitystudio.renderer.container_slot.tips"));
+        row.setTips(Component.translatable("es.renderer.container_slot.tips"));
         father.addConfigurator(row);
     }
 }

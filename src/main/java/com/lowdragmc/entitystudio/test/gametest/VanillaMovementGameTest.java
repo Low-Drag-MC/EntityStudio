@@ -62,7 +62,7 @@ public final class VanillaMovementGameTest {
      *
      * <p>A mock player is a broadcast target with a connection that can receive nothing: the moment any test running
      * beside it publishes component state to the players tracking an entity, the send throws "Payload
-     * entitystudio:component_state may not be sent to the client!" — and the test that fails is the one holding the
+     * es:component_state may not be sent to the client!" — and the test that fails is the one holding the
      * player, not the one that sent it. Batches run one after another, so a batch of their own keeps them apart.
      */
     static final String MOCK_PLAYER_BATCH = "esMockPlayer";

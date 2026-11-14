@@ -76,7 +76,7 @@ public class AIPerceptionComponent extends ESComponent {
 
     /** Perception Updated — Unreal's {@code OnPerceptionUpdated}: the bodies one pass of stimuli changed. */
     public static final ESEvent<AIPerceptionComponent, PerceptionUpdated> ON_PERCEPTION_UPDATED = ESEvent.builder(
-                    "entitystudio:ai_perception/perception_updated",
+                    "es:ai_perception/perception_updated",
                     "es.event.ai_perception.perception_updated",
                     AIPerceptionComponent.class,
                     PerceptionUpdated.class)
@@ -99,7 +99,7 @@ public class AIPerceptionComponent extends ESComponent {
      */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionUpdated> ON_TARGET_PERCEPTION_UPDATED =
             ESEvent.builder(
-                            "entitystudio:ai_perception/target_perception_updated",
+                            "es:ai_perception/target_perception_updated",
                             "es.event.ai_perception.target_perception_updated",
                             AIPerceptionComponent.class,
                             TargetPerceptionUpdated.class)
@@ -116,7 +116,7 @@ public class AIPerceptionComponent extends ESComponent {
     /** Target Perception Info Updated — Unreal's {@code OnTargetPerceptionInfoUpdated}: told for a gone body too. */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionInfoUpdated> ON_TARGET_PERCEPTION_INFO_UPDATED =
             ESEvent.builder(
-                            "entitystudio:ai_perception/target_perception_info_updated",
+                            "es:ai_perception/target_perception_info_updated",
                             "es.event.ai_perception.target_perception_info_updated",
                             AIPerceptionComponent.class,
                             TargetPerceptionInfoUpdated.class)
@@ -138,7 +138,7 @@ public class AIPerceptionComponent extends ESComponent {
     /** Target Perception Forgotten — Unreal's {@code OnTargetPerceptionForgotten}. */
     public static final ESEvent<AIPerceptionComponent, TargetPerceptionForgotten> ON_TARGET_PERCEPTION_FORGOTTEN =
             ESEvent.builder(
-                            "entitystudio:ai_perception/target_perception_forgotten",
+                            "es:ai_perception/target_perception_forgotten",
                             "es.event.ai_perception.target_perception_forgotten",
                             AIPerceptionComponent.class,
                             TargetPerceptionForgotten.class)

@@ -46,7 +46,7 @@ public final class ComputeProgram implements AutoCloseable {
      *
      * <p>The location is used verbatim against the resource manager: no {@code shaders/} prefix and no extension are
      * added, whatever the shader type's own extension says. So the argument is the whole path:
-     * {@code entitystudio:shaders/es_skin.comp}.
+     * {@code es:shaders/es_skin.comp}.
      */
     @Nullable
     public static ComputeProgram load(ResourceLocation source) {

@@ -279,10 +279,8 @@ public final class ESCommands {
         var movement = entity == null ? null : entity.movement();
         if (movement == null) {
             context.getSource()
-                    .sendFailure(
-                            Component.literal(
-                                    "no movement component — attach a prefab "
-                                            + "that has one: /es mount @e[type=entitystudio:studio_entity,limit=1] body <prefab> replace"));
+                    .sendFailure(Component.literal("no movement component — attach a prefab "
+                            + "that has one: /es mount @e[type=es:studio_entity,limit=1] body <prefab> replace"));
             return 0;
         }
         movement.pulseIntentFlag(MoveFlags.JUMP);

@@ -34,8 +34,7 @@ class NodeDescriptionsTest {
 
     @Test
     void everyEditorNodeHasASummaryLine() throws IOException {
-        String lang = Files.readString(
-                Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"), StandardCharsets.UTF_8);
+        String lang = Files.readString(Path.of("src/main/resources/assets/es/lang/en_us.json"), StandardCharsets.UTF_8);
 
         List<String> undocumented = new ArrayList<>();
         int found = 0;

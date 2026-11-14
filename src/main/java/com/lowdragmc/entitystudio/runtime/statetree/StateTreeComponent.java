@@ -92,7 +92,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     /** State Tree Run Status Changed — Unreal's {@code OnStateTreeRunStatusChanged}: started, finished, stopped. */
     public static final ESEvent<StateTreeComponent, RunStatusChanged> ON_STATE_TREE_RUN_STATUS_CHANGED =
             ESEvent.builder(
-                            "entitystudio:state_tree/run_status_changed",
+                            "es:state_tree/run_status_changed",
                             "es.event.state_tree.run_status_changed",
                             StateTreeComponent.class,
                             RunStatusChanged.class)

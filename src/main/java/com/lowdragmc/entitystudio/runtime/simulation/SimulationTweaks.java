@@ -32,7 +32,7 @@ public final class SimulationTweaks {
         }
 
         public String translationKey() {
-            return "entitystudio.simulation.time." + name().toLowerCase(Locale.ROOT);
+            return "es.simulation.time." + name().toLowerCase(Locale.ROOT);
         }
 
         /** The one nearest {@code time}, round the clock. */
@@ -57,7 +57,7 @@ public final class SimulationTweaks {
         THUNDER;
 
         public String translationKey() {
-            return "entitystudio.simulation.weather." + name().toLowerCase(Locale.ROOT);
+            return "es.simulation.weather." + name().toLowerCase(Locale.ROOT);
         }
     }
 

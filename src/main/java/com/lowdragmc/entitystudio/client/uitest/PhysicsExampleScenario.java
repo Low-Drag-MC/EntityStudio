@@ -44,7 +44,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>The physics example, opened and simulated</b> ({@code /entitystudio_example physics}, doc 56 §17.13.5): yunling's
+ * <b>The physics example, opened and simulated</b> ({@code /es example physics}, doc 56 §17.13.5): yunling's
  * every {@code PHY_} part on a body of its own that simulates and the rest following her borrowed walk; simulated where
  * she stands, walking a circle, running and jumping — every body staying with her. The screenshots are what the parts
  * look like doing it.
@@ -97,7 +97,7 @@ public class PhysicsExampleScenario implements UIScenario {
         s.settleMs(600)
                 .timeoutMs(180_000)
                 .step(
-                        "/entitystudio_example physics",
+                        "/es example physics",
                         ctx -> ctx.log("built " + ctx.put(BUILT, PhysicsAssetExample.install("Example"))))
                 .check(
                         "she has the snow sword's walk to play",

@@ -315,9 +315,9 @@ class ClipDocumentTest {
         assertEquals(PreviewSubject.source("file:source/amy.es_source"), reopened.previewSubject());
         assertEquals("file:skeleton/amy.es_skeleton", reopened.previewSkeletonRef());
 
-        doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
+        doc.setPreviewSubject(PreviewSubject.prefab("es:hfman"));
         assertEquals(
-                PreviewSubject.prefab("entitystudio:hfman"),
+                PreviewSubject.prefab("es:hfman"),
                 ClipDocument.fromFileTag(doc.toFileTag()).previewSubject(),
                 "a prefab subject too");
     }
@@ -356,12 +356,12 @@ class ClipDocumentTest {
     @Test
     void inferenceDoesNotOverwriteAPreviewTheClipAlreadyCarries() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
-        doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:chosen"));
+        doc.setPreviewSubject(PreviewSubject.prefab("es:chosen"));
 
         doc.setPreviewIfUnset(
                 PreviewSubject.source("file:source/guessed.es_source"), "file:skeleton/guessed.es_skeleton");
 
-        assertEquals(PreviewSubject.prefab("entitystudio:chosen"), doc.previewSubject());
+        assertEquals(PreviewSubject.prefab("es:chosen"), doc.previewSubject());
         assertEquals(
                 "file:skeleton/guessed.es_skeleton",
                 doc.previewSkeletonRef(),
@@ -748,14 +748,14 @@ class ClipDocumentTest {
         int before = doc.version();
         doc.setAdditiveType(AdditiveType.ROTATION_OFFSET_MESH_SPACE);
         doc.setAdditiveBasePose(AdditiveBasePose.ANIM_FRAME);
-        doc.setAdditiveBaseClip("entitystudio:idle");
+        doc.setAdditiveBaseClip("es:idle");
         doc.setAdditiveBaseFrame(4);
         assertNotEquals(before, doc.version(), "each of those is an edit");
 
         AdditiveSettings asset = doc.toAsset().additive();
         assertEquals(AdditiveType.ROTATION_OFFSET_MESH_SPACE, asset.type());
         assertEquals(AdditiveBasePose.ANIM_FRAME, asset.basePose());
-        assertEquals("entitystudio:idle", asset.baseClipRef());
+        assertEquals("es:idle", asset.baseClipRef());
         assertEquals(4, asset.baseFrame());
         assertEquals(asset, ClipDocument.fromAsset(doc.toAsset()).additive(), "and it survives a reload");
 

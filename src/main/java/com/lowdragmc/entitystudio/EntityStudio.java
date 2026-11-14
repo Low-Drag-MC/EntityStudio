@@ -43,7 +43,7 @@ import org.slf4j.Logger;
 
 @Mod(EntityStudio.MODID)
 public class EntityStudio {
-    public static final String MODID = "entitystudio";
+    public static final String MODID = "es";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public EntityStudio(IEventBus modEventBus, ModContainer modContainer) {

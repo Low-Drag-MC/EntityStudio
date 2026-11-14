@@ -16,11 +16,11 @@ public class MeshRendererComponent extends MeshRendererBase {
      *
      * <p>A request: instancing also needs its shaders loaded, and a group of one issues an ordinary draw either way.
      */
-    @Configurable(name = "entitystudio.renderer.gpu_instancing", tips = "entitystudio.renderer.gpu_instancing.tips")
+    @Configurable(name = "es.renderer.gpu_instancing", tips = "es.renderer.gpu_instancing.tips")
     private boolean gpuInstancing = true;
 
     /** Whether this mesh's own triangles are depth-sorted before drawing — see {@link MeshSortMode}. */
-    @Configurable(name = "entitystudio.renderer.sort_mode", tips = "entitystudio.renderer.sort_mode.tips")
+    @Configurable(name = "es.renderer.sort_mode", tips = "es.renderer.sort_mode.tips")
     private MeshSortMode sortMode = MeshSortMode.NONE;
 
     @Override

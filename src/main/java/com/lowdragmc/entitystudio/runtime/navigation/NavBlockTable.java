@@ -150,7 +150,7 @@ public final class NavBlockTable {
 
     /**
      * The block tag that makes a block {@code area}, where a body stands in it or on it (doc 50 §5.10):
-     * {@code <namespace>:nav_area/<path>} — {@code entitystudio:nav_area/water}. A data pack fills it; read when the
+     * {@code <namespace>:nav_area/<path>} — {@code es:nav_area/water}. A data pack fills it; read when the
      * table is built. Only ground is read this way: a move's or a situation's tag ({@link NavArea#isMove}), and the
      * default ground's, which every other area beats, are not.
      */

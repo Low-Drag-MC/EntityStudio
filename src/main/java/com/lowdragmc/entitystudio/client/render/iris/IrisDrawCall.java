@@ -120,7 +120,7 @@ public final class IrisDrawCall {
                     "skinned_without_slot",
                     "a skinned mesh could not get a deformation "
                             + "pool slot, so it is drawn without the pack's shading — raise "
-                            + "rendering.deformPoolBudgetMiB in entitystudio-client.toml");
+                            + "rendering.deformPoolBudgetMiB in es-client.toml");
             return false;
         }
         // The pack's program, not the material's: a pack takes over every program it draws with,

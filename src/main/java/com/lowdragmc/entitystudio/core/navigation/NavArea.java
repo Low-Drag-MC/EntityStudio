@@ -50,7 +50,7 @@ public final class NavArea {
         return new Builder(id);
     }
 
-    /** The registry id, {@code namespace:path} — {@code entitystudio:water}. */
+    /** The registry id, {@code namespace:path} — {@code es:water}. */
     public String id() {
         return id;
     }

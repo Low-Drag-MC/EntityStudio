@@ -68,7 +68,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class ABPEditorView extends View implements AnimDebugSource {
 
-    private static final String VIEW_NAME = "entitystudio.view.abp";
+    private static final String VIEW_NAME = "es.view.abp";
 
     private final AnimationBlueprint blueprint;
     private final AbpGraphEditorView graphEditor;

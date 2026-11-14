@@ -58,12 +58,12 @@ public final class RuntimeEntityInspector implements IConfigurable {
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         String key = copy == RuntimeCopy.SERVER
-                ? "entitystudio.simulation.inspector.server_copy"
-                : "entitystudio.simulation.inspector.client_copy";
+                ? "es.simulation.inspector.server_copy"
+                : "es.simulation.inspector.client_copy";
         var whereRow = new Configurator();
         whereRow.setLabel(Component.translatable(key, DebugNames.entity(entity) + "  #" + entity.getId()));
         whereRow.inlineContainer.setDisplay(false);
-        whereRow.setTips(Component.translatable("entitystudio.simulation.inspector.entity.tips"));
+        whereRow.setTips(Component.translatable("es.simulation.inspector.entity.tips"));
         whereRow.setId("es_runtime_entity_where");
         father.addConfigurators(
                 whereRow,
@@ -91,11 +91,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
 
     private static NumberConfigurator number(String name, Supplier<Number> read, DoubleConsumer write) {
         var row = new NumberConfigurator(
-                "entitystudio.simulation.inspector.entity." + name,
-                read,
-                value -> write.accept(value.doubleValue()),
-                0.0,
-                true);
+                "es.simulation.inspector.entity." + name, read, value -> write.accept(value.doubleValue()), 0.0, true);
         row.setId("es_runtime_entity_" + name);
         return row;
     }

@@ -235,7 +235,7 @@ public class ESPrefabProject implements IProject {
             super(IGuiTexture.EMPTY, "es_prefab", PrefabFile.EXTENSION, ESPrefabProject::new);
         }
 
-        /** {@code <assets>/entitystudio/prefabs} — where the loader looks, so where saving starts. */
+        /** {@code <assets>/es/prefabs} — where the loader looks, so where saving starts. */
         @Override
         public File getRootSavePath(IProject project, File projectRoot) {
             File folder = PrefabLoader.folderFor(PrefabLoader.DEFAULT_NAMESPACE);
@@ -258,7 +258,7 @@ public class ESPrefabProject implements IProject {
             if (id == null) {
                 return;
             }
-            menu.leaf("entitystudio.prefab.create_variant", () -> {
+            menu.leaf("es.prefab.create_variant", () -> {
                 ResourceLocation variant = NestedPrefabEditing.createVariant(id);
                 if (variant != null) {
                     editor.resourceView.getAssetBrowser().selectEntry(PrefabLoader.fileFor(variant));

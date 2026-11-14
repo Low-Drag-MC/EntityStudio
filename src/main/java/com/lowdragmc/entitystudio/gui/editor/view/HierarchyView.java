@@ -74,7 +74,7 @@ public class HierarchyView extends View {
     private ESObjectTreeNode rootNode;
 
     public HierarchyView() {
-        super("entitystudio.view.hierarchy", Icons.MODEL);
+        super("es.view.hierarchy", Icons.MODEL);
         getLayout().widthPercent(100);
         getLayout().heightPercent(100);
         scroller.layout(layout -> {
@@ -425,7 +425,7 @@ public class HierarchyView extends View {
             snapshot.put(parent, new ArrayList<>(parent.childObjects()));
         }
         editor.historyView.pushHistory(
-                Component.translatable("entitystudio.hierarchy.move"),
+                Component.translatable("es.hierarchy.move"),
                 EditAction.of(() -> applyReparent(moving, target, newParent, req.mode()), () -> {
                     snapshot.forEach((parent, order) -> {
                         for (var child : order) {
@@ -566,7 +566,7 @@ public class HierarchyView extends View {
         ESEditor owner = editor;
         var menu = TreeBuilder.Menu.start();
         if (!isStandIn(object)) {
-            menu.leaf(Icons.ADD_FILE, "entitystudio.hierarchy.add_child", () -> {
+            menu.leaf(Icons.ADD_FILE, "es.hierarchy.add_child", () -> {
                 owner.prefabs.addChild(object);
                 treeList.expandNodeAlongPath(node);
                 treeList.expandNode(node);
@@ -574,12 +574,12 @@ public class HierarchyView extends View {
         }
         if (object != root) {
             // the TreeList's child sync drops the rows (and their selection) next tick
-            menu.leaf(Icons.REMOVE_FILE, "entitystudio.hierarchy.remove", () -> owner.prefabs.remove(object));
-            menu.leaf(Icons.COPY, "entitystudio.hierarchy.duplicate", () -> owner.prefabs.duplicate(object));
-            menu.leaf(Icons.COPY, "entitystudio.hierarchy.copy", () -> owner.prefabs.copy(object));
+            menu.leaf(Icons.REMOVE_FILE, "es.hierarchy.remove", () -> owner.prefabs.remove(object));
+            menu.leaf(Icons.COPY, "es.hierarchy.duplicate", () -> owner.prefabs.duplicate(object));
+            menu.leaf(Icons.COPY, "es.hierarchy.copy", () -> owner.prefabs.copy(object));
         }
         if (NestedPrefabEditing.hasCopied() && !isStandIn(object)) {
-            menu.leaf(Icons.PASTE, "entitystudio.hierarchy.paste", () -> {
+            menu.leaf(Icons.PASTE, "es.hierarchy.paste", () -> {
                 owner.prefabs.pasteInto(object);
                 treeList.expandNode(node);
             });
@@ -602,18 +602,18 @@ public class HierarchyView extends View {
             menu.crossLine();
             menu.branch(
                     ESIcons.PREFAB,
-                    "entitystudio.prefab.menu",
+                    "es.prefab.menu",
                     sub -> sub.disabledLeaf(
-                            Component.translatable("entitystudio.prefab.open", PrefabLoader.displayName(prefab))));
+                            Component.translatable("es.prefab.open", PrefabLoader.displayName(prefab))));
             return;
         }
         if (PrefabUtility.isOutermostInstanceRoot(object)) {
             ResourceLocation prefab = PrefabUtility.instanceOf(object).prefab();
             boolean changed = overrides != null && overrides.hasAnyOverrides(false);
             menu.crossLine();
-            menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
+            menu.branch(ESIcons.PREFAB, "es.prefab.menu", sub -> {
                 sub.leaf(
-                        Component.translatable("entitystudio.prefab.open", PrefabLoader.displayName(prefab)),
+                        Component.translatable("es.prefab.open", PrefabLoader.displayName(prefab)),
                         () -> owner.openPrefab(prefab));
                 if (object != root) {
                     // a variant's root cannot replace its base from inside (Unity refuses too)
@@ -621,25 +621,25 @@ public class HierarchyView extends View {
                 }
                 if (changed) {
                     sub.crossLine();
-                    sub.leaf("entitystudio.prefab.revert_all", () -> nested.revertAll(object));
+                    sub.leaf("es.prefab.revert_all", () -> nested.revertAll(object));
                     sub.leaf(
-                            Component.translatable("entitystudio.prefab.apply_all", PrefabLoader.displayName(prefab)),
+                            Component.translatable("es.prefab.apply_all", PrefabLoader.displayName(prefab)),
                             () -> nested.applyAll(object));
                 }
                 if (overrides != null && overrides.hasUnused()) {
-                    sub.leaf("entitystudio.prefab.remove_unused", () -> nested.removeUnused(object));
+                    sub.leaf("es.prefab.remove_unused", () -> nested.removeUnused(object));
                 }
                 sub.crossLine();
-                sub.leaf("entitystudio.prefab.unpack", () -> nested.unpack(object, false));
-                sub.leaf("entitystudio.prefab.unpack_completely", () -> nested.unpack(object, true));
+                sub.leaf("es.prefab.unpack", () -> nested.unpack(object, false));
+                sub.leaf("es.prefab.unpack_completely", () -> nested.unpack(object, true));
             });
         } else if (object.prefabLink() != null && overrides != null) {
             if (!overrides.isOverridden(object, true)) {
                 return;
             }
             menu.crossLine();
-            menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
-                sub.leaf("entitystudio.prefab.revert", () -> nested.revertObject(object));
+            menu.branch(ESIcons.PREFAB, "es.prefab.menu", sub -> {
+                sub.leaf("es.prefab.revert", () -> nested.revertObject(object));
                 for (int level = 0; level < levels.size(); level++) {
                     int at = level;
                     sub.leaf(applyLabel(levels, level), () -> nested.applyObject(object, at));
@@ -647,19 +647,15 @@ public class HierarchyView extends View {
             });
         } else if (object.prefabLink() == null) {
             menu.crossLine();
-            menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
+            menu.branch(ESIcons.PREFAB, "es.prefab.menu", sub -> {
                 if (overrides != null && overrides.isAdded(object)) {
                     for (int level = 0; level < levels.size(); level++) {
                         int at = level;
                         sub.leaf(
-                                applyLabel(
-                                        "entitystudio.prefab.apply_added",
-                                        "entitystudio.prefab.apply_added.override",
-                                        levels,
-                                        level),
+                                applyLabel("es.prefab.apply_added", "es.prefab.apply_added.override", levels, level),
                                 () -> nested.applyAddedObject(object, at));
                     }
-                    sub.leaf("entitystudio.prefab.revert_added", () -> nested.revertAddedObject(object));
+                    sub.leaf("es.prefab.revert_added", () -> nested.revertAddedObject(object));
                     sub.crossLine();
                 }
                 addConvertEntries(sub, object);
@@ -675,19 +671,19 @@ public class HierarchyView extends View {
         var nested = editor.prefabs;
         if (changed) {
             sub.leaf(
-                    "entitystudio.prefab.replace",
+                    "es.prefab.replace",
                     () -> pickPrefab(prefab ->
                             nested.replace(object, prefab, PrefabOverridesOption.clearAllNonDefaultOverrides())));
             sub.leaf(
-                    "entitystudio.prefab.replace_keep_overrides",
+                    "es.prefab.replace_keep_overrides",
                     () -> pickPrefab(prefab ->
                             nested.replace(object, prefab, PrefabOverridesOption.keepAllPossibleOverrides())));
         } else {
             sub.leaf(
-                    "entitystudio.prefab.replace",
+                    "es.prefab.replace",
                     () -> pickPrefab(prefab ->
                             nested.replace(object, prefab, PrefabOverridesOption.keepAllPossibleOverrides())));
-            sub.disabledLeaf("entitystudio.prefab.replace_keep_overrides");
+            sub.disabledLeaf("es.prefab.replace_keep_overrides");
         }
     }
 
@@ -698,10 +694,10 @@ public class HierarchyView extends View {
         }
         var nested = editor.prefabs;
         sub.leaf(
-                "entitystudio.prefab.replace",
+                "es.prefab.replace",
                 () -> pickPrefab(prefab -> nested.convert(object, prefab, ConvertToPrefabInstanceSettings.DEFAULT)));
         sub.leaf(
-                "entitystudio.prefab.reconnect",
+                "es.prefab.reconnect",
                 () -> pickPrefab(prefab -> nested.convert(object, prefab, ConvertToPrefabInstanceSettings.RECONNECT)));
     }
 
@@ -722,40 +718,39 @@ public class HierarchyView extends View {
             PrefabOverrides overrides = nested.overridesOf(target);
             if (overrides != null && overrides.hasAnyOverrides(false)) {
                 menu.leaf(
-                        "entitystudio.prefab.replace",
+                        "es.prefab.replace",
                         () -> nested.replace(target, prefab, PrefabOverridesOption.clearAllNonDefaultOverrides()));
                 menu.leaf(
-                        "entitystudio.prefab.replace_keep_overrides",
+                        "es.prefab.replace_keep_overrides",
                         () -> nested.replace(target, prefab, PrefabOverridesOption.keepAllPossibleOverrides()));
             } else {
                 menu.leaf(
-                        "entitystudio.prefab.replace",
+                        "es.prefab.replace",
                         () -> nested.replace(target, prefab, PrefabOverridesOption.keepAllPossibleOverrides()));
-                menu.disabledLeaf("entitystudio.prefab.replace_keep_overrides");
+                menu.disabledLeaf("es.prefab.replace_keep_overrides");
             }
         } else if (target.prefabLink() == null) {
             menu.leaf(
-                    "entitystudio.prefab.replace",
-                    () -> nested.convert(target, prefab, ConvertToPrefabInstanceSettings.DEFAULT));
+                    "es.prefab.replace", () -> nested.convert(target, prefab, ConvertToPrefabInstanceSettings.DEFAULT));
             menu.leaf(
-                    "entitystudio.prefab.reconnect",
+                    "es.prefab.reconnect",
                     () -> nested.convert(target, prefab, ConvertToPrefabInstanceSettings.RECONNECT));
         }
         menu.crossLine();
-        menu.leaf("entitystudio.prefab.drop.add_child", () -> {
+        menu.leaf("es.prefab.drop.add_child", () -> {
             ESObject placed = nested.instantiate(target, prefab);
             if (placed != null) {
                 select(placed);
             }
         });
         menu.crossLine();
-        menu.leaf("entitystudio.prefab.drop.cancel", () -> {});
+        menu.leaf("es.prefab.drop.cancel", () -> {});
         editor.openMenu(event.x, event.y, menu);
     }
 
     /** "Apply to Prefab" for the innermost level, "Apply as Override in Prefab" for the outer ones (Unity's wording). */
     public static Component applyLabel(List<ResourceLocation> levels, int level) {
-        return applyLabel("entitystudio.prefab.apply", "entitystudio.prefab.apply.override", levels, level);
+        return applyLabel("es.prefab.apply", "es.prefab.apply.override", levels, level);
     }
 
     /** Keys passed as literals so the lang coverage check sees them. */

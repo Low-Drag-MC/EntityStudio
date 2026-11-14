@@ -58,7 +58,7 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
      * came to the smart link, bound for Destination. Move it there, then Resume Path Following.
      */
     public static final ESEvent<NavLinkComponent, SmartLinkReached> ON_SMART_LINK_REACHED = ESEvent.builder(
-                    "entitystudio:nav_link/smart_link_reached",
+                    "es:nav_link/smart_link_reached",
                     "es.event.nav_link.smart_link_reached",
                     NavLinkComponent.class,
                     SmartLinkReached.class)

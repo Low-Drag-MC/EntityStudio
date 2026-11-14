@@ -137,7 +137,7 @@ class ESCommonComponentsTest {
     @Test
     void everyShippedTypeHasALabelSomebodyCanRead() throws Exception {
         Set<String> known = new HashSet<>();
-        for (String resource : List.of("/assets/entitystudio/lang/en_us.json", "/assets/ldlib2/lang/en_us.json")) {
+        for (String resource : List.of("/assets/es/lang/en_us.json", "/assets/ldlib2/lang/en_us.json")) {
             try (var stream = ESCommonComponentsTest.class.getResourceAsStream(resource)) {
                 if (stream == null) {
                     continue;

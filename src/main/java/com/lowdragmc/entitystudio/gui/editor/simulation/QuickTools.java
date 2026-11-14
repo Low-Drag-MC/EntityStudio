@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
 final class QuickTools extends UIElement {
 
     private static final int CHECK_TICKS = 10;
-    private static final String KEY = "entitystudio.simulation.quick.";
+    private static final String KEY = "es.simulation.quick.";
 
     private final Selector<GameType> gameMode;
     private final Selector<SimulationTweaks.TimeOfDay> time;

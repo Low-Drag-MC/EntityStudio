@@ -9,13 +9,12 @@ import com.lowdragmc.lowdraglib2.editor.resource.ResourceGroup;
  */
 public final class ESResourceGroups {
 
-    public static final ResourceGroup ANIMATION =
-            ResourceGroup.of("entitystudio:animation", "es.resource_group.animation");
-    public static final ResourceGroup PHYSICS = ResourceGroup.of("entitystudio:physics", "es.resource_group.physics");
-    public static final ResourceGroup GAS = ResourceGroup.of("entitystudio:gas", "es.resource_group.gas");
-    public static final ResourceGroup INPUT = ResourceGroup.of("entitystudio:input", "es.resource_group.input");
-    public static final ResourceGroup AI = ResourceGroup.of("entitystudio:ai", "es.resource_group.ai");
-    public static final ResourceGroup SCRIPT = ResourceGroup.of("entitystudio:script", "es.resource_group.script");
+    public static final ResourceGroup ANIMATION = ResourceGroup.of("es:animation", "es.resource_group.animation");
+    public static final ResourceGroup PHYSICS = ResourceGroup.of("es:physics", "es.resource_group.physics");
+    public static final ResourceGroup GAS = ResourceGroup.of("es:gas", "es.resource_group.gas");
+    public static final ResourceGroup INPUT = ResourceGroup.of("es:input", "es.resource_group.input");
+    public static final ResourceGroup AI = ResourceGroup.of("es:ai", "es.resource_group.ai");
+    public static final ResourceGroup SCRIPT = ResourceGroup.of("es:script", "es.resource_group.script");
 
     private ESResourceGroups() {}
 }

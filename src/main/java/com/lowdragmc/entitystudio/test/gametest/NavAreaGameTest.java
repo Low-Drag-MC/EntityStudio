@@ -31,7 +31,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Ground an add-on adds (doc 50 §5.10): an area registered from Java, given to a block by its tag — the
- * dev-only data file {@code entitystudio:nav_area/gametest_mire}, magenta glazed terracotta — and needing a capability
+ * dev-only data file {@code es:nav_area/gametest_mire}, magenta glazed terracotta — and needing a capability
  * the add-on registered too. What the cells say, what the search does with it by body and by filter, and the body's
  * capabilities on its nav mover, ticked and saved.
  *
@@ -42,8 +42,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(EntityStudio.MODID)
 public final class NavAreaGameTest {
 
-    private static final String WADE_ID = "entitystudio:gametest_wade";
-    private static final String MIRE_ID = "entitystudio:gametest_mire";
+    private static final String WADE_ID = "es:gametest_wade";
+    private static final String MIRE_ID = "es:gametest_mire";
 
     private NavAreaGameTest() {}
 
@@ -105,10 +105,7 @@ public final class NavAreaGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
                     helper.assertTrue(
-                            NavBlockTable.tagOf(mire)
-                                    .location()
-                                    .toString()
-                                    .equals("entitystudio:nav_area/gametest_mire"),
+                            NavBlockTable.tagOf(mire).location().toString().equals("es:nav_area/gametest_mire"),
                             "the area's tag: " + NavBlockTable.tagOf(mire));
                     if (late) {
                         long before = cell(helper, system, strip);

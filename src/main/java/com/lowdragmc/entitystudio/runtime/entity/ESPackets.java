@@ -9,7 +9,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * Sends one of our payloads to one player, with the check that has to go with it: not every connection can carry our
  * channels.
  *
- * <p>{@code PacketDistributor.sendToPlayer} throws ({@code UnsupportedOperationException: Payload entitystudio:… may
+ * <p>{@code PacketDistributor.sendToPlayer} throws ({@code UnsupportedOperationException: Payload es:… may
  * not be sent to the client}) when the connection never negotiated the channel. A
  * {@code GameTestHelper.makeMockServerPlayerInLevel} player negotiated nothing, and the throw happens on the server
  * thread inside a world tick, taking the server down rather than failing one send (a mock player tracking an animated
