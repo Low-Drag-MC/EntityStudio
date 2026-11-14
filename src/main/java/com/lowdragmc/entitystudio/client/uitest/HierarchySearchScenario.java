@@ -80,7 +80,7 @@ public class HierarchySearchScenario implements UIScenario {
                     && root.findByName("Camera") != null
                     && ctx.query().type(Dialog.class).count() == 0;
         });
-        s.step("select the Camera", ctx -> EsUiTest.editor(ctx).hierarchyView.select(object(ctx, "Camera")));
+        s.step("select the Camera", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, "Camera")));
         s.timeoutMs(3_000)
                 .waitUntil(
                         "Body folded, its arms not drawn, the Camera shown",
@@ -97,10 +97,10 @@ public class HierarchySearchScenario implements UIScenario {
                                 && !shown(ctx, "Camera"))
                 .check(
                         "the hidden Camera still selected",
-                        ctx -> EsUiTest.editor(ctx).hierarchyView.treeList.getSelected().stream()
+                        ctx -> EsUiTest.prefab(ctx).hierarchyView.treeList.getSelected().stream()
                                 .anyMatch(node -> node.getKey() == object(ctx, "Camera")))
                 .step("unfold Arm_L", ctx -> {
-                    var tree = EsUiTest.editor(ctx).hierarchyView.treeList;
+                    var tree = EsUiTest.prefab(ctx).hierarchyView.treeList;
                     tree.getNodeUIs().keySet().stream()
                             .filter(node -> node.getKey().name().equals("Arm_L"))
                             .findFirst()
@@ -153,7 +153,7 @@ public class HierarchySearchScenario implements UIScenario {
     /** The row drawn for the object named {@code name}, or null while there is none (under a fold). */
     @Nullable
     private static UIElement row(TestContext ctx, String name) {
-        for (var row : EsUiTest.editor(ctx).hierarchyView.treeList.getNodeUIs().entrySet()) {
+        for (var row : EsUiTest.prefab(ctx).hierarchyView.treeList.getNodeUIs().entrySet()) {
             if (row.getKey().getKey().name().equals(name)) {
                 return row.getValue();
             }

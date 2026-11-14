@@ -8,12 +8,9 @@ import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
-import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
-import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
-import com.lowdragmc.entitystudio.gui.editor.simulation.PlayButton;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeMountInspector;
@@ -21,8 +18,6 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeSettingsView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
-import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
-import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -31,7 +26,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.LDLib2;
@@ -46,7 +40,6 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
-import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -61,7 +54,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -70,7 +62,6 @@ import java.util.function.Predicate;
 import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.client.Minecraft;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -80,9 +71,10 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The EntityStudio editor shell — Unity-like layout around a prefab document:
- * Hierarchy (object tree) | Scene (renders the prefab) | Inspector + resource panel.
- * LDLib2's {@link Editor} provides docking, menus, inspector/resource/history views.
+ * The EntityStudio editor shell — Unity-like layout around the open document, which brings its own views (a prefab's
+ * Hierarchy and Scene: {@link PrefabSession}); the shell keeps what every document shares: the Inspector, resources,
+ * history, the Game view and the simulation. LDLib2's {@link Editor} provides docking, menus, inspector/resource/history
+ * views.
  */
 @ParametersAreNonnullByDefault
 @MethodsReturnNonnullByDefault
@@ -90,8 +82,13 @@ public class ESEditor extends Editor {
     public static final ResourceLocation WINDOW_ID =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "editor");
 
-    public final PreviewSceneView sceneView = new PreviewSceneView();
-    public final HierarchyView hierarchyView = new HierarchyView();
+    /**
+     * The gizmo tool and space while no prefab is open: the Game view's. Its space goes to a prefab's Scene when one
+     * opens and comes back when it closes, as it stayed with the one Scene the editor used to have; the tool is none
+     * after either, nothing being selected. Before the Game view, which reads it as it is built.
+     */
+    private final TransformGizmo ownTools = new TransformGizmo();
+
     /** What Play starts, and starting it — before the views that show it. */
     public final EditorSimulation simulation = new EditorSimulation(this);
 
@@ -175,15 +172,7 @@ public class ESEditor extends Editor {
             return true;
         }
     });
-    /** Nested prefabs: placing, reverting, applying, unpacking — each on the History stack (doc 42 §6). */
-    public final NestedPrefabEditing prefabs = new NestedPrefabEditing(this);
-    /** Ticks since the document's nested prefabs were last checked against their files. */
-    private int sinceSourcesChecked;
-
-    /** Last object shown in the inspector — what {@link InspectorRefresh} re-inspects. */
-    @Nullable
-    private ESObject lastSelected;
-    /** The Runtime pane has the Inspector: given back to {@link #lastSelected} when the simulation ends. */
+    /** The Runtime pane has the Inspector: given back to the document's selection when the simulation ends. */
     private boolean inspectorOnRunning;
 
     private RuntimeCopy runtimeCopy = RuntimeCopy.CLIENT;
@@ -194,8 +183,9 @@ public class ESEditor extends Editor {
 
     /**
      * Every editor built this session, oldest first, held weakly: nothing in LDLib2 says when an editor is finished.
-     * Leaving the element tree is also what popping out to a window of its own, docking back and a minimize look like,
-     * and a closed tab never leaves the tree at all. Whoever is using an editor keeps it alive; this only enumerates.
+     * Leaving the element tree is also what popping out to a window of its own, docking back and a minimize look like.
+     * An exited one stays listed till it is collected, with no window and no project. Whoever is using an editor keeps
+     * it alive; this only enumerates.
      */
     private static final List<java.lang.ref.WeakReference<ESEditor>> OPEN = new CopyOnWriteArrayList<>();
 
@@ -260,7 +250,7 @@ public class ESEditor extends Editor {
 
     /**
      * Its live tabs closed with it: a state tree's keeps the server recording for it, breakpoints and all. Here as
-     * well as when it leaves the tree: closed beside another editor of its window, it stays there, hidden.
+     * well as when it leaves the tree.
      */
     @Override
     public void exit(@Nullable Runnable onFinish) {
@@ -295,31 +285,21 @@ public class ESEditor extends Editor {
     private static boolean hooked;
 
     /**
-     * The open document as a live tree, or null when no prefab is open.
-     *
-     * <p>The editor's counterpart of a mount on an entity: the same {@link PrefabInstance} an
-     * entity's tree is, with the editor's library and the editor's transport instead of a host.
-     * Built once in {@link #loadNewProject} — a tree has exactly one owner.
-     */
-    @Nullable
-    private PrefabInstance documentTree;
-
-    @Nullable
-    public PrefabInstance documentTree() {
-        return documentTree;
-    }
-
-    /**
-     * The Game view and the Runtime pane brought forward in their panes; or the Scene, the Hierarchy and the
+     * The Game view and the Runtime pane brought forward in their panes; or the open document's views and the
      * Inspector back (doc 63 §11).
      */
     public void showGameView(boolean game) {
-        bringForward(game ? gameView : sceneView);
-        bringForward(game ? runtimeView : hierarchyView);
-        if (!game) {
-            bringForward(inspectorView);
-            letGoOfRunning();
+        if (game) {
+            bringForward(gameView);
+            bringForward(runtimeView);
+            return;
         }
+        PrefabSession session = prefabSession();
+        if (session != null) {
+            session.bringForward();
+        }
+        bringForward(inspectorView);
+        letGoOfRunning();
     }
 
     /**
@@ -611,11 +591,15 @@ public class ESEditor extends Editor {
             return;
         }
         inspectorOnRunning = false;
-        if (lastSelected != null) {
-            onObjectSelected(lastSelected);
-        } else {
+        PrefabSession session = prefabSession();
+        if (session == null || !session.inspectSelected()) {
             inspectorView.clear();
         }
+    }
+
+    /** The document put something in the Inspector: the Runtime pane no longer has it. */
+    void documentHasTheInspector() {
+        inspectorOnRunning = false;
     }
 
     public static void bringForward(View view) {
@@ -624,43 +608,54 @@ public class ESEditor extends Editor {
         }
     }
 
-    /** The root of the tree being edited, or null when no prefab is open. */
+    /**
+     * The open document when it is a prefab; null when nothing is open or the document is of another type (doc 65).
+     * Everything that only makes sense for a prefab asks this, not the file's name or whether a tree happens to be there.
+     */
+    @Nullable
+    public ESPrefabProject prefabProject() {
+        return getCurrentProject() instanceof ESPrefabProject prefab ? prefab : null;
+    }
+
+    /** The root of the tree being edited, or null when the open document is not a prefab. */
     @Nullable
     public ESObject prefabRoot() {
-        return getCurrentProject() instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
+        ESPrefabProject prefab = prefabProject();
+        return prefab == null ? null : prefab.getPrefabRoot();
+    }
+
+    /** The id the open prefab loads by; null when the document is not a prefab or has never been saved. */
+    @Nullable
+    public ResourceLocation prefabId() {
+        return prefabProject() == null ? null : ESPrefabProject.idOf(getCurrentProjectFile());
+    }
+
+    /** The open prefab's views, tree and selection in this editor; null when the open document is not a prefab. */
+    @Nullable
+    public PrefabSession prefabSession() {
+        ESPrefabProject prefab = prefabProject();
+        PrefabSession session = prefab == null ? null : prefab.session();
+        return session != null && session.editor == this ? session : null;
     }
 
     /**
-     * Makes {@code newRoot} the document's root (a variant's root placed again, or its undo). Selection,
-     * folds and eye toggles are carried over by id; the old root is kept whole for the undo.
+     * The gizmo tool and space the Game view uses and a gizmo key sets when no viewport has the focus: the open
+     * prefab's Scene's (doc 63 §11.19, one toolbar for both), or the editor's own while none is open.
      */
-    public void swapDocumentRoot(ESObject newRoot) {
-        if (!(getCurrentProject() instanceof ESPrefabProject prefab)
-                || documentTree == null
-                || prefab.getPrefabRoot() == newRoot) {
-            return;
-        }
-        ESObject old = prefab.getPrefabRoot();
-        prefab.setPrefabRoot(newRoot);
-        documentTree.swapRoot(newRoot);
-        old.forEachInSubtree(object -> {
-            ESObject now = EditorVisibility.isHidden(object) ? newRoot.findByUuid(object.uuid()) : null;
-            if (now != null) {
-                EditorVisibility.setHidden(now, true);
-            }
-        });
-        // the old tree is only kept for an undo, which carries the toggles back the same way
-        EditorVisibility.forget(old);
-        ESObject selected =
-                lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old)) ? lastSelected : null;
-        Set<UUID> unfolded = hierarchyView.unfoldedIds();
-        sceneView.showPrefab(documentTree);
-        hierarchyView.showPrefab(newRoot);
-        hierarchyView.unfold(unfolded);
-        if (selected != null) {
-            ESObject now = newRoot.findByUuid(selected.uuid());
-            hierarchyView.select(now != null ? now : newRoot);
-        }
+    public TransformGizmo gizmoTools() {
+        PrefabSession session = prefabSession();
+        return session != null ? session.tools() : ownTools;
+    }
+
+    /** A prefab's Scene opening takes up the space the author had. */
+    void handToolsTo(TransformGizmo scene) {
+        scene.setSpace(ownTools.getSpace());
+    }
+
+    /** And its closing leaves its tool and space with the editor. */
+    void takeToolsBack(TransformGizmo scene) {
+        ownTools.setMode(scene.getMode());
+        ownTools.setSpace(scene.getSpace());
     }
 
     public ESEditor() {
@@ -679,10 +674,11 @@ public class ESEditor extends Editor {
                 var shown = editor.inspectorView.inspector.getInspectedConfigurable();
                 if (shown instanceof RuntimeObjectInspector running) {
                     editor.showRunning(running.rebuilt());
-                } else if (runningRow(shown) != null) {
-                    return;
-                } else if (editor.lastSelected != null) {
-                    editor.onObjectSelected(editor.lastSelected);
+                } else if (runningRow(shown) == null) {
+                    PrefabSession session = editor.prefabSession();
+                    if (session != null) {
+                        session.inspectSelected();
+                    }
                 }
             });
         }
@@ -690,7 +686,7 @@ public class ESEditor extends Editor {
         // its own window tree, and without this nothing filtered what may leave, so its preview or outliner could be
         // dropped into the shell — out of the document for good, leaving an undismissable drop highlight behind.
         this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
-        this.leftWindow.getLeftTop().addView(hierarchyView);
+        // the open document's own views (a prefab's Hierarchy and Scene) come and go with it: PrefabSession
         var copy = new Selector<RuntimeCopy>()
                 .setCandidates(List.of(RuntimeCopy.values()))
                 .setValue(runtimeCopy, false)
@@ -722,7 +718,6 @@ public class ESEditor extends Editor {
         runtimeView.addChildren(copy, search, runtime.hierarchyContent());
         this.leftWindow.getLeftTop().addView(runtimeView);
         this.leftWindow.getLeftTop().addView(runtimeSettingsView);
-        this.leftWindow.getLeftTop().selectView(hierarchyView);
         // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
         addEventListener(UIEvents.TICK, e -> {
             if (runtime.hasTabs() || runtimeView.isDisplayed()) {
@@ -730,126 +725,24 @@ public class ESEditor extends Editor {
             }
             followRunning();
         });
-        this.centerWindow.getLeftTop().addView(sceneView);
         this.centerWindow.getLeftTop().addView(gameView);
-        this.centerWindow.getLeftTop().selectView(sceneView);
-        // Play alone on the Scene's bar, in its middle as Unreal's and Unity's toolbars have it; what it starts is
-        // set on the Game view's
-        var play = PlayButton.create(this, "es_simulation_play");
-        play.layout(l -> {
-            l.positionType(TaffyPosition.ABSOLUTE);
-            l.leftPercent(50);
-            l.topPercent(50);
-            l.marginLeft(-PlayButton.SIZE / 2f);
-            l.marginTop(-PlayButton.SIZE / 2f);
-        });
-        sceneView.sceneEditor.topBar.addChild(play);
-        hierarchyView.setEditor(this);
         // the library current with its files the moment a person is about to work in it
         SourceCache.checkAll();
-        // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
-        // because a proxy belongs to one document and the preview panels build adapters of their own.
-        sceneView.adapter.setOnSelect(this::onObjectSelected);
-        sceneView.adapter.setInspectorFocus(
-                component -> inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                        ? shown.focusOf(component)
-                        : null);
-        // Unity's Create Prefab: a Hierarchy row dragged onto a folder of the asset browser
-        resourceView.getAssetBrowser().addDropHandler(new AssetBrowser.DropHandler() {
-            @Override
-            public boolean accepts(Object payload, File directory) {
-                return payload instanceof ESObject object && prefabs.canCreatePrefab(object, directory);
-            }
-
-            @Override
-            public void drop(Object payload, File directory) {
-                prefabs.createPrefab((ESObject) payload, directory);
-            }
-        });
     }
 
-    /**
-     * The pane follows the shape of what it shows: a component whose set of rows has changed under it — a script
-     * saved over with a new exposed variable — is rebuilt without anybody re-selecting. Polled here rather than pushed
-     * from the component, because the component that changed may have had no rows at all to notice from.
-     */
     @Override
     public void screenTick() {
         super.screenTick();
-        if (lastSelected != null
-                && isOnScreen()
-                && inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                && shown.object() == lastSelected
-                && shown.detailsChanged()) {
-            InspectorRefresh.request();
-        }
         bringRevealedIntoView();
-        // nested prefabs saved elsewhere, and this document's own file, once a second while on screen
-        if (++sinceSourcesChecked >= 20 && isOnScreen()) {
-            sinceSourcesChecked = 0;
-            checkDocumentOnDisk();
-            prefabs.refreshFromSources();
+        PrefabSession session = prefabSession();
+        if (session != null && isOnScreen()) {
+            session.tick();
         }
     }
 
-    /** The file's stamp and content when this editor last agreed with it. */
-    private long diskStamp;
-
-    @Nullable
-    private CompoundTag diskTag;
-
-    private boolean askingReload;
-
-    private void rememberDisk() {
-        File file = getCurrentProjectFile();
-        ESObject root = prefabRoot();
-        diskStamp = file == null ? 0 : file.lastModified();
-        diskTag = root == null ? null : PrefabFile.toTag(root);
-    }
-
-    /** This editor wrote {@code tag} to {@code file}: an edit made right after is not a change on disk. */
-    void saved(File file, CompoundTag tag) {
-        diskStamp = file.lastModified();
-        diskTag = tag;
-    }
-
-    /** The file changed on disk (an Apply from another document): reloads, asking first if this one has edits too. */
-    private void checkDocumentOnDisk() {
-        File file = getCurrentProjectFile();
-        ESObject root = prefabRoot();
-        if (file == null || root == null || askingReload || !file.isFile() || file.lastModified() == diskStamp) {
-            return;
-        }
-        diskStamp = file.lastModified();
-        CompoundTag onDisk = new PrefabFile(file).readTag();
-        CompoundTag mine = PrefabFile.toTag(root);
-        if (onDisk == null || onDisk.equals(mine)) {
-            diskTag = mine; // this editor's own save
-            return;
-        }
-        if (mine.equals(diskTag)) {
-            reloadDocument(file);
-            return;
-        }
-        askingReload = true;
-        Dialog.showCheckBox("es.prefab.changed_on_disk", "es.prefab.changed_on_disk.ask", reload -> {
-                    askingReload = false;
-                    if (reload) {
-                        reloadDocument(file);
-                    } else {
-                        diskTag = onDisk;
-                    }
-                })
-                .show(getModularUI());
-    }
-
-    private void reloadDocument(File file) {
-        try {
-            var project = ESPrefabProject.TYPE.loadProjectFromFile(file);
-            closeCurrentProject(false, () -> loadNewProject(project, file));
-        } catch (Exception e) {
-            EntityStudio.LOGGER.error("could not reload the prefab {}", file, e);
-        }
+    /** A document read again from its file, put back in after the one it replaces was closed. */
+    void reopen(IProject project, File file) {
+        loadNewProject(project, file);
     }
 
     /** Shows the editor in {@code window} that already has {@code file} open; false when there is none. */
@@ -890,32 +783,14 @@ public class ESEditor extends Editor {
         }
     }
 
-    /**
-     * What the Hierarchy, the Inspector and the transform gizmo are all on, or null.
-     *
-     * <p>One field, read in several places, rather than each of them keeping its own idea of the
-     * selection — which is how two of them come to disagree.
-     */
-    @Nullable
-    public ESObject selectedObject() {
-        return lastSelected;
-    }
-
-    /** The component {@link #reveal} is bringing into view in the Inspector, and the ticks it has waited. */
+    /** The component {@link #revealInInspector} is bringing into view in the Inspector, and the ticks it has waited. */
     @Nullable
     private ESComponent revealing;
 
     private int revealTicks;
 
-    /**
-     * Selects {@code object}, as a click on its Hierarchy row does — and with {@code component}, opens that component's
-     * group in the Inspector and scrolls its bar to the top once the Inspector is laid out for it.
-     */
-    public void reveal(ESObject object, @Nullable ESComponent component) {
-        if (component != null) {
-            ESObjectInspector.unfold(component);
-        }
-        hierarchyView.select(object);
+    /** Scrolls {@code component}'s group to the top of the Inspector once the Inspector is laid out for it. */
+    void revealInInspector(@Nullable ESComponent component) {
         revealing = component;
         revealTicks = 0;
     }
@@ -953,19 +828,6 @@ public class ESEditor extends Editor {
         revealing = null;
     }
 
-    /** Hierarchy selection -> inspector shows the object (name/transform/components) + gizmo. */
-    public void onObjectSelected(ESObject object) {
-        lastSelected = object;
-        inspectorOnRunning = false;
-        sceneView.adapter.setSelected(object);
-        var proxy = sceneView.adapter.proxyFor(object);
-        // the object's OWN transform, not the proxy's — ESTransform is an ITransform, so the gizmo
-        // drags the data directly and there is nothing to copy back
-        sceneView.sceneEditor.setTransformGizmoTarget(
-                proxy == null ? null : proxy.data().transform());
-        inspectorView.inspect(new ESObjectInspector(object, proxy, this));
-    }
-
     @Override
     protected void initMenus() {
         super.initMenus();
@@ -998,8 +860,7 @@ public class ESEditor extends Editor {
         super.initKeymap();
         var notTyping = KeyContext.notTyping();
         var gizmoUsable = notTyping.and(KeyContext.of(
-                context -> !activeScene().isCameraMoving() && !gameView.isCameraMoving(),
-                KeyContext.SPECIFICITY_STATE));
+                context -> !viewportCameraMoving() && !gameView.isCameraMoving(), KeyContext.SPECIFICITY_STATE));
 
         keymap.registerAll(
                 transportAction(
@@ -1073,8 +934,7 @@ public class ESEditor extends Editor {
                         .category(ESEditorActions.CATEGORY_SCENE)
                         .defaultChord(KeyChord.key(GLFW.GLFW_KEY_X))
                         .when(gizmoUsable)
-                        .onAction(context -> withScene(scene -> {
-                            var gizmo = scene.getTransformGizmo();
+                        .onAction(context -> withTools(gizmo -> {
                             gizmo.setSpace(
                                     gizmo.getSpace() == TransformGizmo.Space.LOCAL
                                             ? TransformGizmo.Space.GLOBAL
@@ -1229,15 +1089,14 @@ public class ESEditor extends Editor {
 
     /**
      * Switching to the mode it already has still counts as handled — see Photon's editor. The Game view has no gizmo of
-     * its own to set: it uses the Scene's tools (doc 63 §11.19).
+     * its own to set: it uses the shared tools (doc 63 §11.19).
      */
     private EditorAction gizmoAction(ResourceLocation id, TransformGizmo.Mode mode, int key, KeyContext when) {
         return EditorAction.builder(id)
                 .category(ESEditorActions.CATEGORY_SCENE)
                 .defaultChord(KeyChord.key(key))
                 .when(when)
-                .onAction(
-                        context -> withScene(scene -> scene.getTransformGizmo().setMode(mode)))
+                .onAction(context -> withTools(gizmo -> gizmo.setMode(mode)))
                 .build();
     }
 
@@ -1247,27 +1106,39 @@ public class ESEditor extends Editor {
         return true;
     }
 
-    private boolean withScene(Consumer<SceneEditor> action) {
-        action.accept(activeScene());
-        return true;
-    }
-
     /**
-     * The viewport the author is in, or the prefab scene when the focus is nowhere in particular — or in the Game view,
-     * whose tools are the prefab scene's.
+     * On the gizmo of the viewport the author is in, or on {@link #gizmoTools} when the focus is nowhere in particular
+     * or in the Game view, whose tools those are.
      *
      * <p>The fallback is deliberate: clicking a viewport focuses the nearest focusable ancestor, which for the shell's
      * own Scene pane is the editor root, so requiring a focused viewport would make the gizmo keys work in documents
      * and not in the thing the editor is mostly used for.
      */
-    private SceneEditor activeScene() {
+    private boolean withTools(Consumer<TransformGizmo> action) {
+        SceneEditor scene = focusedScene();
+        action.accept(scene != null ? scene.getTransformGizmo() : gizmoTools());
+        return true;
+    }
+
+    /** The viewport the focus is in, other than the Game view; null for none. */
+    @Nullable
+    private SceneEditor focusedScene() {
         var ui = getModularUI();
         var focused = ui == null ? null : ui.getFocusedElement();
         if (focused != null && holds(focused, gameView)) {
-            return sceneView.sceneEditor;
+            return null;
         }
-        var scene = findInFocusChain(SceneEditor.class);
-        return scene != null ? scene : sceneView.sceneEditor;
+        return findInFocusChain(SceneEditor.class);
+    }
+
+    /** The scene's keys are the camera's while it flies: the focused viewport's, or the open prefab's Scene. */
+    private boolean viewportCameraMoving() {
+        SceneEditor scene = focusedScene();
+        if (scene == null) {
+            PrefabSession session = prefabSession();
+            scene = session == null ? null : session.sceneView.sceneEditor;
+        }
+        return scene != null && scene.isCameraMoving();
     }
 
     @Nullable
@@ -1307,47 +1178,11 @@ public class ESEditor extends Editor {
         return null;
     }
 
-    @Override
-    protected void loadNewProject(IProject project, @Nullable File projectFile) {
-        super.loadNewProject(project, projectFile);
-        lastSelected = null;
-        // the panel still shows an object of the tree being replaced, wired to a proxy about to be evicted: edits made
-        // in it would land on a tree nothing reads any more
-        inspectorView.clear();
-        // the tree that was open is finished with: its components are told, and the session's eye toggles and folds
-        // for its objects forgotten. Its objects only: this editor may not be the only one open, and those two sets are
-        // process-wide.
-        ESObject closing = documentTree == null ? null : documentTree.root();
-        if (documentTree != null) {
-            documentTree.destroy();
-        }
-        EditorVisibility.forget(closing);
-        ESObjectInspector.forgetFolds(closing);
-        ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
-        // The document is a tree with an owner, like a mount on an entity. Built here and nowhere else: a tree has one
-        // owner, so a view that adopted the root it was handed would take it from whichever view adopted it first, and
-        // the loser's components would go on resolving against a library nothing else was using.
-        // beingEdited: the document is edited, not simulated. No animation runs and, above all, no pose source takes
-        // the bone objects over: a bound joint reads its matrix out of the live pose and ignores its own TRS, so with a
-        // blueprint on the rig every Hierarchy transform was read-only and the gizmo did nothing. A Play Scene button
-        // and a global gate to turn the running half off were removed: showing the asset and letting it be edited is
-        // not a mode. A viewport that plays animation is a preview, with its own tree (PreviewRig) and transport.
-        documentTree = root == null
-                ? null
-                : PrefabInstance.forEditor(() -> false)
-                        .beingEdited(true)
-                        .adopt(ESPrefabProject.idOf(projectFile), root);
-        sceneView.showPrefab(documentTree);
-        hierarchyView.showPrefab(root);
-        prefabs.reset();
-        rememberDisk();
-    }
-
     /**
-     * Writes the open prefab back to its file: the ordinary project save, as {@code File → Save} does, with nothing
-     * prefab-specific left in it. Kept as a named method for its callers (Play saving first, the UI tests).
+     * Writes the open document back to its file, whatever its type: the ordinary project save, as {@code File → Save}
+     * does. Kept as a named method for its callers (Play saving first, the UI tests).
      */
-    public boolean savePrefab() {
+    public boolean saveDocument() {
         if (getCurrentProject() == null || getCurrentProjectFile() == null) {
             return false;
         }
@@ -1364,7 +1199,8 @@ public class ESEditor extends Editor {
      */
     @Override
     public void saveAsProject(@Nullable File defaultSaveFile, @Nullable Runnable onFinish) {
-        if (!(getCurrentProject() instanceof ESPrefabProject)) {
+        PrefabSession session = prefabSession();
+        if (session == null) {
             super.saveAsProject(defaultSaveFile, onFinish);
             return;
         }
@@ -1398,7 +1234,7 @@ public class ESEditor extends Editor {
                                         .show(getModularUI());
                                 return;
                             }
-                            if (prefabs.wouldHoldItselfAs(id)) {
+                            if (session.prefabs.wouldHoldItselfAs(id)) {
                                 Dialog.showNotification(
                                                 "es.prefab.nesting",
                                                 "es.prefab.save_as.cyclic",
@@ -1417,22 +1253,5 @@ public class ESEditor extends Editor {
                             }
                         })
                 .show(getModularUI());
-    }
-
-    @Override
-    protected void closeCurrentProject() {
-        super.closeCurrentProject();
-        lastSelected = null;
-        ESObject closing = documentTree == null ? null : documentTree.root();
-        if (documentTree != null) {
-            documentTree.destroy();
-        }
-        documentTree = null;
-        EditorVisibility.forget(closing);
-        ESObjectInspector.forgetFolds(closing);
-        sceneView.showPrefab(null);
-        hierarchyView.showPrefab(null);
-        prefabs.reset();
-        diskTag = null;
     }
 }

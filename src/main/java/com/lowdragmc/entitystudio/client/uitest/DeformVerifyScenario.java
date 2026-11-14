@@ -304,12 +304,12 @@ public class DeformVerifyScenario implements UIScenario {
                     ctx.require("the imported character has a skinned renderer", !found.isEmpty());
                     found.getFirst().setDeformCacheUsage(DeformCacheUsage.DISABLED);
 
-                    editor.onObjectSelected(model);
+                    EsUiTest.prefab(ctx).select(model);
                 })
                 .settleMs(900);
 
         s.step("photograph it on the vertex-shader path", ctx -> {
-                    ctx.put(EDITOR_BEFORE, EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView));
+                    ctx.put(EDITOR_BEFORE, EsUiTest.pixelSnapshot(EsUiTest.prefab(ctx).sceneView));
                     SkinnedMeshRendererComponent renderer = previewRenderer(ctx);
                     if (renderer != null) {
                         renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
@@ -350,7 +350,7 @@ public class DeformVerifyScenario implements UIScenario {
                                 return true;
                             }
                             int[] before = ctx.get(EDITOR_BEFORE);
-                            int[] after = EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView);
+                            int[] after = EsUiTest.pixelSnapshot(EsUiTest.prefab(ctx).sceneView);
                             if (before == null
                                     || after == null
                                     || before.length != after.length

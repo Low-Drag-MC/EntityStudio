@@ -531,9 +531,9 @@ public final class GameView extends View {
         spaceTool.setValue(tools().getSpace() == TransformGizmo.Space.GLOBAL, false);
     }
 
-    /** The Scene's gizmo: its tool and its space are the Game view's too. */
+    /** The open prefab's Scene's gizmo, or the editor's own: its tool and its space are the Game view's too. */
     private TransformGizmo tools() {
-        return editor.sceneView.sceneEditor.getTransformGizmo();
+        return editor.gizmoTools();
     }
 
     public boolean isEditing() {

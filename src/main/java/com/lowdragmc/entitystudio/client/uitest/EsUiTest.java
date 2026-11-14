@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.importer.CacheResourceProvider;
@@ -27,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -60,6 +62,7 @@ import java.util.function.Function;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -448,6 +451,15 @@ public final class EsUiTest {
         return editor;
     }
 
+    /** The prefab open in the editor on screen: its Hierarchy, Scene and selection. */
+    public static PrefabSession prefab(TestContext ctx) {
+        PrefabSession session = editor(ctx).prefabSession();
+        if (session == null) {
+            throw new IllegalStateException("the open document is not a prefab");
+        }
+        return session;
+    }
+
     @Nullable
     public static ABPEditorView blueprintView(TestContext ctx) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
@@ -503,7 +515,7 @@ public final class EsUiTest {
      * is not a capture of the thing under test.
      */
     public static void collapseScene(ScenarioBuilder s, Function<TestContext, View> keep) {
-        collapseView(s, "the Scene pane", ctx -> editor(ctx).sceneView, keep);
+        collapseView(s, "the Scene pane", ctx -> prefab(ctx).sceneView, keep);
     }
 
     /**
@@ -1014,6 +1026,23 @@ public final class EsUiTest {
         s.step(label + " :click", ctx -> {
             ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
             ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    /** ⚠️ The key the editor's keymap has for it, not its default: the run's own settings may have bound another. */
+    public static void pressBound(ScenarioBuilder s, ResourceLocation action) {
+        KeyChord[] chord = new KeyChord[1];
+        s.step("the key bound to " + action.getPath() + ", its modifiers held", ctx -> {
+            chord[0] = editor(ctx).getKeymap().bindingsOf(action).primary();
+            Keys.modifierKeysOf(chord[0].modifiers()).forEach(key -> ctx.input().keyDown(key, 0));
+        });
+        s.step("pressed", ctx -> ctx.input().keyDown(chord[0].keyCode(), chord[0].modifiers()));
+        s.step("let go", ctx -> {
+            ctx.input().keyUp(chord[0].keyCode(), chord[0].modifiers());
+            List<Integer> held = Keys.modifierKeysOf(chord[0].modifiers());
+            for (int i = held.size() - 1; i >= 0; i--) {
+                ctx.input().keyUp(held.get(i), 0);
+            }
         });
     }
 

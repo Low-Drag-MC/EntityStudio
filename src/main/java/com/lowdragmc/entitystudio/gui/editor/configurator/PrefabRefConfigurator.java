@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
@@ -120,9 +121,9 @@ abstract class PrefabRefConfigurator<T> extends ValueConfigurator<T> {
         reveal.setOnClick(e -> {
             T value = getValue();
             ESObject object = value == null ? null : objectOf(value);
-            ESEditor editor = editor();
-            if (object != null && editor != null) {
-                editor.reveal(object, componentOf(value));
+            PrefabSession session = session();
+            if (object != null && session != null) {
+                session.reveal(object, componentOf(value));
             }
         });
         reveal.setId("es_ref_reveal");
@@ -149,8 +150,8 @@ abstract class PrefabRefConfigurator<T> extends ValueConfigurator<T> {
         super.screenTick();
         T value = getValue();
         ESObject object = value == null ? null : objectOf(value);
-        ESEditor editor = object == null ? null : editor();
-        reveal.setDisplay(editor != null && object.root() == editor.prefabRoot());
+        PrefabSession session = object == null ? null : session();
+        reveal.setDisplay(session != null && object.root() == session.root());
     }
 
     /** Whether {@code object} is of this row's prefab — a reference names nothing outside it. */
@@ -181,12 +182,12 @@ abstract class PrefabRefConfigurator<T> extends ValueConfigurator<T> {
         event.stopPropagation();
     }
 
-    /** The prefab editor the row is in, found through its view; null in any other window. */
+    /** The open prefab of the editor the row is in, found through its view; null in any other window. */
     @Nullable
-    protected ESEditor editor() {
+    protected PrefabSession session() {
         for (UIElement element = getParent(); element != null; element = element.getParent()) {
             if (element instanceof View view) {
-                return view.getEditor() instanceof ESEditor editor ? editor : null;
+                return view.getEditor() instanceof ESEditor editor ? editor.prefabSession() : null;
             }
         }
         return null;

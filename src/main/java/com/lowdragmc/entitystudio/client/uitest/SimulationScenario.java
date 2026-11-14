@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
@@ -47,7 +48,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.floating.FloatingViewWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
@@ -316,7 +316,7 @@ public class SimulationScenario implements UIScenario {
                 // doc 63 §11.9: the Scene's bar has Play alone, in its middle; what it starts is set on the Game view's
                 .check(
                         "Play in the middle of the Scene's bar",
-                        ctx -> centredIn(ctx, "#es_simulation_play", EsUiTest.editor(ctx).sceneView.sceneEditor.topBar))
+                        ctx -> centredIn(ctx, "#es_simulation_play", EsUiTest.prefab(ctx).sceneView.sceneEditor.topBar))
                 .check(
                         "the mode and the stage on the Game view's bar, not the Scene's",
                         ctx -> within(ctx, "#es_simulation_mode", EsUiTest.editor(ctx).gameView)
@@ -574,10 +574,10 @@ public class SimulationScenario implements UIScenario {
                         ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLACE_LIVING)
                 .step("put them back and save", ctx -> {
                     EsUiTest.editor(ctx).prefabRoot().addComponent(new PlayerInputComponent());
-                    EsUiTest.editor(ctx).savePrefab();
+                    EsUiTest.editor(ctx).saveDocument();
                 })
                 .check("saved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty())
-                .step("select the document's root, as a click on its Hierarchy row does", ctx -> EsUiTest.editor(ctx)
+                .step("select the document's root, as a click on its Hierarchy row does", ctx -> EsUiTest.prefab(ctx)
                         .hierarchyView
                         .select(EsUiTest.editor(ctx).prefabRoot()))
                 // the Scene's bar live with something selected: a key's tool over another stays — LDLib2's group used
@@ -670,11 +670,11 @@ public class SimulationScenario implements UIScenario {
                     ctx.put(EYES, ctx.mc().player.getEyePosition(1f));
                     ctx.put(LOOKED, ctx.mc().player.getViewVector(1f));
                     TransformGizmo tools =
-                            EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo();
+                            EsUiTest.prefab(ctx).sceneView.sceneEditor.getTransformGizmo();
                     tools.setMode(TransformGizmo.Mode.TRANSLATE);
                     tools.setSpace(TransformGizmo.Space.LOCAL);
                 });
-        pressBound(s, ESEditorActions.SIMULATION_SELECT);
+        EsUiTest.pressBound(s, ESEditorActions.SIMULATION_SELECT);
         s.waitUntil(
                         "Edit Mode on, the camera off the player",
                         ctx -> selecting(ctx) && FreeCamera.active() && ctx.mc().getCameraEntity() != ctx.mc().player)
@@ -807,7 +807,7 @@ public class SimulationScenario implements UIScenario {
                 .check("up in the air here", ctx -> placed(ctx).getY() > ctx.<Vec3>get(STOOD_AT).y + 1.9)
                 .step("the focus in the picture", ctx -> element(ctx, "#" + GameView.ID + "_frame")
                         .focus());
-        pressBound(s, ESEditorActions.SIMULATION_TO_FLOOR);
+        EsUiTest.pressBound(s, ESEditorActions.SIMULATION_TO_FLOOR);
         s.waitUntil(
                         "End puts it back on the floor here",
                         ctx -> placed(ctx).position().distanceTo(ctx.get(STOOD_AT)) < 1e-3)
@@ -910,8 +910,8 @@ public class SimulationScenario implements UIScenario {
                     ctx.put(CAMERA_AT, FreeCamera.position());
                     ctx.put(STOOD_AT, placed(ctx).position());
                 });
-        pressBound(s, ESEditorActions.SIMULATION_FOCUS);
-        pressBound(s, ESEditorActions.SIMULATION_TO_FLOOR);
+        EsUiTest.pressBound(s, ESEditorActions.SIMULATION_FOCUS);
+        EsUiTest.pressBound(s, ESEditorActions.SIMULATION_TO_FLOOR);
         s.check(
                 "F and End with nothing selected: the camera where it was, the body too",
                 ctx -> !FreeCamera.gliding()
@@ -1846,7 +1846,7 @@ public class SimulationScenario implements UIScenario {
         s.step(
                 "note the perspective played in",
                 ctx -> ctx.put(PERSPECTIVE, ctx.mc().options.getCameraType()));
-        pressBound(s, ESEditorActions.SIMULATION_SELECT);
+        EsUiTest.pressBound(s, ESEditorActions.SIMULATION_SELECT);
         s.waitUntil(
                         "Edit Mode's key while playing: the input given back, Edit Mode on, the camera off the player",
                         ctx -> !GameViewInput.captured()
@@ -1894,7 +1894,7 @@ public class SimulationScenario implements UIScenario {
                 // Resume with the game hidden behind the Scene: it goes on, and takes no input it cannot be seen with
                 .step(
                         "the Scene in front, as its tab does",
-                        ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).sceneView))
+                        ctx -> ESEditor.bringForward(EsUiTest.prefab(ctx).sceneView))
                 .waitUntil("on the Scene", SimulationScenario::onSceneView)
                 .key(GLFW.GLFW_KEY_PAUSE)
                 .waitUntil("Resume: the world goes on", ctx -> !ClientSimulation.paused())
@@ -2021,7 +2021,7 @@ public class SimulationScenario implements UIScenario {
                         ctx -> ctx.mc().gameMode.getPlayerMode() == ctx.get(HOME_MODE))
                 .check(
                         "the Hierarchy and the Inspector back in front",
-                        ctx -> inFront(EsUiTest.editor(ctx).hierarchyView)
+                        ctx -> inFront(EsUiTest.prefab(ctx).hierarchyView)
                                 && inFront(EsUiTest.editor(ctx).inspectorView))
                 // ⚠️ a stop the server makes takes the bodies away a tick before it says so: the Inspector let go of
                 // them
@@ -2047,7 +2047,7 @@ public class SimulationScenario implements UIScenario {
                                 && visible(ctx, "#es_simulation_stage")
                                 && !visible(ctx, "#es_quick_game_mode")
                                 && !element(ctx, "#es_game_select").isActive())
-                .step("the Scene in front again", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).sceneView))
+                .step("the Scene in front again", ctx -> ESEditor.bringForward(EsUiTest.prefab(ctx).sceneView))
                 .step("the window's focus as it was", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
                 .timeoutMs(20_000)
@@ -2477,11 +2477,11 @@ public class SimulationScenario implements UIScenario {
     }
 
     private static TransformGizmo.Mode sceneGizmo(TestContext ctx) {
-        return EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().getMode();
+        return EsUiTest.prefab(ctx).sceneView.sceneEditor.getTransformGizmo().getMode();
     }
 
     private static TransformGizmo.Space sceneSpace(TestContext ctx) {
-        return EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().getSpace();
+        return EsUiTest.prefab(ctx).sceneView.sceneEditor.getTransformGizmo().getSpace();
     }
 
     /** Whether the Game view's bar has {@code tool} on: translate, rotate or scale. */
@@ -2619,9 +2619,10 @@ public class SimulationScenario implements UIScenario {
 
     private static boolean onSceneView(TestContext ctx) {
         ESEditor editor = ESEditor.current();
-        return editor != null
-                && editor.sceneView.getViewContainer() != null
-                && editor.sceneView.getViewContainer().isViewSelected(editor.sceneView);
+        PrefabSession session = editor == null ? null : editor.prefabSession();
+        return session != null
+                && session.sceneView.getViewContainer() != null
+                && session.sceneView.getViewContainer().isViewSelected(session.sceneView);
     }
 
     private static boolean inFront(View view) {
@@ -2730,7 +2731,7 @@ public class SimulationScenario implements UIScenario {
      * Left in Edit Mode, for what ends the run to end it.
      */
     private static void movingThePlayer(ScenarioBuilder s, String who) {
-        pressBound(s, ESEditorActions.SIMULATION_SELECT);
+        EsUiTest.pressBound(s, ESEditorActions.SIMULATION_SELECT);
         s.waitUntil(
                         who + ": Edit Mode on",
                         ctx -> selecting(ctx)
@@ -2788,7 +2789,7 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         who + ": search emptied",
                         ctx -> EsUiTest.editor(ctx).runtime.filter().isEmpty());
-        pressBound(s, ESEditorActions.SIMULATION_FOCUS);
+        EsUiTest.pressBound(s, ESEditorActions.SIMULATION_FOCUS);
         s.waitUntil(
                         who + ": F glides the camera to them, the picture drawn from there",
                         ctx -> !FreeCamera.gliding()
@@ -2804,7 +2805,7 @@ public class SimulationScenario implements UIScenario {
                             && off < 6;
                 })
                 .key(GLFW.GLFW_KEY_W)
-                .step(who + ": in the world's axes", ctx -> EsUiTest.editor(ctx)
+                .step(who + ": in the world's axes", ctx -> EsUiTest.prefab(ctx)
                         .sceneView
                         .sceneEditor
                         .getTransformGizmo()
@@ -3184,23 +3185,6 @@ public class SimulationScenario implements UIScenario {
         });
         s.step(label + " :drop", ctx -> ctx.input()
                 .mouseUp(square[0] + 1, pictureXY(ctx, 0.5, 0.05)[1], Keys.MOUSE_LEFT));
-    }
-
-    /** ⚠️ The key the editor's keymap has for it, not its default: the run's own settings may have bound another. */
-    private static void pressBound(ScenarioBuilder s, ResourceLocation action) {
-        KeyChord[] chord = new KeyChord[1];
-        s.step("the key bound to " + action.getPath() + ", its modifiers held", ctx -> {
-            chord[0] = EsUiTest.editor(ctx).getKeymap().bindingsOf(action).primary();
-            Keys.modifierKeysOf(chord[0].modifiers()).forEach(key -> ctx.input().keyDown(key, 0));
-        });
-        s.step("pressed", ctx -> ctx.input().keyDown(chord[0].keyCode(), chord[0].modifiers()));
-        s.step("let go", ctx -> {
-            ctx.input().keyUp(chord[0].keyCode(), chord[0].modifiers());
-            List<Integer> held = Keys.modifierKeysOf(chord[0].modifiers());
-            for (int i = held.size() - 1; i >= 0; i--) {
-                ctx.input().keyUp(held.get(i), 0);
-            }
-        });
     }
 
     /** The pointer {@code pixels} out along the arrow pressed on, the button still down. */

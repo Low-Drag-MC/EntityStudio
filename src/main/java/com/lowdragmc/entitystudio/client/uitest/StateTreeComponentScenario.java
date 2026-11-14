@@ -118,7 +118,7 @@ public class StateTreeComponentScenario implements UIScenario {
                         "the prefab in the editor",
                         ctx -> component(ctx) != null
                                 && ctx.query().type(Dialog.class).count() == 0)
-                .step("select the Thinker", ctx -> EsUiTest.editor(ctx)
+                .step("select the Thinker", ctx -> EsUiTest.prefab(ctx)
                         .hierarchyView
                         .select(EsUiTest.editor(ctx).prefabRoot()))
                 .waitUntil("its component shown", ctx -> ctx.exists("#es_component_icon_state_tree"));

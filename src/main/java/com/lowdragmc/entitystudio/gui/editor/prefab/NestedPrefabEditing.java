@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
@@ -53,20 +53,18 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class NestedPrefabEditing {
 
+    /** The document this edits, open in {@link #editor}. */
+    private final PrefabSession session;
+
     private final ESEditor editor;
 
-    public NestedPrefabEditing(ESEditor editor) {
-        this.editor = editor;
+    public NestedPrefabEditing(PrefabSession session) {
+        this.session = session;
+        this.editor = session.editor;
     }
 
     public static PrefabUtility.Library library() {
         return EditorAssetBridge.prefabs();
-    }
-
-    /** Null for a document not saved yet. */
-    @Nullable
-    private ResourceLocation documentId() {
-        return ESPrefabProject.idOf(editor.getCurrentProjectFile());
     }
 
     // ---- overrides, for the panels ----
@@ -111,7 +109,7 @@ public final class NestedPrefabEditing {
     /** Whether saving the document as {@code id} would make it contain itself. */
     public boolean wouldHoldItselfAs(ResourceLocation id) {
         PrefabUtility.Library library = library();
-        ESObject root = editor.prefabRoot();
+        ESObject root = session.root();
         if (root == null) {
             return false;
         }
@@ -222,7 +220,7 @@ public final class NestedPrefabEditing {
         }
         // read back, then duplicated for fresh ids
         ESObject copied = new PrefabBaker(library).read(clipboard.copy());
-        ResourceLocation document = documentId();
+        ResourceLocation document = session.id();
         if (document != null) {
             List<ResourceLocation> held = new ArrayList<>();
             copied.forEachInSubtree(object -> {
@@ -256,8 +254,8 @@ public final class NestedPrefabEditing {
             return;
         }
         int index = object.siblingIndex();
-        boolean selected = editor.selectedObject() != null
-                && (editor.selectedObject() == object || editor.selectedObject().isDescendantOf(object));
+        boolean selected = session.selected() != null
+                && (session.selected() == object || session.selected().isDescendantOf(object));
         push("es.hierarchy.history.remove", EditAction.of(() -> detach(object), () -> attach(object, parent, index)));
         if (selected) {
             select(parent); // nothing may keep editing what is no longer in the document
@@ -375,14 +373,14 @@ public final class NestedPrefabEditing {
         if (!inDocument(instanceRoot)) {
             return;
         }
-        boolean documentRoot = instanceRoot == editor.prefabRoot();
-        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        boolean documentRoot = instanceRoot == session.root();
+        Set<UUID> unfolded = session.hierarchyView.unfoldedIds();
         ESObject placed = PrefabUtility.revertPrefabInstance(instanceRoot);
         if (placed == null) {
             return;
         }
         if (documentRoot) {
-            editor.swapDocumentRoot(placed);
+            session.swapRoot(placed);
         } else if (placed.parent() == null) {
             return;
         }
@@ -447,7 +445,7 @@ public final class NestedPrefabEditing {
         }
         ResourceLocation target = targets.get(level);
         CompoundTag before = library.read(target);
-        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = session.hierarchyView.unfoldedIds();
         PrefabUtility.ApplyResult result = operation.apply(library);
         if (!result.applied()) {
             tell(
@@ -457,9 +455,9 @@ public final class NestedPrefabEditing {
         }
         CompoundTag after = library.read(target);
         Map<ESObject, ESObject> replaced = result.replaced();
-        ESObject newRoot = replaced.get(editor.prefabRoot());
+        ESObject newRoot = replaced.get(session.root());
         if (newRoot != null) {
-            editor.swapDocumentRoot(newRoot); // a variant's root, placed again
+            session.swapRoot(newRoot); // a variant's root, placed again
         }
         EditAction swaps = swaps(replaced);
         push(
@@ -511,7 +509,7 @@ public final class NestedPrefabEditing {
         if (!inDocument(instanceRoot) || refusedAsCycle(prefab, library)) {
             return;
         }
-        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = session.hierarchyView.unfoldedIds();
         conversion(
                 instanceRoot,
                 PrefabUtility.replacePrefabAssetOfPrefabInstance(instanceRoot, prefab, settings, library),
@@ -529,11 +527,11 @@ public final class NestedPrefabEditing {
         if (!inDocument(plain) || refusedAsCycle(prefab, library)) {
             return;
         }
-        if (plain == editor.prefabRoot()) {
+        if (plain == session.root()) {
             tell("es.prefab.nesting", Component.translatable("es.prefab.convert.root_refused"));
             return;
         }
-        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = session.hierarchyView.unfoldedIds();
         conversion(
                 plain,
                 PrefabUtility.convertToPrefabInstance(plain, prefab, settings, library),
@@ -576,7 +574,7 @@ public final class NestedPrefabEditing {
         if (!inDocument(object)) {
             return;
         }
-        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = session.hierarchyView.unfoldedIds();
         Map<ESObject, PrefabLink> links = links(object);
         conversion(
                 object,
@@ -706,7 +704,7 @@ public final class NestedPrefabEditing {
     }
 
     private boolean refusedAsCycle(ResourceLocation prefab, PrefabUtility.Library library) {
-        ResourceLocation document = documentId();
+        ResourceLocation document = session.id();
         if (document != null && PrefabUtility.wouldNest(document, prefab, library)) {
             tell(
                     "es.prefab.nesting",
@@ -774,12 +772,12 @@ public final class NestedPrefabEditing {
      */
     public boolean refreshFromSources() {
         PrefabUtility.Library library = library();
-        ESObject root = editor.prefabRoot();
+        ESObject root = session.root();
         if (root == null) {
             return false;
         }
         forgetDeclined();
-        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = session.hierarchyView.unfoldedIds();
         Map<ESObject, ESObject> replaced = PrefabUtility.refreshInstances(root, library, handle -> {
             Declined was = declined.get(handle);
             return was != null && was.template() == library.template(handle.prefab());
@@ -789,7 +787,7 @@ public final class NestedPrefabEditing {
         }
         ESObject newRoot = replaced.get(root);
         if (newRoot != null) {
-            editor.swapDocumentRoot(newRoot);
+            session.swapRoot(newRoot);
         }
         EditAction swaps = swaps(replaced);
         Object[] entry = {null};
@@ -876,12 +874,12 @@ public final class NestedPrefabEditing {
     }
 
     private void swap(Map<ESObject, ESObject> outToIn) {
-        Set<UUID> unfolded = editor.hierarchyView.unfoldedIds();
+        Set<UUID> unfolded = session.hierarchyView.unfoldedIds();
         for (Map.Entry<ESObject, ESObject> entry : outToIn.entrySet()) {
             ESObject out = entry.getKey();
             ESObject in = entry.getValue();
-            if (out == editor.prefabRoot()) {
-                editor.swapDocumentRoot(in);
+            if (out == session.root()) {
+                session.swapRoot(in);
                 continue;
             }
             ESObject parent = out.parent();
@@ -902,9 +900,9 @@ public final class NestedPrefabEditing {
      * by a later entry. Eye toggles are moved, so the kept subtrees do not pin them.
      */
     private void afterSwap(Map<ESObject, ESObject> outToIn, Set<UUID> unfolded) {
-        ESObject selected = editor.selectedObject();
-        ESObject root = editor.prefabRoot();
-        editor.hierarchyView.unfold(unfolded);
+        ESObject selected = session.selected();
+        ESObject root = session.root();
+        session.hierarchyView.unfold(unfolded);
         List<UUID> hidden = new ArrayList<>();
         ESObject fallback = null;
         for (Map.Entry<ESObject, ESObject> entry : outToIn.entrySet()) {
@@ -936,7 +934,7 @@ public final class NestedPrefabEditing {
 
     /** Whether {@code object} is part of the document on screen (not a subtree kept for undo). */
     private boolean inDocument(ESObject object) {
-        ESObject root = editor.prefabRoot();
+        ESObject root = session.root();
         return root != null && (object == root || object.isDescendantOf(root));
     }
 
@@ -963,7 +961,7 @@ public final class NestedPrefabEditing {
     }
 
     private void select(ESObject object) {
-        editor.hierarchyView.select(object);
+        session.hierarchyView.select(object);
     }
 
     private void push(String nameKey, EditAction action) {

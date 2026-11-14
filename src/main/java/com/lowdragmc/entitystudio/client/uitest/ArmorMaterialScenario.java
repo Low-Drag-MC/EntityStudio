@@ -634,7 +634,7 @@ public class ArmorMaterialScenario implements UIScenario {
     /** Pixels of the editor's preview that match — by hue, so the light on the faces cannot hide them. */
     private static int previewPixels(TestContext ctx, IntPredicate match) {
         int count = 0;
-        for (int[] row : EsUiTest.pixelRows(EsUiTest.editor(ctx).sceneView)) {
+        for (int[] row : EsUiTest.pixelRows(EsUiTest.prefab(ctx).sceneView)) {
             for (int abgr : row) {
                 if (match.test(abgr)) {
                     count++;

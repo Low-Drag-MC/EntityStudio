@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
@@ -47,7 +46,7 @@ public final class EditorSimulation {
         Object project = editor.getCurrentProject();
         if (project != pickedFor) {
             pickedFor = project;
-            picked = remembered(ESPrefabProject.idOf(editor.getCurrentProjectFile()));
+            picked = remembered(editor.prefabId());
         }
         return picked != null ? picked : recommendedMode();
     }
@@ -89,7 +88,7 @@ public final class EditorSimulation {
     }
 
     private void remember(SimulationMode mode) {
-        ResourceLocation id = ESPrefabProject.idOf(editor.getCurrentProjectFile());
+        ResourceLocation id = editor.prefabId();
         if (id != null) {
             CompoundTag byPrefab = EditorPrefs.compound(MODE_PREF);
             byPrefab.putString(id.toString(), mode.getSerializedName());
@@ -103,7 +102,8 @@ public final class EditorSimulation {
             ClientSimulation.requestStop(editor);
             return;
         }
-        if (editor.prefabRoot() == null) {
+        // only a prefab simulates for now; a scene's Play is doc 65 §8.1
+        if (editor.prefabProject() == null) {
             return;
         }
         if (!ClientSimulation.canRequest()) {
@@ -142,13 +142,13 @@ public final class EditorSimulation {
                     start();
                 }
             });
-        } else if (editor.savePrefab() && !editor.isCurrentProjectDirty()) {
+        } else if (editor.saveDocument() && !editor.isCurrentProjectDirty()) {
             start();
         }
     }
 
     private void start() {
-        ResourceLocation id = ESPrefabProject.idOf(editor.getCurrentProjectFile());
+        ResourceLocation id = editor.prefabId();
         if (id == null) {
             notify(PrefabLoader.NAMING_RULE);
             return;

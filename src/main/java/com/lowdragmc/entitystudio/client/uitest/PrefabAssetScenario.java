@@ -190,14 +190,14 @@ public class PrefabAssetScenario implements UIScenario {
         s.group("editing and saving", g -> g.settleMs(600)
                 .step("add an object and save", ctx -> {
                     root(ctx).addChild(new ESObject("Marker"));
-                    ctx.check("saving wrote the file", EsUiTest.editor(ctx).savePrefab());
+                    ctx.check("saving wrote the file", EsUiTest.editor(ctx).saveDocument());
                 })
                 // doc 17 §3'.4: ESObject is not a scene object, so an added object only shows up in
                 // the viewport if the adapter is actually reconciling the mirror
                 .check("the added object reached the scene graph", ctx -> {
                     ESObject marker = root(ctx).findByName("Marker");
                     return marker != null
-                            && EsUiTest.editor(ctx).sceneView.adapter.proxyFor(marker) != null;
+                            && EsUiTest.prefab(ctx).sceneView.adapter.proxyFor(marker) != null;
                 })
                 .check("and the edit is in the file, not just in memory", ctx -> {
                     var id = ctx.<ResourceLocation>get(PREFAB);
@@ -235,7 +235,7 @@ public class PrefabAssetScenario implements UIScenario {
                 .step(
                         "save with it hidden",
                         ctx -> ctx.check(
-                                "saving wrote the file", EsUiTest.editor(ctx).savePrefab()))
+                                "saving wrote the file", EsUiTest.editor(ctx).saveDocument()))
                 .check("and the file says nothing about it — the eye never reached the asset", ctx -> {
                     var id = ctx.<ResourceLocation>get(PREFAB);
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
@@ -250,7 +250,7 @@ public class PrefabAssetScenario implements UIScenario {
                     ESObject marker = root(ctx).findByName("Marker");
                     marker.setVisible(false);
                     marker.setEnabled(false);
-                    ctx.check("saving wrote the file", EsUiTest.editor(ctx).savePrefab());
+                    ctx.check("saving wrote the file", EsUiTest.editor(ctx).saveDocument());
                 })
                 .check("that IS in the file", ctx -> {
                     var id = ctx.<ResourceLocation>get(PREFAB);
@@ -266,7 +266,7 @@ public class PrefabAssetScenario implements UIScenario {
                     marker.setVisible(true);
                     marker.setEnabled(true);
                     EditorVisibility.setHidden(marker, false);
-                    EsUiTest.editor(ctx).savePrefab();
+                    EsUiTest.editor(ctx).saveDocument();
                 }));
 
         // ---- editing a prefab and then mounting it, with the editor still open ----
@@ -290,7 +290,7 @@ public class PrefabAssetScenario implements UIScenario {
                 ESObject bone = root(ctx).childObjects().isEmpty()
                         ? root(ctx)
                         : root(ctx).childObjects().getFirst();
-                EsUiTest.editor(ctx).onObjectSelected(bone);
+                EsUiTest.prefab(ctx).select(bone);
                 ctx.log("selected " + bone.name());
             });
             g.server("mount the prefab we just edited on the player", sc -> sc.server()

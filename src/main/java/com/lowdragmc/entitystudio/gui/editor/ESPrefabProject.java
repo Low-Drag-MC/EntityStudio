@@ -179,35 +179,44 @@ public class ESPrefabProject implements IProject {
     @Override
     public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
         ESAssets library = ESAssets.client();
-        if (openIn != null) {
+        if (session != null) {
             // the History restoring LDLib2's "Open" snapshot. Once our entries are all undone the document
             // already is it; reading it again would swap every object for a copy no later entry knows
             if (PrefabFile.toTag(prefabRoot).equals(nbt)) {
                 return;
             }
             ESObject root = PrefabFile.fromTag(nbt, id -> library.get(ESAssetKinds.PREFAB, id.toString()));
-            openIn.swapDocumentRoot(root == null ? new ESObject("Root") : root);
+            session.swapRoot(root == null ? new ESObject("Root") : root);
             // later entries act on objects the document no longer holds
-            openIn.historyView.clearRedo();
+            session.editor.historyView.clearRedo();
             return;
         }
         ESObject root = PrefabFile.fromTag(nbt, id -> library.get(ESAssetKinds.PREFAB, id.toString()));
         prefabRoot = root == null ? new ESObject("Root") : root;
     }
 
-    /** The editor this document is open in, for a History restore to reach. */
+    /** This document open in an editor: its views, its live tree and its selection. Null while it is not open. */
     @Nullable
-    private ESEditor openIn;
+    private PrefabSession session;
+
+    @Nullable
+    public PrefabSession session() {
+        return session;
+    }
 
     @Override
     public void onLoad(Editor editor) {
-        openIn = editor instanceof ESEditor es ? es : null;
+        if (editor instanceof ESEditor es) {
+            session = new PrefabSession(es, this);
+            session.open();
+        }
     }
 
     @Override
     public void onClosed(Editor editor) {
-        if (openIn == editor) {
-            openIn = null;
+        if (session != null && session.editor == editor) {
+            session.close();
+            session = null;
         }
     }
 
@@ -285,8 +294,8 @@ public class ESPrefabProject implements IProject {
                 if (!EditorAssetBridge.prefabs().write(id, tag)) {
                     throw new IOException("could not write " + file);
                 }
-                if (prefab.openIn != null) {
-                    prefab.openIn.saved(file, tag);
+                if (prefab.session != null) {
+                    prefab.session.saved(file, tag);
                 }
                 // a simulation running is rebuilt from the saved file (doc 63 §5.5)
                 ClientSimulation.requestReload();

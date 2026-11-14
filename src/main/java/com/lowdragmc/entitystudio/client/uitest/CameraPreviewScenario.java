@@ -97,7 +97,7 @@ public class CameraPreviewScenario implements UIScenario {
         });
 
         s.group("the camera for any perspective: a switch, and in first person the head's is the one", g -> {
-            g.step("select it", ctx -> EsUiTest.editor(ctx).hierarchyView.select(object(ctx, ANY)));
+            g.step("select it", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, ANY)));
             g.timeoutMs(5_000)
                     .waitUntil("its preview is up", ctx -> one(ctx, CameraOverlay.PREVIEW_ID) != null)
                     .waitUntil(
@@ -118,7 +118,7 @@ public class CameraPreviewScenario implements UIScenario {
         });
 
         s.group("the camera for first person: no switch, its picture, and the layer's field of view", g -> {
-            g.step("select it", ctx -> EsUiTest.editor(ctx).hierarchyView.select(object(ctx, HEAD)));
+            g.step("select it", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, HEAD)));
             g.timeoutMs(5_000)
                     .waitUntil(
                             "a fixed word instead of a switch, and its own picture",
@@ -161,7 +161,7 @@ public class CameraPreviewScenario implements UIScenario {
                 .screenshot("cp_04_narrow_first_person");
         s.step(
                 "select the camera for any perspective",
-                ctx -> EsUiTest.editor(ctx).hierarchyView.select(object(ctx, ANY)));
+                ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, ANY)));
         s.timeoutMs(5_000)
                 .waitUntil("its preview is up, with the switch", ctx -> shown(ctx, CameraOverlay.PERSPECTIVE_ID))
                 .check("nor over the switch", ctx -> captionInside(ctx, CameraOverlay.PERSPECTIVE_ID))

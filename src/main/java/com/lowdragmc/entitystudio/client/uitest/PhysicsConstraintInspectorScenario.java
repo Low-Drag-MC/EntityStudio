@@ -84,7 +84,7 @@ public class PhysicsConstraintInspectorScenario implements UIScenario {
                         "the prefab in the editor",
                         ctx -> hinge(ctx) != null
                                 && ctx.query().type(Dialog.class).count() == 0)
-                .step("select the hinge", ctx -> EsUiTest.editor(ctx)
+                .step("select the hinge", ctx -> EsUiTest.prefab(ctx)
                         .hierarchyView
                         .select(hinge(ctx).owner()))
                 .waitUntil(

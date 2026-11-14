@@ -189,7 +189,7 @@ public class PrefabRefRowsScenario implements UIScenario {
             });
             g.waitUntil("the lid is selected, its rigid body open and in view", ctx -> {
                 var editor = EsUiTest.editor(ctx);
-                if (editor.selectedObject() != object(ctx, "Lid")
+                if (EsUiTest.prefab(ctx).selected() != object(ctx, "Lid")
                         || !(editor.inspectorView.inspector.getInspectedConfigurable()
                                 instanceof ESObjectInspector shown)) {
                     return false;
@@ -251,7 +251,7 @@ public class PrefabRefRowsScenario implements UIScenario {
 
     /** Selects {@code name} and unfolds its component of {@code type} by its bar, as an author does. */
     private static void showComponent(ScenarioBuilder s, String name, String type) {
-        s.step("select " + name, ctx -> EsUiTest.editor(ctx).hierarchyView.select(object(ctx, name)))
+        s.step("select " + name, ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, name)))
                 .waitUntil(name + "'s " + type + " shown", ctx -> ctx.exists("#es_component_icon_" + type));
         // folded as it opens: its bar unfolds it (a settle waits after its own step)
         s.settleMs(400)

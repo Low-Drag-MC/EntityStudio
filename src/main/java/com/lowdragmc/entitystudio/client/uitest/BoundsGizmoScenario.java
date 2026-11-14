@@ -85,7 +85,7 @@ public class BoundsGizmoScenario implements UIScenario {
             ESObjectInspector.unfold(look);
             ctx.put(BODY, body);
             ctx.put(BLOCK, block);
-            editor.onObjectSelected(body);
+            EsUiTest.prefab(ctx).select(body);
             ctx.put(FRAMES, 0);
         });
 
@@ -177,7 +177,7 @@ public class BoundsGizmoScenario implements UIScenario {
 
         // the block: its culling only while its Bounds & Culling is open
         s.step("select the block", ctx -> {
-            EsUiTest.editor(ctx).onObjectSelected(ctx.get(BLOCK));
+            EsUiTest.prefab(ctx).select(ctx.get(BLOCK));
             ctx.put(FRAMES, 0);
         });
         s.timeoutMs(5_000).waitUntil("ten frames on", ctx -> frames(ctx) >= 10);
@@ -187,14 +187,14 @@ public class BoundsGizmoScenario implements UIScenario {
         s.timeoutMs(5_000).waitUntil("the culling box drawn", ctx -> rows(ctx, BLUE)[1] >= 20);
         // round the block: the frame with it and the frame without differ where it is drawn
         s.step("the frame with the block", ctx -> {
-            ctx.put(WITH_BLOCK, EsUiTest.pixelRows(EsUiTest.editor(ctx).sceneView));
+            ctx.put(WITH_BLOCK, EsUiTest.pixelRows(EsUiTest.prefab(ctx).sceneView));
             ctx.put(BOX_AT, rows(ctx, BLUE));
             renderer(ctx).setBlockState(null);
             ctx.put(FRAMES, 0);
         });
         s.timeoutMs(5_000).waitUntil("the frame without it", ctx -> frames(ctx) >= 5);
         s.check("the culling box drawn round the block", ctx -> {
-            double[] block = changed(ctx.get(WITH_BLOCK), EsUiTest.pixelRows(EsUiTest.editor(ctx).sceneView));
+            double[] block = changed(ctx.get(WITH_BLOCK), EsUiTest.pixelRows(EsUiTest.prefab(ctx).sceneView));
             double[] box = ctx.get(BOX_AT);
             ctx.log("the block's pixels about row " + block[0] + ", column " + block[2] + " (" + (int) block[1]
                     + "); the box's about row " + box[0] + ", column " + box[2]);
@@ -203,7 +203,7 @@ public class BoundsGizmoScenario implements UIScenario {
         s.step("the block back", ctx -> renderer(ctx).setBlockState(Blocks.STONE.defaultBlockState()));
         // past it from the camera, inside it from the scene's middle: which of the two it is measured from decides it
         s.check("the editor's camera further off the block than three blocks and its box's reach", ctx -> {
-            var renderer = EsUiTest.editor(ctx).sceneView.sceneEditor.scene.getRenderer();
+            var renderer = EsUiTest.prefab(ctx).sceneView.sceneEditor.scene.getRenderer();
             ctx.require("the scene has a camera", renderer != null);
             double away = new Vector3f(renderer.getEyePos()).distance(2f, 0.5f, 0f);
             ctx.log("the camera " + away + " blocks off the block");
@@ -248,7 +248,7 @@ public class BoundsGizmoScenario implements UIScenario {
 
     /** The mean row of the scene view's pixels of {@code argb}, how many there are, and their mean column. */
     private static double[] rows(TestContext ctx, int argb) {
-        int[][] pixels = EsUiTest.pixelRows(EsUiTest.editor(ctx).sceneView);
+        int[][] pixels = EsUiTest.pixelRows(EsUiTest.prefab(ctx).sceneView);
         int wantR = (argb >> 16) & 0xFF, wantG = (argb >> 8) & 0xFF, wantB = argb & 0xFF;
         long sumY = 0, sumX = 0;
         int count = 0;

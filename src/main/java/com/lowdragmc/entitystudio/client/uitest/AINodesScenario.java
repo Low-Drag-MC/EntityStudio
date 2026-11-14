@@ -223,7 +223,7 @@ public class AINodesScenario implements UIScenario {
         EsUiTest.collapseView(
                 s,
                 "the Hierarchy, so the whole component is reachable",
-                ctx -> EsUiTest.editor(ctx).hierarchyView,
+                ctx -> EsUiTest.prefab(ctx).hierarchyView,
                 ctx -> EsUiTest.editor(ctx).inspectorView);
         s.settleMs(400)
                 .step("an object with an AI controller, selected", ctx -> {
@@ -234,7 +234,7 @@ public class AINodesScenario implements UIScenario {
                     ESComponent created = ESComponents.create(AIControllerComponent.TYPE);
                     ctx.require("the AI controller exists", created != null);
                     subject.addComponent(created);
-                    EsUiTest.editor(ctx).onObjectSelected(subject);
+                    EsUiTest.prefab(ctx).select(subject);
                 })
                 .settleMs(500)
                 // a component's group comes up folded; its bar's title is the fold control

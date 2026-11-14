@@ -77,7 +77,7 @@ public class PhysicalAnimationInspectorScenario implements UIScenario {
                         "the prefab in the editor",
                         ctx -> component(ctx) != null
                                 && ctx.query().type(Dialog.class).count() == 0)
-                .step("select the body", ctx -> EsUiTest.editor(ctx)
+                .step("select the body", ctx -> EsUiTest.prefab(ctx)
                         .hierarchyView
                         .select(EsUiTest.editor(ctx).prefabRoot()))
                 .waitUntil(

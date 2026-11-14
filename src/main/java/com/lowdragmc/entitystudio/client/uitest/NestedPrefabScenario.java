@@ -106,7 +106,7 @@ public class NestedPrefabScenario implements UIScenario {
                         .hasAnyOverrides(false));
 
         // ---- 2. an own property: typed, marked, reverted from its row, undone and redone
-        s.step("select the blade", ctx -> EsUiTest.editor(ctx).hierarchyView.select(blade(ctx)))
+        s.step("select the blade", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(blade(ctx)))
                 .waitUntil("the Inspector shows the blade", ctx -> inspected(ctx) == blade(ctx));
         s.typeInto("#es_object_name", "Edge").key(GLFW.GLFW_KEY_ENTER);
         s.waitUntil("the blade is called Edge", ctx -> "Edge".equals(blade(ctx).name()))
@@ -141,7 +141,7 @@ public class NestedPrefabScenario implements UIScenario {
                         .equals(blade(ctx).name()));
 
         // ---- 3. a component field, marked on its row, applied to the sword's own file
-        s.step("select the sword", ctx -> EsUiTest.editor(ctx).hierarchyView.select(swordTop(ctx)))
+        s.step("select the sword", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(swordTop(ctx)))
                 .waitUntil("the Inspector shows the sword", ctx -> inspected(ctx) == swordTop(ctx));
         // a component's rows start folded away for an object shown for the first time: open the
         // group from its bar, as an author does, before reaching for a switch inside it
@@ -245,7 +245,7 @@ public class NestedPrefabScenario implements UIScenario {
         // ---- 4. structure from the Hierarchy's own menu: an object added under the blade, the gem left out
         s.step(
                 "put the blade's row on screen",
-                ctx -> EsUiTest.editor(ctx).hierarchyView.select(blade(ctx)));
+                ctx -> EsUiTest.prefab(ctx).hierarchyView.select(blade(ctx)));
         EsUiTest.rightClickPoint(s, "right-click the blade's row", EsUiTest.at("#es_hier_Blade"));
         EsUiTest.clickMenuLeaf(s, "add a child to the blade", "Add Child Object");
         s.waitUntil(
@@ -255,7 +255,7 @@ public class NestedPrefabScenario implements UIScenario {
                         .isAdded(blade(ctx).childObjects().getFirst()));
         s.step(
                 "put the gem's row on screen",
-                ctx -> EsUiTest.editor(ctx).hierarchyView.select(gem(ctx)));
+                ctx -> EsUiTest.prefab(ctx).hierarchyView.select(gem(ctx)));
         EsUiTest.rightClickPoint(s, "right-click the gem's row", EsUiTest.at("#es_hier_Gem"));
         EsUiTest.clickMenuLeaf(s, "take the gem out", "Remove Object");
         s.waitUntil("the gem is gone", ctx -> gem(ctx) == null)
@@ -266,7 +266,7 @@ public class NestedPrefabScenario implements UIScenario {
         // ---- 5. a source object stays where its prefab put it
         s.step(
                 "put the blade's row on screen again",
-                ctx -> EsUiTest.editor(ctx).hierarchyView.select(blade(ctx)));
+                ctx -> EsUiTest.prefab(ctx).hierarchyView.select(blade(ctx)));
         s.drag("#es_hier_Blade", "#es_hier_Hand");
         s.check(
                 "dragging the blade onto the hand did nothing",
@@ -314,13 +314,13 @@ public class NestedPrefabScenario implements UIScenario {
         });
 
         // ---- 8. Revert All, from the Overrides list on the sword's Inspector header
-        s.step("select the sword", ctx -> EsUiTest.editor(ctx).hierarchyView.select(swordTopByName(ctx)))
+        s.step("select the sword", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(swordTopByName(ctx)))
                 .waitUntil(
                         "the Inspector shows its prefab header",
                         ctx -> ctx.query().select("#es_prefab_overrides").count() == 1);
         s.step(
                 "unfold the sword's row, as an author looking into it would",
-                ctx -> EsUiTest.editor(ctx).hierarchyView.treeList.expandNode(treeNode(ctx, swordTopByName(ctx))));
+                ctx -> EsUiTest.prefab(ctx).hierarchyView.treeList.expandNode(treeNode(ctx, swordTopByName(ctx))));
         // both open a dialog as they are pressed, over themselves: raw clicks, not the builder's
         // occlusion-checked ones
         EsUiTest.clickPoint(s, "open the Overrides list", EsUiTest.at("#es_prefab_overrides"));
@@ -343,7 +343,7 @@ public class NestedPrefabScenario implements UIScenario {
                 .check(
                         "the list closed, as Unity's does after Revert All",
                         ctx -> ctx.query().type(Dialog.class).count() == 0)
-                .check("its row is still unfolded: the same object by id, placed again", ctx -> EsUiTest.editor(ctx)
+                .check("its row is still unfolded: the same object by id, placed again", ctx -> EsUiTest.prefab(ctx)
                         .hierarchyView
                         .treeList
                         .isNodeExpanded(treeNode(ctx, swordTopByName(ctx))));
@@ -361,7 +361,7 @@ public class NestedPrefabScenario implements UIScenario {
                         ctx -> PrefabUtility.isOutermostInstanceRoot(swordTopByName(ctx)));
 
         // ---- 10. Ctrl+D, and Copy then Paste as Child: another occurrence each time, undone
-        s.step("select the sword", ctx -> EsUiTest.editor(ctx).hierarchyView.select(swordTopByName(ctx)));
+        s.step("select the sword", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(swordTopByName(ctx)));
         s.blur();
         s.key(GLFW.GLFW_KEY_D, Keys.MOD_CONTROL);
         s.waitUntil(

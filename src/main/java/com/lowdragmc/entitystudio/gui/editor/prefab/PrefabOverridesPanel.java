@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -40,7 +40,8 @@ public final class PrefabOverridesPanel {
     private PrefabOverridesPanel() {}
 
     /** Opens the list for the occurrence whose top is {@code instanceRoot}; nothing for a stand-in. */
-    public static void show(ESEditor editor, ESObject instanceRoot) {
+    public static void show(PrefabSession session, ESObject instanceRoot) {
+        ESEditor editor = session.editor;
         PrefabOverrides overrides = PrefabOverrides.of(instanceRoot);
         if (overrides == null
                 || !PrefabUtility.isOutermostInstanceRoot(instanceRoot)
@@ -60,17 +61,16 @@ public final class PrefabOverridesPanel {
         dialog.contentContainer.layout(layout -> layout.alignItems(AlignItems.FLEX_START));
         Runnable after = () -> {
             dialog.close();
-            ESObject document = editor.prefabRoot();
-            ESObject now = document == null ? null : document.findByUuid(rootId);
+            ESObject now = session.isClosed() ? null : session.root().findByUuid(rootId);
             if (now != null) {
-                show(editor, now);
+                show(session, now);
             }
         };
-        var nested = editor.prefabs;
+        var nested = session.prefabs;
 
         // Unity's header: the prefab the occurrence is of, and the prefab it sits in
-        ResourceLocation document = ESPrefabProject.idOf(editor.getCurrentProjectFile());
-        ESObject documentRoot = editor.prefabRoot();
+        ResourceLocation document = session.id();
+        ESObject documentRoot = session.root();
         dialog.addContent(headerLine("es.prefab.overrides.on", PrefabLoader.displayName(prefab)));
         dialog.addContent(headerLine(
                 "es.prefab.overrides.in",

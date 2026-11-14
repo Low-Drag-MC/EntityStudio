@@ -50,7 +50,7 @@ public class NavCapabilitiesScenario implements UIScenario {
         EsUiTest.collapseView(
                 s,
                 "the Hierarchy, so the whole component is reachable",
-                ctx -> EsUiTest.editor(ctx).hierarchyView,
+                ctx -> EsUiTest.prefab(ctx).hierarchyView,
                 ctx -> EsUiTest.editor(ctx).inspectorView);
         s.settleMs(600)
                 .step("an object with a nav mover, selected", ctx -> {
@@ -63,7 +63,7 @@ public class NavCapabilitiesScenario implements UIScenario {
                     ESComponent created = ESComponents.create(NavMoverComponent.TYPE);
                     ctx.require("the nav mover exists", created != null);
                     subject.addComponent(created);
-                    EsUiTest.editor(ctx).onObjectSelected(subject);
+                    EsUiTest.prefab(ctx).select(subject);
                 })
                 .settleMs(500)
                 // a component's group comes up folded; its bar's title is the fold control

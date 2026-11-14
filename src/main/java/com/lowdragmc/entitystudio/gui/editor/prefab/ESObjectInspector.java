@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
@@ -69,14 +69,14 @@ public class ESObjectInspector implements IConfigurable {
 
     @Nullable
     private final ESObjectProxy proxy;
-    /** Where the structural edits are recorded. Null outside an editor, where there is no undo. */
+    /** The open prefab the object is in, where structural edits are recorded. Null outside an editor: no undo. */
     @Nullable
-    private final ESEditor editor;
+    private final PrefabSession session;
 
-    public ESObjectInspector(ESObject object, @Nullable ESObjectProxy proxy, @Nullable ESEditor editor) {
+    public ESObjectInspector(ESObject object, @Nullable ESObjectProxy proxy, @Nullable PrefabSession session) {
         this.object = object;
         this.proxy = proxy;
-        this.editor = editor;
+        this.session = session;
     }
 
     public ESObject object() {
@@ -92,7 +92,7 @@ public class ESObjectInspector implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         ownRows.clear();
         componentRows.clear();
-        if (editor != null && PrefabUtility.isOutermostInstanceRoot(object)) {
+        if (session != null && PrefabUtility.isOutermostInstanceRoot(object)) {
             father.addConfigurators(createPrefabHeader());
         }
         if (object.prefabLink() != null && !object.prefabLink().instance().isPlaced()) {
@@ -334,7 +334,7 @@ public class ESObjectInspector implements IConfigurable {
 
     /** Per tick; cheap since the editor caches the overrides snapshot. */
     private void markOverrides() {
-        PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
+        PrefabOverrides overrides = session == null ? null : session.prefabs.overridesOf(object);
         boolean linked = overrides != null && object.prefabLink() != null;
         ownRows.forEach((row, path) -> row.setOverridden(linked && overrides.isOverridden(object, null, path)));
         componentRows.forEach((component, rows) -> {
@@ -348,26 +348,26 @@ public class ESObjectInspector implements IConfigurable {
 
     private void ownPropertyMenu(Configurator clicked, TreeBuilder.Menu menu) {
         List<String> path = ownRows.get(clicked);
-        if (path == null || editor == null) {
+        if (path == null || session == null) {
             return;
         }
-        PrefabOverrides overrides = editor.prefabs.overridesOf(object);
+        PrefabOverrides overrides = session.prefabs.overridesOf(object);
         if (object.prefabLink() == null || overrides == null || !overrides.isOverridden(object, null, path)) {
             return;
         }
         addRevertAndApply(
                 menu,
-                () -> editor.prefabs.revertProperty(object, null, path),
-                level -> editor.prefabs.applyProperty(object, null, path, level));
+                () -> session.prefabs.revertProperty(object, null, path),
+                level -> session.prefabs.applyProperty(object, null, path, level));
     }
 
     /** Revert/Apply for a row or (on the bar) the whole component; apply/remove for an added component. */
     private void componentPropertyMenu(
             ESComponent component, ConfiguratorGroup group, Configurator clicked, TreeBuilder.Menu menu) {
-        if (editor == null) {
+        if (session == null) {
             return;
         }
-        PrefabOverrides overrides = editor.prefabs.overridesOf(object);
+        PrefabOverrides overrides = session.prefabs.overridesOf(object);
         if (overrides == null) {
             return;
         }
@@ -385,8 +385,8 @@ public class ESObjectInspector implements IConfigurable {
         }
         addRevertAndApply(
                 menu,
-                () -> editor.prefabs.revertProperty(object, component, path),
-                level -> editor.prefabs.applyProperty(object, component, path, level));
+                () -> session.prefabs.revertProperty(object, component, path),
+                level -> session.prefabs.applyProperty(object, component, path, level));
     }
 
     private void addRevertAndApply(TreeBuilder.Menu menu, Runnable revert, IntConsumer apply) {
@@ -410,12 +410,12 @@ public class ESObjectInspector implements IConfigurable {
                             "es.prefab.apply_added_component.override",
                             levels,
                             level),
-                    at -> editor.prefabs.applyAddedComponent(component, at));
+                    at -> session.prefabs.applyAddedComponent(component, at));
         }
         menu.leaf(
                 Icons.REPLAY,
                 Component.translatable("es.prefab.revert_added_component"),
-                () -> editor.prefabs.revertAddedComponent(component));
+                () -> session.prefabs.revertAddedComponent(component));
     }
 
     private static void addApplyLeaf(TreeBuilder.Menu menu, int level, Component label, IntConsumer apply) {
@@ -424,7 +424,7 @@ public class ESObjectInspector implements IConfigurable {
 
     /** Unity's greyed "(Removed)" row per removed component, with Revert and Apply Removal. */
     private void addRemovedComponentRows(ConfiguratorGroup father) {
-        PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
+        PrefabOverrides overrides = session == null ? null : session.prefabs.overridesOf(object);
         if (overrides == null || object.prefabLink() == null) {
             return;
         }
@@ -440,11 +440,11 @@ public class ESObjectInspector implements IConfigurable {
             row.label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
             var revert = new Button().setText("es.prefab.revert");
             revert.setId("es_revert_removed_" + source.type());
-            revert.setOnClick(e -> editor.prefabs.revertRemovedComponent(object, id));
+            revert.setOnClick(e -> session.prefabs.revertRemovedComponent(object, id));
             var apply = new Button().setText("es.prefab.apply_removal");
             apply.setId("es_apply_removed_" + source.type());
             apply.setOnClick(e -> showMenu(
-                    apply, e.x, e.y, levelsMenu(level -> editor.prefabs.applyRemovedComponent(object, id, level))));
+                    apply, e.x, e.y, levelsMenu(level -> session.prefabs.applyRemovedComponent(object, id, level))));
             row.addInlineChildren(revert, apply);
             father.addConfigurators(row);
         }
@@ -466,14 +466,14 @@ public class ESObjectInspector implements IConfigurable {
         header.setLabel(Component.translatable("es.prefab.header", PrefabLoader.displayName(handle.prefab())));
         var open = new Button().setText("es.prefab.header.open");
         open.setId("es_prefab_open");
-        open.setOnClick(e -> editor.openPrefab(handle.prefab()));
+        open.setOnClick(e -> session.editor.openPrefab(handle.prefab()));
         var overrides = new Button().setText("es.prefab.header.overrides");
         overrides.setId("es_prefab_overrides");
-        overrides.setOnClick(e -> PrefabOverridesPanel.show(editor, object));
+        overrides.setOnClick(e -> PrefabOverridesPanel.show(session, object));
         var replace = new Button().setText("es.prefab.replace");
         replace.setId("es_prefab_replace");
-        replace.setOnClick(e -> editor.prefabs.pickPrefab(
-                prefab -> editor.prefabs.replace(object, prefab, PrefabReplacingSettings.DEFAULT)));
+        replace.setOnClick(e -> session.prefabs.pickPrefab(
+                prefab -> session.prefabs.replace(object, prefab, PrefabReplacingSettings.DEFAULT)));
         // a stand-in has nothing to open, list or replace
         boolean placed = handle.isPlaced();
         open.setActive(placed);
@@ -550,8 +550,8 @@ public class ESObjectInspector implements IConfigurable {
                             }),
                     source,
                     false);
-            if (editor != null) {
-                editor.prefabs.overridesChanged();
+            if (session != null) {
+                session.prefabs.overridesChanged();
             }
             return new IConfigurableHistory.Handle() {
                 @Override
@@ -778,7 +778,7 @@ public class ESObjectInspector implements IConfigurable {
     private void showComponentMenu(UIElement host, ESComponent component, float x, float y) {
         int index = object.components().indexOf(component);
         var menu = TreeBuilder.Menu.start();
-        PrefabOverrides overrides = editor == null ? null : editor.prefabs.overridesOf(object);
+        PrefabOverrides overrides = session == null ? null : session.prefabs.overridesOf(object);
         // a nested prefab's own components cannot be reordered (as in Unity); added ones can
         boolean movable = object.prefabLink() == null || overrides == null || overrides.isAdded(component);
         if (movable && index > 0) {
@@ -794,8 +794,8 @@ public class ESObjectInspector implements IConfigurable {
                 && overrides.isOverridden(object, component, List.of())) {
             addRevertAndApply(
                     menu,
-                    () -> editor.prefabs.revertProperty(object, component, List.of()),
-                    level -> editor.prefabs.applyProperty(object, component, List.of(), level));
+                    () -> session.prefabs.revertProperty(object, component, List.of()),
+                    level -> session.prefabs.applyProperty(object, component, List.of(), level));
         }
         menu.crossLine();
         menu.leaf(
@@ -820,11 +820,11 @@ public class ESObjectInspector implements IConfigurable {
 
     /** Adds, removes and moves go on the History stack; with no editor the edit just happens. */
     private void pushEdit(String nameKey, EditAction action) {
-        if (editor == null) {
+        if (session == null) {
             action.execute();
             return;
         }
-        editor.historyView.pushHistory(Component.translatable(nameKey), action);
+        session.editor.historyView.pushHistory(Component.translatable(nameKey), action);
     }
 
     /**

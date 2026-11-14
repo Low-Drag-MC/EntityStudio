@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
@@ -52,7 +53,7 @@ import org.jetbrains.annotations.Nullable;
  * The prefab object hierarchy — Unity Hierarchy analog, built on LDLib2's {@link TreeList}
  * (the Photon FXHierarchyView pattern):
  * <ul>
- *   <li>expand/collapse arrows per branch, click = select ({@link ESEditor#onObjectSelected})</li>
+ *   <li>expand/collapse arrows per branch, click = select ({@link PrefabSession#select})</li>
  *   <li>drag rows to reorder / reparent objects (multi-selection drags together, undoable)</li>
  *   <li>per-row eye toggle = this session's {@link EditorVisibility} (hidden parents hide subtrees)</li>
  *   <li>right-click = context menu: add, remove, duplicate, copy, paste, and Unity's Prefab submenu</li>
@@ -71,8 +72,10 @@ public class HierarchyView extends View {
     /** Whether a row may be hidden by the filter now, so clearing it has rows to show again. */
     private boolean filtering;
 
-    @Nullable
-    private ESEditor editor;
+    /** The prefab this shows, open in {@link #editor}. */
+    private final PrefabSession session;
+
+    private final ESEditor editor;
 
     @Nullable
     private ESObject root;
@@ -80,8 +83,10 @@ public class HierarchyView extends View {
     @Nullable
     private ESObjectTreeNode rootNode;
 
-    public HierarchyView() {
+    public HierarchyView(PrefabSession session) {
         super("es.view.hierarchy", Icons.MODEL);
+        this.session = session;
+        this.editor = session.editor;
         getLayout().widthPercent(100);
         getLayout().heightPercent(100);
         // the Runtime pane's search, for the prefab's objects
@@ -194,8 +199,8 @@ public class HierarchyView extends View {
                     return container.addChildren(icon, label);
                 })
                 .setOnSelectedChanged(selected -> {
-                    if (editor != null && selected.size() == 1) {
-                        editor.onObjectSelected(selected.iterator().next().getKey());
+                    if (selected.size() == 1) {
+                        session.select(selected.iterator().next().getKey());
                     }
                 })
                 .setOnNodeUICreated((node, nodeUI) -> {
@@ -277,12 +282,9 @@ public class HierarchyView extends View {
     /** A row's name, with "+" before an added object. */
     private Component rowText(ESObject object) {
         Component text = Component.literal(object.name());
-        if (editor == null) {
-            return text;
-        }
         // "added" is decided by the occurrence it hangs in, not the one it may itself be the top of
         ESObject parent = object.parent();
-        PrefabOverrides around = parent == null ? null : editor.prefabs.overridesOf(parent);
+        PrefabOverrides around = parent == null ? null : session.prefabs.overridesOf(parent);
         return around != null && around.isAdded(object)
                 ? Component.literal("+ ").append(text)
                 : text;
@@ -328,7 +330,7 @@ public class HierarchyView extends View {
 
     /** @return whether the drag carried any prefab */
     private boolean dropPrefabs(ESObject parent, @Nullable Object payload) {
-        if (editor == null || !(payload instanceof AssetBrowser.DraggedAssets assets)) {
+        if (!(payload instanceof AssetBrowser.DraggedAssets assets)) {
             return false;
         }
         boolean any = false;
@@ -339,7 +341,7 @@ public class HierarchyView extends View {
                 continue;
             }
             any = true;
-            ESObject placed = editor.prefabs.instantiate(parent, prefab);
+            ESObject placed = session.prefabs.instantiate(parent, prefab);
             if (placed != null) {
                 last = placed;
             }
@@ -348,10 +350,6 @@ public class HierarchyView extends View {
             select(last);
         }
         return any;
-    }
-
-    public void setEditor(@Nullable ESEditor editor) {
-        this.editor = editor;
     }
 
     /** A nested prefab's object other than an occurrence top (tops move freely). */
@@ -450,9 +448,6 @@ public class HierarchyView extends View {
      * dragged node are skipped (moving a parent carries its children).
      */
     private void reparent(TreeList.ReorderRequest<ESObjectTreeNode> req) {
-        if (editor == null) {
-            return;
-        }
         ESObject target = req.target().getKey();
         var dragged = new ArrayList<>(req.dragged());
         var moving = dragged.stream()
@@ -527,25 +522,21 @@ public class HierarchyView extends View {
     // ------------------------------------------------------------------ source model drop
 
     private void instantiate(ESObject parent, SourceModel source) {
-        if (editor != null) {
-            editor.prefabs.instantiate(parent, source);
-        }
+        session.prefabs.instantiate(parent, source);
     }
 
     private void instantiate(ESObject parent, Skeleton skeleton, String name) {
-        if (editor != null) {
-            editor.prefabs.instantiate(parent, skeleton, name);
-        }
+        session.prefabs.instantiate(parent, skeleton, name);
     }
 
-    /** Expands down to and selects the given object (notifying the editor). */
+    /** Expands down to and selects the given object (notifying the session). */
     public void select(ESObject object) {
         var node = findNode(rootNode, object);
         if (node != null) {
             treeList.expandNodeAlongPath(node);
             treeList.setSelected(List.of(node), true);
-        } else if (editor != null) {
-            editor.onObjectSelected(object);
+        } else {
+            session.select(object);
         }
     }
 
@@ -572,21 +563,21 @@ public class HierarchyView extends View {
     @Nullable
     private Runnable commandFor(UIEvent event) {
         // the search field takes its own text commands but not Duplicate, which would copy the selected object
-        if (editor == null || root == null || search.isFocused()) {
+        if (root == null || search.isFocused()) {
             return null;
         }
-        ESEditor owner = editor;
-        ESObject selected = owner.selectedObject();
+        NestedPrefabEditing nested = session.prefabs;
+        ESObject selected = session.selected();
         if (CommandEvents.DUPLICATE.equals(event.command) && selected != null && selected.parent() != null) {
-            return () -> owner.prefabs.duplicate(selected);
+            return () -> nested.duplicate(selected);
         }
         if (CommandEvents.COPY.equals(event.command) && selected != null && selected.parent() != null) {
-            return () -> owner.prefabs.copy(selected);
+            return () -> nested.copy(selected);
         }
         if (CommandEvents.PASTE.equals(event.command) && NestedPrefabEditing.hasCopied()) {
             // a sibling of the selection (last under its parent); into the root when it is selected
             ESObject into = selected == null ? root : selected.parent() != null ? selected.parent() : selected;
-            return isStandIn(into) ? null : () -> owner.prefabs.pasteInto(into);
+            return isStandIn(into) ? null : () -> nested.pasteInto(into);
         }
         return null;
     }
@@ -608,7 +599,7 @@ public class HierarchyView extends View {
     // ------------------------------------------------------------------ context menu
 
     private void onMouseDown(UIEvent event) {
-        if (event.button == 1 && editor != null && root != null) {
+        if (event.button == 1 && root != null) {
             var hovered = treeList.getHoveredNode();
             openNodeMenu(hovered != null ? hovered : rootNode, event);
             event.stopPropagation();
@@ -616,30 +607,30 @@ public class HierarchyView extends View {
     }
 
     private void openNodeMenu(@Nullable ESObjectTreeNode node, UIEvent event) {
-        if (editor == null || node == null) {
+        if (node == null) {
             return;
         }
         var object = node.getKey();
         // no component menu here: components are added and removed in the Inspector, as in Unity (the header's
         // "..." menu, and the "Add Component" row). See ESObjectInspector
-        ESEditor owner = editor;
+        NestedPrefabEditing nested = session.prefabs;
         var menu = TreeBuilder.Menu.start();
         if (!isStandIn(object)) {
             menu.leaf(Icons.ADD_FILE, "es.hierarchy.add_child", () -> {
-                owner.prefabs.addChild(object);
+                nested.addChild(object);
                 treeList.expandNodeAlongPath(node);
                 treeList.expandNode(node);
             });
         }
         if (object != root) {
             // the TreeList's child sync drops the rows (and their selection) next tick
-            menu.leaf(Icons.REMOVE_FILE, "es.hierarchy.remove", () -> owner.prefabs.remove(object));
-            menu.leaf(Icons.COPY, "es.hierarchy.duplicate", () -> owner.prefabs.duplicate(object));
-            menu.leaf(Icons.COPY, "es.hierarchy.copy", () -> owner.prefabs.copy(object));
+            menu.leaf(Icons.REMOVE_FILE, "es.hierarchy.remove", () -> nested.remove(object));
+            menu.leaf(Icons.COPY, "es.hierarchy.duplicate", () -> nested.duplicate(object));
+            menu.leaf(Icons.COPY, "es.hierarchy.copy", () -> nested.copy(object));
         }
         if (NestedPrefabEditing.hasCopied() && !isStandIn(object)) {
             menu.leaf(Icons.PASTE, "es.hierarchy.paste", () -> {
-                owner.prefabs.pasteInto(object);
+                nested.pasteInto(object);
                 treeList.expandNode(node);
             });
         }
@@ -649,11 +640,7 @@ public class HierarchyView extends View {
 
     /** Unity's Prefab submenu for an occurrence top, a source object, an added object or a plain object. */
     private void addPrefabMenu(TreeBuilder.Menu menu, ESObject object) {
-        if (editor == null) {
-            return;
-        }
-        ESEditor owner = editor;
-        var nested = owner.prefabs;
+        var nested = session.prefabs;
         PrefabOverrides overrides = nested.overridesOf(object);
         List<ResourceLocation> levels = PrefabUtility.applyTargets(object);
         if (isStandIn(object)) {
@@ -673,7 +660,7 @@ public class HierarchyView extends View {
             menu.branch(ESIcons.PREFAB, "es.prefab.menu", sub -> {
                 sub.leaf(
                         Component.translatable("es.prefab.open", PrefabLoader.displayName(prefab)),
-                        () -> owner.openPrefab(prefab));
+                        () -> editor.openPrefab(prefab));
                 if (object != root) {
                     // a variant's root cannot replace its base from inside (Unity refuses too)
                     addReplaceEntries(sub, object, changed);
@@ -724,10 +711,7 @@ public class HierarchyView extends View {
 
     /** Unity's {@code PrefabReplaceUtility} entries: Replace… clears overrides, Replace and Keep Overrides… keeps them. */
     private void addReplaceEntries(TreeBuilder.Menu sub, ESObject object, boolean changed) {
-        if (editor == null) {
-            return;
-        }
-        var nested = editor.prefabs;
+        var nested = session.prefabs;
         if (changed) {
             sub.leaf(
                     "es.prefab.replace",
@@ -748,10 +732,7 @@ public class HierarchyView extends View {
 
     /** Replace… (prefab's values) and Reconnect Prefab… (keeps everything as overrides) on a plain object. */
     private void addConvertEntries(TreeBuilder.Menu sub, ESObject object) {
-        if (editor == null) {
-            return;
-        }
-        var nested = editor.prefabs;
+        var nested = session.prefabs;
         sub.leaf(
                 "es.prefab.replace",
                 () -> pickPrefab(prefab -> nested.convert(object, prefab, ConvertToPrefabInstanceSettings.DEFAULT)));
@@ -761,17 +742,12 @@ public class HierarchyView extends View {
     }
 
     private void pickPrefab(Consumer<ResourceLocation> picked) {
-        if (editor != null) {
-            editor.prefabs.pickPrefab(picked);
-        }
+        session.prefabs.pickPrefab(picked);
     }
 
     /** Unity's Ctrl-drop menu: replace the row with the prefab, or add it as a child. */
     private void openDropMenu(ESObject target, ResourceLocation prefab, UIEvent event) {
-        if (editor == null) {
-            return;
-        }
-        var nested = editor.prefabs;
+        var nested = session.prefabs;
         var menu = TreeBuilder.Menu.start();
         if (PrefabUtility.isOutermostInstanceRoot(target) && target != root) {
             PrefabOverrides overrides = nested.overridesOf(target);

@@ -117,7 +117,7 @@ public class ItemRenderScenario implements UIScenario {
                     hand.addComponent(worn);
                     root.addChild(hand);
                     ctx.put(PREVIEW_OBJECT, hand);
-                    editor.onObjectSelected(hand);
+                    EsUiTest.prefab(ctx).select(hand);
                     VanillaDrawing.recordDraws(true);
                 })
                 .settleMs(900);
