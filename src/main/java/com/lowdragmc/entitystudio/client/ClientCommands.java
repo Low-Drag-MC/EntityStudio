@@ -23,6 +23,8 @@ import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadHandle;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
@@ -30,10 +32,13 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
@@ -53,7 +58,55 @@ public class ClientCommands {
                 .then(debuggerCommand())
                 .then(exampleCommand())
                 .then(spikesCommand())
+                .then(preloadCommand())
                 .then(feetLogCommand());
+    }
+
+    /**
+     * {@code /es preload <prefab>}: preloads a prefab in the background (doc 66) — on this client, and on the server too
+     * in a world played alone — and says when it is done; {@code /es preload} says what is going on.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> preloadCommand() {
+        return createLiteral("preload")
+                .executes(context -> {
+                    var client = ESPreload.client();
+                    context.getSource()
+                            .sendSystemMessage(Component.literal("[es] preload: " + client.pendingJobs()
+                                    + " render-thread jobs queued; kept: " + client.kept()));
+                    return 1;
+                })
+                .then(RequiredArgumentBuilder.<CommandSourceStack, ResourceLocation>argument(
+                                "prefab", ResourceLocationArgument.id())
+                        .executes(context -> {
+                            ResourceLocation prefab = context.getArgument("prefab", ResourceLocation.class);
+                            CommandSourceStack source = context.getSource();
+                            long started = System.nanoTime();
+                            var client = ESPreload.client().preload(prefab);
+                            var server = Minecraft.getInstance().getSingleplayerServer();
+                            CompletableFuture<PreloadHandle> serverSide = new CompletableFuture<>();
+                            if (server == null) {
+                                serverSide.complete(null);
+                            } else {
+                                server.execute(() ->
+                                        serverSide.complete(ESPreload.server().preload(prefab)));
+                            }
+                            serverSide
+                                    .thenCompose(handle -> handle == null
+                                            ? client.done().thenApply(done -> (PreloadHandle) null)
+                                            : CompletableFuture.allOf(client.done(), handle.done())
+                                                    .thenApply(done -> handle))
+                                    .thenAccept(handle -> Minecraft.getInstance()
+                                            .execute(() -> source.sendSystemMessage(Component.literal(String.format(
+                                                    "[es] preloaded %s in %.0f ms: %d assets here%s",
+                                                    prefab,
+                                                    (System.nanoTime() - started) / 1e6,
+                                                    client.loaded(),
+                                                    handle == null
+                                                            ? ""
+                                                            : ", " + handle.loaded() + " on the server")))));
+                            source.sendSystemMessage(Component.literal("[es] preloading " + prefab + "..."));
+                            return 1;
+                        }));
     }
 
     /** {@code /es editor}: opens the editor, or focuses it when it is already open. */

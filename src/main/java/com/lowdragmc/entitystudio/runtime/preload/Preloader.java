@@ -33,6 +33,8 @@ public final class Preloader {
     private final Set<ResourceLocation> kept = ConcurrentHashMap.newKeySet();
     /** Prefabs spawned this session whose later needs were preloaded ({@link #spawned}). */
     private final Set<ResourceLocation> spawned = ConcurrentHashMap.newKeySet();
+    /** Prefabs whose preload has finished this session ({@link #isPreloaded}). */
+    private final Set<ResourceLocation> preloaded = ConcurrentHashMap.newKeySet();
 
     private volatile boolean live;
 
@@ -70,7 +72,14 @@ public final class Preloader {
         PreloadBatch batch = new PreloadBatch(this, library.get(), false);
         prefabs.forEach(batch::prefab);
         batch.seal();
+        List<ResourceLocation> asked = List.copyOf(prefabs);
+        batch.done().thenRun(() -> preloaded.addAll(asked));
         return new PreloadHandle(batch);
+    }
+
+    /** Whether a preload of {@code prefab} on this side has finished, this session. */
+    public boolean isPreloaded(ResourceLocation prefab) {
+        return preloaded.contains(prefab);
     }
 
     /** {@link #preload(ResourceLocation)} for one asset of any kind, and what it names in turn. */
@@ -89,6 +98,7 @@ public final class Preloader {
         PreloadBatch batch = new PreloadBatch(this, library.get(), true);
         batch.prefab(prefab);
         batch.seal();
+        preloaded.add(prefab);
     }
 
     /**
@@ -130,6 +140,7 @@ public final class Preloader {
     void started() {
         live = true;
         spawned.clear();
+        preloaded.clear();
         if (!kept.isEmpty()) {
             preload(List.copyOf(kept));
         }
@@ -139,12 +150,14 @@ public final class Preloader {
     void stopped() {
         live = false;
         spawned.clear();
+        preloaded.clear();
         lane.clear();
     }
 
     /** What was loaded was dropped ({@code /es reload}, a re-import): preloaded again as it is next needed. */
     void reloaded() {
         spawned.clear();
+        preloaded.clear();
         if (live && !kept.isEmpty()) {
             preload(List.copyOf(kept));
         }

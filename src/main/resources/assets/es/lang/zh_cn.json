@@ -13580,5 +13580,16 @@
   "es.member.com.lowdragmc.entitystudio.runtime.warp.WarpEvents$RootMotionCall.setRootMotion.desc": "对“根运动时”的回答：替换这个 tick 的位移和转向。以最后一次回答为准；一次运行从不作答则保持原样。",
   "es.pin.travel": "位移",
   "es.member.com.lowdragmc.entitystudio.runtime.warp.WarpEvents$RootMotionCall.setRootMotion.in.travel": "这个 tick 的位移，模型空间，使用动画的单位",
-  "es.member.com.lowdragmc.entitystudio.runtime.warp.WarpEvents$RootMotionCall.setRootMotion.in.yaw": "这个 tick 的转向，身体空间下的度数"
+  "es.member.com.lowdragmc.entitystudio.runtime.warp.WarpEvents$RootMotionCall.setRootMotion.in.yaw": "这个 tick 的转向，身体空间下的度数",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload": "预加载",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab": "预加载预制体",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.desc": "在运行它的这一端，于后台加载一个预制体以及它点名的一切——网格和动画、它的技能会播放和生成的东西、这些东西的特效——这样它第一次生成、它们第一次被用到时都不会卡顿。在需要之前调用：进入首领的房间、一波敌人即将到来。",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.in.prefab": "要加载的预制体",
+  "es.pin.context": "上下文",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.in.context": "运行它的身体上的一个对象——据此判断在哪一端",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded": "预制体是否已预加载",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.desc": "在运行它的这一端，某个预制体是否已经预加载完：对它的「预加载预制体」已经完成。",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.in.prefab": "预制体",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.in.context": "运行它的身体上的一个对象——据此判断在哪一端",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.out.returnValue": "它点名的一切都加载完后为 true"
 }
