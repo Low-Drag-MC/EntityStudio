@@ -536,23 +536,25 @@ dependencies {
     // core/runtime/client; see docs/design/02). `libraries` covers compile + dev runs (with
     // transitives); jarJar does NOT include transitives, so each artifact is listed explicitly.
     //
-    // ⚠️⚠️⚠️ <b>Upper-bounded to the 2.x line, for the reason the jackson block below states and
-    // after it happened here too.</b> These were open ranges, so what was compiled against
-    // ({@code jgltf_version}, 2.0.4) and what was BUNDLED drifted apart the moment upstream
-    // published a new major: a build on 2026-09-20 silently shipped 3.0.1 inside the jar while every
-    // class here was still compiled against 2.0.4. Nothing failed — the importer is the only caller
-    // and it was not exercised by the build — which is exactly what makes an open range on a library
-    // the wrong default. Raising the ceiling is a decision somebody makes after reading the release
-    // notes, not something a maven resolve does on a Tuesday.
+    // ⚠️⚠️⚠️ <b>Upper-bounded to the major line compiled against, for the reason the jackson block
+    // below states and after it happened here too.</b> These were open ranges, so what was compiled
+    // against ({@code jgltf_version}) and what was BUNDLED drifted apart the moment upstream published
+    // a new major: a build on 2026-09-20 silently shipped 3.0.1 inside the jar while every class here
+    // was still compiled against 2.0.4. Nothing failed — the importer is the only caller and it was
+    // not exercised by the build — which is exactly what makes an open range on a library the wrong
+    // default. Raising the ceiling is a decision somebody makes after reading the release notes, not
+    // something a maven resolve does on a Tuesday (3.0: float → double, PbrMaterialModel).
     libraries("de.javagl:jgltf-model:${jgltf_version}")
-    jarJar(group: 'de.javagl', name: 'jgltf-model', version: "[${jgltf_version},3.0)")
-    jarJar(group: 'de.javagl', name: 'jgltf-impl-v1', version: "[${jgltf_version},3.0)")
-    jarJar(group: 'de.javagl', name: 'jgltf-impl-v2', version: "[${jgltf_version},3.0)")
+    jarJar(group: 'de.javagl', name: 'jgltf-model', version: "[${jgltf_version},4.0)")
+    jarJar(group: 'de.javagl', name: 'jgltf-impl-v1', version: "[${jgltf_version},4.0)")
+    jarJar(group: 'de.javagl', name: 'jgltf-impl-v2', version: "[${jgltf_version},4.0)")
     // upper-bounded to the 2.x line: an open range resolves jackson-annotations to 3.0-rc*
-    // (Jackson 3), which is incompatible with databind 2.x at runtime
-    jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-databind', version: "[2.13,3.0)")
-    jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-core', version: "[2.13,3.0)")
-    jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-annotations', version: "[2.13,3.0)")
+    // (Jackson 3), which is incompatible with databind 2.x at runtime. Lower-bounded to the line
+    // jglTF 3.0.1 is built against (databind 2.22.1), so a pack with an older Jackson is a load
+    // error rather than the importer failing on the first model.
+    jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-databind', version: "[2.22,3.0)")
+    jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-core', version: "[2.22,3.0)")
+    jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-annotations', version: "[2.22,3.0)")
 
     // KilaGraph — no `all` classifier is published; see the LDLib2 note above. `require` for the
     // same reason: Photon depends on KilaGraph, so a preference here would lose to it.

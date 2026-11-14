@@ -21,7 +21,6 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.Colors;
 import de.javagl.jgltf.model.*;
 import de.javagl.jgltf.model.io.GltfModelReader;
-import de.javagl.jgltf.model.v2.MaterialModelV2;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -882,40 +881,44 @@ public final class GltfImporter implements ModelImporter {
 
         MaterialData convertMaterial(MaterialModel materialModel) {
             String name = uniqueName(nameOf(materialModel, "material_" + materials.size()));
-            if (!(materialModel instanceof MaterialModelV2 v2)) {
+            if (!(materialModel instanceof PbrMaterialModel pbr)) {
                 issues.add(ImportIssue.warning("material_version", "Non-glTF-2.0 material '" + name + "' defaulted."));
                 return MaterialData.defaultMaterial(name);
             }
             // a lit material with exactly the overrides the file states; a factor at the shader's default (white, no
-            // glow, MASK) is agreement and is not written (see MaterialData)
+            // glow, MASK) is agreement and is not written (see MaterialData). What the file leaves out is null here
+            // and read as glTF's default: metallic 1, cutoff 0.5, one-sided, opaque.
             MaterialData material = MaterialData.defaultMaterial(name);
-            String baseColorTex = textureNameOf(v2.getBaseColorTexture());
+            PbrMetallicRoughnessModel metallicRoughness = pbr.getPbrMetallicRoughnessModel();
+            String baseColorTex = textureNameOf(pbr.getBaseColorTextureModel());
             if (!baseColorTex.isEmpty()) {
                 material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(baseColorTex));
             }
-            if (v2.getBaseColorFactor() != null) {
-                material = material.withParam(
-                        BuiltinShaders.TINT,
-                        MaterialValue.color(v2.getBaseColorFactor().clone()));
+            double[] baseColor = metallicRoughness == null ? null : metallicRoughness.getBaseColorFactor();
+            if (baseColor != null) {
+                material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(floats(baseColor)));
             }
-            String emissiveTex = textureNameOf(v2.getEmissiveTexture());
+            String emissiveTex = textureNameOf(pbr.getEmissiveTextureModel());
             if (!emissiveTex.isEmpty()) {
                 material = material.withParam(BuiltinShaders.EMISSION, MaterialValue.texture(emissiveTex));
             }
-            if (v2.getEmissiveFactor() != null) {
-                float[] emissive = v2.getEmissiveFactor();
+            double[] emissive = pbr.getEmissiveFactor();
+            if (emissive != null) {
                 material = material.withParam(
-                        BuiltinShaders.EMISSION_COLOR, MaterialValue.color(emissive[0], emissive[1], emissive[2], 1f));
+                        BuiltinShaders.EMISSION_COLOR,
+                        MaterialValue.color((float) emissive[0], (float) emissive[1], (float) emissive[2], 1f));
             }
+            Double cutoff = pbr.getAlphaCutoff();
             material = material.withBlend(
-                            switch (v2.getAlphaMode()) {
+                            switch (pbr.getAlphaMode()) {
                                 case MASK -> BlendMode.CUTOUT;
                                 case BLEND -> BlendMode.TRANSLUCENT;
-                                default -> BlendMode.OPAQUE;
+                                case null, default -> BlendMode.OPAQUE;
                             })
-                    .withCutoff(v2.getAlphaCutoff())
-                    .withTwoSided(v2.isDoubleSided());
-            if (v2.getMetallicFactor() > 0 || v2.getMetallicRoughnessTexture() != null) {
+                    .withCutoff(cutoff == null ? 0.5f : cutoff.floatValue())
+                    .withTwoSided(Boolean.TRUE.equals(pbr.isDoubleSided()));
+            Double metallic = metallicRoughness == null ? null : metallicRoughness.getMetallicFactor();
+            if (metallic == null || metallic > 0 || pbr.getMetallicRoughnessTextureModel() != null) {
                 issues.add(ImportIssue.info(
                         "pbr_dropped", "PBR metallic/roughness of '" + name + "' dropped (MC is not PBR)."));
             }
@@ -1691,14 +1694,20 @@ public final class GltfImporter implements ModelImporter {
         // ---- shared helpers -----------------------------------------------------------
 
         Matrix4f globalOf(NodeModel node) {
-            return globalCache.computeIfAbsent(node, n -> {
-                float[] matrix = n.computeGlobalTransform(new float[16]);
-                return new Matrix4f().set(matrix);
-            });
+            return globalCache.computeIfAbsent(
+                    node, n -> new Matrix4f().set(floats(n.computeGlobalTransform(new double[16]))));
         }
 
         static Matrix4f localOf(NodeModel node) {
-            return new Matrix4f().set(node.computeLocalTransform(new float[16]));
+            return new Matrix4f().set(floats(node.computeLocalTransform(new double[16])));
+        }
+
+        static float[] floats(double[] values) {
+            float[] out = new float[values.length];
+            for (int i = 0; i < values.length; i++) {
+                out[i] = (float) values[i];
+            }
+            return out;
         }
 
         static void decompose(Matrix4f matrix, Vector3f t, Quaternionf r, Vector3f s) {
