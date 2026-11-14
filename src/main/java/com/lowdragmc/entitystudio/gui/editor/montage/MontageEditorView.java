@@ -79,8 +79,8 @@ public class MontageEditorView extends View implements TimelineHost {
         addChild(buildToolbar());
 
         SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
-        // ⚠️ flex(1), not the 100% height a SplittableWindow gives itself — the toolbar is above it;
-        // see ClipEditorView for the whole story
+        // flex(1), not the 100% height a SplittableWindow gives itself: the toolbar is above it
+        // (ClipEditorView has the details)
         rootWindow.layout(l -> l.heightAuto().flex(1));
         rootWindow.setViewFilter(panes::contains);
         var columns = rootWindow
@@ -258,9 +258,9 @@ public class MontageEditorView extends View implements TimelineHost {
 
     /**
      * An edit made by a configurator row — marked so the row's own panel does not rebuild under
-     * it. ⚠️ Marked <b>during</b> the mutation as well as after: a setter that notifies from
-     * inside (the preview rows do) reaches the panel before {@code lastRowEditVersion} could be
-     * set, and the panel latched a rebuild it then carried out under the row.
+     * it. Marked during the mutation as well as after: a setter that notifies from inside (the
+     * preview rows do) reaches the panel before {@code lastRowEditVersion} could be set, and the
+     * panel latched a rebuild it then carried out under the row.
      */
     public void editRow(String nameKey, Runnable mutation) {
         beginEdit();
@@ -287,10 +287,9 @@ public class MontageEditorView extends View implements TimelineHost {
 
     private void applySnapshot(CompoundTag snapshot) {
         state.document.restore(snapshot);
-        // ⚠️ Before the panels are told. The restore rebuilds every slot, segment and section from
-        // a tag, so anything still pointing at the old objects — a row's selection, the Details
-        // pane's rows — is now editing something the document does not contain. See
-        // TimelineView.dropSelections.
+        // before the panels are told: the restore rebuilds every slot, segment and section from a
+        // tag, so a row's selection or the Details pane's rows would edit objects the document no
+        // longer contains (TimelineView.dropSelections)
         timeline.dropSelections();
         state.notifyReloaded();
     }

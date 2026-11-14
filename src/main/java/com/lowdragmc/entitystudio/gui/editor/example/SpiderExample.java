@@ -52,28 +52,23 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * <b>A spider — eight legs on the ground.</b> Idle and walk, and the whole point of it: Foot
- * Placement and Leg IK on <b>eight</b> legs of <b>three and four</b> bones each, which is the shape
- * neither of them had ever been run on. Every other character in this project is a biped whose legs
- * are two bones.
+ * A spider: idle and walk, and the point of it, Foot Placement and Leg IK on legs of three and four bones, a shape
+ * neither had run on (every other character using them is a biped with two-bone legs). The rig has eight legs; the
+ * front pair are arms and stay the animation's, so six are placed ({@link #legs}).
  *
- * <p>What the rig gives us, and why it fits: the eight {@code leg_N_ik_L/R} markers sit beside
- * {@code Root} under the armature rather than under it, so their translation keys already are the
- * feet's path in model space — the same shape hf_man has (doc 36 §9.6), and the reason a foot
- * placement can read them as the animation's foot and write them as the goal. ⚠️ Unlike hf_man's,
- * they are <b>not</b> buried: measured straight out of the file they run from −0.035 to 0.43, which
- * is where a spider's feet belong.
+ * <p>The {@code leg_N_ik_L/R} markers sit beside {@code Root} under the armature rather than under it, so their
+ * translation keys already are the feet's path in model space (the same shape hf_man has, doc 36 §9.6): a foot
+ * placement reads them as the animation's foot and writes them as the goal. Unlike hf_man's they are not buried: in
+ * the file they run from −0.035 to 0.43, where a spider's feet belong.
  *
- * <p>⚠️ Three settings differ from a biped's on purpose:
+ * <p>Three settings differ from a biped's on purpose:
  * <ul>
- *   <li><b>No separating distance.</b> Unreal's is a plane through the midpoint of all the feet with
- *       each foot on its own side of it — a two-legged idea. With eight feet around a body the
- *       midpoint is the body's centre and "its own side" means nothing, so it stays 0.</li>
- *   <li><b>A smaller pelvis MaxOffset.</b> A spider's body rides about a third of a block up; the
- *       half-block a biped is allowed would drop it through its own legs.</li>
- *   <li><b>Each leg says how many bones it has.</b> The front and back pairs are four, the middle
- *       two pairs are three, and Leg IK solves whatever it is told — which is the difference
- *       between it and Two Bone IK.</li>
+ *   <li>No separating distance. Unreal's is a plane through the midpoint of all the feet with each foot on its own
+ *       side of it, a two-legged idea: with feet all round a body the midpoint is the body's centre, so it stays 0.
+ *   <li>A smaller pelvis MaxOffset. The body rides about a third of a block up; a biped's half block would drop it
+ *       through its own legs.
+ *   <li>Each leg says how many bones it has (the front and back pairs four, the middle two three), and Leg IK solves
+ *       whatever it is told, which is its difference from Two Bone IK.
  * </ul>
  */
 public final class SpiderExample {
@@ -84,32 +79,23 @@ public final class SpiderExample {
     private static final String BODY_BONE = "Root";
 
     /**
-     * Where the walk sample sits on the speed axis, in blocks a second.
-     *
-     * <p>⚠️ <b>Measured, not declared</b>:
-     * {@code python tools/glb_stride.py spider.glb --clip walk --joint leg_2_ik_L,leg_3_ik_L}
-     * reads the middle legs' own translation keys and reports the backward plateau — the speed the
-     * animation walks the ground at. Laying the sample anywhere else is the mismatch that made
-     * hf_man's feet slide (doc 36 §9.9); measured, the blend space asks for the play rate the clip
-     * was authored for and the feet keep up on their own, with no stride warping needed.
+     * Where the walk sample sits on the speed axis, in blocks a second. Measured, not declared:
+     * {@code python tools/glb_stride.py spider.glb --clip walk --joint leg_2_ik_L,leg_3_ik_L} reads the middle legs'
+     * translation keys and reports the backward plateau, the speed the animation walks the ground at. A sample laid
+     * anywhere else is the mismatch that made hf_man's feet slide (doc 36 §9.9); here the blend space asks for the
+     * play rate the clip was authored for and the feet keep up with no stride warping.
      */
     private static final float WALK_SPEED = 1.786f;
 
     /**
-     * How fast a person may drive it — <b>the speed the walk was authored at</b>, and no faster.
+     * How fast a person may drive it: the speed the walk was authored at, under half a player's 4.317. A body faster
+     * than its one animation covers ground is the whole of foot sliding.
      *
-     * <p>A player walks at 4.317 and this is under half of that, which is the point: a body moving
-     * faster than its one animation covers ground is the whole of foot sliding, and a spider this
-     * size moving at a person's pace would be wrong anyway.
-     *
-     * <p>⚠️ <b>Measured, not assumed.</b> Twice this was tried first, with Stride Warping told to
-     * stretch the stride by two to cover it. That is exactly what the sword character does and it
-     * worked there; here it left the planted feet sliding at 0.6 to 1.4 blocks a second and not one
-     * foot of eight ever locked. The reason is in the asset: these eight legs do <b>not</b> agree
-     * on a stride — measured over a walk cycle the feet travel between roughly 1.4 and 2.5 blocks a
-     * second — so a body at the authored speed already has each foot a little off, and one scale
-     * over all of them multiplies that disagreement instead of removing it. Warping is for a body
-     * outrunning its animation, not for an animation that disagrees with itself.
+     * <p>Twice this was tried first, with Stride Warping stretching the stride by two, as the sword character does:
+     * here the planted feet slid at 0.6 to 1.4 blocks a second and no foot ever locked. These legs do not agree on a
+     * stride (over a walk cycle the feet travel between roughly 1.4 and 2.5 blocks a second), so one scale over all
+     * of them multiplies that disagreement. Warping is for a body outrunning its animation, not for an animation that
+     * disagrees with itself.
      */
     private static final float MAX_SPEED = WALK_SPEED;
 
@@ -117,26 +103,17 @@ public final class SpiderExample {
     private static final String STRIDE_SCALE = "StrideScale";
 
     /**
-     * The box the world collides this animal with — <b>its body, not its legs</b>.
+     * The box the world collides this animal with: its body, not its legs. Without one it is the host's own, and a
+     * player wearing the spider is 0.6 blocks wide, so it stands face against a wall with three blocks of spider
+     * inside it. That is what "the legs are fused into the block" is: the body inside geometry it was never stopped
+     * from entering. Foot placement cannot help; it was putting the ends of the legs in the right place all along.
      *
-     * <p>⚠️ Without one it is the host's own: a player wearing the spider is 0.6 blocks wide, so the
-     * world lets it stand with its face against a wall and three blocks of spider are then inside
-     * that wall. That is what "the legs are fused into the block" is — the <b>body</b> overlapping
-     * geometry it was never stopped from entering. Foot placement cannot help: it decides where the
-     * ends of the legs go, and it was putting them in the right place all along.
-     *
-     * <p>⚠️⚠️ Measured off the body and not off the whole animal. The legs reach 3.1 units out, and
-     * a box that wide would stop the spider six blocks short of every wall — its feet could never
-     * reach a step, which is the thing this example is for. A leg crossing the corner of a block is
-     * what a real spider's legs do; a torso inside one is not.
-     */
-    /**
-     * <p>⚠️⚠️⚠️ <b>Measured off the model, and off the torso's weights only.</b> The vertices whose
-     * dominant joint is {@code body}/{@code Root}/{@code mouth} occupy 1.60 × 1.24 × 2.91 blocks;
-     * the whole animal, legs included, is 6.20 × 1.75 × 5.02. Minecraft's box has a square footprint
-     * and cannot be either of those exactly, so this is a little wider than the torso and much
-     * narrower than the legs — close enough to keep the body out of a wall, loose enough that the
-     * feet can still reach one.
+     * <p>Measured off the torso's weights only: the vertices whose dominant joint is {@code body}/{@code Root}/
+     * {@code mouth} occupy 1.60 × 1.24 × 2.91 blocks; the whole animal, legs included, is 6.20 × 1.75 × 5.02. A box
+     * as wide as the legs would stop the spider six blocks short of every wall, and its feet could never reach a step,
+     * which is what this example is for; a leg crossing a block's corner is what a real spider's legs do, a torso
+     * inside one is not. Minecraft's box has a square footprint, so this is a little wider than the torso and much
+     * narrower than the legs.
      */
     private static final float BODY_WIDTH = 2f;
 
@@ -159,14 +136,12 @@ public final class SpiderExample {
     /**
      * The six legs that walk on the ground, front pair to back.
      *
-     * <p>⚠️ <b>{@code leg_1} is not a leg.</b> The front pair are the arms — measured in the file
-     * they reach 3.1 units out in front of the body and the walk carries them a third of a block
-     * above the floor all cycle — and a foot placement told to plant them would be reaching for
-     * ground under a hand that is not meant to touch any. They stay the animation's.
+     * <p>{@code leg_1} is not a leg: the front pair are the arms, reaching 3.1 units out in front of the body and
+     * carried a third of a block above the floor all through the walk, so a foot placement planting them would reach
+     * for ground under a hand not meant to touch any. They stay the animation's.
      *
-     * <p>⚠️⚠️ The remaining pairs differ in length — {@code leg_4} is four bones, {@code leg_2} and
-     * {@code leg_3} are three — and a number that said otherwise would have Leg IK solving a chain
-     * that stops short of the hip.
+     * <p>The remaining pairs differ in length ({@code leg_4} is four bones, {@code leg_2} and {@code leg_3} three), and
+     * a wrong count has Leg IK solving a chain that stops short of the hip.
      */
     private static List<Leg> legs() {
         List<Leg> legs = new ArrayList<>();
@@ -193,9 +168,9 @@ public final class SpiderExample {
 
     /** Writes the blend space, the blueprint and the prefab, and hands back the prefab's id. */
     public static ResourceLocation install(String name, SourceModel source, String sourceRef) {
-        // ⚠️ First, because everything below is built from what this re-imports: this model is
-        // authored facing −Z (its mouth bone sits there) and the importer's default flip turns it
-        // round, so it walks backwards down its own path — see CharacterExample.authoredFacingForward
+        // First, because everything below is built from what this re-imports: this model is authored facing −Z (its
+        // mouth bone sits there) and the importer's default flip turns it round, so it would walk backwards down its
+        // own path — see CharacterExample.authoredFacingForward
         source = CharacterExample.authoredFacingForward(source);
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
@@ -223,21 +198,19 @@ public final class SpiderExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        // as fast as the feet can be made to cover ground, and no faster — see MAX_SPEED
+        // the speed the walk covers ground at — see MAX_SPEED; only a sprint goes past it
         mover.settings().characterMovement().maxSpeed = MAX_SPEED;
-        // ⚠️ Nothing to say about which way the body faces: that is a producer's flag now
-        // (PlayerInputComponent.orientRotationToMovement), this body has no player input, and the
-        // walk below pushes along its own facing — so nothing pulls it towards where a camera looks
+        // nothing here about which way the body faces: that is the producers' flag
+        // (PlayerInputComponent.orientRotationToMovement, left on), and the walk below pushes along its own facing —
+        // so nothing turns it towards where a camera looks
         root.addComponent(mover);
-        // …and something to drive it, so `/es walk 3` sends this spider somewhere: eight feet
-        // standing still say nothing about foot placement
+        // …and something to drive it, so `/es walk 3` sends this spider somewhere: feet standing still say nothing
+        // about foot placement
         root.addComponent(new WalkForwardComponent());
-        // …and the other way to drive it, which is the one worth looking at: WASD. The same three
-        // components every playable character has — the bindings, the script that says what the
-        // keys mean, and the declaration that they are live while this is worn. ⚠️ It sits happily
-        // beside the walk-forward producer above: a mover being driven by a player runs that
-        // player's recorded moves and never gathers anything else, so only one of the two is ever
-        // heard (WalkForwardComponent says why).
+        // …and the way worth looking at: WASD, with the same three components every playable character has (the
+        // bindings, the script that says what the keys mean, the context that makes them live while this is worn). It
+        // sits beside the walk-forward producer: a mover driven by a player runs that player's recorded moves and
+        // gathers nothing else, so only one of the two is ever heard (WalkForwardComponent says why).
         InputExample.Built input = InputExample.build(name);
         root.addComponent(new PlayerInputComponent());
         // the controller the Look action turns — Unreal's AController, as every playable character carries one
@@ -248,19 +221,17 @@ public final class SpiderExample {
         var controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
-        // …and something to see it with. The default third-person camera sits 4 blocks back, which
-        // is INSIDE this animal: measured in the file its legs reach 3.1 units from the body, so a
-        // person wearing it sees a wall of leg and none of the feet the example is about.
-        // …a body the world can collide with, or three blocks of spider sit inside the wall it is
-        // standing against (BODY_WIDTH says why it is the torso's size and not the whole animal's)
+        // …a body the world can collide with, or three blocks of spider sit inside the wall it is standing against
+        // (BODY_WIDTH says why it is the torso's size and not the whole animal's)
         var body = new BodyShapeComponent().standing(BODY_WIDTH, BODY_HEIGHT, BODY_EYE);
-        // no other box: a spider has no crouch and no swimming pose, and a player's row left in would snap the box back
-        // to
-        // a player's 0.6 the moment its tag was held
+        // no other box: a spider has no crouch and no swimming pose, and a player's row left in would snap the box
+        // back to a player's 0.6 the moment its tag was held
         body.shapes().clear();
         body.setStepHeight(STEP_HEIGHT, true);
         root.addComponent(body);
-        // a boom of its own and the lens on its end — the third-person template's two parts
+        // …and something to see it with: a boom of its own and the lens on its end, the third-person template's two
+        // parts. The default third-person camera sits 4 blocks back, which is inside this animal (its legs reach 3.1
+        // units from the body), so a person wearing it would see a wall of leg and none of the feet.
         var boom = new ESObject("CameraBoom");
         var arm = new SpringArmComponent();
         arm.targetArmLength = CAMERA_DISTANCE;
@@ -286,12 +257,9 @@ public final class SpiderExample {
     }
 
     /**
-     * Whether the library can see both clips this example needs yet.
-     *
-     * <p>⚠️ Parsing a source and the library <b>seeing</b> its clips are two moments, not one: the
-     * cache providers pick up what a parse wrote on their own next rescan. A build that runs between
-     * the two fails with "has no clip called 'idle'", which is what a freshly adopted glb looks like
-     * on a machine that has never parsed it before.
+     * Whether the library can see both clips this example needs yet. Parsing a source and the library seeing its
+     * clips are two moments: the cache providers pick up what a parse wrote on their next rescan, and a build between
+     * the two fails with "has no clip called 'idle'", as a freshly adopted glb does on a machine that never parsed it.
      */
     public static boolean clipsReady() {
         try {
@@ -332,13 +300,11 @@ public final class SpiderExample {
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -460, -120);
         NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, speed, MemberNodes.RESULT, -240, -200);
 
-        // How much wider than authored the feet have to step. The blend space's walk sample is laid
-        // out at the speed the clip actually covers (WALK_SPEED), so at that speed the ratio is 1
-        // and nothing is warped; above it the clip has run out of sample to interpolate towards and
-        // its play rate stops rising, so everything past WALK_SPEED would otherwise appear as the
-        // planted feet sliding. The node's own clamp keeps it in [1, 2] — never narrower than
-        // authored (a standing spider would pull its feet in under itself), never wider than the
-        // legs can reach, which is also where MAX_SPEED comes from.
+        // How much wider than authored the feet have to step. The walk sample sits at the speed the clip covers
+        // (WALK_SPEED), so at that speed the ratio is 1 and nothing is warped; above it the clip has run out of sample
+        // to interpolate towards and its play rate stops rising, so the excess would show as the planted feet sliding.
+        // The node's clamp keeps it in [1, 2]: never narrower than authored (a standing spider would pull its feet in
+        // under itself), never wider than the legs can reach.
         NodeModel stride = addNode(event, DivideNode.class, new Vector2f(-460, 40));
         wire(event, speed, MemberNodes.RESULT, stride, "a");
         setInputConstant(stride, "b", WALK_SPEED);
@@ -359,24 +325,19 @@ public final class SpiderExample {
         setOption(feet, "plantSpeedMode", WarpingEvaluationMode.Graph.name());
         // a third of a block of body over the ground, so half a block of pelvis travel is too much
         setOption(feet, "pelvisSettings/maxOffset", 0.2f);
-        // ⚠️ A longer probe than a biped's, because these legs lift further: measured, a walking
-        // spider carries a foot two thirds of a block up at the top of its swing, and a probe that
-        // starts only 0.75 above the foot finds nothing there — the foot is then the animation's for
-        // those frames, which reads as one leg of eight not knowing where the ground is.
+        // A longer probe than a biped's, because these legs lift further: a walking spider carries a foot two thirds
+        // of a block up at the top of its swing, and a probe that starts only 0.75 above the foot (the default) finds
+        // nothing there, so the foot is the animation's for those frames: one leg not knowing where the ground is.
         setOption(feet, "traceSettings/startOffset", -2f);
-        // ⚠️ And further DOWN than a biped's too, which the first version left at the default 1.
-        // A body this wide straddles terrain a biped never stands on: with one block of reach below
-        // the foot, a leg swung out over a two-deep hole finds nothing, and that leg is handed back
-        // to the animation — hanging in the air over the hole while the other five are on rock.
+        // And further down than the default 1: a body this wide straddles terrain a biped never stands on, and with
+        // one block of reach a leg swung out over a two-deep hole finds nothing and is handed back to the animation,
+        // hanging in the air while the other five are on rock.
         setOption(feet, "traceSettings/endOffset", 2f);
-        // ⚠️⚠️⚠️ The plant window, and the reason the feet were seen to drift forward. Measured over
-        // 360 frames of walking: each foot is NEAR the ground for ~75% of them and judged SLOW
-        // enough to lock for only ~11% (39/360). The binding constraint is the speed, not the
-        // distance — for the other 89% the foot is handed back to the animation, which slides it.
-        // 0.6 blocks/s is a biped's number; this walk carries its feet faster than that for most of
-        // the stride. ⚠️ Not raised further than this on purpose: the threshold is what separates a
-        // stance foot from a swinging one, and a swinging foot that gets locked is a leg stretched
-        // backwards from the body.
+        // The plant window, and why the feet drifted forward: at 0.6 blocks/s (a biped's number, the default), over
+        // 360 frames of walking each foot was near the ground for ~75% of them but slow enough to lock for only ~11%,
+        // since this walk carries its feet faster than that for most of the stride; the rest of the time the foot is
+        // the animation's, which slides it. Not raised further on purpose: the threshold separates a stance foot from
+        // a swinging one, and a locked swinging foot is a leg stretched backwards from the body.
         setOption(feet, "plantSettings/speedThreshold", 1.2f);
         StringBuilder placed = new StringBuilder();
         StringBuilder bent = new StringBuilder();
@@ -411,30 +372,28 @@ public final class SpiderExample {
     }
 
     /**
-     * Stride Warping on all eight legs, driven by {@link #STRIDE_SCALE}.
+     * Stride Warping on the six placed legs, driven by {@link #STRIDE_SCALE}.
      *
-     * <p>It is here because the example became drivable: walked by {@code /es walk} the spider goes
-     * exactly the speed the blend space asks for and nothing needs warping, but a person holding W
-     * goes as fast as the mover allows, and the two feet on the ground would slide the difference.
-     * The stride is widened instead, which is what the legs of a real spider do.
+     * <p>Here because the example is drivable: walked by {@code /es walk} the spider goes exactly the speed the blend
+     * space asks for and nothing needs warping, but a person can drive it faster than {@link #MAX_SPEED} (a sprint
+     * multiplies it), and the planted feet would slide the difference. The stride is widened instead, which is what a
+     * real spider's legs do.
      *
-     * <p>⚠️ <b>Manual mode</b>, like the sword example's: Graph mode divides by the animation's own
-     * root motion speed and this walk is authored in place, so that ratio is zero over zero for
-     * ever. The event graph divides by the measured {@link #WALK_SPEED} instead.
+     * <p>Manual mode (the node's default), like the sword example's: Graph mode divides by the animation's own root
+     * motion speed, and this walk is authored in place, so that ratio is zero over zero. The event graph divides by
+     * the measured {@link #WALK_SPEED} instead.
      *
-     * <p>⚠️⚠️ Eight legs of three and four bones is the shape this node had never run on either. It
-     * needs the hip of each chain — the bone the whole leg pivots on — which is {@code leg_N_1_*}
-     * here; naming the wrong one warps around a joint halfway down the leg.
+     * <p>Legs of three and four bones were new to this node too. It needs each chain's hip, the bone the whole leg
+     * pivots on ({@code leg_N_1_*} here); naming the wrong one warps about a joint halfway down the leg.
      */
     private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source) {
         NodeModel warp = addNode(model, StrideWarpingEditorNode.class, new Vector2f(-310, 0));
         setOption(warp, "pelvisBone", BoneName.of(BODY_BONE));
         setOption(warp, "strideScaleModifier/clampResult", true);
-        // never narrower than authored: SPEED is 0 while it stands, and a ratio of 0 would pull all
-        // eight feet in under the body — a spider standing on a pinhead
+        // never narrower than authored: SPEED is 0 while it stands, and a ratio of 0 would pull the feet in under the
+        // body — a spider standing on a pinhead
         setOption(warp, "strideScaleModifier/clampMin", 1f);
-        // and never wider than the legs reach; MAX_SPEED is this number times WALK_SPEED, so a
-        // player at full speed is exactly at the top of the range rather than sliding past it
+        // and never wider than the legs reach
         setOption(warp, "strideScaleModifier/clampMax", 2f);
         StringBuilder feet = new StringBuilder();
         for (Leg leg : legs()) {

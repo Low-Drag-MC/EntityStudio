@@ -38,8 +38,8 @@ import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector2f;
 
 /**
- * <b>The snow-parting blade's keys</b>: which press is which row of the combo table, and the script that tells
- * the ability system so.
+ * The snow-parting blade's keys: which press is which row of the combo table, and the script that tells the ability
+ * system so.
  *
  * <pre>
  *   left mouse         light — tapped, or held past {@value #HOLD_SECONDS} s for the light charge
@@ -54,12 +54,12 @@ import org.joml.Vector2f;
  * the abilities' business ({@link SnowSwordMoves}). The block is the exception, an input id, because it has to hear
  * the key go up on the server as well.
  *
- * <p>⚠️ Tap and Hold <b>share their threshold</b>, so every press of a two-meaning key is exactly one of them: let
- * go before it and it was a tap, hold to it and it is a hold. A tap therefore fires as the key comes up. R means one
- * thing and fires as it goes down.
+ * <p>Tap and Hold share their threshold, so every press of a two-meaning key is exactly one of them: let go before it
+ * and it was a tap, hold to it and it is a hold. A tap therefore fires as the key comes up. R means one thing and
+ * fires as it goes down.
  *
- * <p>⚠️ The back side button is {@code key.mouse.4} — the fourth button GLFW reports, which most mice put on the
- * side, nearer the wrist.
+ * <p>The back side button is {@code key.mouse.4}, the fourth button GLFW reports, which most mice put on the side
+ * nearer the wrist.
  */
 public final class SnowSwordInput {
 
@@ -129,8 +129,8 @@ public final class SnowSwordInput {
         // no trigger: down is triggered, up is completed — the block's whole life
         context.bind(new InputBinding(KeySpec.raw(BLOCK_KEY), new InputMappingDef(block)));
 
-        // both mouse buttons are the blade's: every vanilla click is taken. Third person only, so F5 gives the world
-        // back
+        // both mouse buttons are the blade's: every vanilla click is taken. Third person only, so F5 gives the
+        // world back
         context.suppressing(VanillaInteraction.values());
         return context;
     }
@@ -162,13 +162,13 @@ public final class SnowSwordInput {
      *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Press Input ID(2)   the held block
      * </pre>
      *
-     * <p>⚠️ No montage in it, no RPC, no state: everything a move does is its ability's.
+     * <p>No montage in it, no RPC, no state: everything a move does is its ability's.
      *
-     * <p>⭐ <b>The block comes back up by itself</b> while the key stays down: a move made out of it cuts it, and when
-     * that is over — or a parry's deflection, or a knock back's slide, which hold nothing a held key waits for — the
-     * held key raises it again. ⚠️ On an input id of its own ({@link SnowSwordMoves#BLOCK_HELD_INPUT}), whose block
-     * goes straight into the loop: the opening is the parry, and a parry is "a blow within a quarter second of
-     * pressing", not of a block coming back.
+     * <p>The block comes back up by itself while the key stays down: a move made out of it cuts it, and when that is
+     * over — or a parry's deflection, or a knock back's slide, which hold nothing a held key waits for — the held key
+     * raises it again. On an input id of its own ({@link SnowSwordMoves#BLOCK_HELD_INPUT}), whose block goes straight
+     * into the loop: the opening is the parry, and a parry is "a blow within a quarter second of pressing", not of a
+     * block coming back.
      */
     private static CompoundTag script(Map<String, String> actions, String block) {
         EsScriptGraph graph = new EsScriptGraph();

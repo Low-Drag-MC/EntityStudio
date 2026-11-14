@@ -213,9 +213,9 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The Wither Queen, worn by a player</b> — {@code ares_wither_queen.glb} built into a prefab whose attacks and
- * skills are two combo graphs, one per key, each played by a Gameplay Ability, and whose ultimate, dodge and block
- * are Gameplay Abilities playing their montage through {@code Play Montage And Wait} ({@link AresMoves}).
+ * The Wither Queen, worn by a player — {@code ares_wither_queen.glb} built into a prefab whose attacks and skills are
+ * two combo graphs, one per key, each played by a Gameplay Ability, and whose ultimate, dodge and block are Gameplay
+ * Abilities playing their montage through {@code Play Montage And Wait} ({@link AresMoves}).
  *
  * <pre>
  * Blueprint   Locomotion machine → Slot → Output Pose
@@ -225,34 +225,32 @@ import org.joml.Vector3f;
  *               Idle / IdleSpecial ⇄ TurnLeft / TurnRight (standing, turning past {@value #TURN_IN_PLACE_RATE}°/s:
  *               walk_l / walk_r, the model having no turn on the spot); WalkEnd → TurnLeft / TurnRight too
  * Montage     one per move, each with its committed window, combo windows, blows, input lock and who may cut it
- *             short, a track each; the dodge (four sections), the block (start → loop, end; a hit back into the
- *             loop), the stagger and the guard break
+ *             short, a track each; the dodge (four sections), the parry (two), the block (start → loop, end; a hit
+ *             back into the loop) and the stagger
  * Combo graph the attack key's and the skill key's: a box per move, an arrow per way on ({@link AresMoves#WAYS})
- * Ability     one per key, running its combo graph; the ultimate, aimed first; the dodge by its own event;
- *             the block by its input id, because it has to hear the key go up;
- *             three reactions the server starts on a blow: the block's reel, the stagger, the guard break
+ * Ability     one per key, running its combo graph; the ultimate, aimed first; the dodge and the parry by their own
+ *             events; the block by its input id, because it has to hear the key go up;
+ *             two reactions the server starts on a blow: the block's reel, the stagger
  * Ability Set every one of them, the block bound to {@link AresMoves#BLOCK_INPUT}
  * Effect      what a blow of hers does; what one her block takes costs her guard, its pause, its recovery
  * Input       see {@link AresWitherQueenInput}
- * Script      the keys ({@link AresWitherQueenInput}), and her guard ({@link #guardScript})
- * Prefab      blueprint + mover + ability system + player input + the two scripts + context + camera
+ * Script      the keys ({@link AresWitherQueenInput}), her guard ({@link #guardScript}), and what she shows
+ * Prefab      blueprint + mover + ability system + player input + her scripts + context + camera
  * </pre>
  *
- * <h2>Why the starts and stops are states and not a blend space</h2>
+ * <p>The starts and stops are states, not a blend space: a blend space interpolates poses, and {@code walk_start} and
+ * {@code walk_end} are motions that begin and end somewhere. Measured off the file, each was drawn to join its
+ * neighbour: {@code walk_start} and {@code run_start} begin exactly on {@code idle}'s first frame, {@code walk_end} and
+ * {@code walk_run} begin exactly on {@code walk_f}'s, {@code walk_end} ends on the idle and {@code run_start} and
+ * {@code walk_run} end exactly on {@code run}'s first frame. So each is a state played once, entered from the state it
+ * starts in and left, near its end, for the one it ends in.
  *
- * <p>A blend space interpolates poses; {@code walk_start} and {@code walk_end} are motions that begin
- * and end somewhere. Measured off the file, each was drawn to join its neighbour: {@code walk_start}
- * and {@code run_start} begin exactly on {@code idle}'s first frame, {@code walk_end} and
- * {@code walk_run} begin exactly on {@code walk_f}'s, {@code walk_end} ends on the idle and
- * {@code run_start} and {@code walk_run} end exactly on {@code run}'s first frame. So each is a state
- * played once, entered from the state it starts in and left, near its end, for the one it ends in.
+ * <p>They are all drawn walking forward. The body faces the camera while it moves, so the walk is four-directional; a
+ * start or stop that is not forward goes straight between idle and the four-way walk and cross-fades instead
+ * ({@link #FORWARD_CONE}).
  *
- * <p>⚠️ They are all drawn walking <b>forward</b>. The body faces the camera while it moves, so the
- * walk is four-directional; a start or stop that is not forward goes straight between idle and the
- * four-way walk and cross-fades instead ({@link #FORWARD_CONE}).
- *
- * <p>⚠️ The run is forward only as well, and that is the mover's rule rather than the art's:
- * sprinting starts only while pushing forward, as vanilla's does.
+ * <p>The run is forward only as well, and that is the mover's rule rather than the art's: sprinting starts only while
+ * pushing forward, as vanilla's does.
  */
 public final class AresWitherQueenExample {
 
@@ -280,7 +278,7 @@ public final class AresWitherQueenExample {
     // ---- the numbers ----
 
     /**
-     * <b>The walk: vanilla's</b>, in blocks per second — a player wearing her expects to travel at the speed they
+     * The walk: vanilla's, in blocks per second — a player wearing her expects to travel at the speed they
      * always have. Nothing else argues for a number: she floats, and over a whole {@code walk_f} cycle each foot moves
      * a few centimetres, so there is no stride to match and no foot to slide.
      */
@@ -288,10 +286,10 @@ public final class AresWitherQueenExample {
     /** What sprinting raises the walk to: vanilla's ×1.3 ({@code StanceSettings}). */
     public static final float RUN_SPEED = WALK_SPEED * 1.3f;
     /**
-     * <b>A little higher than a player jumps</b>, in blocks per second. {@code CharacterMovementSettings
-     * .jumpUpwardsSpeed}'s default of 8.4 is vanilla's own, which clears about 1.25 blocks; height goes with the square
-     * of this, so {@value #JUMP_VELOCITY} reaches about {@code 1.25 × (9.5/8.4)² ≈ 1.6} blocks — short of the 2-block
-     * step that would change what she can walk onto.
+     * A little higher than a player jumps, in blocks per second. {@code CharacterMovementSettings.jumpUpwardsSpeed}'s
+     * default of 8.4 is vanilla's own, which clears about 1.25 blocks; height goes with the square of this, so
+     * {@value #JUMP_VELOCITY} reaches about {@code 1.25 × (9.5/8.4)² ≈ 1.6} blocks — short of the 2-block step that
+     * would change what she can walk onto.
      */
     static final float JUMP_VELOCITY = 9.5f;
     /**
@@ -305,14 +303,14 @@ public final class AresWitherQueenExample {
     /** The arm's socket offset across: over the right shoulder. */
     static final float CAMERA_SIDE = 0.55f;
     /**
-     * The socket offset up. ⚠️ <b>Zero</b>: it raises the camera without tilting it down, so every block it goes up
-     * pushes the subject a block further toward the bottom edge — 0.45 of lift put her feet outside the frame. Looking
-     * down over the shoulder is the lens's own tilt, relative to the end of the arm it hangs off.
+     * The socket offset up: zero. It raises the camera without tilting it down, so every block it goes up pushes the
+     * subject a block further toward the bottom edge — 0.45 of lift put her feet outside the frame. Looking down over
+     * the shoulder is the lens's own tilt, relative to the end of the arm it hangs off.
      */
     static final float CAMERA_HEIGHT = 0f;
     /**
-     * ⚠️ Position lag only, rotation lag left at zero: lagging the pivot reads as weight when the body starts and
-     * stops; lagging the rotation puts the crosshair somewhere the camera is not.
+     * Position lag only, rotation lag left at zero: lagging the pivot reads as weight when the body starts and stops;
+     * lagging the rotation puts the crosshair somewhere the camera is not.
      */
     static final float CAMERA_POSITION_LAG = 14f;
     /** The joint her weapon's attack volume hangs on — the scythe's, which travels with every swing. */
@@ -404,13 +402,11 @@ public final class AresWitherQueenExample {
     static final float DODGE_BLEND_IN = 0.05f;
     static final float DODGE_BLEND_OUT = 0.15f;
     /**
-     * <b>A parry's blend in</b> — not the dodge's. {@code block_l} and {@code block_r} open low on their
-     * side, with the sword hand half a block from where it is in any stance or walk; blended in over the
-     * dodge's 0.05 s that half block went by in a frame or two — measured, the hand moved 0.45 of a block
-     * in one frame, 52 blocks a second against a swing's 7. Reported as "按住a和d的时候按右键block，会有一个
-     * blend的动画跳变". Over a tenth of a second it is spread across six frames at sixty — and no longer:
-     * the swing is 0.27 s and starts blending out at 0.12, so a longer blend in would never let it reach
-     * its full weight.
+     * A parry's blend in — not the dodge's. {@code block_l} and {@code block_r} open low on their side, with the sword
+     * hand half a block from where it is in any stance or walk; over the dodge's 0.05 s that half block went by in a
+     * frame or two (0.45 of a block in one frame), reported as "按住a和d的时候按右键block，会有一个
+     * blend的动画跳变". Over a tenth of a second it is spread across six frames at sixty — and no longer: the swing is
+     * 0.27 s and starts blending out at 0.12, so a longer blend in would never let it reach its full weight.
      */
     static final float PARRY_BLEND_IN = 0.1f;
 
@@ -435,9 +431,9 @@ public final class AresWitherQueenExample {
     /** The script that decides what a blow does to her — see {@link #guardScript}. */
     public static final String GUARD = "Guard";
     /**
-     * The effects it applies, by asset suffix: her guard coming back, a blow's cost to it, and its pause.
-     * ⚠️ Not {@link AresMoves#GUARD_COST} and {@link AresMoves#GUARD_SHAKEN}, which are what the second and
-     * third read and grant.
+     * The effects it applies, by asset suffix: her guard coming back, a blow's cost to it, and its pause. Not
+     * {@link AresMoves#GUARD_COST} and {@link AresMoves#GUARD_SHAKEN}, which are what the second and third read and
+     * grant.
      */
     public static final String GUARD_RECOVERY_EFFECT = "GuardRecovery";
 
@@ -627,7 +623,7 @@ public final class AresWitherQueenExample {
             String guardBarScriptRef) {}
 
     /**
-     * <b>How she is built</b>: from which source entry, under what names, at what size.
+     * How she is built: from which source entry, under what names, at what size.
      *
      * @param sourceEntry the source entry's name, or null for the file's own (found by file name, whatever it is called)
      *                    — a size is baked into the model and every clip as they are imported ({@link ImportSettings}),
@@ -663,8 +659,8 @@ public final class AresWitherQueenExample {
      * folder of the library, with a provider on it for each type ({@link ResourceFolders#folder}), so the resource
      * panels list her apart from everything else.
      *
-     * <p>⚠️ Her source model's entry stays where it is: it is the file's, not hers, and anything else
-     * made on that model points at it where it is.
+     * <p>Her source model's entry stays where it is: it is the file's, not hers, and anything else made on that model
+     * points at it where it is.
      *
      * @throws IllegalStateException when the source is not in the library or lacks a clip this needs —
      *                               every one is load-bearing
@@ -805,11 +801,9 @@ public final class AresWitherQueenExample {
 
         String parryMontage = writeParryMontage(prefix, folder, clips);
         montages.put(PARRY, parryMontage);
-        // ⚠️ keeping the body through its blend-out (Play Montage And Wait's Allow Interrupt After Blend Out): its
-        // swing is
-        // committed to the end, and a move waiting for it came in as its last 0.15 s began to blend — Unreal's task
-        // lets
-        // go of the body there by default (AbilityTask_PlayMontageAndWait.cpp:32-37)
+        // keeping the body through its blend-out (Play Montage And Wait's Allow Interrupt After Blend Out): its swing
+        // is committed to the end, and a move waiting for it came in as its last 0.15 s began to blend — Unreal's task
+        // lets go of the body there by default (UAbilityTask_PlayMontageAndWait::OnMontageBlendingOut)
         String parry = writeAbility(
                 folder,
                 prefix + PARRY,
@@ -818,7 +812,7 @@ public final class AresWitherQueenExample {
         abilities.put(PARRY, parry);
         rows.add(new AbilitySetDef.Entry(parry, AbilitySpec.NO_INPUT));
 
-        // ---- struck: three reactions the server starts, and the script that decides which ----
+        // ---- struck: two reactions the server starts, and the script that decides which ----
         // the block's reel from a blow it took: its montage from the loop to the hit, which leads back into the loop
         String blocked = writeAbility(
                 folder,
@@ -878,7 +872,7 @@ public final class AresWitherQueenExample {
         ResourceLocation targetHealthRef = CharacterExample.writePrefab(
                 prefabName + TARGET_HEALTH_SUFFIX,
                 targetHealth(write(ScriptResource.INSTANCE, folder, prefix + TARGET_HEALTH, targetHealthScript())));
-        // ⚠️ her cues once, whatever size she is built at: a cue is found by its tag across the library, so a second
+        // her cues once, whatever size she is built at: a cue is found by its tag across the library, so a second
         // asset for one would make which of them plays a toss-up — the worn queen's, under her names
         Looks looks = new Looks(
                 write(GameplayCueResource.INSTANCE, FOLDER, PREFIX + GHOST_TRAIL_CUE, ghostTrailCue()),
@@ -922,16 +916,15 @@ public final class AresWitherQueenExample {
     record Registered(String ref, SourceModel model) {}
 
     /**
-     * <b>The file's import facts, over whatever else an entry says</b> — the ones the importer cannot
-     * know and she cannot do without: authored facing −Z (so not turned round — seen from behind the
-     * shoulder, she shows her back), her root's travel taken out of the pose, height and all,
-     * because her moves carry her and half of them rise off the ground — and her helper joints baked
-     * ({@link ImportSettings#bakeHelperJoints}): {@code Bone001_All} and {@code Bone001 Pelvis} carry
-     * no skin and turn to a different orientation in every clip (57° and 109° between the block's
-     * start and its loop) with everything under them making up for it, so every blend between two
-     * of her clips swung her skulls and her weapon through the air on the way.
+     * The file's import facts, over whatever else an entry says — the ones the importer cannot know and she cannot do
+     * without: authored facing −Z (so not turned round — seen from behind the shoulder, she shows her back), her root's
+     * travel taken out of the pose, height and all, because her moves carry her and half of them rise off the ground —
+     * and her helper joints baked ({@link ImportSettings#bakeHelperJoints}): {@code Bone001_All} and
+     * {@code Bone001 Pelvis} carry no skin and turn to a different orientation in every clip (57° and 109° between the
+     * block's start and its loop) with everything under them making up for it, so every blend between two of her clips
+     * swung her skulls and her weapon through the air on the way.
      *
-     * <p>⚠️ Only those. Her size and everything else stay the author's; {@link #FIT_HEIGHT} is what an entry this
+     * <p>Only those. Her size and everything else stay the author's; {@link #FIT_HEIGHT} is what an entry this
      * registers starts at.
      */
     static ImportSettings importSettings(ImportSettings over) {
@@ -946,11 +939,11 @@ public final class AresWitherQueenExample {
      * and corrected to them if it is — {@code SkirtExample.source}'s rule, and for its reason: a model
      * facing backwards, or whose swings leave her standing, says nothing, it is simply wrong.
      *
-     * <p>⚠️ The file's own entry is found by <b>file name</b>, not display name — a person may have named
-     * the entry anything, and a second entry for the same file would be a second uuid and a second copy of
-     * its cache. The uuid is carried across a correction for the same reason.
+     * <p>The file's own entry is found by file name, not display name — a person may have named the entry anything, and
+     * a second entry for the same file would be a second uuid and a second copy of its cache. The uuid is carried
+     * across a correction for the same reason.
      *
-     * <p>⭐ An entry of hers at another size ({@code entry} named) is that second entry on purpose — a size is baked
+     * <p>An entry of hers at another size ({@code entry} named) is that second entry on purpose — a size is baked
      * into the cache — found by its name, kept at {@code fitHeight} (the example's size, not an author's), and never
      * taken for the file's own.
      *
@@ -993,12 +986,12 @@ public final class AresWitherQueenExample {
     // ---- the walk ----
 
     /**
-     * <b>Four directions on one axis</b>, the body's facing to where it is asked to go: back at both
-     * ends, so the seam is the same pose from either side, and the axis wraps so a stick held straight
-     * back does not flicker across it ({@link CharacterExample#directionAxis}).
+     * Four directions on one axis, the body's facing to where it is asked to go: back at both ends, so the seam is the
+     * same pose from either side, and the axis wraps so a stick held straight back does not flicker across it
+     * ({@link CharacterExample#directionAxis}).
      *
-     * <p>No speed axis: the start and stop clips are what take her
-     * from standing to walking and back, so this state is only ever entered already walking.
+     * <p>No speed axis: the start and stop clips are what take her from standing to walking and back, so this state is
+     * only ever entered already walking.
      */
     private static BlendSpace walkSpace(String prefix, SourceClips clips) {
         String forward = clips.require("walk_f", "Walk forward");
@@ -1047,14 +1040,14 @@ public final class AresWitherQueenExample {
      * The event graph — the speed the blend space reads, plus the facts the transitions read: moving, sprinting,
      * forward, and turning left or right (her mover's yaw rate past {@link #TURN_IN_PLACE_RATE}). The speed:
      * <ul>
-     *   <li><b>leads the body</b> — the larger of what it has and what it is asked for (Get Movement Intent, which
-     *       every client has), so the walk begins on the frame the key goes down rather than after the two or three
-     *       ticks a standing start takes, posed still;</li>
-     *   <li><b>capped at the mode's own ceiling</b> — locomotion cannot exceed it, anything above is a montage, a
-     *       knockback or an explosion moving the body; uncapped, a dodge's 14 blocks/s ran the walk underneath at
-     *       its 3× rate, revealed as a flicker the moment the montage blended out;</li>
-     *   <li><b>gated on there being a request at all</b> — Unreal's locomotion gates on acceleration, which root
-     *       motion never writes; an attack's own lunge drove the speed past a full stride, and the slot thawing on
+     *   <li>leads the body — the larger of what it has and what it is asked for (Get Movement Intent, which every
+     *       client has), so the walk begins on the frame the key goes down rather than after the two or three ticks a
+     *       standing start takes, posed still;</li>
+     *   <li>capped at the mode's own ceiling — locomotion cannot exceed it, anything above is a montage, a knockback
+     *       or an explosion moving the body; uncapped, a dodge's 14 blocks/s ran the walk underneath at its top rate,
+     *       revealed as a flicker the moment the montage blended out;</li>
+     *   <li>gated on there being a request at all — Unreal's locomotion gates on acceleration, which root motion
+     *       never writes; ungated, an attack's own lunge drove the speed past a full stride, and the slot thawing on
      *       blend-out showed a walk for a frame ("经常闪一下"). A ramp, so half a stick asks for half a stride.</li>
      * </ul>
      */
@@ -1159,9 +1152,8 @@ public final class AresWitherQueenExample {
     /**
      * The machine, then the slot every montage plays through, then the output.
      *
-     * <p>⚠️ Each state's transitions are made in the order they are tried — a tie in priority keeps the
-     * order the wires were made in — so the first rule that holds wins, and they read top to bottom as
-     * "what she does next".
+     * <p>Each state's transitions are made in the order they are tried — a tie in priority keeps the order the wires
+     * were made in — so the first rule that holds wins, and they read top to bottom as "what she does next".
      */
     private static void buildMainGraph(AnimGraph main, String walkRef, SourceClips clips) {
         CustomGraphModelImpl model = main.graphModel;
@@ -1190,7 +1182,7 @@ public final class AresWitherQueenExample {
         NodeModel walkToRun =
                 CharacterExample.clipState(sm, WALK_TO_RUN, clips.require("walk_run", WALK_TO_RUN), false, 700, 380);
         NodeModel run = CharacterExample.clipState(sm, RUN, clips.require("run", RUN), true, 1060, 380, RUN_RATE);
-        // ⚠️ the model has no turn on the spot: the sideways walks stand in for one, so her feet step round as she
+        // the model has no turn on the spot: the sideways walks stand in for one, so her feet step round as she
         // turns rather than the idle pose spinning on its heels
         NodeModel turnLeft =
                 CharacterExample.clipState(sm, TURN_LEFT, clips.require("walk_l", TURN_LEFT), true, -340, -160);
@@ -1225,7 +1217,7 @@ public final class AresWitherQueenExample {
             transition(sm, turn[0], idle, 0.25f, not(same));
         }
 
-        // ⚠️ walk_start ends on walk_f at 63% of its cycle, where the blend space begins at its start —
+        // walk_start ends on walk_f at 63% of its cycle, where the blend space begins at its start —
         // 0.08 of a block apart over the body, well inside a quarter-second fade
         transition(sm, walkStart, walkEnd, 0.2f, not(MOVING));
         transition(sm, walkStart, walkToRun, 0.2f, is(SPRINTING));
@@ -1237,7 +1229,7 @@ public final class AresWitherQueenExample {
 
         transition(sm, walkEnd, walkToRun, 0.25f, is(MOVING), is(SPRINTING));
         transition(sm, walkEnd, walk, 0.25f, is(MOVING));
-        // ⚠️ stopped, and so standing as much as idle: a turn — hers is over in a few ticks — waited out to the end of
+        // stopped, and so standing as much as idle: a turn — hers is over in a few ticks — waited out to the end of
         // walk_end would be over before her feet stepped round
         transition(sm, walkEnd, turnLeft, 0.15f, is(TURNING_LEFT));
         transition(sm, walkEnd, turnRight, 0.15f, is(TURNING_RIGHT));
@@ -1256,7 +1248,7 @@ public final class AresWitherQueenExample {
         transition(sm, run, walkEnd, 0.25f, not(MOVING));
         transition(sm, run, walk, 0.3f, not(SPRINTING));
 
-        // ⚠️ The slot is not decoration: every move plays through it
+        // the slot is not decoration: every move plays through it
         NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(40, 0));
         wire(model, machineNode, "pose", slot, "source");
         wire(model, slot, "pose", require(model, OutputPoseEditorNode.class), "result");
@@ -1357,7 +1349,7 @@ public final class AresWitherQueenExample {
     // ---- the montages ----
 
     /**
-     * <b>One move, one clip, its windows</b> — committed, its combo windows, attack and the input lock, a track each,
+     * One move, one clip, its windows — committed, its combo windows, attack and the input lock, a track each,
      * and who may cut it short and when; see {@link AresMoves} for what the windows mean and where their times come
      * from. A beam and an effect are placed and sized for her at {@code size} ({@link Build#size}).
      */
@@ -1375,8 +1367,7 @@ public final class AresWitherQueenExample {
         float committed = Math.min(move.committedUntil(), duration);
         if (move.aimed() != null) {
             // the ultimate's committed part, on its montage; a combo's move holds its own (the box's Committed Tags),
-            // from
-            // the very instant it starts — a window here opens only on the montage's first update
+            // from the very instant it starts — a window here opens only on the montage's first update
             notifies.add(tagWindow(0f, committed, move.committedTag(), COMMITTED_TRACK));
         } else if (committed < duration) {
             // a combo's move: its cancel point where its committed part ends — what follows goes on here
@@ -1399,10 +1390,8 @@ public final class AresWitherQueenExample {
         }
         // the tracks a move has more of than every move, each only where there is something on it
         List<NotifyTrack> tracks = new ArrayList<>(List.of(MOVE_TRACKS));
-        // ⭐ who may cut it short, and when (doc 57): on an attack the block, a parry, a blow's reaction and the boss's
-        // turn, break and death all through it, and the dodge and the skill key's combo only once the swing is spent
-        // (the user, 2026-10-27: 收招段能闪，出伤段闪不出) — pressed earlier, they wait; on a skill the boss's all through
-        // it, and the attack key's combo and a reaction over its recovery
+        // who may cut it short all through it, and who only over its recovery — pressed earlier, they wait (doc 57;
+        // the lists, and the user's ruling on the dodge, are AresMoves.CUT_*)
         boolean attack = move.kind() == AresMoves.Kind.ATTACK;
         interruptible(
                 notifies,
@@ -1469,7 +1458,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Who may cut a montage short, and when</b> — Interruptible Windows on two tracks of their own: {@code anyTime}
+     * Who may cut a montage short, and when — Interruptible Windows on two tracks of their own: {@code anyTime}
      * over the whole of it, {@code length} long, and {@code recovering} over each {@code from, to} pair of
      * {@code recoveries}. A recovery shorter than a tick is none: nobody could press into it. Everything that cancels
      * the montage's ability has to be on one or the other: a montage with any window refuses what none lets in.
@@ -1500,10 +1489,10 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A beam's Attack Window</b>: over a box of its own in her space ({@link AttackNotify.SourceMode#SHAPE},
-     * on no bone) rather than the blade, striking what stays in it again every {@link AresMoves.Beam#reHitSeconds}
-     * — the same damage effect as a blow, with the beam's number on it. Its box grows with her ({@code size}), as the
-     * effect drawing it does.
+     * A beam's Attack Window: over a box of its own in her space ({@link AttackNotify.SourceMode#SHAPE}, on no bone)
+     * rather than the blade, striking what stays in it again every {@link AresMoves.Beam#reHitSeconds} — the beam's
+     * damage effect ({@link #beamDamage()}: a blow's, without the shove), with the beam's number on it. Its box grows
+     * with her ({@code size}), as the effect drawing it does.
      */
     private static NotifyEvent beamWindow(AresMoves.Beam beam, float duration, String damageRef, float size) {
         AttackNotify attack = new AttackNotify(AresMoves.BEAM);
@@ -1519,9 +1508,9 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A stretch bent toward the aimed point</b> — a Motion Warping window on {@link AresMoves#WARP_TARGET}, or on
-     * the point over it ({@link AresMoves#WARP_TARGET_ABOVE}): height and all, turning her to face the point where
-     * the row says so. ⚠️ Not across the ground alone: see {@link AresMoves.Warp}.
+     * A stretch bent toward the aimed point — a Motion Warping window on {@link AresMoves#WARP_TARGET}, or on the point
+     * over it ({@link AresMoves#WARP_TARGET_ABOVE}): height and all, turning her to face the point where the row says
+     * so. Not across the ground alone: see {@link AresMoves.Warp}.
      */
     private static NotifyEvent warpWindow(AresMoves.Warp warp, float duration, int track) {
         MotionWarpNotify window =
@@ -1535,10 +1524,10 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A stretch over which she turns after her tracked target</b> — a Motion Warping window on
+     * A stretch over which she turns after her tracked target — a Motion Warping window on
      * {@link AresMoves#TRACK_TARGET} that turns her to face it at no more than the row's rate and carries her nowhere
-     * (Unreal's Facing rotation at {@code ConstantRate}, {@code RootMotionModifier.h:315-326}); the target follows a
-     * body, so she keeps turning after it as it moves — see {@link AresMoves.Track}.
+     * (Unreal's Facing rotation at {@code ConstantRate}); the target follows a body, so she keeps turning after it as
+     * it moves — see {@link AresMoves.Track}.
      */
     private static NotifyEvent trackWindow(AresMoves.Track track, float duration, int notifyTrack) {
         MotionWarpNotify window = new MotionWarpNotify(AresMoves.TRACK_TARGET);
@@ -1552,10 +1541,10 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The same stretch, for whoever wears her</b>: a Turn Window that turns her after the camera — the mouse sweeps
-     * the beam with no key held (the user, 2026-10-27: 放 laser 的时候鼠标转就直接控制角色转向) — at
-     * {@link AresMoves#LASER_STEER_RATE}. A player's body only ({@link SteeredBy#PLAYER}): the boss's brain looks at her
-     * target, and her Track window above already turns her after it.
+     * The same stretch, for whoever wears her: a Turn Window that turns her after the camera — the mouse sweeps the
+     * beam with no key held, as the user asked — at {@link AresMoves#LASER_STEER_RATE}. A player's body only
+     * ({@link SteeredBy#PLAYER}): the boss's brain looks at her target, and her Track window above already turns her
+     * after it.
      */
     private static NotifyEvent steerWindow(AresMoves.Track track, float duration, int notifyTrack) {
         TurnWindowNotify window = new TurnWindowNotify(TurnMode.CONTROL_ROTATION, AresMoves.LASER_STEER_RATE)
@@ -1565,8 +1554,8 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A Photon FX a move shows</b>, placed in her space and following her: a Play Effect fired once, or a
-     * Timed Photon FX over its stretch — see {@link AresMoves.Fx}. Placed and scaled for her at {@code size}.
+     * A Photon FX a move shows, placed in her space and following her: a Play Effect fired once, or a Timed Photon FX
+     * over its stretch — see {@link AresMoves.Fx}. Placed and scaled for her at {@code size}.
      */
     private static NotifyEvent fxNotify(AresMoves.Fx fx, float duration, int track, float size) {
         float at = Math.min(fx.at(), duration);
@@ -1590,9 +1579,9 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>One blow's Attack Window</b>: the volume on {@link AresMoves#WEAPON_COLLIDER} swept through
-     * {@code length} seconds from {@code start}, landing the damage effect with {@code damage} as its
-     * number on whatever it meets — once each, per window.
+     * One blow's Attack Window: the volume on {@link AresMoves#WEAPON_COLLIDER} swept through {@code length} seconds
+     * from {@code start}, landing the damage effect with {@code damage} as its number on whatever it meets — once each,
+     * per window.
      */
     private static NotifyEvent blowWindow(float start, float length, String damageRef, float damage) {
         AttackNotify attack = new AttackNotify(AresMoves.BLOW);
@@ -1603,18 +1592,18 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Her blade's volume</b>: an object of its own under the {@code Weapon} joint, carrying an Attack
-     * Volume — dark until a blow's window lights it (doc 41 §7.1), so it cuts nothing between blows.
+     * Her blade's volume: an object of its own under the {@code Weapon} joint, carrying an Attack Volume — dark until a
+     * blow's window lights it (doc 41 §7.1), so it cuts nothing between blows.
      *
-     * <p>Placed and sized as it was fitted to the blade in the editor: a box half a block across,
-     * stretched 2.23 along the blade and 1.31 across it by its object's scale, three quarters of a block
-     * out from the socket. A volume follows its object's scale per axis, as Unreal's and Unity's do. At another
-     * {@code size} all of it with her: the joint carries no scale — hers is baked into the rig as it is imported.
+     * <p>Placed and sized as it was fitted to the blade in the editor: a box half a block across, stretched 2.23 along
+     * the blade and 1.31 across it by its object's scale, three quarters of a block out from the socket. A volume
+     * follows its object's scale per axis, as Unreal's and Unity's do. At another {@code size} all of it with her: the
+     * joint carries no scale — hers is baked into the rig as it is imported.
      *
-     * <p>⚠️ An Attack Volume and not a Hurt Box, which is what was fitted: a hurt box is what gets
-     * <b>hit</b> — her weapon would take blows as if it were her — and a window sweeps a volume as its
-     * own object type, which for a hurt box is {@code es:hurt}, and the Hurt Box preset ignores
-     * {@code es:hurt}: its sweep would pass through every hurt box it was meant to cut.
+     * <p>An Attack Volume and not a Hurt Box, which is what was fitted: a hurt box is what gets hit — her weapon would
+     * take blows as if it were her — and a window sweeps a volume as its own object type, which for a hurt box is
+     * {@code es:hurt}, and the Hurt Box preset ignores {@code es:hurt}: its sweep would pass through every hurt box it
+     * was meant to cut.
      */
     private static void addWeaponVolume(ESObject root, float size) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
@@ -1684,10 +1673,10 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The two parries</b>, a section each in {@link AresMoves#PARRY_SECTIONS}'s order: the whole swing
-     * committed, and the whole swing a parry ({@link AresMoves#PARRY}) — on two tracks, since the two
-     * windows lie over one another. Cut short by the boss's alone: a move pressed during it waits it out, there being
-     * no recovery to let it in ({@link AresMoves#CUT_A_REACTION_ANY_TIME}).
+     * The two parries, a section each in {@link AresMoves#PARRY_SECTIONS}'s order: the whole swing committed, and the
+     * whole swing a parry ({@link AresMoves#PARRY}) — on two tracks, since the two windows lie over one another. Cut
+     * short by the boss's alone: a move pressed during it waits it out, there being no recovery to let it in
+     * ({@link AresMoves#CUT_A_REACTION_ANY_TIME}).
      */
     private static String writeParryMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
@@ -1727,13 +1716,12 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Start, a loop that links to itself, and an end</b> — Unreal's way of holding a montage for
-     * as long as something lasts. Releasing the key jumps to the end, which then plays out.
+     * Start, a loop that links to itself, and an end — Unreal's way of holding a montage for as long as something
+     * lasts. Releasing the key jumps to the end, which then plays out.
      *
-     * <p>And a <b>hit</b>, after the end: {@code block_hit}, the blade taking a blow, drawn from the loop's
-     * pose back to it — so it links back into the loop, and a blow the block takes is a jump there and
-     * nothing else ({@link ComboGraphs#sectionJumpGraph}). The end has no link, so a montage lowered never runs on
-     * into it.
+     * <p>And a hit, after the end: {@code block_hit}, the blade taking a blow, drawn from the loop's pose back to it —
+     * so it links back into the loop, and a blow the block takes is a jump there and nothing else
+     * ({@link ComboGraphs#sectionJumpGraph}). The end has no link, so a montage lowered never runs on into it.
      */
     private static String writeBlockMontage(String prefix, String folder, SourceClips clips) {
         String start = rooted(folder, prefix + BLOCK + "Start", clips.require("block_start", BLOCK + " start"));
@@ -1780,8 +1768,8 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A reaction</b>: one clip, holding the body, with its committed window from the first frame on the
-     * Committed track — {@link AresMoves#HIT_STAGGER} over a stagger. The rest is the recovery a move or moving may
+     * A reaction: one clip, holding the body, with its committed window from the first frame on the Committed track —
+     * {@link AresMoves#HIT_STAGGER} over a stagger. The rest is the recovery a move or moving may
      * cut ({@link AresMoves#CUT_A_REACTION_RECOVERING}): a move pressed during the stagger waits for it.
      */
     private static String writeReactionMontage(
@@ -1827,13 +1815,13 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A key's combo's gates</b>: what its graph's presses start ({@code AbilitySettings.comboGraph} — every press an
-     * arrow takes is a trigger), holding {@link AresMoves#ACTING} while it runs; cancelling as it starts the other key's
+     * A key's combo's gates: what its graph's presses start ({@code AbilitySettings.comboGraph} — every press an arrow
+     * takes is a trigger), holding {@link AresMoves#ACTING} while it runs; cancelling as it starts the other key's
      * combo (and the ultimate), the dodge, a parry, a stagger and the block — raised or waiting behind a skill (the snow
      * sword's lesson: the block rising a moment after the combo started would cut it). What it cancels lets it in over
      * its recovery ({@link AresMoves#CUT_AN_ATTACK_RECOVERING}, {@link AresMoves#CUT_A_SKILL_RECOVERING},
-     * {@link AresMoves#CUT_A_REACTION_RECOVERING}); pressed before, it waits for that ({@link AresMoves#MOVE_BUFFER_SECONDS})
-     * — the old "a move waits for whatever is committed".
+     * {@link AresMoves#CUT_A_REACTION_RECOVERING}); pressed before, it waits for that
+     * ({@link AresMoves#MOVE_BUFFER_SECONDS}).
      */
     public static AbilitySettings comboSettings(AresMoves.Kind kind, String comboRef) {
         List<String> cuts = new ArrayList<>(
@@ -1858,7 +1846,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The ultimate's gates</b>: started by its key's event, and at a point an event gives — Unreal's several triggers
+     * The ultimate's gates: started by its key's event, and at a point an event gives — Unreal's several triggers
      * of one ability; refused while its own committed part plays, so pressing it again restarts it only once the swing
      * is spent; cooling down as it commits. It cancels nothing as it starts: it aims first, then waits for whatever is
      * committed ({@link #ULTIMATE_TURN}) and plays over it.
@@ -1881,13 +1869,13 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A key's combo graph</b> — a box per move of its key ({@link AresMoves#comboMoves}), playing its montage — whose
+     * A key's combo graph — a box per move of its key ({@link AresMoves#comboMoves}), playing its montage — whose
      * Combo Cancel Point sits at its {@link AresMoves.Move#committedUntil} — carried over everything
      * ({@link MoveMixMode#OVERRIDE_ALL}) and turned as its row says, cooling down as it starts and skill B leaving the
      * ghost trail as it starts; an arrow per way on ({@link AresMoves#comboWays}), in their order.
      *
-     * <p>⭐ <b>The trail as skill B starts, not as it is pressed</b>: pressed during a swing, it waits for the cancel point,
-     * and should not stream behind her before it has been cast.
+     * <p>The trail as skill B starts, not as it is pressed: pressed during a swing, it waits for the cancel point, and
+     * should not stream behind her before it has been cast.
      */
     public static ComboGraph comboGraph(
             AresMoves.Kind kind, Map<String, String> montages, Map<String, String> cooldowns, String trailRef) {
@@ -1977,7 +1965,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>What a combo's ability does beside playing its graph</b>: lifts her into flying as a move that rises or falls
+     * What a combo's ability does beside playing its graph: lifts her into flying as a move that rises or falls
      * starts, and lands her as one that does not starts — or as the combo ends — unless something else still has her up;
      * and, the skill key's, answers skill B's heal as its notify fires.
      *
@@ -1993,9 +1981,9 @@ public final class AresWitherQueenExample {
      *            ─► Branch(Has Matching Gameplay Tag(flying)) ─no─► Queue Next Mode(falling)
      * </pre>
      *
-     * <p>⚠️ <b>A loose tag, this run's own</b> — as every move's ability counted it when each move was one ({@link #moveGraph}
-     * says why not an owned tag): the ultimate's run counts on the same tag, and whichever lets go last lands her. Within a
-     * combo there is no end between moves, so two fliers in a row stay up through the hand-over.
+     * <p>A loose tag, this run's own ({@link #moveGraph} says why not an owned tag): the ultimate's run counts on the
+     * same tag, and whichever lets go last lands her. Within a combo there is no end between moves, so two fliers in a
+     * row stay up through the hand-over.
      *
      * <p>The heal on the server's run, which alone may change her health; the player's run makes the spec and applies
      * nothing ({@code Apply Gameplay Effect Spec To Self} outside a prediction window).
@@ -2072,7 +2060,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>She lets go of the flight</b>, after {@code from}'s {@code pin}: if this run holds it, it gives it back, and if
+     * She lets go of the flight, after {@code from}'s {@code pin}: if this run holds it, it gives it back, and if
      * nothing else has her up, she falls — lands — on the next move of her mover.
      */
     private static void land(
@@ -2101,7 +2089,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A move's cooldown</b> — Unreal's cooldown gameplay effect: it lasts the move's {@link AresMoves.Move#cooldown}
+     * A move's cooldown — Unreal's cooldown gameplay effect: it lasts the move's {@link AresMoves.Move#cooldown}
      * and grants its {@link AresMoves.Move#cooldownTag} while it does. The move's commit applies it, and the move does
      * not start while its tag is held ({@code UGameplayAbility::CheckCooldown}).
      */
@@ -2148,8 +2136,8 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A parry to one side</b>: started by the block key pressed with a side held, as the dodge is by
-     * its key — the side comes with the event — and in most other ways the dodge: it waits for a skill and is refused
+     * A parry to one side: started by the block key pressed with a side held, as the dodge is by its key — the side
+     * comes with the event — and in most other ways the dodge: it waits for a skill and is refused
      * inside its own swing. Unlike the dodge it cuts an attack anywhere in it (every attack's whole-move window lists
      * it, {@link AresMoves#CUT_AN_ATTACK_ANY_TIME}), and does not wait for one: it has no buffer.
      */
@@ -2192,21 +2180,19 @@ public final class AresWitherQueenExample {
     /**
      * The block's reel: nothing refuses it, it cuts nothing, and every blow plays it again.
      *
-     * <p>⚠️ Her reactions hold <b>not {@link AresMoves#ACTING}</b>, which every move holds. The input script raises
-     * the block again whenever the key is held and nothing is acting — so a block held through a stagger is asked
-     * for at once, waits behind the stagger's committed part as it waits behind a skill's, and is up the moment that
-     * is over.
+     * <p>Her reactions do not hold {@link AresMoves#ACTING}, which every move holds. The input script raises the block
+     * again whenever the key is held and nothing is acting — so a block held through a stagger is asked for at once,
+     * waits behind the stagger's committed part as it waits behind a skill's, and is up the moment that is over.
      */
     private static AbilitySettings blockedSettings() {
         return reactionSettings(AresMoves.BLOCKED_ABILITY, AresMoves.BLOCKED_EVENT, List.of(), List.of(), null, true);
     }
 
     /**
-     * <b>The stagger</b> — cuts an attack, and whatever else is only recovering: a skill or the ultimate,
-     * the dodge or a parry past its committed part, and the block — which an empty guard holds up for nothing.
-     * Refused while a skill, the dodge or a parry is committed — those are not interrupted, the blow simply lands. A
-     * blow during a stagger starts it again. Every montage it cuts lets it in over its recovery (or the whole of an
-     * attack's).
+     * The stagger — cuts an attack, and whatever else is only recovering: a skill or the ultimate, the dodge or a parry
+     * past its committed part, and the block — which an empty guard holds up for nothing. Refused while a skill, the
+     * dodge or a parry is committed — those are not interrupted, the blow simply lands. A blow during a stagger starts
+     * it again. Every montage it cuts lets it in over its recovery (or the whole of an attack's).
      */
     public static AbilitySettings hitSettings() {
         return reactionSettings(
@@ -2224,10 +2210,10 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>What the ultimate, the dodge, a parry and a stagger do</b> — the same graph for all of them; what makes each
-     * one itself is the montage it names and the gates beside it. (The two keys' moves are boxes of a combo graph, which
-     * their ability plays — {@link #comboGraph}, {@link #movesGraph}.) It was every move's, once, and the notes below are
-     * from then.
+     * What the ultimate, the dodge, a parry and a stagger do — the same graph for all of them; what makes each one
+     * itself is the montage it names and the gates beside it. (The two keys' moves are boxes of a combo graph, which
+     * their ability plays — {@link #comboGraph}, {@link #movesGraph}.) It was every move's once, which is where the
+     * heavy and the hand-overs in the notes below come from.
      *
      * <pre>
      * Activate ─► Sequence
@@ -2242,29 +2228,27 @@ public final class AresWitherQueenExample {
      *            ─no─► Queue Next Mode(falling)]
      * </pre>
      *
-     * <p>⚠️ <b>End on Completed, not on Blend Out.</b> Ending on the blend-out stops the montage as the
-     * ability ends — which counts as cutting it, and a cut montage closes its windows at once — so a
-     * heavy's window for the third attack would shut the moment its fade began.
+     * <p>End on Completed, not on Blend Out. Ending on the blend-out stops the montage as the ability ends — which
+     * counts as cutting it, and a cut montage closes its windows at once — so a heavy's window for the third attack
+     * would shut the moment its fade began.
      *
-     * <p>⚠️ <b>The flight is landed by the last flier out</b>, counted on a loose tag each run takes as
-     * it starts and gives back as it ends. <b>Not on an owned tag</b>, which is what this counted first,
-     * and wrongly on both sides: an ability that ends itself from its own graph hears On End only after
-     * its owned tags are gone (the entry waits behind the run in progress), so every flier saw itself
-     * already gone at a hand-over and landed her under the next one's feet on the server; and the
-     * player's own copy counts an owned tag as the larger of its own and what the server last told it,
+     * <p>The flight is landed by the last flier out, counted on a loose tag each run takes as it starts and gives back
+     * as it ends. Not on an owned tag, which is what this counted first, and wrongly on both sides: an ability that
+     * ends itself from its own graph hears On End only after its owned tags are gone (the entry waits behind the run in
+     * progress), so every flier saw itself already gone at a hand-over and landed her under the next one's feet on the
+     * server; and the player's own copy counts an owned tag as the larger of its own and what the server last told it,
      * so it did not land there. A loose tag is this side's alone, and this run's to give back.
      *
-     * <p>⚠️ <b>Taken as it is pressed, not as it plays</b> — the tag and the mode both. A move waiting
-     * to follow a flying one is about to fly, and on the server the one before can end first: the
-     * player's copy hands over before the server's, and its end reaches the server — as Unreal's
-     * {@code ServerEndAbility} does — while the server's copy of the next one still waits. Taken at the
-     * play, that one tick had nobody flying, landed her, and the landing was corrected onto the player.
-     * And both copies ask for the mode where the press is, the one frame they share — at the play each
+     * <p>Taken as it is pressed, not as it plays — the tag and the mode both. A move waiting to follow a flying one is
+     * about to fly, and on the server the one before can end first: the player's copy hands over before the server's,
+     * and its end reaches the server — as Unreal's {@code ServerEndAbility} does — while the server's copy of the next
+     * one still waits. Taken at the play, that one tick had nobody flying, landed her, and the landing was corrected
+     * onto the player. And both copies ask for the mode where the press is, the one frame they share — at the play each
      * asks on a frame of its own, and the player's was corrected to the server's a few frames later.
      *
-     * <p>⭐ <b>A reaction does not wait its turn</b> ({@link Turn#reaction}): the server has already decided
-     * it is happening, and what it cuts, its own gates have cut. It only holds its {@code starting} tag
-     * until its window opens, as every move does, and has no cost to commit.
+     * <p>A reaction does not wait its turn ({@link Turn#reaction}): the server has already decided it is happening, and
+     * what it cuts, its own gates have cut. It only holds its {@code starting} tag until its window opens, as every run
+     * of this graph does, and has no cost to commit.
      *
      * @param turn   how it waits its turn — see {@link Turn}
      * @param window the tag of its committed window — the one whose opening lets its {@code starting}
@@ -2297,7 +2281,7 @@ public final class AresWitherQueenExample {
     /**
      * The same, and what a move may add to it.
      *
-     * <p><b>A heal</b>, as the montage's {@link AresMoves#HEAL} notify fires —
+     * <p>A heal, as the montage's {@link AresMoves#HEAL} notify fires —
      *
      * <pre>
      * Play Montage And Wait ─On Notify Begin─► Branch(Notify Name matches Heal)
@@ -2307,7 +2291,7 @@ public final class AresWitherQueenExample {
      * On the server's run, which alone may change her health; the player's run makes the spec and applies
      * nothing ({@code Apply Gameplay Effect Spec To Self} outside a prediction window).
      *
-     * <p><b>An aim</b> ({@link AresMoves.Aimed}), before anything else — a circle on the ground ({@link GroundReticle}):
+     * <p>An aim ({@link AresMoves.Aimed}), before anything else — a circle on the ground ({@link GroundReticle}):
      *
      * <pre>
      * Activate ─► Add Mapping Context(targeting) ─► Wait Target Data(Ground Trace, the player confirms, the circle)
@@ -2322,14 +2306,14 @@ public final class AresWitherQueenExample {
      * On End ─► [still aiming] Remove Mapping Context
      * </pre>
      *
-     * <p>⚠️ <b>Both copies aim</b>, the player's and the server's, each doing its part — the player's puts the circle
-     * up and sends where it was put down, the server's waits for that — so both set the same warp target and
-     * both are carried there alike. The vortex is the server's to spawn, on a body of its own the players near it
-     * are told about; from then on it is its own ({@link #vortexScript}): it bursts and goes by itself, and a move
-     * cut short leaves it to.
+     * <p>Both copies aim, the player's and the server's, each doing its part — the player's puts the circle up and
+     * sends where it was put down, the server's waits for that — so both set the same warp target and both are carried
+     * there alike. The vortex is the server's to spawn, on a body of its own the players near it are told about; from
+     * then on it is its own ({@link #vortexScript}): it bursts and goes by itself, and a move cut short leaves it to.
      *
-     * <p><b>A wake</b> ({@code wakeRef}) — the ghost trail, as it is cast: {@code [server] Apply Gameplay Effect To Self(the trail)}. The
-     * effect's cue is what the trail shows by, on every client ({@link #ghostTrailCue}).
+     * <p>A wake ({@code wakeRef}) — the ghost trail, as it is cast:
+     * {@code [server] Apply Gameplay Effect To Self(the trail)}. The effect's cue is what the trail shows by, on every
+     * client ({@link #ghostTrailCue}).
      */
     private static CompoundTag moveGraph(
             String montageRef,
@@ -2442,8 +2426,8 @@ public final class AresWitherQueenExample {
                 240,
                 1200);
         if (aiming != null) {
-            // ⚠️ However it ends — put down, taken away, cancelled from outside, cut mid-air: the keys go back if
-            // they are still out
+            // however it ends — put down, taken away, cancelled from outside, cut mid-air: the keys go back if they
+            // are still out
             putAway(model, after, 1, flags.get(AIMING_VAR), aiming, 480, 2000);
         }
         if (turn.marker() != null) {
@@ -2477,13 +2461,13 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The aim</b>, before anything of the move (doc 41 §17.10), when a key starts it: the targeting keys added, a
+     * The aim, before anything of the move (doc 41 §17.10), when a key starts it: the targeting keys added, a
      * circle of the vortex's size on the ground where the camera looks, no further than the range; put down, the keys go
      * back and the point becomes the warp target, and the point over it by her clip's rise the other. Taken away, the
      * ability is cancelled, having done nothing. Started by its aimed event instead — the boss's, the point in the
      * event's target data — the circle is skipped and the point taken as given.
      *
-     * <p>⚠️ Both copies aim where a player steers the body — the client's circle, the server's following it; a body
+     * <p>Both copies aim where a player steers the body — the client's circle, the server's following it; a body
      * nobody steers has only the server's copy, which takes the event's point.
      */
     private static AimNodes aim(CustomGraphModelImpl model, NodeModel activate, Aiming aiming) {
@@ -2578,7 +2562,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The vortex rises</b> as the montage's {@link AresMoves#PULL} fires — on the server, on a body of its own
+     * The vortex rises as the montage's {@link AresMoves#PULL} fires — on the server, on a body of its own
      * standing where she aimed, which the players near it are told about as about any body, and spawned for her so
      * its pull leaves her alone.
      */
@@ -2606,7 +2590,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>What an aimed move puts away as it ends</b>, however it ends: the targeting keys, if it is still aiming — and
+     * What an aimed move puts away as it ends, however it ends: the targeting keys, if it is still aiming — and
      * the flag down with them, as {@link ComboGraphs#letGo} puts its own: the move keeps its variables between runs.
      */
     private static void putAway(
@@ -2630,7 +2614,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The vortex</b> — what the ultimate raises where she aimed: a Radial Force pulling everything within its
+     * The vortex — what the ultimate raises where she aimed: a Radial Force pulling everything within its
      * radius but her toward its still eye, an FX Player showing it on every client it is sent to, and its own
      * script ({@link #vortexScript}), which bursts it and takes it away.
      */
@@ -2651,7 +2635,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The vortex's own life</b>, on the server — when its FX bursts, one blow to everything in reach but the one
+     * The vortex's own life, on the server — when its FX bursts, one blow to everything in reach but the one
      * it was raised for, and the shove outward; then the pull stops, and once the burst has faded it goes.
      *
      * <pre>
@@ -2707,10 +2691,9 @@ public final class AresWitherQueenExample {
     // ---- the guard ----
 
     /**
-     * <b>What a beam does</b>: a blow's damage, by the number on its window — and <b>no shove</b>
-     * ({@link AttributeSets#KNOCKBACK} said, as zero). Minecraft pushes every hurt away, and a beam that strikes
-     * five times a second pushed what it struck out of its own far end before half its strikes had landed:
-     * eight of thirteen on a pig that started four blocks in.
+     * What a beam does: a blow's damage, by the number on its window — and no shove ({@link AttributeSets#KNOCKBACK}
+     * said, as zero). Minecraft pushes every hurt away, and a beam that strikes five times a second pushed what it
+     * struck out of its own far end before half its strikes had landed.
      */
     static EffectDocument beamDamage() {
         EffectDocument document = SwordCharacterExample.swingDamage();
@@ -2724,7 +2707,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Her own health back</b>: the healing scratchpad, by as much as the caller says under
+     * Her own health back: the healing scratchpad, by as much as the caller says under
      * {@link AresMoves#HEAL_AMOUNT} — Lyra's {@code Healing} meta attribute, which the vitals turn into
      * health never above its maximum, through Minecraft's own {@code heal} so its heal event hears it.
      */
@@ -2740,7 +2723,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Her guard coming back</b>: a point of stamina every {@link AresMoves#GUARD_RECOVERY_PERIOD} for as
+     * Her guard coming back: a point of stamina every {@link AresMoves#GUARD_RECOVERY_PERIOD} for as
      * long as she lives — four a second, so an empty guard is whole again in five — and none while her block is up
      * ({@link AresMoves#BLOCKING}) or {@link AresMoves#GUARD_SHAKEN} is held (its ongoing requirement: an inhibited
      * effect's ticks do nothing, as Unreal's). Her stamina is the vitals' {@code es:stamina}, twenty, never above
@@ -2764,7 +2747,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The ghost trail's half minute</b>: {@link AresMoves#GHOST_TRAIL} for {@link AresMoves#GHOST_TRAIL_SECONDS},
+     * The ghost trail's half minute: {@link AresMoves#GHOST_TRAIL} for {@link AresMoves#GHOST_TRAIL_SECONDS},
      * looking like {@link AresMoves#GHOST_TRAIL_CUE}. One at a time on her, and cast again it starts its time over —
      * Unreal's stacking by target to one, its duration refreshed on application.
      */
@@ -2784,7 +2767,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>What her ghost trail looks like</b>: a looping notify answering {@link AresMoves#GHOST_TRAIL_CUE} — the trail
+     * What her ghost trail looks like: a looping notify answering {@link AresMoves#GHOST_TRAIL_CUE} — the trail
      * FX on each of {@link AresMoves#GHOST_TRAIL_BONES}, following them, from the moment the effect is on her until it
      * comes off. Every client plays its own, from the effect it is sent (doc 33 §29).
      */
@@ -2803,7 +2786,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>What a blow her block took looks like</b>: a burst notify answering {@link AresMoves#BLOCK_HIT_CUE} — the
+     * What a blow her block took looks like: a burst notify answering {@link AresMoves#BLOCK_HIT_CUE} — the
      * spark in front of her chest, following her. Played by the block montage's hit section on every copy that plays
      * it, on the object the montage animates.
      */
@@ -2820,7 +2803,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>What a blow her block took costs her guard</b>: its damage, as it arrived — a Set By Caller magnitude
+     * What a blow her block took costs her guard: its damage, as it arrived — a Set By Caller magnitude
      * under {@link AresMoves#GUARD_COST}, which the guard script fills in with the blow, taken off.
      */
     static EffectDocument guardCost() {
@@ -2835,7 +2818,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>A blow her guard took, a moment ago</b>: {@link AresMoves#GUARD_SHAKEN} for
+     * A blow her guard took, a moment ago: {@link AresMoves#GUARD_SHAKEN} for
      * {@link AresMoves#GUARD_RECOVERY_DELAY}. Not stacking: each blow puts one on of its own, so the tag is
      * held until the last of them runs out.
      */
@@ -2851,7 +2834,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Her guard</b> — what a blow does to her, decided before it lands, where damage is decided: the server.
+     * Her guard — what a blow does to her, decided before it lands, where damage is decided: the server.
      *
      * <pre>
      * Begin Play ─► Switch Has Authority ─► Apply Gameplay Effect To Self(GuardRecovery)
@@ -2870,27 +2853,27 @@ public final class AresWitherQueenExample {
      * </pre>
      *
      * <ul>
-     *   <li><b>Every blow, whoever struck it</b>: On Damage Incoming is Minecraft's own
-     *       {@code LivingIncomingDamageEvent} — a zombie's swing, a skeleton's arrow, a creeper, another mod's
-     *       spell and our own blades all pass through it.</li>
-     *   <li><b>From every side</b> — but not what gets past a shield (magic, starving, a piercing arrow; a fall comes
-     *       from nowhere): Is Damage Guardable.</li>
-     *   <li><b>Blocked, all of it</b>, while her guard has anything left — and it pays the blow instead: its damage
-     *       off her stamina, and none of it back for {@link AresMoves#GUARD_RECOVERY_DELAY}, nor while the block is
-     *       up. The striker is pushed back as a raised shield pushes it; an arrow bounces off, which is Minecraft's
-     *       own answer to a refused arrow. The blow that empties it is blocked too, and cracks it.</li>
-     *   <li><b>An empty guard</b> blocks nothing: the blow lands, and staggers her as any that lands does — until it
-     *       has come back, which it does only with the block down.</li>
-     *   <li><b>Parried</b> — in the block's opening or a parry's swing ({@link AresMoves#PARRY}): all of it, for
-     *       nothing, and the striker thrown back twice as far; a parry is a swing, not the guard.</li>
-     *   <li><b>A blow that lands</b> — past the guard, with no guard up or none left — tells her it did, and her hit
-     *       reaction decides whether it staggers her. Only a blow somebody struck: a fall or a fire hurts without a
+     *   <li>Every blow, whoever struck it: On Damage Incoming is Minecraft's own {@code LivingIncomingDamageEvent} — a
+     *       zombie's swing, a skeleton's arrow, a creeper, another mod's spell and our own blades all pass through
+     *       it.</li>
+     *   <li>From every side — but not what gets past a shield (magic, starving, a piercing arrow; a fall comes from
+     *       nowhere): Is Damage Guardable.</li>
+     *   <li>Blocked, all of it, while her guard has anything left — and it pays the blow instead: its damage off her
+     *       stamina, and none of it back for {@link AresMoves#GUARD_RECOVERY_DELAY}, nor while the block is up. The
+     *       striker is pushed back as a raised shield pushes it; an arrow bounces off, which is Minecraft's own answer
+     *       to a refused arrow. The blow that empties it is blocked too, and cracks it.</li>
+     *   <li>An empty guard blocks nothing: the blow lands, and staggers her as any that lands does — until it has come
+     *       back, which it does only with the block down.</li>
+     *   <li>Parried — in the block's opening or a parry's swing ({@link AresMoves#PARRY}): all of it, for nothing, and
+     *       the striker thrown back twice as far; a parry is a swing, not the guard.</li>
+     *   <li>A blow that lands — past the guard, with no guard up or none left — tells her it did, and her hit reaction
+     *       decides whether it staggers her. Only a blow somebody struck: a fall or a fire hurts without a
      *       stagger.</li>
      * </ul>
      *
-     * <p>⚠️ <b>Decided here and done by abilities</b>: this sends events, and what she does about them —
-     * the reel, the stagger — are abilities the server starts and her player's client runs after it
-     * ({@link ComboGraphs#reactionSettings}). Nothing here plays a montage.
+     * <p>Decided here and done by abilities: this sends events, and what she does about them — the reel, the stagger —
+     * are abilities the server starts and her player's client runs after it ({@link ComboGraphs#reactionSettings}).
+     * Nothing here plays a montage.
      */
     private static CompoundTag guardScript(String recoveryRef, String costRef, String shakenRef) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -3012,7 +2995,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Her guard, shown while she blocks</b>: the bar is on while {@link AresMoves#BLOCKING} is held, its fill as
+     * Her guard, shown while she blocks: the bar is on while {@link AresMoves#BLOCKING} is held, its fill as
      * wide as her stamina is of its maximum; off when she lowers it. Every tick, where she is blocking — her own
      * client and the server, as the block's tag is; only her player's screen draws it.
      *
@@ -3071,7 +3054,7 @@ public final class AresWitherQueenExample {
 
     // ---- the prefab ----
 
-    /** <b>The worn queen</b>: {@link #body} and what makes it a player's — the keys, the controller, the camera. */
+    /** The worn queen: {@link #body} and what makes it a player's — the keys, the controller, the camera. */
     private static ESObject buildPrefab(
             String name,
             SourceModel source,
@@ -3085,8 +3068,7 @@ public final class AresWitherQueenExample {
                 body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, true, size, steered -> {
                     PlayerInputComponent playerInput = new PlayerInputComponent();
                     // the body faces the camera, so the angle between that and where she walks is the four-way axis;
-                    // sprinting,
-                    // her input script turns this on (InputExample.faceTravelWhileSprinting)
+                    // sprinting, her input script turns this on (InputExample.faceTravelWhileSprinting)
                     playerInput.setOrientRotationToMovement(false);
                     steered.addComponent(playerInput);
                     steered.addComponent(new ControllerComponent());
@@ -3112,7 +3094,7 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>Her body</b>, whoever steers it — the worn queen's ({@link #buildPrefab}) and the boss's
+     * Her body, whoever steers it — the worn queen's ({@link #buildPrefab}) and the boss's
      * ({@link AresWitherQueenBoss}): the model and its blueprint, the blade, her ability system with {@code setRefs} (and
      * {@code attributeSets}, or its defaults when null), her mover, what {@code steering} adds right after it, her guard,
      * with {@code marks} a bar over whatever she strikes, and the warp her aimed move carries her by.
@@ -3145,9 +3127,9 @@ public final class AresWitherQueenExample {
             root.removeComponent(imported);
         }
         graph.setBlueprintRef(blueprintRef);
-        // ⚠️⚠️ The server poses the body while a move plays: the blade's volume hangs on a joint, a
-        // joint has no place to be until something poses it, and a server poses nothing by default —
-        // without this the blows cannot hit anything, and nothing on screen says why
+        // the server poses the body while a move plays: the blade's volume hangs on a joint, a joint has no place to
+        // be until something poses it, and a server poses nothing by default — without this the blows cannot hit
+        // anything, and nothing on screen says why
         graph.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
         addWeaponVolume(root, size);
@@ -3162,8 +3144,7 @@ public final class AresWitherQueenExample {
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().characterMovement().maxSpeed = WALK_SPEED;
         mover.settings().characterMovement().jumpUpwardsSpeed = JUMP_VELOCITY;
-        // a chain started facing the wrong way can still be turned toward the camera while its swings carry the
-        // body
+        // a chain started facing the wrong way can still be turned toward the camera while its swings carry the body
         mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
         if (size != 1f) {
@@ -3171,9 +3152,9 @@ public final class AresWitherQueenExample {
         }
         steering.accept(root);
 
-        // her guard, a script of its own: what steers her is one concern and a blow is another. ⚠️ Also what Play
-        // Montage And Wait's pins are delivered through: without a script on the body a move would play and never hear
-        // that it ended
+        // her guard, a script of its own: what steers her is one concern and a blow is another. Also what Play Montage
+        // And Wait's pins are delivered through: without a script on the body a move would play and never hear that it
+        // ended
         ScriptComponent guard = new ScriptComponent();
         guard.setScriptRef(guardRef);
         root.addComponent(guard);

@@ -13,7 +13,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A {@link PlacedNotify}'s offset, as the thing the viewport gizmo drags.</b>
+ * A {@link PlacedNotify}'s offset, as the thing the viewport gizmo drags.
  *
  * <p>The notify's world transform is {@code bone × T(offset) × R(rotation) × S(scale)} — the same
  * composition the effect is spawned with — where the bone is whatever the notify names on the
@@ -26,7 +26,7 @@ import org.joml.Vector3f;
  * reason that class exists: the notify is not a scene object and has no {@code Transform} to hand
  * the gizmo, and it must not need one.
  *
- * <p>Writes go through {@code changed} so the document hears about each one; they are <b>not</b>
+ * <p>Writes go through {@code changed} so the document hears about each one; they are not
  * history entries — a drag writes many times a frame, and the viewport's bracket
  * ({@code GizmoDragBracket}) turns the whole drag into one. The rotation field is euler degrees and
  * stays the authority: it is decomposed only when the gizmo turns the notify, never re-read from

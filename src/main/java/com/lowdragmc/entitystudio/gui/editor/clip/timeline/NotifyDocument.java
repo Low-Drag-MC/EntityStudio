@@ -15,11 +15,9 @@ import org.jetbrains.annotations.Nullable;
  * lanes, the Details rows, the flashing and the undo shape are the same for both, so they are
  * written once against this.
  *
- * <p><b>A mixin, not a contract.</b> Both documents hold a {@link NotifyList} and every edit below
- * is that list's, so the one thing a document has to say is {@link #notifyLanes()} and the rest are
- * {@code default}s. They used to be twenty-five one-line delegates written out twice — once in
- * {@code ClipDocument} and once in {@code MontageDocument} — which is twenty-five chances for the
- * two to drift, and no compiler check that they had not.
+ * <p>A mixin, not a contract: both documents hold a {@link NotifyList} and every edit below is that
+ * list's, so a document supplies only {@link #notifyLanes()} and the rest are {@code default}s,
+ * rather than one-line delegates written out twice that could drift apart unchecked.
  */
 public interface NotifyDocument extends TimelineDocument {
 
@@ -123,7 +121,7 @@ public interface NotifyDocument extends TimelineDocument {
     }
 
     /**
-     * Removes a track <b>and the notifies standing on it</b> — Persona's "Remove Notify Track",
+     * Removes a track and the notifies standing on it — Persona's "Remove Notify Track",
      * which the lane's menu offers with the count in its label so the author knows what goes with
      * it. Refused for the last track standing.
      *

@@ -50,13 +50,13 @@ import org.joml.Vector3f;
  * through the same {@link MontagePlayer} a character in the world uses.
  *
  * <p>The transport is the player's: play is {@code Montage_Play}, the playhead is the instance's
- * position, a scrub is {@code SetPosition}, and the preview <b>follows the section links</b>
- * (a chain that returns to itself loops; one that does not blends out at its end), exactly as
+ * position, a scrub is {@code SetPosition}, and the preview follows the section links (a chain that
+ * returns to itself loops; one that does not blends out at its end), as
  * {@code MontagePreview_PreviewNormal} does. An edit while playing restarts the instance from the
  * same position — Persona's {@code RestartPreview} — because the instance holds the asset it was
  * played from and the document has since become another one.
  *
- * <p>Root motion is <b>processed by default</b> — Persona's "Process Root Motion", Loop and Reset:
+ * <p>Root motion is processed by default — Persona's "Process Root Motion", Loop and Reset:
  * the body follows the montage's travel and comes home when the montage loops or restarts. The
  * same three modes as the clip editor's, on the viewport's header; Ignore pins the body and Loop
  * lets it walk away. The graph extracts root motion from montages (the game's default mode) and
@@ -93,12 +93,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /**
      * The preview slot the driver's blueprint was built for; a different one means rebuild it.
      *
-     * <p>⚠️ Starts at {@link #NEVER_BUILT}, not {@code ""}. The preview slot <i>is</i> {@code ""}
-     * until a montage names one, so an empty initial value makes "the slot has not changed" true on
-     * the first frame and no blueprint is ever installed — a viewport with no driver, which looks
-     * exactly like a montage that will not play. The IR supplier this replaced was guarded by a
-     * separate {@code ir == null}; folding the two into one field lost that until the montage
-     * editor's UI test said so.
+     * <p>Starts at {@link #NEVER_BUILT}, not {@code ""}: the preview slot is {@code ""} until a
+     * montage names one, so an empty initial value makes "the slot has not changed" true on the first
+     * frame and no blueprint is ever installed — a viewport with no driver, which looks exactly like
+     * a montage that will not play.
      */
     private String irSlot = NEVER_BUILT;
     /** The asset the live instance was played from — a different one means the document was edited. */
@@ -152,8 +150,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         TrackedDummyWorld level = new TrackedDummyWorld();
         effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
-        // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
-        // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
+        // before, never after: Scene.createScene has claimed the after-slot for the pass that draws
+        // and advances every scene object — see ClipPreviewPanel for what taking it costs
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
         // one invisible block so the world pass runs at all; see ClipPreviewPanel
         sceneEditor.scene.setRenderedCore(List.of(new BlockPos(0, -1, 0)));
@@ -168,8 +166,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         addChild(sceneEditor);
         // in the scene editor's own header, beside the projection selector, as the clip editor does
         sceneEditor.topBar.addChild(rootMotionProcessSelector());
-        // ⚠️ One button, not three switches: their labels overlapped into a smear on a header that
-        // already holds the projection and root-motion selectors — see PreviewOptionsMenu
+        // one button, not separate switches: their labels overlapped on a header that already holds
+        // the projection and root-motion selectors — see PreviewOptionsMenu
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(
                 "es_montage_view_options",
                 "es.preview.options",
@@ -194,7 +192,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      * driver's baked {@code bones[]}, as the skeleton editor reads them.
      */
     private void drawSkeleton(PoseStack poseStack, MultiBufferSource buffers) {
-        // ⚠️ Before the Bones switch is consulted: the selected Attack Window's volume and the warp
+        // before the Bones switch is consulted: the selected Attack Window's volume and the warp
         // windows' paths are not part of the skeleton drawing and must not be hidden with it
         PreviewAttackVolume.draw(poseStack, buffers, gizmoTarget);
         PreviewWarpPaths.draw(poseStack, buffers, state.document.toAsset(), this::resolveClip, state.playhead(), host);
@@ -320,9 +318,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (current != null) {
             followTransport(current.montages());
         }
-        // ⚠️ After the transport, and after the tree's own frame — which is where the notify
-        // dispatch spawned whatever the new playhead opened, with no age at all. The replay below
-        // clears that along with everything else and puts back what the time actually calls for.
+        // after the transport, and after the tree's own frame, where the notify dispatch spawned
+        // whatever the new playhead opened with no age at all; the replay clears that with everything
+        // else and puts back what the time calls for
         fxScrub.follow(
                 state.scrubFx(),
                 state.isPlaying(),
@@ -372,30 +370,25 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 montages.instances().isEmpty() ? null : montages.instances().get(0);
         if (state.isPlaying()) {
             if (instance == null) {
-                // ⚠️ Only when something WAS playing. A rebuilt preview (the author picked another
+                // only when something was playing: a rebuilt preview (the author picked another
                 // mesh) has no instance either, and treating that as "the chain ended" threw the
-                // playhead to the end of the montage from wherever the author was looking.
+                // playhead to the end of the montage from wherever the author was looking
                 if (playingAsset != null) {
                     if (state.loopPlayback()) {
-                        // ⚠️⚠️ Back to where this run STARTED, not to zero. A montage is a set of
-                        // sections an author previews one at a time, and starting over at the top
-                        // meant that previewing the second or third stage of a chain was
-                        // impossible: it played once and then looped the first stage for ever.
-                        // ⚠️⚠️ The start of the section the run ENDED in — for a chain of sections
-                        // that link to nothing that is the section being previewed, which is what an
-                        // author means by "loop". Zero was wrong because it looped the first stage
-                        // whichever stage you played; a remembered "where this run began" was wrong
-                        // too, more subtly — an asset rebuild and a scrub both restart the instance,
-                        // and both overwrote it with wherever the playhead happened to be.
+                        // back to the start of the section the run ended in, not zero
+                        // (MontageTransportBounds.startOfSection): for a chain of sections that link
+                        // to nothing that is the section being previewed, which is what an author
+                        // means by "loop". A remembered "where this run began" was wrong too: an
+                        // asset rebuild and a scrub both restart the instance, and both overwrote it
+                        // with wherever the playhead happened to be
                         fxScrub.looped(state.clearFxOnLoop());
                         restartAt(montages, asset, startOfRun(asset), false);
                         return;
                     }
-                    // ⚠️⚠️⚠️ The end of the SECTION that ran out, which is where the runtime parks
-                    // it — MontageInstance.advance, "ran off the end with nowhere to go: park just
-                    // inside the last section". The montage's whole duration is a different place
-                    // whenever the chain ended anywhere but the last section, and showing the
-                    // author a pose the game will never hold is the worst thing a preview can do.
+                    // the end of the section that ran out, where the runtime parks it
+                    // (MontageInstance.advance). The montage's whole duration is elsewhere whenever
+                    // the chain ended before the last section, and a preview must not show a pose
+                    // the game will never hold
                     state.setPlayhead(endOfRun(asset));
                 }
                 state.setPlaying(false);
@@ -418,18 +411,13 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             lastPlacedPosition = instance.position(); // the driver carried the body here itself
             state.setPlayhead(instance.position());
         } else if (instance != null) {
-            // ⚠️⚠️⚠️ A montage that has begun blending out is not something to scrub — it is on its
-            // way to contributing nothing, and its weight is what decides whether the body is posed
-            // at all. Dragging the playhead across the end of a chain leaves exactly that: an
-            // instance still valid enough for setPosition to move, with a weight already on its way
-            // to zero, so the number and the effects follow the drag (both are driven by the
-            // playhead) and the POSE stops answering. Reported as the pose freezing under a dragged playhead while the
-            // effects kept up.
-            //
-            // ⚠️ And it does not recover on its own: the blend finishes on elapsed time, a paused
-            // preview hands it none, so the instance never terminates and the branch below that
-            // would have rebuilt it is never reached. Rebuilding here is what a scrub means — show
-            // me the pose at this time.
+            // a montage that has begun blending out is not something to scrub: its weight, on its way
+            // to zero, decides whether the body is posed at all. Dragging the playhead across the end
+            // of a chain leaves exactly that — an instance setPosition still moves, so the number and
+            // the effects follow the drag while the pose freezes. Nor does it recover: the blend
+            // finishes on elapsed time, a paused preview hands it none, so the instance never
+            // terminates and the rebuild below is never reached. Rebuilding here is what a scrub
+            // means — show the pose at this time
             if (instance.isStopped()) {
                 restartAt(montages, asset, state.playhead(), true);
                 return;
@@ -437,19 +425,17 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             if (Math.abs(instance.position() - state.playhead()) > MontageDocument.TIME_EPSILON) {
                 montages.setPosition(state.playhead(), null);
             }
-            // ⚠️ A scrub is a move, not a jump. The driver only delivers root motion while it
-            // advances, so a playhead dragged from 1 s to 3 s used to leave the body standing where
-            // 1 s had put it and go on from there — Persona applies the travel between the two
-            // times when not playing, and so does this.
+            // a scrub is a move, not a jump: the driver only delivers root motion while it advances,
+            // so a playhead dragged from 1 s to 3 s would leave the body where 1 s put it. Persona
+            // applies the travel between the two times when not playing, and so does this
             if (Math.abs(state.playhead() - lastPlacedPosition) > MontageDocument.TIME_EPSILON) {
                 placeHostAt(state.playhead());
             }
         } else if (asset.length() > 0f && asset.hasValidSlotSetup()) {
-            // ⚠️ Paused and nothing to pose: a preview that has never been played, or one whose
-            // chain ran out. Persona keeps a preview instance alive the whole time the editor is
-            // open, so that a scrub always has something to move — without this, dragging the
-            // playhead before the first press of Play changed the number and nothing else, and the
-            // author had to play and pause once to make the timeline "work".
+            // paused and nothing to pose: a preview never played, or one whose chain ran out. Persona
+            // keeps a preview instance alive the whole time the editor is open, so a scrub always has
+            // something to move; without it, dragging the playhead before the first Play changed the
+            // number and nothing else
             restartWith(montages, asset);
         }
     }
@@ -466,16 +452,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     }
 
     /**
-     * Where a run that ran out of links leaves the playhead: <b>just inside</b> the end of the
-     * section it was in.
-     *
-     * <p>⚠️⚠️⚠️ Just inside, not on it. A section's end is the next section's start — the two share
-     * the number — so parking exactly there is parking in the <i>next</i> section, on a frame this
-     * run never played. Worse, it is a position that ends the moment it is played from, so pressing
-     * Play again finished instantly and put the playhead straight back: the preview sat frozen on
-     * the boundary and looked like looping had stopped working altogether. The runtime has always
-     * known this and backs off by {@code KINDA_SMALL} for the same reason
-     * ({@code MontageInstance.advance}: "park just inside the last section").
+     * Where a run that ran out of links leaves the playhead: just inside the end of the section it
+     * was in, not on it ({@link MontageTransportBounds#endOfSection} says why).
      */
     private float endOfRun(Montage asset) {
         return MontageTransportBounds.endOfSection(asset, lastInstanceSection, state.document.duration());
@@ -486,10 +464,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      * home; Loop and Reset re-derives the travel from the start, as Persona does; Loop carries the
      * difference from wherever the body already stands, so it keeps what it walked.
      *
-     * <p>⚠️ The whole of the travel, height included, as playing applies it
+     * <p>The whole of the travel, height included, as playing applies it
      * ({@code AnimationBlueprintComponent.applyRootMotion}). A clip whose source lifts it keeps its
-     * height nowhere but here; built from the horizontal part alone, a scrub stood a flying montage on
-     * the floor that played in the air.
+     * height nowhere but here; from the horizontal part alone, a scrub stood a flying montage on the
+     * floor that played in the air.
      */
     private void placeHostAt(float position) {
         ESObject current = host;
@@ -533,9 +511,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         MontageRootMotion.SegmentClips clips =
                 i -> i >= 0 && i < segments.size() ? resolveClip(segments.get(i).clipName()) : null;
 
-        // ⚠️ The Root Motion Scale windows are applied, so the preview covers the ground the world
-        // would — see MotionWarping.travelScaled for why a Skew Warp cannot be, and why this is the
-        // one modifier a preview can honour.
+        // the Root Motion Scale windows are applied, so the preview covers the ground the world would;
+        // MotionWarping.travelScaled says why a Skew Warp cannot be and this is the one modifier a
+        // preview can honour
         MotionWarping.travelScaled(asset, clips, low, high, MotionWarping.scan(asset, clips), out, new Vector3f());
         if (backwards) {
             for (int i = 0; i < 4; i++) {
@@ -570,8 +548,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             lastPlacedPosition = position;
         }
         lastInstancePosition = position;
-        // ⚠️ Which section this run is in, so that when it runs out of links the transport knows
-        // where that section starts and ends — see startOfRun / endOfRun.
+        // which section this run is in, so that when it runs out of links the transport knows where
+        // that section starts and ends (startOfRun / endOfRun)
         lastInstanceSection = asset.sectionIndexFromPosition(position);
         state.setPlayhead(position);
         if (asset.length() > 0f && asset.hasValidSlotSetup()) {
@@ -580,10 +558,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             montages.setPaused(paused, null);
             scrubInstance = paused && !montages.instances().isEmpty();
             if (scrubInstance) {
-                // ⚠️ A paused instance never blends in — its weight only climbs as it advances —
-                // so a preview scrubbed before Play showed the number moving and the rig standing
-                // in the source pose, exactly the symptom this instance exists to cure. Persona
-                // shows the scrubbed frame at full weight; so does this.
+                // a paused instance never blends in (its weight only climbs as it advances), so a
+                // preview scrubbed before Play would show the number moving and the rig in the
+                // source pose. Persona shows the scrubbed frame at full weight; so does this
                 montages.instances().get(0).blend().setAlpha(1f);
             }
             playingAsset = asset;
@@ -620,9 +597,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             return; // nothing on any slot: there is nothing to play, and Montage_Play says so too
         }
         followPreviewSlot(asset);
-        // ⚠️ A scrub instance is replaced, not resumed: it was pinned to full weight so the
-        // scrubbed frame would show, and resuming it would play the montage with no Blend In —
-        // the author raises Blend In and sees nothing change
+        // a scrub instance is replaced, not resumed: it was pinned to full weight so the scrubbed
+        // frame would show, and resuming it would play the montage with no Blend In
         if (playingAsset == null || montages.instances().isEmpty() || scrubInstance) {
             float from = state.playhead();
             if (from >= state.document.duration() - MontageDocument.TIME_EPSILON) {
@@ -764,9 +740,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         component.setPreviewInPlace(
                 appliedProcess == RootMotionPreview.Process.IGNORE); // before the first compile: the mode is baked in
         component.setUpdateRateOptimization(false);
-        // ⚠️ Back to NEVER_BUILT so applyPreviewSlot installs one — a rebuilt driver is a fresh
-        // component with no source, and remembering the slot from the previous one would leave it
-        // with none at all
+        // back to NEVER_BUILT so applyPreviewSlot installs one: a rebuilt driver is a fresh component
+        // with no source, and remembering the previous one's slot would leave it with none
         irSlot = NEVER_BUILT;
         applyPreviewSlot(component);
         component.resolveNow();
@@ -783,9 +758,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /**
      * Points the driver at {@code Slot(previewSlot) → Output}, rebuilding only when the slot moves.
      *
-     * <p>⚠️ <b>Pushed, where the IR it replaced was pulled.</b> A live-IR supplier is polled by the
-     * component, so changing the slot used to be noticed for us; a blueprint source is an object
-     * the host hands over once, so noticing is now this panel's job. Missing it would leave the
+     * <p>Pushed: a blueprint source is an object the host hands over once, so noticing that the slot
+     * changed is this panel's job (a polled supplier used to notice it). Missing it would leave the
      * preview playing into the previous slot — a montage that plays and is not seen, which looks
      * exactly like a montage that did not play.
      */
@@ -879,10 +853,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /**
      * The pose the montage being previewed held at {@code seconds}, without moving anything.
      *
-     * <p>⚠️ Sampled off the live instance's <b>asset and clip bindings</b> at another position —
-     * {@link MontagePoseAt} — rather than by driving the instance there and back. Driving it would
-     * fire notifies, accumulate root motion and disturb the blend, once per replayed effect per
-     * frame of a drag.
+     * <p>Sampled off the live instance's asset and clip bindings at another position —
+     * {@link com.lowdragmc.entitystudio.client.notify.MontagePoseAt} — rather than by driving the
+     * instance there and back, which would fire notifies, accumulate root motion and disturb the
+     * blend, once per replayed effect per frame of a drag.
      */
     @Nullable
     private BoneLocator bonesAt(float seconds) {
@@ -902,17 +876,15 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private final MontagePose.Cache poseAtCache = new MontagePose.Cache();
 
     /**
-     * <b>The body an FX or a gizmo hangs off</b> — the object the driver sits on, which is the one
-     * root motion carries ({@link #host}), not the tree's root.
+     * The body an FX or a gizmo hangs off — the object the driver sits on, which is the one root
+     * motion carries ({@link #host}), not the tree's root.
      *
-     * <p>⚠️ It used to be {@code previewRoot}, and that was a real bug an author saw: root motion
-     * moves {@link #host} (the pose source's object, {@code PreviewRig.Built.driverHost}) while
-     * {@code previewRoot} is the {@code "Preview"} object the rig was built under and never moves.
-     * The <b>live</b> dispatch anchors an FX to {@code ctx.host()}, which the driver sets to its own
-     * owner ({@code AnimationBlueprintComponent.setHost(owner())}) — so a played FX travelled with
-     * the body while the same FX replayed by a timeline drag ({@code PreviewFxScrub}, which asks
-     * this) appeared back at the origin. The clip editor never had it: there, root motion moves
-     * {@code previewRoot} itself, so both answers were the same object's ancestor chain.
+     * <p>Not {@code previewRoot}: that is the {@code "Preview"} object the rig was built under and
+     * never moves, while root motion moves {@link #host} ({@code PreviewRig.Built.driverHost}). The
+     * live dispatch anchors an FX to {@code ctx.host()}, the driver's own owner, so answering
+     * {@code previewRoot} made a played FX travel with the body while the same FX replayed by a
+     * timeline drag ({@code PreviewFxScrub}, which asks this) appeared back at the origin. The clip
+     * editor's root motion moves {@code previewRoot} itself, so there both are the same chain.
      */
     @Override
     @Nullable
@@ -962,14 +934,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     }
 
     /**
-     * <b>The gizmo follows what the notify currently is, not what it was when it was clicked.</b>
+     * The gizmo follows what the notify currently is, not what it was when it was clicked: an attack
+     * window's placement comes and goes with its {@code Attack Volume} mode, a row in the Inspector
+     * rather than a re-selection, so it is reconciled per frame, as in the clip editor's viewport
+     * ({@code PreviewAttackVolume.placementIsLive}).
      *
-     * <p>An attack window's placement comes and goes with its {@code Attack Volume} mode, and that is a
-     * row in the Inspector rather than a re-selection — so the decision has to be reconciled per frame.
-     * Same reasoning and same helper as the clip editor's viewport; see
-     * {@code PreviewAttackVolume.placementIsLive}.
-     *
-     * <p>⚠️ Only on a change, or the gizmo would be reset in the middle of a drag every frame.
+     * <p>Only on a change, or the gizmo would be reset in the middle of a drag every frame.
      */
     private void reconcileGizmo() {
         var wanted = PreviewAttackVolume.placementIsLive(gizmoTarget) ? gizmoTarget : null;
@@ -979,9 +949,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     }
 
     /**
-     * What the gizmo is <b>on</b>, or null — a test hook.
+     * What the gizmo is on, or null — a test hook.
      *
-     * <p>⚠️ Not what was last handed over: a placement that has stopped being one is taken off the
+     * <p>Not what was last handed over: a placement that has stopped being one is taken off the
      * gizmo per frame ({@link #reconcileGizmo}) while the handle is still remembered.
      */
     @Nullable

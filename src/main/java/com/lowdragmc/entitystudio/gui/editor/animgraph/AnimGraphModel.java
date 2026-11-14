@@ -11,14 +11,16 @@ import java.util.List;
 
 /**
  * Connection rules for all three animation graph types (design doc 06 §3.1):
+ *
  * <ul>
- *   <li>POSE connects only to POSE (space mismatches and pose→value are rejected outright;
- *       conversion is an explicit node);</li>
- *   <li>FLOAT ↔ INT freely (the runtime carries ints as floats);</li>
- *   <li>everything else falls back to strict framework rules.</li>
+ *   <li>POSE connects only to POSE (space mismatches and pose→value are rejected; conversion is an explicit node);
+ *   <li>FLOAT ↔ INT freely (the runtime carries ints as floats);
+ *   <li>wide values to wide values, numbers never to wide values;
+ *   <li>everything else falls back to the framework's strict rules.
  * </ul>
- * Note: never use {@code TypeHandle.isAssignableFrom} — it compares a handle against itself
- * (known LDLib2 bug); this override is the single source of wire validation.
+ *
+ * <p>Never use {@code TypeHandle.isAssignableFrom}: it compares a handle against itself (an LDLib2 bug). This override
+ * is the single source of wire validation.
  */
 public class AnimGraphModel extends CustomGraphModelImpl {
 
@@ -38,8 +40,10 @@ public class AnimGraphModel extends CustomGraphModelImpl {
         return super.createNodeFromDiscriminator(type);
     }
 
-    /** No graph-level variables anywhere: the Animation Blueprint owns the only variable table
-     *  (design doc 14 §2.4), and the framework blackboard panel is retired at every dive level. */
+    /**
+     * No graph-level variables anywhere: the Animation Blueprint owns the only variable table (design doc 14 §2.4), and
+     * no dive level shows the framework blackboard panel.
+     */
     @Override
     public List<TypeHandle> getVariableSupportTypes() {
         return List.of();
@@ -58,21 +62,15 @@ public class AnimGraphModel extends CustomGraphModelImpl {
         if (isNumeric(dst) && isNumeric(src)) {
             return true;
         }
-        // Wide values connect to wide values, and the COMPILER decides whether the widths agree.
-        //
-        // Not by handle identity and not by the Java class the handle is bound to: the vector nodes
-        // declare Vector3 pins because a pin must name one type, but their maths is width-generic,
-        // so refusing a width-4 value there would forbid a wire that compiles and runs correctly —
-        // the editor would be enforcing a rule the machine does not have.
-        //
-        // What the author gets instead of a refused drag is a compile error naming both widths.
-        // That is the right place for it: the same graph feeds three different consumers, and only
-        // the compiler sees the whole expression.
+        // Wide values connect to wide values, and the compiler decides whether the widths agree. Not by
+        // handle identity or bound class: the vector nodes declare Vector3 pins because a pin must name
+        // one type, but their maths is width-generic, so refusing a width-4 value would forbid a wire that
+        // compiles and runs. The author gets a compile error naming both widths instead: the same graph
+        // feeds three consumers, and only the compiler sees the whole expression.
         if (isWide(dst) && isWide(src)) {
             return true;
         }
-        // …but a number and a wide value are genuinely different shapes, and nothing downstream
-        // would silently make sense of that.
+        // a number and a wide value are different shapes, and nothing downstream would make sense of it
         if (isWide(dst) != isWide(src)) {
             return false;
         }

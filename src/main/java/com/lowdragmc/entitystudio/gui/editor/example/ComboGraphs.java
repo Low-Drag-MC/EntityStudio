@@ -87,26 +87,26 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>What a combo character's abilities are made of</b> — the pieces its block, its reactions and whatever else of it
- * is an ability playing a montage are built from, shared by the two characters ({@link AresWitherQueenExample},
- * {@link SnowSwordExample}); their moves are boxes of combo graphs (doc 57 §11), and only the windows those montages
- * carry come from here ({@link #namedComboWindow}, {@link #lockWindow}).
+ * What a combo character's abilities are made of: the pieces its block, its reactions and any other ability playing a
+ * montage are built from, shared by {@link AresWitherQueenExample} and {@link SnowSwordExample}. Their moves are boxes
+ * of combo graphs (doc 57 §11); only the windows those montages carry come from here ({@link #namedComboWindow},
+ * {@link #lockWindow}).
  *
- * <p>Each character writes its own ability graphs out of these, because what one may do besides play
- * differs (an aim, a heal, a buff); how it <b>waits its turn</b> ({@link #waitBehind}), how its
- * {@code starting} tag bridges the frame before its window opens ({@link #windowOpens}), and how it gives back what
- * it holds however it ends ({@link #letGo}) are the same mechanism for every one of them — see {@code AresMoves},
- * "Who waits for whom", for why each piece is the shape it is. What its montage holds the body to — no jumping
- * while it swings, moving walks out of its recovery — is the montage's own Input Lock Window ({@link #lockWindow}).
+ * <p>Each character writes its own ability graphs out of these, because what one may do besides play differs (an aim,
+ * a heal, a buff). How it waits its turn ({@link #waitBehind}), how its {@code starting} tag bridges the frame before
+ * its window opens ({@link #windowOpens}) and how it gives back what it holds however it ends ({@link #letGo}) are the
+ * same mechanism for every one; {@code AresMoves}, "Who waits for whom", says why each piece is the shape it is. What
+ * its montage holds the body to (no jumping while it swings, moving walks out of its recovery) is the montage's own
+ * Input Lock Window ({@link #lockWindow}).
  */
 final class ComboGraphs {
 
     private ComboGraphs() {}
 
     /**
-     * The ability graphs' variables: whether this run still waits its turn — and holds its marker, if it has one — and
-     * whether it holds each loose tag it takes — its {@code starting} tag, a flight, a raised block — so that On End
-     * gives back exactly what is still held, however the run ended.
+     * The ability graphs' variables: whether this run still waits its turn (and holds its marker, if it has one), and
+     * whether it holds each loose tag it takes (its {@code starting} tag, a flight, a raised block), so On End gives
+     * back exactly what is still held, however the run ended.
      */
     static final String QUEUED_VAR = "queued";
 
@@ -114,24 +114,23 @@ final class ComboGraphs {
     static final String FLYING_VAR = "flying";
     static final String BLOCKING_VAR = "blocking";
     /**
-     * What the aim function gives back ({@link #aimFunction}): whether it set this play a warp target — and so whether
+     * What the aim function gives back ({@link #aimFunction}): whether it set this play a warp target, and so whether
      * the play hands the facing to its warp windows. Not a tag: nothing outside the run asks.
      */
     static final String AIMED_VAR = "aimed";
 
     /**
-     * <b>How a run waits its turn</b>: behind whatever is held under {@code behind}; holding
-     * {@code marker} while it waits, so that what comes after knows it is there; and holding
-     * {@code starting} from the moment it goes until its own committed window has opened — null for
-     * a block, which has none. See {@code AresMoves}, "Who waits for whom".
+     * How a run waits its turn: behind whatever is held under {@code behind}; holding {@code marker} while it waits,
+     * so what comes after knows it is there; and holding {@code starting} from the moment it goes until its own
+     * committed window has opened (null for a block, which has none). See {@code AresMoves}, "Who waits for whom".
      *
      * <p>A reaction's has no {@code behind} and no {@code marker}: it does not wait ({@link #reaction}).
      */
     record Turn(@Nullable String behind, @Nullable String marker, @Nullable String starting) {
 
         /**
-         * A reaction's: it goes at once, holding {@code starting} until its window opens. What it may not
-         * cut refuses it at the gate; what it may, it cancels as it starts.
+         * A reaction's: it goes at once, holding {@code starting} until its window opens. What it may not cut refuses
+         * it at the gate; what it may, it cancels as it starts.
          */
         static Turn reaction(String starting) {
             return new Turn(null, null, starting);
@@ -145,9 +144,9 @@ final class ComboGraphs {
     // ---- writing ----
 
     /**
-     * Writes one of a character's assets into its folder — and takes out of the library's own folder the
-     * copy an earlier version of the example left there under the same name, so the library does not
-     * list it twice. Exactly that name: nothing else in {@code global} is touched.
+     * Writes one of a character's assets into its folder, and removes from the library's own folder the copy an
+     * earlier version of the example left there under the same name, so the library does not list it twice. Exactly
+     * that name: nothing else in {@code global} is touched.
      */
     static <T> String write(Resource<T> resource, String folder, String name, T value) {
         var library = ResourceFolders.library(resource);
@@ -161,17 +160,16 @@ final class ComboGraphs {
     }
 
     static String writeAbility(String folder, String name, CompoundTag graph, AbilitySettings settings) {
-        // ⚠️ Through AbilityCodec: an es_ability's payload wraps its graph so the gates sit beside it
+        // through AbilityCodec: an es_ability's payload wraps its graph so the gates sit beside it
         return write(AbilityResource.INSTANCE, folder, name, AbilityCodec.write(AbilityDef.of("", graph, settings)));
     }
 
     /**
-     * <b>The clip as an editable copy that offers root motion</b> — whether or not its root travels.
+     * The clip as an editable copy that offers root motion, whether or not its root travels.
      *
-     * <p>{@link CharacterExample#offeringRootMotion} leaves a clip with no travel where it is; this one
-     * does not, because every move should <b>own the body</b> while it plays: a lunge carries it, and a
-     * stance that goes nowhere holds it where it stands against the keys, as Unreal's root-motion montage
-     * of an in-place sequence does.
+     * <p>{@link CharacterExample#offeringRootMotion} leaves a clip with no travel where it is; this does not, because
+     * every move should own the body while it plays: a lunge carries it, and a stance that goes nowhere holds it in
+     * place against the keys, as Unreal's root-motion montage of an in-place sequence does.
      */
     static String rooted(String folder, String assetName, String ref) {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
@@ -188,21 +186,20 @@ final class ComboGraphs {
         return NotifyEvent.state(0, start, Math.max(0.05f, length), track, new TagWindowNotify(GameplayTag.of(tag)));
     }
 
-    /** <b>A combo window named {@code name}</b> over {@code start}…{@code end}, montage seconds — what a way on names. */
+    /** A combo window named {@code name} over {@code start}…{@code end}, montage seconds: what a way on names. */
     static NotifyEvent namedComboWindow(float start, float end, String name, int track) {
         return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track, ComboWindowNotify.named(name));
     }
 
     /**
-     * <b>A move's Input Lock Window</b>, over its committed part — {@code start} to {@code end}: {@code fields} held
-     * back while it swings ("攻击的时候不可以一边打一边跳"), on the bodies {@code steeredBy} says, and once it has passed,
-     * moving ends the move — walking out of the tail of the swing (Move Ends It After), which every move's script
-     * used to listen for itself.
+     * A move's Input Lock Window over its committed part, {@code start} to {@code end}: {@code fields} held back while
+     * it swings (the user's "攻击的时候不可以一边打一边跳"), on the bodies {@code steeredBy} says, and once it has
+     * passed, moving ends the move, walking out of the tail of the swing (Move Ends It After), which every move's
+     * script used to listen for itself.
      *
-     * <p>⚠️ <b>Not the walk</b>, in these characters: a move's root motion already overrides it, and the push under a
-     * swing is what steers it with the camera ({@code orientRotationToMovement} off) and what a move waiting its turn
-     * aims along as it starts ({@link #aimFunction}) — taken out of the request, the move that was waiting aimed straight
-     * ahead.
+     * <p>Not the walk, in these characters: a move's root motion already overrides it, and the push under a swing is
+     * what steers it with the camera ({@code orientRotationToMovement} off) and what a move waiting its turn aims along
+     * as it starts ({@link #aimFunction}). Taken out of the request, the move that was waiting aimed straight ahead.
      */
     static NotifyEvent lockWindow(float start, float end, int track, List<MoveInputField> fields, SteeredBy steeredBy) {
         return NotifyEvent.state(
@@ -213,7 +210,7 @@ final class ComboGraphs {
                 new InputLockWindowNotify(fields, true).setSteeredBy(steeredBy));
     }
 
-    /** Ids 1..n in list order — unique within the montage, which is all a notify's id promises. */
+    /** Ids 1..n in list order: unique within the montage, which is all a notify's id promises. */
     static NotifyEvent[] numbered(List<NotifyEvent> notifies) {
         NotifyEvent[] out = new NotifyEvent[notifies.size()];
         for (int i = 0; i < out.length; i++) {
@@ -225,10 +222,10 @@ final class ComboGraphs {
     // ---- gates ----
 
     /**
-     * Unreal's defaults — predicted on the owner's client — with the retrigger switch chosen, on one instance kept for
-     * the grant ({@code InstancedPerActor}): a move runs once at a time, and a second press while it runs is refused —
-     * or restarts it, where {@code restarts} — rather than starting a second run beside it, which Unreal's default
-     * Per Execution would.
+     * Unreal's defaults (predicted on the owner's client) with the retrigger switch chosen, on one instance kept for
+     * the grant ({@code InstancedPerActor}): a move runs once at a time, and a second press while it runs is refused,
+     * or restarts it where {@code restarts}, rather than starting a second run beside it as Unreal's default Per
+     * Execution would.
      */
     static AbilityNetSettings net(boolean restarts) {
         return new AbilityNetSettings(
@@ -241,11 +238,11 @@ final class ComboGraphs {
     }
 
     /**
-     * <b>A reaction's gates</b>: started by the event a guard script sends, <b>on the server</b> — which
-     * alone knows a blow landed — and on the player's client after it ({@link NetExecutionPolicy#SERVER_INITIATED},
-     * Unreal's {@code ServerInitiated}: the server runs it and tells the client to run it too, so the player
-     * sees their own reaction, with the event that started it). Refused under {@code refuses}; cancelling
-     * {@code cuts} as it starts; holding {@code owned} while it runs, or nothing.
+     * A reaction's gates: started by the event a guard script sends on the server, which alone knows a blow landed,
+     * and on the player's client after it ({@link NetExecutionPolicy#SERVER_INITIATED}, Unreal's
+     * {@code ServerInitiated}: the server tells the client to run it too, with the event that started it, so the
+     * player sees their own reaction). Refused under {@code refuses}; cancelling {@code cuts} as it starts; holding
+     * {@code owned} while it runs, or nothing.
      */
     static AbilitySettings reactionSettings(
             String abilityTag,
@@ -279,7 +276,7 @@ final class ComboGraphs {
     // ---- the mechanism every move shares ----
 
     /**
-     * <b>Waiting its turn</b>, and taking it:
+     * Waiting its turn, and taking it:
      *
      * <pre>
      * queued = true ─► Add Loose Gameplay Tag(marker) ─► Wait Tag Removed(behind — keeps listening)
@@ -288,19 +285,18 @@ final class ComboGraphs {
      *   ─► Remove Loose Gameplay Tag(marker) ─► queued = false ─► Commit ─► Branch(committed)
      * </pre>
      *
-     * The returned branch's true side goes on to play; its false side cancels — a cost or a cooldown
-     * that has gone since the press refuses it here.
+     * The returned branch's true side goes on to play; its false side cancels (a cost or a cooldown that has gone
+     * since the press refuses it here).
      *
-     * <p>⚠️ <b>It asks again before it goes, and goes on listening if the answer is no.</b> A removal is
-     * told to every waiter in turn — the last to start waiting first, as Unreal's broadcast goes — with the
-     * count it had when it happened, so with a dodge and a move both waiting for a skill, whichever is told
-     * second is told "gone" after the other has taken its turn and put its {@code starting} tag there. Going
-     * on that answer, a move cut the dodge on its first frame. The wait keeps listening
-     * ({@code Only Trigger Once} off, Unreal's default) and {@code queued} says whether this run still wants
-     * the answer; the next removal that is real lets it go.
+     * <p>It asks again before it goes, and goes on listening if the answer is no. A removal is told to every waiter
+     * in turn (the last to start waiting first, as Unreal's broadcast goes) with the count it had when it happened, so
+     * with a dodge and a move both waiting for a skill, the one told second hears "gone" after the other has taken its
+     * turn and put its {@code starting} tag there; going on that answer, a move cut the dodge on its first frame. The
+     * wait keeps listening ({@code Only Trigger Once} off, Unreal's default), {@code queued} says whether this run
+     * still wants the answer, and the next real removal lets it go.
      *
-     * <p>⚠️ <b>Its {@code starting} tag goes on before its marker comes off</b>: the marker is what a
-     * waiting move is behind too, and between the two nothing would be held.
+     * <p>Its {@code starting} tag goes on before its marker comes off: a waiting move is behind the marker too, and
+     * between the two nothing would be held.
      *
      * <p>A turn with no marker waits without one: nothing else asks whether it is waiting.
      */
@@ -312,9 +308,8 @@ final class ComboGraphs {
             Map<String, VariableDeclarationModelBase> flags,
             float x,
             float y) {
-        // ⚠️ the flag before the marker: what the marker going on sets off may cancel this run, and its On End gives
-        // the
-        // marker back only if the flag says it is held — the other way round it stayed held for good
+        // the flag before the marker: what the marker going on sets off may cancel this run, and its On End gives the
+        // marker back only if the flag says it is held; the other way round it stayed held for good
         NodeModel mark = setFlag(model, from, fromPin, QUEUED_VAR, true, x, y);
         if (turn.marker() != null) {
             NodeModel hold = looseTag(model, true, turn.marker(), x + 240, y);
@@ -336,7 +331,7 @@ final class ComboGraphs {
         wire(model, waiting, "trueExec", clear, "in");
         wire(model, stillHeld, MemberNodes.RESULT, clear, "cond");
 
-        // what goes on: the starting tag taken, then the marker given back — each only where there is one
+        // what goes on: the starting tag taken, then the marker given back, each only where there is one
         NodeModel last = clear;
         String lastPin = "falseExec";
         if (turn.starting() != null) {
@@ -362,15 +357,15 @@ final class ComboGraphs {
     }
 
     /**
-     * <b>Its window opening lets the {@code starting} tag go</b> — off {@code from}'s {@code pin}, beside the play:
+     * Its window opening, which the {@code starting} tag was holding the place of, lets that tag go; off
+     * {@code from}'s {@code pin}, beside the play:
      *
      * <pre>
      * Wait Tag Added(window, once) ─► Remove Loose Tag(starting) ─► starting = false
      * </pre>
      *
-     * Its window opening is what the {@code starting} tag was holding the place of. Walking out of what follows the
-     * window is not here any more: the montage's Input Lock Window says it ({@link #lockWindow}, Move Ends It After),
-     * for every move alike, with no script.
+     * Walking out of what follows the window is the montage's Input Lock Window ({@link #lockWindow}, Move Ends It
+     * After), for every move alike, with no script.
      */
     static void windowOpens(
             CustomGraphModelImpl model, NodeModel from, String pin, String window, String starting, float x, float y) {
@@ -385,11 +380,11 @@ final class ComboGraphs {
 
     /**
      * {@code On End}'s share: {@code Branch(flag) → Remove Loose Tag(tag) → flag = false} off the sequence's
-     * {@code out}th pin — a tag given back only if this run still holds it, however the run ended.
+     * {@code out}th pin, a tag given back only if this run still holds it, however the run ended.
      *
-     * <p>⚠️ The flag goes back down with the tag: a move is {@code InstancedPerActor} — one at a time, refused while it
-     * runs — and so its graph's variables are still there the next time it starts. A flag left up would give back, at
-     * the end of a run that never took the tag, the count another run holds.
+     * <p>The flag goes back down with the tag: a move is {@code InstancedPerActor}, so its graph's variables are still
+     * there the next time it starts, and a flag left up would give back, at the end of a run that never took the tag,
+     * the count another run holds.
      *
      * @return the flag's reset, whose {@code next} runs after it
      */
@@ -423,10 +418,9 @@ final class ComboGraphs {
     }
 
     /**
-     * The section a triggering event's magnitude names, out of {@code sections} in the order it counts
-     * them from 0 — as {@code Select}s: {@code m < 0.5 ? s0 : m < 1.5 ? s1 : …}. Unreal's payload carries a
-     * number, so a choice made where the press or the blow is known (the player's keys, the server's
-     * guard) reaches the run that plays it as one.
+     * The section a triggering event's magnitude names, out of {@code sections} counted from 0, as {@code Select}s:
+     * {@code m < 0.5 ? s0 : m < 1.5 ? s1 : …}. Unreal's payload carries a number, so a choice made where the press or
+     * the blow is known (the player's keys, the server's guard) reaches the run that plays it as one.
      */
     static NodeModel sectionFromMagnitude(CustomGraphModelImpl model, List<String> sections, float x, float y) {
         NodeModel triggering =
@@ -455,7 +449,7 @@ final class ComboGraphs {
     // ---- the block ----
 
     /**
-     * <b>The block</b>: up while the key is held; let go, it comes down, and the ability is over.
+     * The block: up while the key is held; let go, it comes down, and the ability is over.
      *
      * <pre>
      * Activate ─► Sequence
@@ -466,19 +460,18 @@ final class ComboGraphs {
      * On End ─► Branch(queued) ─► Remove Loose Tag(its marker);  Branch(blocking) ─► Remove Loose Tag(blocking)
      * </pre>
      *
-     * <p>⭐ Why a block is started by its input id and not by an event: {@code Wait Input Release} is
-     * told on the server as well, so the server's copy jumps to the end at the same moment and everybody
-     * watching sees it lowered. An event is heard only where it is sent.
+     * <p>Started by its input id, not by an event: {@code Wait Input Release} is told on the server as well, so the
+     * server's copy jumps to the end at the same moment and everybody watching sees it lowered. An event is heard only
+     * where it is sent.
      *
-     * <p>⚠️ <b>Over as it is let go</b>, while its end section plays on — which is why its montage is
-     * not stopped when it ends. Lowering is not blocking, so {@code blocking} goes with it; nothing is
-     * held that a move would wait for; and pressing the key again starts a new block from its opening —
-     * its parry — where an ability still running would only have been told the key went down. Unreal's
-     * {@code AbilityLocalInputPressed} does not start a running spec again either
-     * ({@code AbilitySystemComponent_Abilities.cpp:2793-2844}).
+     * <p>Over as it is let go, while its end section plays on, which is why its montage is not stopped when it ends.
+     * Lowering is not blocking, so {@code blocking} goes with it; nothing is held that a move would wait for; and
+     * pressing the key again starts a new block from its opening (its parry), where an ability still running would
+     * only have been told the key went down. Unreal's {@code AbilityLocalInputPressed} does not start a running spec
+     * again either.
      *
-     * <p>⭐ <b>Or, with a {@code walkOutEvent}, alive through its lowering</b> — the snow sword's (user's words,
-     * 2026-10-03: "格挡完的后摇有点长，要站直了才能走路…可以和平a一样，可以取消后摇动画，直接走路"):
+     * <p>Or, with a {@code walkOutEvent}, alive through its lowering: the snow sword's (user's words, 2026-10-03:
+     * "格挡完的后摇有点长，要站直了才能走路…可以和平a一样，可以取消后摇动画，直接走路"):
      * <pre>
      *   └─► Wait Input Release ─► Branch(block playing) ─► Jump To Section(end) ─► Remove Loose Tag(blocking)
      *         ─► Wait Input Press ─► Jump To Section(raise) ─► Add Loose Tag(blocking) ─► (Wait Input Release again)
@@ -486,26 +479,26 @@ final class ComboGraphs {
      *   Play Montage And Wait … On Blend Out ─► End Ability
      * </pre>
      * Walking out is the move keys' event, which the client sends: the client ends the ability, the server ends its
-     * copy when it hears — and the montage, stopped when the ability ends, stops on both. (A move walks out of its
-     * recovery by its montage's Input Lock Window instead — {@link #lockWindow}; the lowering is a section of a
-     * looping montage, which a window that must be passed in full cannot follow.) The key pressed again while it lowers raises it again from {@code raiseSection}, its opening and
-     * the parry in it, inside the same run: the press reaches a running spec as Unreal's does, and on the server too.
-     * Without a {@code raiseSection} a press there reaches nothing — for a block another ability's press raises. Over
-     * as the lowering blends itself out: from then a press starts a new block. A separate ability gated on a
-     * "lowering" tag was tried and failed here: the server heard the walk out before its own montage had reached the
-     * end, refused it, and played the lowering out under a body already walking away.
+     * copy when it hears, and the montage, stopped when the ability ends, stops on both. (A move walks out of its
+     * recovery by its montage's Input Lock Window instead, {@link #lockWindow}; the lowering is a section of a looping
+     * montage, which a window that must be passed in full cannot follow.) The key pressed again while it lowers raises
+     * it again from {@code raiseSection}, its opening and the parry in it, inside the same run: the press reaches a
+     * running spec as Unreal's does, and on the server too. Without a {@code raiseSection} a press there reaches
+     * nothing (for a block another ability's press raises). Over as the lowering blends itself out: from then a press
+     * starts a new block. A separate ability gated on a "lowering" tag was tried and failed: the server heard the walk
+     * out before its own montage had reached the end, refused it, and played the lowering out under a body already
+     * walking away.
      *
-     * <p>⚠️ <b>A {@code starting} tag of its turn's bridges the hand-over</b>, as a move's does: taken before its
-     * marker comes off ({@link #waitBehind}) and given back once its montage is playing. Without it, a move waiting
-     * behind the same skill was let go by the marker's removal, played — and was cut by the block in the same tick,
-     * the reverse of "a move goes after it". With it, the move goes the moment the block is up, and cuts it.
-     *
-     * @param startSection where its montage starts, or null for the start — the opening, and the parry in it
+     * <p>A {@code starting} tag of its turn's bridges the hand-over, as a move's does: taken before its marker comes
+     * off ({@link #waitBehind}) and given back once its montage is playing. Without it, a move waiting behind the same
+     * skill was let go by the marker's removal, played, and was cut by the block in the same tick, the reverse of "a
+     * move goes after it". With it, the move goes the moment the block is up, and cuts it.
      */
     static CompoundTag blockGraph(String montageRef, Turn turn, String blocking, String endSection) {
         return blockGraph(montageRef, turn, blocking, endSection, null, null, null);
     }
 
+    /** @param startSection where its montage starts, or null for the start: the opening, and the parry in it */
     static CompoundTag blockGraph(
             String montageRef, Turn turn, String blocking, String endSection, @Nullable String startSection) {
         return blockGraph(montageRef, turn, blocking, endSection, startSection, null, null);
@@ -513,7 +506,7 @@ final class ComboGraphs {
 
     /**
      * @param walkOutEvent the event that walks out of its lowering, or null for a block over as its key goes up
-     * @param raiseSection where a press during the lowering raises it again from — its opening — or null for a press
+     * @param raiseSection where a press during the lowering raises it again from (its opening), or null for a press
      *                     there to reach nothing; with a walk out only
      */
     static CompoundTag blockGraph(
@@ -537,7 +530,7 @@ final class ComboGraphs {
         NodeModel raise = looseTag(model, true, blocking, 2880, 0);
         wire(model, ready, "trueExec", raise, "trigger");
         NodeModel play = InputExample.playMontageAndWait(model, montageRef, 3360, 0);
-        // over as its key goes up, the lowering plays on; alive through it, ending stops it — on both sides
+        // over as its key goes up, the lowering plays on; alive through it, ending stops it, on both sides
         setInputConstant(play, "stopWhenAbilityEnds", walksOut);
         if (walksOut) {
             wire(model, guardMix(model, 3120, 240), "out", play, "rootMotionMixMode");
@@ -586,11 +579,11 @@ final class ComboGraphs {
                 NodeModel marked = setFlag(model, raisedAgain, BLOCKING_VAR, true, 2520, 560);
                 wire(model, marked, "next", released, "trigger");
             }
-            // ⚠️ over as the lowering blends itself out, not once it has: a jump finds no montage to move then, and a
+            // over as the lowering blends itself out, not once it has: a jump finds no montage to move then, and a
             // press would raise a block with no pose. Over, the press starts a new one from its opening
             wire(model, play, "onBlendOut", endAbility(model, new Vector2f(3680, 360)), "trigger");
 
-            // asking to move while it lowers ends it — its montage with it
+            // asking to move while it lowers ends it, its montage with it
             NodeModel asked =
                     addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(480, 960));
             setInputConstant(asked, "eventTag", walkOutEvent);
@@ -605,7 +598,7 @@ final class ComboGraphs {
             wire(model, inEnd, "out", walkOut, "cond");
             wire(model, walkOut, "trueExec", endAbility(model, new Vector2f(1200, 960)), "trigger");
         }
-        // let go before it was ever raised — still waiting behind a skill: there is nothing to lower
+        // let go before it was ever raised (still waiting behind a skill): there is nothing to lower
         wire(model, lowering, "falseExec", cancelAbility(model, new Vector2f(1040, 720)), "trigger");
 
         NodeModel after = sequence(
@@ -624,9 +617,9 @@ final class ComboGraphs {
     }
 
     /**
-     * <b>A blow the block took, played on the block's own montage</b>: a jump to {@code toSection}, when
-     * it is in {@code fromSection} — on the server, which decided the blow was blocked, and on the
-     * player's client, which the server starts this on as well ({@link #reactionSettings}).
+     * A blow the block took, played on the block's own montage: a jump to {@code toSection} when it is in
+     * {@code fromSection}, on the server, which decided the blow was blocked, and on the player's client, which the
+     * server starts this on as well ({@link #reactionSettings}).
      *
      * <pre>
      * Activate ─► Branch(Montage Get Current Section(block) matches from)
@@ -634,15 +627,14 @@ final class ComboGraphs {
      *               └ no ──► End Ability
      * </pre>
      *
-     * <p>⚠️ <b>An ability of its own, not a wait inside the block's.</b> The block is the client's
-     * prediction and the blow is the server's knowledge: the server's copy of the block could hear it and
-     * jump, but the player's would hear nothing — and the jump reaching it in the server's montage record
-     * is taken for one already played, since the hit section leads back into the very loop it is in
-     * ({@code MontageReplication}: a record naming the section before the one a copy is in is old news).
+     * <p>An ability of its own, not a wait inside the block's. The block is the client's prediction and the blow is
+     * the server's knowledge: the server's copy of the block could hear it and jump, but the player's would hear
+     * nothing, and the jump reaching it in the server's montage record is taken for one already played, since the hit
+     * section leads back into the very loop it is in ({@code MontageReplication}: a record naming the section before
+     * the one a copy is in is old news).
      *
-     * <p>Only out of {@code fromSection}: the opening is a raise the hit was not drawn to follow — a blow
-     * landing then is blocked all the same, it only does not reel — and one landing during the reel is
-     * that reel.
+     * <p>Only out of {@code fromSection}: the opening is a raise the hit was not drawn to follow (a blow landing then
+     * is blocked all the same, it only does not reel), and one landing during the reel is that reel.
      */
     static CompoundTag sectionJumpGraph(String montageRef, String fromSection, String toSection) {
         EsAbilityGraph graph = new EsAbilityGraph();
@@ -666,20 +658,20 @@ final class ComboGraphs {
     // ---- nodes ----
 
     /**
-     * How every move looks for what to warp toward — see {@link #aimFunction}. What differs from move to move — its
+     * How every move looks for what to warp toward ({@link #aimFunction}). What differs from move to move (its
      * montage, whose travel says where it would land; the track time that travel is read to, the end of its first warp
-     * window; how far short of a target it stops, on the line back to the body, or where it stands if that is nearer —
+     * window; how far short of a target it stops, on the line back to the body, or where it stands if that is nearer)
      * is what each call gives the function ({@link #callAim}).
      *
-     * @param target         the warp target a thing found is set as, stopped short of — its windows carry the body there
-     * @param face           and the one the thing itself is set as — its windows face the body to it
-     * @param way            the one the point a key asks for is set as, when nothing is found, facing the key's way —
+     * @param target         the warp target a thing found is set as, stopped short of; its windows carry the body there
+     * @param face           the one the thing itself is set as; its windows face the body to it
+     * @param way            the one the point a key asks for is set as when nothing is found, facing the key's way;
      *                       its windows turn the body to that facing and carry it there
      * @param radius         how far from where it would land a target is looked for, blocks
      * @param giveUp         how far away a target may get before it is let go of, blocks
      * @param inputThreshold how much of a movement key counts as a direction asked for
      * @param aheadCone      how far from the body's facing a key may point and still count as no direction at all,
-     *                       degrees — the key that walks it forward, which steers rather than aims
+     *                       degrees: the key that walks it forward steers rather than aims
      */
     record Aim(
             String target,
@@ -691,9 +683,9 @@ final class ComboGraphs {
             float aheadCone) {}
 
     /**
-     * <b>The aim, written once</b> — a local subgraph of the ability's graph ({@link #aimFunction}), Unreal's function —
-     * and the pins of a call of it ({@link #callAim}): its exec in and out, what is each move's own — the montage it reads
-     * its travel off, where it should have landed by, how far short of a thing it stops — and what it gives back,
+     * The aim, written once as a local subgraph of the ability's graph ({@link #aimFunction}, Unreal's function), and
+     * the pins of a call of it ({@link #callAim}): its exec in and out, each move's own inputs (the montage it reads
+     * its travel off, where it should have landed by, how far short of a thing it stops) and what it gives back,
      * whether it found something to aim at ({@link #AIMED_VAR}).
      */
     record AimFunction(
@@ -712,14 +704,14 @@ final class ComboGraphs {
             VariableDeclarationModelBase stopShort) {}
 
     /**
-     * <b>The aim, as a function of the ability's graph</b> — a local subgraph (Unreal's function), written once and
-     * called by every move that aims ({@link #callAim}) with what is its own. It finds what the move's warp windows bend
-     * its travel toward, looked for around <b>where it would land</b> — its own travel to its {@code landsBy}
+     * The aim, as a function of the ability's graph: a local subgraph (Unreal's function), written once and called by
+     * every move that aims ({@link #callAim}) with what is its own. It finds what the move's warp windows bend its
+     * travel toward, looked for around where it would land: its own travel to its {@code landsBy}
      * ({@code Extract Root Motion From Animation}, Unreal's {@code UMotionWarpingUtilities}), laid along the way it is
-     * going: the movement key's, or the body's facing with none held. A dash that flies six blocks looks six blocks out; a
-     * step in place looks in front of the body. It gives back whether it set a target ({@link #AIMED_VAR}).
+     * going, the movement key's or, with none held, the body's facing. A dash that flies six blocks looks six blocks
+     * out; a step in place looks in front of the body. It gives back whether it set a target ({@link #AIMED_VAR}).
      *
-     * <p>⭐ Once, not once per move: copied into every move's branch, the snow sword's moves graph was fifteen of these —
+     * <p>Once, not once per move: copied into every move's branch, the snow sword's moves graph was fifteen of these,
      * a thousand nodes, a megabyte, and an editor that stalled opening it.
      *
      * <pre>
@@ -740,32 +732,32 @@ final class ComboGraphs {
      *
      * <p>Unreal's own idiom, as the sword example's ({@code SwordInputExample.aim}): the ability sets the target before
      * the montage plays and the windows do the rest; the copy the body is steered from aims, and the server warps by
-     * what that copy put in its requests (below).
-     * ⚠️ The key with nothing found still sets a target — the point it would land at, that way, under its own name —
-     * so the move goes the way it was asked to; the facing with nothing found sets none, and the move plays as drawn.
-     * ⚠️ A key within the ahead cone is no direction: it walks the body forward, and with the mouse it steers the move —
-     * a target set that way would pin the travel to the point first looked at, and the aimed play's lock would take the
-     * steering.
+     * what that copy put in its requests (below). The key with nothing found still sets a target (the point it would
+     * land at, that way, under its own name), so the move goes the way it was asked to; the facing with nothing found
+     * sets none, and the move plays as drawn. A key within the ahead cone is no direction: it walks the body forward
+     * and with the mouse steers the move, and a target set that way would pin the travel to the point first looked at
+     * while the aimed play's lock took the steering.
      *
-     * <p>⚠️⚠️ <b>Three names, because each wants its own window.</b> Unreal's {@code Facing} turns toward the target's
-     * location ({@code RootMotionModifier.cpp:534-539}), and a target stopped short of a thing is a point between the
-     * thing and the body ({@code :154-199}): faced, a thing nearer than the stop turns the body's back to it. So the
-     * thing is faced under a name of its own, no offset; and the point a key asks for, which the body ends its travel
-     * on, has no way to it at all there, so its window turns to the target's own facing instead. The stop is no
-     * further than the thing already is: a thing in reach is struck where the body stands, not backed away from.
+     * <p>Three names, because each wants its own window. Unreal's {@code Facing} turns toward the target's location
+     * ({@code URootMotionModifier_Warp::GetTargetRotation}), and a target stopped short of a thing is a point between
+     * the thing and the body ({@code FMotionWarpingTarget::CacheOffset} / {@code RecalculateOffset}): faced, a thing
+     * nearer than the stop turns the body's back to it. So the thing is faced under a name of its own, no offset; and
+     * the point a key asks for, which the body ends its travel on, has no way to it at all there, so its window turns
+     * to the target's own facing instead. The stop is no further than the thing already is: a thing in reach is struck
+     * where the body stands, not backed away from.
      *
-     * <p>⚠️ <b>Not removed when the move ends</b>, only here, as the next aimed move begins, and by the give-up: a
-     * chained move aims before the move it cuts has ended, so an On End that took the targets away would take the new
-     * move's. A target left over from the last move does nothing — no window of a montage not playing reads it.
+     * <p>Not removed when the move ends, only here, as the next aimed move begins, and by the give-up: a chained move
+     * aims before the move it cuts has ended, so an On End that took the targets away would take the new move's. A
+     * target left over does nothing: no window of a montage not playing reads it.
      *
-     * <p>⭐ <b>Only the copy the body is steered from looks</b> — Unreal's way with an aim, whose result the server takes
-     * rather than finding its own (doc 54 §10, the user's ruling of 2026-10-25, "客户端瞄、服务端用"). The steering
-     * client's pick rides the request it simulated with, and is what the server warps by
+     * <p>Only the copy the body is steered from looks: Unreal's way with an aim, whose result the server takes rather
+     * than finding its own (doc 54 §10, the user's ruling of 2026-10-25, "客户端瞄、服务端用"). The steering client's
+     * pick rides the request it simulated with and is what the server warps by
      * ({@code MotionWarpingIntentBlock.hold}); a body no player steers is steered from the server, and looks there.
-     * ⚠️ Each copy used to look for itself, and they picked two ways: the server read the last input of the client's
-     * it had run, a tick behind, and had the enemy where it was rather than where the client drew it — measured, all
-     * eight of a forty-five second fight's aim corrections. What a pick is let go of at — the give-up — is put on the
-     * three names first, on every copy, and the server holds the client's pick to it.
+     * Each copy used to look for itself, and they picked two ways: the server read the client's last input a tick
+     * behind and had the enemy where it was rather than where the client drew it, which accounted for every aim
+     * correction measured in a fight. What a pick is let go of at (the give-up) is put on the three names first, on
+     * every copy, and the server holds the client's pick to it.
      *
      * @return the function, added to {@code model}'s local subgraphs
      */
@@ -848,7 +840,7 @@ final class ComboGraphs {
             lastPin = "next";
         }
 
-        // how far it would carry the body: the length of its travel to the end of its warp windows — with execution
+        // how far it would carry the body: the length of its travel to the end of its warp windows; with execution
         // pins, as Unreal's, so it runs in the line and what it answered is read after
         NodeModel travel = addFunction(
                 model, MotionWarpings.class, "extractRootMotionFromAnimation", new Vector2f(x + 960, y - 120));
@@ -866,18 +858,17 @@ final class ComboGraphs {
         NodeModel reach = addNode(model, VectorNodes.Length.class, new Vector2f(x + 640, y + 600));
         wire(model, travel, MemberNodes.RESULT, reach, "in");
 
-        // ⭐ Where each of the three is let go of, on every copy, before anything is looked for: the steering client's
+        // Where each of the three is let go of, on every copy, before anything is looked for: the steering client's
         // own aim is held to it, and so is the client's aim on the server, which looks for nothing of its own
-        // (MotionWarpingIntentBlock.hold). ⚠️ The give-up for the place too, not the travel to it: a client can already
-        // pick any body that near to go for, so a tighter bound on a place guards nothing — and the bound a server
-        // holds
-        // a pick to is the last aim's until its own copy of this move aims, a frame or two after the client's, which
-        // for a place bounded by the travel would be a lunge's worth too short whenever a dash followed a jab
+        // (MotionWarpingIntentBlock.hold). The give-up for the place too, not the travel to it: a client can already
+        // pick any body that near, so a tighter bound on a place guards nothing; and the bound a server holds a pick
+        // to is the last aim's until its own copy of this move aims, a frame or two after the client's, which for a
+        // place bounded by the travel would be a lunge's worth too short whenever a dash followed a jab
         NodeModel bounded = letGoPast(model, unaimed, "next", aim.target(), aim.giveUp(), x + 1440, y - 120);
         bounded = letGoPast(model, bounded, "next", aim.face(), aim.giveUp(), x + 1680, y - 120);
         letGoPast(model, bounded, "next", aim.way(), aim.giveUp(), x + 1920, y - 120);
 
-        // what is asked for: the movement key, read as the press is — across the ground, so a key that only asks to
+        // what is asked for: the movement key, read as the press is, across the ground, so a key that only asks to
         // rise or sink (flying) is no way to aim
         NodeModel input = addFunction(model, MovementComponent.class, "getLastInputVector", new Vector2f(x, y + 240));
         NodeModel flat = addNode(model, VectorNodes.Flatten.class, new Vector2f(x + 400, y + 360));
@@ -905,9 +896,7 @@ final class ComboGraphs {
         NodeModel asked = addNode(model, AndNode.class, new Vector2f(x + 1040, y + 300));
         wire(model, held, "out", asked, PortIds.in(1));
         wire(model, aside, "out", asked, PortIds.in(2));
-        // ⭐ Looked for where the body is steered from and nowhere else — Unreal's way with an aim, whose result the
-        // server takes rather than finding its own (doc 54 §10). The steering client puts what it found in the request
-        // it simulated with; a body no player steers is steered here, and looks here
+        // looked for only where the body is steered from (see aimFunction)
         NodeModel steered = addNode(model, EsAbilityGraphNodes.IsLocallyControlled.class, new Vector2f(x + 120, y));
         wire(model, sequence, PortIds.out(2), steered, "trigger");
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(x + 240, y));
@@ -920,7 +909,7 @@ final class ComboGraphs {
 
     /**
      * One way of looking: where the move would land along {@code direction}, the nearest living thing but the body
-     * within {@link Aim#radius} of it, followed: carried to and stopped short of, and faced — else, when
+     * within {@link Aim#radius} of it, followed (carried to and stopped short of, and faced); else, when
      * {@code orThere}, the point itself, facing that way.
      */
     private static void lookAlong(
@@ -956,7 +945,7 @@ final class ComboGraphs {
         wire(model, from, fromPin, found, "in");
         wire(model, nearest, "found", found, "cond");
 
-        // stopped short of it — no further than it already is
+        // stopped short of it, no further than it already is
         NodeModel it = addNode(model, EntityInfoNode.class, new Vector2f(x + 800, y + 240));
         wire(model, nearest, "out", it, "target");
         NodeModel there = GraphAuthoring.addBlock(model, it, EntityInfoBlocks.Position.class);
@@ -993,7 +982,7 @@ final class ComboGraphs {
 
     /**
      * {@code Add Or Update Warp Target From Entity(name, the thing found, follow, offset along the line back to the
-     * body)} — what it is let go of at was put on the name before anything was looked for ({@link #letGoPast}).
+     * body)}; what it is let go of at was put on the name before anything was looked for ({@link #letGoPast}).
      *
      * @param offset a node whose {@code out} is the offset, or null for none
      * @return the node, to go on from its {@code next}
@@ -1042,26 +1031,26 @@ final class ComboGraphs {
     }
 
     /**
-     * <b>How a guard walked out of takes the body</b>, for Play Montage And Wait's {@code rootMotionMixMode}: on the
-     * ground, {@code OverrideVelocity}; in the air, Unreal's default {@code OverrideAll}.
+     * How a guard walked out of takes the body, for Play Montage And Wait's {@code rootMotionMixMode}: on the ground,
+     * {@code OverrideVelocity}; in the air, Unreal's default {@code OverrideAll}.
      *
-     * <p>⚠️⚠️ Because the guard stops the body, and under {@code OverrideAll} the mode's proposal — the move key's
-     * intent with it — is replaced whole (Unreal's {@code MixProposedMoves}, {@code MovementMixer.cpp:191-194}): the
-     * animation read "not trying to move" under a key held all along, the locomotion machine went to Idle beneath the
-     * guard, and walking out of it showed the standing legs on a body already walking, for the Idle → Walk crossfade
-     * (user report, 2026-10-04: "先按住方向键，然后按住右键进入格挡，然后松开右键…会出现一小段人物站直的动画，但是人物同时在
-     * 移动"). {@code OverrideVelocity} takes the velocity and the turn and keeps the intent (same file, :200-204), so the
-     * machine stays in Walk under the guard while the key is held, and the walk is there as the guard lets go.
+     * <p>Because the guard stops the body, and under {@code OverrideAll} the mode's proposal, the move key's intent
+     * with it, is replaced whole (Unreal's {@code MixProposedMoves}): the animation read "not trying to move" under a
+     * key held all along, the locomotion machine went to Idle beneath the guard, and walking out of it showed standing
+     * legs on a body already walking for the Idle → Walk crossfade (user report, 2026-10-04:
+     * "先按住方向键，然后按住右键进入格挡，然后松开右键…会出现一小段人物站直的动画，但是人物同时在移动").
+     * {@code OverrideVelocity} takes the velocity and the turn and keeps the intent (same function), so the machine
+     * stays in Walk under the guard while the key is held, and the walk is there as the guard lets go.
      *
      * <p>Only on the ground: Unreal hands a falling body its gravity under root motion for {@code OverrideAll} alone
-     * ({@code MovementModeStateMachine.cpp:326-332}) — a guard raised mid-jump under {@code OverrideVelocity} would hang
-     * there until it was let go.
+     * ({@code UMovementModeStateMachine::OnSimulationTick}); a guard raised mid-jump under {@code OverrideVelocity}
+     * would hang there until it was let go.
      */
     static NodeModel guardMix(CustomGraphModelImpl model, float x, float y) {
         NodeModel grounded =
                 addFunction(model, CharacterMovementComponent.class, "isGrounded", new Vector2f(x - 240, y + 40));
         NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y));
-        // ⚠️ the type option first — see numberSelect; an enum's handle is its class name, as the play's pin is
+        // the type option first (see numberSelect); an enum's handle is its class name, as the play's pin is
         setOption(select, "type", MoveMixMode.class.getName());
         wire(model, grounded, MemberNodes.RESULT, select, "cond");
         setInputConstant(select, "ifTrue", MoveMixMode.OVERRIDE_VELOCITY);
@@ -1086,7 +1075,7 @@ final class ComboGraphs {
         return addFunction(model, AbilityActivation.class, "cancelAbility", at);
     }
 
-    /** Add Loose Gameplay Tag — or, {@code add} false, Remove Loose Gameplay Tag — of {@code tag}, once. */
+    /** Add Loose Gameplay Tag (or, {@code add} false, Remove Loose Gameplay Tag) of {@code tag}, once. */
     static NodeModel looseTag(CustomGraphModelImpl model, boolean add, String tag, float x, float y) {
         NodeModel node = addFunction(
                 model,
@@ -1140,8 +1129,8 @@ final class ComboGraphs {
     }
 
     /**
-     * {@code name = value} after {@code from}, with the value a {@code Not} of its opposite — the graph's
-     * way of writing a bool literal.
+     * {@code name = value} after {@code from}, with the value a {@code Not} of its opposite: the graph's way of writing
+     * a bool literal.
      */
     static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String name, boolean value, float x, float y) {
         return setFlag(model, from, "next", name, value, x, y);
@@ -1177,7 +1166,7 @@ final class ComboGraphs {
         return which;
     }
 
-    /** Send Gameplay Event To Actor({@code event}) — to this body. */
+    /** Send Gameplay Event To Actor({@code event}), to this body. */
     static NodeModel sendEvent(CustomGraphModelImpl model, String event, float x, float y) {
         NodeModel send = addFunction(model, AbilitySystemLibrary.class, "sendGameplayEventToActor", new Vector2f(x, y));
         setInputConstant(send, "eventTag", event);
@@ -1185,8 +1174,8 @@ final class ComboGraphs {
     }
 
     /**
-     * The same, carrying the number {@code from}'s {@code port} answers — as Unreal's payload carries it: Make Gameplay
-     * Event Data's Event Magnitude. What a choice made on one side reaches an ability run on another as
+     * The same, carrying the number {@code from}'s {@code port} answers as Unreal's payload carries it (Make Gameplay
+     * Event Data's Event Magnitude): how a choice made on one side reaches an ability run on another
      * ({@link #sectionFromMagnitude}).
      */
     static NodeModel sendEvent(
@@ -1200,7 +1189,7 @@ final class ComboGraphs {
     }
 
     /**
-     * A {@code Select} over floats. ⚠️ The type option first: both inputs and the output are defined from it, so a
+     * A {@code Select} over floats. The type option first: both inputs and the output are defined from it, so a
      * constant written before it lands on a pin of the wrong type.
      */
     static NodeModel numberSelect(
@@ -1223,7 +1212,7 @@ final class ComboGraphs {
         return node;
     }
 
-    /** {@code Knock Back} on what struck the blow {@code incoming} offers — the zombie, or the arrow, which is not pushed. */
+    /** {@code Knock Back} on what struck the blow {@code incoming} offers: the zombie, or the arrow, which is not pushed. */
     static NodeModel knockBack(CustomGraphModelImpl model, NodeModel incoming, float strength, float x, float y) {
         NodeModel push = addFunction(model, CombatLibrary.class, "knockBack", new Vector2f(x, y));
         wire(model, incoming, "causer", push, "actor");
@@ -1231,7 +1220,7 @@ final class ComboGraphs {
         return push;
     }
 
-    /** Minecraft's {@code Play Sound} at {@code at} in {@code level}, for everyone near — the server's. */
+    /** Minecraft's {@code Play Sound} at {@code at} in {@code level}, for everyone near: the server's. */
     static NodeModel sound(
             CustomGraphModelImpl model,
             NodeModel level,

@@ -51,8 +51,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The Wither Queen's keys</b>: which press is which row of the combo table, and the script that
- * tells the ability system so.
+ * The Wither Queen's keys: which press is which row of the combo table, and the script that tells the ability system
+ * so.
  *
  * <pre>
  *   left mouse    attack — tapped, or held past {@value #HOLD_SECONDS} s
@@ -64,35 +64,28 @@ import org.joml.Vector2f;
  *                 pressed with left or right held, a parry to that side
  * </pre>
  *
- * <h2>A row of the table is an input action</h2>
+ * <p>A row of the table is an input action: ten of them, each a key with a Tap or a Hold trigger, the modifier rows
+ * Chorded on a modifier action — Unreal's Enhanced Input, where "hold sprint and tap attack" is decided in that engine
+ * too. The script only passes each one on as its Gameplay Event; which ability that starts is the abilities' business
+ * ({@link AresMoves}). So the server never needs to know which modifiers were held: the event already says which row.
  *
- * <p>Ten of them, each a key with a Tap or a Hold trigger, the modifier rows Chorded on a modifier
- * action — Unreal's Enhanced Input, which is where "hold sprint and tap attack" is decided in that
- * engine too. The script does nothing but pass each one on as its Gameplay Event; which ability that
- * starts is the abilities' business ({@link AresMoves}). So the server never needs to know which
- * modifiers were held: the event it is sent already says which row it was.
+ * <p>The modifiers are the physical keys, not the built-in Sprint and Sneak, which read vanilla's {@code key.sprint}
+ * and {@code key.sneak}: with vanilla's Sprint or Sneak set to Toggle those say "held" from one press to the next, and
+ * every tap after one press of ctrl would have been the dash. Sprinting itself still goes through the built-in action,
+ * so the player's toggle still toggles it.
  *
- * <p>⚠️ <b>The modifiers are the physical keys</b>, not the built-in Sprint and Sneak, which read
- * vanilla's {@code key.sprint} and {@code key.sneak} — and with vanilla's Sprint or Sneak set to
- * Toggle, those say "held" from one press to the next. Every tap after one press of ctrl would have
- * been the dash. Sprinting itself still goes through the built-in action, so the player's toggle
- * still toggles it.
+ * <p>Tap and Hold share their threshold ({@value #HOLD_SECONDS} s), so every press is exactly one of them: let go
+ * before it and it was a tap, hold to it and it is a hold. A tap therefore fires as the key comes up, not as it goes
+ * down — the cost of one key meaning two moves, and Unreal's too.
  *
- * <p>⚠️ Tap and Hold <b>share their threshold</b> ({@value #HOLD_SECONDS} s), so every press is exactly
- * one of them: let go before it and it was a tap, hold to it and it is a hold. A tap therefore fires
- * as the key comes up, not as it goes down — the cost of one key meaning two moves, and Unreal's too.
+ * <p>The chord blockers are written here by {@link #bindKey}, in Unreal's order, where Unreal injects them itself
+ * ({@code IEnhancedInputSubsystemInterface::InjectChordBlockers}: every mapping on the same key after a chorded one is
+ * blocked by it); this runtime does not. One difference, kept on purpose: Unreal's blocker watches the chorded action,
+ * this one the modifier. A tap fires for one frame and a chord here reads the other action's state from the frame
+ * before, so a blocker watching a tap would miss it, where the held modifier is there for every frame of the press.
+ * Holding sprint therefore silences the plain row for as long as it is held, which is what the table asks for anyway.
  *
- * <p>⚠️ <b>The chord blockers are written here</b>, where Unreal adds them itself
- * ({@code IEnhancedInputSubsystemInterface::InjectChordBlockers}, {@code EnhancedInputSubsystemInterface
- * .cpp:579-611}: every mapping on the same key <i>after</i> a chorded one is blocked by it). This
- * runtime does not inject them, so {@link #bindKey} does, in the same order. One difference, kept on
- * purpose: Unreal's blocker watches the <b>chorded action</b>, this one the <b>modifier</b>. A tap fires
- * for one frame, and a chord here reads the other action's state from the frame before — so a blocker
- * watching a one-frame tap would miss it, where the held modifier is there for every frame of the
- * press. Holding sprint therefore silences the plain row for as long as it is held, which is what the
- * table asks for anyway.
- *
- * <p>⚠️ G, not F: F is vanilla's swap-hands, and nothing here can stop vanilla hearing it.
+ * <p>G, not F: F is vanilla's swap-hands, and nothing here can stop vanilla hearing it.
  */
 public final class AresWitherQueenInput {
 
@@ -285,12 +278,11 @@ public final class AresWitherQueenInput {
      * [Cancel]  Started  ─► Input Cancel       (right button, likewise)
      * </pre>
      *
-     * <p>⚠️ No montage in it, no RPC, no state: everything a move does is its ability's.
+     * <p>No montage in it, no RPC, no state: everything a move does is its ability's.
      *
-     * <p>⭐ <b>The block comes back up by itself</b> while the key stays down. A swing or a dodge made
-     * out of it cuts it, as it should; when that is over and nothing is acting, the held key raises a
-     * new block — the key's every frame while held, gated on {@link AresMoves#ACTING} so it presses at
-     * most once per gap.
+     * <p>The block comes back up by itself while the key stays down. A swing or a dodge made out of it cuts it, as it
+     * should; when that is over and nothing is acting, the held key raises a new block — Triggered fires every frame
+     * the key is held, and gated on {@link AresMoves#ACTING} it presses at most once per gap.
      */
     private static CompoundTag script(
             Map<String, String> actions, String dodge, String block, String confirm, String cancel) {
@@ -301,7 +293,7 @@ public final class AresWitherQueenInput {
         NodeModel setMove = GraphAuthoring.addMovementInput(model, new Vector2f(320, 0), CharacterIntentBlock.MOVE);
         wire(model, move, "triggered", setMove, "trigger");
         wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
-        // ⚠️ no event for a move in its recovery to hear any more: its montage's Input Lock Window ends it on the walk
+        // nothing here tells a move in its recovery that she walks: its montage's Input Lock Window ends it on the walk
         // itself (ComboGraphs.lockWindow), whoever asks the body to move
 
         InputExample.inputEvent(model, BuiltinInputs.JUMP, 200, CharacterIntentBlock.JUMP);
@@ -379,11 +371,10 @@ public final class AresWitherQueenInput {
     }
 
     /**
-     * <b>Which way the move keys point, as the dodge's section number</b> — 0 forward, 1 back, 2 left,
-     * 3 right ({@link AresMoves#DODGE_SECTIONS}): the harder-pushed axis picks the pair, its sign the
-     * one of the pair; with nothing held it is back, the one way a player who pressed dodge alone can
-     * be taken to mean. Counting instead of naming, because a number is what an event's magnitude carries to the
-     * server.
+     * Which way the move keys point, as the dodge's section number — 0 forward, 1 back, 2 left, 3 right
+     * ({@link AresMoves#DODGE_SECTIONS}): the harder-pushed axis picks the pair, its sign the one of the pair; with
+     * nothing held it is back, the one way a player who pressed dodge alone can be taken to mean. A number, not a name,
+     * because a number is what an event's magnitude carries to the server.
      */
     private static NodeModel dodgeDirection(CustomGraphModelImpl model, float x, float y) {
         NodeModel value = addNode(model, EsInputNodes.GetActionValue.class, new Vector2f(x, y));
@@ -419,8 +410,8 @@ public final class AresWitherQueenInput {
     }
 
     /**
-     * <b>Which side the move keys point</b>, for the parry: 2 left, 3 right — the dodge's numbers — or 0
-     * with neither held. Forward and back do not count: pressed with them it is the block.
+     * Which side the move keys point, for the parry: 2 left, 3 right — the dodge's numbers — or 0 with neither held.
+     * Forward and back do not count: pressed with them it is the block.
      */
     private static NodeModel sideOf(CustomGraphModelImpl model, float x, float y) {
         NodeModel value = addNode(model, EsInputNodes.GetActionValue.class, new Vector2f(x, y));

@@ -11,16 +11,15 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 
 /**
- * <b>The leash, drawn instead of written</b> — the worked example for a
+ * The leash, drawn instead of written: the worked example for a
  * {@link com.lowdragmc.entitystudio.core.movement.turn.GraphTurnGenerator}.
  *
- * <p>It reproduces {@code LeashedTurnGenerator} exactly, out of nodes, with the same two exposed
- * variables — so the pair is the answer to "can a turning rule really be authored, or is Java the
- * only way". Unreal ships the same pair of routes and for the same reason:
- * {@code ULinearTurnGenerator} is C++ and {@code UBlueprintableTurnGenerator} is
- * <i>"Base class for blueprint-implemented turn generators"</i> ({@code ModularMovement.h:85-92}).
+ * <p>It reproduces {@code LeashedTurnGenerator} out of nodes, with the same two exposed variables, so the pair answers
+ * "can a turning rule really be authored, or is Java the only way". Unreal ships the same pair of routes for the same
+ * reason: {@code ULinearTurnGenerator} is C++ and {@code UBlueprintableTurnGenerator} is "Base class for
+ * blueprint-implemented turn generators" ({@code ModularMovement.h}).
  *
- * <h2>The rule, in one block</h2>
+ * <p>The rule, in one block:
  *
  * <pre>{@code   diff    = wrap(target_yaw - yaw)          the shortest arc to where we want to face
  *   step    = heading_rate * delta_seconds   as far as the rate may carry us this tick
@@ -30,26 +29,22 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
  *   extra   = slack - clamp(slack, -leash, +leash)
  *   ANGULAR_YAW = (turn + extra) / delta_seconds}</pre>
  *
- * <p>⭐ {@code extra} is the whole leash and it needs no branch: inside the leash the clamp returns
- * {@code slack} itself and the difference is zero, outside it the clamp stops at the edge and the
- * difference is exactly the overshoot. Written with a comparison and a {@code Select} instead it is
- * three more nodes and the same numbers — the clamp <b>is</b> the condition.
+ * <p>{@code extra} is the whole leash and needs no branch: inside the leash the clamp returns {@code slack} itself and
+ * the difference is zero; outside, the clamp stops at the edge and the difference is the overshoot. A comparison and a
+ * {@code Select} would be three more nodes for the same numbers: the clamp is the condition.
  *
- * <h2>⚠️ Two differences from the Java one, both deliberate</h2>
+ * <p>Two differences from the Java one, both deliberate:
  *
  * <ul>
- *   <li><b>No {@code LOOK} check.</b> {@code LeashedTurnGenerator} skips the leash entirely when
- *       nothing is steering the body, because the request's yaw is then the body's own facing
- *       standing in for a controller's. A movement graph has {@code flags} as a number and no node
- *       that tests a bit in it, so this drawing cannot ask. On a player's prefab that changes
- *       nothing — a steered body always carries {@code LOOK} — and on a mob it means the drawing
- *       leashes the body to where it was <i>before</i> its own turn, which slows a big turn down.
- *       It is the honest limit of the graph route today, and the reason to say it here rather than
- *       to quietly ship a drawing that behaves differently from the class it claims to copy.</li>
- *   <li><b>Pitch and roll are left alone</b> rather than snapped. A graph that says nothing about
- *       them proposes zero for them, which is "do not turn"; the class snaps them, which is
- *       Unreal's default. Nothing in this repository tips or banks, so the two agree in practice.
- *       </li>
+ *   <li>No {@code LOOK} check. {@code LeashedTurnGenerator} skips the leash when nothing is steering the body, because
+ *       the request's yaw is then the body's own facing standing in for a controller's. A movement graph has
+ *       {@code flags} as a number and no node that tests a bit in it, so this drawing cannot ask. On a player's
+ *       prefab that changes nothing (a steered body always carries {@code LOOK}); on a mob the drawing leashes the
+ *       body to where it was before its own turn, which slows a big turn down. The honest limit of the graph route
+ *       today, said here rather than shipped quietly.</li>
+ *   <li>Pitch and roll are left alone rather than snapped. A graph that says nothing about them proposes zero, which
+ *       is "do not turn"; the class snaps them, which is Unreal's default. Nothing in this repository tips or banks,
+ *       so the two agree in practice.</li>
  * </ul>
  */
 public final class LeashTurnExample {
@@ -72,15 +67,15 @@ public final class LeashTurnExample {
     }
 
     /**
-     * @param leash       the authored default for {@link #LEASH}; an author overrides it on the
-     *                    generator's own row, which is what {@code TurnGeneratorRows} draws
+     * @param leash       the authored default for {@link #LEASH}; an author overrides it on the generator's own row,
+     *                    which is what {@code TurnGeneratorRows} draws
      * @param headingRate the authored default for {@link #HEADING_RATE}
      */
     public static MoveGraphDocument graph(float leash, float headingRate) {
-        // ⚠️ The mix mode, priority, duration and finish velocity on the Proposed node are all
-        // IGNORED here: a turn generator reads the angular thirds of the result and nothing else
-        // (GraphTurnGenerator). They are on that node because a movement graph is normally an
-        // authored layered move — this drawing is the same graph type doing a second job.
+        // The mix mode, priority, duration and finish velocity on the Proposed node are ignored here: a turn
+        // generator reads the angular thirds of the result and nothing else (GraphTurnGenerator). They are on that
+        // node because a movement graph is normally an authored layered move; this is the same graph type doing a
+        // second job.
         MoveGraphDocument document = new MoveGraphDocument()
                 .declare(MoveGraphDocument.Var.of(LEASH, VarType.FLOAT, leash))
                 .declare(MoveGraphDocument.Var.of(HEADING_RATE, VarType.FLOAT, headingRate));
@@ -127,8 +122,8 @@ public final class LeashTurnExample {
         NodeModel slack = add(model, ExprEditorNodes.WrapDegrees.class, 140, 200);
         GraphAuthoring.wire(model, ahead, "out", slack, "in");
 
-        // ---- extra = slack - clamp(slack, -leash, leash): zero inside the leash, the overshoot
-        // outside it. ⭐ No branch: the clamp IS the condition.
+        // ---- extra = slack - clamp(slack, -leash, leash): zero inside the leash, the overshoot outside it; the
+        // clamp is the condition
         NodeModel leashVar = add(model, GetVariableEditorNodes.GetFloat.class, -20, 360);
         GraphAuthoring.setOption(leashVar, "var", LEASH);
         NodeModel negLeash = add(model, ExprEditorNodes.Mul.class, 140, 420);
@@ -144,9 +139,8 @@ public final class LeashTurnExample {
 
         // ---- ANGULAR_YAW = (turn + extra) / dt ----
         //
-        // ⚠️ A RATE, not an angle. Every proposal in this system is per second and the solver
-        // multiplies by the slice — a drawing that handed over the angle would turn the body by
-        // one twentieth of it and read as a leash that barely pulls.
+        // A rate, not an angle: every proposal is per second and the solver multiplies by the slice, so a drawing
+        // that handed over the angle would turn the body by a twentieth of it, a leash that barely pulls.
         NodeModel total = add(model, ExprEditorNodes.Add.class, 620, 80);
         GraphAuthoring.wire(model, turn, "out", total, "a");
         GraphAuthoring.wire(model, extra, "out", total, "b");

@@ -12,12 +12,12 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * Blend — Unreal's Two Way Blend ({@code UAnimGraphNode_TwoWayBlend}): {@code lerp(A, B, alpha)}, with what Unreal's
- * Details shows for it —
+ * Blend: Unreal's Two Way Blend ({@code UAnimGraphNode_TwoWayBlend}), {@code lerp(A, B, alpha)}, with what Unreal's
+ * Details shows for it:
  * <ul>
- *   <li><b>Settings</b>: the alpha's input type and the chosen recipe's rows — a number through Scale Bias and its
- *       clamp, a switch faded by Blend Settings, or a named curve ({@link AlphaRows}, the skeletal controls' own);</li>
- *   <li><b>Option</b>: Reset Child On Activation and Always Update Children.</li>
+ *   <li>Settings: the alpha's input type and the chosen recipe's rows (a number through Scale Bias and its clamp, a
+ *       switch faded by Blend Settings, or a named curve; {@link AlphaRows}, the skeletal controls' own);</li>
+ *   <li>Option: Reset Child On Activation and Always Update Children.</li>
  * </ul>
  * The pin follows the input type: Alpha for a number, Enabled for a switch, none for a curve.
  */

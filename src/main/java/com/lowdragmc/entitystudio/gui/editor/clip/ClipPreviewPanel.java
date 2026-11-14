@@ -48,26 +48,20 @@ import org.joml.Vector3f;
 /**
  * The clip editor's viewport — Persona's Preview Scene, one per open clip.
  *
- * <p>It owns its own {@link ESObject} tree, instantiated from the mesh and skeleton the
- * {@link ClipEditorState}'s two preview references name, and drives that tree's own
- * {@link AnimationComponent} from the <b>live, unsaved</b> document via
+ * <p>It owns its own {@link ESObject} tree, built from the preview subject and skeleton the {@link ClipEditorState}
+ * names, and drives that tree's own {@link AnimationComponent} from the live, unsaved document via
  * {@link AnimationComponent#setLiveClip}. Nothing here reads the open prefab.
  *
- * <p><b>A {@link SceneEditor}, not a bare {@link com.lowdragmc.lowdraglib2.gui.ui.elements.Scene}</b>
- * — unlike the blueprint's preview. The difference is the transform gizmo: posing a bone in the
- * viewport and keying it is a thing a clip editor does and a blueprint editor does not, and the
- * gizmo needs the scene-object mirror ({@link PrefabSceneAdapter}) that only the scene editor has.
- * The mirror also brings rendering and per-frame advancement with it, so this class has no draw
- * hook of its own.
+ * <p>A {@link SceneEditor}, not a bare {@link com.lowdragmc.lowdraglib2.gui.ui.elements.Scene} as the blueprint's
+ * preview is, because of the transform gizmo: a clip editor poses bones in the viewport and keys them, and the gizmo
+ * needs the scene-object mirror ({@link PrefabSceneAdapter}) only the scene editor has. The mirror also brings
+ * rendering and per-frame advancement, so this class has no draw hook of its own for the tree.
  */
 public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview {
 
     /**
-     * No source ref can equal this, so the first tick always builds — including for {@code ""}.
-     *
-     * <p>⚠️ Written as an escape, not as the character. It was a raw NUL byte in the file, which
-     * compiles and runs correctly and makes the whole source file <b>binary</b> to git, grep and
-     * every diff viewer — a reviewer sees "Binary files differ" instead of the change.
+     * No source ref can equal this, so the first tick always builds, including for {@code ""}. Written as an escape:
+     * a raw NUL byte compiles fine but makes the source file binary to git, grep and every diff viewer.
      */
     private static final String NEVER_BUILT = "\u0000";
 
@@ -146,37 +140,28 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         TrackedDummyWorld level = new TrackedDummyWorld();
         effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
-        // ⚠️ A wireframe ground plane, not a floor made of concrete blocks. The blend space and
-        // blueprint previews both draw PreviewGrid; a checkerboard of real blocks made this one the
-        // odd viewport out, and it put a lit, shadowed, world-shaded surface under a model that is
-        // being judged on its silhouette.
+        // A wireframe ground plane (PreviewGrid, as the blend space and blueprint previews draw), not a floor of
+        // real blocks, which put a lit, shaded surface under a model being judged on its silhouette.
         //
-        // ⚠️⚠️ Through setBeforeWorldRender, and BOTH halves of that matter.
-        //
-        // Not `renderer.setAfterWorldRender`: Scene.createScene has already claimed that slot for
-        // `renderBlockOverLay` (Scene:267), which is what ends by calling the scene's own
-        // afterWorldRender — which is what SceneEditor hangs its entire scene-object pass on. Taking
-        // it silently stopped every object in the viewport from being drawn or advanced, so nothing
-        // animated and no notify ever fired, with no error anywhere.
-        //
-        // Not `scene.setAfterWorldRender` either, for the same reason from the other end: that one
-        // is SceneEditor's. Before is free, and drawing the ground before the model is what the
-        // blueprint preview wants anyway — the model's translucent passes then sort over it.
+        // Through setBeforeWorldRender, and both alternatives are wrong. Not `renderer.setAfterWorldRender`:
+        // Scene.createScene has claimed that slot for `renderBlockOverLay`, which ends by calling the scene's own
+        // afterWorldRender, where SceneEditor hangs its whole scene-object pass; taking it silently stopped every
+        // object in the viewport from being drawn or advanced, so nothing animated and no notify fired. Not
+        // `scene.setAfterWorldRender` either: that one is SceneEditor's. Before is free, and drawing the ground
+        // first lets the model's translucent passes sort over it.
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
-        // ⚠️ One invisible block, purely so there IS a core. The world renderer skips its pass
-        // entirely when nothing is registered, and that pass is where renderBlockOverLay — and so
-        // the whole scene-object pass above — is invoked from. The position is left as air, so the
-        // core renders nothing; see the blueprint preview, which needs no core because it draws its
-        // tree by hand rather than through scene objects.
+        // One invisible block, purely so there is a core: the world renderer skips its pass entirely when nothing
+        // is registered, and that pass is where renderBlockOverLay, and so the scene-object pass above, is invoked
+        // from. The position is left as air, so the core renders nothing. (The blueprint preview needs no core: it
+        // draws its tree by hand rather than through scene objects.)
         sceneEditor.scene.setRenderedCore(List.of(new BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
         adapter.setAfterFrame(this::onFrame);
         // the rig's bones through the body while the skeleton tree is on one of them
         adapter.setOverlay(this::drawSkeleton);
         addChild(sceneEditor);
-        // ⚠️ In the SCENE EDITOR's own header, not in a bar of this panel's own. It already has one,
-        // with the projection selector in it and the gizmo toggles below — a second strip above it
-        // was a second place to look for controls of the same viewport.
+        // In the scene editor's own header (projection selector in it, gizmo toggles below), not a bar of this
+        // panel's own: a second strip was a second place to look for controls of the same viewport.
         buildViewportActions(sceneEditor.topBar);
         ViewAxes.attachTo(sceneEditor.scene);
         PreviewStatsOverlay.attachTo(
@@ -188,37 +173,31 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * <b>Key</b> and <b>Reset</b>, and a count of what is waiting for them — appended to the scene
-     * editor's own header, hard right.
+     * Key and Reset, and a count of what is waiting for them, appended hard right to the scene editor's own header.
      *
-     * <p>⚠️ <b>No Move / Rotate / Scale toggles, and no bar of our own.</b> There were three
-     * letter-toggles here once, under a comment claiming LDLib2 has no gizmo glyphs. It has them —
-     * {@code Icons.TRANSFORM_TRANSLATE/ROTATE/SCALE} — and {@code SceneEditor.initGizmos()} already
-     * builds that exclusive toggle group with a local/global toggle beside it. What was left after
-     * deleting them was a strip holding three things, sitting above a header that already existed.
+     * <p>No Move / Rotate / Scale toggles here: LDLib2 has the glyphs ({@code Icons.TRANSFORM_TRANSLATE/ROTATE/SCALE})
+     * and {@code SceneEditor.initGizmos()} already builds that exclusive toggle group, with a local/global toggle
+     * beside it. Three letter-toggles once sat here under a comment claiming LDLib2 had no gizmo glyphs.
      *
-     * <p>⚠️ Buttons take NO layout override. {@code Button}'s constructor already sets height 14,
-     * padding 2, justify CENTER and {@code adaptiveWidth} on its text, so a bare one is exactly
-     * "14 tall, as wide as its label". The header is 16 tall, so they are asked for 14 explicitly
-     * rather than overflowing it.
+     * <p>Buttons take no layout override but the height: {@code Button}'s constructor already sets height 14,
+     * padding 2, justify CENTER and {@code adaptiveWidth} on its text, so a bare one is 14 tall and as wide as its
+     * label. The header is 16 tall, so they are asked for 14 explicitly rather than overflowing it.
      */
     private void buildViewportActions(UIElement header) {
         UIElement spacer = new UIElement();
         spacer.layout(l -> l.flex(1));
 
-        // how many bones are waiting to be keyed — without it, "I moved something" and "I moved
-        // nothing" look identical the moment the cursor leaves the bone
+        // how many bones are waiting to be keyed: without it, "I moved something" and "I moved nothing" look
+        // identical the moment the cursor leaves the bone
         Label posed = new Label();
         posed.setId("es_clip_posed_count");
         posed.bindDataSource(SupplierDataSource.of(() -> Component.translatable("es.clip.posed_count", posedCount())));
-        // ⚠️ textAlignVertical, not just alignItems on the row. A Label draws its text at the TOP
-        // of whatever box it is given unless told otherwise, so a full-height label reads as sitting
-        // above the buttons beside it.
+        // textAlignVertical, not just alignItems on the row: a Label draws its text at the top of whatever box it
+        // is given, so a full-height label reads as sitting above the buttons beside it
         posed.textStyle(style -> style.textColor(ColorPattern.YELLOW.color).textAlignVertical(Vertical.CENTER));
         posed.layout(l -> l.width(58).heightPercent(100));
-        // ⚠️ The tick listener is on the HEADER, not on the label. A hidden element stops receiving
-        // ticks, so a label that hides itself can never decide to come back — it went dark on the
-        // first frame (nothing posed yet) and stayed dark forever, which reads as "I moved nothing".
+        // The tick listener is on the header, not the label: a hidden element stops receiving ticks, so a label
+        // that hides itself never comes back (it went dark on the first frame, nothing posed yet, for good).
         header.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
 
         Button key = new Button();
@@ -235,8 +214,8 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
                 .layout(l -> l.height(14));
         reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
 
-        // ⚠️ One button rather than a switch each: this header already holds two selectors and two
-        // buttons, and switches with labels overlapped into a smear — see PreviewOptionsMenu
+        // One button rather than a switch each: this header already holds two selectors and two buttons, and
+        // switches with labels overlapped into a smear (see PreviewOptionsMenu)
         header.addChildren(
                 rootMotionProcessSelector(),
                 rootMotionShowSelector(),
@@ -262,8 +241,8 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
      * selected bone in the viewport the same way; here it also says which bone the gizmo is on.
      */
     private void drawSkeleton(PoseStack poseStack, MultiBufferSource buffers) {
-        // ⚠️ Before the Bones switch is consulted: the selected Attack Window's volume is not part of
-        // the skeleton drawing and must not be hidden with it
+        // Before the Bones switch is consulted: the selected Attack Window's volume is not part of the skeleton
+        // drawing and must not be hidden with it
         PreviewAttackVolume.draw(poseStack, buffers, gizmoTarget);
         String focused = state.focusedJoint();
         Skeleton rig = skeleton();
@@ -280,13 +259,10 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * Unreal's two root motion viewport radio groups, as the two selectors this toolkit has
-     * ({@code AnimViewportShowCommands.cpp:18-24}).
-     *
-     * <p>They sit at the <b>left</b> of the header, beside the projection selector that is already
-     * there — these say what the viewport is doing, while Key / Reset on the right act on the clip.
-     * Grouping them by what they affect rather than by what they look like is the same reason the
-     * gizmo toggles were deleted from here and left on {@code SceneEditor.gizmoBar}.
+     * Unreal's two root motion viewport radio groups ({@code FAnimViewportShowCommands}), as the two selectors this
+     * toolkit has. They sit at the left of the header beside the projection selector, since they say what the
+     * viewport is doing, while Key / Reset on the right act on the clip: grouped by what they affect, as the gizmo
+     * toggles are left on {@code SceneEditor.gizmoBar}.
      */
     private UIElement rootMotionProcessSelector() {
         return new Selector<RootMotionPreview.Process>()
@@ -330,16 +306,13 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * The travel curve, drawn on the ground — Unreal's {@code VisualizeRootMotionTrajectory}.
+     * The travel curve, drawn on the ground — Unreal's {@code VisualizeRootMotionTrajectory}. The importer lifts a
+     * clip's horizontal travel out of the pose, so without a line on the floor "walks across the room" and "walks on
+     * the spot" are the same picture.
      *
-     * <p><b>This is the whole point of the feature.</b> The importer lifts a clip's horizontal
-     * travel out of the pose, so the preview plays on the spot no matter how far the clip moves.
-     * Without a line on the floor, "walks across the room" and "walks on the spot" are the same
-     * picture, and the curve that tells them apart is in the file where nobody can see it.
-     *
-     * <p>Drawn from the curve rather than from where the mesh ends up, deliberately: it is then
-     * still the answer when {@link RootMotionPreview.Process#IGNORE} is selected and the mesh is not
-     * moving at all, which is the default and the case that needed the line most.
+     * <p>Drawn from the curve rather than from where the mesh ends up, deliberately: it is then still the answer when
+     * {@link RootMotionPreview.Process#IGNORE} is selected and the mesh does not move at all, the case that needed
+     * the line most.
      */
     private void drawRootMotionTrajectory(PoseStack poseStack, MultiBufferSource buffers) {
         if (state.rootMotionShow() != RootMotionPreview.Visualize.TRAJECTORY) {
@@ -376,7 +349,7 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
                 TRAJECTORY_HEAD_COLOR);
     }
 
-    /** ⚠️ The lines shader reads the normal as the line DIRECTION — see {@code PreviewGrid.vertex}. */
+    /** The lines shader reads the normal as the line direction — see {@code PreviewGrid.vertex}. */
     private static void trajectoryVertex(
             VertexConsumer consumer, PoseStack.Pose pose, Vector3f from, Vector3f to, int color) {
         Vector3f direction = new Vector3f(to).sub(from);
@@ -393,12 +366,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * Moves the preview by the clip's extracted travel — Unreal's {@code ProcessRootMotion*}.
-     *
-     * <p>Applied to the preview <b>root object</b> rather than pushed back onto the root joint's
-     * pose: the pose is what the author is editing and what Key writes, and writing travel into it
-     * here would make the gizmo, the Details rows and the bake all see a bone that has been moved by
-     * the viewport's display setting.
+     * Moves the preview by the clip's extracted travel — Unreal's {@code ProcessRootMotion*}. Applied to the preview
+     * root object rather than the root joint's pose: the pose is what the author edits and Key writes, and travel
+     * written into it would make the gizmo, the Details rows and the bake see a bone moved by a display setting.
      */
     private void applyRootMotionToPreview() {
         ESObject root = previewRoot;
@@ -406,8 +376,8 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         if (root == null || current == null) {
             return;
         }
-        // ⚠️ getTime(), not state.playhead(). The playhead is normalized for the ruler's benefit;
-        // lap counting needs the raw monotonic clock — see RootMotionPreview.offset.
+        // getTime(), not state.playhead(): the playhead is normalized for the ruler, and lap counting needs the raw
+        // monotonic clock (see RootMotionPreview.offset)
         float raw = current.getTime();
         root.transform()
                 .localPosition(RootMotionPreview.offset(
@@ -444,12 +414,12 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
 
     private void tick() {
         state.decayFiredNotifies();
-        // The rig resolves lazily, a frame or two after the preview is built, and the additive bake
-        // needs it for a correction on a joint the animation does not animate. Set every tick and
-        // compared by identity, so this is one reference check until the model actually changes.
+        // The rig resolves lazily, a frame or two after the preview is built, and the additive bake needs it for a
+        // correction on a joint the animation does not animate. Set every tick; the bake cache compares it by
+        // identity, so this costs one reference check until the model changes.
         state.document.setBakeSkeleton(skeleton());
-        // one string for two references, so "did either change" is one compare. A ref can never
-        // contain a newline — it is a resource path — so the pair round-trips unambiguously.
+        // one string for two references, so "did either change" is one compare; a ref is a resource path and
+        // never contains a newline
         String rig = state.previewSubject() + "\n" + state.previewSkeletonRef();
         if (!rig.equals(builtFrom)) {
             builtFrom = rig;
@@ -466,12 +436,11 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     /**
      * Once per drawn frame, right after the adapter advanced the tree — not on the UI tick.
      *
-     * <p>PrefabSceneAdapter's per-frame walk advances the component — an editor document is on
-     * neither ESLevelRuntime nor ESFrameDriver, so the adapter is what pumps it, and
-     * AnimationComponent.updateFrame is where the time lands. The playhead follows the component
-     * rather than the other way round, or the two would fight over one number; and it follows it
-     * <b>per frame</b>, because a playhead moved on the 20 Hz tick over a viewport redrawing at the
-     * monitor's rate stepped seven frames at a time.
+     * <p>An editor document is on neither ESLevelRuntime nor ESFrameDriver, so PrefabSceneAdapter's per-frame walk is
+     * what advances the component (AnimationComponent.updateFrame is where the time lands). The playhead follows the
+     * component rather than the other way round, or the two would fight over one number; and it follows per frame,
+     * because a playhead moved on the 20 Hz tick over a viewport redrawing at the monitor's rate stepped seven frames
+     * at a time.
      */
     private void onFrame() {
         reconcileGizmo();
@@ -480,8 +449,8 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
             return;
         }
         if (state.isPlaying()) {
-            // NORMALISED, because a looping clip's playhead is raw monotonic time and keeps
-            // counting past the duration — the ruler would show it stuck at the end forever.
+            // normalised: a looping clip's component time keeps counting past the duration, and the ruler would show
+            // it stuck at the end
             state.setPlayhead(state.document.toAsset().normalizeTime(current.getTime()));
             if (!current.isPlaying()) {
                 state.setPlaying(false); // a non-looping clip ran out and stopped itself
@@ -489,19 +458,19 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         } else {
             current.setTime(state.playhead());
         }
-        // AFTER the playhead is settled for this frame, or LOOP integrates against last frame's
-        // time and the travel lags the pose by one frame at every speed.
+        // after the playhead is settled for this frame, or LOOP integrates against last frame's time and the travel
+        // lags the pose by one frame at every speed
         applyRootMotionToPreview();
-        // a looping clip's playhead wraps rather than counting on, so a jump backwards while
-        // playing is the clip coming round — the same signal the montage preview reads
+        // a looping clip's playhead wraps, so a jump backwards while playing is the clip coming round (the same
+        // signal the montage preview reads)
         if (state.isPlaying() && state.playhead() + 1e-4f < lastPlayhead) {
             fxScrub.looped(state.clearFxOnLoop());
         }
         lastPlayhead = state.playhead();
-        // ⚠️ After the tree's frame, which is where the notify dispatch spawned whatever the new
-        // playhead opened, aged zero: the replay clears that too and puts back what the moment
-        // calls for. The document's version is part of the trigger, so an effect notify moved with
-        // the gizmo or edited in the Details pane updates without touching the timeline.
+        // After the tree's frame, where the notify dispatch spawned whatever the new playhead opened, aged zero: the
+        // replay clears that too and puts back what the moment calls for. The document's version is part of the
+        // trigger, so an effect notify moved with the gizmo or edited in the Details pane updates without touching
+        // the timeline.
         fxScrub.follow(
                 state.scrubFx(),
                 state.isPlaying(),
@@ -537,17 +506,11 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     });
 
     /**
-     * A delivery the preview just made, back to the document object the timeline drew.
-     *
-     * <p>Matched on name, track, time <b>and</b> duration rather than by index: {@code toAsset}
-     * happens to build the event array in notify order today, and a highlight that lights the wrong
-     * marker the day it stops doing so would be a very quiet lie. Two notifies that genuinely agree
-     * on all four light together, which is the honest answer — they are indistinguishable to
-     * everything downstream too.
+     * A delivery the preview just made, back to the document object the timeline drew. Matched by id, not by index
+     * or by the event object: the asset is rebuilt on every edit, so the event object is never the document's, but
+     * its id is, and two identical notifies on one lane do not light together.
      */
     private void onNotifyFired(NotifyFire fire) {
-        // by id: the asset is rebuilt on every edit, so the event object is never the document's,
-        // but its id is — and two identical notifies on one lane no longer light together
         ClipDocument.NotifyItem notify = state.document.notifyById(fire.event().id());
         if (notify != null) {
             state.notifyFired(notify, fire.phase());
@@ -573,11 +536,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * The document changed — show it now rather than on the next transport tick.
-     *
-     * <p>Cheap on purpose: the driver holds a supplier of the live document
-     * ({@link AnimationComponent#setLiveClip}), so it would pick the change up on its own next
-     * frame anyway. This only stops a dragged keyframe lagging the cursor by one.
+     * The document changed — show it now rather than on the next transport tick. Cheap on purpose: the driver holds a
+     * supplier of the live document ({@link AnimationComponent#setLiveClip}) and would pick the change up next frame
+     * anyway; this only stops a dragged keyframe lagging the cursor by one.
      */
     public void refresh() {
         AnimationComponent current = driver;
@@ -591,9 +552,8 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         state.setPlayhead(0f);
         AnimationComponent current = driver;
         if (current != null) {
-            // the component's own stop, not a scrub to 0: it also cuts every open notify window
-            // short, which is what takes a Timed Effect's particles away — a rewind that left the
-            // window open kept them in the air for as long as the effect cared to run
+            // the component's own stop, not a scrub to 0: it also cuts every open notify window short, which is what
+            // takes a Timed Effect's particles away (a rewind left them in the air as long as the effect ran)
             current.stop();
         }
     }
@@ -617,10 +577,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     // ------------------------------------------------------------------ the private preview world
 
     private void rebuild(PreviewSubject subject, String skeletonRef) {
-        // ⚠️ Told, not dropped. Assigning null over the old tree frees nothing a component can
-        // notice: no onDisable, no onDestroy, and a pose source that never hands its bones back — so
-        // changing the preview model left the previous rig frozen on a pose nothing would evaluate
-        // again. The blueprint preview learned this the same way.
+        // Destroyed, not dropped: assigning null over the old tree frees nothing a component can notice (no
+        // onDisable, no onDestroy, a pose source that never hands its bones back), so changing the preview model
+        // left the previous rig frozen on a pose nothing would evaluate again.
         if (previewTree != null) {
             previewTree.destroy();
         }
@@ -630,10 +589,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         if (adapter != null) {
             adapter.show(null);
         }
-        // The subject, whole — every mesh a source imported, or the prefab as assembled — with its
-        // own rig; or a bare rig when only a skeleton is named, which an animation-only import is
-        // and which still has bones worth listing, posing and correcting. One builder for every
-        // animation editor: see PreviewRig.
+        // The subject, whole (every mesh a source imported, or the prefab as assembled) with its own rig; or a bare
+        // rig when only a skeleton is named, as for an animation-only import, which still has bones worth listing,
+        // posing and correcting. One builder for every animation editor: see PreviewRig.
         PreviewRig.Built built = PreviewRig.build(subject, skeletonRef, state::isPlaying);
         if (built == null) {
             if (!subject.isEmpty() || !skeletonRef.isEmpty()) {
@@ -666,11 +624,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * Points the camera at the model rather than at a guessed spot, once the pose exists.
-     *
-     * <p>Bone world positions only mean anything after the tree has been updated at least once,
-     * hence the countdown; framing on the build frame leaves the subject off to one side with its
-     * feet cut off.
+     * Points the camera at the model rather than at a guessed spot, once the pose exists. Bone world positions only
+     * mean anything after the tree has been updated at least once, hence the countdown; framing on the build frame
+     * leaves the subject off to one side with its feet cut off.
      */
     private void frameCameraWhenReady() {
         ESObject root = previewRoot;
@@ -696,13 +652,13 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
 
     // ------------------------------------------------------------------ accessors
 
-    /** The component posing the preview, or null while no source model resolves. */
-    /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
+    /** The particle scene effect notifies play into here; the stats overlay counts what is in the air. */
     @Nullable
     public PreviewPhotonFx previewPhotonFx() {
         return effects;
     }
 
+    /** The component posing the preview, or null while no source model resolves. */
     @Nullable
     public AnimationComponent driver() {
         return driver;
@@ -752,11 +708,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * The object a skeleton joint drives in the preview tree.
-     *
-     * <p>Read out of the component's baked {@code bones[]} rather than looked up by name: the
-     * importer wrote that array when it built the rig, and joint index is positional. Matching by
-     * name here would be a second, guessing answer to a question that already has a stated one.
+     * The object a skeleton joint drives in the preview tree. Read out of the component's baked {@code bones[]}
+     * rather than looked up by name: the importer wrote that array when it built the rig, and matching by name
+     * would be a second, guessing answer to a question that already has a stated one.
      */
     @Nullable
     public ESObject boneObject(int jointIndex) {
@@ -771,26 +725,23 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     private final BoneObjects boneObjects = new BoneObjects();
 
     /**
-     * The joints the previewed meshes are actually <b>skinned to</b> — Unreal's
-     * {@code FSkeletonTreeBoneItem::IsBoneWeighted}, which is the question its skeleton tree greys a
-     * bone on ({@code SkeletonTreeBoneItem.cpp:290-337, 550-565}): does any vertex give this bone a
-     * non-zero weight.
+     * The joints the previewed meshes are actually skinned to — Unreal's {@code FSkeletonTreeBoneItem::IsBoneWeighted},
+     * the question its skeleton tree greys a bone on: does any vertex give this bone a non-zero weight.
      *
-     * <p>Read off the renderers rather than off the source asset, so it answers for the model that
-     * is on screen. A mesh's {@code JOINTS_0} bytes index the mesh's <b>own</b> joint-name table
-     * (glTF's skin order), which is why the answer is a set of names and not of indices.
+     * <p>Read off the renderers rather than the source asset, so it answers for the model on screen. A mesh's
+     * {@code JOINTS_0} bytes index the mesh's own joint-name table (glTF's skin order), which is why the answer is a
+     * set of names, not indices.
      *
-     * <p>Cached against the tree that produced it: this walks every vertex of every submesh, which
-     * is fine once per model and not fine once per frame.
+     * <p>Cached against the tree that produced it: this walks every vertex of every submesh, fine once per model and
+     * not once per frame.
      */
     public Set<String> weightedJoints() {
         ESObject root = previewRoot;
         if (root == null) {
             return Set.of();
         }
-        // ⚠️ An EMPTY answer is never cached. A renderer resolves its mesh lazily, so the first few
-        // ticks after a tree is built report nothing skinned to anything — latching that would grey
-        // the whole skeleton tree for the life of the tab, which is exactly what it did.
+        // An empty answer is never cached: a renderer resolves its mesh lazily, so the first few ticks after a tree
+        // is built report nothing skinned, and latching that greyed the whole skeleton tree for the life of the tab.
         if (root == weightedFor && !weighted.isEmpty()) {
             return weighted;
         }
@@ -819,11 +770,10 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     /**
      * Puts the transform gizmo on something, or takes it off.
      *
-     * <p>⚠️ <b>An {@code ITransform}, and deliberately not the bone's own.</b> The scene editor
-     * points its gizmo at {@code ESObject.transform()}, which is right there and wrong here:
-     * {@code ESTransform} <b>refuses</b> world-space writes while an animation drives the bone, so
-     * the drag would silently do nothing. This viewport hands it a {@link JointPoseHandle} instead —
-     * see that class for why a clip editor is exactly the case that interface was separated out for.
+     * <p>An {@code ITransform}, deliberately not the bone's own. The scene editor points its gizmo at
+     * {@code ESObject.transform()}, which is wrong here: {@code ESTransform} refuses world-space writes while an
+     * animation drives the bone, so the drag would silently do nothing. This viewport hands it a
+     * {@link JointPoseHandle} instead; see that class.
      */
     public void focusJoint(@Nullable ITransform target) {
         if (sceneEditor == null) {
@@ -839,17 +789,16 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     private ITransform installedGizmo;
 
     /**
-     * <b>Takes the gizmo off a placement that has stopped being one, and gives it back when it is one
-     * again</b> — per frame, because what decides is a field of the notify.
+     * Takes the gizmo off a placement that has stopped being one, and gives it back when it is one again — per frame,
+     * because what decides is a field of the notify.
      *
-     * <p>An attack window placed on a bone has offsets to drag; the same window switched to swinging
-     * the prefab's own colliders has the same fields driving nothing, and a gizmo that writes fields
-     * nothing reads is worse than no gizmo. That switch is a row in the Inspector rather than a
-     * re-selection, so it cannot be decided when the notify is inspected — see
-     * {@code NotifyTrackEditor.placeInViewport}.
+     * <p>An attack window placed on a bone has offsets to drag; the same window switched to swinging the prefab's own
+     * colliders has the same fields driving nothing, and a gizmo that writes fields nothing reads is worse than no
+     * gizmo. That switch is a row in the Inspector rather than a re-selection, so it cannot be decided when the
+     * notify is inspected (see {@code NotifyTrackEditor.placeInViewport}).
      *
-     * <p>⚠️ Only on a change. Writing the target every frame would restart whatever the gizmo is in the
-     * middle of.
+     * <p>Writes only on a change: writing the target every frame would restart whatever the gizmo is in the middle
+     * of.
      */
     private void reconcileGizmo() {
         if (sceneEditor == null) {
@@ -895,18 +844,15 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     }
 
     /**
-     * What was last handed to the transform gizmo — used by the client autotest harness.
-     *
-     * <p>The gizmo itself is not reachable from outside {@link SceneEditor}, and the interesting
-     * half is on this side anyway: joint name → joint index → the component's baked {@code bones[]}
-     * → the object. Every step of that can come back null, and a gizmo that is simply not on
-     * anything looks exactly like one nobody has dragged yet.
+     * What the transform gizmo is on. The gizmo itself is not reachable from outside {@link SceneEditor}, and every
+     * step from a joint name to the object can come back null; a gizmo on nothing looks exactly like one nobody has
+     * dragged yet.
      */
     @Nullable
     public ITransform gizmoTarget() {
-        // ⚠️ What the gizmo is ON, not what was last handed over: a placement that has stopped being
-        // one is taken off the gizmo per frame ({@link #reconcileGizmo}) while the handle is still
-        // remembered, and "is there a gizmo on this" is a question about the screen.
+        // What the gizmo is on, not what was last handed over: a placement that has stopped being one is taken off
+        // the gizmo per frame (reconcileGizmo) while the handle is still remembered, and "is there a gizmo on this"
+        // is a question about the screen.
         return installedGizmo;
     }
 }

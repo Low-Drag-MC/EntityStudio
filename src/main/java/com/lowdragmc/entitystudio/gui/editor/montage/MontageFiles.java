@@ -12,9 +12,9 @@ import org.jetbrains.annotations.Nullable;
  * The montage editor's one touch of the disk — the counterpart of {@code ClipFiles}.
  *
  * <p>A file is {@code {type, data}}, {@code FileResourceProvider}'s own wrapper, so every reader
- * in the library accepts it. The editor's own segment travels <b>inside</b> {@code data}, where
+ * in the library accepts it. The editor's own segment travels inside {@code data}, where
  * {@code MontageCodec.read} does not look; the game loads the file as a plain montage and the
- * editor gets its preview rig and empty lanes back.
+ * editor gets its preview rig back.
  */
 public final class MontageFiles {
 

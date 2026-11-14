@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Only offered inside an {@link AnimLayerGraph}; see that class for why the restriction is on
  * the node library rather than on the compiler alone.
  *
- * <p>The input is chosen by <b>name</b> and resolved to a position when the graph is translated.
+ * <p>The input is chosen by name and resolved to a position when the graph is translated.
  * Names are what an author sees on both ends of the call, and renaming one rewrites the nodes that
  * reference it (the same treatment a variable rename gets).
  */
@@ -73,10 +73,9 @@ public class LayerInputPoseEditorNode extends AnimEditorNode {
     /**
      * Position of {@link #inputName()} in the signature.
      *
-     * @return {@code -1} when this node names an input the layer no longer declares, which the
-     *         compiler reports. Falling back to input 0 instead would leave the node reading
-     *         somebody else's pose, under a label naming the input that is gone — a wrong pose
-     *         that looks deliberate. {@code 0} is only used when nothing is chosen yet.
+     * @return {@code -1} when this node names an input the layer no longer declares, which the compiler reports.
+     *         Falling back to input 0 would read somebody else's pose under a label naming the input that is gone, a
+     *         wrong pose that looks deliberate. Nothing chosen yet, or no layer to resolve against, gives {@code 0}.
      */
     public int inputIndex() {
         AbpLayer layer = layer();

@@ -27,14 +27,12 @@ import org.joml.Vector2f;
  * a crosshair you drag around drives the preview so you can feel the blend instead of guessing at
  * numbers.
  *
- * <p><b>A plain element, not a pan/zoom canvas.</b> This started on the same {@code GraphView} the
- * state machine uses, which was the wrong base: a blend space has fixed extents, so there is
- * nothing to pan to and nothing to zoom into — Unreal's does neither. Everything that base class
- * bought had to be fought instead. Auto-fitting a world rect raced the layout (framing computed
- * from a half-laid-out pane, then latched); its left-drag pan claimed the press before the edit
- * gestures could; and chrome drawn in world units swelled with the zoom. Mapping the axis ranges
- * straight onto the content rect deletes all of it: the layout engine handles resizing, and screen
- * pixels are the only unit in play.
+ * <p>A plain element, not a pan/zoom canvas: a blend space has fixed extents, so there is nothing to pan to and
+ * nothing to zoom into (Unreal's does neither). On the state machine's {@code GraphView} the base class had to be
+ * fought: auto-fitting a world rect raced the layout (framing computed from a half-laid-out pane, then latched), its
+ * left-drag pan claimed the press before the edit gestures could, and chrome drawn in world units swelled with the
+ * zoom. Mapping the axis ranges straight onto the content rect avoids all of it: the layout engine handles resizing,
+ * and screen pixels are the only unit in play.
  */
 public class BlendSpaceCanvas extends UIElement {
 
@@ -136,7 +134,7 @@ public class BlendSpaceCanvas extends UIElement {
     /**
      * The point the preview is actually sampling: the crosshair after the axes' smoothing, clamped
      * or wrapped onto them. Unreal's blend space editor draws it under the preview point, dimmer
-     * ({@code SAnimationBlendSpaceGridWidget.cpp:675-680}), and it is the only thing on screen that
+     * ({@code SBlendSpaceGridWidget::PaintSampleKeys}), and it is the only thing on screen that
      * shows what Smoothing Time and Wrap Input do: with smoothing on it trails the crosshair, and on
      * a wrapping axis it goes round through the edge instead of back across the grid.
      *
@@ -357,8 +355,8 @@ public class BlendSpaceCanvas extends UIElement {
         }
         drawCursor(graphics);
         drawRulers(graphics);
-        // the hint has to state the gesture that actually exists: the old one advertised Ctrl as
-        // the way to set the preview point, when plain dragging already does it
+        // the hint has to state the gestures that actually exist: plain dragging sets the preview point, Ctrl only
+        // lets it be set over a sample
         text(
                 graphics,
                 "Drag: preview point  |  Drag a sample: move it  |  Ctrl: scrub over a sample",

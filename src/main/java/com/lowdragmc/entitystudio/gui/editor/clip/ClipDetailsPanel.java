@@ -16,28 +16,19 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Details — the right pane. It shows <b>whatever it was handed</b>, and when it has been handed
- * nothing, the focused bone's transform.
+ * Details — the right pane. It shows whatever it was handed, and when it has been handed nothing, the focused
+ * bone's transform.
  *
- * <h2>⚠️ It no longer reads a selection</h2>
+ * <p>It does not read a selection. An earlier version asked {@code ClipEditorState} what was selected, so this class
+ * had to know every kind of selectable thing and they all had to agree on one selection model. Photon's seam
+ * replaced that: through {@code ClipTimelineContext.inspectProperty}, whoever selects something says what to show.
+ * A notify pushes notify rows, a keyframe pushes key rows, and neither is mentioned in this file.
  *
- * <p>The previous version asked {@code ClipEditorState} what was selected and built rows for it,
- * which meant this class had to know about every kind of thing that could be selected, and every
- * kind of thing had to agree on one selection model. Photon's seam replaces it:
- * {@code ClipTimelineContext.inspectProperty} — whoever selects something says what to show, and
- * this pane shows it. A notify pushes notify rows, a keyframe pushes key rows, and neither is
- * mentioned anywhere in this file.
- *
- * <h2>The default: the focused bone</h2>
- *
- * <p>Selecting a bone in the Skeleton Tree and getting an empty Details pane was complaint 7, and it
- * was a fair one — the pane is where a transform belongs, it is where Unreal shows one, and without
- * it there is no way to type a pose at all. So with nothing pushed, this shows the focused joint's
- * <b>live local pose</b>: position, rotation in euler degrees, scale, refreshed every tick.
- *
- * <p>Writing one moves the bone, exactly as dragging the gizmo does — both go through
- * {@link JointPoseHandle}, which is the object these rows are drawn from. There is no mode to arm:
- * see {@link ClipRecorder}.
+ * <p>With nothing pushed it shows the focused joint's live local pose: position, rotation in euler degrees, scale,
+ * refreshed every tick. An empty pane on selecting a bone in the Skeleton Tree was a fair complaint: the pane is
+ * where Unreal shows a transform, and without it there is no way to type a pose at all. Writing one moves the bone
+ * exactly as dragging the gizmo does, since both go through {@link JointPoseHandle}, the object these rows are drawn
+ * from. There is no mode to arm: see {@link ClipRecorder}.
  */
 public class ClipDetailsPanel extends UIElement implements TimelineHost.Details {
 
@@ -74,11 +65,10 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
                 rebuildPending = false;
                 rebuild();
             }
-            // ⚠️ The bone rows are drawn straight off the handle's fields, and a configurator row
-            // reads the field rather than a getter — so without this the pose shown would be the one
-            // from whenever the rows were built, while the character animated underneath them. This
-            // is Unreal's UBoneProxy::Tick, and it is only done while the rows are actually on
-            // screen: a bone nobody is looking at costs nothing.
+            // The bone rows are drawn straight off the handle's fields (a configurator row reads the field, not a
+            // getter), so without this they would show the pose from when they were built while the character
+            // animated underneath. Unreal's UBoneProxy::Tick; done only while the rows are on screen, so a bone
+            // nobody is looking at costs nothing.
             if (pushed == null) {
                 JointPoseHandle handle = focusedHandle();
                 if (handle != null) {
@@ -93,10 +83,8 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
     // ------------------------------------------------------------------ the seam
 
     /**
-     * Shows something's own fields. Called by whoever selected it.
-     *
-     * <p>Rebuilt on the next tick rather than immediately: this is often called from inside a mouse
-     * handler on an element the inspector is about to destroy.
+     * Shows something's own fields; called by whoever selected it. Rebuilt on the next tick rather than at once:
+     * this is often called from inside a mouse handler on an element the inspector is about to destroy.
      */
     public void inspect(IConfigurable configurable) {
         pushed = configurable;
@@ -118,19 +106,12 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
     }
 
     /**
-     * Two reasons to redraw, and both are needed.
+     * Redraws when what is shown changed (different rows), or when the document changed and not through this panel
+     * (same rows, stale numbers: a {@code NumberConfigurator} reads its supplier once at build time, so after a key
+     * is dragged in the timeline the Time row would go on reporting where it used to be).
      *
-     * <ul>
-     *   <li><b>What is being shown changed</b> — different rows entirely.</li>
-     *   <li><b>The document changed and it was not this panel that changed it</b> — same rows, stale
-     *       numbers. Dragging a key in the timeline moves its time, and a {@code NumberConfigurator}
-     *       reads its supplier once at build time and never again, so the Time row would go on
-     *       reporting where the key used to be.</li>
-     * </ul>
-     *
-     * <p>The second condition excludes this panel's own rows deliberately: they commit on every
-     * keystroke, and rebuilding mid-word destroys the field being typed into. See
-     * {@link ClipEditorView#editRow}.
+     * <p>This panel's own rows are excluded deliberately: they commit on every keystroke, and rebuilding mid-word
+     * destroys the field being typed into. See {@link ClipEditorView#editRow}.
      */
     public void refresh() {
         if (!Objects.equals(drawnSignature, signature())) {
@@ -144,12 +125,8 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
     }
 
     /**
-     * Whether the rows on screen describe the document as it is right now — used by the client
-     * autotest harness.
-     *
-     * <p>Worth being able to ask: these rows read their suppliers once, so "the panel is showing the
-     * wrong number" is a state the panel itself cannot see, and it looks exactly like a panel
-     * showing the right one.
+     * Whether the rows on screen describe the document as it is right now. Worth being able to ask: these rows read
+     * their suppliers once, so a panel showing the wrong number looks exactly like one showing the right one.
      */
     public boolean isUpToDate() {
         return !rebuildPending
@@ -158,17 +135,12 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
     }
 
     /**
-     * ⚠️ The playhead is deliberately NOT part of it.
+     * The playhead is deliberately not part of it: the handle's values are pulled from the rig every tick (see the
+     * tick listener), so the rows follow scrubbing on their own, and the frame in here would rebuild them many times a
+     * second during playback, destroying whichever field was being typed into.
      *
-     * <p>The bone rows are drawn from a live {@link JointPoseHandle}, and the values in it are pulled
-     * from the rig every tick (see the tick listener), so scrubbing needs no rebuild — the rows
-     * follow on their own. Putting the frame in here instead would tear the rows down and build them
-     * again sixty times a second during playback, destroying whichever field was being typed into
-     * every time it did.
-     *
-     * <p>The handle's identity <b>is</b> in it: the recorder makes a new one whenever the focused
-     * joint or the previewed rig changes, and rows pointing at the previous one would go on reporting
-     * a bone of a model that is no longer in the viewport.
+     * <p>The handle's identity is in it: the recorder makes a new one whenever the focused joint or the previewed rig
+     * changes, and rows on the previous one would go on reporting a bone of a model no longer in the viewport.
      */
     private String signature() {
         if (pushed != null) {
@@ -191,20 +163,16 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
     // ------------------------------------------------------------------ the default view
 
     /**
-     * The focused bone: <b>where it is</b>, and the two buttons that resolve a pose.
+     * The focused bone: where it is, and the two buttons that resolve a pose.
      *
-     * <p>⚠️ <b>The pose, not the correction.</b> This used to show the joint's {@link BonePose} — the
-     * un-keyed additive offset — which reads {@code 0,0,0 / 0,0,0 / 1,1,1} on a clip that is plainly
-     * animating, because that is what "no correction yet" is. Unreal shows the bone's local
-     * transform here and computes the correction only when Key is pressed
-     * ({@code BoneProxy.cpp:52-105}, {@code AnimPreviewInstance.cpp:339-403}); so does this now.
-     *
-     * <p>The object drawn is {@link JointPoseHandle} — the very thing the gizmo drags. One object,
-     * no copying back, and a number typed here does exactly what dragging the bone there does.
+     * <p>The pose, not the correction: the joint's {@link BonePose} reads {@code 0,0,0 / 0,0,0 / 1,1,1} on a plainly
+     * animating clip. As Unreal does ({@code UBoneProxy::Tick}, {@code SetKeyImplementation}), this shows the bone's
+     * local transform and computes the correction only when Key is pressed. The object drawn is
+     * {@link JointPoseHandle}, the very thing the gizmo drags, so a number typed here does exactly what dragging the
+     * bone does, with no copying back.
      */
     private void buildDefault(ConfiguratorGroup group) {
-        // ⚠️ ONE row, not a "Bone" header with a "Joint <name>" row under it. Two lines said the
-        // same thing twice and the first of them carried no information at all.
+        // One row, not a "Bone" header over a "Joint <name>" row, which said the same thing twice.
         String joint = state.focusedJoint();
         if (joint == null) {
             group.addConfigurator(readOnlyRow("es.clip.details.bone", "es.clip.details.pick_bone"));
@@ -238,10 +206,9 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
     /**
      * A labelled row that only reports.
      *
-     * <p>⚠️ The value label needs {@code adaptiveWidth} and a vertical alignment of its own.
-     * {@link Configurator} gives its NAME both ({@code Configurator:68-73}) and the inline container
-     * is {@code flex(1)}, so a bare Label handed to it is stretched across the row and draws its
-     * text at the top-left of that box, beside a name centred in 14 pixels.
+     * <p>The value label needs {@code adaptiveWidth} and a vertical alignment of its own. {@link Configurator} gives
+     * only its name label both, and the inline container is {@code flex(1)}, so a bare Label handed to it is
+     * stretched across the row and draws its text at the top-left of that box, beside a name centred in 14 pixels.
      *
      * @param value a literal when it names something (a joint), a lang key when it is a sentence
      */

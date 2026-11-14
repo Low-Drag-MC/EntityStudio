@@ -237,8 +237,8 @@ public final class VectorEditorNodes {
         }
 
         /**
-         * Ports follow the {@code fn} option, so choosing a different function reshapes the node —
-         * the same trick Layered Blend Per Bone plays with its layer count.
+         * Ports follow the {@code fn} option, so choosing a different function reshapes the node, as Layered Blend Per
+         * Bone's pins follow its layer list.
          *
          * <p>An unknown name gets no pins rather than a guess: the compiler will name it, and a node
          * with invented pins would let an author wire something that can never compile.

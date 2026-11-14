@@ -29,24 +29,15 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The rig this blueprint is authored against</b>, beside the graph that names its bones.
+ * The rig this blueprint is authored against, beside the graph that names its bones: the bone hierarchy (a
+ * {@link SkeletonTreePanel}, the tree every editor shows) and the rig's blend profiles. Which rig is {@link AbpRig}'s
+ * answer; with none, this pane says so rather than showing an empty tree.
  *
- * <p>Two lists: the bone hierarchy — a {@link SkeletonTreePanel}, the same tree every editor
- * shows — and the blend profiles the rig carries. Which rig is {@link AbpRig}'s answer — Target
- * Skeleton, else the Preview Model's, else none, in which case this pane says so rather than
- * showing an empty tree.
- *
- * <h2>What it is for</h2>
- *
- * <p>Bone names and blend profile names are <b>strings in node options</b>, resolved against a rig
- * only at bind time. Before this pane, an author writing a Layered Blend Per Bone had no way to see
- * what the rig was called or what tables it had: the names were typed from memory, and a typo
- * produced a layer that contributes nothing, a graph that compiles clean, and no message anywhere.
- *
- * <p>So: right-click copies a name, and a row can be <b>dragged</b> onto the option that wants it
- * ({@link DraggedRigItem}). Selecting a profile tints the bone rows with the weights it gives them,
- * which is the same readout the skeleton editor's viewport draws and the only way to answer "does
- * this mask cover the whole arm" without leaving the graph.
+ * <p>Bone and blend profile names are strings in node options, resolved against a rig only at bind time, so without
+ * this pane they were typed from memory and a typo compiled clean and did nothing. Right-click copies a name, and a row
+ * can be dragged onto the option that wants it ({@link DraggedRigItem}). Selecting a profile tints the bone rows with
+ * its weights — the skeleton editor viewport's readout — to answer "does this mask cover the whole arm" without leaving
+ * the graph.
  */
 public class AbpSkeletonPanel extends UIElement {
 
@@ -65,17 +56,16 @@ public class AbpSkeletonPanel extends UIElement {
     /** The bones, filter and drag included — see {@link SkeletonTreePanel}; this pane only tints the rows. */
     private final SkeletonTreePanel bones;
     /**
-     * ⚠️ A {@link TreeList} even though it is a flat list, because that is what carries a drag:
-     * {@code setDragPayloadFactory} is the established way an item leaves a panel in this editor
-     * ({@code AbpOutlinerPanel}, {@code HierarchyView}), and a hand-rolled row would need a drag
-     * source of its own to do the one thing this pane exists for.
+     * A {@link TreeList} though it is a flat list, because that is what carries a drag:
+     * {@code setDragPayloadFactory} is how an item leaves a panel in this editor ({@code AbpOutlinerPanel},
+     * {@code HierarchyView}), and a hand-rolled row would need a drag source of its own.
      */
     private final TreeList<ProfileNode> profiles = new TreeList<>();
 
     /** The rig the rows were built from, so nothing rebuilds until the blueprint points elsewhere. */
     @Nullable
     private Skeleton built;
-    /** ⚠️ null, not a magic string — see {@code LiveRowList}; a raw NUL makes the file binary. */
+    /** Null until built, not a magic string (see {@code LiveRowList}): a raw NUL would make the file binary to git. */
     @Nullable
     private String builtSignature;
     /** The profile whose weights tint the bone rows, or null. */
@@ -117,22 +107,15 @@ public class AbpSkeletonPanel extends UIElement {
                         ? null
                         : DraggedRigItem.profile(node.getKey(), node.profile().mode()));
         profiles.setOnSelectedChanged(selected -> {
-            // ⚠️⚠️ Not while rebuilding. setRoot() below clears the tree's selection and fires this,
-            // which is the tree being rebuilt and NOT the author deselecting anything. Left
-            // unguarded it did both of the things it could do wrong: it wiped the profile the
-            // author had just clicked, and it re-entered refresh() -> rebuild() from inside
-            // rebuild(), so the inner pass re-added the two lists to a body the outer pass was
-            // still filling and the next addChild threw "Cannot add the same child twice" — a hard
-            // crash on the first click of a blend mask in this pane.
+            // Not while rebuilding: setRoot() in rebuild() clears the tree's selection and fires this, which
+            // is not the author deselecting. Unguarded it wiped the profile just clicked and re-entered
+            // rebuild() from inside rebuild(), and the next addChild threw "Cannot add the same child twice".
             if (rebuilding) {
                 return;
             }
-            // ⚠️⚠️ The tree's selection IS the state — no "clicked the same one again, so turn it
-            // off" toggle. One click delivers this callback TWICE (observed: picked=UpperBody
-            // was=null, then picked=UpperBody was=UpperBody), so a toggle keyed on equality turned
-            // itself straight back off and picking a table appeared to do nothing at all. A second
-            // event of one click and a second click are indistinguishable here; the tree already
-            // knows what is selected, so it is the one that gets to say.
+            // The tree's selection is the state; no "same one again turns it off" toggle. One click
+            // delivers this callback twice, indistinguishable here from a second click, so such a toggle
+            // turned itself straight back off.
             selectedProfile =
                     selected.stream().findFirst().map(ProfileNode::getKey).orElse(null);
             refresh();
@@ -161,10 +144,8 @@ public class AbpSkeletonPanel extends UIElement {
     // ------------------------------------------------------------------ staying in step
 
     /**
-     * Rebuilds when the rig or its tables change; re-tints the bones when the selected profile does.
-     *
-     * <p>Cheap on a quiet tick: {@link AbpRig#of} is two map lookups, and the signature is the rig's
-     * identity plus one name.
+     * Rebuilds when the rig or its tables change; re-tints the bones when the selected profile does. Cheap on a quiet
+     * tick: {@link AbpRig#of} is cached, and the signature is the rig's identity plus its table names.
      */
     public void refresh() {
         Skeleton rig = AbpRig.of(blueprint);
@@ -172,12 +153,9 @@ public class AbpSkeletonPanel extends UIElement {
                 ? "-"
                 : System.identityHashCode(rig) + "/" + rig.profiles().keySet();
         if (rig == built && signature.equals(builtSignature)) {
-            // ⚠️⚠️ Picking a table re-tints the bones and rebuilds NOTHING else. It used to be part
-            // of the signature, so a click rebuilt the whole pane — which replaced the profile tree
-            // underneath the very click that was still being delivered, and the second delivery
-            // read the name as already selected and toggled it straight back off. The table
-            // therefore lit up for one frame and went out, and the same rebuild-inside-a-click was
-            // what threw "Cannot add the same child twice".
+            // Picking a table re-tints the bones and rebuilds nothing else: a rebuild here would replace the
+            // profile tree under the click still being delivered (the selection being part of the signature
+            // once made a pick light up for one frame and go out).
             if (!Objects.equals(selectedProfile, tintedBy)) {
                 tintedBy = selectedProfile;
                 bones.invalidateRows();
@@ -209,8 +187,7 @@ public class AbpSkeletonPanel extends UIElement {
             return;
         }
         source.setValue(Component.translatable("es.abp.skeleton.source", AbpRig.nameOf(blueprint)));
-        // ⚠️ Re-validated: a profile selected on one rig is not a profile on the next one, and a
-        // stale name would tint every bone by a table that is no longer there.
+        // re-validated: a stale name would tint every bone by a table the new rig does not have
         if (selectedProfile != null && rig.profile(selectedProfile) == null) {
             selectedProfile = null;
         }
@@ -223,9 +200,8 @@ public class AbpSkeletonPanel extends UIElement {
         body.addChild(header(Component.translatable(
                 "es.abp.skeleton.profiles", rig.profiles().size())));
         if (rig.profiles().isEmpty()) {
-            // ⚠️ Emptied, not just left out of `body`. Without this the TreeList keeps the PREVIOUS
-            // rig's nodes: the pane draws the "none" note while profilesForTest() still answers with
-            // the old rig's table names — a test hook that stays green about rows nobody can see.
+            // Emptied, not just left out of `body`, or the TreeList keeps the previous rig's nodes and
+            // anything querying it sees tables nobody can see.
             profiles.setRoot(null);
             body.addChild(note(Component.translatable("es.abp.skeleton.profiles.none")));
         } else {

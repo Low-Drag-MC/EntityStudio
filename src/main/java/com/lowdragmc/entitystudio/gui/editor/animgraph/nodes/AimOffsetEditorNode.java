@@ -19,19 +19,17 @@ import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.Component;
 
 /**
- * Aim Offset: a blend space whose samples are <b>mesh-space rotation additives</b>, applied on top
- * of a base pose — Unreal's {@code Rotation Offset Blend Space}
- * ({@code AnimNode_RotationOffsetBlendSpace.cpp:40-68}). Design doc 30 §3.3.
+ * Aim Offset: a blend space whose samples are mesh-space rotation additives, applied on top of a base pose: Unreal's
+ * Rotation Offset Blend Space ({@code FAnimNode_RotationOffsetBlendSpace}). Design doc 30 §3.3.
  *
- * <p>One authored node for what is, underneath, a Blend Space Player wired into an Apply Mesh Space
- * Additive — which an author may equally build by hand. It exists because "aim offset" is the thing
- * people mean, and because a node that says so can have its samples checked: a blend space of
- * ordinary clips plugged in here is reported at bind time rather than silently adding absolute poses
- * to the character.
+ * <p>One authored node for what is, underneath, a Blend Space Player wired into an Apply Mesh Space Additive, which an
+ * author may equally build by hand. It exists because "aim offset" is the thing people mean, and because a node that
+ * says so can have its samples checked: a blend space of ordinary clips plugged in here is reported at bind time
+ * rather than silently adding absolute poses to the character.
  *
- * <p>⚠️ <b>Not a separate asset type</b>, unlike Unreal's {@code UAimOffsetBlendSpace}. Our
- * {@code es_blendspace} already has the editor and the sample grid; Unreal's second class exists
- * mostly so its editor can validate the samples, and we do that from the node instead (doc 30 §3.3).
+ * <p>Not a separate asset type, unlike Unreal's {@code UAimOffsetBlendSpace}. Our {@code es_blendspace} already has
+ * the editor and the sample grid; Unreal's second class exists mostly so its editor can validate the samples, and we
+ * do that from the node instead (doc 30 §3.3).
  */
 @NodeAttribute(name = "es.node.aim_offset", group = "pose", graphTypes = AnimGraph.class)
 public class AimOffsetEditorNode extends AnimEditorNode {

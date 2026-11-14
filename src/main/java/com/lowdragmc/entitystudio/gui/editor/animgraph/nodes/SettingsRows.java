@@ -43,30 +43,24 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A settings table, as node options and as Inspector rows</b> — the one machinery behind every
- * node whose properties are a class of {@code @Configurable} fields ({@code AnimDynamicsSettings},
- * {@code SkeletalControlAlpha}).
+ * A settings table, as node options and as Inspector rows: the one machinery behind every node whose properties are a
+ * class of {@code @Configurable} fields ({@code AnimDynamicsSettings}, {@code SkeletalControlAlpha}).
  *
- * <p>Each public field is one property: its type picks the option's type handle and the row's
- * editor, its {@code @Configurable} the label and the tooltip, its {@code @ConfigNumber} the range
- * and wheel step, its initialiser (on the {@code defaults} instance handed in) the default. The
- * compiler reads the same table back by the same names
- * ({@link SettingsOptions}), so the three — panel, option, solver — cannot drift apart, and a
- * property with no tooltip fails a guard test rather than shipping as a row an author has to guess
- * at.
+ * <p>Each public field is one property: its type picks the option's type handle and the row's editor, its
+ * {@code @Configurable} the label and the tooltip, its {@code @ConfigNumber} the range and wheel step, its initialiser
+ * (on the {@code defaults} instance handed in) the default. The compiler reads the same table back by the same names
+ * ({@link SettingsOptions}), so panel, option and solver cannot drift apart, and a property with no tooltip fails a
+ * guard test rather than shipping as a row an author has to guess at.
  *
- * <p>A field whose type is itself such a table is a <b>nested group</b>: its options are
- * {@code parent/child} ({@link SettingsOptions#NESTED}) and its rows sit under a collapsible header
- * of the parent's name — Unreal's struct properties, which is what {@code AlphaScaleBiasClamp} is.
+ * <p>A field whose type is itself such a table is a nested group: its options are {@code parent/child}
+ * ({@link SettingsOptions#NESTED}) and its rows sit under a collapsible header of the parent's name, as Unreal's
+ * struct properties ({@code AlphaScaleBiasClamp} is one).
  *
- * <h2>⚠️ How a row is drawn, and why</h2>
- *
- * <p>The toolkit draws <b>one row per option</b> and overwrites that row's label with the option's
- * display name ({@code NodeElement.buildOptionConfigurators}). So a value's option is declared
- * {@code withoutConfigurator()} — a value has one editor, in its category, not a second nameless
- * row of its own — and a category is an option whose display name <b>is</b> the title and whose
- * configurable is the group under it ({@link #category}). Both were reported as bugs before they
- * were understood; see {@link AnimDynamicsEditorNode}'s class note for the history.
+ * <p>The toolkit draws one row per option and overwrites that row's label with the option's display name
+ * ({@code NodeElement.buildOptionConfigurators}). So a value's option is declared {@code withoutConfigurator()} (a
+ * value has one editor, in its category, not a second nameless row), and a category is an option whose display name
+ * is the title and whose configurable is the group under it ({@link #category}). See
+ * {@link AnimDynamicsEditorNode}'s class note.
  */
 final class SettingsRows {
 
@@ -183,7 +177,7 @@ final class SettingsRows {
                     "no option type for " + owner.getClass().getSimpleName() + "." + field.getName() + ": " + type);
         }
         if (SettingsOptions.isPinnable(field)) {
-            // ⚠️ Numbers, flags and vectors at the top of the table only: a pin is an expression, and
+            // Numbers, flags and vectors at the top of the table only: a pin is an expression, and
             // SettingsPins writes the instance's copy one top-level field at a time
             if (!prefix.isEmpty() || (type != float.class && type != boolean.class && type != Vector3f.class)) {
                 throw new IllegalStateException(owner.getClass().getSimpleName() + "." + field.getName()
@@ -218,16 +212,15 @@ final class SettingsRows {
     }
 
     /**
-     * A bone option — Unreal's {@code FBoneReference}: typed as a bone
-     * ({@link AnimTypeHandles#BONE}), drawn as the bone field (a text box a bone can be dragged onto
-     * from the Skeleton panel, red when the previewed rig has no such bone), persisted through
-     * {@code BoneName.CODEC} without which the toolkit would drop it on save.
+     * A bone option, Unreal's {@code FBoneReference}: typed as a bone ({@link AnimTypeHandles#BONE}), drawn as the bone
+     * field (a text box a bone can be dragged onto from the Skeleton panel, red when the previewed rig has no such
+     * bone), persisted through {@code BoneName.CODEC}, without which the toolkit would drop it on save.
      *
-     * <p>A Details row like every other setting (design doc 39 §8); the node says which bone it
-     * drives in its title, the way Unreal's does.
+     * <p>A Details row like every other setting (design doc 39 §8); the node says which bone it drives in its title,
+     * the way Unreal's does.
      *
-     * <p>⚠️ The field carries <b>no label</b>: both places that draw an option write the name beside
-     * it, and passing one here is what once printed {@code Bound Bone Bound Bone} on a node.
+     * <p>The field carries no label: both places that draw an option write the name beside it, so one here would
+     * print it twice.
      */
     void boneOption(IOptionDefinitionContext context, String id, String label, String tips) {
         context.addOption(id, AnimTypeHandles.BONE)
@@ -302,9 +295,8 @@ final class SettingsRows {
     }
 
     /**
-     * The rows of one nested table under a title of the caller's — for a category that <i>is</i> a
-     * struct property (Foot Placement's Plant Settings), so it opens as a category rather than as a
-     * closed header inside one.
+     * The rows of one nested table under a title of the caller's: for a category that is a struct property (Foot
+     * Placement's Plant Settings), so it opens as a category rather than as a closed header inside one.
      */
     ConfiguratorGroup nestedGroup(String label, boolean collapsed, String fieldName) {
         Field field = field(defaults.getClass(), fieldName);
@@ -319,12 +311,10 @@ final class SettingsRows {
     }
 
     /**
-     * Drawn by the accessor registered for the field's type — a slider with the field's own range
-     * for a number, three boxes for a vector, a toggle for a flag, the curve plot for a blend
-     * shape — so a property looks the same here as the same property does on a component. The
-     * exceptions are ours: a bone gets the field that takes a drag from the Skeleton panel, an enum
-     * a dropdown of <i>translated</i> names, and a blend option the dropdown with the thumbnails a
-     * transition's has.
+     * Drawn by the accessor registered for the field's type (a slider with the field's own range for a number, three
+     * boxes for a vector, a toggle for a flag, the curve plot for a blend shape), so a property looks the same here as
+     * on a component. The exceptions are ours: a bone gets the field that takes a drag from the Skeleton panel, an
+     * enum a dropdown of translated names, and a blend option the dropdown with the thumbnails a transition's has.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Configurator row(String prefix, Field field, Object owner) {
@@ -394,9 +384,8 @@ final class SettingsRows {
                     field,
                     owner);
         }
-        // ⚠️ Not optional. "Every setting has no tips, so I have no idea what any of them do" is what
-        // the first of these panels was reported as, and a property whose @Configurable has none fails
-        // the guard test rather than shipping as a row with a number in it.
+        // Not optional: the first of these panels was reported as "no tips, so I have no idea what any of them do",
+        // and a property whose @Configurable has none fails the guard test rather than shipping as a bare number.
         row.setTips(configurable.tips());
         if (SettingsOptions.isPinnable(field)) {
             // re-defined, not set: pinning is what grows the port
@@ -474,7 +463,7 @@ final class SettingsRows {
         }
     }
 
-    /** ⚠️ A FLOAT option will not take a Double: the editors hand back a {@link Number}, the constant wants the field's own type. */
+    /** A FLOAT option will not take a Double: the editors hand back a {@link Number}, the constant wants the field's own type. */
     static Object coerce(Field field, Object value) {
         if (value instanceof Number number) {
             if (field.getType() == float.class) {

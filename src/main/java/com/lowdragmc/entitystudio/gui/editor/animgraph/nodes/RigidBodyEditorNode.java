@@ -20,7 +20,7 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Rigid Body</b> — Unreal's node of the same name (doc 56 §18): a physics asset's bodies on the pose, the simulated
+ * Rigid Body: Unreal's node of the same name (doc 56 §18), a physics asset's bodies on the pose, the simulated
  * ones swinging. Unreal's categories in its order: Settings (the Sim Space Settings a closed group inside, as its struct
  * is), Collision Settings, then the shared Alpha and Performance; Override Physics Asset first, a pin when wired.
  */

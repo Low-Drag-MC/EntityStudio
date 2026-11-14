@@ -8,20 +8,18 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Keyframes and named curves, for any document that has them</b> — the half of a
- * {@link ClipDocument} a {@link com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument} needs
- * too, so that both editors' timelines can share one Curves track and one curve box.
+ * Keyframes and named curves, for any document that has them — the half of a {@link ClipDocument} a
+ * {@link com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument} needs too, so both editors' timelines share
+ * one Curves track and one curve box.
  *
- * <p>A montage carries curves of its own in Unreal exactly as a sequence does — {@code UAnimMontage}
- * inherits {@code RawCurveData} (and its {@code EvaluateCurveData}) from {@code UAnimSequenceBase} —
- * and Persona edits them in the same widget. Rather than write that widget twice, or make it talk to an interface with fifteen methods
- * on it, the machinery lives here and both documents extend it: {@code CurveTrackEditor} and
- * {@code CurveRowEditor} then work against a {@code KeyedDocument} and neither knows nor cares which
- * kind of asset is open.
+ * <p>In Unreal a montage carries curves of its own exactly as a sequence does ({@code UAnimMontage} inherits
+ * {@code RawCurveData} and {@code EvaluateCurveData} from {@code UAnimSequenceBase}), and Persona edits them in the
+ * same widget. Rather than write that widget twice, or have it talk to an interface with fifteen methods, the
+ * machinery lives here and both documents extend it: {@code CurveTrackEditor} and {@code CurveRowEditor} work
+ * against a {@code KeyedDocument} and do not care which kind of asset is open.
  *
- * <p>⚠️ The nested types stay reachable under their old names. {@code ClipDocument.Curve} and
- * {@code ClipDocument.Key} still resolve — Java looks an inherited member type up through the
- * subclass — so this move cost the fifty-odd places that spell them nothing at all.
+ * <p>The nested types are still reachable as {@code ClipDocument.Curve}, {@code ClipDocument.Key} and so on: Java
+ * looks an inherited member type up through the subclass.
  */
 public abstract class KeyedDocument {
 
@@ -32,13 +30,13 @@ public abstract class KeyedDocument {
     private final List<Curve> curves = new ArrayList<>();
 
     /**
-     * Editable views over keys that belong to <b>something else in the document</b> — an FX notify's
-     * property animation, whose curves live on the notify (doc 27 §10).
+     * Editable views over keys that belong to something else in the document: an FX notify's property animation,
+     * whose curves live on the notify (doc 27 §10).
      *
-     * <p>Kept by key rather than rebuilt with the rows: the timeline's rows are value objects made
-     * fresh on every rebuild, but a channel is <i>identity</i> to everything that edits keys — the
-     * undo stack holds {@code Map<KeyChannel, snapshot>} — so a row that handed out a new channel
-     * object each time would undo into an orphan.
+     * <p>Kept by key rather than rebuilt with the rows: the timeline's rows are value objects made fresh on every
+     * rebuild, but a channel is identity to everything that edits keys (the undo stack holds
+     * {@code Map<KeyChannel, snapshot>}), so a row handing out a new channel object each time would undo into an
+     * orphan.
      */
     private final Map<String, ExternalChannel> external = new HashMap<>();
 
@@ -50,14 +48,12 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * Says something changed. Subclasses may override to invalidate more, but must call
-     * {@code super}.
+     * Says something changed. Subclasses may override to invalidate more, but must call {@code super}.
      *
-     * <p>⚠️ Also where {@linkplain ExternalChannel external channels} are written back. Every path
-     * that edits a key ends here — a drag, a paste, an undo's snapshot restore, the Details pane —
-     * and the thing on the far side of an external channel is read by the <b>preview</b> every tick,
-     * so "flush it when the author is finished" would be a preview that lags a drag by however long
-     * the author holds the mouse.
+     * <p>Also where {@linkplain ExternalChannel external channels} are written back. Every path that edits a key ends
+     * here (a drag, a paste, an undo's snapshot restore, the Details pane), and the far side of an external channel is
+     * read by the preview every tick, so flushing when the author is finished would make the preview lag a drag for
+     * as long as the mouse is held.
      */
     protected void touch() {
         version++;
@@ -84,12 +80,9 @@ public abstract class KeyedDocument {
     // ------------------------------------------------------------------ nested types
 
     /**
-     * Anything with an interpolation mode and a list of keys — a base channel, a named curve, one
-     * axis-set of an additive correction.
-     *
-     * <p>It exists so the key machinery is written once. Inserting, moving, deleting, re-tangenting
-     * and switching interpolation are the same operations whatever the keys mean, and three copies
-     * of "a fresh CUBIC key takes its neighbours' slopes" is three chances for two of them to drift.
+     * Anything with an interpolation mode and a list of keys: a base channel, a named curve, one axis set of an
+     * additive correction. Exists so the key machinery (insert, move, delete, re-tangent, switch interpolation) is
+     * written once, rather than in copies that drift.
      */
     public abstract static class KeyChannel {
         Interpolation interp;
@@ -106,14 +99,13 @@ public abstract class KeyedDocument {
         public abstract String label();
 
         /**
-         * Where this channel's keys may sit, in the timeline's own seconds — anywhere from zero on,
-         * for a channel that is part of the animation itself.
+         * Where this channel's keys may sit, in the timeline's own seconds: anywhere from zero on, for a channel that
+         * is part of the animation itself.
          *
-         * <p>A channel belonging to something <i>placed</i> in the animation says otherwise: an FX
-         * notify's property animation is authored over its own window, so a key outside the window is
-         * not a key that fires late, it is a key with nowhere to go. Clamped by the document rather
-         * than at each of the five places that move a key — the graph's drag, its double-click, a
-         * group drag, a paste and the Details pane's time field — so there is one answer.
+         * <p>A channel belonging to something placed in the animation says otherwise: an FX notify's property
+         * animation is authored over its own window, so a key outside the window has nowhere to go. Clamped by the
+         * document rather than at each of the places that move a key (the graph's drag, its double-click, a group
+         * drag, a paste, the Details pane's time field), so there is one answer.
          */
         protected float lowestTime() {
             return 0f;
@@ -124,14 +116,12 @@ public abstract class KeyedDocument {
         }
 
         /**
-         * How few keys this channel may be left with. Zero for the animation's own channels: a row
-         * whose last key was deleted is a legitimate transient state there and is simply left out of
-         * the asset.
+         * How few keys this channel may be left with. Zero for the animation's own channels: a row whose last key was
+         * deleted is a legitimate transient state there and is left out of the asset.
          *
-         * <p>⚠️ One, for a channel whose keys <b>are</b> a value something reads every frame. An FX
-         * property animation with an empty channel has nothing to write, and a {@link ClipCurve}
-         * cannot be built without a key at all — so the alternative to refusing the last removal is a
-         * row that looks deletable and an exception at the next save.
+         * <p>One for a channel whose keys are a value something reads every frame: an FX property animation with an
+         * empty channel has nothing to write, and a {@link ClipCurve} cannot be built without a key, so the
+         * alternative to refusing the last removal is a row that looks deletable and an exception at the next save.
          */
         protected int minKeys() {
             return 0;
@@ -170,16 +160,14 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * A channel whose keys are <b>kept somewhere else</b> and edited through here.
+     * A channel whose keys are kept somewhere else and edited through here. The keys in this object are the editable
+     * copy, and {@link #push} writes them back to wherever they live; the document calls it on every mutation, which
+     * covers the author's side.
      *
-     * <p>The keys in this object are the editable copy and {@link #push} writes them back to wherever
-     * they live; the document calls it on <b>every</b> mutation, which covers the author's side.
-     *
-     * <p>⚠️ The other direction is the subclass's own business and the document takes no part in it:
-     * the far side can be replaced by an undo of the notify itself, or its window moved so the same
-     * keys mean different instants, and neither passes through here. {@code FxDriveChannel} re-reads
-     * in its {@code sync()}, which the row calls on every rebuild and which compares the curve object
-     * it last wrote — an identity check is the whole of its invalidation.
+     * <p>The other direction is the subclass's own business: the far side can be replaced by an undo of the notify
+     * itself, or its window moved so the same keys mean different instants, and neither passes through here.
+     * {@code FxDriveChannel} re-reads in its {@code sync()}, which the row calls on every draw and which compares
+     * the curve object it last wrote; an identity check is the whole of its invalidation.
      */
     public abstract static class ExternalChannel extends KeyChannel {
 
@@ -219,12 +207,9 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * One keyframe.
-     *
-     * <p>{@code inTangent}/{@code outTangent} only mean anything while the channel is
-     * {@link Interpolation#CUBIC} — glTF CUBICSPLINE stores {@code (in, value, out)} per key, in
-     * units <b>per second</b>. They are kept across a switch to LINEAR/STEP and back, so toggling
-     * interpolation to look at something is not destructive.
+     * One keyframe. {@code inTangent}/{@code outTangent} only mean anything while the channel is
+     * {@link Interpolation#CUBIC} (glTF CUBICSPLINE stores {@code (in, value, out)} per key, in units per second).
+     * They are kept across a switch to LINEAR/STEP and back, so toggling interpolation to look is not destructive.
      */
     public static final class Key {
         float time;
@@ -257,12 +242,9 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * One channel's keys, copied out.
-     *
-     * <p>The undo unit for everything the curve box does. A keyframe drag moves a set of keys past
-     * each other, re-sorts the list and can re-tangent neighbours; hand-written inverses for that
-     * are how an undo stack comes to disagree with the document. Photon's curve editor snapshots
-     * for the same reason ({@code AnimationTrackEditor.snapshotChannels}).
+     * One channel's keys, copied out: the undo unit for everything the curve box does, for the same reason the clip
+     * document snapshots ({@link ClipDocument#snapshot}). Photon's curve editor does the same
+     * ({@code AnimatedProperty.snapshotChannels}, used by its {@code AnimationTrackEditor}).
      */
     public record KeySnapshot(float time, float[] value, float[] inTangent, float[] outTangent) {}
 
@@ -284,11 +266,9 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * Adds an empty curve, making the name unique.
-     *
-     * <p>Unique because a curve <i>is</i> its name — that is the entire addressing scheme, for
-     * {@code Get Curve Value} and for the blend that unions two clips' curves alike. Two rows called
-     * {@code FootIK} would silently add together with nothing in the timeline to show why.
+     * Adds an empty curve, making the name unique: a curve is its name, the whole addressing scheme for
+     * {@code Get Curve Value} and for the blend that unions two clips' curves alike. Two rows called {@code FootIK}
+     * would silently add together with nothing in the timeline to show why.
      */
     public Curve addCurve(String curveName, Interpolation interp) {
         Curve created = new Curve(uniqueCurveName(curveName), interp);
@@ -298,13 +278,10 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * Puts an existing curve back — what an undo does.
-     *
-     * <p><b>The same instance, not an equal one.</b> Other history entries hold references to it:
-     * a "move this curve" entry captured the object, and if undoing the *add* and redoing it
-     * produced a fresh instance, that move would afterwards be mutating something the document no
-     * longer contains. It would not throw; the curve would simply stop responding to its own undo
-     * history, which is exactly how an undo stack comes to disagree with the document.
+     * Puts an existing curve back — what an undo does. The same instance, not an equal one: other history entries
+     * hold references to it (a "move this curve" entry captured the object), and if undoing the add and redoing it
+     * produced a fresh instance, that move would mutate something the document no longer contains. Nothing would
+     * throw; the curve would just stop responding to its own undo history.
      */
     public void insertCurve(Curve curve) {
         if (curves.contains(curve)) return;
@@ -349,16 +326,13 @@ public abstract class KeyedDocument {
     // ------------------------------------------------------------------ keys
 
     /**
-     * Writes a key at {@code time}. A key already within {@link #TIME_EPSILON} is <b>overwritten</b>
-     * rather than joined by a second one — a {@code Track} needs strictly ascending times, and
-     * "keyed twice at the same instant" has no meaning anyone would want.
+     * Writes a key at {@code time}. A key already within {@link #TIME_EPSILON} is overwritten rather than joined by a
+     * second one: a {@code Track} needs strictly ascending times, and keying twice at one instant means nothing.
      *
-     * <p>⚠️ <b>Refused, not clamped</b>, for a time the channel has no room for
-     * ({@link KeyChannel#lowestTime}). Clamping is right for a <i>drag</i> — a key that exists being
-     * pushed against the edge — and wrong for an insert: the edge is where the boundary key already
-     * sits, so a double-click in the graph left of a notify's window, or a paste with the playhead
-     * outside it, would <b>overwrite the value the author put there</b> rather than add anything.
-     * Both of those paths reach here, and both now do nothing.
+     * <p>Refused, not clamped, for a time the channel has no room for ({@link KeyChannel#lowestTime}). Clamping is
+     * right for a drag (an existing key pushed against the edge) and wrong for an insert: the edge is where the
+     * boundary key already sits, so a double-click in the graph left of a notify's window, or a paste with the
+     * playhead outside it, would overwrite the value the author put there rather than add anything.
      *
      * @param value copied, not retained.
      * @return null when the channel has no room for a key at that time.
@@ -380,9 +354,8 @@ public abstract class KeyedDocument {
         int index = insertionIndex(channel, at);
         channel.keys.add(index, key);
         if (channel.interp == Interpolation.CUBIC) {
-            // a fresh CUBIC key with zero tangents is a flat spot in the curve. Only THIS key gets an
-            // automatic tangent — re-tangenting the whole channel would throw away every tangent the
-            // author had shaped by hand, and inserting a key is not a request to reset the curve.
+            // a fresh CUBIC key with zero tangents is a flat spot in the curve. Only this key gets an automatic
+            // tangent: re-tangenting the whole channel would throw away every tangent the author shaped by hand.
             for (int c = 0; c < comp; c++) {
                 float tangent = autoTangent(channel, index, c);
                 key.inTangent[c] = tangent;
@@ -455,11 +428,9 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * Switches a channel's interpolation.
-     *
-     * <p>Going to CUBIC synthesises {@linkplain #autoTangent automatic tangents}, so the curve
-     * actually becomes a curve instead of collapsing into a row of flat spots. Going away from CUBIC
-     * keeps the tangents on the keys, so coming back is not a fresh guess.
+     * Switches a channel's interpolation. Going to CUBIC synthesises {@linkplain #autoTangent automatic tangents}
+     * when the keys have none authored, so the curve becomes a curve instead of a row of flat spots; going away from
+     * CUBIC keeps the tangents on the keys, so coming back is not a fresh guess.
      */
     public void setInterpolation(KeyChannel channel, Interpolation interp) {
         if (channel.interp == interp) return;
@@ -493,23 +464,18 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * A key's automatic tangent — Unreal's {@code RCTM_Auto}, in units per second (glTF's
-     * convention, which is also Unreal's for a rich curve).
+     * A key's automatic tangent — Unreal's {@code RCTM_Auto}, in units per second (glTF's convention, and Unreal's
+     * for a rich curve).
      *
-     * <p>The <b>central difference</b> through the two neighbours, the same value arriving and
-     * leaving, and zero at both ends. That is {@code FRichCurve::AutoSetTangents} with the default
-     * tension of 0, spelled out: {@code AutoCalcTangent} is
-     * {@code (1-tension) * ((P - Prev) + (Next - P))}, which collapses to {@code Next - Prev}, then
-     * {@code ComputeCurveTangent} divides it by {@code NextTime - PrevTime}
-     * ({@code InterpCurvePoint.h:201-233}); <i>"in 'auto' mode, arrive and leave tangents are always
-     * the same"</i> ({@code RichCurve.cpp:748-749}), and the first key's leave and the last key's
-     * arrive are set flat ({@code :700}, {@code :730}).
+     * <p>The central difference through the two neighbours, the same value arriving and leaving, and zero at both
+     * ends: {@code FRichCurve::AutoSetTangents} with the default tension of 0, spelled out. {@code AutoCalcTangent} is
+     * {@code (1-tension) * ((P - Prev) + (Next - P))}, which collapses to {@code Next - Prev}, and
+     * {@code ComputeCurveTangent} divides it by {@code NextTime - PrevTime}; "in 'auto' mode, arrive and leave
+     * tangents are always the same", and the first key's leave and the last key's arrive are set flat.
      *
-     * <p>⚠️ <b>Not the one-sided neighbour slopes this used to compute.</b> Those reproduce the
-     * piecewise-linear curve <i>exactly</i> — each Hermite segment collapses back onto its own chord
-     * — so switching a channel to CUBIC changed the numbers and changed nothing anyone could see.
-     * That was reported as "cubic and linear look identical", and it was true. A central difference
-     * is the thing that makes a corner into a curve.
+     * <p>Not the one-sided neighbour slopes this once computed: those reproduce the piecewise-linear curve exactly
+     * (each Hermite segment collapses onto its own chord), so switching a channel to CUBIC changed nothing anyone
+     * could see ("cubic and linear look identical", and it was true).
      */
     private static float autoTangent(KeyChannel channel, int index, int component) {
         if (index <= 0 || index >= channel.keys.size() - 1) {
@@ -527,13 +493,13 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * One component of any channel at {@code time} — what the curve box draws and what "add a key
-     * here" starts the other components from.
+     * One component of any channel at {@code time} — what the curve box draws and what "add a key here" starts the
+     * other components from.
      *
-     * <p>Evaluated as a one-component {@link ClipCurve} rather than by hand, so a component obeys
-     * exactly the STEP/LINEAR/CUBIC rules its channel declares. Unreal splits the same way: a
-     * transform curve <i>is</i> nine {@code FRichCurve}s, one per component
-     * ({@code AnimTimelineTrack_TransformCurve.cpp:29-37}), and each is sampled on its own.
+     * <p>Evaluated as a one-component {@link ClipCurve} rather than by hand, so a component obeys exactly the
+     * STEP/LINEAR/CUBIC rules its channel declares. Unreal splits the same way: a transform curve is nine
+     * {@code FRichCurve}s, one per component, each sampled on its own (Persona's
+     * {@code FAnimTimelineTrack_TransformCurve}).
      *
      * @return 0 for a channel with no keys — {@code sampleAdditive} is the one that knows a scale's
      *         "nothing" is 1 rather than 0, because only it knows what the numbers mean
@@ -571,10 +537,8 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * Puts a snapshot back.
-     *
-     * <p>⚠️ New {@link Key} instances, so nothing may hold one across a restore. The curve box
-     * addresses keys by <b>index</b> for exactly this reason — the same choice Photon made.
+     * Puts a snapshot back, as new {@link Key} instances, so nothing may hold one across a restore. The curve box
+     * addresses keys by index for this reason, the same choice Photon made.
      */
     public void restoreKeys(KeyChannel channel, List<KeySnapshot> snapshot) {
         channel.keys.clear();
@@ -682,13 +646,10 @@ public abstract class KeyedDocument {
     }
 
     /**
-     * The last moment any curve has a key at.
-     *
-     * <p>⚠️ Whether that extends the document is the document's own business, and the two answer
-     * differently: a clip's duration is derived from its content and a curve is content, so a clip
-     * counts this; a montage's length is its segments' and nothing else
-     * ({@code CalculateSequenceLength} counts animation), so it does not, and a montage curve keyed
-     * past the last segment is simply never reached — as in Unreal.
+     * The last moment any curve has a key at. Whether that extends the document is the document's business, and the
+     * two answer differently: a clip's duration is derived from its content, curves included, so a clip counts this;
+     * a montage's length is its segments' alone ({@code CalculateSequenceLength} counts animation), so a montage curve
+     * keyed past the last segment is never reached, as in Unreal.
      */
     protected float curvesEndTime() {
         float end = 0f;

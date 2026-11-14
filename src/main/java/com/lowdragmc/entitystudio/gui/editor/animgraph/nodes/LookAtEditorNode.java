@@ -13,9 +13,9 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
 /**
- * <b>Look At</b> — Unreal's node of the same name: the bone in the title, the look-at location as
- * a vector pin, and Unreal's two categories — Target (the bone looked at) and Skeletal Control
- * (the axes, the clamp, the interpolation) — in the Inspector.
+ * Look At: Unreal's node of the same name, the bone in the title, the look-at location as a vector pin, and Unreal's
+ * two categories in the Inspector: Target (the bone looked at) and Skeletal Control (the axes, the clamp, the
+ * interpolation).
  */
 @NodeAttribute(name = "es.node.look_at", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class LookAtEditorNode extends SkeletalControlEditorNode {

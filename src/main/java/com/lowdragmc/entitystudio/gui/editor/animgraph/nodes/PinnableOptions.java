@@ -19,23 +19,22 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>A node setting an author may promote to an input pin</b> — Unreal's {@code Pin} switch on an
- * anim node property (design doc 39 §8).
+ * A node setting an author may promote to an input pin: Unreal's {@code Pin} switch on an anim node property (design
+ * doc 39 §8).
  *
- * <p>One {@code addOption}, whose value is a {@link PinnableValue} and whose editor is the setting's
- * ordinary row with a toggle on the end: {@code Clip [picker] [•]}. Not pinned, that row is the
- * editor. Pinned, the node grows an input port of the setting's own type and the port is the editor,
- * so the row hides its control and keeps the toggle.
+ * <p>One {@code addOption}, whose value is a {@link PinnableValue} and whose editor is the setting's ordinary row with
+ * a toggle on the end: {@code Clip [picker] [•]}. Not pinned, that row is the editor. Pinned, the node grows an input
+ * port of the setting's own type and the port is the editor, so the row hides its control and keeps the toggle.
  *
- * <h2>The three rules a pinnable setting has to obey</h2>
+ * <p>The three rules a pinnable setting has to obey:
+ *
  * <ol>
- *   <li><b>Inspector only</b> — applied here, so no node can forget it.</li>
- *   <li><b>The compiler reads it as a pin</b>: {@code AnimGraphCompiler#pinnableValuePin} for a
- *       number, {@code assetReferenceLane} for an asset. A setting that grows a port whose wire
- *       nothing reads is worse than one that could not be promoted at all — that was the first
- *       version of both the clip pin and the start position.</li>
- *   <li><b>The runtime can honour it</b>. A sync group is a compile-time slot, so it is not one of
- *       these however much it looks like one.</li>
+ *   <li>Inspector only: applied here, so no node can forget it.</li>
+ *   <li>The compiler reads it as a pin: {@code AnimGraphCompiler#pinnableValuePin} for a number,
+ *       {@code assetReferenceLane} for an asset. A setting that grows a port whose wire nothing reads is worse than one
+ *       that could not be promoted at all (the first clip pin and start position were that).</li>
+ *   <li>The runtime can honour it. A sync group is a compile-time slot, so it is not one of these however much it
+ *       looks like one.</li>
  * </ol>
  */
 public final class PinnableOptions {
@@ -66,8 +65,8 @@ public final class PinnableOptions {
     }
 
     /**
-     * The same, for a setting that starts <b>pinned</b> — Unreal's {@code PinShownByDefault}, where
-     * {@link #define} is its {@code PinHiddenByDefault}.
+     * The same, for a setting that starts pinned: Unreal's {@code PinShownByDefault}, where {@link #define} is its
+     * {@code PinHiddenByDefault}.
      */
     public static <T> void define(
             IOptionDefinitionContext context,
@@ -121,9 +120,9 @@ public final class PinnableOptions {
     /**
      * The row: the setting's own editor, then the toggle.
      *
-     * <p>⚠️⚠️ <b>The toggle rewrites the row it stands in rather than asking for a new one.</b>
-     * {@code GraphView} builds the inspector once, when the selection changes, and never again — so
-     * a row that has to look different after a click has to be a row that can <i>change</i>.
+     * <p>The toggle rewrites the row it stands in rather than asking for a new one: {@code GraphView} builds the
+     * inspector once, when the selection changes, so a row that has to look different after a click has to be a row
+     * that can change.
      */
     private static <T> void buildRow(
             ConfiguratorGroup group,
@@ -143,18 +142,16 @@ public final class PinnableOptions {
         }
         attachToggle(rows, id, held.get().pin(), pinned -> {
             value.setValue(held.get().withPin(pinned));
-            // ⚠️ A raw element, not a Configurator, so nothing else fires the change event the
-            // option's listener hangs off — and without that the node never re-defines, so the port
-            // the author just asked for does not appear.
+            // A raw element, not a Configurator, so nothing else fires the change event the option's listener hangs
+            // off; without it the node never re-defines and the port the author just asked for does not appear.
             value.notifyValueChanged();
         });
         rows.forEach(group::addConfigurator);
     }
 
     /**
-     * The toggle itself, put into the first of {@code rows} — which a settings table's row
-     * ({@code SettingsRows}) needs as much as a setting declared here does. Pinned, the rows' editors
-     * are hidden and the toggle stays.
+     * The toggle itself, put into the first of {@code rows}; a settings table's row ({@code SettingsRows}) uses it too.
+     * Pinned, the rows' editors are hidden and the toggle stays.
      */
     static void attachToggle(List<Configurator> rows, String id, boolean pinned, Consumer<Boolean> onToggle) {
         Configurator row = rows.getFirst();
@@ -220,9 +217,9 @@ public final class PinnableOptions {
     }
 
     /**
-     * The same, for a setting whose <b>pin type differs from its own</b> — the caller works out the
-     * seed because only it can. The Sequence Player's Loop is the case: a three-way setting
-     * (including "follow the clip") that a graph can only answer as a boolean.
+     * The same, for a setting whose pin type differs from its own, so only the caller can work out the seed. The
+     * Sequence Player's Loop is the case: a three-way setting (including "follow the clip") that a graph can only
+     * answer as a boolean.
      */
     public static void definePort(
             IPortDefinitionContext context,

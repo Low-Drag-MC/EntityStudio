@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * The montage editor's Skeleton pane: the previewed rig's bones, to be dragged onto a notify's
  * Bone field — Unreal's Skeleton Tree tab beside the montage, for the same reason.
  *
- * <p>The rig is the <b>preview's</b>, as the clip editor's tab is: a montage names bones through
+ * <p>The rig is the preview's, as the clip editor's tab is: a montage names bones through
  * the skeleton its clips are bound to, and the preview is where that skeleton is resolved. Nothing
  * here edits anything; the tree ({@link SkeletonTreePanel}) is a source of names — and of the
  * bone the viewport draws white ({@link MontageEditorState#focusedBone()}).

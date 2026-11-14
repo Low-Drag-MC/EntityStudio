@@ -17,15 +17,13 @@ import net.minecraft.network.chat.Component;
 /**
  * Skeleton Tree — the left column's second tab, and Unreal's tab of the same name.
  *
- * <p>The rig comes from the <b>preview</b>, not from the clip: a clip binds to joints by name, late,
- * so it has no skeleton of its own to list (doc 05 §1). Which is also what makes this tab worth
- * having — it is the only place that shows the difference between "this clip animates that joint"
- * and "that joint exists on the rig you are previewing it with", and a clip authored for another
- * rig looks exactly like a broken one until you can see that.
+ * <p>The rig comes from the preview, not the clip: a clip binds to joints by name, late, so it has no skeleton of its
+ * own to list (doc 05 §1). That is also what makes this tab worth having: it is the only place that shows the
+ * difference between "this clip animates that joint" and "that joint exists on the rig you preview it with", and a
+ * clip authored for another rig looks exactly like a broken one until you can see that.
  *
- * <p>The tree itself is the {@link SkeletonTreePanel} every editor shares — filter, drag, expanded
- * rig; what this tab adds is the colouring ({@link #rowColour}), the click that focuses a bone, and
- * a menu that adds a correction track.
+ * <p>The tree itself is the {@link SkeletonTreePanel} every editor shares (filter, drag, expanded rig); this tab adds
+ * the colouring ({@link #rowColour}), the click that focuses a bone, and a menu that adds a correction track.
  */
 public class ClipSkeletonTreePanel extends UIElement {
 
@@ -65,18 +63,17 @@ public class ClipSkeletonTreePanel extends UIElement {
                         label.style(style -> style.tooltips(Component.translatable("es.clip.skeleton.not_animated")));
                     }
                 })
-                // ⚠️ An EMPTY selection is still a click on a bone — the tree removes a node that
-                // was already selected and reports null — so clicking the bone you are already on
-                // still puts the Details pane back on it, which is how an author gets it back off a
-                // keyframe.
+                // An empty selection is still a click on a bone (the tree deselects a node that was already
+                // selected and reports null), so clicking the bone you are on still puts the Details pane back on
+                // it, which is how an author gets it back off a keyframe.
                 .onSelect(joint -> {
                     String pick = joint != null ? joint : state.focusedJoint();
                     if (pick != null) {
                         selectJoint(pick);
                     }
                 })
-                // clicking where there is no bone lets go of the one there was — the viewport then
-                // draws no rig, which is the only way to see the model unobstructed again
+                // clicking where there is no bone lets go of the one there was: the viewport then draws no rig,
+                // the only way to see the model unobstructed again
                 .onClear(() -> state.setFocusedJoint(null))
                 .clearOnEmptyClickIn(this)
                 .menu(this::openMenu);
@@ -98,21 +95,19 @@ public class ClipSkeletonTreePanel extends UIElement {
      * Three states, two independent questions, one row.
      *
      * <ul>
-     *   <li><b>Dark</b> — <i>nothing is skinned to this bone</i>. Unreal's own rule for greying a
-     *       bone in its skeleton tree: {@code !bWeightedBone} (no vertex gives it a non-zero weight)
-     *       or {@code !bRequiredBone} → {@code UseSubduedForeground}
-     *       ({@code SkeletonTreeBoneItem.cpp:290-337}). This is the one that answers "这根骨头有用
-     *       吗" — an exporter's helper, an IK target, a leftover from another rig.</li>
-     *   <li><b>Grey</b> — skinned, but <i>this clip does not animate it</i>. Not a question Unreal's
-     *       tree asks, and worth asking here: a clip authored for another rig otherwise looks
-     *       exactly like a working one. It is still perfectly reasonable to add a correction on
-     *       one — which is why it is grey rather than dark.</li>
-     *   <li><b>White</b> — skinned and animated.</li>
+     *   <li>Dark: nothing is skinned to this bone. Unreal's own rule for greying a bone in its skeleton tree
+     *       ({@code FSkeletonTreeBoneItem::GetBoneTextColor}: no vertex gives it a non-zero weight, or it is not
+     *       required, means the subdued foreground). It answers "is this bone any use": an exporter's helper, an IK
+     *       target, a leftover from another rig.</li>
+     *   <li>Grey: skinned, but this clip does not animate it. Not a question Unreal's tree asks, and worth asking
+     *       here: a clip authored for another rig otherwise looks exactly like a working one. Adding a correction on
+     *       one is still perfectly reasonable, which is why it is grey rather than dark.</li>
+     *   <li>White: skinned and animated.</li>
      * </ul>
      *
-     * <p>⚠️ An <b>empty</b> weighted set means "no skinned mesh is being previewed at all", not
-     * "no bone is weighted" — an animation-only import, or a rig shown before its meshes resolve.
-     * Greying the entire tree for that would be a confident wrong answer, so the question is skipped.
+     * <p>An empty weighted set means no skinned mesh is previewed at all (an animation-only import, or a rig shown
+     * before its meshes resolve), not that no bone is weighted. Greying the whole tree for that would be a confident
+     * wrong answer, so the question is skipped.
      */
     private static int rowColour(boolean weighted, boolean animated) {
         if (!weighted) {
@@ -131,10 +126,9 @@ public class ClipSkeletonTreePanel extends UIElement {
     }
 
     private void tick() {
-        // ⚠️ The rig and the meshes do not resolve on the same frame. Watching only the skeleton
-        // meant the tree could be built while nothing was skinned yet, and every bone would stay
-        // "no mesh is skinned to this" for the life of the tab. The weighted set is cached against
-        // the rows that used it, so asking every tick is a reference compare after the first.
+        // The rig and the meshes do not resolve on the same frame: watching only the skeleton let the tree be built
+        // before anything was skinned, and every bone stayed "no mesh is skinned to this" for the life of the tab.
+        // The preview caches the weighted set, so asking every tick is cheap after the first.
         Set<String> weighted = preview.weightedJoints();
         if (!weighted.equals(weightedWhenBuilt)) {
             weightedWhenBuilt = weighted;
@@ -147,14 +141,10 @@ public class ClipSkeletonTreePanel extends UIElement {
     /**
      * Focuses a joint, and puts the Details pane back on it.
      *
-     * <p>The gizmo follows the focus on its own, because {@link ClipRecorder} watches it — three
-     * panels can change the focus and only one of them may drive the gizmo, or they end up
-     * disagreeing about what it is on.
-     *
-     * <p>⚠️ The Details pane does <b>not</b> follow on its own, and that was a bug. It shows whatever
-     * was last pushed into it ({@code inspectProperty}), and a keyframe or a notify stays pushed until
-     * something replaces it — so picking a bone did nothing visible until the timeline selection had
-     * been cleared first. Selecting a bone is a request to look at that bone.
+     * <p>The gizmo follows the focus on its own, because {@link ClipRecorder} watches it. The Details pane does not:
+     * it shows whatever was last pushed into it ({@code inspectProperty}), and a keyframe or notify stays pushed until
+     * something replaces it, so picking a bone did nothing visible until the timeline selection was cleared. Selecting
+     * a bone is a request to look at that bone.
      */
     private void selectJoint(String jointName) {
         state.setFocusedJoint(jointName);
@@ -167,16 +157,15 @@ public class ClipSkeletonTreePanel extends UIElement {
             return;
         }
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        // Opens an EMPTY correction row on the timeline; the record button there is what fills it.
-        // The previous version wrote three keys from this menu, which pinned all three axis sets for
-        // the whole clip before the author had touched the bone.
+        // Opens an empty correction row on the timeline; posing the bone and pressing Key is what fills it. Writing
+        // three keys from this menu pinned all three axis sets for the whole clip before the author touched the bone.
         menu.leaf(Icons.ADD_FILE, "es.clip.joint.add_track", () -> {
             state.setFocusedJoint(jointName);
             AdditiveTrackEditor.addJoint(view.timeline(), jointName);
         });
         menu.crossLine();
-        // clears the CORRECTION, not the animation: the base curves are the imported animation and
-        // deleting them from a tree menu would be an unrecoverable edit behind a two-word label
+        // clears the correction, not the animation: the base curves are the imported animation, and deleting them
+        // from a tree menu would be an unrecoverable edit behind a two-word label
         menu.leaf(
                 Icons.REMOVE_FILE,
                 "es.clip.joint.clear",

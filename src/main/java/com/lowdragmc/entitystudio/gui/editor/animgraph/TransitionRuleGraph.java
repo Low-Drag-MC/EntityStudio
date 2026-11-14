@@ -20,9 +20,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * A transition-rule graph (TRANSITION_RULE, design doc 06 §6.2): a boolean expression island
- * ending in the fixed {@link RuleResultEditorNode}. Lives nested inside a state machine
- * graph's transition wires; dived into by double-clicking the transition.
+ * A transition-rule graph (TRANSITION_RULE, design doc 06 §6.2): a boolean expression island ending in the fixed
+ * {@link RuleResultEditorNode}. Nested under a state machine graph's transition wire; dived into by double-clicking the
+ * transition.
  */
 public class TransitionRuleGraph extends Graph {
 
@@ -51,11 +51,9 @@ public class TransitionRuleGraph extends Graph {
     }
 
     /**
-     * The transition's <b>blend profile</b> is an option on this graph's Result node, so this is
-     * where "that table is not on the rig" belongs — see {@link RigValidation}.
-     *
-     * <p>⚠️ Not inherited from {@code AnimGraph}: a rule graph is a boolean island, not a pose graph,
-     * and it does not compile on its own. This is the only check it has.
+     * The transition's blend profile is an option on this graph's Result node, so this is where "that table is not on
+     * the rig" belongs — see {@link RigValidation}. Not inherited from {@code AnimGraph}: a rule graph is a boolean
+     * island that does not compile on its own, and this is the only check it has.
      */
     @Override
     public void onGraphChanged(GraphLogger logger) {

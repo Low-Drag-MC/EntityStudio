@@ -19,35 +19,30 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The compiler front-end: a purely mechanical translation of the edit-time graph model into
- * {@link IRGraph} (design doc 07 §3.1). No validation happens here — the core back-end owns
- * every semantic check. Unknown node models (placemats, sticky notes, foreign nodes) are
- * simply skipped; wires touching skipped nodes are dropped with them.
+ * The compiler front-end: a mechanical translation of the edit-time graph model into {@link IRGraph} (design doc 07
+ * §3.1). No validation here — the core back-end owns every semantic check. Unknown node models (placemats, sticky
+ * notes, foreign nodes) are skipped, and wires touching them dropped.
  *
- * <p>State machine subgraphs join in with the state-machine editor nodes (v1a task 7).
- * The unit of translation is the {@link AnimationBlueprint}, not a graph: variables are a
- * blueprint-level concept (design doc 14), graphs only reference them by name.
+ * <p>The unit of translation is the {@link AnimationBlueprint}, not a graph: variables are blueprint-level (design doc
+ * 14), and graphs only reference them by name.
  */
 public final class AnimGraphFrontend {
 
     private AnimGraphFrontend() {}
 
     /**
-     * The blueprint IS the compilation unit: its variable table becomes the IR's root
-     * {@code variables} segment and its Main Anim Graph the IR root (design doc 14 §2.4).
+     * The blueprint is the compilation unit: its variable table becomes the IR's root {@code variables} segment and its
+     * Main Anim Graph the IR root (design doc 14 §2.4).
      */
     public static IRGraph translate(AnimationBlueprint blueprint) {
-        // The Event Graph is deliberately absent: it is a KilaGraph blueprint, stored as its own
-        // asset segment and executed by KilaGraph's interpreter. The IR is the pose graph's
-        // compiled form and nothing else — which is what it was before the Event Graph was
-        // squeezed into a reserved nested key.
+        // The Event Graph is deliberately absent: it is a KilaGraph blueprint, stored as its own asset
+        // segment and run by KilaGraph's interpreter. The IR is the pose graph's compiled form only.
         IRGraph main = translateModel(blueprint.mainGraph().graphModel, IRGraph.ANIMGRAPH, blueprint);
         if (blueprint.layers().isEmpty()) {
             return main;
         }
-        // Animation layers ride along as signature + body, the bodies keyed by layer name in the
-        // same nested map state machines already use. Blueprint-level like the variable table, so
-        // only the root graph carries them.
+        // Animation layers ride along as signature + body, the bodies keyed by layer name in the nested
+        // map state machines use. Blueprint-level like the variable table, so only the root carries them.
         List<IRLayer> signatures = new ArrayList<>();
         Map<String, IRGraph> nested = new HashMap<>(main.nested());
         for (var layer : blueprint.layers()) {
@@ -66,21 +61,20 @@ public final class AnimGraphFrontend {
     }
 
     /**
-     * <b>A graph that is not a blueprint's</b> — a movement graph, which is its own compilation
-     * unit and carries no pose graph at all.
+     * A graph that is not a blueprint's — a movement graph, its own compilation unit with no pose graph.
      *
-     * <p>Here rather than in a second front-end because the translation is the same translation:
-     * an {@link AnimEditorNode} declares its IR type and the options it needs carried, its unwired
-     * pins become literals, and the wires come across as they are. What differs is only what the
-     * result is then compiled <i>by</i> — {@code MoveGraphCompiler} rather than
-     * {@code AnimGraphCompiler} — and the variable table, which a movement graph's asset owns.
+     * <p>Here rather than in a second front-end because the translation is the same: an {@link AnimEditorNode} declares
+     * its IR type and the options to carry, unwired pins become literals, wires come across as they are. Only the
+     * compiler ({@code MoveGraphCompiler}) and the owner of the variable table (the movement graph's asset) differ.
      */
     public static IRGraph translateStandalone(GraphModel model, String graphType) {
         return translateModel(model, graphType, null);
     }
 
-    /** {@code root} is non-null only for the blueprint's Main Anim Graph — nested bodies (state
-     *  machines, state bodies, transition rules) never carry a variable table of their own. */
+    /**
+     * {@code root} is non-null only for the blueprint's Main Anim Graph: layers and nested bodies (state machines,
+     * state bodies, transition rules) never carry a variable table of their own.
+     */
     private static IRGraph translateModel(GraphModel model, String graphType, @Nullable AnimationBlueprint root) {
         List<IRNode> nodes = new ArrayList<>();
         Map<String, IRGraph> nested = new HashMap<>();
@@ -148,10 +142,9 @@ public final class AnimGraphFrontend {
                 continue;
             }
             // A wire parked on a type-conflict placeholder carries a port id with the framework's
-            // "!missing" suffix. It never came up before because no node's ports could change type;
-            // a Linked Anim Layer node's pose pins come from its layer's signature, so they can.
-            // Emitted as-is the compiler would look for a port nobody named, and report the input
-            // as unconnected while the editor still draws the wire.
+            // "!missing" suffix (a Linked Anim Layer's pose pins come from its layer's signature, so they
+            // can change type). Emitted as-is the compiler would look for a port nobody named and report
+            // the input as unconnected while the editor still draws the wire.
             if (isParkedPort(from.getPortId()) || isParkedPort(to.getPortId())) {
                 continue;
             }
@@ -173,14 +166,13 @@ public final class AnimGraphFrontend {
         List<IRVariable> variables = new ArrayList<>();
         if (root != null) {
             for (var variable : root.variables()) {
-                // The declaration's default is a typed Constant — a Vector3f, a Boolean — and the
-                // IR wants the float components the parameter block is laid out with. One converter,
-                // so "what does this variable start at" has one answer.
+                // The declaration's default is a typed Constant (a Vector3f, a Boolean); the IR wants the
+                // float components the parameter block is laid out with. One converter, so "what does this
+                // variable start at" has one answer.
                 VarType type = AnimationBlueprint.typeOf(variable);
-                // ⚠️ A reference's default is an asset PATH, not a number — the blackboard's own
-                // picker writes it into the same initialization constant a float default lives in,
-                // and it has to travel or the variable arrives in the running graph pointing at
-                // nothing. See IRVariable.
+                // A reference's default is an asset path, not a number, written by the blackboard's picker
+                // into the same initialization constant. It has to travel or the variable arrives in the
+                // running graph pointing at nothing. See IRVariable.
                 variables.add(
                         type.isReference()
                                 ? IRVariable.reference(
@@ -188,8 +180,8 @@ public final class AnimGraphFrontend {
                                 : new IRVariable(variable.getName(), type, EsVariableDefaults.read(variable, type)));
             }
         }
-        // root motion mode is blueprint-level, exactly like the variable table: only the Main Anim
-        // Graph carries the document's value, nested bodies get the default and never consult it
+        // root motion mode is blueprint-level like the variable table: only the Main Anim Graph carries
+        // the document's value; nested bodies get the default and never consult it
         return new IRGraph(
                 IRGraph.CURRENT_VERSION,
                 graphType,
@@ -239,8 +231,8 @@ public final class AnimGraphFrontend {
             }
             return new IRNode(model.getUid(), editorNode.irTypeId(), options);
         }
-        // framework variable node (no longer creatable — the blackboard is retired — but a stale
-        // one must still translate so the compiler can report it as an unknown variable)
+        // framework variable node: no longer creatable (pose graphs declare no variables of their own),
+        // but a stale one must still translate so the compiler can report it as an unknown variable
         if (model instanceof VariableNodeModel variableNode) {
             var declaration = variableNode.getDeclarationModel();
             if (declaration != null) {
@@ -251,18 +243,14 @@ public final class AnimGraphFrontend {
     }
 
     /**
-     * Copies a node's authored options into the IR.
+     * Copies a node's authored options into the IR, from two sources.
      *
-     * <p>Two sources, and the second one exists because the first kept failing. The switch below is
-     * a whitelist that has to stay in step with the node classes, and three times now a new node's
-     * options were silently dropped — the compiler then reports something that reads like an
-     * authoring mistake ("unknown variable ''", "unknown function ''") while the real fault is
-     * here, in the translation. So a node may instead declare its own
-     * {@link AnimEditorNode#exportedOptions()}, which cannot be forgotten from a distance: the
-     * declaration sits on the node that needs it.
-     *
-     * <p>New nodes should use that. The switch stays for the ones that predate it and for the cases
-     * that do more than copy a value (layer filters, sync groups).
+     * <p>The switch below is a whitelist that has to stay in step with the node classes, and more than once a new
+     * node's options were silently dropped — the compiler then reports what reads like an authoring mistake ("unknown
+     * variable ''") while the fault is here. So a node may instead declare its own
+     * {@link AnimEditorNode#exportedOptions()}, which sits on the node that needs it and cannot be forgotten from a
+     * distance. New nodes should use that; the switch stays for older nodes and for cases that do more than copy a
+     * value (layer filters, sync groups).
      */
     private static void collectExplicitOptions(AnimEditorNode node, Map<String, Object> options) {
         switch (node.irTypeId()) {
@@ -277,17 +265,15 @@ public final class AnimGraphFrontend {
                 putSyncOptions(node, options);
             }
             case "anim.layered_blend_per_bone" -> {
-                // ⚠️ The count is asked of the node, not read from an option. The editor node has no
-                // layer-count option — its layers are a list and the length is the count, the way
-                // Unreal's three arrays are. The IR still carries a number because by then it IS
-                // just an array length, and the compiler wants it before it walks the pins.
+                // The count is asked of the node: it has no layer-count option, its layers are a list
+                // (as Unreal's three arrays are). The IR still carries a number because the compiler
+                // wants it before it walks the pins.
                 int layers = node instanceof LayeredBlendPerBoneEditorNode layered ? layered.layerCount() : 1;
                 options.put("layers", layers);
                 String blendMode = node.readStringOption("blendMode", LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
                 options.put("blendMode", blendMode);
-                // BOTH are carried, whichever mode is selected. The compiler reads only the one the
-                // mode names, and keeping the other means flipping the mode back does not silently
-                // discard a filter or a set of masks the author spent time on.
+                // Both are carried whichever mode is selected; the compiler reads the one the mode names,
+                // and flipping the mode back does not discard the author's filters or masks.
                 parseFilters(node.readStringOption("filters", ""), layers, options);
                 putMaskRefs(node.readStringOption("masks", ""), layers, options);
             }
@@ -295,8 +281,8 @@ public final class AnimGraphFrontend {
             // anim.blend_bool / anim.blend_int: their exportedOptions() — every pose's blend time and the settings
             case "anim.save_cached_pose", "anim.use_cached_pose" ->
                 options.put("name", node.readStringOption("name", ""));
-            // in this switch and not in exportedOptions(): the name comes from the node, not from
-            // the option, because a layer can be selected by index and resolved to its name
+            // here, not in exportedOptions(): the name comes from the node, because a layer can be
+            // selected by index and resolved to its name
             case "anim.linked_anim_layer" ->
                 options.put(
                         "layer",
@@ -311,7 +297,7 @@ public final class AnimGraphFrontend {
             }
             default -> {}
         }
-        // whatever the node itself says it needs — the path that cannot be forgotten
+        // whatever the node itself says it needs
         for (String optionId : node.exportedOptions()) {
             options.putIfAbsent(optionId, exported(node.rawOption(optionId)));
         }
@@ -320,15 +306,11 @@ public final class AnimGraphFrontend {
     /**
      * Copies a node option's stored value into the IR, narrowed to what {@link IRNode} can carry.
      *
-     * <p>⚠️ This route used to run through {@code readStringOption}, which returns its fallback for
-     * anything that is not a String — so a node that declared a NUMBER in {@code exportedOptions()}
-     * had it arrive as {@code ""} and the compiler quietly used its own default. The physics bone
-     * node's cone angle, stiffness, damping and gravity all went that way: every value an author
-     * typed was discarded, the solver ran on defaults, and nothing about that is visible from
-     * outside — the tail still moves, just not the way it was authored to.
+     * <p>Not through {@code readStringOption}, which returns its fallback for anything not a String: a number declared
+     * in {@code exportedOptions()} arrived as {@code ""} and the compiler quietly used its default (every value typed
+     * into the physics bone node was discarded, with nothing visible from outside).
      *
-     * <p>An unrecognised type becomes its {@code toString()} rather than nothing, because a value
-     * the IR has no slot for is still better read as text than silently replaced by a default.
+     * <p>An unrecognised type becomes its {@code toString()}: better read as text than silently replaced by a default.
      */
     private static Object exported(@Nullable Object raw) {
         if (raw == null) {
@@ -358,10 +340,6 @@ public final class AnimGraphFrontend {
         return raw.toString();
     }
 
-    /**
-     * Parses the layered-blend {@code filters} option — layers ';'-separated, entries
-     * {@code bone:depth} ','-separated — into the IR's per-layer bone/depth arrays.
-     */
     /** Sync group + role, shared by every node that can join a group (design doc 06 §7). */
     private static void putSyncOptions(AnimEditorNode node, Map<String, Object> options) {
         options.put("syncGroup", node.readStringOption("syncGroup", ""));
@@ -369,11 +347,11 @@ public final class AnimGraphFrontend {
     }
 
     /**
-     * Unpacks the {@code masks} option — one asset reference per layer, {@code '\n'}-separated — into
-     * the IR's per-layer keys, so the compiler reads a mask exactly the way it reads a filter.
+     * Unpacks the {@code masks} option (one asset reference per layer, {@code '\n'}-separated) into the IR's per-layer
+     * keys, so the compiler reads a mask the way it reads a filter.
      *
-     * <p>A layer with no reference gets {@code ""} rather than nothing, so the compiler can tell
-     * "this layer has no mask" (which it warns about) from "this graph predates masks entirely".
+     * <p>A layer with no reference gets {@code ""} rather than nothing, so the compiler can tell "this layer has no
+     * mask" (which it warns about) from "this graph predates masks".
      */
     private static void putMaskRefs(String masks, int layers, Map<String, Object> options) {
         String[] parts = masks.isEmpty() ? new String[0] : masks.split("\n", -1);
@@ -383,11 +361,8 @@ public final class AnimGraphFrontend {
     }
 
     /**
-     * Unpacks the {@code filters} option into the IR's per-layer bone and depth arrays.
-     *
-     * <p>⚠️ The grammar itself lives in {@link BranchFilters} and not here. It used to be parsed
-     * inline, which made this the only reader — so the details pane could only offer a text field to
-     * type it into, and the rig check had to be a second parser.
+     * Unpacks the {@code filters} option into the IR's per-layer bone and depth arrays. The grammar lives in
+     * {@link BranchFilters}, shared with the details pane and the rig check.
      */
     private static void parseFilters(String filters, int layers, Map<String, Object> options) {
         for (int i = 0; i < layers; i++) {
@@ -419,29 +394,26 @@ public final class AnimGraphFrontend {
             } else if (value instanceof Boolean b) {
                 options.putIfAbsent(key, b);
             } else if (value instanceof Vector3f v) {
-                // a vector pin's default — a Modify Bone's translation, an IK's effector — as the
-                // three floats the IR carries a vector as (see `exported`)
+                // a vector pin's default (a Modify Bone's translation, an IK's effector) as the three
+                // floats the IR carries a vector as (see `exported`)
                 options.putIfAbsent(key, new float[] {v.x, v.y, v.z});
             } else if (value instanceof String s) {
-                // ⚠️ Strings carry too, and they did not until settings could be pinned. An asset
-                // reference IS a string here (see SequencePlayerEditorNode's clip), so a pinned
-                // Sequence whose value the author typed into the PORT — which is the only place it
-                // can be typed once it is a port — had nowhere to travel and compiled to "".
+                // Strings carry too: an asset reference is a string here (SequencePlayerEditorNode's clip),
+                // and a pinned setting's value can only be typed into the port, so without this a pinned
+                // Sequence compiled to "".
                 options.putIfAbsent(key, s);
             }
         }
     }
 
     /**
-     * Lets a pinned setting's PORT value stand in for the option it was promoted from.
+     * Lets a pinned setting's port value stand in for the option it was promoted from.
      *
-     * <p>⚠️⚠️ The option is still the source while the setting is not pinned, and still holds the
-     * last value afterwards — see {@code PinnableOptions}. What changes on pinning is only where an
-     * author can type: the Details row is gone and the port's default is the control. So this
-     * overwrites the option with the port's value, and only for settings that are actually pinned.
+     * <p>The option is still the source while the setting is not pinned, and still holds the last value afterwards
+     * (see {@code PinnableOptions}); pinning only moves where an author types, from the Details row to the port's
+     * default. So this overwrites the option with the port's value, for pinned settings only.
      *
-     * <p>⚠️ Unwired only. A pinned port with a wire is driven by the graph, and what the IR gets
-     * then is the wire — handled by the compiler, not here.
+     * <p>Unwired only: a pinned port with a wire is driven by the graph, which the compiler handles.
      */
     private static void applyPinnedSettings(AnimEditorNode node, Map<String, Object> options) {
         for (String optionId : List.copyOf(options.keySet())) {
@@ -452,10 +424,9 @@ public final class AnimGraphFrontend {
                 continue;
             }
             Object pinned = options.get("pin." + optionId);
-            // ⚠️ Same shape only. A setting whose PIN type differs from its own — the Sequence
-            // Player's Loop, a three-way string that pins as a boolean — must keep its own value
-            // here, or the compiler reads a Boolean through stringOption and silently gets the
-            // fallback. Those settings read "pin.<id>" themselves, which is still right there.
+            // Same shape only. A setting whose pin type differs from its own (the Sequence Player's Loop,
+            // a three-way string that pins as a boolean) keeps its own value, or the compiler would read a
+            // Boolean through stringOption and get the fallback. Those settings read "pin.<id>" themselves.
             Object current = options.get(optionId);
             if (pinned != null && (current == null || current.getClass() == pinned.getClass())) {
                 options.put(optionId, pinned);
@@ -464,10 +435,9 @@ public final class AnimGraphFrontend {
     }
 
     /**
-     * A constant's value, or null when it has none. Pose-typed ports (and other types without
-     * a registered default) carry a Constant whose value is null — Mojang's
-     * {@code DataResult.Success.result()} then throws NPE via {@code Optional.of(null)},
-     * so the read has to be defensive.
+     * A constant's value, or null when it has none. Pose-typed ports (and other types without a registered default)
+     * carry a Constant whose value is null, and Mojang's {@code DataResult.Success.result()} then throws through
+     * {@code Optional.of(null)}, so the read has to be defensive.
      */
     private static Object safeConstantValue(Constant constant) {
         if (constant == null) {

@@ -11,9 +11,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefi
 import net.minecraft.network.chat.Component;
 
 /**
- * The v1a expression node set (design doc 06 §5.13) — shared between value-pin islands in
- * ANIMGRAPH graphs and transition-rule graphs. Constants live on unconnected pins (no
- * dedicated constant node). All of these compile to ExprProgram ops.
+ * The expression node set (design doc 06 §5.13), shared between value-pin islands in anim graphs, transition-rule
+ * graphs and movement graphs. Constants live on unconnected pins (no dedicated constant node). All of these compile to
+ * ExprProgram ops.
  */
 public final class ExprEditorNodes {
 

@@ -40,14 +40,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * The Unreal-style state machine canvas (design decision: option B) — the {@link BoxGraphCanvas} over a state machine's
- * graph model: states are its {@link StateNodeModel}s and the Entry pill, arrows its wires. The entry wire is a plain arrow;
- * every state-to-state wire is a transition marker on its pair's shared line. Click selects (properties land in the
- * blueprint's graph's own inspector panel), double-click on a marker dives into its rule graph and on a state into its
- * body, right-click opens its menu.
+ * The Unreal-style state machine canvas — the {@link BoxGraphCanvas} over a state machine's graph model: states are its
+ * {@link StateNodeModel}s and the Entry pill, arrows its wires. The entry wire is a plain arrow; every state-to-state
+ * wire is a transition marker on its pair's shared line. Click selects (properties land in the graph view's own
+ * inspector panel), double-click dives (a marker into its rule graph, a state into its body), right-click opens a menu.
  *
- * <p>While the blueprint's preview runs, states glow by how much pose weight is flowing through them, and a crossfade in
- * flight lights its line, so the active state and any crossfade are visible on the graph (see {@link AnimGraphDebug}).
+ * <p>While the graph is being debugged, states glow by the pose weight flowing through them and a crossfade in flight
+ * lights its line (see {@link AnimGraphDebug}).
  */
 public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireModel> {
 
@@ -263,15 +262,13 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     }
 
     /**
-     * Routes an inspectable into the graph view's own inspector panel — the same one stock node
-     * selection uses, so a state or transition is inspected exactly where a node would be, and the
-     * blueprint's Details pane is left to the document (variables / basic settings / preview
-     * values). Two panes taking turns owning one selection is what made this feel messy.
+     * Routes an inspectable into the graph view's own inspector panel, the one stock node selection uses, leaving the
+     * blueprint's Details pane to the document (variables, basic settings, preview values): two panes taking turns
+     * owning one selection felt messy.
      *
-     * <p>The {@code onClose} hook is the other half: whoever takes the inspector over next — or
-     * clears it — drops our selection with it, so the canvas never keeps a highlight for something
-     * the inspector is no longer showing. Our OWN switch between two states/transitions is exempt
-     * ({@link #selfInspecting}); the new selection is written right after the call.
+     * <p>The {@code onClose} hook drops our selection when anything else takes the inspector over or clears it, so the
+     * canvas never highlights what the inspector no longer shows. Our own switch between two states / transitions is
+     * exempt ({@link #selfInspecting}); the new selection is written right after the call.
      */
     private void inspect(@Nullable IConfigurable configurable) {
         selfInspecting = true;
@@ -293,8 +290,8 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     }
 
     /**
-     * The transition's properties, which live as options on its rule graph's fixed Result node
-     * (design doc 06 §6.1) — the wire itself carries no model of its own.
+     * The transition's properties, options on its rule graph's fixed Result node (design doc 06 §6.1); the wire carries
+     * no model of its own.
      */
     @Nullable
     private IConfigurable transitionConfigurable(WireModel wire) {
@@ -328,14 +325,10 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
                             0.9f,
                             false)
                     .setWheel(0.05f));
-            // Unreal's BlendMode (AnimStateTransitionNode.h:45-46) — the shape of the crossfade.
-            // ⚠️ Before this row existed every transition was linear, including the ones authored
-            // expecting Unreal's default, which is HermiteCubic.
-            //
-            // The rows under it are the chosen mode's own — Custom's curve, under Custom only — and
-            // every entry is drawn as its shape: see BlendOptionSelector.
-            // Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49), held as its text on
-            // the Result node (doc 53)
+            // Unreal's BlendMode, the shape of the crossfade, defaulting to HermiteCubic as Unreal's does.
+            // The rows under it are the chosen mode's own — Custom's curve, under Custom only — and every
+            // entry is drawn as its shape: see BlendOptionSelector. The curve is Unreal's CustomBlendCurve,
+            // held as its text on the Result node (doc 53).
             HeldCurve blendCurve = HeldCurve.ofText(
                     () -> result.readStringOption("curve", ""),
                     text -> AnimEditorNode.writeOption(resultModel, "curve", text));
@@ -359,8 +352,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
             blendMode.selector.setId("es_transition_blend_mode");
             blendMode.setTips("es.transition.blend_mode.tips");
             group.addConfigurator(blendMode);
-            // Unreal's per-bone transition (AnimNode_StateMachine.h:68). Blank = the ordinary
-            // whole-skeleton crossfade, which is what every transition did before this existed.
+            // Unreal's per-bone transition; blank = the ordinary whole-skeleton crossfade
             var blendProfile = BlendProfileOptions.selector(
                     "es.transition.blend_profile",
                     result,
@@ -377,7 +369,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
                             false)
                     .setWheel(1));
             // when this transition may fire at all
-            // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): not compiled at all
+            // Unreal's bDisabled: not compiled at all
             var disabled = new BooleanConfigurator(
                     "es.transition.disabled",
                     () -> result.readBoolOption("disabled", false),
@@ -386,7 +378,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
                     false);
             disabled.toggle.setId("es_transition_disabled");
             disabled.setTips("es.transition.disabled.tips");
-            // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74): negative = off
+            // Unreal's MinTimeBeforeReentry: negative = off
             var reentry = new NumberConfigurator(
                             "es.transition.min_time_before_reentry",
                             () -> result.readFloatOption("minTimeBeforeReentry", -1f),
@@ -398,9 +390,8 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
             reentry.textField.setId("es_transition_min_time_before_reentry");
             reentry.setTips("es.transition.min_time_before_reentry.tips");
             group.addConfigurator(collapsed("es.transition.rules", disabled, reentry));
-            // Unreal's TransitionStart / TransitionEnd / TransitionInterrupt
-            // (AnimStateTransitionNode.h:81-92): a notify name, delivered to the Event Graph's
-            // On Anim Notify exactly as a clip's named notify
+            // Unreal's TransitionStart / TransitionEnd / TransitionInterrupt: a notify name, delivered to the
+            // Event Graph's On Anim Notify as a clip's named notify is
             var startNotify = new StringConfigurator(
                     "es.transition.start_notify",
                     () -> result.readStringOption("startNotify", ""),
@@ -431,16 +422,14 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     }
 
     /**
-     * A collapsed sub-header holding {@code rows} — one line until it is clicked open.
-     *
-     * <p>Unreal files the same settings under details categories; here it is also what keeps the
-     * pane usable, since it is a corner overlay rather than a full-height details panel. The
-     * header's id is the group's, so a test can click it open.
+     * A collapsed sub-header holding {@code rows}, one line until clicked open. Unreal files these settings under
+     * details categories; here it also keeps the pane usable, since it is a corner overlay rather than a full-height
+     * details panel. The header carries the group's id, so a test can click it open.
      */
     private static ConfiguratorGroup collapsed(String nameKey, Configurator... rows) {
         ConfiguratorGroup group = new ConfiguratorGroup(nameKey, true);
-        // ⚠️ the "_group" suffix, not the bare key: the row inside a one-row group is named after
-        // the same thing, and two elements answering one selector is a query that picks either
+        // the "_group" suffix, not the bare key: the row inside a one-row group is named after the same
+        // thing, and two elements answering one selector is a query that picks either
         group.setId(nameKey.replace('.', '_') + "_group");
         group.addConfigurators(rows);
         return group;
@@ -491,10 +480,9 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     }
 
     /**
-     * Whether the graph may not be changed from here — the graph view's flag, which this canvas (a plain
-     * canvas, not the framework's graph view) does not carry itself. Every gesture that would edit asks
-     * it: the framework refuses commands, but a state's position and a created state are written
-     * straight to the model.
+     * The graph view's read-only flag, which this plain canvas does not carry itself. Every gesture that would edit
+     * asks it: the framework refuses commands, but a state's position and a created state are written straight to the
+     * model.
      */
     @Override
     public boolean isReadOnly() {
@@ -543,8 +531,8 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     }
 
     /**
-     * Dropping an animation clip here creates a state that plays it — the state machine level's
-     * form of "drag an animation into the graph" (a state machine holds no pose nodes itself).
+     * Dropping a clip or blend space here creates a state that plays it — the state machine level's form of "drag an
+     * animation into the graph" (a state machine holds no pose nodes itself).
      */
     @Override
     protected boolean drop(Object payload, Vector2f world) {
@@ -604,12 +592,9 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     }
 
     /**
-     * Whether this transition is switched off — the {@code disabled} option on its rule graph's
-     * Result node, the one the compiler refuses to bake.
-     *
-     * <p>Read per frame rather than cached: the switch is a row in the inspector, and a graph that
-     * went on drawing a live transition until something else invalidated it would be worse than
-     * the two map lookups this costs.
+     * Whether this transition is switched off — the {@code disabled} option on its rule graph's Result node, which the
+     * compiler refuses to bake. Read per frame rather than cached: the switch is an inspector row, and a stale live
+     * transition would be worse than the two map lookups.
      */
     @Override
     public boolean isLinkDisabled(WireModel wire) {
@@ -630,13 +615,13 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
         return disabledLinkCount();
     }
 
-    /** The first state's box — what the screenshot test hovers to check the frame really is the transition-drag zone. */
+    /** The first state's box — what a UI test hovers to check the frame is the transition-drag zone. */
     @Nullable
     public StateBoxElement firstStateBox() {
         return (StateBoxElement) firstBox();
     }
 
-    // ---- live preview feedback (states glow with the pose weight flowing through them) ----
+    // ---- live debug feedback (states glow with the pose weight flowing through them) ----
 
     /** A state's share of its machine and how long it has run, or null — what its popup says. */
     @Nullable
@@ -650,10 +635,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
         live = liveTransitions();
     }
 
-    /**
-     * The crossfades in flight in this machine, oldest first — read off any of its states, since the
-     * compiled graph knows each state's machine.
-     */
+    /** The crossfades in flight in this machine, oldest first — read off any of its states. */
     public List<AnimGraphDebug.LiveTransition> liveTransitions() {
         AnimGraphInstance instance = AnimGraphDebug.instanceOf(this);
         if (instance == null || model() == null) {
@@ -668,9 +650,9 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
     }
 
     /**
-     * How far a transition wire's crossfade has got, or {@code -1} when it is not running — matched by
-     * the two states it joins and its direction, so two transitions between the same pair the same way
-     * light up together (Unreal lights the one transition node; we draw the pair as one line).
+     * How far a transition wire's crossfade has got, or {@code -1} when it is not running — matched by the two states
+     * and direction, so two transitions between the same pair the same way light up together (Unreal lights the one
+     * transition node; we draw the pair as one line).
      */
     @Override
     protected float linkProgress(WireModel wire) {

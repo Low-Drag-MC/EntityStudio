@@ -16,37 +16,24 @@ import org.jetbrains.annotations.Nullable;
  * The edit-time, mutable form of a {@link Clip} — the clip editor's document, the counterpart of
  * {@code BlendSpaceDocument}.
  *
- * <p>{@link Clip} is immutable and its constructor <b>throws</b> on invalid data (duration ≤ 0, a
- * track ending past the duration, an event outside {@code [0, duration]}). Editing has to happen
- * somewhere that cannot be in an invalid state on the way from one valid state to another, and a
- * throw inside a UI callback takes the editor down. That somewhere is this class: every edit is a
- * method here, every method leaves the document valid, and {@link #toAsset()} can therefore never
- * throw.
+ * <p>{@link Clip} is immutable and its constructor throws on invalid data (duration ≤ 0, a track ending past the
+ * duration, an event outside {@code [0, duration]}), and a throw inside a UI callback takes the editor down. So every
+ * edit is a method here, every method leaves the document valid, and {@link #toAsset()} can never throw.
  *
- * <h2>What it holds</h2>
+ * <p>It holds the base animation's own {@code (joint, path)} channels as imported; notifies (points and windows on
+ * lanes, which become {@link NotifyEvent}s); named float curves (which become {@link ClipCurve}s); sync markers; and
+ * the additive layer, per-joint corrections that are editor-only and baked into the channels on the way out
+ * ({@link AdditiveBake}).
  *
- * <ul>
- *   <li><b>Channels</b> — the base animation's own {@code (joint, path)} curves, as imported.</li>
- *   <li><b>Notifies</b> — points and windows on lanes, which become {@link NotifyEvent}s.</li>
- *   <li><b>Curves</b> — named float curves, which become {@link ClipCurve}s.</li>
- *   <li><b>Additive layer</b> — per-joint corrections, <b>editor-only</b>, baked into the channels
- *       on the way out. See {@link AdditiveBake}.</li>
- * </ul>
+ * <p>Duration is derived, not authored. The importer already computes {@code duration = max(last key time)} (glTF's
+ * own rule), so an independent duration would be a second answer, and the shorter of the two is exactly the invalid
+ * state {@link Clip} rejects. {@link #authoredDuration} only raises the floor: the effective {@link #duration()} is
+ * {@code max(authored, contentEnd, MIN_DURATION)}. Padding a clip works; shortening it below its own keys does not,
+ * and cropping is deleting keys.
  *
- * <h2>Duration is derived, not authored</h2>
- *
- * <p>The importer already computes {@code duration = max(last key time)} (glTF's own rule), so an
- * independently authored duration would be a second answer to a question the content already
- * answers — and the shorter of the two is exactly the invalid state {@link Clip} rejects.
- * {@link #authoredDuration} is therefore a <i>floor-raising</i> override: the effective
- * {@link #duration()} is {@code max(authored, contentEnd, MIN_DURATION)}. Padding a clip works;
- * "shortening" it below its own keys does not, and cropping is deleting keys.
- *
- * <h2>What is deliberately not editable here</h2>
- *
- * <p>{@link RootMotionTrack} is carried through verbatim. It is extracted at import time from the
- * root joint's curve (doc 05 §4) and editing the pose curves without re-extracting would leave the
- * two describing different motion.
+ * <p>{@link RootMotionTrack} is not editable, only carried through: it is extracted at import time from the root
+ * joint's curve (doc 05 §4), and editing the pose curves without re-extracting would leave the two describing
+ * different motion.
  */
 public final class ClipDocument extends KeyedDocument
         implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument {
@@ -78,20 +65,16 @@ public final class ClipDocument extends KeyedDocument
     @Nullable
     private RootMotionTrack rootMotion;
     /**
-     * What the editor previews this clip on — <b>saved with the clip</b>, in the editor-only segment.
+     * What the editor previews this clip on, saved with the clip in the editor-only segment. In
+     * {@code ClipEditorState} they lasted as long as the tab: picking a mesh, saving and reopening put you back where
+     * you started. The runtime never reads {@link #EDITOR_TAG}, so a preview choice costs nothing at load time and
+     * cannot rot into anything the game depends on.
      *
-     * <p>These went in {@code ClipEditorState} at first, which meant they lasted exactly as long as
-     * the tab: picking a mesh, saving, and reopening put you back where you started. They belong in
-     * the file for the same reason the additive layer does — the file is what Save writes, and
-     * {@link #EDITOR_TAG} is the part of it the runtime never reads, so a preview choice costs
-     * nothing at load time and cannot rot into anything the game depends on.
+     * <p>Changing one is an edit and dirties the tab; the inference that fills them when a clip is opened without
+     * them is not ({@link #setPreviewIfUnset}).
      *
-     * <p>⚠️ Changing one <b>is</b> an edit and dirties the tab. What is not an edit is the
-     * <i>inference</i> that fills them when a clip is opened without them — see
-     * {@link #setPreviewIfUnset}.
-     *
-     * <p>One subject — a Source Model or a Prefab, see {@link PreviewSubject} — and, apart from it,
-     * the skeleton the clip is authored for when that is not the subject's own.
+     * <p>One subject (a Source Model or a Prefab, see {@link PreviewSubject}) and, apart from it, the skeleton the
+     * clip is authored for when that is not the subject's own.
      */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
 
@@ -99,15 +82,12 @@ public final class ClipDocument extends KeyedDocument
     /** What a pre-subject file recorded under {@code previewMesh}; read for migration, never written. */
     private String legacyPreviewMeshRef = "";
     /**
-     * The rig the additive layer is baked against, when one is known.
+     * The rig the additive layer is baked against, when one is known. Only needed for a correction on a joint the
+     * base animation does not animate, whose base transform is the bind pose; Unreal has the same dependency, its
+     * bake evaluating into a pose that starts at the reference pose.
      *
-     * <p>Only needed for a correction on a joint the base animation does not already animate: a
-     * correction composes with a base transform, and for an unanimated joint that base is the bind
-     * pose. Unreal has exactly the same dependency — its bake evaluates into a pose that starts at
-     * the reference pose ({@code AnimCompressionTypes.cpp:681-709}).
-     *
-     * <p>Null is a legitimate state (a document opened before its preview rig resolved); the bake
-     * degrades to composing against identity for those joints rather than refusing.
+     * <p>Null is a legitimate state (a document opened before its preview rig resolved); the bake then composes
+     * against identity for those joints rather than refusing.
      */
     @Nullable
     private Skeleton bakeSkeleton;
@@ -130,11 +110,9 @@ public final class ClipDocument extends KeyedDocument
     // ------------------------------------------------------------------ nested types
 
     /**
-     * One {@code (joint, path)} curve of the base animation — what becomes a {@link Track}.
-     *
-     * <p>A channel with no keys is a legitimate transient state (you added a row, then deleted its
-     * last key); it keeps its row in the UI but is omitted from the asset, because a track with no
-     * keyframes is not a track.
+     * One {@code (joint, path)} curve of the base animation — what becomes a {@link Track}. A channel with no keys is
+     * a legitimate transient state (a row whose last key was deleted): it keeps its row in the UI but is left out of
+     * the asset.
      */
     public static final class Channel extends KeyChannel {
         private final String jointName;
@@ -168,15 +146,13 @@ public final class ClipDocument extends KeyedDocument
     /**
      * Which part of a joint's local transform an additive correction moves.
      *
-     * <p>Three components each, <b>including rotation</b>. Unreal's {@code FTransformCurve} is three
-     * {@code FVectorCurve}s and the rotation one holds <b>euler angles</b>, not a quaternion
-     * ({@code AnimCurveTypes.h:302-337}). That is not an implementation detail: a quaternion cannot
-     * be keyed component-wise into anything an author can reason about, and a correction is exactly
-     * the case where someone wants to type "-8 degrees about X".
+     * <p>Three components each, including rotation. Unreal's {@code FTransformCurve} is three {@code FVectorCurve}s
+     * and the rotation one holds euler angles, not a quaternion: a quaternion cannot be keyed component-wise into
+     * anything an author can reason about, and a correction is exactly where someone wants to type "-8 degrees
+     * about X".
      *
-     * <p>Degrees, XYZ order — the convention LDLib2 already shows for every other rotation in this
-     * editor ({@code QuaternionAccessor} displays {@code getEulerAnglesXYZ} in degrees), so a number
-     * typed here means what the same number means in the Inspector.
+     * <p>Degrees, XYZ order: what LDLib2 shows for every other rotation in this editor ({@code QuaternionAccessor}
+     * displays {@code getEulerAnglesXYZ} in degrees), so a number typed here means what it means in the Inspector.
      */
     public enum AdditivePath {
         TRANSLATION,
@@ -267,9 +243,9 @@ public final class ClipDocument extends KeyedDocument
         }
 
         /**
-         * The asset form, clamped into the clip: a window cannot close after the clip has ended.
-         * The notify goes in <b>as is</b> — the asset is rebuilt on every edit and the runtime
-         * only reads it — so an edit in the rows is live in the preview at once.
+         * The asset form, clamped into the clip: a window cannot close after the clip has ended. The notify goes in
+         * as is, not copied (the asset is rebuilt on every edit and the runtime only reads it), so an edit in the
+         * rows is live in the preview at once.
          */
         public NotifyEvent toEvent(float clipDuration) {
             float at = Math.min(time, clipDuration);
@@ -403,20 +379,18 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * The immutable asset this document currently describes, <b>with the additive layer baked in</b>.
+     * The immutable asset this document currently describes, with the additive layer baked in.
      *
-     * <p>Baked here rather than only on save, so a correction shows in the preview the moment it is
-     * made — which is what Unreal does too: its bake is part of producing the data anything actually
-     * plays. The document's own channels stay un-baked, so a correction remains editable and
-     * removable; see {@link #sourceAsset()}.
+     * <p>Baked here rather than only on save, so a correction shows in the preview the moment it is made, as in
+     * Unreal, whose bake is part of producing the data anything plays. The document's own channels stay un-baked, so
+     * a correction remains editable and removable; see {@link #sourceAsset()}.
      *
-     * <p>Cached: the same document at the same {@link #version()} hands back the <b>same
-     * instance</b>, which is what lets a preview detect "did anything change" with an identity
-     * comparison and no deep equality.
+     * <p>Cached: the same document at the same {@link #version()} hands back the same instance, so a preview detects
+     * "did anything change" by identity, with no deep equality.
      */
     public Clip toAsset() {
-        // ⚠️ Neither the rig nor the un-keyed poses are part of the version — see setBakeSkeleton
-        // and posedBones. They ARE part of what the bake produces, so they are part of the cache key.
+        // Neither the rig nor the un-keyed poses are part of the version (see setBakeSkeleton and posedBones), but
+        // the bake depends on both, so they are part of the cache key.
         if (cachedAsset != null
                 && cachedVersion == version()
                 && cachedSkeleton == bakeSkeleton
@@ -435,13 +409,11 @@ public final class ClipDocument extends KeyedDocument
     /**
      * Bones the author has moved but not yet keyed — Unreal's {@code BoneControllers}.
      *
-     * <p>⚠️ <b>Not part of {@link #version()} and never written to disk.</b> A moved bone is not an
-     * edit to the clip; it becomes one when {@link ClipRecorder#keySelected} turns it into an
-     * additive key. Counting it as an edit would mark the tab unsaved for something Save cannot
-     * save, which is the shape of the bug this class already had once ({@link #setBakeSkeleton}).
-     *
-     * <p>They do change what {@link #toAsset()} produces, which is how a drag shows up in the
-     * preview immediately — so {@link #poseEpoch} is part of that cache key instead.
+     * <p>Not part of {@link #version()} and never written to disk. A moved bone is not an edit to the clip until
+     * {@link ClipRecorder#keySelected} turns it into an additive key; counting it as one would mark the tab unsaved
+     * for something Save cannot save (the same mistake as {@link #setBakeSkeleton} once made). They do change what
+     * {@link #toAsset()} produces, which is how a drag shows in the preview at once, so {@link #poseEpoch} is part of
+     * that cache key instead.
      */
     private final Map<String, BonePose> posed = new LinkedHashMap<>();
 
@@ -481,12 +453,10 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * The asset as authored, <b>before</b> the additive layer is applied.
-     *
-     * <p>This is what an undo snapshot and the file's editor segment record, and it is why baking is
-     * not destructive: {@code source + layer} always reproduces {@link #toAsset()}, whereas the
-     * baked clip alone could only be un-baked by inverting the composition — which works right up
-     * until a scale is zero.
+     * The asset as authored, before the additive layer is applied. This is what an undo snapshot and the file's
+     * editor segment record, and why baking is not destructive: {@code source + layer} always reproduces
+     * {@link #toAsset()}, whereas the baked clip alone could only be un-baked by inverting the composition, which
+     * works right up until a scale is zero.
      */
     public Clip sourceAsset() {
         float duration = duration();
@@ -520,11 +490,10 @@ public final class ClipDocument extends KeyedDocument
     }
 
     private Track buildTrack(Channel channel) {
-        // q and -q are the same rotation, but sampling nlerps between adjacent keys without
-        // re-checking the hemisphere (Track's own contract, fixed at import) — so a rotation key
-        // typed in by hand can silently make the interpolation take the long way round. Restoring
-        // the invariant is this method's job, and only on the way out: the authored values stay as
-        // the user wrote them.
+        // q and -q are the same rotation, but sampling nlerps between adjacent keys without re-checking the
+        // hemisphere (Track's contract, fixed at import), so a rotation key typed in by hand can make the
+        // interpolation take the long way round. The invariant is restored here, on the way out only: the authored
+        // values stay as the user wrote them.
         boolean fixHemisphere = channel.path == TrackPath.ROTATION && channel.keys.size() > 1;
         float[][] packed = packKeys(channel, fixHemisphere);
         return new Track(channel.jointName, channel.path, channel.interp, packed[0], packed[1]);
@@ -578,9 +547,9 @@ public final class ClipDocument extends KeyedDocument
     /**
      * {@link Clip#additive()}: whether this clip's poses are deltas, and from what (doc 30 §3.2).
      *
-     * <p>⚠️ Not to be confused with {@link AdditiveChannel}, the editor's correction layer — that one
-     * is folded into the clip's own tracks on save ({@link AdditiveBake}) and nothing at runtime
-     * knows it existed. This is the opposite: the runtime, not the editor, does the subtracting.
+     * <p>Not to be confused with {@link AdditiveChannel}, the editor's correction layer, which is folded into the
+     * clip's own tracks ({@link AdditiveBake}) so nothing at runtime knows it existed. This is the opposite: the
+     * runtime, not the editor, does the subtracting.
      */
     public AdditiveSettings additive() {
         return additiveSettings;
@@ -626,29 +595,22 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * ⚠️ Bumps the version only when the <b>effective</b> duration moves.
+     * Bumps the version only when the effective duration moves. The Basic Settings row reads {@link #duration()} and
+     * writes this, so the value comes back through a text field (a clip imported at 50/3 seconds shows as
+     * {@code 16.6667}). Comparing against {@code authoredDuration} made such a document dirty from the moment it
+     * opened, with no history entry to show for it: {@code commitEdit} found the two snapshots identical and pushed
+     * nothing, while the version had already moved.
      *
-     * <p>Comparing against {@code authoredDuration} instead was the "always dirty" bug. The Basic
-     * Settings row reads {@link #duration()} and writes this, and a clip imported at 50/3 seconds
-     * displays as {@code 16.6667} — so the value that came back out of the widget differed from the
-     * one that went in, in the seventh decimal. The document was dirty from the moment it opened,
-     * Save cleared the flag and the next commit set it back, and there was <b>no history entry to
-     * show for it</b>: {@code commitEdit} found the two snapshots identical and pushed nothing,
-     * while the version had already moved.
-     *
-     * <p>An authored floor below the content is not written to the file at all —
-     * {@link #sourceAsset()} writes {@link #duration()} — so changing it without changing that has
-     * changed nothing anyone could save. The field still takes the value, because it becomes
-     * visible again if enough keys are deleted; it just is not an edit until it is.
+     * <p>An authored floor below the content is not written to the file ({@link #sourceAsset()} writes
+     * {@link #duration()}), so changing it alone changes nothing anyone could save. The field still takes the value,
+     * because it becomes visible again if enough keys are deleted; it just is not an edit until then.
      */
     public void setAuthoredDuration(float value) {
         float next = Math.max(0f, value);
         if (next == authoredDuration) return;
         float before = duration();
-        // ⚠️ The widget handing back its own rounded display is not a request. Reading `duration()`
-        // and writing this one means the number that comes out has been through a text field: 50/3
-        // shows as 16.6667, which is a hair ABOVE the content and therefore really would raise the
-        // floor — by 0.00003 seconds, forever, on every rebuild.
+        // The widget handing back its own rounded display is not a request: 16.6667 is a hair above 50/3, and would
+        // otherwise raise the floor by 0.00003 seconds for good.
         if (Math.abs(next - before) <= TIME_EPSILON) {
             return;
         }
@@ -672,8 +634,8 @@ public final class ClipDocument extends KeyedDocument
         }
         end = Math.max(end, curvesEndTime());
         for (AdditiveChannel channel : additive) {
-            // a correction keyed past the last pose key still extends the clip; without this the
-            // bake would produce a track ending after the duration, which Clip refuses outright
+            // a correction keyed past the last pose key still extends the clip, or the bake would produce a track
+            // ending after the duration, which Clip refuses
             end = Math.max(end, channel.endTime());
         }
         return end;
@@ -714,13 +676,12 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * Fills the preview rig only if the clip did not already carry one, <b>without</b> counting as
-     * an edit.
+     * Fills the preview rig only if the clip did not already carry one, without counting as an edit.
      *
-     * <p>⚠️ The version must not move here, and the reason is the bug this editor has already had
-     * twice: something that runs by itself when a tab opens marks the document unsaved before the
-     * author has done anything, Save clears it, and reopening sets it again. Inference is a guess
-     * offered on arrival; choosing a mesh is an edit. Only the second moves the version.
+     * <p>The version must not move here: something that runs by itself when a tab opens would mark the document
+     * unsaved before the author has done anything, Save would clear it and reopening set it again (this editor has
+     * had that bug twice). Inference is a guess offered on arrival; choosing a mesh is an edit, and only that moves
+     * the version.
      */
     public void setPreviewIfUnset(@Nullable PreviewSubject subject, @Nullable String skeletonRef) {
         if (previewSubject.isEmpty() && subject != null) {
@@ -734,15 +695,11 @@ public final class ClipDocument extends KeyedDocument
     /**
      * Points the additive bake at a rig, for corrections on joints the animation does not animate.
      *
-     * <p>⚠️ <b>Does not bump the version</b>, and the version is why: it answers two questions —
-     * "is this document unsaved" and "is the baked clip stale" — and which rig the editor happens to
-     * be previewing with is an answer to only the second. It used to {@code touch()} here, so the
-     * moment the preview resolved a skeleton (one or two ticks after the tab opened) the document
-     * went dirty, before the author had done anything. Save cleared it and reopening set it again.
-     * The tab said "Unsaved changes" about a change that does not exist and that no undo could find.
-     *
-     * <p>The cache is invalidated on the rig instead — see {@link #toAsset()}. That is the honest
-     * split: a bake output depends on the rig, a <i>file</i> does not.
+     * <p>Does not bump the version. The version answers both "is this document unsaved" and "is the baked clip
+     * stale", and the rig the editor happens to preview with bears only on the second. When this called
+     * {@code touch()}, the tab went dirty a tick or two after opening, as soon as the preview resolved a skeleton,
+     * over a change no undo could find. The cache is keyed on the rig instead ({@link #toAsset()}): a bake depends
+     * on the rig, a file does not.
      */
     public void setBakeSkeleton(@Nullable Skeleton skeleton) {
         bakeSkeleton = skeleton;
@@ -789,14 +746,10 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * Every joint this clip animates, in track order.
-     *
-     * <p>Corrected joints count. A correction is baked into the tracks on the way out
-     * ({@link AdditiveBake}), so a joint the base animation ignores but the author has keyed a
-     * correction on <b>is</b> animated by the clip anyone plays — and the skeleton tree greys out
-     * the joints that are not, which would otherwise go on calling it unused after it had been
-     * corrected. An empty correction row does not count, for the same reason an empty channel does
-     * not: {@link #sourceAsset()} drops both.
+     * Every joint this clip animates, in track order. Corrected joints count: a correction is baked into the tracks
+     * ({@link AdditiveBake}), so the clip anyone plays does animate that joint, and the skeleton tree, which greys
+     * out the joints that are not animated, would otherwise go on calling it unused. An empty correction row does not
+     * count, any more than an empty channel does: neither produces a track.
      */
     public Set<String> animatedJoints() {
         Set<String> joints = new LinkedHashSet<>();
@@ -900,10 +853,8 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * An editable sync marker. Mirrors {@link NotifyItem}'s shape because the lane is the same shape —
-     * a named point in time you can drag — and differs in what it is <i>for</i>: crossing a notify
-     * makes something happen, crossing a marker makes nothing happen at all. It is a landmark, and
-     * the only thing that reads it is another clip trying to line itself up.
+     * An editable sync marker. The same shape as {@link NotifyItem} (a named point in time you can drag), but
+     * crossing it makes nothing happen: it is a landmark, read only by another clip lining itself up.
      */
     public static final class Marker {
         private float time;
@@ -963,9 +914,8 @@ public final class ClipDocument extends KeyedDocument
     }
 
     public void setMarkerName(Marker marker, String name) {
-        // ⚠️ Never empty: SyncMarker refuses an unnamed one, because a marker with no name cannot be
-        // matched against anything and matching is the only thing markers do. Rejecting it here
-        // rather than at toAsset() keeps the failure at the keystroke that caused it.
+        // Never empty: SyncMarker refuses an unnamed one, since matching by name is all markers do. Handled here
+        // rather than at toAsset() so the failure stays at the keystroke that caused it.
         String next = name == null || name.isEmpty() ? "Marker" : name;
         if (next.equals(marker.name)) return;
         marker.name = next;
@@ -1002,17 +952,15 @@ public final class ClipDocument extends KeyedDocument
     // ------------------------------------------------------------------ undo snapshots / disk
 
     /**
-     * The whole document as a tag: the <b>source</b> asset plus the editor-only layer.
+     * The whole document as a tag: the source asset plus the editor-only segment.
      *
-     * <p>Undo here is snapshot-based rather than per-operation inverses, the way Photon's timeline
-     * does it: a keyframe drag can move a set of keys across each other, split a channel's ordering
-     * and re-tangent its neighbours, and hand-written inverses for that are how an undo stack comes
-     * to disagree with the document it is undoing. A clip is a few hundred keys — cheap enough that
-     * correctness wins.
+     * <p>Undo is snapshot-based rather than per-operation inverses, as Photon's timeline does it: a keyframe drag can
+     * move keys across each other and re-tangent their neighbours, and hand-written inverses for that are how an
+     * undo stack comes to disagree with its document. A clip is a few hundred keys, cheap enough that correctness
+     * wins.
      *
-     * <p><b>Source, not baked.</b> Snapshotting the baked asset and restoring it would load the
-     * correction into the base channels and then apply it again, so a single undo would double every
-     * correction in the document.
+     * <p>Source, not baked: restoring a baked snapshot would load the correction into the base channels and then
+     * apply it again, so a single undo would double every correction.
      */
     public CompoundTag snapshot() {
         CompoundTag tag = ClipCodec.write(sourceAsset());
@@ -1041,12 +989,9 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * What the runtime is not allowed to care about: the additive layer, un-baked.
-     *
-     * <p>Unreal keeps its transform curves {@code WITH_EDITORONLY_DATA} and bakes them into the data
-     * the game plays ({@code AnimCurveTypes.h:1068-1077}); this segment is the same idea in one
-     * file. {@code ClipCodec.read} does not know the key exists, so a clip carrying one loads in the
-     * game exactly as if it did not.
+     * What the runtime is not allowed to care about: the additive layer, un-baked, and the preview rig. Unreal's
+     * editor-only transform curves in one file (see {@link AdditiveBake}): {@code ClipCodec.read} does not know the
+     * key exists, so a clip carrying one loads in the game exactly as if it did not.
      */
     public CompoundTag editorSegment() {
         CompoundTag tag = new CompoundTag();
@@ -1062,8 +1007,7 @@ public final class ClipDocument extends KeyedDocument
             list.add(entry);
         }
         tag.put("additive", list);
-        // ⚠️ Written even when empty is pointless, so they are omitted — an older file simply has no
-        // preview rig recorded and gets one inferred, which is what it did before this existed.
+        // Omitted when empty: a file with no preview rig recorded gets one inferred when it is opened.
         previewSubject.write(tag);
         if (!previewSkeletonRef.isEmpty()) {
             tag.putString("previewSkeleton", previewSkeletonRef);
@@ -1099,14 +1043,11 @@ public final class ClipDocument extends KeyedDocument
     }
 
     /**
-     * The tag to put on disk: the <b>baked</b> clip, plus the layer and the source tracks it was
-     * baked from.
-     *
-     * <p>Both halves are needed and neither is redundant. The baked tracks are what the game plays,
-     * because nothing at runtime reads the layer. The source tracks are what the editor re-opens
-     * with, because composing a correction is not invertible. This is Unreal's own
-     * {@code SourceRawAnimationData} arrangement, which it only stopped needing once its editor
-     * model and its cooked data became separate things; ours is one file, so it carries both.
+     * The tag to put on disk: the baked clip, plus the layer and the source tracks it was baked from. The baked
+     * tracks are what the game plays, since nothing at runtime reads the layer; the source tracks are what the editor
+     * re-opens with, since composing a correction is not invertible. Unreal's own {@code SourceRawAnimationData}
+     * arrangement, which it only stopped needing once its editor model and its cooked data became separate things;
+     * ours is one file, so it carries both.
      */
     public CompoundTag toFileTag() {
         CompoundTag tag = ClipCodec.write(toAsset());

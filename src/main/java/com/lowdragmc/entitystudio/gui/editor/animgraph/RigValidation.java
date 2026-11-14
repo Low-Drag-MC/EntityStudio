@@ -21,25 +21,18 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Does the rig this blueprint is authored against actually have the bones the nodes name?</b>
+ * Does the rig this blueprint is authored against have the bones and tables the nodes name?
  *
- * <h2>Why this is a separate pass and not a compiler check</h2>
+ * <p>A separate pass, not a compiler check: the compiler never sees a skeleton. Bone and blend profile names travel
+ * through the IR as opaque strings and are resolved by {@code AnimGraphBinding} against whatever rig the runtime binds
+ * to — the right split, since one blueprint is meant to run on more than one rig. The cost is that these mistakes are
+ * otherwise silent until run time, and then only in the log: a branch filter naming {@code arm_L} on a rig with
+ * {@code arm_l} compiles clean and the arm simply does not move. So the editor asks the runtime's question early,
+ * against the rig the author has in front of them ({@link AbpRig}).
  *
- * <p>The compiler never sees a skeleton. It turns an authored graph into IR — bone names and blend
- * profile names travel through it as opaque strings, and are resolved much later by
- * {@code AnimGraphBinding} against whatever rig the runtime binds to. That is the right split: the
- * same blueprint is meant to run on more than one rig.
- *
- * <p>The cost of it is that <b>every one of these mistakes used to be silent until run time</b>, and
- * then only in the log. A branch filter naming {@code arm_L} on a rig whose bone is {@code arm_l}
- * produces a layer that contributes nothing, a graph that compiles clean, and a character that
- * simply does not move its arm. So the editor asks the question the runtime will ask, early, against
- * the rig the author has in front of them ({@link AbpRig}).
- *
- * <p>⚠️ Everything here is a <b>warning</b>, never an error. The rig is an editor-time guess — a
- * blueprint with no Target Skeleton and no Preview Model is legal, and one authored against a
- * placeholder rig and shipped on another is legal too. Refusing to compile over it would make the
- * editor wrong about a decision that is not its to make.
+ * <p>Everything here is a warning, never an error. The rig is an editor-time guess — a blueprint with no Target
+ * Skeleton and no Preview Model is legal, and so is one authored against a placeholder rig and shipped on another.
+ * Refusing to compile would make the editor wrong about a decision that is not its to make.
  */
 public final class RigValidation {
 
@@ -49,16 +42,15 @@ public final class RigValidation {
     public record Problem(@Nullable UUID node, Component message) {}
 
     /**
-     * Runs the check over one graph's <b>own</b> nodes and writes the warnings to its diagnostics bar.
+     * Runs the check over one graph's own nodes and writes the warnings to its diagnostics bar.
      *
-     * <p>⚠️ Own nodes, not the nested ones. A state's body, a transition's rule and a layer are each
-     * their own {@code Graph} with their own bar and their own call to this — diving here would make
-     * the Main graph repeat every other tab's warnings, unattributed, which is the trap the compile
-     * messages beside them already document.
+     * <p>Own nodes, not nested ones: a state's body, a transition's rule and a layer are each their own {@code Graph}
+     * with their own bar and their own call to this, and diving would make the Main graph repeat every other tab's
+     * warnings, unattributed (as {@code AnimGraph.onGraphChanged} avoids for compile messages).
      *
-     * <p>The rig is resolved <b>through the nodes</b> rather than passed in, because that is the only
-     * route a nested graph has to the blueprint: {@code AnimEditorNode.blueprint()} walks up the
-     * graph chain, and only the two roots carry the pointer.
+     * <p>The rig is resolved through the nodes rather than passed in, because that is a nested graph's only route to
+     * the blueprint: {@code AnimEditorNode.blueprint()} walks up the graph chain, and only the root pose graphs carry
+     * the pointer.
      */
     public static void report(GraphModel model, GraphLogger logger) {
         List<AnimEditorNode> nodes = new ArrayList<>();
@@ -91,12 +83,9 @@ public final class RigValidation {
     }
 
     /**
-     * The same, with the clip lookup handed in.
-     *
-     * <p>⚠️ For tests, which have no asset library — and only for the clip half. The production
-     * caller above is the one line that says WHICH resource a clip reference resolves through, so
-     * that line is not covered here, nor by any other automated test: a resolver pointed at the wrong
-     * resource type would leave every test in this file green.
+     * The same, with the clip lookup handed in, for tests (which have no asset library). The production overload above
+     * is the one line saying which resource a clip reference resolves through, and no automated test covers it: a
+     * resolver pointed at the wrong resource type would leave them all green.
      */
     public static List<Problem> check(
             @Nullable Skeleton rig, Iterable<AnimEditorNode> nodes, Function<String, Clip> clips) {
@@ -120,18 +109,13 @@ public final class RigValidation {
     // ------------------------------------------------------------------ bones a node names outright
 
     /**
-     * <b>A bone typed on a node that this rig does not have</b> — an Anim Dynamics chain's ends, an
-     * Observe Bone's bone, an IK's foot.
+     * A bone typed on a node that this rig does not have — an Anim Dynamics chain's ends, an Observe Bone's bone, an
+     * IK's foot.
      *
-     * <p>This is the quietest kind: every skeletal control whose bone does not resolve is a
-     * <b>pass-through</b> by design (Unreal's {@code IsValidToEvaluate}, ours too), so the graph
-     * compiles, the character animates, and the one node the author is looking at does nothing,
-     * with no message anywhere. Unreal's nodes carry a validation warning for exactly this
-     * ({@code InitializeAndValidateBoneRef}); the node's own field turns red in the editor, and this
-     * is the same fact said in the diagnostics bar where a compile's other warnings are.
-     *
-     * <p>Blanks are not reported: an unfilled bone is a node not yet set up, which its compile
-     * warning already says.
+     * <p>A skeletal control whose bone does not resolve is a pass-through by design (as Unreal's
+     * {@code IsValidToEvaluate}), so the graph compiles and the node does nothing, with no message. Unreal warns about
+     * it ({@code InitializeAndValidateBoneRef}); here the node's own field turns red, and this says the same in the
+     * diagnostics bar. Blanks are not reported: an unfilled bone already has its own compile warning.
      */
     private static void checkBoneReferences(Skeleton rig, AnimEditorNode node, List<Problem> problems) {
         for (AnimEditorNode.BoneRef ref : node.boneReferences()) {
@@ -147,22 +131,17 @@ public final class RigValidation {
     // ------------------------------------------------------------------ the clip's own bones
 
     /**
-     * ⚠️⚠️ <b>Does the clip this player names animate bones this rig actually has?</b>
+     * Does the clip this player names animate bones this rig has?
      *
-     * <p>This is the quietest failure the whole animation system has, and until now nothing said a
-     * word about it. {@code ClipBinding} resolves a clip's track joints by name and simply
-     * <b>skips</b> the ones it cannot find; {@code AnimGraphBinding} records one diagnostic per
-     * missing joint — and nothing in the editor has ever read {@code diagnostics()}. So a clip
-     * authored on one rig, played on another whose bones are named differently, binds "successfully",
-     * animates <b>nothing</b>, and the character stands in its bind pose with no message anywhere.
+     * <p>The quietest failure in the animation system: {@code ClipBinding} resolves a clip's track joints by name and
+     * skips the ones it cannot find, and {@code AnimGraphBinding}'s per-joint diagnostics are only logged, never shown
+     * in the editor. A clip played on a rig whose bones are named differently binds "successfully", animates nothing,
+     * and the character stands in its bind pose. Not hypothetical: the asset library's humanoid rigs use four naming
+     * conventions ({@code mixamorig_*}, Rigify {@code DEF-*}, {@code Thigh_L}, {@code b_Hip_01}) with no bone name in
+     * common.
      *
-     * <p>That is not a hypothetical: the asset library holds four humanoid rigs with four naming
-     * conventions ({@code mixamorig_*}, Rigify {@code DEF-*}, {@code Thigh_L}, {@code b_Hip_01}) and
-     * no two of them share a single bone name.
-     *
-     * <p>Reported as <b>one warning per clip</b>, naming a few of the missing bones and how many
-     * there are. One per joint would be two hundred lines for the case this exists to catch, which
-     * is the case where <i>every</i> joint is missing.
+     * <p>One warning per clip, naming a few missing bones and the count: one per joint would be hundreds of lines in
+     * the case this exists for, where every joint is missing.
      */
     private static void checkClip(
             Skeleton rig, SequencePlayerEditorNode node, Function<String, Clip> clips, List<Problem> problems) {
@@ -231,9 +210,9 @@ public final class RigValidation {
         if (name.isEmpty()) {
             return;
         }
-        // ⚠️ A transition wants a TIME_FACTOR or WEIGHT_FACTOR table. A mask used here is the quiet
-        // one: masks default to 0, so every bone the mask does not name would be given "no time at
-        // all" and snap, which looks like a broken transition rather than like the wrong table.
+        // A transition wants a TIME_FACTOR or WEIGHT_FACTOR table. A mask here is the quiet mistake:
+        // masks default to 0, so every bone it does not name gets "no time at all" and snaps, which
+        // looks like a broken transition rather than the wrong table.
         BlendProfile profile = rig.profile(name);
         if (profile == null) {
             problems.add(
@@ -271,12 +250,9 @@ public final class RigValidation {
     }
 
     /**
-     * Bones a table names that this rig does not have.
-     *
-     * <p>Worth saying even though the table is not the node's own: a table authored against one rig
-     * and used on another silently loses those bones, and the node is where the author is looking.
-     * Listed rather than counted, and capped, because the name is the only thing that lets them fix
-     * it and a table pasted from a different humanoid can name dozens.
+     * Bones a table names that this rig does not have. Said on the node even though the table is not its own: a table
+     * used on another rig silently loses those bones, and the node is where the author is looking. Listed (the name is
+     * what lets them fix it) and capped (a table from a different humanoid can name dozens).
      */
     private static void reportMissingBones(
             Skeleton rig, BlendProfile profile, @Nullable UUID uid, List<Problem> problems) {

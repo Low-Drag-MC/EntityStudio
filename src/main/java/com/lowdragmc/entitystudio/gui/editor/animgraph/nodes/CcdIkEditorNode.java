@@ -14,8 +14,8 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
 /**
- * <b>CCDIK</b> — Unreal's node of the same name: a chain turned joint by joint onto an effector,
- * with a per-joint angle limit.
+ * CCDIK: Unreal's node of the same name, a chain turned joint by joint onto an effector, with a per-joint angle
+ * limit.
  */
 @NodeAttribute(name = "es.node.ccdik", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class CcdIkEditorNode extends SkeletalControlEditorNode {

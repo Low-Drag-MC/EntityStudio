@@ -30,20 +30,21 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * The graph view for every animation graph type — subgraph dives reuse the root view factory,
- * so one class serves all levels and dispatches on the loaded graph:
- * <ul>
- *   <li>ANIMGRAPH / TRANSITION_RULE levels use the stock node canvas (plus an
- *       "Add State Machine" context item on ANIMGRAPH);</li>
- *   <li>STATE_MACHINE levels swap the stock canvas for the bespoke Unreal-style
- *       {@link StateMachineCanvas} — the breadcrumb/save shell around it is untouched.</li>
- * </ul>
- * Two things a graph level deliberately does NOT own any more (design doc 14 §1): the variable
- * blackboard and the 3D preview. Both are blueprint-level and live once, in the ABP editor's
- * left column — having one per dive level was the whole reason variables felt ambiguous.
+ * The graph view for every animation graph type. Subgraph dives reuse the root view factory, so one class serves all
+ * levels and dispatches on the loaded graph:
  *
- * <p>Note: add-state/add-machine/drop-getter creation mutates the model outside the undo stack
- * for now (framework subgraph creation commands share this v1a gap).
+ * <ul>
+ *   <li>ANIMGRAPH / TRANSITION_RULE levels use the stock node canvas (plus an "Add State Machine" context item on
+ *       ANIMGRAPH);
+ *   <li>STATE_MACHINE levels swap the stock canvas for the Unreal-style {@link StateMachineCanvas}; the
+ *       breadcrumb / save shell around it is untouched.
+ * </ul>
+ *
+ * <p>A graph level deliberately owns neither the variable blackboard nor the 3D preview (design doc 14 §1): both are
+ * blueprint-level and live once, in the ABP editor's left column. One per dive level is what made variables ambiguous.
+ *
+ * <p>Add-state / add-machine / drop-getter mutate the model outside the undo stack (the framework's subgraph creation
+ * commands share this gap).
  */
 public class ESAnimGraphView extends GraphView {
 
@@ -51,31 +52,26 @@ public class ESAnimGraphView extends GraphView {
     private StateMachineCanvas stateMachineCanvas;
 
     /**
-     * No blackboard panel at any level: the Animation Blueprint owns the only variable table.
-     * Overriding the creation hook (rather than unregistering afterwards) is what keeps the
-     * TOP_LEFT dock slot genuinely free and avoids the panel's un-removable layout listener.
+     * No blackboard panel at any level: the Animation Blueprint owns the only variable table. Overriding the creation
+     * hook (rather than unregistering afterwards) keeps the TOP_LEFT dock slot free and avoids the panel's un-removable
+     * layout listener.
      */
     @Override
     protected void initPanels() {
         var inspectorPanel = new GraphPanel(this, inspector);
-        // ⚠️⚠️ Taller than the stock 150. A transition's settings are nine rows and the stock panel
-        // shows six — and the ones past the fold are not merely out of sight but out of REACH: an
-        // element scrolled out of a panel still HAS bounds, so a gesture aimed at it lands on the
-        // canvas behind. That is how dragging a blend profile onto a transition's picker came to
-        // drop it on the graph and do nothing at all, with nothing anywhere looking wrong.
-        // Default origin, so a panel the user has resized keeps their size.
+        // Taller than the stock 150: a transition's settings are nine rows, and rows past the fold are
+        // out of reach, not just out of sight — an element scrolled out of a panel still has bounds, so a
+        // gesture aimed at it (dragging a blend profile onto a transition's picker) lands on the canvas
+        // behind. Default origin, so a size the user dragged to wins.
         Style.defaultPipeline(inspectorPanel.getLayout(), l -> l.height(240));
         var previewPanel = new GraphPanel(this, preview);
-        // ⚠️ Taller and wider than the framework's 150×150. This panel is where EVERY node's
-        // properties are edited, and our richest node — Anim Dynamics — has eight categories in it;
-        // at the stock size five rows are visible and the thing reads as unconfigurable, which is
-        // how it was reported. DEFAULT origin, so dragging the panel's edge still wins and the size
-        // the author settles on is the one the dock remembers.
+        // Larger than the framework's 150×150: every node's properties are edited here, and at the stock
+        // size Anim Dynamics (eight categories) shows five rows and reads as unconfigurable. Default
+        // origin, so the size the author drags to is the one the dock remembers.
         //
-        // ⚠️⚠️ And no taller: this is docked TOP_RIGHT and the minimap is docked BOTTOM_RIGHT, so a
-        // panel much past this reaches under the minimap's title bar — where the bottom of the list
-        // is still drawn but every click on it goes to the minimap instead. At 340 the scenario's
-        // press of the limit list's + button silently did nothing.
+        // And no taller: this is docked TOP_RIGHT above the minimap, and a panel much past this reaches
+        // under the minimap's title bar, where the list is still drawn but clicks go to the minimap (at
+        // 340 a list's + button silently did nothing).
         Style.defaultPipeline(inspectorPanel.getLayout(), l -> l.width(200).height(260));
         getPanelLayer().addChildren(inspectorPanel, previewPanel);
         dockManager.register(inspectorPanel, DockSlot.TOP_RIGHT);
@@ -85,9 +81,9 @@ public class ESAnimGraphView extends GraphView {
     @Override
     public GraphView loadGraph(@Nullable Graph graph) {
         super.loadGraph(graph);
-        // an Event Graph calls script members — a mover's numbers, the maths — listed one by one, as a script's menu
-        // lists them. All of them, as Unreal's Event Graph offers every function: one that may not leave the game
-        // thread keeps the graph off the workers (EsEventGraph.unsafeNodeName), and the log says which
+        // an Event Graph lists every script member, as a script's menu does and as Unreal's Event Graph offers
+        // every function: one that may not leave the game thread keeps the graph off the workers
+        // (EsEventGraph.unsafeNodeName), and the log says which
         if (graph instanceof EsEventGraph) {
             MemberLibrary.addTo(itemLibrary, graph.getClass());
         }
@@ -106,22 +102,19 @@ public class ESAnimGraphView extends GraphView {
         if (stateMachineCanvas != null) {
             stateMachineCanvas.setDisplay(stateMachine ? TaffyDisplay.FLEX : TaffyDisplay.NONE);
         }
-        // The inspector panel serves BOTH canvases: the state machine canvas inspects its states
-        // and transitions into it (see StateMachineCanvas.inspect), which keeps graph-element
-        // selection in the graph — the blueprint's Details pane stays the document's, so the two
-        // no longer take turns overwriting each other. The minimap has nothing to mirror at state
-        // machine level (it previews the stock node canvas, which is hidden here).
+        // The inspector panel serves both canvases (StateMachineCanvas.inspect), so graph-element
+        // selection stays in the graph and the blueprint's Details pane stays the document's. The
+        // minimap mirrors the stock node canvas, which is hidden at state machine level.
         setDockPanelVisible(DockSlot.TOP_RIGHT, true);
         setDockPanelVisible(DockSlot.BOTTOM_RIGHT, !stateMachine);
         return this;
     }
 
     /**
-     * Wires get the EntityStudio element so pose links can show live weight (see
-     * {@link AnimWireElement}). The framework hard-codes {@code new WireElement(this)} in
-     * {@code WireModel.createElementUI} and deserializes every wire as a plain {@code WireModel},
-     * so a custom wire MODEL would not survive a reload — swapping the element at creation time is
-     * the seam that does, and it needs no upstream change (both calls below are public API).
+     * Wires get {@link AnimWireElement} so pose links can show live weight. The framework hard-codes
+     * {@code new WireElement(this)} in {@code WireModel.createElementUI} and deserializes every wire as a plain
+     * {@code WireModel}, so a custom wire model would not survive a reload; swapping the element here does, with public
+     * API only.
      */
     @Override
     public ModelElement createAndAddModelElement(@Nullable Model model) {
@@ -183,8 +176,8 @@ public class ESAnimGraphView extends GraphView {
     @Override
     protected TreeBuilder.Menu createMenu(float mouseX, float mouseY) {
         TreeBuilder.Menu menu = super.createMenu(mouseX, mouseY);
-        // ⚠️ Read-only is checked here as well as by the framework: the framework's menu comes back
-        // empty, and appending to it would open a menu whose one entry edits the graph directly
+        // Read-only is checked here too: the framework's menu comes back empty, and appending to it would
+        // open a menu whose one entry edits the graph directly
         if (!isReadOnly() && getGraph() instanceof AnimGraph) {
             var localPosition =
                     snapPosition(getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(mouseX, mouseY)));
@@ -194,10 +187,9 @@ public class ESAnimGraphView extends GraphView {
     }
 
     /**
-     * Drops onto the canvas: a blueprint variable from the outliner spawns its getter, an
-     * animation clip from a resource panel spawns a Sequence Player playing it. Handled here
-     * rather than on the ABP editor because every dive level gets a fresh view from the factory —
-     * this way the deepest state body accepts the drop just like the main graph.
+     * Drops onto the canvas: a blueprint variable from the outliner spawns its getter (or, in an Event Graph, offers
+     * get or set), an animation asset spawns its player. Handled here rather than on the ABP editor because every dive
+     * level gets a fresh view from the factory, so the deepest state body accepts the drop like the main graph.
      */
     @Override
     protected void onGraphViewDragPerform(UIEvent event) {
@@ -208,17 +200,15 @@ public class ESAnimGraphView extends GraphView {
         if (isReadOnly() || !graphView.isMouseOverContent(event.x, event.y)) {
             return;
         }
-        // ⚠️ A bone or a table dropped on the canvas does NOTHING here, deliberately. It used to
-        // hit-test the node's rectangle and apply the drop to layer 0, so a bone released over the
-        // second layer's depth field landed in the first layer without a word. The targets are the
-        // layer's header and its bone rows now — controls you can see, each of which knows which
-        // layer it is.
+        // A bone or a table dropped on the canvas does nothing, deliberately. Hit-testing the node and
+        // applying the drop to layer 0 put a bone released over the second layer's depth field into the
+        // first layer without a word. The targets are the layer's header and bone rows, which know their
+        // layer (see RigDrop).
         if (payload instanceof DraggedRigItem) {
             return;
         }
         if (payload instanceof AbpVariableNodes.DraggingAbpVariable dragged) {
-            // In an Event Graph a variable can be read OR written, so the drop asks which — the
-            // same choice Unreal offers. Everywhere else there is only one sensible answer.
+            // in an Event Graph a variable can be read or written, so the drop asks which, as Unreal's does
             if (graph instanceof EsEventGraph) {
                 Vector2f at = dropPosition(event);
                 var menu = TreeBuilder.Menu.start()
@@ -313,8 +303,7 @@ public class ESAnimGraphView extends GraphView {
                 || !(getGraph().graphModel instanceof AnimStateMachineGraphModel smModel)) {
             return;
         }
-        // ⚠️ read-only looks a rule up and never makes one: diving into a transition without a rule
-        // used to give it one, an edit nobody asked for
+        // read-only looks a rule up and never makes one: creating it would be an edit nobody asked for
         var ruleModel =
                 isReadOnly() ? smModel.ruleGraphFor(wire.getUid()) : smModel.getOrCreateRuleGraph(wire.getUid());
         var editorView = getFirstAncestorOfType(GraphEditorView.class);

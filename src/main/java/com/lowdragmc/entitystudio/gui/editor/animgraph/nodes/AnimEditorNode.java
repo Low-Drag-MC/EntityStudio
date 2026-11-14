@@ -34,12 +34,12 @@ public abstract class AnimEditorNode extends Node {
     public abstract String irTypeId();
 
     /**
-     * ⭐⭐⭐ <b>The documentation panel beside a selected node, assembled the way the blueprint
-     * editor's is</b> — {@code KilaGraph.NodeDescriptions}, which is deliberately graph-agnostic:
-     * the shader graph and the blueprint both route here, and now so does every node of ours.
+     * The documentation panel beside a selected node, built the way the blueprint editor's is: KilaGraph's
+     * {@code NodeDescriptions}, which is deliberately graph-agnostic (the shader graph, the blueprint and every node
+     * of ours route there).
      *
-     * <p>Everything comes from lang keys under {@code kg.node.<node id>}, so a node is documented
-     * by adding text and nothing else:
+     * <p>Everything comes from lang keys under {@code kg.node.<node id>}, so a node is documented by adding text and
+     * nothing else:
      *
      * <table>
      *   <tr><td>{@code .tooltip}</td><td>the summary line — also the hover tooltip</td></tr>
@@ -50,17 +50,12 @@ public abstract class AnimEditorNode extends Node {
      *   <tr><td>{@code .note.1} … {@code .N}</td><td>caveats, drawn as warnings</td></tr>
      * </table>
      *
-     * <p>⚠️⚠️⚠️ <b>What this replaced was a bare wrapped paragraph on five nodes out of sixty-one</b>
-     * — a hand-rolled {@code TextElement} in {@code MoveResultEditorNodes}, with every other node in
-     * the animation blueprint, the transition rules and the movement graph showing nothing at all.
-     * The panel was not missing because nobody had written the text; it was missing because each
-     * node had to build its own UI to have any, and fifty-six of them reasonably did not. Routing
-     * the base class at the shared builder turns "document a node" into "write a lang entry", which
-     * is the only version of it that gets done.
+     * <p>Here on the base class because, while each node had to build its own UI to have a panel, five nodes out of
+     * sixty-one had one: "document a node" has to mean "write a lang entry" to get done.
      *
-     * <p>⚠️ Returns null for a node with no keys at all, which keeps the side panel collapsed rather
-     * than showing an empty header. That is {@code NodeDescriptions}' own rule and it is why this
-     * could be switched on for everything before the text existed for everything.
+     * <p>Returns null for a node with no keys at all, which keeps the side panel collapsed rather than showing an
+     * empty header ({@code NodeDescriptions}' own rule), so this could be switched on for every node before every
+     * node had text.
      */
     @Override
     public UIElement createDescriptionUI() {
@@ -70,10 +65,9 @@ public abstract class AnimEditorNode extends Node {
     /**
      * Option ids this node needs carried into the IR, whatever their type.
      *
-     * <p>Declared here rather than in the front-end's switch because that switch has now silently
-     * dropped three different nodes' options, and each time the resulting error accused the author
-     * of something they had not done. A declaration that lives on the node cannot fall out of step
-     * with the node.
+     * <p>Declared on the node rather than in the front-end's switch, which silently dropped three nodes' options, each
+     * time with an error blaming the author for something they had not done. A declaration on the node cannot fall
+     * out of step with it.
      */
     public List<String> exportedOptions() {
         return List.of();
@@ -102,7 +96,7 @@ public abstract class AnimEditorNode extends Node {
      *
      * <p>Walks up the graph chain rather than requiring every subgraph to carry a pointer: a state
      * body or a transition rule is created reflectively in several places, and one of them would
-     * eventually forget. Only the two roots are attached.
+     * eventually forget. Only the roots are attached: the Main graph and each layer graph.
      *
      * <p>Null is a normal state, not a failure — during deserialization the nodes exist before the
      * variables do, and a node in a graph opened outside a blueprint has no table at all. Callers
@@ -151,14 +145,11 @@ public abstract class AnimEditorNode extends Node {
      * Writes {@link #getDisplayName()} back onto the node model, so a title that names one of the
      * node's settings follows that setting.
      *
-     * <p>⚠️⚠️ <b>The model's title is a stored value captured once</b>
-     * ({@code CustomNodeModelImpl#initCustomNode}), not a call back into the node — so a title built
-     * from an option was right at the moment of the drop and never again. The Linked Anim Layer and
-     * the Anim Dynamics node both had one and neither ever showed it. With every setting in the
+     * <p>The model's title is a value captured once ({@code CustomNodeModelImpl#initCustomNode}), not a call back into
+     * the node, so a title built from an option was right at the drop and never again. With every setting in the
      * Details, the title is the only thing on the node saying which clip or slot it is.
      *
-     * <p>Called at the end of {@code onDefinePorts}: LDLib2 re-defines a node whenever an option's
-     * value changes, which is exactly the moment.
+     * <p>Called at the end of {@code onDefinePorts}: LDLib2 re-defines a node whenever an option's value changes.
      */
     protected void refreshTitle() {
         var model = getNodeModel();
@@ -210,9 +201,9 @@ public abstract class AnimEditorNode extends Node {
         if (debugged != null) {
             return debugged.debugComponent();
         }
-        // ⚠️ Every open editor, not the one on screen: the question is which editor has THIS blueprint
-        // open. Asking only the current one turned the other editor's bone fields into plain text
-        // boxes — the documented no-preview fallback, so it said nothing about being wrong.
+        // Every open editor, not the one on screen: the question is which editor has THIS blueprint open. Asking
+        // only the current one silently turned the other editor's bone fields into plain text boxes (the
+        // no-preview fallback).
         for (var editor : ESEditor.open()) {
             for (var view : editor.rootWindow.getAllViews()) {
                 if (view instanceof ABPEditorView abp && abp.blueprint() == blueprint) {
@@ -240,12 +231,7 @@ public abstract class AnimEditorNode extends Node {
         return raw instanceof Number number ? number.intValue() : fallback;
     }
 
-    /**
-     * A bone-valued option's name, or {@code ""} when it is unset.
-     *
-     * <p>Here rather than copied into every node that has a bone on its body: nine of them had the
-     * identical three-line body, and a tenth would have made it ten.
-     */
+    /** A bone-valued option's name, or {@code ""} when it is unset. */
     public String boneOption(String optionId) {
         return rawOption(optionId) instanceof BoneName bone ? bone.name() : "";
     }
@@ -270,16 +256,14 @@ public abstract class AnimEditorNode extends Node {
     /**
      * A node option's stored value, or {@code null} when the node has no such option.
      *
-     * <p>Public because the IR export copies options through: the readers above each coerce to ONE
-     * type and fall back otherwise, which is right for a caller that knows what it wants and wrong
-     * for a caller carrying a value it does not interpret. Going through
-     * {@link #readStringOption} is what made {@link #exportedOptions()} String-only, and a number
-     * declared there arrived in the IR as {@code ""}.
+     * <p>Public because the IR export copies options through: the readers above each coerce to one type and fall
+     * back otherwise, which is wrong for a caller carrying a value it does not interpret. Going through
+     * {@link #readStringOption} once made {@link #exportedOptions()} String-only, and a number declared there arrived
+     * in the IR as {@code ""}.
      */
     public Object rawOption(String optionId) {
-        // ⚠️ Unwrapped: a pinnable setting stores the value AND its mode, and every reader here
-        // wants the value. Unwrapping in the one place they share is what kept "clip" a String for
-        // the IR export and every caller that never heard of pinning. rawPinnableOption has the mode.
+        // Unwrapped: a pinnable setting stores the value AND its mode, and every reader here (the IR export and
+        // every caller that never heard of pinning) wants the value. rawPinnableOption has the mode.
         return PinnableValue.unwrap(rawPinnableOption(optionId));
     }
 
@@ -302,7 +286,7 @@ public abstract class AnimEditorNode extends Node {
     }
 
     /**
-     * Writes several options and re-defines the node <b>once</b>.
+     * Writes several options and re-defines the node once.
      *
      * <p>One call rather than a {@link #writeOption} each, for options that describe one thing
      * between them: a layered blend keeps its filters and its masks in two options, and re-defining
@@ -315,7 +299,7 @@ public abstract class AnimEditorNode extends Node {
     }
 
     /**
-     * Writes option values <b>without</b> re-defining the node.
+     * Writes option values without re-defining the node.
      *
      * <p>For an edit that cannot change the ports — a bone's name, a mask's name. Re-defining is
      * what rebuilds the node element, and rebuilding it while the author is typing in one of its

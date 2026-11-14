@@ -14,11 +14,11 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
 /**
- * <b>FABRIK</b> — Unreal's node of the same name: a chain between two bones pulled onto an
- * effector, however many bones that is.
+ * FABRIK: Unreal's node of the same name, a chain between two bones pulled onto an effector, however many bones that
+ * is.
  *
- * <p>The two bones (the chain's ends) head the Inspector, above Unreal's two categories — End
- * Effector and Solver — and the effector is a vector pin.
+ * <p>The two bones (the chain's ends) head the Inspector, above Unreal's two categories (End Effector and Solver),
+ * and the effector is a vector pin.
  */
 @NodeAttribute(name = "es.node.fabrik", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class FabrikEditorNode extends SkeletalControlEditorNode {

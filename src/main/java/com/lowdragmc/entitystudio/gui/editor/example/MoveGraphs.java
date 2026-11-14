@@ -8,8 +8,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.joml.Vector2f;
 
 /**
- * <b>Putting a movement graph together in code</b> — what the examples that draw one share (the boss's turn, the leash
- * turn, the knock-up): a node of an editor node class, and a reading of the body's state by its name.
+ * Putting a movement graph together in code: what the examples that draw one share (the boss's turn, the leash turn,
+ * the knock-up), a node of an editor node class and a reading of the body's state by its name.
  */
 final class MoveGraphs {
 
@@ -22,12 +22,12 @@ final class MoveGraphs {
         return GraphAuthoring.addNode(model, node, new Vector2f(x, y));
     }
 
-    /** The body's {@code reading} — {@code yaw}, {@code turn_rate} — as a value node. */
+    /** The body's {@code reading} ({@code yaw}, {@code turn_rate}) as a value node. */
     static NodeModel reading(CustomGraphModelImpl model, String reading, float x, float y) {
         return reading(model, MoveReadingEditorNodes.Value.class, reading, x, y);
     }
 
-    /** The body's {@code reading} on a reading node of {@code type} — a value, a vector. */
+    /** The body's {@code reading} on a reading node of {@code type}: a value, a vector. */
     static NodeModel reading(CustomGraphModelImpl model, Class<?> type, String reading, float x, float y) {
         NodeModel node = node(model, type, x, y);
         GraphAuthoring.setOption(node, "reading", reading);

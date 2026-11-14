@@ -21,46 +21,30 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Per-bone layered blend (Unreal's Layered Blend Per Bone). A base pose with <b>layers</b> stacked
- * on it, each affecting only the bones it names, and each with a {@code blendN}/{@code weightN} pin
- * pair of its own.
+ * Per-bone layered blend (Unreal's Layered Blend Per Bone). A base pose with layers stacked on it, each affecting only
+ * the bones it names, and each with a {@code blendN}/{@code weightN} pin pair of its own.
  *
- * <h2>The layers are a list, and the list is the count</h2>
+ * <p>The layers are a list, and the list is the count. Unreal has no layer-count number anywhere:
+ * {@code FAnimNode_LayeredBoneBlend} holds three parallel arrays ({@code BlendPoses}, {@code BlendMasks},
+ * {@code LayerSetup}), {@code AddPose()} appends to them together and {@code RemovePose(i)} takes the same index out of
+ * each; the editor's only entry points are {@code AddPinToBlendByFilter()} and {@code RemovePinFromBlendByFilter(Pin)}.
+ * So there is no layer-count option here either (there was one, invented because a node's option set is fixed at
+ * definition time while its layer count is not): {@link #layerCount()} is the length of what is stored, and
+ * {@link #setLayers} is the one way it changes.
  *
- * <p>Unreal has no layer-count number anywhere: {@code AnimNode_LayeredBoneBlend} holds three
- * parallel arrays — {@code BlendPoses} (h:32), {@code BlendMasks} (h:43) and {@code LayerSetup}
- * (h:51) — and {@code AddPose()} (h:181) appends to them together while {@code RemovePose(i)}
- * (h:150-162) takes the same index out of each and re-syncs. The editor's only entry points are
- * {@code AddPinToBlendByFilter()} and {@code RemovePinFromBlendByFilter(Pin)}
- * ({@code AnimGraphNode_LayeredBoneBlend.cpp:98,108}).
+ * <p>Per-layer data still lives in two packed strings, because the option set really is fixed at definition time.
+ * {@code filters} separates layers with {@code ';'} and {@code masks} with {@code '\n'}, neither of which can occur
+ * inside what they separate. No author types either string: the rows are the interface, and {@link #setLayers} is the
+ * only writer, so the two can never come to disagree about how many layers there are.
  *
- * <p>⚠️ This node had an {@code int} option called {@code layers} that an author typed a number
- * into. Nothing in Unreal corresponds to it — it was invented here to get around a node's option
- * set being fixed when the node is defined while its layer count is not, and once invented it
- * stayed. It is gone: {@link #layerCount()} is now the length of what is stored, exactly as
- * Unreal's is, and {@link #setLayers} is the one way it changes.
- *
- * <h2>Two options, one list</h2>
- *
- * <p>Per-layer data still lives in two packed strings, because that limitation is real — the option
- * set really is fixed at definition time. {@code filters} separates layers with {@code ';'} and
- * {@code masks} with {@code '\n'}, neither of which can occur inside what they separate.
- * <b>No author types either string</b> except through the Raw escape hatch: the rows are the
- * interface, and {@link #setLayers} is the only writer, so the two can never come to disagree about
- * how many layers there are.
- *
- * <h2>What {@code blendMode} chooses</h2>
- *
- * <p>Unreal's {@code ELayeredBoneBlendMode} ({@code AnimNode_LayeredBoneBlend.h:13-16}), both
- * values, and the reason both exist:
+ * <p>{@code blendMode} is Unreal's {@code ELayeredBoneBlendMode}, both values, and the reason both exist:
  *
  * <ul>
- *   <li>{@link #MODE_BRANCH_FILTER} (the default, and Unreal's) — bones named on this node, per
- *       layer, each with a {@code BlendDepth}. Right for a one-off that means nothing anywhere
- *       else.</li>
- *   <li>{@link #MODE_BLEND_MASK} — a table <b>on the skeleton</b>, named per layer. Right for a mask
- *       two layers have to agree on, and the only way to get a <b>graded</b> per-bone alpha that is
- *       authored rather than computed from a depth.</li>
+ *   <li>{@link #MODE_BRANCH_FILTER} (the default, and Unreal's) — bones named on this node, per layer, each with a
+ *       {@code BlendDepth}. Right for a one-off that means nothing anywhere else.</li>
+ *   <li>{@link #MODE_BLEND_MASK} — a table on the skeleton, named per layer. Right for a mask two layers have to
+ *       agree on, and the only way to get a graded per-bone alpha that is authored rather than computed from a
+ *       depth.</li>
  * </ul>
  *
  * <p>Both are kept when the mode is flipped, so changing your mind does not throw away the work.
@@ -70,21 +54,19 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
 
     public static final String MODE_BRANCH_FILTER = "BranchFilter";
     public static final String MODE_BLEND_MASK = "BlendMask";
-    /** Unreal caps its own pose pins the same way; the ports below already clamp to this. */
+    /** Ours, not Unreal's (its pose arrays are unbounded): the range the ports below and the compiler accept. */
     public static final int MAX_LAYERS = 8;
 
     /** {@link Layer#origin()} of a layer that has just been added and has no pins of its own yet. */
     public static final int NEW_LAYER = -1;
 
     /**
-     * One layer of the stack: the bones it names, the mask it names, and <b>where it came from</b>.
+     * One layer of the stack: the bones it names, the mask it names, and where it came from.
      *
-     * <p>{@code origin} is the index this layer currently occupies on the node, or {@link #NEW_LAYER}
-     * for one the author has just added. It is not data — it is not stored and it is not read by
-     * anything downstream — it exists so that {@link #setLayers} can be handed a re-ordered list and
-     * still know which pin's wire belongs where. Without it, two layers that happen to name the same
-     * bones are indistinguishable, and "the author dragged layer 2 above layer 1" reads exactly like
-     * "the author retyped both".
+     * <p>{@code origin} is the index this layer currently occupies on the node, or {@link #NEW_LAYER} for one the
+     * author has just added. Not stored and not read downstream: it lets {@link #setLayers} be handed a re-ordered
+     * list and still know which pin's wire belongs where. Without it two layers naming the same bones are
+     * indistinguishable, and "dragged layer 2 above layer 1" reads exactly like "retyped both".
      */
     public record Layer(int origin, List<BranchFilters.Entry> bones, String mask) {
         public Layer {
@@ -108,17 +90,14 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        // ⚠️ The layer list is hosted by `filters` rather than having an option of its own, because
-        // it edits two options at once and an option's configurable is handed only its own value.
-        // It reads and writes the node, not `value`.
+        // The layer list is hosted by `filters` rather than having an option of its own, because it edits two
+        // options at once and an option's configurable is handed only its own value. It reads and writes the node,
+        // not `value`.
         context.addOption("filters", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                // ⚠️ No "Raw" field beside the rows. There was one — the packed option as text,
-                // as an escape hatch — and it was a leftover from when typing that string WAS the
-                // only way to write a filter. With a bone field on every row it had nothing left to
-                // offer, and it lied: it was built once and never re-read the option, so every
-                // edit made through the rows left it showing something that was no longer true.
+                // No "Raw" text field beside the rows: with a bone field on every row it had nothing left to offer,
+                // and it was built once and never re-read the option, so every edit through the rows left it stale.
                 .withConfigurable((value, type) ->
                         IConfigurable.create(group -> group.addConfigurator(new LayerListConfigurator(this))))
                 .showInInspectorOnly()
@@ -174,12 +153,11 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     // ---------------------------------------------------------------- reading the layers
 
     /**
-     * How many layers this node has — <b>the length of what is stored</b>, not a number anyone set.
+     * How many layers this node has: the length of what is stored, not a number anyone set.
      *
-     * <p>Both packed strings are consulted and the longer wins. They are written together by
-     * {@link #setLayers} and so always agree; taking the longer means a node that somehow holds only
-     * masks still shows a row for each of them, rather than hiding layers the compiler will go on to
-     * read.
+     * <p>Both packed strings are consulted and the longer wins. {@link #setLayers} writes them together so they agree;
+     * taking the longer means a node that somehow holds only masks still shows a row for each, rather than hiding
+     * layers the compiler will go on to read.
      */
     public int layerCount() {
         int fromFilters = readStringOption("filters", "").split(";", -1).length;
@@ -216,11 +194,11 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     // ---------------------------------------------------------------- writing the layers
 
     /**
-     * Replaces the whole layer list — the one writer, and the one place pins can change.
+     * Replaces the whole layer list: the one writer, and the one place pins can change.
      *
-     * <p>An edit that only changes what a layer <i>says</i> writes the two options and stops. An
-     * edit that changes the shape of the list — an add, a remove, a re-order — also re-defines the
-     * node so the pins follow, and moves the wires with the layers they belong to.
+     * <p>An edit that only changes what a layer says writes the two options and stops. One that changes the shape of
+     * the list (an add, a remove, a re-order) also re-defines the node so the pins follow, and moves the wires with
+     * the layers they belong to.
      */
     public void setLayers(List<Layer> next) {
         if (!(getNodeModel() instanceof NodeModel model)) {
@@ -244,17 +222,14 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
         values.put("masks", String.join("\n", maskParts));
 
         if (!structural) {
-            // ⚠️ No wire surgery, and no re-define of our own. Nothing about the ports can have
-            // changed, and the expensive path tears every layer wire down and builds it back —
-            // which on an edit that arrives once per keystroke means a bone's name being typed
-            // churns the graph's wires on every character.
+            // No wire surgery, and no re-define of our own: nothing about the ports can have changed, and the
+            // expensive path tears every layer wire down and builds it back, which on an edit arriving once per
+            // keystroke churns the graph's wires on every character typed.
             //
-            // ⚠️ Not the same as "the node is not re-defined": LDLib2 registers a listener on every
-            // option's constant (OptionBuilder.build), so a change that comes from a configurator
-            // re-defines the node by itself, whatever this does. That is harmless — re-defining
-            // re-uses the ports, and the field being typed in survives it, verified. What it does
-            // mean is that a UI-driven add would grow its pins even with the call below removed, so
-            // only the game tests can hold this half up.
+            // That is not "the node is not re-defined": LDLib2 registers a listener on every option's constant
+            // (OptionBuilder.build), so a change from a configurator re-defines the node by itself. Harmless
+            // (re-defining re-uses the ports, and the field being typed in survives it), but it means a UI-driven
+            // add would grow its pins even with the call below removed, so only the game tests can hold this half up.
             setOptions(model, values);
             return;
         }
@@ -265,8 +240,8 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     }
 
     /**
-     * Appends an empty layer, and with it a {@code blendN}/{@code weightN} pair — Unreal's
-     * {@code AnimNode_LayeredBoneBlend::AddPose()}, which is what its editor's Add Pin calls.
+     * Appends an empty layer, and with it a {@code blendN}/{@code weightN} pair: Unreal's
+     * {@code FAnimNode_LayeredBoneBlend::AddPose()}, which is what its editor's Add Pin calls.
      */
     public void addLayer() {
         List<Layer> next = new ArrayList<>(layers());
@@ -280,10 +255,9 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
      */
     public void removeLayer(int layer) {
         List<Layer> next = new ArrayList<>(layers());
-        // ⚠️ The last layer stays. A node with none passes its base pose straight through and the
-        // compiler reports it as an error, so an author who removed it would be left with a node
-        // that looks finished and refuses to build. The row's − is disabled for the same reason;
-        // this is here so the rule does not live only in the UI.
+        // The last layer stays: a node with none passes its base pose straight through and the compiler reports it as
+        // an error, so an author who removed it would be left with a node that looks finished and refuses to build.
+        // The row's − is disabled for the same reason; this is here so the rule does not live only in the UI.
         if (layer < 0 || layer >= next.size() || next.size() <= 1) {
             return;
         }
@@ -316,9 +290,8 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     /**
      * Drops every layer wire before the ports are rebuilt.
      *
-     * <p>⚠️ Not left to the re-define. A port that disappears while a wire still reaches it is
-     * turned into a <i>missing port</i> placeholder by the graph model rather than deleted, so the
-     * removed layer would go on being drawn as an error on a node that no longer has that layer.
+     * <p>Not left to the re-define: a port that disappears while a wire still reaches it becomes a missing-port
+     * placeholder rather than being deleted, so the removed layer would go on being drawn as an error.
      */
     private void clearLayerWires(NodeModel model, int count) {
         for (int i = 0; i < count; i++) {
@@ -330,11 +303,10 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     /**
      * Puts each layer's wires back on the pin that layer now occupies.
      *
-     * <p>This is Unreal's {@code RemovePinsFromOldPins} ({@code AnimGraphNode_BlendListBase.cpp:104
-     * -131}), which deletes the removed index's old pins and renames every later one to
-     * {@code index - 1} before the reconstruction matches old pins to new by name. The effect is the
-     * one an author expects and the reason it is worth doing: removing the middle layer of three
-     * leaves the third layer's pose still wired, on the pin the third layer now is.
+     * <p>Unreal's {@code UAnimGraphNode_BlendListBase::RemovePinsFromOldPins}, which deletes the removed index's old
+     * pins and renames every later one to {@code index - 1} before the reconstruction matches old pins to new by name.
+     * So removing the middle layer of three leaves the third layer's pose still wired, on the pin the third layer
+     * now is.
      */
     private void restorePins(NodeModel model, List<Layer> wanted, PinState[] was) {
         for (int i = 0; i < wanted.size(); i++) {

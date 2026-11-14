@@ -14,13 +14,12 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
 /**
- * <b>Two Bone IK</b> — Unreal's node of the same name: the IK bone in the title, the effector and
- * joint target as vector pins, and Unreal's three categories — IK, Effector, Joint Target — in the
- * Inspector.
+ * Two Bone IK: Unreal's node of the same name, the IK bone in the title, the effector and joint target as vector pins,
+ * and Unreal's three categories (IK, Effector, Joint Target) in the Inspector.
  *
- * <p>Plus one bone of ours, the <b>lower bone</b>: blank for Unreal's rule (the IK bone's two
- * parents are the limb), or the shin when the IK bone is a marker sitting at the shin's tail
- * rather than a joint of the leg — hf_man's {@code Leg_ik_L} with {@code Leg_L} (doc 36 §4).
+ * <p>Plus one bone of ours, the lower bone: blank for Unreal's rule (the IK bone's two parents are the limb), or the
+ * shin when the IK bone is a marker sitting at the shin's tail rather than a joint of the leg, as hf_man's
+ * {@code Leg_ik_L} with {@code Leg_L} (doc 36 §4).
  */
 @NodeAttribute(name = "es.node.two_bone_ik", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {

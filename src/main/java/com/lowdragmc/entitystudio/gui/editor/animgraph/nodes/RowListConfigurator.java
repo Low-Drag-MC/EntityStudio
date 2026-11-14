@@ -20,15 +20,14 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A list of settings rows</b> — Unreal's {@code TArray<FSomeStruct>} property, as the Inspector
- * shows it: rows you add, remove and re-order, each drawn from its table's {@code @Configurable}
- * fields, every edit writing the row and then the whole list back into the option it came from.
+ * A list of settings rows: Unreal's {@code TArray<FSomeStruct>} property, as the Inspector shows it. Rows you add,
+ * remove and re-order, each drawn from its table's {@code @Configurable} fields, every edit writing the row and then
+ * the whole list back into the option it came from.
  *
- * <p>The generic form of {@link LimitListConfigurator} (hand-built rows) and
- * {@link BodyListConfigurator} (reflective rows, fixed size). A row's fields are drawn the way
- * {@link SettingsRows} draws a node's: a bone gets the field a bone can be dragged onto, an enum a
- * dropdown of translated names, everything else the accessor registered for its type — and every
- * one carries its own tooltip.
+ * <p>The generic form of {@link LimitListConfigurator} (hand-built rows) and {@link BodyListConfigurator} (reflective
+ * rows, fixed size). A row's fields are drawn the way {@link SettingsRows} draws a node's: a bone gets the field a bone
+ * can be dragged onto, an enum a dropdown of translated names, everything else the accessor registered for its type,
+ * and every one carries its own tooltip.
  *
  * @param <T> the row's table
  */
@@ -82,8 +81,8 @@ public final class RowListConfigurator<T> extends ArrayConfiguratorGroup<T> {
     }
 
     /**
-     * One field of the row, wired to write the field <b>and then the row</b>, so the option the
-     * compiler reads is never behind the screen.
+     * One field of the row, wired to write the field and then the row, so the option the compiler reads is never
+     * behind the screen.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static <T> Configurator field(Supplier<T> get, Consumer<T> set, Field field, Supplier<Skeleton> rig) {

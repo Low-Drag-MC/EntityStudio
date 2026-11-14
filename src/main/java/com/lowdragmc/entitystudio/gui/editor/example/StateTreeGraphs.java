@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>State tree node graphs drawn in code</b> — a task, a condition or an evaluator written as a node graph
+ * State tree node graphs drawn in code — a task, a condition or an evaluator written as a node graph
  * ({@code es_state_tree_node}), what an author draws in its editor (Unreal's Blueprint StateTree task, condition and
  * evaluator) — and their places in a tree.
  */

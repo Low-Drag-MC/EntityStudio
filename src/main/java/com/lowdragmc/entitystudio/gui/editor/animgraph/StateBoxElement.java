@@ -22,9 +22,8 @@ import org.jetbrains.annotations.Nullable;
  * One state (or the Entry pill) on the state machine canvas — a {@link BoxElement} whose label is the model's title.
  * Click selects (the graph's inspector shows rename), double-click dives into the state's body.
  *
- * <p>While the blueprint's preview runs, a state that carries pose weight is outlined in green, brightening with the
- * weight — so the active state, and both sides of a crossfade, are visible on the graph the way Unreal highlights the
- * current state while debugging.
+ * <p>While the graph is being debugged, a state that carries pose weight is outlined in green, brightening with the
+ * weight, so the active state and both sides of a crossfade show the way Unreal highlights the current state.
  */
 public class StateBoxElement extends BoxElement<AbstractNodeModel> {
 
@@ -50,8 +49,8 @@ public class StateBoxElement extends BoxElement<AbstractNodeModel> {
     }
 
     /**
-     * The state's share of ITS machine, as Unreal lerps the border ({@code SGraphNodeAnimState.cpp:144-150}) — the same
-     * number the popup says, so a machine in a half-blended branch glows full on its current state rather than at half.
+     * The state's share of its own machine, as Unreal lerps the border ({@code SGraphNodeAnimState}) — the number the
+     * popup says, so a machine in a half-blended branch glows full on its current state rather than at half.
      */
     @Nullable
     @Override
@@ -64,9 +63,8 @@ public class StateBoxElement extends BoxElement<AbstractNodeModel> {
     }
 
     /**
-     * <b>Unreal's state popup</b> ({@code SGraphNodeAnimState::GetStateInfoPopup}, {@code SGraphNodeAnimState.cpp:82-100}):
-     * while the state carries weight, above it, its share of the machine and how long it has been active. Shown only while
-     * something is being debugged — the editor's preview or a body in the debugger.
+     * Unreal's state popup ({@code SGraphNodeAnimState::GetStateInfoPopup}): above a state that carries weight, its
+     * share of the machine and how long it has been active. Shown only while something is being debugged.
      */
     private UIElement buildPopup(float width) {
         Label popup = new Label();
@@ -81,14 +79,13 @@ public class StateBoxElement extends BoxElement<AbstractNodeModel> {
                 .width(width)
                 .height(POPUP_H));
         popup.style(popupStyle -> popupStyle.backgroundTexture(new ColorRectTexture(POPUP_FILL)));
-        // ⚠️ drawn, never pressed — Unreal's is a tooltip-like overlay too. A press on it would bubble to the box
-        // outside the box's content, read as the transition ring, and start a transition drag in the editor;
-        // and it would hide whatever is under it from the pointer
+        // Drawn, never pressed (Unreal's is a tooltip-like overlay too): a press on it would bubble to the box
+        // outside its content, read as the transition ring and start a transition drag, and it would hide
+        // whatever is under it from the pointer.
         popup.setAllowHitTest(false);
         popup.setDisplay(false);
-        // ⚠️ On the box's tick, not the popup's: a hidden element is not ticked, so a popup that
-        // switched itself off could never switch itself back on. And only on a change — setting the
-        // display every tick re-lays out the canvas for nothing.
+        // On the box's tick, not the popup's: a hidden element is not ticked, so the popup could never switch
+        // itself back on. Only on a change: setting the display every tick re-lays out the canvas for nothing.
         addEventListener(UIEvents.TICK, e -> {
             boolean show = !popupText().isEmpty();
             if (show != popup.isDisplayed()) {
@@ -99,9 +96,8 @@ public class StateBoxElement extends BoxElement<AbstractNodeModel> {
     }
 
     /**
-     * {@code 73% · 1.2s} for the state the machine is in, {@code 27%} for one fading out, or empty while
-     * the state carries no weight or nothing is being debugged — Unreal's format, which leaves the time
-     * out when there is none to say ({@code SGraphNodeAnimState.cpp:93-100}).
+     * {@code 73% · 1.2s} for the state the machine is in, {@code 27%} for one fading out, or empty while the state
+     * carries no weight or nothing is being debugged — Unreal's format, which leaves the time out when there is none.
      */
     public String popupText() {
         AnimGraphDebug.LiveState live = machine.liveState(node);

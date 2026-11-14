@@ -4,12 +4,11 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 
 /**
- * <b>Where the editor's transport leaves the playhead when a run has nowhere left to go.</b>
+ * Where the editor's transport leaves the playhead when a run has nowhere left to go.
  *
  * <p>Its own class, rather than two methods on the viewport, so that it can be pinned without a
- * client: both numbers were wrong in a way no arithmetic check would catch, because each was only
- * one section away from right, and what an author saw was the transport behaving as if looping had
- * stopped working. See {@code MontageTransportBoundsTest}.
+ * client ({@code MontageTransportBoundsTest}): both numbers were once wrong by one section, which no
+ * arithmetic check catches and which looked to an author like looping had stopped working.
  */
 final class MontageTransportBounds {
 
@@ -18,24 +17,22 @@ final class MontageTransportBounds {
     /**
      * Where a run that ran out of links began: the start of the section it was in.
      *
-     * <p>⚠️ Not zero. A montage is a set of sections an author previews one at a time, and starting
-     * over at the top means previewing the second or third stage of a chain is impossible — it
-     * plays once and then loops the first stage for ever.
+     * <p>Not zero. A montage is a set of sections an author previews one at a time; starting over at
+     * the top makes previewing the second or third stage of a chain impossible — it plays once and
+     * then loops the first stage for ever.
      */
     static float startOfSection(Montage asset, int section) {
         return section >= 0 && section < asset.sectionCount() ? asset.sectionStart(section) : 0f;
     }
 
     /**
-     * Where it leaves the playhead: <b>just inside</b> the end of the section it was in.
+     * Where it leaves the playhead: just inside the end of the section it was in.
      *
-     * <p>⚠️⚠️⚠️ Just inside, not on it. A section's end and the next one's start are the same
-     * number, so a playhead left exactly there is in the <i>next</i> section, on a frame this run
-     * never played — and, far worse, it is a position that ends the instant it is played from. A
-     * loop restarted there, ended at once, restarted again, and the whole transport froze on a
-     * single frame. The runtime has always backed off by {@code KINDA_SMALL} for this reason
-     * ({@code MontageInstance.advance}: "park just inside the last section"); this is the preview
-     * agreeing with it.
+     * <p>Must not be on it. A section's end and the next one's start are the same number, so a
+     * playhead left exactly there is in the next section, on a frame this run never played, and at a
+     * position that ends the instant it is played from: a loop restarted there, ended at once,
+     * restarted again, and the transport froze on a single frame. The runtime backs off by
+     * {@code KINDA_SMALL} for the same reason ({@code MontageInstance.advance}); this agrees with it.
      *
      * <p>{@code duration} bounds the answer and is what an unknown section falls back to — a
      * playhead past the end is worse than one at it.

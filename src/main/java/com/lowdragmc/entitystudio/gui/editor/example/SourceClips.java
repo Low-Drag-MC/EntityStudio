@@ -7,21 +7,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * <b>One imported source's clips, by name</b> — what the examples built on an imported model look their animations
- * up by.
+ * One imported source's clips, by name — what the examples built on an imported model look their animations up by.
  *
- * <p>⚠️ By the cache file's name, and only inside this source's cache. Matching on the display name alone,
- * {@code "idle"} finds it right up until somebody imports a second model with an {@code idle} — and then stops, with
- * an error about a clip the source plainly has. The wither queen's names ({@code idle}, {@code walk}, {@code run},
- * {@code dodge_f}…) are exactly the ones every other export also uses.
+ * <p>By the cache file's name, and only inside this source's cache. Matched on the display name alone, {@code "idle"}
+ * is found until somebody imports a second model with an {@code idle}, and then is not, with an error about a clip the
+ * source plainly has. The wither queen's names ({@code idle}, {@code walk}, {@code run}, {@code dodge_f}…) are the
+ * ones every other export uses too.
  *
- * <p>The cache writes one file per animation named after it ({@code walk_f.es_animation.nbt}), inside a folder named
- * after the source's uuid, so the stem of the reference is the animation's own name and is unique without any
- * disambiguation. The display name is kept as a fallback for anything whose file name had to be sanitised.
- *
- * <p>⚠️ {@code CharacterExample.Clips} and {@code SwordCharacterExample.Clips} still match on the display name. They
- * have not been bitten because their sources' clips are named in Chinese and collide with nothing; the same import
- * would break them the same way.
+ * <p>The cache writes one file per animation named after it ({@code walk_f.es_animation.nbt}) in a folder named after
+ * the source's uuid, so the reference's stem is the animation's own name and unique. The display name is a fallback
+ * for anything whose file name had to be sanitised.
  */
 final class SourceClips {
 
@@ -58,9 +53,8 @@ final class SourceClips {
     String require(String clip, String role) {
         String ref = byName.get(clip);
         if (ref == null) {
-            // ⚠️ What it DID find, not just what it wanted. "No clip 'idle'" is the same message whether the source is
-            // the wrong model, the cache was never written, or the library has not noticed a cache this session wrote
-            // — and those need different fixes.
+            // what it did find, too: "no clip 'idle'" alone reads the same whether the source is the wrong model, its
+            // cache was never written, or the library has not noticed a cache this session wrote — different fixes
             throw new IllegalStateException("the source has no clip '" + clip + "' (" + role
                     + "), which the example cannot do without; its cache " + marker + " offers " + byName.keySet());
         }

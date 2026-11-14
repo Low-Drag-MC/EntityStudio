@@ -161,7 +161,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The Wither Queen as a boss</b> — three phases (doc 52 §4.18 / §4.19.10): the queen of {@link AresWitherQueenExample},
+ * The Wither Queen as a boss — three phases (doc 52 §4.18 / §4.19.10): the queen of {@link AresWitherQueenExample},
  * steered by a state tree instead of a player, with a boss's health and a boss bar.
  *
  * <pre>
@@ -198,19 +198,14 @@ import org.joml.Vector3f;
  *          has played
  * </pre>
  *
- * <p>⭐ Nothing here is a framework node made for her (the user's ruling, doc 52 §4.18.3): range, cooldown and health
+ * <p>Nothing here is a framework node made for her (the user's ruling, doc 52 §4.18.3): range, cooldown and health
  * come from the tree's own conditions and Float Input scores over an evaluator's outputs, the phases are Unreal's Linked
  * states over one subtree, her poise is an attribute of hers worn by an effect her script applies, and what she does is
- * the example's own graph-written nodes — a task that starts a move and waits it out, one that starts a move at the
- * target by its event, one for the light chain, one showing the bar, one keeping her eyes on the target, one rotating
- * her to them (by a movement graph of hers, {@link #rotateToLook}), one keeping a warp target on them that her big laser
- * turns after as it plays, one granting her a tag, one holding a tag while its state is on, one waiting for a tag to
- * go, a condition asking that she holds a tag or not (a cooldown's, her entrance
- * made, her turn made, her break, a stagger's committed part), one asking whether the target is before her, and an
- * evaluator finding the target — Unreal's project Blueprint StateTree nodes.
+ * the example's own graph-written nodes ({@link #nodeGraphs}, turning her by a movement graph of hers,
+ * {@link #rotateToLook}) — Unreal's project Blueprint StateTree nodes.
  *
- * <p>⚠️ Not hers yet (the third batch, doc 52 §4.19): the dodge, the block and the parry, circling, whom she goes for
- * among several players, and giving a chase up to start over whole. Nor the small laser, which hurts nobody.
+ * <p>Not hers yet (the third batch of doc 52 §4.18's plan): the dodge, the block and the parry, circling, whom she goes
+ * for among several players, and giving a chase up to start over whole. Nor the small laser, which hurts nobody.
  *
  * <p>Her summons are on her side ({@link #TEAM}, doc 52 §4.19.20): her blows leave them out, and they leave her alone.
  */
@@ -222,7 +217,7 @@ public final class AresWitherQueenBoss {
     public static final String PREFIX = "AresWitherQueenBoss";
 
     /**
-     * <b>How much larger she is than the worn queen</b> — about three blocks tall to the worn queen's 1.8 (the user,
+     * How much larger she is than the worn queen — about three blocks tall to the worn queen's 1.8 (the user,
      * 2026-10-28: 不要搞缩放，用大一点的 — chosen over the file's own size, 4.8 blocks). Baked in as her model and every
      * clip are imported ({@link #SOURCE_ENTRY}), so her moves carry her that much further; every distance of hers in
      * blocks grows with it — her blade, her beam and her effects ({@link AresWitherQueenExample.Build#size}), the room
@@ -265,8 +260,7 @@ public final class AresWitherQueenBoss {
     /**
      * Held while her entrance plays: nothing gets through to her — her toughness script turns every blow away, as an
      * Unreal boss is made undamageable for its entrance ({@code AActor::SetCanBeDamaged(false)}, which
-     * {@code APawn::ShouldTakeDamage} answers, {@code Pawn.cpp:569}) — so it is neither cut into nor wears her down
-     * before she has fought.
+     * {@code APawn::ShouldTakeDamage} answers) — so it is neither cut into nor wears her down before she has fought.
      */
     public static final String ENTERING = "state.ares.boss.entering";
 
@@ -684,7 +678,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Not staggered while she moves</b>: her hit reaction refused (Unreal's Block Ability Tags component) — only while
+     * Not staggered while she moves: her hit reaction refused (Unreal's Block Ability Tags component) — only while
      * she holds {@code state.ares.acting}, as every move of hers does, and asleep otherwise (its ongoing tag requirement,
      * as Unreal's). For as long as she lives: her toughness script puts it on as she begins.
      */
@@ -703,7 +697,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>What a blow costs her poise</b>: a Set By Caller magnitude under {@link #POISE_COST}, which her toughness script
+     * What a blow costs her poise: a Set By Caller magnitude under {@link #POISE_COST}, which her toughness script
      * fills in with the blow, taken off — and nothing while she is down (its application tag requirement).
      */
     public static EffectDocument poiseDamage() {
@@ -721,7 +715,7 @@ public final class AresWitherQueenBoss {
         return document;
     }
 
-    /** <b>Her poise whole again</b>: {@link #MAX_POISE}, as her break begins. */
+    /** Her poise whole again: {@link #MAX_POISE}, as her break begins. */
     private static EffectDocument poiseRestored() {
         EffectDocument document = new EffectDocument();
         EffectDocument.Row row = new EffectDocument.Row();
@@ -733,7 +727,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Her toughness</b> — her poise kept where damage is decided, the server:
+     * Her toughness — her poise kept where damage is decided, the server:
      *
      * <pre>
      * Begin Play ─► Switch Has Authority ─► Apply Gameplay Effect To Self(Unflinching)
@@ -793,7 +787,7 @@ public final class AresWitherQueenBoss {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** <b>Her toughness</b> ({@code scriptRef}, {@link #toughnessScript}): a script of its own, beside her guard's. */
+    /** Her toughness ({@code scriptRef}, {@link #toughnessScript}): a script of its own, beside her guard's. */
     public static void addToughness(ESObject root, String scriptRef) {
         ScriptComponent toughness = new ScriptComponent();
         toughness.setScriptRef(scriptRef);
@@ -1065,7 +1059,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Senses</b> (evaluator): every tick, the nearest player she knows of — perceived now or remembered, alive, in
+     * Senses (evaluator): every tick, the nearest player she knows of — perceived now or remembered, alive, in
      * neither creative nor spectator, as Minecraft's mobs pass those over — its distance, whether there is one, and how
      * much of her health is left.
      */
@@ -1145,7 +1139,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Use Move</b> (task): Try Activate Abilities By Tag with its Move, and wait out {@code state.ares.acting} — which
+     * Use Move (task): Try Activate Abilities By Tag with its Move, and wait out {@code state.ares.acting} — which
      * her entrance and her turn hold while they play — then finish; finish failed when nothing started.
      */
     private static CompoundTag useMoveGraph() {
@@ -1167,7 +1161,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Use Combo Move</b> (task): Try Activate Combo At with its Move — the move of hers so named, in whichever of her
+     * Use Combo Move (task): Try Activate Combo At with its Move — the move of hers so named, in whichever of her
      * two combos has it, started there — and wait out {@code state.ares.acting}, which the combo holds while it waits for
      * what it would cut to let it in, or plays; then finish; finish failed when nothing started.
      */
@@ -1190,7 +1184,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Use Move At</b> (task): a move of hers started at the target — her {@code Event} sent to her with target data
+     * Use Move At (task): a move of hers started at the target — her {@code Event} sent to her with target data
      * from where she stands to the target's feet (Unreal's Send Gameplay Event To Actor and its payload: the move goes
      * there with nobody aiming it) — and waited out as Use Move waits. Finished failed when nothing started: asked before
      * and after the send whether she holds {@code state.ares.acting} — every move of hers holds it, so only the move this
@@ -1253,7 +1247,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Light Chain</b> (task): her four-stage chain, as a player taps it — the attack key's combo started at its first
+     * Light Chain (task): her four-stage chain, as a player taps it — the attack key's combo started at its first
      * stage, and a tap sent her every tick one of the first three plays: the first in a stage's next window waits for its
      * cancel point, and one while the next stage already waits does nothing — finishing as the combo lets go of her,
      * however far it got. The last stage takes no tap: a tap there would start the chain over.
@@ -1295,7 +1289,7 @@ public final class AresWitherQueenBoss {
     public static final List<String> CHAIN_TAPPED = List.of("Light1", "Light2", "Light3");
 
     /**
-     * <b>Bar Shown</b> (task): her boss bar shown — or hidden — while the state is on, and hidden as it goes, whichever: a
+     * Bar Shown (task): her boss bar shown — or hidden — while the state is on, and hidden as it goes, whichever: a
      * state ends with the tree too, and her bar is not to come up as she dies asleep.
      */
     private static CompoundTag barShownGraph() {
@@ -1324,7 +1318,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Face Target</b> (task): her AI controller's focus on the target every tick, cleared as the state goes. The
+     * Face Target (task): her AI controller's focus on the target every tick, cleared as the state goes. The
      * controller's pin takes a body — unwired, her own: what steers a body is found from the body.
      */
     private static CompoundTag faceTargetGraph() {
@@ -1349,7 +1343,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Grant Tag</b> (task): her {@code Tag}, a loose tag on her ability system, from the moment the state is entered —
+     * Grant Tag (task): her {@code Tag}, a loose tag on her ability system, from the moment the state is entered —
      * for good, not taken off as it goes. Not counted for the state's completion: it never finishes.
      */
     private static CompoundTag grantTagGraph() {
@@ -1374,7 +1368,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Track Target</b> (task): her warp target {@link AresMoves#TRACK_TARGET} put on the target as the state is entered
+     * Track Target (task): her warp target {@link AresMoves#TRACK_TARGET} put on the target as the state is entered
      * — following it, re-read every tick — and taken away as the state goes: what a move with a Track window turns after
      * as it plays (her big laser). Unreal's Add Or Update Warp Target From Component with Follow Component on. Put again
      * every tick, so that it moves on with her senses' Target, as her focus does (Face Target); taken away the tick she
@@ -1425,7 +1419,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Hold Tag</b> (task): her {@code Tag}, a loose tag on her ability system, while the state is on — let go of as
+     * Hold Tag (task): her {@code Tag}, a loose tag on her ability system, while the state is on — let go of as
      * it goes. Not counted for the state's completion: it never finishes.
      */
     private static CompoundTag holdTagGraph() {
@@ -1456,7 +1450,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Wait Tag Removed</b> (task): finished as she no longer holds {@code Tag} — at once when she does not (Unreal's
+     * Wait Tag Removed (task): finished as she no longer holds {@code Tag} — at once when she does not (Unreal's
      * Wait Gameplay Tag Removed) — her break waited out.
      */
     private static CompoundTag waitTagRemovedGraph() {
@@ -1471,9 +1465,9 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Has Tag</b> (condition): she holds {@code Tag} — her break on — or, {@code Invert}ed, she does not: a move's
-     * cooldown over, her entrance or her turn not made yet (Unreal's tag conditions and their {@code bInvert},
-     * {@code StateTreeGameplayTagConditions.h:62}).
+     * Has Tag (condition): she holds {@code Tag} — her break on — or, {@code Invert}ed, she does not: a move's cooldown
+     * over, her entrance or her turn not made yet (Unreal's tag conditions and their {@code bInvert}, e.g.
+     * {@code FGameplayTagSingleMatchCondition}).
      */
     private static CompoundTag hasTagGraph() {
         return StateTreeGraphs.nodeGraph(StateTreeNodeTypes.Kind.CONDITION, model -> {
@@ -1497,7 +1491,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Facing</b> (condition): {@code Target} within {@code Degrees} of where she faces — or, {@code Invert}ed, not:
+     * Facing (condition): {@code Target} within {@code Degrees} of where she faces — or, {@code Invert}ed, not:
      * Get Horizontal Dot Product To the target, at least the cosine of {@code Degrees} (Unreal's own way to ask "in front
      * of me", worked out in doubles — the positions in a graph are floats, and ten million blocks out they are whole
      * blocks).
@@ -1531,7 +1525,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Rotate To Face</b> (task): {@code rotateRef} queued on her as the state is entered ({@link #rotateToLook}) — her body
+     * Rotate To Face (task): {@code rotateRef} queued on her as the state is entered ({@link #rotateToLook}) — her body
      * turned toward where she looks, which Face Target keeps on the target — tagged {@link #ROTATING}, and ended by that
      * tag as the state goes (Cancel Features With Tag): left early — her brain stopped, her turn to phase two — she does
      * not go on turning toward a look nobody keeps up. Not counted for the state's completion: the turn is the movement
@@ -1560,15 +1554,15 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Rotate To Look</b> — a movement graph (Unreal's Blueprint layered move): her body turned toward where she looks, at
+     * Rotate To Look — a movement graph (Unreal's Blueprint layered move): her body turned toward where she looks, at
      * her own turning rate; over within {@link #PRECISION} ({@link #FACED_WITHIN}) of it, or after
      * {@link #ROTATES_FOR_AT_MOST} seconds.
      *
-     * <p>⭐ Why a layered move: nothing else turns her as she stands. Her steering faces her the way she walks, and only
+     * <p>Why a layered move: nothing else turns her as she stands. Her steering faces her the way she walks, and only
      * while she walks (the facing ruling, {@code NavMoverComponent.face}); her AI controller's focus is where she
-     * <i>looks</i>, which a body turns to only through its turn generator's leash — and hers has none. Unreal's Mover
-     * leaves it to the pawn the same way: its example character faces the control rotation only while it has a move
-     * input ({@code MoverExamplesCharacter.cpp:227-246}).
+     * looks, which a body turns to only through its turn generator's leash — and hers has none. Unreal's Mover leaves
+     * it to the pawn the same way: its example character faces the control rotation only while it has a move input
+     * ({@code AMoverExamplesCharacter::OnProduceInput}).
      *
      * <p>Additive: it moves nothing, adds a turn to the mode's — none, as she stands with no facing asked for — and a
      * montage's root motion, which overrides everything, holds her through it, as Unreal's mixer skips an additive move
@@ -1708,7 +1702,7 @@ public final class AresWitherQueenBoss {
     // ---- her tree ----
 
     /**
-     * <b>The tree</b> — see the class comment — over her nodes as {@code graphs} has them ({@link #nodeGraphs}), each placed
+     * The tree — see the class comment — over her nodes as {@code graphs} has them ({@link #nodeGraphs}), each placed
      * under the ref {@code nodes} gives it.
      */
     public static StateTreeEditorData tree(Map<String, String> nodes, Map<String, CompoundTag> graphs) {
@@ -1733,7 +1727,7 @@ public final class AresWitherQueenBoss {
                         .addCondition(new StateTreeCommonConditions.CompareBool()),
                 true);
 
-        // ⭐ down, her poise broken: waited out, her eyes on nobody, and the fight picked again — first of the fight's
+        // down, her poise broken: waited out, her eyes on nobody, and the fight picked again — first of the fight's
         // children, so that a move cut by her break picks this as it ends
         StateTreeEditorState broken = fight.addChildState(BROKEN_STATE);
         holds(broken, placing, GameplayTag.of(BROKEN));
@@ -1766,13 +1760,11 @@ public final class AresWitherQueenBoss {
         // her move table, a subtree of its own: each phase links it with its parameters (Unreal's Linked state)
         StateTreeEditorState moves = moves(data, eyes, placing);
 
-        // ⭐ the phases, picked in order every time a move of hers is over (each ends its phase's frame, succeeded):
+        // the phases, picked in order every time a move of hers is over (each ends its phase's frame, succeeded):
         // never a move at nobody — none of them is entered with nobody to fight, the tree falls back to its root, whose
         // first state is sleep; what she is in the middle of she finishes — but at three fifths of her health, where
-        // her
-        // turn breaks off a move of phase one or her break. Her entrance is never broken off: nothing gets through to
-        // her
-        // while it plays
+        // her turn breaks off a move of phase one or her break. Her entrance is never broken off: nothing gets through
+        // to her while it plays
         StateTreeEditorState one = phase(data, eyes, engaged, fight, PHASE_ONE, moves, false);
         lacks(one, placing, GameplayTag.of(TURNED));
         health(data, eyes, one.addEnterCondition(compared(ComparisonOperator.GREATER)), PHASE_TWO_AT);
@@ -1874,7 +1866,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * <b>Her move table</b> — a subtree with the parameter Berserk: the committed part of whatever holds her waited out
+     * Her move table — a subtree with the parameter Berserk: the committed part of whatever holds her waited out
      * first ({@link #RECOVER}), then, berserk, her ultimate whenever it can be had ({@link #ULTIMATE}), then turned to the
      * target when it is not before her ({@link #FACE}), then a move picked at random by utility ({@link #PICK}), each
      * ending the subtree's frame, succeeded, once it is over (its phase is over, and the fight picks again).
@@ -1884,10 +1876,9 @@ public final class AresWitherQueenBoss {
         moves.parameters.add(BERSERK, boolean.class);
         moves.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER;
 
-        // ⚠️ still in the committed part of something — her stagger, caught walking up — waited out before anything is
+        // still in the committed part of something — her stagger, caught walking up — waited out before anything is
         // chosen, and the fight picks again: a turn queued under it would spin her through a clip that holds her
-        // facing,
-        // and a move picked under it waits it out and then plays where the stagger left her facing
+        // facing, and a move picked under it waits it out and then plays where the stagger left her facing
         StateTreeEditorState recover = moves.addChildState(RECOVER);
         holds(recover, placing, GameplayTag.of(AresMoves.COMMITTED));
         placed(
@@ -1896,10 +1887,9 @@ public final class AresWitherQueenBoss {
                 bag -> bag.set(TAG, GameplayTag.of(AresMoves.COMMITTED)));
         over(recover);
 
-        // ⭐ her ultimate, berserk: at the target, by its event, whenever it has cooled and the target is within its
-        // reach
-        // — before any turn (it turns her to its point itself) and before any pick (the user, 10-27: 第三阶段cd有就放，
-        // 除非打不到)
+        // her ultimate, berserk: at the target, by its event, whenever it has cooled and the target is within its
+        // reach — before any turn (it turns her to its point itself) and before any pick (the user, 10-27:
+        // 第三阶段cd有就放，除非打不到)
         StateTreeEditorState ultimate = moves.addChildState(ULTIMATE);
         flag(
                 data,
@@ -1920,14 +1910,12 @@ public final class AresWitherQueenBoss {
         data.addPropertyBinding(eyes.id, TARGET, cast.id, TARGET);
         over(ultimate);
 
-        // ⭐ the target more than FACES_WITHIN off where she faces: she turns to it first — to within FACED_WITHIN, or
-        // for
-        // ROTATES_FOR_AT_MOST, the target circling her faster than she turns — then picks. A move plays where she
-        // faces,
-        // and one picked straight after the last, the player behind her, went off at nobody. ⚠️ Holding what every move
-        // of hers holds (state.ares.acting), so that no blow staggers her while she turns, as none does while she
-        // moves:
-        // a stagger holds her facing, and the second she gives a turn ran out under it and she struck where she faced
+        // the target more than FACES_WITHIN off where she faces: she turns to it first — to within FACED_WITHIN, or
+        // for ROTATES_FOR_AT_MOST, the target circling her faster than she turns — then picks. A move plays where she
+        // faces, and one picked straight after the last, the player behind her, went off at nobody. Holding what
+        // every move of hers holds (state.ares.acting), so that no blow staggers her while she turns, as none does
+        // while she moves: a stagger holds her facing, and the second she gives a turn ran out under it and she
+        // struck where she faced
         StateTreeEditorState face = moves.addChildState(FACE);
         facing(
                 data,
@@ -1966,7 +1954,7 @@ public final class AresWitherQueenBoss {
         for (Pick one : PICKS) {
             StateTreeEditorState move = pick.addChildState(one.move());
             if (moveCalled(one.move()).track() != null) {
-                // ⭐ a move that turns after its target as it plays (her big laser): the target kept on it, following,
+                // a move that turns after its target as it plays (her big laser): the target kept on it, following,
                 // for as long as the move's state is on — put first, so that it is there before the move starts
                 StateTreeEditorNode<?> keep = placed(
                         move.addTask(StateTreeGraphs.task(placing.ref(TRACK_TARGET))),
@@ -2002,7 +1990,7 @@ public final class AresWitherQueenBoss {
         data.addPropertyBinding(eyes.id, TARGET, walk.id, "targetActor");
         scoredByDistance(data, eyes, approach, 1f, 0f, 0.05f, 4f, 0.3f, 10f, 1f);
         over(approach);
-        // ⚠️ and given up the moment she is due to be berserk: a walk is not a move to see through — after a player
+        // and given up the moment she is due to be berserk: a walk is not a move to see through — after a player
         // running off, or pushed about by her skeletons, it never ended, and her turn to berserk, which waits for her
         // next move, never came. Only then: a walk ended and picked again is a stop and a start
         StateTreeEditorTransition due = approach.addTransition(TransitionTrigger.ON_TICK, TransitionType.SUCCEEDED);
@@ -2121,7 +2109,7 @@ public final class AresWitherQueenBoss {
     // ---- her prefab ----
 
     /**
-     * <b>What steers her</b>, added after her mover: an AI controller on her side ({@link #TEAM}), path following, a nav
+     * What steers her, added after her mover: an AI controller on her side ({@link #TEAM}), path following, a nav
      * mover, her perception, her tree ({@code treeRef}) and her bar.
      */
     public static void addBrain(ESObject root, String treeRef) {

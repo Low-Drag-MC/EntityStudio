@@ -26,9 +26,9 @@ public class BlendSpaceDocument {
     }
 
     /**
-     * One axis while it is being edited — the mutable twin of {@link BlendSpace.Axis}, and what
-     * Unreal's details panel groups as Horizontal or Vertical Axis: its {@code FBlendParameter} and
-     * its {@code FInterpolationParameter} together ({@code BlendSpaceDetails.cpp:198-262}).
+     * One axis while it is being edited: the mutable twin of {@link BlendSpace.Axis}, and what Unreal's details panel
+     * groups as Horizontal or Vertical Axis, its {@code FBlendParameter} and its {@code FInterpolationParameter}
+     * together ({@code FBlendSpaceDetails::CustomizeDetails}).
      *
      * <p>The setters hold the asset's own floors (Unreal's {@code ClampMin}s), so what the panel shows
      * is what will be saved.
@@ -175,9 +175,9 @@ public class BlendSpaceDocument {
 
     private String name;
     /**
-     * What the editor previews this space on. <b>Not part of the asset</b>: a view setting the
-     * library's editor sidecar keeps ({@code EditorMeta}), filled on open and written through on
-     * change — so choosing it does not dirty the document.
+     * What the editor previews this space on. Not part of the asset: a view setting the library's editor sidecar
+     * keeps ({@code EditorMeta}), filled on open and written through on change, so choosing it does not dirty the
+     * document.
      */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
 

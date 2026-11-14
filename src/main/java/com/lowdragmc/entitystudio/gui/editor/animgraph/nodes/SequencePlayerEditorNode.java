@@ -39,10 +39,10 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        // Stored value = the serialized resource path; the row is a full asset reference (selector
-        // dialog + drag-drop). ⚠️ Its own label is blank and the DISPLAY NAME carries it: the
-        // inspector overwrites every row's label with the option's display name, so a row that
-        // names itself and an option that does not ends up anonymous.
+        // Stored value = the serialized resource path; the row is a full asset reference (selector dialog +
+        // drag-drop). Its own label is blank and the DISPLAY NAME carries it: the inspector overwrites every row's
+        // label with the option's display name, so a row that names itself and an option that does not ends up
+        // anonymous.
         PinnableOptions.define(
                 context,
                 "clip",
@@ -52,9 +52,9 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
                 Component.translatable("es.node.option.clip"),
                 (get, set) -> IConfigurable.create(group -> group.addConfigurator(new AssetRefConfigurator<>(
                         "", get, set, ClipResource.INSTANCE, Clip.class, ref -> Icons.FILE))));
-        // ⚠️ Pinned, this becomes a BOOL port — Unreal's bLoopAnimation, which is a pin there too.
-        // The third setting ("follow the clip") is an authoring answer and has nothing for a graph
-        // to say, so the pin carries the two that do.
+        // Pinned, this becomes a BOOL port, Unreal's bLoopAnimation, which is a pin there too. The third setting
+        // ("follow the clip") is an authoring answer with nothing for a graph to say, so the pin carries the two
+        // that do.
         PinnableOptions.define(
                 context,
                 "loop",
@@ -98,9 +98,9 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
     }
 
     /**
-     * ⚠️ <b>The clip's name, in the title.</b> Every setting on this node is a Details row now, so
-     * the clip is not drawn on the node any more — and a locomotion graph is a dozen Sequence
-     * Players. Unreal titles them {@code Play Idle_Walk_Run} for the same reason.
+     * The clip's name, in the title: every setting on this node is a Details row, so the clip is not drawn on the
+     * node, and a locomotion graph is a dozen Sequence Players. Unreal titles them {@code Play Idle_Walk_Run} for the
+     * same reason.
      */
     @Override
     public Component getDisplayName() {

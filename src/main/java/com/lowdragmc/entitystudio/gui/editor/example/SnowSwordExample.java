@@ -176,9 +176,9 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>The snow-parting blade (斩雪刀法), worn by a player</b> — {@code snow_sword.glb} built into a prefab whose every
- * attack, war art and special is a move of one combo graph ({@link SnowSwordMoves}, doc 57 §11), run by one Gameplay
- * Ability, and whose block and reactions to a blow are abilities of their own. The Wither Queen's construction
+ * The snow-parting blade (斩雪刀法), worn by a player — {@code snow_sword.glb} built into a prefab whose every attack,
+ * war art and special is a move of one combo graph ({@link SnowSwordMoves}, doc 57 §11), run by one Gameplay Ability,
+ * and whose block and reactions to a blow are abilities of their own. The Wither Queen's construction
  * ({@link AresWitherQueenExample}), out of the same pieces ({@link ComboGraphs}).
  *
  * <pre>
@@ -196,42 +196,39 @@ import org.joml.Vector3f;
  * Prefab      blueprint + mover + ability system + player input + the two scripts + context + camera
  * </pre>
  *
- * <h2>The rig, and why the walk is locked</h2>
+ * <p>The rig, and why the walk is locked. The file has no root on the floor: its topmost joint, {@code Root}, is the
+ * hips, 0.97 up. Every clip moves it — the walk forward 3.25 a cycle, the run 3.56, the jump two blocks up — and the
+ * import lifts the travel out into the clip's root motion track. A state machine under {@code Root Motion from
+ * Montages Only} takes no root motion, so it plays the root as authored: the mesh walks off ahead of its body and snaps
+ * back every cycle, and jumps two blocks over it. The walks, the run and the jump are therefore copies with
+ * {@link Clip#forceRootLock Force Root Lock} on — Unreal's {@code bForceRootLock}, the switch that engine has for
+ * exactly this. Not the idle and the fall loop, which have no travel to lock (measured: under a hundredth of a block),
+ * nor the landing: its crouch is the hips going down 0.6, and locked it would bend the knees in the air.
  *
- * <p>The file has no root on the floor: its topmost joint, {@code Root}, is the hips, 0.97 up. Every clip moves it —
- * the walk forward 3.25 a cycle, the run 3.56, the jump two blocks up — and the import lifts the travel out into the
- * clip's root motion track. A state machine under {@code Root Motion from Montages Only} takes no root motion, so it
- * plays the root <b>as authored</b>: the mesh walks off ahead of its body and snaps back every cycle, and jumps two
- * blocks over it. The walks, the run and the jump are therefore copies with {@link Clip#forceRootLock Force Root
- * Lock} on — Unreal's {@code bForceRootLock}, the switch that engine has for exactly this. The idle and the fall loop
- * are not, having no travel to lock (measured: under a hundredth of a block); nor the landing: its crouch is the hips
- * going down 0.6, and locked it would bend the knees in the air.
+ * <p>The height stays in the pose ({@code ImportSettings.extractVerticalRootMotion} off): a third of the moves drop the
+ * hips half a block as they lunge (s1, s2, x1, r1, the landing), and with the height lifted out a body on the floor
+ * cannot follow it down — the knees would bend and the feet rise off the ground. Left in, the crouch is drawn and the
+ * body stays on its floor; the moves' little hops are drawn the same way.
  *
- * <p>And the height stays in the pose ({@code ImportSettings.extractVerticalRootMotion} off): a third of the moves
- * drop the hips half a block as they lunge (s1, s2, x1, r1, the landing), and with the height lifted out a body
- * on the floor cannot follow it down — the knees would bend and the feet rise off the ground. Left in, the crouch is
- * drawn and the body stays on its floor; the moves' little hops are drawn the same way.
- *
- * <h2>A move does not turn the body; the player does</h2>
- *
- * <p>The hips are the root, and every clip is drawn in one fixed facing: each move begins and ends with the hips where
- * the idle has them, and in between they twist with the swing, 125° by the time {@code a1} hands over to {@code a2}
- * and back past −160° in {@code a2}. That twist is pose, not a turn, so the import leaves it there
- * ({@code ImportSettings.extractRootMotionTurn} off, Unity's <i>Root Transform Rotation: Bake Into Pose</i>). Lifted, it
- * turned the whole body with every swing, and the next move of the combo started from wherever the last had left it.
- * The queen's root is a separate joint that never turns in any of her clips, which is why she never had this problem.
+ * <p>A move does not turn the body; the player does. The hips are the root, and every clip is drawn in one fixed
+ * facing: each move begins and ends with the hips where the idle has them, and in between they twist with the swing,
+ * 125° by the time {@code a1} hands over to {@code a2} and back past −160° in {@code a2}. That twist is pose, not a
+ * turn, so the import leaves it there ({@code ImportSettings.extractRootMotionTurn} off, Unity's Root Transform
+ * Rotation: Bake Into Pose). Lifted, it turned the whole body with every swing, and the next move of the combo started
+ * from wherever the last had left it. The queen's root is a separate joint that never turns in any of her clips, which
+ * is why she never had this problem.
  *
  * <p>The player turns it, as hers: the camera and a movement key steer a move as it carries the body
  * ({@code allowTurnDuringRootMotion} on), and a reaction to a blow is locked ({@link #REACTION_MIX}), as her reactions
- * and her ultimate are. ⚠️ It was off here at first, against the clips' own turn — which was the hips' twist, lifted;
- * with that left in the pose there was nothing to fight, and off only took the steering away (user report,
- * 2026-10-02: "light a或者放技能的时候不能够通过w + 鼠标移动 + turn 来调整montage播放时的朝向了"). Between moves the
- * body faces the camera as it walks, as hers does.
+ * and her ultimate are. It was off here at first, against the clips' own turn — which was the hips' twist, lifted;
+ * with that left in the pose there was nothing to fight, and off only took the steering away (user report, 2026-10-02:
+ * "light a或者放技能的时候不能够通过w + 鼠标移动 + turn 来调整montage播放时的朝向了"). Between moves the body faces the
+ * camera as it walks, as hers does.
  *
- * <p>⚠️ <b>Except a move that is aimed</b> (user's ask, 2026-10-03 — {@code ComboGraphs.aimFunction}): one that has locked onto
+ * <p>Except a move that is aimed (user's ask, 2026-10-03 — {@code ComboGraphs.aimFunction}): one that has locked onto
  * a thing near where it would land, or been asked a way by a key held to the side or back, is turned by its warp
- * windows alone and holds that facing until it is done ({@link #movesGraph}); one with nothing to aim at is
- * steered as above.
+ * windows alone and holds that facing until it is done ({@link #movesGraph}); one with nothing to aim at is steered as
+ * above.
  */
 public final class SnowSwordExample {
 
@@ -253,9 +250,9 @@ public final class SnowSwordExample {
     /** What sprinting raises it to: vanilla's ×1.3. */
     public static final float RUN_SPEED = WALK_SPEED * 1.3f;
     /**
-     * <b>Two blocks up</b>, in blocks per second — asked for. Height goes with the square of the take-off speed, and
-     * vanilla's 8.4 clears 1.25, so this clears {@code 1.25 × (11.2/8.4)² ≈ 2.2}: onto a step two blocks high. It is
-     * also about as high as the jump clip itself was drawn to rise, before its rise was locked out of it.
+     * Two blocks up, as asked; in blocks per second. Height goes with the square of the take-off speed, and vanilla's
+     * 8.4 clears 1.25, so this clears {@code 1.25 × (11.2/8.4)² ≈ 2.2}: onto a step two blocks high. It is also about
+     * as high as the jump clip itself was drawn to rise, before its rise was locked out of it.
      */
     public static final float JUMP_VELOCITY = 11.2f;
     /** How far a cycle's rate may follow the body's speed, either way. */
@@ -263,9 +260,9 @@ public final class SnowSwordExample {
 
     static final float MAX_RATE = 2f;
     /**
-     * When the landing hands back to standing: 0.85 of its 1.82 s — after the crouch, before it stands up stepping
-     * forward. ⚠️ The step is in the pose (the landing is not locked, for its crouch), so the later it is left the
-     * further back the blend out of it slides.
+     * When the landing hands back to standing, as a fraction: 0.85 s of its 1.82 — after the crouch, before it stands
+     * up stepping forward. The step is in the pose (the landing is not locked, for its crouch), so the later it is left
+     * the further back the blend out of it slides.
      */
     static final float LAND_EXIT = 0.47f;
     /**
@@ -380,7 +377,7 @@ public final class SnowSwordExample {
 
     /** The joint the blade is weighted to — every vertex of the weapon mesh, on its own. */
     public static final String WEAPON_JOINT = "Tool_R";
-    /** <b>The object the blade's volume is on</b>, under {@link #WEAPON_JOINT} — the only thing on the body that can hurt anything. */
+    /** The object the blade's volume is on, under {@link #WEAPON_JOINT} — the only thing on the body that can hurt anything. */
     public static final String WEAPON_COLLIDER = "blade_collider";
     /** What every blow's Attack Window is called, which is what {@code On Hit} filters on. */
     public static final String BLOW = "Blow";
@@ -459,7 +456,7 @@ public final class SnowSwordExample {
      * Builds the whole character on {@code sourceFile} and writes it into the project — every asset into
      * {@code folder} of the library, with a provider on it for each type, so the resource panels list it apart.
      *
-     * <p>⚠️ The source model's entry stays where it is: it is the file's, not the character's.
+     * <p>The source model's entry stays where it is: it is the file's, not the character's.
      *
      * @throws IllegalStateException when the source is not in the library or lacks a clip this needs
      */
@@ -470,9 +467,10 @@ public final class SnowSwordExample {
     /**
      * Another body on the snow sword's rig, bone for bone, and its physics asset (doc 56 §18, the physics example's
      * yunling): the character is built from the snow sword's clips as ever, the body imported from {@code model}, and a
-     * Rigid Body node after the moves' slot simulates the asset — set as the body's own, UE's mesh's — in World Space, so
-     * what swings trails and meets the world. {@code dress} adds what that character has besides the snow sword's, to
-     * its root before it is written (the physics example's keys, doc 56 §20.10).
+     * Rigid Body node after the moves' slot simulates the asset — set as the body's own, UE's mesh's — so what swings
+     * trails and meets the world (in Component Space, see {@code buildMainGraph}). {@code dress} adds what that
+     * character has besides the snow sword's, to its root before it is written (the physics example's keys, doc 56
+     * §20.10).
      */
     public record OtherModel(
             SourceModel model, String physicsAssetRef, Consumer<ESObject> dress, @Nullable String physicsTwin) {
@@ -715,11 +713,11 @@ public final class SnowSwordExample {
     record Registered(String ref, SourceModel model) {}
 
     /**
-     * <b>The file's import facts, over whatever else an entry says</b> — the ones the importer cannot know and the
-     * character cannot do without: authored facing −Z (the walk forward walks −Z), so not turned round; the root's
-     * travel taken out of the pose, its height and its turn left in (see the class javadoc); and the leftover takes the file
-     * carries left out ({@link SnowSwordMoves#LEFTOVER_CLIPS}). Its size stays the entry's: fitted to the library's
-     * standing height, 1.9 — the bind pose is 2.05 units tall.
+     * The file's import facts, over whatever else an entry says — the ones the importer cannot know and the character
+     * cannot do without: authored facing −Z (the walk forward walks −Z), so not turned round; the root's travel taken
+     * out of the pose, its height and its turn left in (see the class javadoc); and the leftover takes the file carries
+     * left out ({@link SnowSwordMoves#LEFTOVER_CLIPS}). Its size stays the entry's: fitted to the library's standing
+     * height, 1.9 — the bind pose is 2.05 units tall.
      */
     static ImportSettings importSettings(ImportSettings over) {
         ImportSelection selection = over.selection();
@@ -772,9 +770,9 @@ public final class SnowSwordExample {
             String idle, String run, String jump, String fall, String land, float walkCycle, float runCycle) {}
 
     /**
-     * <b>The clip as an editable copy that holds its root at its first frame</b> — {@link Clip#forceRootLock}, for a
-     * clip a state machine plays (see the class javadoc). The cache is regenerated on every import, so the switch
-     * cannot live there; hence the copy, as for a move's root motion ({@link ComboGraphs#rooted}).
+     * The clip as an editable copy that holds its root at its first frame — {@link Clip#forceRootLock}, for a clip a
+     * state machine plays (see the class javadoc). The cache is regenerated on every import, so the switch cannot live
+     * there; hence the copy, as for a move's root motion ({@link ComboGraphs#rooted}).
      */
     private static String locked(String folder, String assetName, String ref) {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
@@ -782,9 +780,8 @@ public final class SnowSwordExample {
             return ref;
         }
         // and its root motion enabled, as an Unreal sequence's must be for its travel to reach a Stride Warping in
-        // Graph
-        // mode (HasRootMotion, AnimSequence.cpp:1702): the lock keeps that travel out of the pose, and the blueprint's
-        // mode keeps it off the body
+        // Graph mode (HasRootMotion): the lock keeps that travel out of the pose, and the blueprint's mode keeps it off
+        // the body
         return CharacterExample.copiedFrom(
                 ref,
                 write(
@@ -795,8 +792,8 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>How fast a cycle was drawn to travel</b>, blocks a second — read off its root motion, so the play rate that
-     * keeps the feet on the ground follows the clip if it is imported again: the walk 4.0, the run 6.0.
+     * How fast a cycle was drawn to travel, blocks a second — read off its root motion, so the play rate that keeps the
+     * feet on the ground follows the clip if it is imported again: the walk 4.0, the run 6.0.
      */
     private static float cycleSpeed(String clipRef) {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
@@ -810,8 +807,8 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>Four directions on one axis</b>, the body's facing to where it is asked to go: back at both ends, so the
-     * seam is the same pose from either side, and the axis wraps — the queen's walk.
+     * Four directions on one axis, the body's facing to where it is asked to go: back at both ends, so the seam is the
+     * same pose from either side, and the axis wraps — the queen's walk.
      */
     private static BlendSpace walkSpace(String prefix, String forward, String back, String left, String right) {
         return new BlendSpace(
@@ -1013,8 +1010,8 @@ public final class SnowSwordExample {
     /**
      * The machine, then the slot every montage plays through, then the output.
      *
-     * <p>⚠️ Each state's transitions are tried in the order they are made — the first rule that holds wins — so the
-     * jump comes before the fall in every one: on the tick a jump starts, "left the ground" and "left the ground going
+     * <p>Each state's transitions are tried in the order they are made — the first rule that holds wins — so the jump
+     * comes before the fall in every one: on the tick a jump starts, "left the ground" and "left the ground going
      * up" are both true (the {@link CharacterExample} machine's rule).
      */
     private static void buildMainGraph(AnimGraph main, String walkRef, Locomotion clips, boolean rigidBody) {
@@ -1048,7 +1045,7 @@ public final class SnowSwordExample {
         CharacterExample.boolRule(sm, idle, walk, MOVING, true, 0.2f);
 
         CharacterExample.boolPair(sm, walk, run, MOVING, true, SPRINTING, true, 0.2f);
-        // ⚠️ Standing when the body has stopped, not the moment the request does: A to D goes through both keys held,
+        // standing when the body has stopped, not the moment the request does: A to D goes through both keys held,
         // which ask for nothing, and the body slides on through it. On the request alone, that blended the standing
         // pose into a body still moving — straight legs, mid-turn (user report, 2026-10-02)
         CharacterExample.boolBelow(sm, walk, idle, MOVING, false, LOCOMOTION_SPEED, STOPPED_SPEED, 0.25f);
@@ -1056,7 +1053,7 @@ public final class SnowSwordExample {
         CharacterExample.boolPair(sm, run, walk, MOVING, true, SPRINTING, false, 0.25f);
         CharacterExample.boolBelow(sm, run, idle, MOVING, false, LOCOMOTION_SPEED, STOPPED_SPEED, 0.25f);
 
-        // ⚠️ Back on the floor outranks finishing the take-off: a jump onto a ledge lands inside the clip
+        // back on the floor outranks finishing the take-off: a jump onto a ledge lands inside the clip
         CharacterExample.boolRule(sm, jump, land, GROUNDED, true, 0.1f);
         CharacterExample.exitTimeRule(sm, jump, fall, 0.9f, 0.15f);
         CharacterExample.boolRule(sm, fall, land, GROUNDED, true, 0.1f);
@@ -1066,7 +1063,7 @@ public final class SnowSwordExample {
         CharacterExample.boolRule(sm, land, walk, MOVING, true, 0.2f);
         CharacterExample.exitTimeRule(sm, land, idle, LAND_EXIT, 0.35f);
 
-        // ⚠️ The slot is not decoration: every move plays through it
+        // the slot is not decoration: every move plays through it
         NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(40, 0));
         wire(model, machineNode, "pose", slot, "source");
         NodeModel last = slot;
@@ -1081,12 +1078,9 @@ public final class SnowSwordExample {
             wire(model, snapshot, "pose", blend, "b");
             wire(model, alpha, "out", blend, "alpha");
             // after the moves, so a swing swings what hangs off the body too, and meets the world (the asset says what
-            // each
-            // part meets). Component Space with Unreal's sim space settings: half of her going trails her parts, a
-            // tenth of
-            // her rising and falling, each clamped — World Space handed a jump's whole kick and its weightless fall to
-            // her
-            // hair and ribbons, and they spun round (doc 56 §23)
+            // each part meets). Component Space with Unreal's sim space settings: half of her going trails her parts, a
+            // tenth of her rising and falling, each clamped — World Space handed a jump's whole kick and its weightless
+            // fall to her hair and ribbons, and they spun round (doc 56 §23)
             NodeModel physics = addNode(model, RigidBodyEditorNode.class, new Vector2f(520, 0));
             setOption(physics, "simulationSpace", RigidBodySimulationSpace.ComponentSpace.name());
             setOption(physics, "simSpaceWorldAlpha", 0.5f);
@@ -1103,8 +1097,8 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>Unreal's Stride Warping in Graph mode, and a Leg IK after it</b>: the walk made to cover the ground the body
-     * covers, at whatever angle the four-way blend is and whatever the play rate left over.
+     * Unreal's Stride Warping in Graph mode, and a Leg IK after it: the walk made to cover the ground the body covers,
+     * at whatever angle the four-way blend is and whatever the play rate left over.
      *
      * <p>Graph mode, where the sword example and the spider use Manual: their walks are authored in place, and these
      * travel. Their root motion is the travel the lock keeps out of the pose, and the graph still has it, so the node
@@ -1116,8 +1110,8 @@ public final class SnowSwordExample {
      * the shin to reach it and puts the foot back on the shin's tail. The knee bends about the thigh's own X
      * (measured: within 5° of it through the walk, both legs).
      *
-     * <p>⚠️ <b>Inside the walk state</b>, not after the machine: the warp reads its own branch's travel, and after the
-     * machine that branch was whichever states were blending — the landing's own step forward (0.7 the body does not
+     * <p>Inside the walk state, not after the machine: the warp reads its own branch's travel, and after the machine
+     * that branch was whichever states were blending — the landing's own step forward (0.7 the body does not
      * take) read as a stride the body failed to cover, and pulled both feet in under a body standing still or
      * stretched the first steps out of it. The run has one clip played at the body's speed, and nothing to warp. And
      * so before the slot: a move plays its legs as drawn.
@@ -1127,12 +1121,11 @@ public final class SnowSwordExample {
         setOption(warp, "mode", WarpingEvaluationMode.Graph.name());
         setOption(warp, "pelvisBone", BoneName.of(PELVIS));
         // a ratio of two speeds that both start from nothing: bounded, and eased, as Unreal's note beside
-        // MinRootMotionSpeedThreshold advises.
-        // ⚠️ Never narrower than drawn: the play rate already follows the speed down. At 0.5, a body slowing through
-        // A to D read near nothing over a walk still drawn at full stride and pulled both feet in under it, and the
-        // ease carried that into the next steps for a third of a second (measured: 0.52, then 0.63 → 1.0 over 0.35 s
-        // of walking at full speed) — straight legs on a moving body (user report, 2026-10-02). The sword example's
-        // and the spider's warps are bounded the same way, for the same reason
+        // MinRootMotionSpeedThreshold advises. Never narrower than drawn: the play rate already follows the speed
+        // down. At a floor of 0.5, a body slowing through A to D read near nothing over a walk still drawn at full
+        // stride and pulled both feet in under it, and the ease carried that into the next steps for a third of a
+        // second — straight legs on a moving body (user report, 2026-10-02). The sword example's and the spider's
+        // warps are bounded the same way, for the same reason
         setOption(warp, "strideScaleModifier/clampResult", true);
         setOption(warp, "strideScaleModifier/clampMin", 1f);
         setOption(warp, "strideScaleModifier/clampMax", 2f);
@@ -1199,10 +1192,10 @@ public final class SnowSwordExample {
     // ---- the montages ----
 
     /**
-     * <b>One move, its clips, its windows</b> — the block's Interruptible Window (a side-button move's), the
-     * {@link SnowSwordMoves#NEXT} combo window (a chain's stage), the blows, its cancel point and the input lock a track
-     * each, the slash's readiness and the aim windows on more when it has them; see
-     * {@link SnowSwordMoves} for what the windows mean and where their times come from. Each clip is played up to where
+     * One move, its clips, its windows — the block's Interruptible Window (a side-button move's), the
+     * {@link SnowSwordMoves#NEXT} combo window (a chain's stage), the blows, its cancel point and the input lock a
+     * track each, the slash's readiness and the aim windows on more when it has them; see {@link SnowSwordMoves} for
+     * what the windows mean and where their times come from. Each clip is played up to where
      * it stops ({@link SnowSwordMoves.Move#ends}), one after another.
      */
     private static String writeMoveMontage(
@@ -1225,8 +1218,7 @@ public final class SnowSwordExample {
         float length = at;
         List<NotifyEvent> notifies = new ArrayList<>();
         float committed = Math.min(move.committedUntil(), length);
-        // no jumping or crouching while it swings; moving walks out of what follows (the user, 2026-10-27:
-        // 攻击的时候不可以一边打一边跳)
+        // no jumping or crouching while it swings (LOCKED_WHILE_SWINGING); moving walks out of what follows
         notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
         if (move.kind() == SnowSwordMoves.Kind.SKILL && committed < length) {
             // the block waits for a side-button move's cancel point: let in from there on, and nowhere before
@@ -1303,19 +1295,19 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>A stretch bent toward what the move is aimed at</b> — a Motion Warping window (Unreal's skew warp) on one of
-     * the three targets {@code ComboGraphs.aimFunction} sets, from {@code start} to {@code end}, montage seconds: when
+     * A stretch bent toward what the move is aimed at — a Motion Warping window (Unreal's skew warp) on one of the
+     * three targets {@code ComboGraphs.aimFunction} sets, from {@code start} to {@code end}, montage seconds: when
      * {@code carries}, carries the body there by {@code end} — stopped short by the target's own offset; when
      * {@code turns} is a rotation type, turns it at {@value SnowSwordMoves#AIM_TURN_RATE}°/s ({@code ConstantRate}) —
      * round early and held, so the swing leading into a contact is already aimed at it, where a {@code Slerp} would
      * turn evenly over the window and be there only at its end. {@link SnowSwordMoves#AIM_TARGET}'s carry, one window
      * a blow, each ending at that blow's {@link SnowSwordMoves.Contact}; {@link SnowSwordMoves#AIM_FACE}'s turn, to
      * face the thing ({@code FACING}), to the last contact; {@link SnowSwordMoves#AIM_WAY}'s both, turning to the
-     * target's own facing ({@code DEFAULT}), to the first — after it the move goes on as drawn, the way it now faces. Two windows open together both apply, the later one last. A window whose
-     * target is not set does nothing. No speed clamp, Unreal's default: a light swing that barely steps closes on a
-     * target three blocks off as a lunge.
+     * target's own facing ({@code DEFAULT}), to the first — after it the move goes on as drawn, the way it now faces.
+     * Two windows open together both apply, the later one last. A window whose target is not set does nothing. No speed
+     * clamp, Unreal's default: a light swing that barely steps closes on a target three blocks off as a lunge.
      *
-     * <p>⚠️ The window does not keep the camera from turning the body: with {@code allowTurnDuringRootMotion} on, the
+     * <p>The window does not keep the camera from turning the body: with {@code allowTurnDuringRootMotion} on, the
      * mover's turn composes with the warp's, as Unreal's {@code PhysicsRotation} does with warped root motion. An aimed
      * play locks that itself ({@link #movesGraph}).
      */
@@ -1333,7 +1325,7 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>One blow's Attack Window</b>: the volume on {@link #WEAPON_COLLIDER} swept through {@code length} seconds from
+     * One blow's Attack Window: the volume on {@link #WEAPON_COLLIDER} swept through {@code length} seconds from
      * {@code start}, landing the damage effect with {@code damage} as its number on whatever it meets — once each, per
      * window.
      */
@@ -1345,9 +1337,9 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>Start, a loop that links to itself, an end — and a hit</b>, the queen's block: releasing the key jumps to the
-     * end, which plays out; a blow the block takes jumps to the hit, {@code block_hit}, drawn from the loop's pose back
-     * to it, which links back into the loop. And the opening's first {@value SnowSwordMoves#PARRY_SECONDS} s hold
+     * Start, a loop that links to itself, an end — and a hit, the queen's block: releasing the key jumps to the end,
+     * which plays out; a blow the block takes jumps to the hit, {@code block_hit}, drawn from the loop's pose back to
+     * it, which links back into the loop. And the opening's first {@value SnowSwordMoves#PARRY_SECONDS} s hold
      * {@link SnowSwordMoves#PARRY_WINDOW}: a blow landing then is parried.
      */
     private static String writeBlockMontage(String prefix, String folder, SourceClips clips) {
@@ -1393,9 +1385,9 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>The two parries</b>, a section each in {@link SnowSwordMoves#PARRY_SECTIONS}' order, the deflection and the
-     * slide back committed. ⚠️ Not the slash's readiness ({@link SnowSwordMoves#R1_FROM_PARRY}): that is the guard's
-     * effect, because walking out of the parry or raising the block again over it ends this montage.
+     * The two parries, a section each in {@link SnowSwordMoves#PARRY_SECTIONS}' order, the deflection and the slide
+     * back committed. Not the slash's readiness ({@link SnowSwordMoves#R1_FROM_PARRY}): that is the guard's effect,
+     * because walking out of the parry or raising the block again over it ends this montage.
      */
     private static String writeParryMontage(String prefix, String folder, SourceClips clips) {
         List<MontageSegment> segments = new ArrayList<>();
@@ -1436,7 +1428,7 @@ public final class SnowSwordExample {
         return write(MontageResource.INSTANCE, folder, prefix + PARRY, montage);
     }
 
-    /** <b>A reaction</b>: one clip up to {@code end}, holding the body, its committed window from the first frame. */
+    /** A reaction: one clip up to {@code end}, holding the body, its committed window from the first frame. */
     private static String writeReactionMontage(
             String prefix, String folder, String name, String clipRef, float end, float committed, String window) {
         String ref = rooted(folder, prefix + name + "Clip", clipRef);
@@ -1464,8 +1456,8 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>The moves let in over {@code start}…{@code end}</b> of a reaction — an Interruptible Window on its third track:
-     * the moves cancel a reaction as they start, so outside it — the deflection, the slide — a move pressed waits for it
+     * The moves let in over {@code start}…{@code end} of a reaction — an Interruptible Window on its third track: the
+     * moves cancel a reaction as they start, so outside it — the deflection, the slide — a move pressed waits for it
      * ({@link SnowSwordMoves#MOVE_BUFFER_SECONDS}).
      */
     private static NotifyEvent movesLetIn(float start, float end) {
@@ -1480,14 +1472,14 @@ public final class SnowSwordExample {
     // ---- the abilities ----
 
     /**
-     * <b>The moves' gates</b>: what the combo graph's presses start ({@code AbilitySettings.comboGraph} — every press a
-     * way on takes is a trigger), holding {@link SnowSwordMoves#ACTING} while it runs; cancelling a parry or a knock back
-     * as it starts, which their montages let it do only once the deflection or the slide is over — pressed before, it
+     * The moves' gates: what the combo graph's presses start ({@code AbilitySettings.comboGraph} — every press a way on
+     * takes is a trigger), holding {@link SnowSwordMoves#ACTING} while it runs; cancelling a parry or a knock back as
+     * it starts, which their montages let it do only once the deflection or the slide is over — pressed before, it
      * waits for that ({@link SnowSwordMoves#MOVE_BUFFER_SECONDS}) — and the block, raised or waiting.
      *
-     * <p>⚠️ <b>The block waiting too</b>: the key held through a parry raises the block again, which waits behind the
-     * slide as the move pressed meanwhile does — and the move, let in first at the slide's end, would have its montage cut
-     * by the block rising a moment after. Cancelled as the move starts, it is raised again only once the combo is over
+     * <p>The block waiting too: the key held through a parry raises the block again, which waits behind the slide as
+     * the move pressed meanwhile does — and the move, let in first at the slide's end, would have its montage cut by the
+     * block rising a moment after. Cancelled as the move starts, it is raised again only once the combo is over
      * ({@link SnowSwordMoves#ACTING}).
      */
     private static AbilitySettings movesSettings(String comboRef) {
@@ -1533,13 +1525,13 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>The combo graph</b> — a box per move ({@link SnowSwordMoves#MOVES}), playing its montage — whose Combo Cancel
-     * Point marks where it goes on — carried as every move is ({@link #MOVE_MIX}), the special leaving hot
-     * blood as it starts, a chain's last stage holding its finishing tag, what its own key does past its windows
+     * The combo graph — a box per move ({@link SnowSwordMoves#MOVES}), playing its montage — whose Combo Cancel Point
+     * marks where it goes on — carried as every move is ({@link #MOVE_MIX}), the special leaving hot blood as it
+     * starts, a chain's last stage holding its finishing tag, what its own key does past its windows
      * ({@link SnowSwordMoves#LATE_PRESS}); an arrow per way on ({@link SnowSwordMoves#WAYS}), in their order.
      *
-     * <p>⭐ <b>Hot blood as the special starts, not as it is pressed</b>: a special pressed during a swing waits for its
-     * cancel point, and should not heat the third war art before it has been cast.
+     * <p>Hot blood as the special starts, not as it is pressed: a special pressed during a swing waits for its cancel
+     * point, and should not heat the third war art before it has been cast.
      */
     static ComboGraph comboGraph(Map<String, String> montages, String hotBloodRef) {
         ComboGraph graph = new ComboGraph();
@@ -1618,11 +1610,11 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>What the moves' ability does beside playing the graph</b>: aims each move as it starts, before its montage
-     * plays — what it looks for to bend its travel toward ({@link ComboGraphs#aimFunction}), around where that move
-     * would land — and locks the turning of a play that found something to aim at, so its warp windows alone turn the
-     * body. The aim is one function of the graph's, each move's branch a call of it with that move's own montage, how far
-     * it lands by and how far short it stops.
+     * What the moves' ability does beside playing the graph: aims each move as it starts, before its montage plays —
+     * what it looks for to bend its travel toward ({@link ComboGraphs#aimFunction}), around where that move would land
+     * — and locks the turning of a play that found something to aim at, so its warp windows alone turn the body. The
+     * aim is one function of the graph's, each move's branch a call of it with that move's own montage, how far it
+     * lands by and how far short it stops.
      *
      * <pre>
      * On Combo Move Starting ─► Branch(move matches "Light1") ─yes─► Aim(Light1's montage, lands by, stop short)
@@ -1630,16 +1622,16 @@ public final class SnowSwordExample {
      *                                  └ no ─► Branch(move matches "Light2") …
      * </pre>
      *
-     * <p>⚠️ Aimed as the move starts, not as it was pressed: a move waiting for the cancel point looks where the body is
+     * <p>Aimed as the move starts, not as it was pressed: a move waiting for the cancel point looks where the body is
      * by then. And only on the copy the body is steered from (doc 54 §10) — see {@link ComboGraphs#aimFunction}.
      *
-     * <p>⚠️⚠️ <b>Why the lock</b>: a warp window does not take the turning by itself. With
-     * {@code allowTurnDuringRootMotion} on, the mover's turn composes with root motion, the warped turn included —
-     * Unreal's {@code PhysicsRotation} under warped root motion ({@code CharacterMovementComponent.cpp:3043-3055}) — and
-     * on a body that faces the camera that turn is back toward the camera: the blade landed 11–25° off the pig it had
-     * lunged at, and swung back to the camera the tick the window closed. For the whole play, on purpose: the recovery
-     * after the last blow holds its facing too. Only the copy that aims knows; the lock reaches the server with the
-     * travel the client asked for, and {@code MontageClaims.held} takes the stricter of the two turns.
+     * <p>Why the lock: a warp window does not take the turning by itself. With {@code allowTurnDuringRootMotion} on,
+     * the mover's turn composes with root motion, the warped turn included — Unreal's {@code PhysicsRotation} under
+     * warped root motion ({@code UCharacterMovementComponent::PerformMovement}) — and on a body that faces the camera
+     * that turn is back toward the camera: the blade landed 11–25° off the pig it had lunged at, and swung back to the
+     * camera the tick the window closed. For the whole play, on purpose: the recovery after the last blow holds its
+     * facing too. Only the copy that aims knows; the lock reaches the server with the travel the client asked for, and
+     * {@code MontageClaims.held} takes the stricter of the two turns.
      */
     private static CompoundTag movesGraph(Map<String, String> montages) {
         EsAbilityGraph graph = new EsAbilityGraph();
@@ -1673,7 +1665,7 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>What a parry and a knock back do</b>: play their montage — a parry's section from the event — holding their
+     * What a parry and a knock back do: play their montage — a parry's section from the event — holding their
      * {@code starting} tag until their committed window opens.
      *
      * <pre>
@@ -1684,8 +1676,8 @@ public final class SnowSwordExample {
      * On End ─► Branch(starting) ─► Remove Loose Tag(starting)
      * </pre>
      *
-     * <p>⚠️ <b>End on Completed, not on Blend Out</b> — the queen's: ending on the blend-out stops the montage as the
-     * ability ends, which counts as cutting it, and a cut montage closes its windows at once.
+     * <p>End on Completed, not on Blend Out — the queen's: ending on the blend-out stops the montage as the ability
+     * ends, which counts as cutting it, and a cut montage closes its windows at once.
      *
      * @param sections the sections, in the order the triggering event's magnitude counts them — a parry's — or null
      */
@@ -1736,7 +1728,7 @@ public final class SnowSwordExample {
     // ---- the effects ----
 
     /**
-     * <b>Hot blood's half minute</b> (热血难凉): {@link SnowSwordMoves#HOT_BLOOD} for
+     * Hot blood's half minute (热血难凉): {@link SnowSwordMoves#HOT_BLOOD} for
      * {@link SnowSwordMoves#HOT_BLOOD_SECONDS}. One at a time on the body, and cast again it starts its time over —
      * Unreal's stacking by target to one, its duration refreshed on application.
      */
@@ -1753,8 +1745,8 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>A parry's counter</b>: {@link SnowSwordMoves#R1_FROM_PARRY} for {@link SnowSwordMoves#COUNTER_SECONDS} — R the
-     * frost night slash. An effect, not a window on the parry's montage, so walking out of the parry or raising the block
+     * A parry's counter: {@link SnowSwordMoves#R1_FROM_PARRY} for {@link SnowSwordMoves#COUNTER_SECONDS} — R the frost
+     * night slash. An effect, not a window on the parry's montage, so walking out of the parry or raising the block
      * again over it does not take it away; one at a time, from the start again at the next parry.
      */
     static EffectDocument counter() {
@@ -1772,7 +1764,7 @@ public final class SnowSwordExample {
     // ---- the guard ----
 
     /**
-     * <b>The guard</b> — what a blow does to the body, decided before it lands, where damage is decided: the server.
+     * The guard — what a blow does to the body, decided before it lands, where damage is decided: the server.
      *
      * <pre>
      * On Damage Incoming ─► Branch(Has Any Matching Gameplay Tags(guarded)) ─► Branch(Is Damage Guardable)
@@ -1784,28 +1776,27 @@ public final class SnowSwordExample {
      *                   └ no ──► Play Sound(shield) ─► Send Gameplay Event To Actor(blocked)
      * </pre>
      *
-     * <p><b>Guarded</b> is the block raised ({@link SnowSwordMoves#BLOCKING}, its opening's
-     * {@link SnowSwordMoves#PARRY_WINDOW}), a parry's deflection ({@link SnowSwordMoves#PARRY_SWING}) and a knock back's
-     * slide ({@link SnowSwordMoves#KNOCKED_BACK}): a reaction cuts the block, and a second blow in the same moment —
-     * two strikers — would otherwise land on a body that was blocking a tick ago. After them the held key raises the
-     * block again ({@link SnowSwordInput}). A blow in a deflection is parried again.
+     * <p>Guarded is the block raised ({@link SnowSwordMoves#BLOCKING}, its opening's
+     * {@link SnowSwordMoves#PARRY_WINDOW}), a parry's deflection ({@link SnowSwordMoves#PARRY_SWING}) and a knock
+     * back's slide ({@link SnowSwordMoves#KNOCKED_BACK}): a reaction cuts the block, and a second blow in the same
+     * moment — two strikers — would otherwise land on a body that was blocking a tick ago. After them the held key
+     * raises the block again ({@link SnowSwordInput}). A blow in a deflection is parried again.
      *
      * <ul>
-     *   <li><b>Every blow, whoever struck it</b>: On Damage Incoming is Minecraft's own {@code LivingIncomingDamageEvent}
-     *       — a zombie's swing, a skeleton's arrow, another mod's spell and our own blades all pass through it.</li>
-     *   <li><b>From every side</b> — but not what gets past a shield (magic, starving, a piercing arrow; a fall comes
-     *       from nowhere): Is Damage Guardable. All of it is blocked; the striker is pushed back as a raised shield
-     *       pushes it.</li>
-     *   <li><b>Parried</b> in the block's opening — {@link SnowSwordMoves#PARRY_SECONDS} s after it was raised: for
-     *       nothing, the striker thrown back twice as far, and the two parries by turns — the guard's own variable
-     *       says which is next, and the event carries it to the player's client as well as the server's run
-     *       ({@code ClientActivateAbilitySucceedWithEventData}).</li>
-     *   <li><b>Knocked back</b> by a blow of {@link SnowSwordMoves#BIG_IMPACT} or more, which the block still takes.</li>
+     *   <li>Every blow, whoever struck it: On Damage Incoming is Minecraft's own {@code LivingIncomingDamageEvent} — a
+     *       zombie's swing, a skeleton's arrow, another mod's spell and our own blades all pass through it.
+     *   <li>From every side — but not what gets past a shield (magic, starving, a piercing arrow; a fall comes from
+     *       nowhere): Is Damage Guardable. All of it is blocked; the striker is pushed back as a raised shield pushes
+     *       it.
+     *   <li>Parried in the block's opening — {@link SnowSwordMoves#PARRY_SECONDS} s after it was raised: for nothing,
+     *       the striker thrown back twice as far, and the two parries by turns — the guard's own variable says which is
+     *       next, and the event carries it to the player's client as well as the server's run
+     *       ({@code ClientActivateAbilitySucceedWithEventData}).
+     *   <li>Knocked back by a blow of {@link SnowSwordMoves#BIG_IMPACT} or more, which the block still takes.
      * </ul>
      *
-     * <p>⚠️ <b>Decided here and done by abilities</b>: this sends events; what the body does about them — the hit, a
-     * parry, a knock back — are abilities the server starts and the player's client runs after it. Nothing here plays
-     * a montage.
+     * <p>Decided here and done by abilities: this sends events; what the body does about them — the hit, a parry, a
+     * knock back — are abilities the server starts and the player's client runs after it. Nothing here plays a montage.
      */
     private static CompoundTag guardScript(String counterRef) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -1901,10 +1892,10 @@ public final class SnowSwordExample {
     }
 
     /**
-     * <b>What a blow does to a crate</b> — a rigid body of the level's physics the blade meets: pushed where it was struck,
-     * away from the blade, at {@link #SHOVE_SPEED} whatever it weighs. The hit itself only counts as one; whether a crate
-     * is pushed is this script's to say (doc 56 §19.4 #1), so another sword may leave crates be. A crate stops the blade
-     * too, so a body behind it is not cut (§19.4 #2) — that is the crate's table, not this.
+     * What a blow does to a crate — a rigid body of the level's physics the blade meets: pushed where it was struck,
+     * away from the blade, at {@link #SHOVE_SPEED} whatever it weighs. The hit itself only counts as one; whether a
+     * crate is pushed is this script's to say (doc 56 §19.4 #1), so another sword may leave crates be. A crate stops the
+     * blade too, so a body behind it is not cut (§19.4 #2) — that is the crate's table, not this.
      *
      * <pre>
      * On Hit ─► Branch(Not Null(physics body)) ─► Add Impulse At Location(physics body, normal × −speed × its mass, point)
@@ -1941,12 +1932,12 @@ public final class SnowSwordExample {
     // ---- the prefab ----
 
     /**
-     * <b>The blade's volume</b>: an object of its own under {@link #WEAPON_JOINT}, carrying an Attack Volume — dark
-     * until a blow's window lights it, so it cuts nothing between blows. Fitted to the blade, measured off the file in
-     * the joint's own space: the blade runs along its +Z from 0.2 to 1.31 units out, a hair wide — so a box a quarter
-     * of a block thick around that stretch, at the fitted size (1.9 over the bind pose's 2.05: 0.93 a unit).
+     * The blade's volume: an object of its own under {@link #WEAPON_JOINT}, carrying an Attack Volume — dark until a
+     * blow's window lights it, so it cuts nothing between blows. Fitted to the blade, measured off the file in the
+     * joint's own space: the blade runs along its +Z from 0.2 to 1.31 units out, a hair wide — so a box a quarter of a
+     * block thick around that stretch, at the fitted size (1.9 over the bind pose's 2.05: 0.93 a unit).
      *
-     * <p>⚠️ An Attack Volume, not a Hurt Box: a hurt box is what gets <b>hit</b> (the queen's note).
+     * <p>An Attack Volume, not a Hurt Box: a hurt box is what gets hit (the queen's note).
      */
     private static void addWeaponVolume(ESObject root) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
@@ -2000,13 +1991,13 @@ public final class SnowSwordExample {
             graph.copyRigFrom(imported);
             root.removeComponent(imported);
         } else {
-            // ⚠️ a body with no clips of its own (yunling) comes with no pose source to take the rig from
+            // a body with no clips of its own (yunling) comes with no pose source to take the rig from
             // (PrefabBuilder): the rig is stated here and bound by name once the component is on the tree, as the
             // blueprint editor's preview binds one
             graph.setSkeletonRef(PrefabBuilder.skeletonRefOf(source));
         }
         graph.setBlueprintRef(blueprintRef);
-        // ⚠️⚠️ The server poses the body while a move plays: the blade's volume hangs on a joint, and a server poses
+        // the server poses the body while a move plays: the blade's volume hangs on a joint, and a server poses
         // nothing by default — without this the blows cannot hit anything
         graph.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
@@ -2036,8 +2027,8 @@ public final class SnowSwordExample {
         playerInput.setOrientRotationToMovement(false);
         root.addComponent(playerInput);
         root.addComponent(new ControllerComponent());
-        // ⚠️ Also what Play Montage And Wait's pins are delivered through: without a script on the body a move would
-        // play and never hear that it ended
+        // also what Play Montage And Wait's pins are delivered through: without a script on the body a move would play
+        // and never hear that it ended
         ScriptComponent script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);

@@ -12,10 +12,10 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Foot Placement</b> — Unreal's node of the same name: the pelvis and IK root bones, the speed
- * mode, a <b>list of legs</b>, and its four settings structs, each a category of the Inspector as
- * Unreal's details panel shows them. No pins of its own: what it reads is the pose, the ground and
- * the character, and what it writes is the IK foot bones (doc 36 §3.1).
+ * Foot Placement: Unreal's node of the same name, the pelvis and IK root bones, the speed mode, a list of legs, and
+ * its four settings structs, each a category of the Inspector as Unreal's details panel shows them. No pins of its
+ * own: what it reads is the pose, the ground and the character, and what it writes is the IK foot bones (doc 36
+ * §3.1).
  *
  * <p>The legs travel as one String option of {@code ;}-separated rows, the way Leg IK's do, and a
  * row is titled by its FK foot bone.

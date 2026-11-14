@@ -14,14 +14,12 @@ import org.jetbrains.annotations.NotNull;
 import org.joml.Vector2f;
 
 /**
- * A pose wire that shows what is flowing through it while the blueprint's preview runs — Unreal's
- * Animation Blueprint debugging, where an active pose link thickens and carries travelling
- * highlights and a dead one stays a thin line.
+ * A pose wire that shows what flows through it while its graph is being debugged — Unreal's Animation Blueprint
+ * debugging, where an active pose link thickens and carries travelling highlights and a dead one stays a thin line.
  *
- * <p>Everything is derived from one number: the update weight of the node feeding the wire, read
- * live from the preview instance through {@link AnimGraphDebug}. The stock wire underneath is left
- * alone (colours, selection, hover and hit-testing all stay upstream behaviour) — this only paints
- * on top of it, so a graph with no preview looks exactly like it did before.
+ * <p>Everything derives from one number: the update weight of the node feeding the wire, read live through
+ * {@link AnimGraphDebug}. The stock wire underneath is left alone (colours, selection, hover, hit-testing); this only
+ * paints on top, so a graph with nothing to debug looks like a stock one.
  */
 public class AnimWireElement extends WireElement {
 
@@ -40,7 +38,7 @@ public class AnimWireElement extends WireElement {
     private static final int SELECTED_BUBBLE_COLOR = 0xFFBFD8FF;
 
     private final SDFRectTexture bubble = new SDFRectTexture();
-    /** Advanced by real time, but only while the preview is actually playing. */
+    /** Advanced by real time, only while the debugged instance is playing. */
     private float phase;
 
     private long lastPhaseNanos;
@@ -61,14 +59,12 @@ public class AnimWireElement extends WireElement {
         if (weight < AnimGraphDebug.ACTIVE_EPS) {
             return;
         }
-        // A white overlay on a selected wire buries the blue the framework painted underneath, and
-        // the wire you just clicked becomes the one you can no longer pick out. So the flow takes
-        // the selection's colour instead of covering it — a selected wire still reads as selected,
-        // it just also flows.
+        // A white overlay would bury the selection blue underneath, so a selected wire flows in the
+        // selection's colour and still reads as selected.
         boolean selected = isSelected() || isUnderRegionSelection();
         int glow = selected ? SELECTED_GLOW_COLOR : GLOW_COLOR;
-        // the wire "lights up": a translucent overlay whose width tracks the weight, so a 30% blend
-        // reads as a faint thickening and a full-weight link as a bright cable
+        // a translucent overlay whose width and alpha track the weight: a 30% blend is a faint
+        // thickening, a full-weight link a bright cable
         int alpha = (int) (40 + 150 * Math.min(1f, weight));
         DrawerHelper.drawTexLines(
                 guiContext.graphics,
@@ -93,10 +89,7 @@ public class AnimWireElement extends WireElement {
         return node == null ? 0f : AnimGraphDebug.weightOf(instance, node.getUid());
     }
 
-    /**
-     * Wall-clock phase advance. Frozen while the preview is paused: bubbles that keep marching on a
-     * stopped preview claim motion that isn't happening.
-     */
+    /** Wall-clock phase advance, frozen while the debugged instance is paused. */
     private void advancePhase(float weight) {
         long now = System.nanoTime();
         long previous = lastPhaseNanos;

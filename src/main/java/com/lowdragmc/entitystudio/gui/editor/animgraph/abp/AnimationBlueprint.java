@@ -25,24 +25,22 @@ import net.minecraft.nbt.ListTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The Animation Blueprint document (design doc 14 §2.1) — Unreal's Animation Blueprint asset:
- * a container whose contents are blueprint-level, not graph-level. It owns
+ * The Animation Blueprint document (design doc 14 §2.1) — Unreal's Animation Blueprint asset: a container whose
+ * contents are blueprint-level, not graph-level. It owns
+ *
  * <ul>
- *   <li>the Main Anim Graph,</li>
- *   <li>the Event Graph (a KilaGraph blueprint, doc 18 §14) — <b>and its blackboard, which is the
- *       blueprint's variable table</b>, and</li>
- *   <li>the {@link AbpLayer} table — the animation layers this blueprint declares (doc 06 §5.15).</li>
+ *   <li>the Main Anim Graph,
+ *   <li>the Event Graph (a KilaGraph blueprint, doc 18 §14) and its blackboard, which is the blueprint's variable
+ *       table, and
+ *   <li>the {@link AbpLayer} table — the animation layers this blueprint declares (doc 06 §5.15).
  * </ul>
  *
- * <p>⚠️ <b>The variables used to be a table of this class's own</b> ({@code AbpVariable}: a name, a
- * registered {@code VarType} and some floats), on the reasoning that LDLib2's blackboard would be a
- * second table that could drift from it. What that actually bought was a table with four types, no
- * scope, no default-value editor and no codec — so an ABP could not declare a variable of a type
- * its own Event Graph carried happily. There is still one table; it is the blackboard's, and every
- * one of those things comes with it (design doc 39 §6).
+ * <p>The variables were once a table of this class's own, so LDLib2's blackboard would not be a second table to drift
+ * from; that table had four types, no scope, no default-value editor and no codec, so an ABP could not declare a type
+ * its own Event Graph carried. There is still one table, the blackboard's, and all of that comes with it (design doc 39
+ * §6).
  *
- * <p>This is the edit-time document only — the runtime never sees it, it reads the asset's
- * {@code ir} segment (doc 07 §7).
+ * <p>Edit-time only: the runtime reads the asset's {@code ir} segment (doc 07 §7).
  */
 public class AnimationBlueprint {
 
@@ -61,49 +59,41 @@ public class AnimationBlueprint {
     private static final String DEFAULT_LAYER_NAME = "NewLayer";
 
     /**
-     * The animation layers this blueprint declares (design doc 06 §5.15) — reusable pose
-     * functions, and the interface another blueprint implements to override one at runtime.
+     * The animation layers this blueprint declares (design doc 06 §5.15) — reusable pose functions, and the interface
+     * another blueprint implements to override one at runtime.
      */
     private final List<AbpLayer> layers = new ArrayList<>();
 
     private final AnimGraph mainGraph;
     /**
-     * The Event Graph — Unreal's {@code Blueprint Update Animation}: runs once per update, before
-     * the pose graph, and writes the variables that graph reads. Always present as a document
-     * (an empty one costs nothing and compiles to nothing), so there is no "add an event graph"
-     * step for an author to discover.
+     * The Event Graph — Unreal's {@code Blueprint Update Animation}: runs once per update, before the pose graph, and
+     * writes the variables that graph reads. Always present (an empty one costs nothing), so there is no "add an event
+     * graph" step to discover.
      */
     private final EsEventGraph eventGraph = new EsEventGraph(true);
     /** Last logged front-end failure, so a broken document logs once and not once per dirty poll. */
     @Nullable
     private String lastTranslationFailure;
     /**
-     * What the editor's preview viewport instantiates — a Source Model whole, or a Prefab (see
-     * {@link PreviewSubject}). This is the blueprint's OWN preview subject — the analog of Unreal's
-     * Preview Mesh, stored on the asset — so the preview no longer depends on whatever prefab
-     * happens to be open.
+     * What the editor's preview viewport instantiates — a Source Model whole, or a Prefab (see {@link PreviewSubject}).
+     * The blueprint's own, like Unreal's Preview Mesh stored on the asset, so the preview does not depend on whatever
+     * prefab happens to be open.
      */
     private PreviewSubject previewSubject = PreviewSubject.NONE;
     /**
-     * The rig this blueprint is authored against — Unreal's {@code UAnimBlueprint::TargetSkeleton}
-     * ({@code AnimBlueprint.h:91}), which it keeps beside the preview mesh for exactly this reason.
+     * The rig this blueprint is authored against — Unreal's {@code UAnimBlueprint::TargetSkeleton}, kept beside the
+     * preview mesh. Blank means the rig the preview subject brings, the right default since the rig usually is the
+     * model's.
      *
-     * <p><b>Blank means "the one the preview model imported"</b>, which is what every blueprint did
-     * before this field existed and still the right default: the rig usually is the model's.
+     * <p>Needed because the model's own rig is an import product in {@code cache/} and per-bone tables are authored on
+     * a copy of it; without a way to say "use my copy", a mask added to it was invisible in the preview and absent from
+     * the blend profile dropdown.
      *
-     * <p>It is needed because the model's own rig is an <b>import product</b> living in
-     * {@code cache/}, and per-bone tables are authored on a <i>copy</i> of it. Without a way to say
-     * "use my copy", a mask added to the copy was invisible in the preview and absent from the blend
-     * profile dropdown, and the only rig an author could reach was the one they could not write to.
-     *
-     * <p>⚠️ <b>Preview and authoring only.</b> At runtime a graph is bound to whatever skeleton the
-     * prefab's {@code AnimationBlueprintComponent} names — this never reaches the IR.
+     * <p>Preview and authoring only: at runtime a graph is bound to the skeleton the prefab's
+     * {@code AnimationBlueprintComponent} names, and this never reaches the IR.
      */
     private String targetSkeleton = "";
-    /**
-     * How this blueprint treats clip root motion (Unreal's class-default of the same name). Stored
-     * and edited today, not yet evaluated — see {@link RootMotionMode}.
-     */
+    /** How this blueprint treats clip root motion — Unreal's class default of the same name, {@link RootMotionMode}. */
     private RootMotionMode rootMotionMode = RootMotionMode.DEFAULT;
 
     /** A fresh blueprint: no variables, one Main Anim Graph carrying the fixed Output Pose. */
@@ -115,7 +105,7 @@ public class AnimationBlueprint {
         this.mainGraph = mainGraph;
         // the graph's live compile diagnostics resolve variables through us
         mainGraph.attachBlueprint(this);
-        // the graph types its Get/Set pins from this document's variable table
+        // the Event Graph types its Get/Set pins from this document's variable table
         eventGraph.setVariableTypes(this::variableType);
     }
 
@@ -163,20 +153,13 @@ public class AnimationBlueprint {
     }
 
     /**
-     * This blueprint's variables, in blackboard order.
+     * This blueprint's variables, in blackboard order, read live off the Event Graph's model rather than copied (a
+     * snapshot would be a second table).
      *
-     * <p>Read live off the Event Graph's model rather than copied: the blackboard panel edits it
-     * directly, and a snapshot here would be the second table this change exists to remove.
-     *
-     * <p>⚠️⚠️⚠️ <b>The model's list is SPARSE — deleting a variable leaves a null in it</b>, because
-     * the nodes that read a variable hold its index and those indices have to stay put. LDLib2's own
-     * callers all say so in the only way a contract like this ever gets said: every one of them
-     * filters. Iterating it straight crashed the editor on the tick after a delete, in the autosave
-     * — {@code ExposedVariables.write} asking a hole for its scope.
-     *
-     * <p>⚠️ So this is the one place that filters, rather than thirteen call sites each remembering
-     * to. Nothing downstream indexes into what comes back; the compiler, the resource writer and the
-     * outliner all walk it.
+     * <p>The model's list is sparse: deleting a variable leaves a null, because nodes that read a variable hold its
+     * index and the indices must stay put. LDLib2's own callers all filter; iterating it straight crashed the autosave
+     * on the tick after a delete ({@code ExposedVariables.write} asking a hole for its scope). This is the one place
+     * that filters, rather than every call site; nothing downstream indexes into the result.
      */
     public List<VariableDeclarationModelBase> variables() {
         List<VariableDeclarationModelBase> live = eventGraph.graphModel.getGraphVariableModels();
@@ -222,18 +205,15 @@ public class AnimationBlueprint {
     public boolean canRenameLayer(AbpLayer layer, @Nullable String newName) {
         String trimmed = newName == null ? "" : newName.trim();
         if (trimmed.isEmpty() || "Main".equals(trimmed)) {
-            return false; // Main names the Anim Graph's root; a layer called Main is ambiguous
+            return false; // Main names the Anim Graph's root; a layer called Main would be ambiguous
         }
         return trimmed.equals(layer.name()) || layer(trimmed) == null;
     }
 
     /**
-     * Renames a layer and every call site that targets it.
-     *
-     * <p>Rewriting the references is not optional here for the same reason it stopped being
-     * optional for variables: a {@code Linked Anim Layer} node whose layer no longer resolves
-     * loses its signature, so its pose pins collapse and the authored wires park on placeholders.
-     * A rename that silently unwires the graph is not a rename.
+     * Renames a layer and every call site that targets it. Rewriting the references is not optional, as for
+     * variables: a {@code Linked Anim Layer} node whose layer no longer resolves loses its signature, so its pose pins
+     * collapse and the authored wires park on placeholders.
      */
     public boolean renameLayer(AbpLayer layer, String newName) {
         if (!layers.contains(layer) || !canRenameLayer(layer, newName)) {
@@ -248,19 +228,16 @@ public class AnimationBlueprint {
     }
 
     /**
-     * Rewrites a layer's whole input pose list at once — what the Details pane's comma-separated
-     * row commits.
+     * Rewrites a layer's whole input pose list at once — what the Details pane's comma-separated row commits.
      *
-     * <p><b>Positional.</b> The i-th new name replaces the i-th old one, which makes an edit a
-     * rename (the Input Pose nodes reading it follow) rather than a delete-plus-add (references
-     * orphaned). Entries past the old end are new inputs; a shorter list drops the tail. Blank and
-     * duplicate entries are ignored, so a half-typed row cannot destroy the signature.
+     * <p>Positional: the i-th new name replaces the i-th old one, so an edit is a rename (the Input Pose nodes reading
+     * it follow) rather than a delete-plus-add (references orphaned). Entries past the old end are new inputs; a
+     * shorter list drops the tail. Blank and duplicate entries are ignored, so a half-typed row cannot destroy the
+     * signature.
      *
-     * <p>The references are rewritten in <b>one pass against the old names</b>, not by a series of
-     * individual renames. Renaming one at a time cannot express a permutation: turning
-     * {@code [A, B, C]} into {@code [B, C, D]} would try to call position 0 "B" while position 1
-     * still is, and either be rejected (leaving the old name in place) or chain A→B→C so that one
-     * node ends up reading a pose two positions away.
+     * <p>The references are rewritten in one pass against the old names, not as a series of renames, which cannot
+     * express a permutation: turning {@code [A, B, C]} into {@code [B, C, D]} one at a time would either be rejected or
+     * chain A→B→C so a node reads a pose two positions away.
      *
      * @return false when nothing about the signature changed
      */
@@ -298,8 +275,8 @@ public class AnimationBlueprint {
     public boolean removeLayer(AbpLayer layer) {
         boolean removed = layers.remove(layer);
         if (removed) {
-            // call sites now name a layer that is gone; let their pins settle so the diagnostics
-            // say "unknown animation layer" instead of leaving a stale signature on screen
+            // call sites now name a layer that is gone; let their pins settle so the diagnostics say
+            // "unknown animation layer" instead of leaving a stale signature on screen
             refreshVariableTypedNodes();
         }
         return removed;
@@ -318,22 +295,17 @@ public class AnimationBlueprint {
     }
 
     /**
-     * Re-runs port definition on every node in every graph, at every dive level.
+     * Re-runs port definition on every node in every graph, at every dive level. Needed after loading (the graphs are
+     * deserialized before the variable table, so every Get/Set node defined its pins against an empty table and fell
+     * back to Float) and whenever a variable is retyped (or a Vector variable sits behind a Float pin with no error).
      *
-     * <p>Needed twice. Once after <b>loading</b>: the graphs are deserialised before the variable
-     * table is, so every Get/Set node defined its pins against an empty table and fell back to
-     * Float. And once whenever a variable is <b>retyped</b>: nothing used to happen to the nodes
-     * referencing it, so a Vector variable could sit behind a Float pin indefinitely with no error
-     * anywhere.
-     *
-     * <p>Retyping a pin is a supported operation in the toolkit — a wire that stops being legal
-     * parks on a conflict marker and revives if the type comes back — so this is not destructive.
+     * <p>Not destructive: retyping a pin is supported by the toolkit — a wire that stops being legal parks on a
+     * conflict marker and revives if the type comes back.
      */
     public void refreshVariableTypedNodes() {
-        // TWICE. A wire is reconciled as each end is redefined, so when both ends retype the first
-        // pass sees one new type against one old one, parks the wire on a conflict marker, and
-        // nothing ever looks again. The second pass runs with both ends already correct and revives
-        // it. Redefining is idempotent, so the extra pass costs only time.
+        // Twice. A wire is reconciled as each end is redefined, so when both ends retype, the first pass
+        // sees one new type against one old one and parks the wire on a conflict marker; the second runs
+        // with both ends correct and revives it. Redefining is idempotent, so the extra pass costs only time.
         for (int pass = 0; pass < 2; pass++) {
             forEachGraphModel(AnimationBlueprint::redefine);
         }
@@ -381,12 +353,8 @@ public class AnimationBlueprint {
     }
 
     /**
-     * The declared type of a variable, or {@code null} if this blueprint has no such variable —
-     * what the Event Graph types its Get/Set pins from.
-     *
-     * <p>Read live rather than copied, so renaming or retyping a variable is reflected the next
-     * time a pin is defined. A snapshot would be a second table that can drift, which is exactly
-     * what retiring the framework blackboard was meant to prevent.
+     * The declared type of a variable, or {@code null} if this blueprint has no such variable — what the Event Graph
+     * types its Get/Set pins from. Read live, so a rename or retype shows the next time a pin is defined.
      */
     @Nullable
     public VarType variableType(String name) {
@@ -395,13 +363,12 @@ public class AnimationBlueprint {
     }
 
     /**
-     * <b>Whether this variable's value is sent to the clients drawing the entity</b> (design doc
-     * 39 §7) — Unreal's per-property {@code Replicated}, ticked in the variable's details.
+     * Whether this variable's value is sent to the clients drawing the entity (design doc 39 §7) — Unreal's
+     * per-property {@code Replicated}, ticked in the variable's details.
      *
      * <p>Off unless the author says otherwise, and only offered for a type that can be encoded
-     * ({@code EsVarTypes.canReplicate}): a tick that silently dropped the value would read like a
-     * feature, and its failure — another player seeing the wrong pose — shows up nowhere a
-     * single-player editor would look.
+     * ({@code EsVarTypes.canReplicate}): a tick that silently dropped the value would read like a feature, and its
+     * failure — another player seeing the wrong pose — shows nowhere a single-player editor would look.
      */
     public boolean isReplicated(VariableDeclarationModelBase variable) {
         return EsVariableDeclarationModel.isReplicated(variable);
@@ -424,11 +391,9 @@ public class AnimationBlueprint {
     }
 
     /**
-     * Retypes a variable, re-seeding its default and re-defining every node that reads it.
-     *
-     * <p>⚠️ All three, together. The constant still holds a value of the <i>old</i> type until it is
-     * re-seeded, so a Vector3 retyped to Float would hand a {@code Vector3f} to a float accessor;
-     * and a getter that is not re-defined keeps a pin of the old type with live wires hanging off it.
+     * Retypes a variable, re-seeding its default and re-defining every node that reads it — all three together. The
+     * constant holds a value of the old type until re-seeded (a Vector3 retyped to Float would hand a {@code Vector3f}
+     * to a float accessor), and a getter not re-defined keeps a pin of the old type with live wires on it.
      *
      * @return false when nothing can resolve a handle for the type
      */
@@ -456,11 +421,10 @@ public class AnimationBlueprint {
     /**
      * Appends a variable with a unique auto-generated name; returns it for immediate inspection.
      *
-     * <p>⚠️⚠️ {@link VariableScope#LOCAL} by default, as Unreal's blueprint variables are: a variable
-     * is the graph's own business until an author says otherwise, and widening it to
-     * {@link VariableScope#EXPOSED} in the blackboard is what puts an override row on every component
-     * that carries this blueprint. It defaulted to EXPOSED and that made the scope mean nothing —
-     * nothing was ever local, so the Inspector offered a row for every working part of the graph.
+     * <p>{@link VariableScope#LOCAL} by default, as Unreal's blueprint variables are: the graph's own business until an
+     * author says otherwise. Widening it to {@link VariableScope#EXPOSED} puts an override row on every component
+     * carrying this blueprint; an EXPOSED default made the scope mean nothing, with a row for every working part of the
+     * graph.
      */
     @Nullable
     public VariableDeclarationModelBase addVariable(TypeHandle type) {
@@ -477,19 +441,18 @@ public class AnimationBlueprint {
     }
 
     /**
-     * The same, for code holding a lane type rather than a handle — examples, fixtures and tests
-     * that build a blueprint in Java and only care that a variable is "a float".
+     * The same, for code holding a lane type rather than a handle — examples, fixtures and tests that build a blueprint
+     * in Java.
      *
-     * @return null when nothing can resolve a handle for the type, which is the same answer the
-     * blackboard gives for a type it cannot declare
+     * @return null when nothing can resolve a handle for the type, as the blackboard answers for a type it cannot
+     * declare
      */
     @Nullable
     public VariableDeclarationModelBase addVariable(VarType type) {
         TypeHandle handle = EsVarTypes.handleOf(type);
         if (handle == null) {
-            // Said out loud rather than returned quietly: every caller here goes straight on to
-            // renameVariable, which takes null without complaint, so the variable would simply not
-            // be there and every node naming it would dangle with nothing to explain why.
+            // Logged, not returned quietly: callers go straight on to renameVariable, which takes null
+            // without complaint, so every node naming the variable would dangle with nothing to say why.
             EntityStudio.LOGGER.warn("no type handle resolves '{}'; no variable was declared", type.id());
             return null;
         }
@@ -497,9 +460,8 @@ public class AnimationBlueprint {
     }
 
     /**
-     * Whether {@link #renameVariable} would accept this name — non-blank and either unchanged or
-     * not already taken. Exposed so the editing widgets can reject bad input up front instead of
-     * writing it and reacting to the failure.
+     * Whether {@link #renameVariable} would accept this name — non-blank and either unchanged or not taken. Lets the
+     * editing widgets reject bad input up front.
      */
     public boolean canRename(VariableDeclarationModelBase variable, @Nullable String newName) {
         String trimmed = newName == null ? "" : newName.trim();
@@ -510,13 +472,12 @@ public class AnimationBlueprint {
     }
 
     /**
-     * Renames in place, rewriting every node that referenced the old name.
+     * Renames in place, rewriting every node that referenced the old name in every graph (Main, Event, each layer) at
+     * every nesting level.
      *
-     * <p>Doc 14 Q19 originally decided the other way — leave the getters dangling and let the live
-     * diagnostics report it. That stopped being tenable once pins became data-driven: a dangling
-     * reference does not just produce a message, it drops the pin back to Float and parks every
-     * wire hanging off it. This walks all three kinds of graph (Main, Event, every layer) and all
-     * their nesting levels.
+     * <p>Doc 14 Q19 originally left the getters dangling for the live diagnostics to report. That stopped being
+     * tenable once pins became data-driven: a dangling reference drops the pin back to Float and parks every wire
+     * hanging off it.
      *
      * @return false when the name is blank or already taken (the variable is left untouched)
      */
@@ -527,37 +488,25 @@ public class AnimationBlueprint {
         String from = variable.getName();
         String to = newName.trim();
         variable.setName(to);
-        // ⚠️ Nothing to keep in step here any more. The replicate tick used to be a name-keyed set
-        // on this class and had to be re-keyed by hand; it lives on the declaration now, so a
-        // rename carries it the way a rename should.
-        // Rewrite the nodes that referenced the old name (doc 14 Q19 left this for "a later pass" —
-        // this is it). It stopped being optional when pins became data-driven: a dangling reference
-        // used to be a diagnostic, but now it also drops the pin back to Float and parks every wire
-        // hanging off it on a red placeholder.
+        // the replicate tick lives on the declaration, so the rename carries it
         forEachGraphModel(model -> remapOption(model, "var", Map.of(from, to)));
         refreshVariableTypedNodes();
         return true;
     }
 
     /**
-     * Rewrites node option values everywhere in a graph and its nested subgraphs.
-     *
-     * <p>Read the option off the MODEL, not off a particular node base class. The Event Graph's
-     * Get/Set are KilaGraph AnnotatedNodes now, and a class check would quietly skip them —
-     * renaming a variable would leave every node in that graph pointing at a name that no longer
-     * exists, which drops their pins back to Float and parks every wire hanging off them. The
-     * option is model state either way, so ask the model.
+     * Rewrites node option values everywhere in a graph and its nested subgraphs. The option is read off the model, not
+     * off a node base class: the Event Graph's Get/Set are KilaGraph AnnotatedNodes, which a class check would quietly
+     * skip, leaving them pointing at a name that no longer exists.
      */
     private static void remapOption(GraphModel model, String optionId, Map<String, String> renames) {
         for (var node : model.getNodeModels()) {
             if (!(node instanceof NodeModel nodeModel)) {
                 continue;
             }
-            // ONE lookup per node, against the values as they were before this call — applying a
-            // sequence of individual renames instead cannot express a permutation, and chains
-            // A→B→C so a node ends up reading something two positions away.
-            // The null check is not optional: most nodes have no such option, and an immutable
-            // Map throws on a null key rather than missing.
+            // One lookup per node, against the values before this call: a sequence of individual renames
+            // cannot express a permutation (see setLayerInputs). The null check matters: most nodes have no
+            // such option, and an immutable Map throws on a null key rather than missing.
             String from = readOption(nodeModel, optionId);
             String to = from == null ? null : renames.get(from);
             if (to != null) {
@@ -576,19 +525,17 @@ public class AnimationBlueprint {
         if (!variables().contains(variable)) {
             return false;
         }
-        // false: the Event Graph's own Get/Set nodes are deleted with it by the blackboard, but the
-        // POSE graph's readers are not the blackboard's to see. They are left dangling on purpose —
-        // the diagnostics then say "unknown variable", which is a message an author can act on,
-        // rather than nodes quietly vanishing out of a graph they were not looking at.
+        // false: the blackboard deletes the Event Graph's own Get/Set nodes, but the pose graphs' readers
+        // are left dangling on purpose — "unknown variable" is a message an author can act on, where
+        // nodes vanishing from a graph they were not looking at is not.
         eventGraph.graphModel.deleteVariableDeclaration(variable, false);
         refreshVariableTypedNodes();
         return true;
     }
 
     /**
-     * Dedup gate for front-end failure logging. Per DOCUMENT, deliberately: the state used to sit
-     * on the resource singleton, so two open blueprints took turns resetting each other's marker
-     * and a single broken graph produced a stack trace every dirty poll (several per second).
+     * Dedup gate for front-end failure logging, per document: on the resource singleton, two open blueprints took turns
+     * resetting each other's marker and one broken graph logged a stack trace every dirty poll.
      *
      * @return true the first time this exact failure is seen for this document
      */
@@ -603,15 +550,12 @@ public class AnimationBlueprint {
     // ---- serialization (the document's own two segments; the ir segment is added by the resource)
 
     /**
-     * <b>Migration only, and one way</b> (design doc 39 §6).
+     * Migration only, and one way (design doc 39 §6). Nothing writes this segment any more — the variables are
+     * serialized with the Event Graph's model — so an older document's list is read here and turned into declarations.
+     * A document that already has declarations is left alone, or every variable would be duplicated.
      *
-     * <p>Nothing writes this segment any more — the variables live in the Event Graph's model and
-     * are serialized with it. A document written before that carries the old list, so it is read
-     * here and turned into declarations. A document that already has declarations is left alone:
-     * re-running the migration over a saved blackboard would duplicate every variable.
-     *
-     * <p>⚠️ Runs <b>after</b> the graph models are deserialized (see {@code
-     * AnimationBlueprintResource}), because that is where the declarations have to end up.
+     * <p>Runs after the graph models are deserialized ({@code AnimationBlueprintResource}), since that is where the
+     * declarations end up.
      */
     public void loadVariables(ListTag list) {
         if (list.isEmpty() || !variables().isEmpty()) {
@@ -653,10 +597,8 @@ public class AnimationBlueprint {
                 String key = c == 0 ? "default" : "default" + c;
                 defaults[c] = tag.contains(key) ? tag.getFloat(key) : tag.getFloat(c == 1 ? "defaultY" : "defaultZ");
             }
-            // ⚠️ LOCAL, the same as a variable declared today. Giving migrated ones EXPOSED instead
-            // would be the second rule that depends on when a file was written, and the first one —
-            // the replicate default — is being removed for exactly that: two blueprints side by side
-            // in one editor behaving differently, with nothing on screen to say why.
+            // LOCAL, like a variable declared today: a rule depending on when a file was written would make
+            // two blueprints side by side behave differently with nothing on screen to say why.
             var declaration = eventGraph.graphModel.createGraphVariableDeclaration(
                     handle, name, ModifierFlags.NONE, VariableScope.LOCAL, null, Integer.MAX_VALUE, null, null, null);
             if (declaration != null) {
@@ -668,15 +610,11 @@ public class AnimationBlueprint {
     /**
      * The type a pre-move document named.
      *
-     * <p>⚠️ <b>The legacy spellings are checked first, by name, and that order is load-bearing.</b>
-     * Documents written while types were an enum stored the constant name, and {@code TypeHandle}
-     * answers <i>every</i> name — {@code "BOOL"} resolves to {@code TypeHandles$Unknown} rather than
-     * to nothing. Resolving first and falling back second therefore turned a bool into a reference
-     * variable of an unknown type, which takes no float slot: the variable stopped existing for the
-     * graph and every node reading it went quiet.
-     *
-     * <p>{@code "movement"} is the other one: the mover type used to be registered under a name of
-     * ours and is derived from {@code MovementView} now.
+     * <p>The legacy spellings are checked first, by name, and that order is load-bearing: documents written while types
+     * were an enum stored the constant name, and {@code TypeHandle} answers every name ({@code "BOOL"} resolves to
+     * {@code TypeHandles$Unknown}). Resolving first turned a bool into a reference variable of an unknown type, which
+     * takes no float slot, so every node reading it went quiet. {@code "movement"} is the mover type's old registered
+     * name; it is derived from {@code MovementView} now.
      */
     private static VarType parseType(String raw, int width) {
         return switch (raw) {

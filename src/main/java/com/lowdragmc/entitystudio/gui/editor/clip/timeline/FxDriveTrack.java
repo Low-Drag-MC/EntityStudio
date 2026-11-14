@@ -13,16 +13,14 @@ import net.minecraft.network.chat.Component;
  * One property animation of one FX notify, as a timeline row (doc 27 §10) — the curves of a
  * {@link FxPropertyDrive}, drawn under the notify track the notify sits on.
  *
- * <p>Here rather than in a view of its own, and under the <b>notify's own track</b> rather than
- * beside the clip's named curves: what these keys mean is "across this window", so they are only
- * legible next to the window. That is also where the two editors this project takes from put the
- * same thing — Photon animates an FX object's properties on the FX's own timeline, and Persona's
+ * <p>Here rather than in a view of its own, and under the notify's own track rather than beside the
+ * clip's named curves: these keys mean "across this window", so they are only legible next to the
+ * window. Photon likewise animates an FX object's properties on the FX's own timeline, and Persona's
  * curve rows are on the animation's.
  *
- * <p>A row per drive, with one curve per channel: a scalar property is one curve, a vector is three
- * independent ones. Independent because the notify stores them that way (and so does Photon) — which
- * makes this the one keyed row in the editor where X may carry a key that Y does not, exactly as
- * Unreal's transform curve does.
+ * <p>A row per drive, one curve per channel: a scalar property is one curve, a vector three
+ * independent ones, because the notify stores them that way (as Photon does). This is the one keyed
+ * row in the editor where X may carry a key that Y does not, as Unreal's transform curve can.
  *
  * @param notifyId   the event id, not the item — an undo rebuilds the items
  * @param driveIndex which of the notify's property animations
@@ -56,14 +54,13 @@ public record FxDriveTrack(int notifyId, int driveIndex, String label) implement
      * The rows for every property animation of every FX notify on {@code lane}, in the notifies'
      * order.
      *
-     * <p>⚠️ <b>Keyframed animations only.</b> A colour animation has no curves to draw — it is
-     * Photon's own colour or gradient, authored in the Inspector with Photon's own control, and a
-     * gradient is already a function of the window's {@code 0..1} (doc 27 §10.2.1).
+     * <p>Keyframed animations only. A colour animation has no curves to draw: it is Photon's own
+     * colour or gradient, authored in the Inspector with Photon's control, and a gradient is already a
+     * function of the window's {@code 0..1} (doc 27 §10.2.1).
      *
-     * <p>⚠️ And nothing for a row that <b>names nothing yet</b>: pressing the Inspector's + puts an
-     * empty binding in the list, and a row for it would be a nameless track with no curves under the
-     * notify until both pickers had been filled in. It has no channels, which is the same thing
-     * {@code FxDriveTrackEditor} already treats as "no curves to draw".
+     * <p>Nor a row for a binding that names nothing yet: the Inspector's + adds an empty binding, which
+     * would be a nameless row with no curves until both pickers are filled in. It has no channels,
+     * which {@code FxDriveTrackEditor} already treats as "no curves to draw".
      */
     public static List<ClipTrack> rowsOf(NotifyDocument document, int lane) {
         List<ClipTrack> rows = new ArrayList<>();

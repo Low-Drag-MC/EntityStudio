@@ -14,18 +14,16 @@ import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A document's notifies and their tracks: the list of {@link NotifyItem}, the named tracks, and
- * every edit the timeline makes to them — Unreal's {@code Notifies} + {@code AnimNotifyTracks}
- * pair ({@code AnimSequenceBase.h:43, 72}). {@link ClipDocument} owns one for the clip's notifies
- * and the montage document owns one for the montage's own track; the mutators are written once
- * here so the two cannot drift apart.
+ * A document's notifies and their tracks: the list of {@link NotifyItem}, the named tracks, and every edit the
+ * timeline makes to them — {@code UAnimSequenceBase}'s {@code Notifies} + {@code AnimNotifyTracks} pair.
+ * {@link ClipDocument} owns one for the clip's notifies and the montage document one for the montage's own track; the
+ * mutators are written once here so the two cannot drift apart.
  *
- * <p>Every mutation calls {@code touched} — the owning document's version bump — exactly when
- * something changed and not otherwise, which is what keeps a no-op edit out of the undo history.
+ * <p>Every mutation calls {@code touched} (the owning document's version bump) exactly when something changed and not
+ * otherwise, which keeps a no-op edit out of the undo history.
  *
- * <p><b>Ids are handed out here</b>, one counter per document, never reused within a session: an
- * undo that brings a notify back brings its id back, and the preview that had that window open
- * finds it again.
+ * <p>Ids are handed out here, one counter per document, never reused within a session: an undo that brings a notify
+ * back brings its id back, and the preview that had that window open finds it again.
  */
 public final class NotifyList {
 
@@ -259,10 +257,7 @@ public final class NotifyList {
         return tracks.size() - 1;
     }
 
-    /**
-     * A new track at {@code at}, everything from there down moved one further — Persona's
-     * "Insert Notify Track" ({@code AnimTimelineTrack_NotifiesPanel.cpp:166-197}).
-     */
+    /** A new track at {@code at}, everything from there down moved one further — Persona's "Insert Notify Track". */
     public int insertTrack(int at) {
         int index = Math.max(0, Math.min(at, tracks.size()));
         for (NotifyItem notify : notifies) {
@@ -323,15 +318,12 @@ public final class NotifyList {
     // ---- snapshots and lookups ----
 
     /**
-     * Replaces the whole list from a snapshot.
+     * Replaces the whole list from a snapshot. The timeline's undo for notifies is snapshot/restore, Photon's shape,
+     * rather than inverse operations: an undo that re-created a notify once left every other history entry silently
+     * holding an object the document no longer contained.
      *
-     * <p><b>Snapshot/restore rather than inverse operations.</b> The timeline's undo for notifies is
-     * "here is what the list looked like", which is Photon's shape — and it sidesteps the trap the
-     * previous version fell into: an undo that re-created a notify left every other history entry
-     * holding an object the document no longer contained, silently.
-     *
-     * <p>New {@link NotifyItem} instances every time, deliberately. Nothing outside a single
-     * interaction may hold one across an undo, and that is easier to guarantee than to remember.
+     * <p>New {@link NotifyItem} instances every time, deliberately: nothing outside a single interaction may hold one
+     * across an undo, which is easier to guarantee than to remember.
      */
     public void replace(List<NotifyItem> snapshot, List<String> trackNames) {
         notifies.clear();

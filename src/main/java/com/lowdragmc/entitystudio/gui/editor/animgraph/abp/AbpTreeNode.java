@@ -8,12 +8,14 @@ import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One row of the blueprint outliner. The tree is tiny and fully derived from the document, so
- * children are recreated on every {@code getChildren()} call (the {@code ESObjectTreeNode}
- * pattern) and value equality on (kind, key) keeps the {@code TreeList}'s per-tick diff stable.
+ * One row of the blueprint outliner. The tree is tiny and fully derived from the document, so children are recreated on
+ * every {@code getChildren()} call (the {@code ESObjectTreeNode} pattern), and equality on kind and key identity keeps
+ * the {@code TreeList}'s per-tick diff stable.
  *
  * <pre>
  * ROOT (flattened away)
+ *   BASIC_SETTINGS
+ *   PREVIEW_VALUES
  *   MAIN_GRAPH
  *   EVENT_GRAPH
  *   LAYERS

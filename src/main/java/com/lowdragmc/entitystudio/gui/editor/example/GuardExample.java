@@ -43,8 +43,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * <b>A guard that parries</b> — the other half of doc 41 C3's gate: an hf_man NPC standing in guard
- * with a shield raised, which answers a blow its shield stops by countering.
+ * A guard that parries, the other half of doc 41 C3's gate: an hf_man NPC standing in guard with a shield raised,
+ * which answers a blow its shield stops by countering.
  *
  * <pre>
  * Montage  &lt;name&gt;Guard     防御IDLE, looped, a Collision Window lighting the Shield over all of it
@@ -55,13 +55,13 @@ import org.joml.Vector2f;
  *          guard's window lights it) + the blade + an ability system to land the counter's effect
  * </pre>
  *
- * <p>⭐ Everything about the parry is declared on the two montages: the shield is up for exactly as long
- * as the guard is playing, and it goes down the moment the counter takes over, without the script
- * saying so — the Collision Window gives its borrow back however the guard montage ends.
+ * <p>Everything about the parry is declared on the two montages: the shield is up for exactly as long as the guard
+ * plays and goes down the moment the counter takes over, without the script saying so, because the Collision Window
+ * gives its borrow back however the guard montage ends.
  *
- * <p>⚠️ The shield is on the <b>body</b>, not on a bone: it has to be where the guard is facing whether
- * or not the server poses anything, and a guard's arms are not a shield's shape. The blade is on
- * {@code Tool_R}, as the sword character's is, which is why the server poses montages here too.
+ * <p>The shield is on the body, not on a bone: it has to be where the guard faces whether or not the server poses
+ * anything, and a guard's arms are not a shield's shape. The blade is on {@code Tool_R}, as the sword character's
+ * is, which is why the server poses montages here too.
  */
 public final class GuardExample {
 
@@ -77,22 +77,21 @@ public final class GuardExample {
     public static final String GUARD_CLIP = "防御IDLE";
     public static final String COUNTER_CLIP = "防反";
     /**
-     * How many times the stance clip plays inside the guard's one section: a minute of guard before the
-     * section's own link starts it again.
+     * How many times the stance clip plays inside the guard's one section: a minute of guard before the section's own
+     * link starts it again.
      *
-     * <p>⚠️⚠️ <b>Looped inside the section rather than by the section alone</b>, and it is not tidiness.
-     * A section that links to itself <i>places</i> the playhead back at its start, and a window whose
-     * edges sit on a section's edges is crossed by nothing on the way round — so a guard that looped
-     * its 1.3 s section would drop its shield for a tick every 1.3 s, and a blow landing on that tick
-     * would go straight through. Once a minute, for {@link #GUARD_EDGE} either side, is the price.
+     * <p>Looped inside the section rather than by the section alone: a section that links to itself places the
+     * playhead back at its start, and a window whose edges sit on a section's edges is crossed by nothing on the way
+     * round, so a guard looping its 1.3 s section would drop its shield for a tick every 1.3 s and a blow landing on
+     * that tick would go straight through. Once a minute, for {@link #GUARD_EDGE} either side, is the price.
      */
     static final int GUARD_LOOPS = 45;
-    /** How far inside the guard section its Collision Window starts and stops — off the section's edges. */
+    /** How far inside the guard section its Collision Window starts and stops, off the section's edges. */
     static final float GUARD_EDGE = 0.05f;
     /**
-     * The counter's thrust, in clip seconds: {@code Tool_R} measured off the file drives forward from
-     * 0.90 to 1.20 s to 1.8 blocks in front of the body (0.05–0.25 s before it is the sweep that turns
-     * the blow aside, and hits nothing).
+     * The counter's thrust, in clip seconds: {@code Tool_R}, measured off the file, drives forward from 0.90 to 1.20 s
+     * to 1.8 blocks in front of the body (0.05–0.25 s before it is the sweep that turns the blow aside and hits
+     * nothing).
      */
     static final float THRUST_FROM = 0.85f;
 
@@ -113,7 +112,7 @@ public final class GuardExample {
             String damageEffectRef) {}
 
     /**
-     * Builds the guard on {@code sourceName} — the hf_man model — using the sword character's blueprint.
+     * Builds the guard on {@code sourceName} (the hf_man model) using the sword character's blueprint.
      *
      * @param sword what {@link SwordCharacterExample#install} produced on the same model: its locomotion
      *              blueprint drives the body underneath the two montages, so its Armed set is what the
@@ -167,7 +166,7 @@ public final class GuardExample {
     private static String writeCounterMontage(String name, String clipRef, String damageRef) {
         float duration = durationOf(clipRef);
         AttackNotify thrust = new AttackNotify(COUNTER);
-        // the prefab's attack volumes — the blade on Tool_R — and the same formula every blow uses
+        // the prefab's attack volumes (the blade on Tool_R), and the same formula every blow uses
         thrust.setSourceChannel(CollisionChannels.ATTACK_ID);
         thrust.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, COUNTER_DAMAGE);
         Montage montage = new Montage(
@@ -176,8 +175,8 @@ public final class GuardExample {
                 List.of(new MontageSlotTrack(
                         MontageSlotTrack.DEFAULT_SLOT, List.of(new MontageSegment(clipRef, 0f, duration)))),
                 List.of(new MontageSection(COUNTER, 0f)),
-                // ⚠️ fast in: the counter IS the answer to the blow, and a guard that eases into it
-                // reads as one that did not see it coming
+                // fast in: the counter is the answer to the blow, and a guard that eases into it reads as one that
+                // did not see it coming
                 new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.25f, AlphaBlendOption.CUBIC, ""),
                 -1f,
@@ -197,9 +196,9 @@ public final class GuardExample {
      *                                                            └ On Blend Out ─► Play Montage(Guard)
      * </pre>
      *
-     * <p>⚠️ <b>Every play is the server's.</b> A guard is nobody's to predict: the server plays it and
-     * the montage reaches every copy by replication, the shield's window with it — so each copy lights
-     * its own shield for the same stretch and the parry is the same fact everywhere.
+     * <p>Every play is the server's. A guard is nobody's to predict: the server plays it and the montage reaches every
+     * copy by replication, the shield's window with it, so each copy lights its own shield for the same stretch and the
+     * parry is the same fact everywhere.
      */
     private static CompoundTag script(String guardRef, String counterRef) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -226,7 +225,7 @@ public final class GuardExample {
         wire(model, blocked, "trueExec", side, "trigger");
         NodeModel counter = InputExample.playMontage(model, counterRef, 800, 400);
         wire(model, side, "authority", counter, "trigger");
-        // and back on guard as the counter lets go of the body — which lights the shield again
+        // and back on guard as the counter lets go of the body, which lights the shield again
         NodeModel again = InputExample.playMontage(model, guardRef, 1100, 400);
         wire(model, counter, "onBlendOut", again, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -265,12 +264,12 @@ public final class GuardExample {
     }
 
     /**
-     * <b>The shield</b>: a board in front of the chest on the {@code Shield} preset — it blocks
-     * {@code es:attack}, so a blade swept into it stops there and the hit says Blocked — switched off, so
-     * it is only there while the guard's Collision Window has it borrowed.
+     * The shield: a board in front of the chest on the {@code Shield} preset (it blocks {@code es:attack}, so a blade
+     * swept into it stops there and the hit says Blocked), switched off, so it is only there while the guard's
+     * Collision Window has it borrowed.
      *
-     * <p>⚠️ Switched off in the asset makes it Custom rather than Shield, as it would in Unreal (a
-     * preset with its collision changed is a custom one); the rest of the preset's table is untouched.
+     * <p>Switched off in the asset makes it Custom rather than Shield, as it would in Unreal (a preset with its
+     * collision changed is a custom one); the rest of the preset's table is untouched.
      */
     private static ESObject shield() {
         ESObject carrier = new ESObject(SHIELD);

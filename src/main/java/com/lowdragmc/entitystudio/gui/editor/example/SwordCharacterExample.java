@@ -103,12 +103,12 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The second example: a character with a sword</b>, authored in code the way {@link CharacterExample}
+ * The second example: a character with a sword, authored in code the way {@link CharacterExample}
  * is and for the same reasons — a recipe over a {@link SwordSet} rather than a binary nobody can
- * review. What it adds is <i>state</i>: the blade is drawn or sheathed, and everything else — which
+ * review. What it adds is state: the blade is drawn or sheathed, and everything else — which
  * locomotion set plays, what the keys do — follows from that one bit.
  *
- * <h2>What it builds</h2>
+ * <p>What it builds:
  *
  * <pre>
  * Material     es_player (built-in)  the wearer's own skin ({@link MaterialData#PLAYER}) on the body mesh — nothing written
@@ -116,44 +116,43 @@ import org.joml.Vector2f;
  *
  * Event Graph  mover ─┬─ Speed, Velocity, VerticalSpeed, Grounded, Falling, Crouching, Sprinting
  *                     ├─ Speed / walk speed, clamped → WalkRate   (the sheathed walk's play rate)
- *                     └─ Facing → Direction
+ *                     ├─ Speed / (WalkRate × walkStrideSpeed) → StrideScale
+ *                     └─ Calculate Direction → Direction, LocomotionAngle
  *              Armed is NOT written here: the script writes it, with Set Anim Variable
  *
  * Main Graph   [Sheathed]──false─┐
- *                                ├─ Blend By Bool(Armed) → Slot → Output Pose
- *              [Armed]─────true──┘
+ *                                ├─ Blend By Bool(Armed) → cache → Layered Blend Per Bone(UpperBody slot) → Slot
+ *              [Armed]─────true──┘     → Stride Warping → (Orientation Warping) → Foot Placement → Leg IK → Output Pose
  *
  *   Sheathed:  Entry → SheathedIdle ⇄ SheathedWalk (play rate = WalkRate)
  *   Armed:     Entry → ArmedGround ── !Grounded ──► ArmedInAir ── VerticalSpeed &lt; -0.05 ──► ArmedFall
  *                           ▲                  │                                              │
  *                           └───── Grounded ───┴──────────────────────────────────────────────┘
  *
- * Montages     &lt;name&gt;Draw, &lt;name&gt;Sheathe            one clip each, on the default slot
+ * Montages     &lt;name&gt;Draw, &lt;name&gt;Sheathe            one clip each, on the UpperBody slot
  *              &lt;name&gt;Light   sections 1..n           the light chain; MotionWarp + ComboWindow + DamageWindow notifies
  *              &lt;name&gt;Heavy   sections Heavy, Finisher
  *              &lt;name&gt;Dodge   sections F, B
  * Input        see {@link SwordInputExample}
  * </pre>
  *
- * <h2>Why the state is an animation variable</h2>
- *
- * <p>{@code Armed} has to be known on the server, on every proxy, and by the pose graph. The
- * blueprint's variable block is already replicated with its component and survives a late join, so
+ * <p>Why the state is an animation variable: {@code Armed} has to be known on the server, on every proxy, and by
+ * the pose graph. A blueprint variable declared replicated travels with its component and survives a late join, so
  * the script writes it there ({@code Set Anim Variable}) and the state machine reads it like any
  * other variable — Unreal's "the AnimBP reads a replicated variable of the character", with the
  * variable and the reader on the same asset. The draw and sheathe montages cover the switch: the
- * variable flips as the montage starts, the montage owns the whole body while it plays, and its last
- * frame is the pose the other locomotion set idles in (the draw ends on the armed idle exactly; the
- * sheathe within a hand's width of the sheathed one), so the blend out lands on itself.
+ * variable flips as the montage starts, the montage holds the arms and the blade while it plays (only the legs show
+ * the sets changing), and its last frame is the pose the other locomotion set idles in (the draw ends on the armed
+ * idle exactly; the sheathe within a hand's width of the sheathed one), so the blend out lands on itself.
  *
- * <h2>Two things worth knowing before changing it</h2>
+ * <p>Two things worth knowing before changing it:
  *
  * <ul>
- *   <li><b>Blend By Bool over two state machines, not one machine with two halves.</b> A single
+ *   <li>Blend By Bool over two state machines, not one machine with two halves. A single
  *       machine would need every locomotion state twice with a rule out of each into the other set,
  *       and the moment of switching is under a montage anyway. Two machines each stay simple, and
  *       the bool is exactly the fact that changed.</li>
- *   <li><b>The clips are used as the file has them.</b> The importer keeps a clip's vertical
+ *   <li>The clips are used as the file has them. The importer keeps a clip's vertical
  *       motion in the pose on purpose (a jump's height is a pose), so an export whose root sits
  *       under the floor walks under the floor; that is fixed in the file
  *       ({@code tools/glb_lift_root.py}), never patched over here.</li>
@@ -181,7 +180,7 @@ public final class SwordCharacterExample {
      */
     public static final String LOCOMOTION_ANGLE = "LocomotionAngle";
     /**
-     * The curve a full-body montage carries to say <b>the legs are mine</b> — 1 for its whole length,
+     * The curve a full-body montage carries to say "the legs are mine" — 1 for its whole length,
      * read by the two IK controls' alphas so they hand the legs back while it plays.
      */
     public static final String DISABLE_FOOT_IK = "DisableFootIK";
@@ -198,11 +197,8 @@ public final class SwordCharacterExample {
     /** Going up: the take-off clip, which clamps on its last frame. */
     public static final String ARMED_IN_AIR = "ArmedInAir";
     /**
-     * Coming down.
-     *
-     * <p>⚠️ <b>Called {@code ArmedLand} for one round, and played after touchdown</b>, which is what
-     * put a descending body on the ground: the set's two jump clips are "up" and "down", and neither
-     * is a landing. See {@link #buildArmedMachine}.
+     * Coming down: the set's "down" clip, a descent and not a landing, so it plays before touchdown, never after —
+     * see {@link #buildArmedMachine}.
      */
     public static final String ARMED_FALL = "ArmedFall";
     /** Below this speed the sheathed body idles; above it, walks. */
@@ -226,25 +222,25 @@ public final class SwordCharacterExample {
     /** The cached locomotion pose both the base and the upper-body slot read — evaluated once. */
     public static final String LOCOMOTION_CACHE = "Locomotion";
     /**
-     * <b>The tag the body holds while the next light stage (or the finisher) may be started</b> — a
+     * The tag the body holds while the next light stage (or the finisher) may be started — a
      * {@code Tag Window} on each stage, from its cancel point to its blend-out.
      *
      * <p>A tag, not a named montage window and a script variable: the window is dropped by the
      * notify runtime whichever way the montage leaves it (a jump, a stop, its end), so the script
-     * keeps no boolean that has to be cleared on every path out — and the same tag is what an
-     * ability's activation rules will read once there are abilities (doc 33 §4.8).
+     * keeps no boolean that has to be cleared on every path out — and the same tag is one an
+     * ability's activation rules can read (doc 33 §4.8).
      */
     public static final GameplayTag COMBO_WINDOW = GameplayTag.of("state.combo_window");
     /**
-     * <b>The tag the body holds while this montage may be cut short by something else</b> — the
+     * The tag the body holds while this montage may be cut short by something else — the
      * recovery of a heavy swing, the tail of a dodge.
      *
      * <p>The answer to "the recovery is too long and I have to wait to stand still before I can do
-     * anything". Nothing here decides <i>what</i> may cut in; the script reads the tag
+     * anything". Nothing here decides what may cut in; the script reads the tag
      * ({@code Has Tag}) and decides — a light attack plays over it, movement stops it. See
      * {@code SwordInputExample.cancelable}.
      *
-     * <p>⚠️ Deliberately <b>not</b> on the light chain's stages: their continuation is
+     * <p>Deliberately not on the light chain's stages: their continuation is
      * {@link #COMBO_WINDOW}, which hands over to the next stage rather than starting a new montage,
      * and a stage that was cancelable as well would answer a press with the first stage again instead
      * of the next one.
@@ -264,16 +260,16 @@ public final class SwordCharacterExample {
     /** The heavy's, which is the tail of the heavy during which the finisher can no longer be queued. */
     static final float HEAVY_BLEND_OUT = 0.2f;
     /**
-     * <b>The per-bone table this example writes onto its own copy of the rig</b>, and names on the
+     * The per-bone table this example writes onto its own copy of the rig, and names on the
      * heavy's blend in (doc 24 §4.15).
      *
      * <p>Every bone under {@link SwordSet#upperBodyRoot()} runs the whole blend in
-     * {@value #UPPER_BODY_BLEND_FACTOR} of its time — a <b>Time Factor</b> table, so the bones it
+     * {@value #UPPER_BODY_BLEND_FACTOR} of its time — a Time Factor table, so the bones it
      * does not mention (the legs) take the blend as it is. That is what lets the heavy blend in over
      * {@value #HEAVY_BLEND_IN} s without feeling slow: the blade is where it belongs in a tenth of a
      * second while the legs settle over the whole of it.
      *
-     * <p>⚠️ On a <b>copy</b> of the imported rig ({@code <name>Rig}), not on the import: a re-export
+     * <p>On a copy of the imported rig ({@code <name>Rig}), not on the import: a re-export
      * rewrites what the importer produced, and a table added there would go with it. This is the same
      * thing the Animation Blueprint's Target Skeleton field tells an author to do by hand.
      */
@@ -283,11 +279,10 @@ public final class SwordCharacterExample {
     /** The heavy's blend in — long enough that {@value #UPPER_BODY_PROFILE} is visible on it. */
     static final float HEAVY_BLEND_IN = 0.3f;
     /**
-     * How far before the automatic blend-out a queueable window closes — one tick and a little.
-     *
-     * <p>⚠️ A window that closed <i>on</i> the blend-out's trigger left its last instant and the
-     * deadline on the same frame: a press there queues a link onto a montage that has just been
-     * asked to fade, which revives it from whatever weight it had reached.
+     * How far before the automatic blend-out a queueable window closes — one tick and a little. A window that
+     * closed on the blend-out's trigger left its last instant and the deadline on the same frame: a press there
+     * queues a link onto a montage that has just been asked to fade, which revives it from whatever weight it had
+     * reached.
      */
     static final float QUEUE_GUARD = 0.06f;
 
@@ -326,14 +321,13 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * The same character, optionally as a <b>strafing</b> one.
+     * The same character, optionally as a strafing one.
      *
-     * <p>⚠️ Strafing is not a setting on the graph — it is what happens when the body stops turning
-     * to face its travel, which is {@code orientToMovement} off: the body faces the camera. That is a
-     * property of the prefab's controls, so the two feels are two prefabs rather than two states of
-     * one. Installing both and wearing them in turn is the only way to see what Orientation Warping
-     * does, because what it fixes is only visible while strafing: without it the character slides
-     * sideways with its legs still pointing at the camera.
+     * <p>Strafing is not a setting on the graph: it is the body no longer turning to face its travel
+     * ({@code orientToMovement} off), so it faces the camera. That is a property of the prefab's controls, so the two
+     * feels are two prefabs rather than two states of one. Wearing both in turn is the only way to see what
+     * Orientation Warping does: without it a strafing character slides sideways with its legs still pointing at the
+     * camera.
      *
      * @param strafe Orientation Warping wired into the main graph — meant for a body that does not
      *               orient to its movement
@@ -372,12 +366,10 @@ public final class SwordCharacterExample {
         String drawRef = writeSingleMontage(name + DRAW, clips.require(set.draw(), DRAW), UPPER_BODY_SLOT, 0.1f, 0.2f);
         String sheatheRef =
                 writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), UPPER_BODY_SLOT, 0.1f, 0.2f);
-        // ⚠️⚠️⚠️ <b>The swing's damage is an effect now, not a node in the script.</b> It used to be
-        // eight nodes at the bottom of the input graph — On Hit, a Has Authority branch, a payload
-        // read, an Apply Damage — and the amount was typed twice, once into the window's payload and
-        // once into the node. Naming an effect in the window's actions makes the hit BE the gameplay
-        // effect: the shipped formula reads the attacker's es:attack_power and the victim's es:armor,
-        // the window's Set By Caller rows arrive in its spec, and the graph is not involved.
+        // The swing's damage is an effect named in each window's actions, not nodes in the script (where the amount
+        // was once typed twice, into the window's payload and into an Apply Damage). The hit is the gameplay effect:
+        // the shipped formula reads the attacker's es:attack_power and the victim's es:armor, the window's Set By
+        // Caller rows arrive in its spec, and the graph is not involved.
         String damageRef = writeAsset(EffectResource.INSTANCE, name + "SwingDamage", swingDamage());
         String lightRef = writeLightMontage(name, set, clips, damageRef);
         boolean heavy = set.hasHeavy() && clips.has(set.heavy());
@@ -533,13 +525,11 @@ public final class SwordCharacterExample {
     /**
      * {@link #CANCEL_WINDOW} from {@code from} to {@code until}.
      *
-     * <p>⚠️⚠️ <b>All the way to the end, and NOT shortened by the blend-out</b> — which is the opposite
-     * of what {@link #QUEUE_GUARD} does to the combo window, on purpose. Queueing a link onto a montage
-     * that has started fading revives something that was already leaving, so that window has to close
-     * first; <b>cancelling</b> a montage that is fading is either a no-op or exactly what was wanted, so
-     * closing early only narrows the window for no gain. It was shortened for one round and on the
-     * sets' shorter clips that left a window of about a tenth of a second — a recovery that was
-     * technically interruptible and practically not.
+     * <p>All the way to the end, not shortened by the blend-out: the opposite of what {@link #QUEUE_GUARD} does to the
+     * combo window, on purpose. Queueing a link onto a montage that has started fading revives something already
+     * leaving, so that window has to close first; cancelling a montage that is fading is either a no-op or exactly
+     * what was wanted, so closing early only narrows the window. Shortened, it left the sets' shorter clips a window
+     * of about a tenth of a second — technically interruptible, practically not.
      */
     private static NotifyEvent cancelWindow(float from, float until) {
         float start = Math.max(0f, from);
@@ -550,14 +540,11 @@ public final class SwordCharacterExample {
     /**
      * How much of a dodge has to have played before it may be cut short.
      *
-     * <p>⚠️ A fraction, unlike everything else in this example, and the reason is honesty: the sets
-     * publish measured <b>hit</b> times ({@link SwordSet#HF_MAN}) and nothing about where a dodge's
-     * travel ends. Two fifths in, the body has gone where it was going and the rest is the character
-     * standing back up, which is the part a player resents waiting for.
-     *
-     * <p>⚠️ <b>Was 0.55 for one round.</b> hf's dodge sections are short — the back-flip is well under a
-     * second — so 0.55 of one, minus a blend-out, was a window too narrow to press into on purpose.
-     * The number that matters is "after the travel", and the travel is the first part of a dodge.
+     * <p>A fraction, unlike everything else in this example: the sets publish measured hit times
+     * ({@link SwordSet#HF_MAN}) and nothing about where a dodge's travel ends. Two fifths in, the body has gone where
+     * it was going and the rest is the character standing back up, the part a player resents waiting for. 0.55 was
+     * too late: hf's dodge sections are short (the back-flip well under a second), and 0.55 of one, minus a
+     * blend-out, was a window too narrow to press into on purpose.
      */
     static final float DODGE_CANCEL_AFTER = 0.4f;
 
@@ -575,10 +562,10 @@ public final class SwordCharacterExample {
     public static final float WARP_MAX_SPEED_RATIO = 3f;
 
     /**
-     * <b>A Motion Warping window from the stage's first frame to the moment its blade is fastest</b>:
+     * A Motion Warping window from the stage's first frame to the moment its blade is fastest:
      * the part of a stage that is the lunge, which the warp bends onto {@link #WARP_TARGET} — the
      * travel skewed so the body arrives at the target as the swing lands, the body turned to
-     * <b>face</b> it ({@link WarpRotationType#FACING}) rather than to the target's own facing.
+     * face it ({@link WarpRotationType#FACING}) rather than to the target's own facing.
      * After the window the stage's travel is the animation's, as it should be: the recovery is not
      * aimed at anything.
      *
@@ -625,15 +612,14 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * A clip a <b>full-body</b> montage plays, written out with {@link #DISABLE_FOOT_IK} on it and
+     * A clip a full-body montage plays, written out with {@link #DISABLE_FOOT_IK} on it and
      * its root motion offered.
      *
-     * <p>⚠️ An attack owns the legs: it steps, it pivots, it plants a foot where the animator put it.
+     * <p>An attack owns the legs: it steps, it pivots, it plants a foot where the animator put it.
      * Foot Placement locking those feet to the block under them, and Stride Warping widening their
-     * stride, are both fighting the animation — and that fight is what a light attack looked like
-     * before this (doc 36 §9.10). Unreal's answer is a curve on the animation and the controls
-     * reading it; the slot accumulates a playing clip's curves weighted by the montage's own blend,
-     * so the hand-over and the hand-back are as smooth as the montage's blend is, with nothing to
+     * stride, both fight the animation (what a light attack looked like before this, doc 36 §9.10). Unreal's answer
+     * is a curve on the animation and the controls reading it; the slot accumulates a playing clip's curves weighted
+     * by the montage's own blend, so the hand-over and the hand-back are as smooth as that blend, with nothing to
      * keep in step by hand.
      *
      * <p>The upper-body montages (draw, sheathe) deliberately do not get it: they never touch a leg,
@@ -650,14 +636,15 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * The light chain: <b>one montage, one section per stage, named {@code 1..n}</b>, none linked
+     * The light chain: one montage, one section per stage, named {@code 1..n}, none linked
      * to the next — a stage plays out and ends unless the script jumps to the next one. That is
      * Unreal's combo idiom ({@code Montage_JumpToSection} inside a notify window), and it is what
-     * makes the chain one asset: the section in play <i>is</i> the stage, so the script keeps no
+     * makes the chain one asset: the section in play is the stage, so the script keeps no
      * counter to drift.
      *
-     * <p>Each stage but the last carries a {@link #COMBO_WINDOW} tag window from its cancel point to
-     * its end, which is when the next stage's first frame matches the pose; every stage carries a
+     * <p>Each stage but the last (and the first, when the finisher follows it) carries a {@link #COMBO_WINDOW} tag
+     * window from its cancel point, where the next stage's first frame matches the pose, to the start of its
+     * blend-out; every stage carries a
      * {@value #DAMAGE_WINDOW} around its blade's fastest moment, and a {@link #warpWindow Motion
      * Warping window} from its start to that moment, so the lunge lands on whatever the script aimed
      * it at. Each clip is an editable copy with root motion offered, because a stage lunges.
@@ -705,16 +692,16 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * <b>The window that actually hits</b> (doc 32): an {@code Attack Window} over the moment the
+     * The window that actually hits (doc 32): an {@code Attack Window} over the moment the
      * blade is fastest, sweeping the {@code es:attack} volume on the weapon joint through whatever
      * is in front of it.
      *
      * <p>What the hit does rides on the notify as its actions rather than in the script — the damage
      * effect, and the two numbers as Set By Caller rows — so each number sits beside the animation it
-     * belongs to and a designer retuning a stage never opens a graph. {@code SwordInputExample} reads
-     * the launch height back with {@code Get Hit Set By Caller}.
+     * belongs to, a designer retuning a stage never opens a graph, and one effect asset serves every swing.
+     * {@code SwordInputExample} reads the launch height back with {@code Get Hit Set By Caller}.
      *
-     * <p>⚠️ It is still a montage notify window: an Attack Window broadcasts its Name to the
+     * <p>It is still a montage notify window: an Attack Window broadcasts its Name to the
      * montage's listeners exactly as {@code MontageNotifyWindow} does, so everything that watched
      * {@value #DAMAGE_WINDOW} — the scenario's combo markers, a script's "the blade is live" — goes
      * on working.
@@ -724,10 +711,7 @@ public final class SwordCharacterExample {
         float start = Math.max(0f, hit - HIT_LEAD);
         float length = Math.min(HIT_LENGTH, Math.max(0.05f, duration - start));
         AttackNotify attack = new AttackNotify(DAMAGE_WINDOW);
-        // ⚠️ The number is a Set By Caller row on the window: retuning a stage is still an edit on the
-        // montage beside the animation rather than a hunt through a script, and one effect asset
-        // serves all three stages.
-        // written even when the launch is zero, so that a window which forgot to say is
+        // the launch row is written even when it is zero, so that a window which forgot to say is
         // indistinguishable from one that said "no launch" — the graph's fallback is 0 either way,
         // and an author reading the notify sees the knob rather than its absence
         attack.actions()
@@ -738,11 +722,9 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * <b>What a swing is</b>: one row naming the formula that ships.
-     *
-     * <p>⚠️ No modifiers and no components — the number is not in here, it is on each window. That
-     * is the split the whole layer is for: this asset says "a hit is attack power against armour",
-     * and the montage says how hard each of the three stages hits.
+     * What a swing is: one row naming the formula that ships. No modifiers and no components — the number is on each
+     * window. That is the split the whole layer is for: this asset says "a hit is attack power against armour", and
+     * the montage says how hard each swing hits.
      */
     static EffectDocument swingDamage() {
         var document = new EffectDocument();
@@ -759,21 +741,19 @@ public final class SwordCharacterExample {
     private static final float FINISHER_DAMAGE = 8f;
 
     /**
-     * <b>How high the finisher throws what it hits</b>, in blocks — and only the finisher.
-     *
-     * <p>Two and a bit blocks is a body clearly off the ground and still on the screen. The light
-     * stages and the heavy carry a zero, which is what makes the finisher read as the end of a
-     * chain rather than as a fourth swing: every window carries the row, and this is the one that is
-     * not nothing.
+     * How high the finisher throws what it hits, in blocks — and only the finisher. Two and a bit blocks is a body
+     * clearly off the ground and still on the screen. The light stages and the heavy carry a zero, which is what makes
+     * the finisher read as the end of a chain rather than as one more swing: every window carries the row, and this
+     * is the one that is not nothing.
      */
     private static final float FINISHER_LAUNCH = 2.2f;
 
     /**
      * The heavy, and the finisher out of the first light stage when the set has one — two sections.
      *
-     * <p>⚠️ The two sections are <b>not linked</b>, like the light chain's: a heavy on its own ends
-     * after the heavy. What continues it is the script, and — unlike the light chain — it continues
-     * it by <b>queueing the link</b> rather than by jumping: see {@link #COMBO_WINDOW} below.
+     * <p>The two sections are not linked, like the light chain's: a heavy on its own ends after the heavy. What
+     * continues it is the script, and, unlike the light chain, by queueing the link rather than by jumping: see the
+     * heavy's own {@link #COMBO_WINDOW} below.
      */
     private static String writeHeavyMontage(
             String name, SwordSet set, Clips clips, boolean finisher, String damageRef) {
@@ -788,17 +768,14 @@ public final class SwordCharacterExample {
         sections.add(new MontageSection(HEAVY_SECTION, 0f));
         notifies.add(hitWindow(0f, heavyDuration, set.heavyHit(), HEAVY_DAMAGE, damageRef, 0f));
         if (finisher) {
-            // ⚠️ The heavy's own combo window, which no light stage has: a second press inside it
-            // QUEUES the finisher (Set Next Section) instead of cutting the heavy short, so the
-            // heavy plays its recovery and the two run together at the section boundary — Unreal's
-            // own relink idiom (doc 24 §4.16), and the other half of the light chain's "cancel it
-            // now" (Jump To Section).
+            // The heavy's own combo window, which no light stage has: a second press inside it queues the
+            // finisher (Set Next Section) instead of cutting the heavy short, so the heavy plays its recovery and
+            // the two run together at the section boundary — Unreal's own relink idiom (doc 24 §4.16), and the
+            // other half of the light chain's "cancel it now" (Jump To Section).
             //
-            // ⚠️⚠️ It opens where the blade has passed and closes a frame's worth BEFORE the
-            // automatic blend-out, not on it: the deadline is the blend-out, because nothing can be
-            // queued on a montage that has started blending out (the API goes quiet, §4.17). Closing
-            // exactly on it left a window whose last instant and the deadline were the same one, and
-            // a press there revived a montage that was already fading.
+            // It opens where the blade has passed and closes QUEUE_GUARD before the automatic blend-out, not on
+            // it: nothing can be queued on a montage that has started blending out (the API goes quiet, §4.17),
+            // and a window closing exactly there let a press revive a montage that was already fading.
             float deadline = Math.max(0f, heavyDuration - HEAVY_BLEND_OUT - QUEUE_GUARD);
             float open = Math.max(0f, Math.min(set.heavyHit(), deadline - 0.05f));
             notifies.add(tagWindow(open, Math.max(0.05f, deadline - open), COMBO_WINDOW));
@@ -814,19 +791,17 @@ public final class SwordCharacterExample {
                     heavyDuration, finisherDuration, set.finisherHit(), FINISHER_DAMAGE, damageRef, FINISHER_LAUNCH));
             notifies.add(cancelWindow(heavyDuration + set.finisherHit(), heavyDuration + finisherDuration));
         }
-        // the heavy's own recovery: from the moment the blade has passed to the end of whatever this
-        // montage turned out to be. ⚠️ The heavy's section alone when there is a finisher — a window
-        // spanning the boundary would still be open on a finisher that has its own.
+        // the heavy's own recovery, from the moment the blade has passed to the end of the heavy's section: a window
+        // spanning the boundary would still be open on a finisher that has its own
         notifies.add(cancelWindow(set.heavyHit(), heavyDuration));
         Montage montage = new Montage(
                 name + HEAVY,
                 Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
-                // ⚠️ The one blend in this example that names a per-bone table, and the one that is
-                // long enough to see it: the blade arrives in HEAVY_BLEND_IN × UPPER_BODY_BLEND_FACTOR
-                // while the legs take the whole of it. The light chain deliberately keeps its own
-                // 0.1 s, so the two sit side by side in one character.
+                // the one blend in this example that names a per-bone table, and the one long enough to see it:
+                // the blade arrives in HEAVY_BLEND_IN × UPPER_BODY_BLEND_FACTOR while the legs take the whole of
+                // it. The light chain deliberately keeps its own 0.1 s, so the two sit side by side in one character.
                 new MontageBlend(HEAVY_BLEND_IN, AlphaBlendOption.LINEAR, UPPER_BODY_PROFILE),
                 new MontageBlend(HEAVY_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
                 -1f,
@@ -846,9 +821,9 @@ public final class SwordCharacterExample {
         forward = fullBodyMontageClip(
                 name + DODGE + DODGE_F, forward, AssetLookup.findByRef(ClipResource.INSTANCE, forward));
         back = fullBodyMontageClip(name + DODGE + DODGE_B, back, AssetLookup.findByRef(ClipResource.INSTANCE, back));
-        // ⚠️ One window per section, not one across both: only one of the two sections ever plays (a
-        // dodge starts at the one the script picked), and a window spanning the boundary would be open
-        // through the whole of the other direction's clip.
+        // one window per section, not one across both: only one of the two sections ever plays (a dodge starts at
+        // the one the script picked), and a window spanning the boundary would be open through the whole of the
+        // other direction's clip
         float blendOut = 0.15f;
         List<NotifyEvent> notifies = List.of(
                 cancelWindow(forwardDuration * DODGE_CANCEL_AFTER, forwardDuration),
@@ -891,10 +866,10 @@ public final class SwordCharacterExample {
         CharacterExample.declare(blueprint, VarType.BOOL, SPRINTING);
         CharacterExample.declare(blueprint, VarType.FLOAT, FACING);
         CharacterExample.declare(blueprint, VarType.FLOAT, DIRECTION);
-        // false: a character that has never been told otherwise stands with the blade away
-        // ⚠️ Replicated, unlike everything else here. The sword script decides this on the server
-        // (SwordInputExample's Set Anim Variable) and no amount of looking at the entity would tell
-        // another player's client whether the blade is out — see CharacterExample#declareReplicated.
+        // false: a character that has never been told otherwise stands with the blade away. Replicated, unlike
+        // everything else here: the sword script decides this on the server (SwordInputExample's Set Anim Variable),
+        // and nothing about the entity tells another player's client whether the blade is out — see
+        // CharacterExample#declareReplicated.
         CharacterExample.declareReplicated(blueprint, VarType.BOOL, ARMED);
         // 1, not 0: the preview and an un-driven instance walk at the clip's own speed
         CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE, 1f);
@@ -923,28 +898,20 @@ public final class SwordCharacterExample {
         NodeModel velocity = CharacterExample.read(event, mover, MovementComponent.class, "getVelocity", -1100, -320);
         NodeModel last =
                 CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT, -820, -320);
-        // ⚠️⚠️⚠️ <b>Speed leads the body by one acceleration ramp</b>, and it is the fix for the thing
-        // that made walking out of a cancelled montage feel wrong: <i>"进入 cancel 区间…有一个很微妙
-        // 短促的想站直的动画然后才接走路"</i>.
+        // Speed leads the body by one acceleration ramp: the fix for what made walking out of a cancelled montage
+        // feel wrong ("进入 cancel 区间…有一个很微妙短促的想站直的动画然后才接走路"). The recovery is cut the moment
+        // the player asks to move, but the body's measured speed is still ~0 then (the dodge's root motion had
+        // stopped, and the walk accelerates from there), so the armed blend space, whose sample at 0 is the idle,
+        // showed a body standing up straight for the two or three ticks of the ramp, and WALK_RATE crawled to match.
         //
-        // The recovery is cut the moment the player asks to move, but at that instant the body's
-        // measured speed is still ~0 (the dodge's root motion had stopped travelling, and the walk has
-        // to accelerate from there). The armed blend space is an axis over SPEED whose sample at 0 is
-        // the idle, so for the two or three ticks of the ramp it showed a body standing up straight —
-        // over a character the player had already told to walk — and WALK_RATE, being speed over the
-        // walk sample's speed, crawled to match.
+        // So SPEED is the larger of what the body has and what it is asked for (a 0…1 stick deflection scaled to the
+        // walk sample's speed). The request comes before the acceleration and the acceleration before the velocity,
+        // so it is the earlier signal to pose from; it also makes a standing start read as walking on the frame the
+        // key goes down.
         //
-        // So SPEED is the larger of what the body HAS and what it is being ASKED for (a 0…1 stick
-        // deflection scaled to the walk sample's speed). The request exists before the acceleration it
-        // scales into and the acceleration before the velocity it produces — which is why it is the
-        // earlier signal to pose from, and why the alternative is a pose that starts an acceleration
-        // ramp late. It also makes an ordinary standing start read as walking on the frame the key
-        // goes down.
-        //
-        // ⭐ The request is read as Get Movement Intent, which is what Unreal's Mover example graph
-        // (MoverExamples ABP_Manny) gates on: the mode's decision, kept in the replicated state, so a
-        // watching client poses this body the same way. Get Last Input Vector is the input itself, and
-        // only the copy simulating the body has that.
+        // The request is read as Get Movement Intent, which is what Unreal's Mover example graph (MoverExamples
+        // ABP_Manny) gates on: the mode's decision, kept in the replicated state, so a watching client poses this
+        // body the same way. Get Last Input Vector is the input itself, which only the copy simulating the body has.
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
         NodeModel asked =
                 CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100, -300);
@@ -985,14 +952,12 @@ public final class SwordCharacterExample {
         setInputConstant(clamp, "max", MAX_WALK_RATE);
         last = CharacterExample.set(event, last, "next", WALK_RATE, clamp, "out", -320, 420);
 
-        // ⚠️ The play rate above is not enough on its own, and the measurement says why: the blend
-        // space is laid out as though the walk sample travelled WALK_SPEED, and the clip's feet
-        // actually travel walkStrideSpeed — 0.83 against 1.6 on hf_man. Whatever is left over comes
-        // out as the planted foot sliding over the ground, 1.3 blocks a second of it at a walk, which
-        // is above the speed Foot Placement will plant a foot at, so on flat ground it never planted
-        // one at all (doc 36 §9.6). Stride Warping takes the rest: the stride is scaled by the body's
-        // speed over what the animation covers at the rate it is being played, and the feet cover the
-        // ground. Raising the play rate instead would keep the cadence of a sprint on a walk.
+        // The play rate above is not enough on its own: the blend space is laid out as though the walk sample
+        // travelled WALK_SPEED, and the clip's feet actually travel walkStrideSpeed (1.0 against 1.6 on hf_man). The
+        // rest came out as the planted foot sliding, 1.3 blocks a second of it at a player's walk, above the speed
+        // Foot Placement plants a foot at, so on flat ground it never planted one (doc 36 §9.6). Stride Warping takes
+        // the rest: the stride is scaled by the body's speed over what the animation covers at the rate it is played.
+        // Raising the play rate instead would put a sprint's cadence on a walk.
         NodeModel animationSpeed = addNode(event, MultiplyNode.class, new Vector2f(-620, 500));
         wire(event, clamp, "out", animationSpeed, "in1");
         setInputConstant(animationSpeed, "in2", walkStrideSpeed);
@@ -1002,14 +967,9 @@ public final class SwordCharacterExample {
         last = CharacterExample.set(event, last, "next", STRIDE_SCALE, stride, "out", -320, 500);
 
         /*
-         * ⭐ Direction, as Unreal's "Calculate Direction" gives it.
-         *
-         * ⚠️⚠️⚠️ This was the THIRD hand-built copy of the same six nodes — CharacterExample and
-         * WitheredExample had the other two — and all three built the facing vector as
-         * {@code (+sin, cos)} where Minecraft's is {@code (−sin, cos)}. Fixing two of them and
-         * running their scenarios left this one untouched and still wrong, which is the argument
-         * for the node in one sentence: arithmetic copied three times is arithmetic that is wrong
-         * three times, and right in however many places somebody remembered to go back to.
+         * Direction, as Unreal's "Calculate Direction" gives it: the node, not hand-built arithmetic. Three
+         * hand-built copies once all built the facing vector as (+sin, cos) where Minecraft's is (−sin, cos), and
+         * fixing two left the third wrong.
          */
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 590));
         setOption(getFacing, "var", FACING);
@@ -1018,14 +978,10 @@ public final class SwordCharacterExample {
         NodeModel wrapped =
                 CharacterExample.direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up, -620, 590);
         last = CharacterExample.set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 620);
-        // ⚠️ The same number under a second name, off the SAME node: DIRECTION is what a strafe set
-        // blends on and LOCOMOTION_ANGLE is what Orientation Warping turns the lower body by, so
-        // this file writes both and each variant reads one. Written for both variants, read by one —
-        // on the ordinary character the mover turns the body to face its travel, so it sits at zero
-        // and the warp does nothing, which is the honest reading rather than a bug to hide.
-        //
-        // ⚠️⚠️ A second Calculate Direction here would be the fourth hand-built copy this file's
-        // comment above is about, with the added twist that the two could disagree.
+        // The same number under a second name, off the same node: DIRECTION is what a strafe set blends on and
+        // LOCOMOTION_ANGLE is what Orientation Warping turns the lower body by. Written for both variants, read by
+        // one; on the ordinary character the mover turns the body to face its travel, so it sits at zero and the warp
+        // does nothing. A second Calculate Direction here could disagree with the first.
         CharacterExample.set(event, last, "next", LOCOMOTION_ANGLE, wrapped, MemberNodes.RESULT, 260, 620);
     }
 
@@ -1083,14 +1039,12 @@ public final class SwordCharacterExample {
         wire(model, layered, "pose", slot, "source");
         NodeModel last = slot;
         if (!clips.set.legs().isEmpty()) {
-            // ⚠️ Stride Warping FIRST, Foot Placement after it, which is the order Unreal's own
-            // sample runs them in: the first decides how far the feet reach, the second decides what
-            // they land on. The other way round, the placement would be undone by the warp.
+            // Stride Warping first, Foot Placement after it, the order Unreal's own sample runs them in: the first
+            // decides how far the feet reach, the second what they land on. The other way round, the warp would undo
+            // the placement.
             last = addStrideWarping(model, slot, clips.set);
-            // ⚠️ Between the two, which is where Unreal's own sample puts it: how far the feet reach
-            // is decided first, then which way the lower body points, and only then what the feet
-            // land on. Warping the orientation after the placement would swing the planted feet off
-            // the ground they were just put on.
+            // between the two, where Unreal's own sample puts it: warping the orientation after the placement would
+            // swing the planted feet off the ground they were just put on
             if (strafe) {
                 last = addOrientationWarping(model, last, clips.set);
             }
@@ -1100,27 +1054,25 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * <b>Orientation Warping</b>, driven by {@link #LOCOMOTION_ANGLE}: the lower body turned onto
+     * Orientation Warping, driven by {@link #LOCOMOTION_ANGLE}: the lower body turned onto
      * the direction of travel while the spine turns back, so the one forward walk strafes.
      *
-     * <p>⚠️ <b>Manual mode, like Stride Warping and for the same reason.</b> Graph mode measures the
+     * <p>Manual mode, like Stride Warping and for the same reason: Graph mode measures the
      * angle between the animation's own root motion and the travel, and every locomotion clip here
-     * is authored in place — there is no animated direction to measure against. The event graph
-     * computes the angle instead, from the mover, with Unreal's own {@code CalculateDirection}.
+     * is authored in place. The event graph computes the angle instead, from the mover, with Unreal's own
+     * {@code CalculateDirection}.
      *
-     * <p>⚠️⚠️ <b>{@code rootBone} is named rather than left empty.</b> Empty means joint 0, which is
-     * what Unreal does and is right for a rig with one root; hf_man has several top-level bones and
-     * the first of them is a helper nobody is skinned to. Left empty here the warp would turn that
-     * helper and report success (doc 36 §9.16).
+     * <p>{@code rootBone} is named rather than left empty. Empty means joint 0, as in Unreal, which is right for a rig
+     * with one root; hf_man has several top-level bones and the first is a helper nobody is skinned to, so the warp
+     * would turn that helper and report success (doc 36 §9.16).
      */
     private static NodeModel addOrientationWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
         NodeModel warp = addNode(model, OrientationWarpingEditorNode.class, new Vector2f(-310, 220));
         setOption(warp, "rootBone", BoneName.of(set.pelvisBone()));
         setOption(warp, "ikFootRootBone", BoneName.of(set.pelvisBone()));
-        // ⚠️ This one turns the pelvis, the spine and both IK markers — every bone a full-body
-        // montage claims — so it hands them over like the other three controls do. Left out, an
-        // attack played while strafing keeps having its legs pulled onto the travel direction
-        // underneath it, which is doc 36 §9.14 all over again on a second prefab.
+        // this one turns the pelvis, the spine and both IK markers — every bone a full-body montage claims — so it
+        // hands them over like the other three controls do; left out, an attack played while strafing has its legs
+        // pulled onto the travel direction underneath it (doc 36 §9.14 again)
         handOverTheLegsToFullBodyMontages(warp);
         // Root → Torso → Chest: the two bones above the pelvis share one whole counter-turn, so the
         // chest ends up facing the camera however far the hips came round
@@ -1155,7 +1107,7 @@ public final class SwordCharacterExample {
      * Stride Warping, driven by {@link #STRIDE_SCALE}: the feet made to cover the ground the body
      * covers, at the cadence the walk was authored with.
      *
-     * <p>⚠️ <b>Manual mode</b>, not Graph. Graph mode divides the body's speed by the animation's own
+     * <p>Manual mode, not Graph. Graph mode divides the body's speed by the animation's own
      * root motion speed, and every locomotion clip here is authored in place — its root motion is
      * zero, and the node would hold at a scale of 1 for ever. The event graph divides instead, by a
      * number measured off the clip ({@link SwordSet#walkStrideSpeed()}).
@@ -1163,18 +1115,16 @@ public final class SwordCharacterExample {
     private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
         NodeModel warp = addNode(model, StrideWarpingEditorNode.class, new Vector2f(800, 320));
         setOption(warp, "pelvisBone", BoneName.of(set.pelvisBone()));
+        handOverTheLegsToFullBodyMontages(warp);
         // Unreal's own clamp on the scale: a body going faster than these assets can cover ends up
         // with a long stride rather than the splits, and the rest stays visible as sliding
-        handOverTheLegsToFullBodyMontages(warp);
         setOption(warp, "strideScaleModifier/clampResult", true);
-        // ⚠️ Never narrower than authored. SPEED is 0 while the character stands, and a ratio of
-        // 0 clamped to a half would pull both feet towards the middle of a stance that is not
-        // striding at all — a character standing to attention with its ankles together.
+        // Never narrower than authored. SPEED is 0 while the character stands, and a ratio of 0 clamped to a half
+        // would pull both feet towards the middle of a stance — a character standing to attention, ankles together.
         setOption(warp, "strideScaleModifier/clampMin", 1f);
-        // 2, measured: a player walks at 4.3 blocks a second and this walk covers 0.83 × the play
-        // rate, which at the rate the blend space asks for wants 1.93. Clamped lower than that and
-        // the difference stays on the floor as sliding; the right answer is a run clip, not a wider
-        // clamp, and doc 36 §9.9 says so
+        // 2: a player walks at 4.3 blocks a second, and at the play rate the event graph gives that the walk wants
+        // WALK_SPEED / walkStrideSpeed, 1.6 on hf_man. Clamped lower and the difference stays on the floor as
+        // sliding; past it the right answer is a run clip, not a wider clamp (doc 36 §9.9)
         setOption(warp, "strideScaleModifier/clampMax", 2f);
         StringBuilder feet = new StringBuilder();
         for (SwordSet.LegBones leg : set.legs()) {
@@ -1212,10 +1162,10 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * Unreal's foot IK in its own shape (doc 36 §3.1): a <b>Foot Placement</b> after the full-body
+     * Unreal's foot IK in its own shape (doc 36 §3.1): a Foot Placement after the full-body
      * slot finds the ground under each foot, holds a planted foot where it landed and drops or
      * raises the pelvis so the legs can reach — writing the IK markers and the pelvis — and a
-     * <b>Leg IK</b> after it bends each leg onto its marker. On hf_man a leg is a thigh and a shin
+     * Leg IK after it bends each leg onto its marker. On hf_man a leg is a thigh and a shin
      * with the marker at the shin's tail, so both nodes name the shin as the lower bone
      * ({@link SwordSet.LegBones}). The speed that decides a plant is measured off the pose
      * ({@code Graph}): these clips carry no speed curves.
@@ -1238,10 +1188,10 @@ public final class SwordCharacterExample {
             ik.ikFootBone = BoneName.of(leg.marker());
             ik.fkFootBone = BoneName.of(leg.marker());
             ik.lowerBone = BoneName.of(leg.shin());
-            // ⚠️ The knee's hinge, so the solver remembers which way the knee bends through the
-            // frames the leg is too straight to say (heel strike): hf_man's thighs keep their local X
-            // on the model's X in the bind pose, and the knee swings about it. Without it a straight
-            // leg's noise picks the bend, and a knee that lands bent backwards is what that looks like.
+            // The knee's hinge, so the solver remembers which way the knee bends through the frames the leg is too
+            // straight to say (heel strike): hf_man's thighs keep their local X on the model's X in the bind pose, and
+            // the knee swings about it. Without it a straight leg's noise picks the bend, and a knee lands bent
+            // backwards.
             ik.hingeRotationAxis = BoneAxis.X;
             if (!placed.isEmpty()) {
                 placed.append(RowListOption.SEPARATOR);
@@ -1254,14 +1204,11 @@ public final class SwordCharacterExample {
         wire(model, source, "pose", feet, "source");
         NodeModel legs = addNode(model, LegIKEditorNode.class, new Vector2f(1260, 160));
         setOption(legs, "legs", bent.toString());
-        // ⚠️⚠️⚠️ Leg IK hands the legs over too, and it is the one that MATTERS. Stride Warping and
-        // Foot Placement decide where a foot should be; this node is what actually turns the thigh
-        // and the shin to put it there. Left at full alpha while the other two faded out, it went
-        // on bending both legs onto the IK marker bones every frame of an attack — and with Foot
-        // Placement no longer writing those markers, the markers held whatever the attack clip
-        // animated them to, which on hf_man is not the foot. That is the legs deforming and flying
-        // about during a light attack: the user reported it after I had called this fixed, because
-        // the check I wrote asked the two nodes I had wired whether they were wired.
+        // Leg IK hands the legs over too, and it is the one that matters: Stride Warping and Foot Placement decide
+        // where a foot should be, this node turns the thigh and the shin to put it there. Left at full alpha while the
+        // other two faded out, it bent both legs onto the IK markers every frame of an attack, and with Foot
+        // Placement no longer writing them the markers held whatever the attack clip animated them to, which on
+        // hf_man is not the foot: the legs deforming and flying about during a light attack, as the user reported.
         handOverTheLegsToFullBodyMontages(legs);
         wire(model, feet, "pose", legs, "source");
         return legs;
@@ -1302,20 +1249,15 @@ public final class SwordCharacterExample {
      * The blend space on the ground, and — when the set has both halves of a jump — going up and
      * coming down.
      *
-     * <p><b>Two air states, and no landing state at all</b>, because that is what the clips are: the
-     * set's pair is "up" and "down" ({@link SwordSet#HF_MAN}), a rise and a descent. Neither of them
-     * is a recovery, so the moment the feet touch, the ground blend space takes over.
+     * <p>Two air states and no landing state, because that is what the clips are: the set's pair is "up" and "down"
+     * ({@link SwordSet#HF_MAN}), a rise and a descent. Neither is a recovery, so the moment the feet touch, the ground
+     * blend space takes over. Played after touchdown (a state entered on {@code Grounded} and held for 70% of the
+     * clip), the descent left the body on the floor for the better part of a second still falling, unable to walk out
+     * of it: "it landed and the jump is still playing". A landing recovery needs a clip that is one.
      *
-     * <p>⚠️⚠️ <b>It used to play the descent <i>after</i> touchdown</b> — the "down" clip was wired
-     * into a state called {@code ArmedLand} that the machine entered on {@code Grounded} and held for
-     * 70% of the clip. So the body stood on the floor for the better part of a second still falling
-     * through the air, and could not walk out of it: exactly the "it landed and the jump is still
-     * playing" this is here to stop. A landing recovery is a real thing to have, but it needs a clip
-     * that <i>is</i> one; inventing it out of the descent is worse than not having one.
-     *
-     * <p>⚠️ <b>Order is priority</b> (the first rule whose condition holds wins), and each state has
-     * its "I am back on the ground" rule <b>first</b>: a one-block hop that touches down during the
-     * rise must not have to finish rising, and a descent must not wait for anything at all.
+     * <p>Order is priority (the first rule whose condition holds wins), and each state has its "back on the ground"
+     * rule first: a one-block hop that touches down during the rise must not have to finish rising, and a descent
+     * must not wait for anything at all.
      */
     private static void buildArmedMachine(
             AnimStateMachineGraphModel sm, Clips clips, String armedSpaceRef, boolean jumpStates) {
@@ -1331,20 +1273,19 @@ public final class SwordCharacterExample {
 
         CharacterExample.boolRule(sm, ground, rising, GROUNDED, false, 0.15f);
 
-        // ⚠️ Back on the ground FIRST: a one-block hop touches down before the rise is over, and this
-        // rule has to beat every reason to stay in the air.
+        // back on the ground first: a one-block hop touches down before the rise is over, and this rule has to beat
+        // every reason to stay in the air
         CharacterExample.boolRule(sm, rising, ground, GROUNDED, true, 0.12f);
-        // ⚠️⚠️ The <b>vertical speed</b>, not {@code Falling}: our {@code Falling} is Unreal's
-        // {@code MOVE_Falling} — the whole airborne mode, true on the way up as well — so a rule on it
-        // would hand over to the descent on the frame the jump started. A little below zero rather
-        // than at it, so the apex does not flicker between the two.
+        // The vertical speed, not Falling: our Falling is Unreal's MOVE_Falling, the whole airborne mode, true on the
+        // way up as well, so a rule on it would hand over to the descent on the frame the jump started. A little
+        // below zero rather than at it, so the apex does not flicker between the two.
         floatRule(sm, rising, falling, VERTICAL_SPEED, false, -0.05f, 0.15f);
         // and if the rise runs out while the body is still going up, hand over anyway rather than
         // holding the last frame of a take-off for the rest of the flight
         CharacterExample.exitTimeRule(sm, rising, falling, 0.9f, 0.15f);
 
-        // ⚠️ 0.12 s, not the 0.15 everything else uses: this is the one blend the player is looking
-        // straight at when they ask why the character is still in the air.
+        // 0.12 s, not the 0.15 everything else uses: this is the one blend the player is looking straight at when
+        // they ask why the character is still in the air
         CharacterExample.boolRule(sm, falling, ground, GROUNDED, true, 0.12f);
     }
 
@@ -1402,24 +1343,20 @@ public final class SwordCharacterExample {
             root.removeComponent(imported);
         }
         graph.setBlueprintRef(blueprintRef);
-        // ⚠️⚠️ Without this the blade cannot hit anything, and nothing on screen says why: the attack
-        // volume hangs on a joint, a joint has no place to be until something poses it, and a server
-        // poses nothing by default (doc 24 §4.6). This is the setting that gives the server the
-        // montage's own pose while a montage plays — Unreal's
-        // OnlyTickMontagesAndRefreshBonesWhenPlayingMontages, and the one an author would never guess.
+        // Without this the blade cannot hit anything, and nothing on screen says why: the attack volume hangs on a
+        // joint, a joint has no place to be until something poses it, and a server poses nothing by default (doc 24
+        // §4.6). This gives the server the montage's own pose while a montage plays — Unreal's
+        // OnlyTickMontagesAndRefreshBonesWhenPlayingMontages, and the setting an author would never guess.
         graph.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        // ⭐⭐⭐ The turn generator slot, filled — Unreal's UWalkingMode::TurnGenerator, and this is
-        // the example that shows what it is for. A body that faces where it is going turns a lot,
-        // and the default rule turns it at a flat rate and stops dead on arrival; an exact damped
-        // spring covers a fixed share of what is left every second, so the turn starts quickly and
-        // eases in. On a character whose whole feel is its weight, that difference is the feature.
-        //
-        // ⚠️ Authored here rather than left empty. A slot no example fills is a slot an author does
-        // not know exists, and the Inspector row that picks one (TurnGeneratorRows) has nothing to
-        // show them what a filled one looks like.
+        // The turn generator slot, filled (Unreal's UWalkingMode::TurnGenerator), in the example that shows what it
+        // is for. A body that faces where it is going turns a lot, and the default rule turns it at a flat rate and
+        // stops dead on arrival; an exact damped spring covers a fixed share of what is left every second, so the
+        // turn starts quickly and eases in. On a character whose whole feel is its weight, that is the feature. And a
+        // slot no example fills is one an author does not know exists: the Inspector row that picks one
+        // (TurnGeneratorRows) would have nothing to show what a filled one looks like.
         ExactDampedTurnGenerator easing = new ExactDampedTurnGenerator();
         easing.halfLifeSeconds = 0.12f;
         var walking = mover.findMode(MovementModes.WALKING, WalkingMode.class);
@@ -1444,9 +1381,9 @@ public final class SwordCharacterExample {
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
-        // ⚠️ A second one, which is what the component allows several of for: the combat keys are only
-        // live behind the shoulder and take vanilla's mouse with them while they are — see
-        // SwordInputExample.combat. One context could not say that about half its bindings.
+        // a second one, which is what the component allows several of for: the combat keys are only live behind the
+        // shoulder and take vanilla's mouse with them while they are — see SwordInputExample.combat. One context
+        // could not say that about half its bindings.
         InputContextComponent combat = new InputContextComponent();
         combat.setContextRef(input.combatContextRef());
         root.addComponent(combat);
@@ -1482,17 +1419,15 @@ public final class SwordCharacterExample {
     static final float BLADE_REACH = 0.9f;
 
     /**
-     * <b>The blade's attack volume</b> (doc 32 §3.8): an {@code es:attack} sphere on the weapon
+     * The blade's attack volume (doc 32 §3.8): an {@code es:attack} sphere on the weapon
      * joint. This is what the Damage Window sweeps, and the only thing on the prefab that makes the
      * character able to hurt anything.
      *
-     * <p>⚠️ <b>A sphere, not a capsule down the blade, and that is a stated compromise.</b> A capsule
-     * has an axis, and which of {@code Tool_R}'s local axes this export's katana runs along is a fact
-     * about the model that nothing here has measured — a wrong guess is a hit box at right angles to
-     * the sword, which looks like the whole system is broken. A sphere cannot be wrong about it. The
-     * cost is that it reaches as far behind the hand as in front, so it is sized to the blade's
-     * <i>reach</i> ({@value #BLADE_REACH} of a block) rather than to the blade. Open the prefab, look
-     * at the gizmo, and give it a capsule and an offset — that is an Inspector edit, not a code one.
+     * <p>A sphere, not a capsule down the blade, as a stated compromise. A capsule has an axis, and which of
+     * {@code Tool_R}'s local axes this export's katana runs along is a fact nothing here has measured — a wrong guess
+     * is a hit box at right angles to the sword, which looks like the whole system is broken. The cost is that it
+     * reaches as far behind the hand as in front, so it is sized to the blade's reach ({@value #BLADE_REACH} of a
+     * block). A capsule and an offset are an Inspector edit on the prefab, not a code one.
      *
      * <p>The volume is on the joint object itself, so the pose carries it: while a montage plays the
      * server evaluates that pose ({@link #buildPrefab}) and the volume is where the animation put it.
@@ -1510,7 +1445,7 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * <b>The rig this character runs on</b>: the imported skeleton, plus
+     * The rig this character runs on: the imported skeleton, plus
      * {@value #UPPER_BODY_PROFILE} — written as {@code <name>Rig} so a re-export of the model cannot
      * take the table with it (see {@link #UPPER_BODY_PROFILE}).
      *

@@ -9,9 +9,9 @@ import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The snow-parting blade's combo graph</b> (doc 57 §11) — every move it has and every way from one to the next, as
- * data: which clip a move plays, which press asks for it, what the body has to hold for it, and where in the move before
- * the press has to come.
+ * The snow-parting blade's combo graph (doc 57 §11) — every move it has and every way from one to the next, as data:
+ * which clip a move plays, which press asks for it, what the body has to hold for it, and where in the move before the
+ * press has to come.
  *
  * <pre>
  *   move                  input                              plays
@@ -28,37 +28,34 @@ import org.jetbrains.annotations.Nullable;
  *     still held after anything cut it                  straight back into the loop — no parry without a press
  * </pre>
  *
- * <h2>One ability, one graph</h2>
- *
- * <p>Every move is a box of one combo graph, run by one ability ({@code SnowSwordExample}, "Moves"); every way on is an
- * arrow ({@link #WAYS}): pressed while its move's window is open, with what the body holds meeting its requirements, the
- * combo goes on — at the move's cancel point (a Combo Cancel Point on its montage, at {@link Move#committedUntil}), or
- * past it at once. The block and the three reactions to a blow are abilities of their own.
+ * <p>One ability, one graph. Every move is a box of one combo graph, run by one ability ({@code SnowSwordExample},
+ * "Moves"); every way on is an arrow ({@link #WAYS}): pressed while its move's window is open, with what the body holds
+ * meeting its requirements, the combo goes on — at the move's cancel point (a Combo Cancel Point on its montage, at
+ * {@link Move#committedUntil}), or past it at once. The block and the three reactions to a blow are abilities of their
+ * own.
  *
  * <ul>
- *   <li><b>A chain</b> goes on in its stage's {@link #NEXT} window — from the stage's last blow to a moment past its
- *       cancel point (user's words, 2026-10-03: "连击的区间…是造成伤害的附近的区域"). A press before it is dropped; one
- *       after it starts the chain over, from the entry.</li>
- *   <li><b>Another string</b>, pressed during a move that has no way of its own for that press, goes on from the entry at
- *       the move's cancel point: the swing is finished, then the other string starts.</li>
- *   <li><b>A chain's last stage</b> holds its finishing tag while it plays, which the chain's first way from the entry
+ *   <li>A chain goes on in its stage's {@link #NEXT} window — from the stage's last blow to a moment past its cancel
+ *       point (user's words, 2026-10-03: "连击的区间…是造成伤害的附近的区域"). A press before it is dropped; one after it
+ *       starts the chain over, from the entry.
+ *   <li>Another string, pressed during a move that has no way of its own for that press, goes on from the entry at the
+ *       move's cancel point: the swing is finished, then the other string starts.
+ *   <li>A chain's last stage holds its finishing tag while it plays, which the chain's first way from the entry
  *       refuses: a press then starts nothing until it has played out or been walked out of (user's words, 2026-10-03:
- *       "应该打完了4后才能再触发（至少也要取消了后摇后）") — the other strings follow it as ever.</li>
- *   <li><b>R</b> is the frost night slash where {@link #R1_READY} is held — over the charge's wind-up, cutting it at once
- *       (an immediate way on), and for {@value #COUNTER_SECONDS} s after a parry — and the heavy chain elsewhere.</li>
- *   <li><b>The third war art</b> is s3, or s3s while {@link #HOT_BLOOD} is held.</li>
+ *       "应该打完了4后才能再触发（至少也要取消了后摇后）") — the other strings follow it as ever.
+ *   <li>R is the frost night slash where {@link #R1_READY} is held — over the charge's wind-up, cutting it at once (an
+ *       immediate way on), and for {@value #COUNTER_SECONDS} s after a parry — and the heavy chain elsewhere.
+ *   <li>The third war art is s3, or s3s while {@link #HOT_BLOOD} is held.
  * </ul>
  *
- * <h2>What cuts a move</h2>
+ * <p>What cuts a move. The block cuts a left-button or R move at once, and waits for a side-button move or the slash to
+ * reach its cancel point: those montages carry an Interruptible Window over the rest of the move, from the cancel point
+ * on, that lets the block in (doc 57 §4.3) — pressed before it, the block waits for it
+ * ({@link #BLOCK_BUFFER_SECONDS}). A move pressed during a parry's deflection or a knock back's slide waits for it the
+ * same way: the reaction's montage lets the moves in once it is over ({@link #MOVE_BUFFER_SECONDS}).
  *
- * <p>The block cuts a left-button or R move at once, and waits for a side-button move or the slash to reach its cancel
- * point: those montages carry an Interruptible Window over the rest of the move, from the cancel point on, that lets the
- * block in (doc 57 §4.3) — pressed before it, the block waits for it ({@link #BLOCK_BUFFER_SECONDS}). A move pressed during
- * a parry's deflection or a knock back's slide waits for it the same way: the reaction's montage lets the moves in once it
- * is over ({@link #MOVE_BUFFER_SECONDS}).
- *
- * <p>⭐ A stage's cancel point is the frame the <b>next stage begins from</b> — measured off the file, as the queen's
- * were: {@code a2}'s first frame is {@code a1}'s pose at 0.817 s (6° at the most over the 26 joints), {@code a3}'s is
+ * <p>A stage's cancel point is the frame the next stage begins from — measured off the file, as the queen's were:
+ * {@code a2}'s first frame is {@code a1}'s pose at 0.817 s (6° at the most over the 26 joints), {@code a3}'s is
  * {@code a2}'s at 0.667 (exact); {@code h2}, {@code h3} and {@code h4} begin from {@code h1} at 0.783, {@code h2} at
  * 0.833 and {@code h3} at 0.600; {@code s3} from {@code s2} at 1.000 (exact). Where nothing was drawn to follow —
  * {@code a3} into {@code a4}, {@code s1} into {@code s2}, {@code s2} into {@code s3s}, which begin from the idle — it is
@@ -80,7 +77,7 @@ public final class SnowSwordMoves {
     /** The back side button, held: the special. */
     public static final String SPECIAL = "event.snow.special";
     /**
-     * <b>The player is asking to move</b> — sent every frame the move keys are held, and heard by the block as it is
+     * The player is asking to move — sent every frame the move keys are held, and heard by the block as it is
      * lowered, which ends itself. A move walks out of its recovery by its montage's Input Lock Window instead
      * ({@code ComboGraphs.lockWindow}), whoever asks it to move.
      */
@@ -111,7 +108,7 @@ public final class SnowSwordMoves {
     public static final String KNOCKED_COMMITTED = FIRM_COMMITTED + ".knocked";
     /** A knock back's committed window: the slide. */
     public static final String KNOCKED_BACK = KNOCKED_COMMITTED + ".back";
-    /** <b>A block waiting behind something firm</b> — its place in the queue ({@code ComboGraphs.waitBehind}). */
+    /** A block waiting behind something firm — its place in the queue ({@code ComboGraphs.waitBehind}). */
     public static final String REACTION_WAITING = COMMITTED + ".reaction";
 
     /** Held from the play until the reaction's own committed window has opened — see {@code AresMoves.startingTag}. */
@@ -120,8 +117,8 @@ public final class SnowSwordMoves {
     }
 
     /**
-     * <b>A chain's last stage is playing</b> — held by its move for as long as it plays, the recovery included, and
-     * refused by the chain's way from the entry: a press during the finisher is dropped; the chain starts again once the
+     * A chain's last stage is playing — held by its move for as long as it plays, the recovery included, and refused
+     * by the chain's way from the entry: a press during the finisher is dropped; the chain starts again once the
      * finisher has played out or been walked out of.
      */
     public static final String LIGHT_FINISHING = "state.snow.chain.light.finishing";
@@ -130,8 +127,8 @@ public final class SnowSwordMoves {
     public static final String SKILL_FINISHING = "state.snow.chain.skill.finishing";
 
     /**
-     * <b>R is the frost night slash now</b> — the parent of the two windows that make it so, which the slash's ways need
-     * and the heavy chain's refuse (a tag requirement matches what is under it).
+     * R is the frost night slash now — the parent of the two windows that make it so, which the slash's ways need and
+     * the heavy chain's refuse (a tag requirement matches what is under it).
      */
     public static final String R1_READY = "state.snow.r1_ready";
     /** Over the light charge's wind-up ({@code charging}). */
@@ -145,7 +142,7 @@ public final class SnowSwordMoves {
     /** How long after a parry R is the slash. */
     public static final float COUNTER_SECONDS = 0.8f;
 
-    /** <b>Hot blood</b> (热血难凉) — held while the special's effect lasts: the third war art is s3s. */
+    /** Hot blood (热血难凉) — held while the special's effect lasts: the third war art is s3s. */
     public static final String HOT_BLOOD = "state.snow.hot_blood";
     /** How long it lasts after the special, and from the start again when the special is cast again. */
     public static final float HOT_BLOOD_SECONDS = 30f;
@@ -169,8 +166,8 @@ public final class SnowSwordMoves {
     // ---- the combo windows ----
 
     /**
-     * <b>A press now is the next stage</b>: from the stage's last blow ({@link Move#chainOpens}) to {@link #CHAIN_GRACE}
-     * past its cancel point. Before it a press is dropped; after it, the chain is over and the press starts it again
+     * A press now is the next stage: from the stage's last blow ({@link Move#chainOpens}) to {@link #CHAIN_GRACE} past
+     * its cancel point. Before it a press is dropped; after it, the chain is over and the press starts it again
      * ({@link #LATE_PRESS}).
      */
     public static final String NEXT = "next";
@@ -198,9 +195,9 @@ public final class SnowSwordMoves {
     /** The block's input id — the one grant in the set a key drives directly, because it has to hear the key go up. */
     public static final int BLOCK_INPUT = 1;
     /**
-     * <b>The block raised again, with no press</b> — the key held through something that cut it — on an input id of its
-     * own: it goes straight into the loop, past the opening, so only a press opens a parry ("a blow within a quarter
-     * second <i>after pressing</i>").
+     * The block raised again, with no press — the key held through something that cut it — on an input id of its own:
+     * it goes straight into the loop, past the opening, so only a press opens a parry ("a blow within a quarter second
+     * after pressing").
      */
     public static final int BLOCK_HELD_INPUT = 2;
     /**
@@ -236,9 +233,9 @@ public final class SnowSwordMoves {
     }
 
     /**
-     * <b>The animations the file has that are not moves</b> — eight leftovers of an earlier export, two STEP keys
-     * each (a pose held, not an animation): the combat walk, run, jump and fall under their old names. Left out of
-     * the import, so the library lists only what the character plays.
+     * The animations the file has that are not moves — eight leftovers of an earlier export, two STEP keys each (a pose
+     * held, not an animation): the combat walk, run, jump and fall under their old names. Left out of the import, so
+     * the library lists only what the character plays.
      */
     public static final List<String> LEFTOVER_CLIPS = List.of(
             "横刀_向前战斗移动__b_fight_run", "横刀_向右战斗移动__b_fight_run_r",
@@ -253,21 +250,20 @@ public final class SnowSwordMoves {
         SKILL
     }
 
-    /** <b>One stretch of the montage in which the blade swings</b> — an Attack Window over it. Seconds into the montage. */
+    /** One stretch of the montage in which the blade swings — an Attack Window over it. Seconds into the montage. */
     public record Blow(float from, float to) {}
 
     /**
-     * <b>Where one of a move's blows meets what is in front of it</b>: the moment its blade's tip is furthest out
-     * ahead of the body within the blow, montage seconds, and how far out that is, blocks — measured off the file in
-     * the rig's own space ({@code .claude-tmp/ss/ss_contact.py}, "FURTHEST": the tip of the blade, 1.26 units up
-     * {@code Tool_R}, against the root — the hips — across the ground). A blow whose blade never comes out in front (a
-     * draw behind the body, a recovery) has none.
+     * Where one of a move's blows meets what is in front of it: the moment its blade's tip is furthest out ahead of the
+     * body within the blow, montage seconds, and how far out that is, blocks — measured off the file in the rig's own
+     * space (the tip of the blade, 1.26 units up {@code Tool_R}, against the root — the hips — across the ground). A
+     * blow whose blade never comes out in front (a draw behind the body, a recovery) has none.
      *
      * <p>A warp window ends at each ({@code SnowSwordExample.writeMoveMontage}): Unreal's Motion Warping brings the
      * body to its target by the end of a window and plays what follows as drawn, so one window per blow puts the body
-     * in reach as each blow comes round — where one window to the last blow brought it there only after the first had
-     * gone by (the war art's body was still two blocks short as it swung, 2026-10-03), and one to the first let a dash
-     * that goes on after it carry the body past what it was aimed at.
+     * in reach as each blow comes round. One window to the last blow brought it there only after the first had gone by
+     * (the war art's body was still two blocks short as it swung), and one to the first let a dash that goes on after
+     * it carry the body past what it was aimed at.
      */
     public record Contact(float at, float reach) {}
 
@@ -412,8 +408,8 @@ public final class SnowSwordMoves {
         }
 
         /**
-         * <b>Where its {@link #NEXT} window opens</b>, montage seconds: at its last blow — the next press counts only once
-         * the blade is landing, not from the stage's first frame (user's words, 2026-10-03: "连击的区间有点太快了，现在似乎是
+         * Where its {@link #NEXT} window opens, montage seconds: at its last blow — the next press counts only once the
+         * blade is landing, not from the stage's first frame (user's words, 2026-10-03: "连击的区间有点太快了，现在似乎是
          * 一开始就连击，我觉的是造成伤害的附近的区域"). A press before it is dropped. {@link #CHAIN_OPEN} for a move with no
          * blows.
          */
@@ -445,9 +441,9 @@ public final class SnowSwordMoves {
         }
 
         /**
-         * <b>Where the move should have arrived by first</b>, montage seconds: its first {@link Contact} — the end of
-         * its first warp window, and how far its travel is read to for where it would land. A move with no contact
-         * measured: the end of its first blow.
+         * Where the move should have arrived by first, montage seconds: its first {@link Contact} — the end of its first
+         * warp window, and how far its travel is read to for where it would land. A move with no contact measured: the
+         * end of its first blow.
          */
         public float landsBy() {
             return !contacts.isEmpty()
@@ -528,13 +524,13 @@ public final class SnowSwordMoves {
     public static final float CHARGING_LENGTH = 0.9667f;
 
     /**
-     * <b>The moves.</b> Every time is seconds into the move's own montage, measured off the file
-     * ({@code .claude-tmp/ss}): the blade windows are where the blade's tip or middle moves faster than 30 blocks a
-     * second in the rig's own space, two hundredths either side, gaps under a tenth closed, slivers dropped — and, for
-     * the two moves whose strike is not a swing, where it travels: h3 is a thrust carried 2.3 blocks by the body, and
-     * x1 a draw that snaps from one pose to the next in a single frame (its keys step), which no speed over a frame
-     * shows. The ends are where the pose is back in the stance; most clips spend seconds getting there — the blade
-     * flourished and brought back to the guard — and then hold the idle.
+     * The moves. Every time is seconds into the move's own montage, measured off the file: the blade windows are where
+     * the blade's tip or middle moves faster than 30 blocks a second in the rig's own space, two hundredths either
+     * side, gaps under a tenth closed, slivers dropped — and, for the two moves whose strike is not a swing, where it
+     * travels: h3 is a thrust carried 2.3 blocks by the body, and x1 a draw that snaps from one pose to the next in a
+     * single frame (its keys step), which no speed over a frame shows. The ends are where the pose is back in the
+     * stance; most clips spend seconds getting there — the blade flourished and brought back to the guard — and then
+     * hold the idle.
      */
     public static final List<Move> MOVES = List.of(
             // ---- the light chain ----
@@ -628,9 +624,9 @@ public final class SnowSwordMoves {
                     .reaching(0.333f, 1.53f, 0.883f, 1.37f)
                     .finishing(SKILL_FINISHING),
             move("Special", "x1", 5.53f, Kind.SKILL, SPECIAL, 1.60f, false, MOVE_BLEND_IN, SPECIAL_DAMAGE)
-                    // ⚠️ the second window runs to 1.30, past where its travel slows (1.22): the blade comes round in
+                    // the second window runs to 1.30, past where its travel slows (1.22): the blade comes round in
                     // front of the body 1.20 to 1.30, in the rig's own space, which a speed measured over a frame of
-                    // keys that step does not show (2026-10-03, ss_contact.py)
+                    // keys that step does not show
                     .striking(0.52f, 0.68f, 1.05f, 1.30f)
                     // a draw: the blade is behind the body through the first window and gone from the rig after it, so
                     // only the second meets anything in front
@@ -650,7 +646,7 @@ public final class SnowSwordMoves {
     // ---- the ways on ----
 
     /**
-     * <b>One way on</b> — an arrow of the graph.
+     * One way on — an arrow of the graph.
      *
      * @param from      the move it leaves, or null for the entry
      * @param input     the press that takes it
@@ -701,7 +697,7 @@ public final class SnowSwordMoves {
     }
 
     /**
-     * <b>The ways on</b>, in the graph's order — a move's ways for one press are tried in it. A press of another string's
+     * The ways on, in the graph's order — a move's ways for one press are tried in it. A press of another string's
      * key goes on from the entry's at the move's cancel point; one of a move's own keys that no window of its own takes is
      * nothing, until its windows and its cancel point are past — then what {@link #LATE_PRESS} says (the combo's rule,
      * {@code ComboRules}).
@@ -745,7 +741,7 @@ public final class SnowSwordMoves {
             way("Skill2", SKILL, "Skill3").in(NEXT).ignoring(HOT_BLOOD));
 
     /**
-     * <b>What a move's own key does once its windows are past</b> — every other move's nothing, playing out: a chain's
+     * What a move's own key does once its windows are past — every other move's nothing, playing out: a chain's
      * stage pressed after its next window starts the chain over from the entry; the charge, the special and the slash
      * pressed again once their swing is spent start over (the user, 2026-10-31: 不算 / 回入口 / 自身).
      */
@@ -777,13 +773,13 @@ public final class SnowSwordMoves {
     public static final String AIM_FACE = "Face";
     /**
      * And the one the way a movement key asks is set as, when nothing is found that way: the point the move would land
-     * at, and the key's way as the facing there. ⚠️ Its own name because its window turns to the target's facing and
-     * not toward the point: the body ends its travel <i>on</i> the point, where the way to it has no direction — the
-     * dash left ended 42° off left facing it.
+     * at, and the key's way as the facing there. Its own name because its window turns to the target's facing and not
+     * toward the point: the body ends its travel on the point, where the way to it has no direction — the dash left
+     * ended 42° off left facing it.
      */
     public static final String AIM_WAY = "Way";
     /**
-     * How far from <b>where a move would land</b> a target is looked for, blocks — its own travel to its first blow's
+     * How far from where a move would land a target is looked for, blocks — its own travel to its first blow's
      * contact ({@link Move#landsBy}), laid along the movement key or the body's facing. A light swing that barely steps
      * looks in front of the body; the side button's war art, flying six blocks, looks six blocks out (user's words,
      * 2026-10-03: "以本来要飞到的目的地为原点附近范围内的做root wraping").
@@ -827,7 +823,7 @@ public final class SnowSwordMoves {
     public static final String BLOCK_HIT = "hit";
 
     /**
-     * <b>The two parries</b>, by turns, in the order the parried event's magnitude counts them: {@code parry1} and
+     * The two parries, by turns, in the order the parried event's magnitude counts them: {@code parry1} and
      * {@code parry2}, the blade swept to one side and then the other. Both deflect at a tenth of a second and slide
      * back a block and a half ({@value #PARRY_SLIDE} s, 95% of it), then recover into the idle.
      */
@@ -838,15 +834,15 @@ public final class SnowSwordMoves {
     /** A parry's committed part: the deflection and the slide back. */
     public static final float PARRY_SLIDE = 0.25f;
 
-    /** <b>The knock back</b> — {@code parry3}: thrown five blocks back over 0.6 s, then up again. */
+    /** The knock back — {@code parry3}: thrown five blocks back over 0.6 s, then up again. */
     public static final String KNOCKED_CLIP = clip("parry3");
 
     public static final float KNOCKED_END = 2.18f;
     public static final float KNOCKED_SLIDE = 0.6f;
 
     /**
-     * <b>Every tag above, declared</b> — the example's tag table, so the editor's tag pickers and the Tags panel list
-     * them with what each one means.
+     * Every tag above, declared — the example's tag table, so the editor's tag pickers and the Tags panel list them
+     * with what each one means.
      */
     public static List<GameplayTagTable.Entry> tagTable() {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();

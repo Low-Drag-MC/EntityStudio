@@ -22,11 +22,11 @@ import net.minecraft.network.chat.Component;
 /**
  * Basic Settings — the left column's first tab, Unreal's Details-on-the-asset for an animation.
  *
- * <p>The rows fall into two kinds and the split is the point: <b>the clip's own properties</b>
- * (name, loop, padding) are edits and go through the undo stack, while <b>preview and timeline
- * settings</b> (which model to pose it on, frame rate, snapping) belong to this view and are
- * written nowhere but the file's editor segment. See {@link PreviewSubjects} for how the preview
- * subject is inferred when the clip does not say.
+ * <p>Two kinds of row. The clip's own properties (name, loop, padding) are edits and go through the undo stack.
+ * Preview and timeline settings belong to this view and never reach the clip the game loads: the preview subject
+ * and skeleton are kept in the file's editor segment (in the library sidecar for a read-only import), while frame
+ * rate and snapping last as long as the tab. See
+ * {@link PreviewSubjects} for how the preview subject is inferred when the clip does not say.
  */
 public class ClipBasicSettingsPanel extends UIElement {
 
@@ -34,12 +34,9 @@ public class ClipBasicSettingsPanel extends UIElement {
     private final ClipEditorView view;
     private final Inspector inspector = new Inspector();
     /**
-     * Rebuilds happen on the tick, never inside a configurator's own change callback.
-     *
-     * <p>Re-inspecting from inside that callback detaches the widget still on the dispatch stack,
-     * and ModularUI goes on pointing {@code focusedElement} at the detached one — every later
-     * keystroke is then swallowed with nothing reported. The blueprint editor learned this the
-     * same way.
+     * Rebuilds happen on the tick, never inside a configurator's own change callback: re-inspecting there detaches
+     * the widget still on the dispatch stack, ModularUI goes on pointing {@code focusedElement} at it, and every
+     * later keystroke is swallowed with nothing reported.
      */
     private boolean rebuildPending;
     /** Document version the rows were built from — see {@link #refresh}. */
@@ -74,10 +71,9 @@ public class ClipBasicSettingsPanel extends UIElement {
     }
 
     /**
-     * Rebuilds only when the document changed and it was <b>not</b> one of these rows that changed
-     * it — the Duration row in particular follows the content, so a keyframe dragged past the end
-     * of the clip moves it. Rebuilding on a row's own edit would tear down the field mid-keystroke;
-     * see {@link ClipEditorView#editRow}.
+     * Rebuilds only when the document changed and not through one of these rows. The Duration row in particular
+     * follows the content, so a keyframe dragged past the end of the clip moves it; rebuilding on a row's own edit
+     * would tear down the field mid-keystroke (see {@link ClipEditorView#editRow}).
      */
     public void refresh() {
         int version = state.document.version();
@@ -89,9 +85,8 @@ public class ClipBasicSettingsPanel extends UIElement {
     private IConfigurable build() {
         ClipDocument document = state.document;
         return IConfigurable.create(group -> {
-            // Clip properties: only offered when they can actually be written. A greyed-out row
-            // that looks like a control is a worse answer than not showing one — the read-only
-            // summary below says what the clip is, which is all a cache asset can honestly offer.
+            // Clip properties: only offered when they can be written. A greyed-out row that looks like a control is
+            // worse than none; the read-only summary below says what the clip is, all a cache asset can offer.
             if (state.writable) {
                 group.addConfigurator(new StringConfigurator(
                         "es.clip.name",
@@ -129,9 +124,9 @@ public class ClipBasicSettingsPanel extends UIElement {
 
                 addAdditiveRows(group, document, view);
 
-                // Reads the EFFECTIVE duration and writes the authored floor. Typing a value below
-                // the content is not refused, it simply does not take: the row snaps back on the
-                // next rebuild, which is the honest way to show "the keys decide this".
+                // Reads the effective duration and writes the authored floor. A value below the content is not
+                // refused, it simply does not take: the row snaps back on the next rebuild, showing that the keys
+                // decide this.
                 NumberConfigurator duration = new NumberConfigurator(
                         "es.clip.duration",
                         document::duration,
@@ -154,19 +149,18 @@ public class ClipBasicSettingsPanel extends UIElement {
             }
             group.addConfigurator(DetailsRows.readOnlyRow("es.clip.summary", this::summary));
 
-            // --- view settings: not the clip's, written nowhere, available read-only or not
+            // --- view settings: not read by the game, offered read-only or not
             //
-            // ⚠️ ONE subject — a Source Model, whole as imported, or a Prefab, the character as
-            // assembled — and, apart from it, the skeleton the clip is authored for when that is
-            // not the subject's own. Unreal's PreviewSkeletalMesh beside the asset's Skeleton.
+            // One subject (a Source Model, whole as imported, or a Prefab, the character as assembled) and, apart
+            // from it, the skeleton the clip is authored for when that is not the subject's own: Unreal's
+            // PreviewSkeletalMesh beside the asset's Skeleton.
             group.addConfigurator(
                     PreviewRows.subjectRow("es.preview.subject", state::previewSubject, state::setPreviewSubject));
             group.addConfigurator(PreviewRows.skeletonRow(
                     "es.clip.preview_skeleton", state::previewSkeletonRef, state::setPreviewSkeletonRef));
 
-            // ⚠️ Kept, and renamed to say what it does. The panel infers the subject on its own
-            // when the tab opens; once it has been set by hand there is otherwise no way back to
-            // that answer, and "Detect / Auto" said nothing about which direction it went.
+            // The panel infers the subject when the tab opens; once it is set by hand this is the only way back to
+            // that answer. (Named for what it does: "Detect / Auto" did not say which way it went.)
             ButtonConfigurator autoDetect = new ButtonConfigurator(
                     "es.clip.preview_auto",
                     "es.clip.preview_auto.button",
@@ -185,39 +179,33 @@ public class ClipBasicSettingsPanel extends UIElement {
             frameRate.setTips(Component.translatable("es.clip.frame_rate.tips"));
             group.addConfigurator(frameRate);
 
-            // ⚠️ forceUpdate, unlike every other row here. This is the SAME setting as the toggle on
-            // the timeline's transport bar — one field on ClipEditorState, two controls — and a
-            // checkbox that reads its supplier once at build time shows whatever it was when the tab
-            // opened while the timeline's toggle says the opposite. The rows above are deliberately
-            // not force-updated because they are typed into, and re-reading a text field mid-word
+            // forceUpdate, unlike every other row here: the same setting as the toggle on the timeline's transport
+            // bar (one field, two controls), and a checkbox reading its supplier once at build time would contradict
+            // the timeline's toggle. The rows above are not force-updated because re-reading a text field mid-word
             // destroys what is being typed; a checkbox has nothing to lose.
             BooleanConfigurator snap = new BooleanConfigurator(
                     "es.clip.snap", state::snapToFrames, state::setSnapToFrames, state.snapToFrames(), true);
             snap.setTips(Component.translatable("es.clip.snap.tips"));
-            snap.setId("es_clip_snap_setting"); // so a test can read what this row is showing
+            snap.setId("es_clip_snap_setting");
             group.addConfigurator(snap);
 
-            // ⚠️ No record checkbox here any more. It used to be the ONLY way into record mode,
-            // three tabs away from the bone it records — which is why the viewport gizmo looked
-            // broken. It now lives on the Additive Layer Track row that does the recording, where
-            // Photon and Unreal both put it.
+            // No record checkbox: there is no record mode any more. When this checkbox was the only way into it,
+            // three tabs away from the bone it records, the viewport gizmo looked broken. Keying is the Key button,
+            // as in Unreal; ours sits in the viewport header.
         });
     }
 
     /**
-     * The additive rows — Unreal's {@code AdditiveSettings} category on an Animation Sequence
-     * (doc 30 §3.2): what the poses mean, and what they are measured from.
+     * The additive rows — Unreal's {@code AdditiveSettings} category on an Animation Sequence (doc 30 §3.2): what the
+     * poses mean, and what they are measured from.
      *
-     * <p>⚠️ <b>All four, always</b> — which is also what Unreal's own Details panel does with them.
-     * Showing the base pose's clip and frame only for the modes that read them would be friendlier,
-     * and it cannot work here: {@link #refresh} deliberately does <b>not</b> rebuild when the change
-     * came from one of these rows (a rebuild mid-keystroke tears the field down under the cursor),
-     * so a row that changes which rows exist would leave the pane showing the old set until
-     * something else happened to rebuild it. The tips say which modes read which row instead.
+     * <p>All four, always, as Unreal's own Details panel shows them. Showing the base clip and frame only for the
+     * modes that read them would be friendlier but cannot work here: {@link #refresh} deliberately does not rebuild
+     * when the change came from one of these rows, so a row that changes which rows exist would leave the old set on
+     * screen until something else rebuilt it. The tips say which modes read which row instead.
      *
-     * <p>⚠️ Not to be confused with the <b>Additive Layer</b> rows further down the editor: that is
-     * a correction baked into this clip's own tracks ({@link AdditiveBake}). This says the finished
-     * clip is a delta from something else.
+     * <p>Not the Additive Layer rows further down the editor, a correction baked into this clip's own tracks
+     * ({@link AdditiveBake}); this says the finished clip is a delta from something else.
      */
     private static void addAdditiveRows(ConfiguratorGroup group, ClipDocument document, ClipEditorView view) {
         SelectorConfigurator<AdditiveType> type = new SelectorConfigurator<>(

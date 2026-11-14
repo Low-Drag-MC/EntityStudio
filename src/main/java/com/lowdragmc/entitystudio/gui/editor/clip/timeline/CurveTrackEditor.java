@@ -20,14 +20,12 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One named float curve — Unreal's {@code FAnimTimelineTrack_FloatCurve}, the Curves column.
+ * One named float curve — Unreal's {@code FAnimTimelineTrack_FloatCurve}, under Curves.
  *
- * <p>A curve here is <b>a name and some keys</b>, bound to nothing. That is Unreal's model and it is
- * deliberate: the engine has no code anywhere that matches a curve name against a variable
- * ({@code FindPropertyByName} returns nothing across the whole animation module), so an Animation
- * Blueprint reads one by asking for it — {@code GetCurveValue(FName)}
- * ({@code AnimInstance.h:1239-1265}). Our {@code Get Curve Value} node is that, and this row is what
- * fills the curve it reads.
+ * <p>A curve here is a name and some keys, bound to nothing. That is Unreal's model, deliberately:
+ * the engine never matches a curve name against a variable; an Animation Blueprint reads one by
+ * asking for it ({@code GetCurveValue(FName)}). Our {@code Get Curve Value} node is that, and this
+ * row is what fills the curve it reads.
  *
  * <p>Everything about editing keys lives in {@link CurveRowEditor}; this class only says which
  * curve, what to call it and what to put in the header.
@@ -172,8 +170,7 @@ public class CurveTrackEditor extends CurveRowEditor {
     // ------------------------------------------------------------------ add / remove
 
     /**
-     * Adds an empty curve. The "+" on the Curves group header calls this — where Unreal puts it too
-     * ({@code AnimTimelineTrack_Curves.cpp:158-292}).
+     * Adds an empty curve. The "+" on the Curves group header calls this, where Unreal puts it too.
      *
      * <p>LINEAR, not CUBIC: a curve with no keys yet has no shape to preserve, and a linear ramp is
      * what an author reading two numbers off a timeline expects between them. Switching is one

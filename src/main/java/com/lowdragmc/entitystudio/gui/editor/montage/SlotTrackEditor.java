@@ -39,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * One slot's row: its segments as blocks — Persona's {@code SAnimSegmentsPanel}, as it behaves in
- * 5.8 (doc 24 §4.9.4): a block is <b>moved</b>, never resized; dragging it past its neighbour
+ * 5.8 (doc 24 §4.9.4): a block is moved, never resized; dragging it past its neighbour
  * reorders the two ({@code CollapseAnimSegments} runs on every drag frame); a clip is added by
  * dropping it from the library onto the row; the clip range, rate and loops are in the Details.
  * A block turns orange when its range runs past the clip it names ({@code IsPlayLengthOutOfDate}).
@@ -70,10 +70,10 @@ public class SlotTrackEditor extends ClipTrackEditor {
         @Nullable
         CompoundTag dragSnapshot;
         /**
-         * When each clip reference the lane draws last failed to resolve. ⚠️ A miss is what costs:
+         * When each clip reference the lane draws last failed to resolve. A miss is what costs:
          * {@code AssetLookup.findByRef} falls back to a scan of the whole library by name, and the
-         * lane draws every frame — a segment whose clip was deleted was a full scan per segment
-         * per frame. A miss is believed for a second before it is asked again.
+         * lane draws every frame, so a segment whose clip was deleted was a full scan per segment per
+         * frame. A miss is believed for a second before it is asked again.
          */
         final Map<String, Long> missingSince = new HashMap<>();
     }
@@ -315,9 +315,9 @@ public class SlotTrackEditor extends ClipTrackEditor {
         if (segment == null) {
             return;
         }
-        // ⚠️ Not snapped below zero: the frame grid clamps at 0, and a block dragged left of the
-        // first one has to ASK for a negative start — that is what puts it first (see
-        // MontageDocument.moveSegment). Clamping here made the two tie at 0 and never swap.
+        // not snapped below zero: the frame grid clamps at 0, and a block dragged left of the first
+        // one has to ask for a negative start, which is what puts it first (see
+        // MontageDocument.moveSegment). Clamping here made the two tie at 0 and never swap
         float raw = ctx.xToTime(e.x) - st.grabOffset;
         float target = raw <= 0f ? raw : ctx.snap(raw, e.isCtrlDown());
         doc(ctx).moveSegment(segment, target);
@@ -374,10 +374,9 @@ public class SlotTrackEditor extends ClipTrackEditor {
         doc(ctx).resetSegmentLength(segment, clip.duration());
         push(ctx, "es.montage.edit.segment", before);
         ctx.refreshPreview();
-        // ⚠️ The rows are rebuilt, not left to catch up. A value row reads its supplier only when
-        // told to (LDLib2's ValueConfigurator polls under forceUpdate alone), so after a reset the
-        // End Time field went on showing whatever the author had typed into it until the block was
-        // clicked again — a reset that looked as if it had not happened.
+        // the rows are rebuilt, not left to catch up: a value row reads its supplier only when told
+        // to (LDLib2's ValueConfigurator polls under forceUpdate alone), so after a reset the End
+        // Time field went on showing what the author had typed until the block was clicked again
         ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, track, segment, group)));
     }
 
@@ -467,7 +466,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
     // ---- a segment's details ----
 
     /**
-     * The segment's rows. Start Time / End Time are the <b>window of the clip</b> this segment
+     * The segment's rows. Start Time / End Time are the window of the clip this segment
      * plays, Play Rate its speed, Loop Count its repeats — Unreal's {@code FAnimSegment}, field for
      * field — and the segment's length on the track follows from the three:
      * {@code loops × (end − start) / |rate|}. That derived length is shown as a live row, because
@@ -494,7 +493,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
                 "es.montage.segment.start", () -> String.format(Locale.ROOT, "%.3f s", segment.startPos()));
         start.setTips(Component.translatable("es.montage.segment.start.tips"));
         group.addConfigurator(start);
-        // ⚠️ The 5th argument is forceUpdate, not read-only: segmentEdit refuses a read-only document
+        // the 5th argument is forceUpdate, not read-only: segmentEdit refuses a read-only document
         NumberConfigurator animStart = new NumberConfigurator(
                 "es.montage.segment.anim_start",
                 segment::animStart,
@@ -567,11 +566,11 @@ public class SlotTrackEditor extends ClipTrackEditor {
     }
 
     /**
-     * One edit from a segment row. {@code mutation} answers whether the document <b>took</b> the
-     * value: refused (an end before the start), the row is rebuilt to show what the document has,
-     * or it would go on showing what was typed. ⚠️ Only when refused, not whenever nothing changed:
-     * the row commits on every keystroke, and "0." is the value the document already holds while
-     * "0.3" is being typed — rebuilding then took the caret away after the first character.
+     * One edit from a segment row. {@code mutation} answers whether the document took the value:
+     * refused (an end before the start), the row is rebuilt to show what the document has, or it
+     * would go on showing what was typed. Only when refused, not whenever nothing changed: the row
+     * commits on every keystroke, and "0." is the value the document already holds while "0.3" is
+     * being typed — rebuilding then took the caret away after the first character.
      */
     private void segmentEdit(
             ClipTimelineContext ctx, ClipTrack track, MontageDocument.Segment segment, BooleanSupplier mutation) {
@@ -601,9 +600,9 @@ public class SlotTrackEditor extends ClipTrackEditor {
 
     private static void restore(ClipTimelineContext ctx, CompoundTag tag) {
         doc(ctx).restore(tag);
-        // ⚠️ Before anything is told: the restore rebuilt every slot, segment and section from a
-        // tag, so this row's selection and the Details pane are holding objects the document no
-        // longer contains — and every edit made through them would silently do nothing.
+        // before anything is told: the restore rebuilt every slot, segment and section from a tag,
+        // so this row's selection and the Details pane hold objects the document no longer contains,
+        // and every edit made through them would silently do nothing
         ctx.dropSelections();
         ctx.state().notifyReloaded();
         ctx.requestRebuild();

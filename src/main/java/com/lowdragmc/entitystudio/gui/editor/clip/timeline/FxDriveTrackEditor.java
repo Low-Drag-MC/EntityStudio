@@ -19,15 +19,14 @@ import org.jetbrains.annotations.Nullable;
  * The row that draws and edits an FX notify's property animation (doc 27 §10) — a
  * {@link CurveRowEditor} whose curves come off the notify rather than out of the document.
  *
- * <p>Everything about <i>editing</i> keys is inherited: the collapsed thumbnail, the graph, the
- * drag, the marquee, copy/paste, the undo snapshots. All this class supplies is which curves the row
- * shows ({@link FxDriveChannel}, one per channel of the drive) and what to call them — which is the
- * same division of labour the named-curve row and the additive row already have.
+ * <p>Everything about editing keys is inherited (thumbnail, graph, drag, marquee, copy/paste, undo
+ * snapshots); this class supplies which curves the row shows ({@link FxDriveChannel}, one per
+ * channel of the drive) and what to call them, as the named-curve and additive rows do.
  *
- * <p>⚠️ No <b>add</b> and no <b>remove</b> on this row. Which properties a window animates is chosen
- * in the Inspector, where the FX's objects and properties can be browsed; a row exists because a
- * binding does. Removing the row would mean removing the binding, and a timeline row's delete key
- * means "delete the selected keys" everywhere else in this editor.
+ * <p>No add and no remove on this row. Which properties a window animates is chosen in the
+ * Inspector, where the FX's objects and properties can be browsed; a row exists because a binding
+ * does. Removing the row would mean removing the binding, and a row's delete key means "delete the
+ * selected keys" everywhere else in this editor.
  */
 public class FxDriveTrackEditor extends CurveRowEditor {
 
@@ -51,8 +50,8 @@ public class FxDriveTrackEditor extends CurveRowEditor {
         for (int c = 0; c < drive.channelCount(); c++) {
             final int channel = c;
             String label = channelLabel(drive, c);
-            // ⚠️ Kept by the document, not made here: a row is a value object rebuilt every time the
-            // timeline rebuilds, and a channel is identity to the undo stack. See KeyedDocument.
+            // kept by the document, not made here: a row is rebuilt with the timeline, and a channel
+            // is identity to the undo stack (see KeyedDocument)
             FxDriveChannel view = document.externalChannel(
                     track.key() + ":" + c,
                     () -> new FxDriveChannel(notifies, row.notifyId(), row.driveIndex(), channel, label));
@@ -91,8 +90,8 @@ public class FxDriveTrackEditor extends CurveRowEditor {
 
     /**
      * The keyframed animation this row draws, or null: the notify was deleted or its binding list
-     * shortened under an open row — or the row's entry is a <b>colour</b> now, which has no curves
-     * (the property picker can turn one into the other).
+     * shortened under an open row, or the row's entry is a colour now, which has no curves (the
+     * property picker can turn one into the other).
      */
     @Nullable
     private static FxPropertyDrive driveOf(@Nullable TimedPhotonFxNotify notify, FxDriveTrack row) {

@@ -5,13 +5,12 @@ import java.util.function.DoubleSupplier;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * <b>A player node's playhead</b>, along the bottom edge of the node — Unreal's sequence player position
- * bar ({@code SGraphNodeSequencePlayer::GetSequencePositionRatio}, {@code SGraphNodeSequencePlayer.cpp:243}),
- * shown only while the node is being debugged and runs.
+ * A player node's playhead along the bottom edge of the node — Unreal's sequence player position bar
+ * ({@code SGraphNodeSequencePlayer::GetSequencePositionRatio}), shown only while the node is being debugged and runs.
  *
- * <p>⚠️ An overlay <b>texture</b> on the node's element rather than a child of it: a node element rebuilds
- * its children from the model whenever the node changes shape, and a bar added from outside would be gone
- * after the first rebuild. A texture is drawn, not laid out, so it moves nothing and survives every rebuild.
+ * <p>An overlay texture on the node's element rather than a child: a node element rebuilds its children from the model
+ * whenever the node changes shape, so a bar added from outside would vanish. A texture is drawn, not laid out, so it
+ * moves nothing and survives every rebuild.
  */
 public final class PlayheadTexture implements IGuiTexture {
 

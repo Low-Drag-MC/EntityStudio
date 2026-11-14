@@ -123,9 +123,9 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
             ClipTimelineContext ctx, ClipTrack track, MontageDocument.Section section, ConfiguratorGroup group) {
         MontageDocument document = doc(ctx);
         boolean first = document.sections().indexOf(section) == 0;
-        // every row through edit(): read-only refused there, and one history entry per change —
-        // a rename relinks every section that named this one, which is not a thing to lose to
-        // an undo that skips it. ⚠️ The 5th argument is forceUpdate, not read-only.
+        // every row through edit(): read-only refused there, and one history entry per change — a
+        // rename relinks every section that named this one, which an undo must not skip. The 5th
+        // argument is forceUpdate, not read-only
         group.addConfigurator(new StringConfigurator(
                 "es.montage.section.name",
                 section::name,

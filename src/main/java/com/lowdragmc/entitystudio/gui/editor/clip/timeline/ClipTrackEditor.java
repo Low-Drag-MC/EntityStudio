@@ -15,29 +15,26 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Draws and drives one kind of timeline row.
  *
- * <p><b>This is Photon's {@code TrackEditor}, method for method</b>
- * ({@code photon/gui/editor/view/timeline/TrackEditor.java}). The shape is copied rather than
- * designed: the first version of this file invented its own — a {@code rowHeight} scheme in place of
- * {@code buildExpandedLeft/Right}, a shared base class Photon does not have, selection hoisted into
- * a global state object instead of each editor's own — and every one of those "simpler" deviations
- * cost a feature. Anything here that differs from Photon's is a deliberate, stated difference.
+ * <p>Photon's {@code TrackEditor}, method for method. The shape is copied rather than designed: the
+ * first version invented its own (a {@code rowHeight} scheme in place of
+ * {@code buildExpandedLeft/Right}, a shared base class Photon does not have, selection in a global
+ * state object) and every one of those "simpler" deviations cost a feature. Anything here that
+ * differs from Photon's is a deliberate, stated difference.
  *
  * <p>Stateless singleton. Everything mutable lives in the {@link ClipTrackUIState} the host hands
- * back, and <b>each editor subclasses that state</b> to hold its own selection and drag bookkeeping.
- *
- * <h2>What is an element and what is drawn</h2>
+ * back, which each editor subclasses for its own selection and drag bookkeeping.
  *
  * <p>Anything an author grabs — a notify, a window, a section, a marker, a keyframe in an expanded
- * curve box — is an <b>element</b>, absolutely positioned in its lane and repositioned through
+ * curve box — is an element, absolutely positioned in its lane and repositioned through
  * {@link ClipTimelineContext#registerLaneItem} on zoom, pan and drag, so a drag never rebuilds the
  * thing under the mouse ({@link PointLaneEditor}). A window is Photon's clip: its two ends change
  * its length and its body moves it. The one drawn thing left is a slot's block
  * ({@code SlotTrackEditor}), whose only affordance is a move.
  *
- * <p>Point markers were once drawn and hit-tested by distance instead (Photon's
- * {@code SignalTrackEditor} rule), which made the middle of a window nothing at all — a press there
- * cleared the selection. Selection, marquee and group drag do not depend on the choice: the
- * selection lives in each row's state and the marquee starts on the lane's empty space.
+ * <p>Point markers were once drawn and hit-tested by distance (Photon's {@code SignalTrackEditor}
+ * rule), which made the middle of a window nothing at all — a press there cleared the selection.
+ * Selection, marquee and group drag do not depend on the choice: the selection lives in each row's
+ * state and the marquee starts on the lane's empty space.
  */
 public abstract class ClipTrackEditor {
 
@@ -97,12 +94,12 @@ public abstract class ClipTrackEditor {
     /**
      * The shell every collapsed lane is: one row high, its own fill, the selection tint, the row's
      * drawing, the playhead on top, and the wheel zooming the timeline. The listeners that make a
-     * lane <i>do</i> something are the editor's and go on the element this returns.
+     * lane do something are the editor's and go on the element this returns.
      *
-     * <p>⚠️ The content is drawn in the BACKGROUND, not the overlay. An overlay texture paints over
-     * every child element and escapes the element's own overflow scissor — a grid drawn there is a
-     * grid drawn on top of the keyframes, and a marquee drawn there spills past the lane's bottom
-     * edge. Only the playhead belongs on top.
+     * <p>The content is drawn in the background, not the overlay: an overlay texture paints over
+     * every child element and escapes the element's own overflow scissor, so a grid drawn there is
+     * drawn on top of the keyframes, and a marquee drawn there spills past the lane's bottom edge.
+     * Only the playhead belongs on top.
      */
     protected static UIElement laneShell(ClipTimelineContext ctx, ClipTrack track, String id, LaneContent content) {
         UIElement lane = new UIElement();
@@ -133,10 +130,10 @@ public abstract class ClipTrackEditor {
     /**
      * The expanded panel's header-side content, or null.
      *
-     * <p>⚠️ Expanding adds a <b>second pair of rows</b>, one in each column, not a taller row —
-     * {@code FXTimelineView:1052-1059}. Both are the same height and are shown together, so the two
-     * scrollers stay aligned by construction. The first version of this file replaced the pair with
-     * a single variable-height row, which is why it had no left panel to put a channel list in.
+     * <p>Expanding adds a second pair of rows, one in each column, not a taller row, as Photon's
+     * {@code FXTimelineView} does. Both are the same height and shown together, so the two scrollers
+     * stay aligned by construction. A single variable-height row was tried first, and left no left
+     * panel to put a channel list in.
      */
     @Nullable
     public UIElement buildExpandedLeft(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
@@ -177,8 +174,8 @@ public abstract class ClipTrackEditor {
      * Clear it.
      *
      * @return true when the host must rebuild to show the change. A point lane returns false: its
-     *         items <b>are</b> elements, but each of them draws its selected look from the row's
-     *         model every frame, so letting go of a selection changes no element's existence.
+     *         items are elements, but each draws its selected look from the row's model every
+     *         frame, so letting go of a selection changes no element's existence.
      */
     public boolean clearSubSelection(ClipTrackUIState state) {
         return false;
@@ -213,12 +210,11 @@ public abstract class ClipTrackEditor {
      * <p>Polled per tick by the host. Two kinds of row answer it: an expanded curve box, whose
      * keyframe and tangent elements are built from the channel; and a point lane, whose notifies,
      * markers and sections are each an element too — {@link PointLaneEditor#isBoxStale} compares its
-     * item <b>set</b> with the document's, so a point added, deleted or undone rebuilds while a drag
-     * (which only moves what is already there) does not.
+     * item set with the document's, so a point added, deleted or undone rebuilds while a drag (which
+     * only moves what is already there) does not.
      *
-     * <p>Takes the context, unlike Photon's, because our rows are <b>derived from the document</b>
-     * rather than authored: an editor cannot count what it shows without asking the document what it
-     * shows.
+     * <p>Takes the context, unlike Photon's, because our rows are derived from the document rather
+     * than authored: an editor cannot count what it shows without asking the document.
      */
     public boolean isBoxStale(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         return false;
@@ -228,7 +224,7 @@ public abstract class ClipTrackEditor {
      * Copy this row's sub-selection to the editor's clipboard.
      *
      * <p>Photon's {@code copySubSelection}: the host asks the row that owns a selection before
-     * falling back to anything of its own ({@code FXTimelineView:1739}).
+     * falling back to anything of its own.
      *
      * @return false when there is nothing selected here
      */
@@ -237,9 +233,9 @@ public abstract class ClipTrackEditor {
     }
 
     /**
-     * Paste the clipboard into this row, <b>anchored at the playhead</b> — the earliest copied item
-     * lands there and the rest keep their spacing, which is Photon's rule
-     * ({@code pasteSubSelectionAt}) and the only one that makes copying two things worth doing.
+     * Paste the clipboard into this row, anchored at the playhead: the earliest copied item lands
+     * there and the rest keep their spacing — Photon's rule ({@code pasteSubSelectionAt}), and the
+     * only one that makes copying two things worth doing.
      *
      * @return false when the clipboard holds nothing this row can take
      */

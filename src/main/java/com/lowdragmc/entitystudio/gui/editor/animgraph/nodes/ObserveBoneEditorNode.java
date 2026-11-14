@@ -21,16 +21,14 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>Observe Bone</b> — Unreal's node of the same name: reads one bone out of the pose at the point
- * it sits in the graph and shows the numbers. It moves nothing; it is the tool the other skeletal
- * controls are tuned with.
+ * Observe Bone: Unreal's node of the same name, reads one bone out of the pose at the point it sits in the graph and
+ * shows the numbers. It moves nothing; it is the tool the other skeletal controls are tuned with.
  *
- * <p>The title reads {@code Observe Bone: Foot_L} the way Unreal's does. In the Inspector: the
- * bone, then Unreal's {@code SkeletalControl} category (the display space and the
- * ref-pose switch), then an <b>Observed</b> category that is the readout — translation, rotation as
- * Euler degrees, scale — re-read every screen tick from the live preview, which is what Unreal's
- * debugging bubble shows over the node ({@code SGraphNodeObserveBone::GetNodeInfoPopups}). No alpha:
- * a node that writes nothing has no strength ({@link #hasAlpha}).
+ * <p>The title reads {@code Observe Bone: Foot_L} the way Unreal's does. In the Inspector: the bone, then Unreal's
+ * {@code SkeletalControl} category (the display space and the ref-pose switch), then an Observed category that is the
+ * readout (translation, rotation as Euler degrees, scale) re-read every screen tick from the live preview, which is
+ * what Unreal's debugging bubble shows over the node ({@code SGraphNodeObserveBone::GetNodeInfoPopups}). No alpha: a
+ * node that writes nothing has no strength ({@link #hasAlpha}).
  *
  * <p>The viewport marks the bone with a small axis triad ({@code ObserveBoneGizmo}); Unreal puts
  * its transform widget there ({@code FObserveBoneEditMode::GetWidgetLocation}).
@@ -144,10 +142,10 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
     private List<ObserveBoneNode> liveNodes = List.of();
 
     /**
-     * The compiled node this editor node became — the graph's own record of it, kept per compile because
-     * this is asked every screen tick. ⚠️ Of its copies (a layer called from two places compiles it twice),
-     * the one carrying the most weight this frame, as the playhead and the state popup choose: the first
-     * copy is frozen whenever its branch is not the one running.
+     * The compiled node this editor node became: the graph's own record of it, kept per compile because this is asked
+     * every screen tick. Of its copies (a layer called from two places compiles it twice), the one carrying the most
+     * weight this frame, as the playhead and the state popup choose: the first copy is frozen whenever its branch is
+     * not the one running.
      */
     @Nullable
     private ObserveBoneNode liveNode(AnimGraphInstance instance, UUID uid) {

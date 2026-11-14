@@ -20,28 +20,22 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * <b>A movement graph</b>: what a body's movement does, drawn — Unreal's
- * {@code ULayeredMoveLogic}, which is {@code Blueprintable} for exactly this.
+ * A movement graph: what a body's movement does, drawn. Unreal's {@code ULayeredMoveLogic}, which is
+ * {@code Blueprintable} for exactly this.
  *
- * <h2>⚠️⚠️⚠️ It is a pure value graph, and that is not a simplification</h2>
+ * <p>A pure value graph, and not as a simplification: no execution flow, no Delay, no RPC, no effect, nothing that
+ * touches the world. It is evaluated inside {@code MoveSolver.step}, whose contract is "a pure function of its
+ * arguments: no clock, no world, no RNG, no static mutable state", because client prediction restores a snapshot and
+ * replays the inputs since. Each of those exclusions is a way a replay could reach a different answer than the
+ * original run.
  *
- * <p>There is no execution flow here, no Delay, no RPC, no effect, nothing that touches the world.
- * The reason is structural rather than a matter of taste: this graph is evaluated inside
- * {@code MoveSolver.step}, whose contract is "a pure function of its arguments — no clock, no
- * world, no RNG, no static mutable state", because client prediction is <i>restore a snapshot and
- * replay the inputs since</i>. Every one of those exclusions is a way a replay could reach a
- * different answer than the original run.
+ * <p>So the vocabulary is deliberately small: the readings off {@code MoveGraphContext}, the graph's own variables,
+ * arithmetic, and the result nodes ({@code MoveResultEditorNodes}). The nearest thing in this project is a transition
+ * rule, a pure bool for the same reason; this is that, for a vector.
  *
- * <p>So the vocabulary is deliberately small: the readings off
- * {@code MoveGraphContext}, the graph's own variables, arithmetic, and the result nodes below. The
- * nearest thing in this project is a transition rule, which is a pure bool for the same reason and
- * has three nodes. This is that, for a vector.
- *
- * <h2>What it compiles to</h2>
- *
- * <p>One graph, three programs — {@code MoveGraphCompiler}: the {@code Proposed Move} node and the
- * {@code Set State} nodes become {@code GenerateMove}, the {@code Initial State} nodes become
- * {@code OnStart}, and a {@code Result} node becomes {@code IsFinished}.
+ * <p>One graph, three programs ({@code MoveGraphCompiler}): the {@code Proposed Move} node and the {@code Set State}
+ * nodes become {@code GenerateMove}, the {@code Initial State} nodes {@code OnStart}, and an {@code Is Finished} node
+ * {@code IsFinished}.
  */
 public class MoveGraph extends Graph {
 
@@ -73,12 +67,9 @@ public class MoveGraph extends Graph {
     }
 
     /**
-     * ⚠️ Numbers, bools and vectors, and nothing else.
-     *
-     * <p>No pose, no montage, no object reference — the machine this compiles to runs on floats
-     * ({@code ExprProgram}), so a type that cannot be a float could not be carried at all. Stating
-     * the list here is what keeps a wire of the wrong kind from being drawable in the first place,
-     * rather than becoming a compile error after the fact.
+     * Numbers, bools and vectors, and nothing else: no pose, montage or object reference, because the machine this
+     * compiles to runs on floats ({@code ExprProgram}). Stating the list here keeps a wire of the wrong kind from
+     * being drawable in the first place, rather than becoming a compile error after the fact.
      */
     @Override
     public List<TypeHandle> getSupportTypes() {

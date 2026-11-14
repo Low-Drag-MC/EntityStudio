@@ -6,10 +6,9 @@ import net.minecraft.network.chat.Component;
 /**
  * One notify track as a timeline row — Unreal's {@code FAnimNotifyTrack} on screen.
  *
- * <p>A notify's track is its {@code track} index, and the index is <b>runtime-visible sort
- * priority</b>, not just visual placement ({@code AnimTypes.h:358}): two notifies at one instant
- * fire in track order, which {@code Clip} honours in its sort. The name is the author's; the
- * header shows it and lets it be retyped.
+ * <p>A notify's track index is runtime-visible sort priority, not just placement, as Unreal's
+ * {@code TrackIndex} is: two notifies at one instant fire in track order, which {@code Clip} honours
+ * in its sort. The name is the author's; the header shows it and lets it be retyped.
  *
  * @param index    the track index
  * @param name     the track's name at the time the rows were built

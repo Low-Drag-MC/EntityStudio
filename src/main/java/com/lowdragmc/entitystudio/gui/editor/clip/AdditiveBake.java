@@ -13,21 +13,15 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Folds an {@linkplain ClipDocument.AdditiveChannel additive layer} into a clip's own tracks —
- * Unreal's <b>Additive Layer Tracks</b>, the third row of its Animation Sequence editor.
+ * Folds an {@linkplain ClipDocument.AdditiveChannel additive layer} into a clip's own tracks — Unreal's Additive
+ * Layer Tracks, the third row of its Animation Sequence editor.
  *
- * <h2>Why this exists at all</h2>
+ * <p>A correction layer is editor data. Unreal keeps its {@code FTransformCurve}s under {@code WITH_EDITORONLY_DATA}
+ * and folds them into the data the game plays, so nothing at runtime sees a transform curve. Doing the same keeps
+ * the feature off the sampling hot path: {@code Clip.sample} does not know it exists.
  *
- * <p>A correction layer is <b>editor data</b>. Unreal marks its {@code FTransformCurve}s
- * {@code WITH_EDITORONLY_DATA} ({@code AnimCurveTypes.h:1068-1077}) and folds them into the data
- * the game actually plays; nothing at runtime ever sees a transform curve. Doing the same means
- * this whole feature costs the sampling hot path <b>nothing</b>: {@code Clip.sample} does not know
- * it exists.
- *
- * <h2>⚠️ The composition is not addition</h2>
- *
- * <p>Copied line for line from {@code AnimDataModel.cpp:647-666}, because every part of it is
- * something a reasonable person would get wrong:
+ * <p>The composition is not addition. Copied line for line from Unreal's {@code ExtractPose}
+ * ({@code AnimDataModel.cpp:647-666}), because every part of it is easy to get wrong:
  *
  * <pre>
  *   rotation    = base.rotation * layer.rotation            // bone-local, layer applied AFTER
@@ -35,29 +29,20 @@ import org.joml.Vector3f;
  *   scale       = base.scale * layer.scale                   // component-wise
  * </pre>
  *
- * <p>{@code transformPosition} is the full base transform applied to the offset, so a correction of
- * "5 along X" means five along the <i>bone's</i> X after the base rotation and scale — which is
- * what an author dragging a gizmo on a posed bone means, and is why plain addition looks correct
- * for an unrotated rig and drifts on every other one.
+ * <p>{@code transformPosition} applies the full base transform to the offset, so "5 along X" means five along the
+ * bone's X after the base rotation and scale, which is what an author dragging a gizmo on a posed bone means. Plain
+ * addition looks right on an unrotated rig and drifts on every other one. And {@code rotation * layer} is not
+ * {@code layer * rotation}: the wrong order applies the correction in the parent's frame instead of the bone's. The
+ * two agree when either is identity, which is to say in every trivial test.
  *
- * <p>And {@code rotation * layer} is not {@code layer * rotation}: quaternion multiplication does
- * not commute, so the wrong order applies the correction in the parent's frame instead of the
- * bone's. The two agree exactly when either is identity, which is to say in every trivial test.
+ * <p>Composed per key, then interpolated: Unreal corrects {@code KeyIndex1} and {@code KeyIndex2} each before the
+ * pose lerp between them. Interpolating first would agree on the keys and disagree in between (invisible on a slow
+ * move, wrong on a fast turn); producing keys at the union of both sides' key times is what makes that true here.
  *
- * <h2>⚠️ Per key, then interpolate</h2>
- *
- * <p>Unreal composes at each keyframe and interpolates the <i>results</i> — {@code KeyIndex1} and
- * {@code KeyIndex2} are each corrected before the pose lerp between them
- * ({@code AnimDataModel.cpp:647-666}). Interpolating first and correcting after would agree on the
- * keys and disagree in between, which is invisible on a slow move and wrong on a fast turn.
- * Producing keys at the union of both sides' key times is what makes that true here.
- *
- * <h2>What is deliberately not copied</h2>
- *
- * <p>Unreal resamples <b>every frame of the whole skeleton</b> ({@code AnimCompressionTypes.cpp
- * :681-709}) because a compressor runs afterwards and does not care. We have no compressor, so
- * doing that would turn a sparse hand-authored clip into a dense one on the first correction.
- * Only corrected joints are rebuilt, and only at the times where either side has a key.
+ * <p>Deliberately not copied: Unreal resamples every frame of the whole skeleton
+ * ({@code FCompressibleAnimData::ResampleAnimationTrackData}) because a compressor runs afterwards. We have no
+ * compressor, so that would turn a sparse hand-authored clip dense on the first correction. Only corrected joints
+ * are rebuilt, and only at the times where either side has a key.
  */
 public final class AdditiveBake {
 
@@ -71,10 +56,9 @@ public final class AdditiveBake {
      * @param layer    the keyed corrections; empty, with no {@code posed}, returns {@code base}
      *                 unchanged and untouched
      * @param posed    bones the author has moved but not yet keyed, composed on top of the layer at
-     *                 <b>every</b> time — see {@link BonePose}. Unreal's modify-bone nodes run the
-     *                 same way: they have no notion of the current frame, they just run
-     *                 ({@code AnimPreviewInstance.cpp:203}), which is what makes a dragged bone stay
-     *                 put while you scrub to the frame you want to key it on.
+     *                 every time — see {@link BonePose}. Unreal's modify-bone nodes run the same way,
+     *                 with no notion of the current frame ({@code FAnimPreviewInstanceProxy::Evaluate}),
+     *                 which is what makes a dragged bone stay put while you scrub to the frame to key it on.
      * @param skeleton the rig to take a base transform from for a joint the clip does not animate,
      *                 or null — see {@link ClipDocument#setBakeSkeleton}
      */
@@ -111,12 +95,9 @@ public final class AdditiveBake {
         for (String joint : joints) {
             bakeJoint(base, layer, posed.get(joint), joint, skeleton, bind, tracks);
         }
-        // ⚠️ Everything the bake does not touch has to be carried across BY NAME. This rebuilds the
-        // clip from its tracks, so anything the constructor is not handed is simply gone — and gone
-        // silently, because the result is a perfectly valid clip that just lacks it. Sync markers
-        // were dropped here for exactly as long as it took the authoring scenario to look in the
-        // saved file for one it had just placed — and so were the notify tracks' names, Force Root
-        // Lock and the additive settings, until a review read this line.
+        // Everything the bake does not touch has to be carried across explicitly: the clip is rebuilt from its
+        // tracks, so anything the constructor is not handed is silently gone and the result is still a valid clip.
+        // Sync markers, the notify tracks' names, Force Root Lock and the additive settings were each lost here once.
         return new Clip(
                         base.name(),
                         base.duration(),
@@ -151,10 +132,9 @@ public final class AdditiveBake {
         float[] times = sampleTimes(baseT, baseR, baseS, layT, layR, layS);
         int jointIndex = skeleton == null ? -1 : skeleton.indexOf(joint);
 
-        // Only the paths the layer actually corrects are rebuilt. The other two are already right:
-        // a translation whose layer offset is zero composes back to the base translation, so
-        // rewriting it would only trade a sparse track for a dense one saying the same thing.
-        // an un-keyed pose is a correction too, so its paths have to be rebuilt as well
+        // Only the paths the layer corrects are rebuilt (all three under an un-keyed pose, which is a correction too).
+        // An uncorrected path composes back to the base, so rebuilding it would only trade a sparse track for a dense
+        // one saying the same thing.
         boolean hasPose = posed != null && !posed.isIdentity();
         boolean wantT = layT != null || hasPose;
         boolean wantR = layR != null || hasPose;
@@ -221,16 +201,13 @@ public final class AdditiveBake {
     }
 
     /**
-     * Composes an un-keyed {@link BonePose} onto the keyed correction, <b>in correction space</b>.
+     * Composes an un-keyed {@link BonePose} onto the keyed correction, in correction space. Not a shortcut:
+     * composition is associative, so {@code base ⊗ keyed ⊗ posed} equals {@code base ⊗ (keyed ⊗ posed)} and the two
+     * fold together without the base. {@link ClipRecorder#foldPoseIntoKeys} calls this same method (not merely the
+     * same arithmetic) when the author presses Key, so the preview cannot disagree with what gets keyed.
      *
-     * <p>⚠️ In correction space, and that is not a shortcut. Transform composition is associative,
-     * so {@code base ⊗ keyed ⊗ posed} equals {@code base ⊗ (keyed ⊗ posed)} — which means the two
-     * can be folded together without the base being involved at all, and the same fold is what
-     * {@link ClipRecorder#foldPoseIntoKeys} calls when the author presses Key — the same method,
-     * not merely the same arithmetic, so the preview cannot disagree with what gets keyed.
-     *
-     * <p>The rotation the offset is turned by is the <b>keyed correction's</b> rotation, not the
-     * base's: within correction space that is what plays the role of the parent transform.
+     * <p>The offset is turned by the keyed correction's rotation, not the base's: within correction space that plays
+     * the role of the parent transform.
      */
     static void composeCorrection(
             float[] correction, @Nullable BonePose posed, ClipDocument.AdditivePath path, float[] keyedRotation) {
@@ -266,12 +243,9 @@ public final class AdditiveBake {
     }
 
     /**
-     * The joint's base local transform at {@code t}, read out of an <b>un-baked</b> clip.
-     *
-     * <p>The recorder needs it: what the gizmo hands back is the <i>posed</i> transform, correction
-     * and all, and a correction is only meaningful relative to what it corrects. Public so the
-     * inverse of the composition is computed against the same base the composition used, rather than
-     * against a second, nearly-identical reading of it.
+     * The joint's base local transform at {@code t}, read out of an un-baked clip. The recorder needs it because the
+     * gizmo hands back the posed transform, correction and all. Public so the inverse is computed against the same
+     * base the composition used, rather than a second, nearly identical reading of it.
      */
     public static void baseTransform(
             Clip source,
@@ -295,8 +269,8 @@ public final class AdditiveBake {
     }
 
     /**
-     * The correction that turns the base transform into the posed one — the inverse of the three
-     * lines this class exists for, and therefore written directly under them:
+     * The correction that turns the base transform into the posed one, the inverse of the composition in the class
+     * comment:
      *
      * <pre>
      *   layer.rotation    = base.rotation⁻¹ * posed.rotation
@@ -304,9 +278,8 @@ public final class AdditiveBake {
      *   layer.scale       = posed.scale / base.scale
      * </pre>
      *
-     * <p>A zero base scale component would divide by nothing; it is treated as 1, because a joint
-     * scaled flat has no meaningful correction axis and refusing to record would be worse than
-     * recording no correction on that axis.
+     * <p>A zero base scale component is treated as 1: a joint scaled flat has no meaningful correction axis, and
+     * refusing to record would be worse than recording no correction on that axis.
      */
     public static void inverseCompose(
             Vector3f baseT,
@@ -331,11 +304,9 @@ public final class AdditiveBake {
     }
 
     /**
-     * A quaternion as the euler degrees an {@link ClipDocument.AdditivePath#ROTATION} channel stores.
-     *
-     * <p>The exact inverse of {@link #eulerToQuaternion}, and it has to be: the recorder writes with
-     * this and the bake reads with that, so a mismatched convention would make a correction come
-     * back subtly rotated the moment it was written.
+     * A quaternion as the euler degrees an {@link ClipDocument.AdditivePath#ROTATION} channel stores. The exact
+     * inverse of {@link #eulerToQuaternion}, and it has to be: the recorder writes with this and the bake reads with
+     * that, so a mismatched convention would bring a correction back subtly rotated the moment it was written.
      */
     public static float[] quaternionToEuler(Quaternionf rotation) {
         Vector3f radians = rotation.getEulerAnglesXYZ(new Vector3f());
@@ -345,12 +316,10 @@ public final class AdditiveBake {
     }
 
     /**
-     * The joint's base local transform at {@code t}.
-     *
-     * <p>A channel the clip does not animate falls back to the bind pose, which is exactly what
-     * Unreal does — its bake evaluates into a pose that started at the reference pose. With no rig
-     * to ask, the fallback is identity: wrong for a joint whose bind pose is not identity, but the
-     * only thing available, and the editor always has a rig by the time anything can be posed.
+     * The joint's base local transform at {@code t}. A channel the clip does not animate falls back to the bind
+     * pose, as in Unreal, whose bake evaluates into a pose that started at the reference pose. With no rig the
+     * fallback is identity: wrong for a joint whose bind pose is not identity, but the editor always has a rig by the
+     * time anything can be posed.
      */
     private static void readBase(
             @Nullable Track baseT,
@@ -390,11 +359,8 @@ public final class AdditiveBake {
     }
 
     /**
-     * A correction's value at {@code t}, or the path's identity when there is nothing to sample.
-     *
-     * <p>Public because {@link ClipDocument#sampleAdditive} and the timeline's readouts want the
-     * same answer the bake uses, and two implementations of "what is the correction here" is one
-     * more than there should be.
+     * A correction's value at {@code t}, or the path's identity when there is nothing to sample. Public because
+     * {@link ClipDocument#sampleAdditive} and the timeline's readouts must get the same answer the bake uses.
      */
     public static void sampleChannel(
             @Nullable ClipDocument.KeyChannel channel, ClipDocument.AdditivePath path, float t, float[] out) {
@@ -416,12 +382,9 @@ public final class AdditiveBake {
     }
 
     /**
-     * Euler degrees (XYZ) to a quaternion.
-     *
-     * <p>Unreal's rotation curve is a {@code FRotator} in degrees ({@code AnimCurveTypes.cpp
-     * :281-284}); the <i>axis convention</i> is the engine's, not Unreal's, so this uses the same
-     * XYZ order LDLib2 shows for every quaternion in the Inspector. A correction typed as "-8 on X"
-     * therefore reads the same here as anywhere else in the editor.
+     * Euler degrees (XYZ) to a quaternion. Degrees as Unreal's rotation curve ({@code FTransformCurve::Evaluate}
+     * builds an {@code FRotator}); the axis order is ours, not Unreal's: the XYZ order LDLib2 shows for every
+     * quaternion in the Inspector, so "-8 on X" reads the same here as anywhere else in the editor.
      */
     public static Quaternionf eulerToQuaternion(float[] degrees) {
         return new Quaternionf()
@@ -430,13 +393,10 @@ public final class AdditiveBake {
     }
 
     /**
-     * Flips adjacent quaternion keys onto one hemisphere.
-     *
-     * <p>{@link Track}'s contract is that adjacent rotation keys are already hemisphere-corrected
-     * and sampling does <b>not</b> re-check. Composition can produce {@code q} for one key and
-     * {@code -q} for the next — same rotation, opposite sign — and interpolating across that takes
-     * the long way round: the bone spins nearly all the way around between two keys that look
-     * identical in the details pane.
+     * Flips adjacent quaternion keys onto one hemisphere. {@link Track}'s contract is that adjacent rotation keys
+     * already are, and sampling does not re-check. Composition can produce {@code q} for one key and {@code -q} for
+     * the next, and interpolating across that takes the long way round: the bone spins nearly all the way around
+     * between two keys that look identical in the details pane.
      */
     private static float[] hemisphere(float[] quaternions) {
         for (int k = 1; k * 4 < quaternions.length; k++) {
@@ -456,11 +416,8 @@ public final class AdditiveBake {
     }
 
     /**
-     * Every time either side has a key, deduplicated.
-     *
-     * <p>The union, not the base's times: a correction keyed between two pose keys has to survive,
-     * and a base track sampled only where the correction has keys would flatten the animation
-     * between them.
+     * Every time either side has a key, deduplicated. The union: a correction keyed between two pose keys has to
+     * survive, and a base track sampled only where the correction has keys would flatten the animation between them.
      */
     private static float[] sampleTimes(
             @Nullable Track baseT,
@@ -479,9 +436,9 @@ public final class AdditiveBake {
         if (times.isEmpty()) {
             times.add(0f);
         }
-        // Strictly ascending is Track's invariant, and TreeSet<Float> only dedupes exact equality —
-        // two keys a ten-thousandth apart are "the same key" everywhere else in this editor, and a
-        // pair that close would make the interpolation between them a division by nearly nothing.
+        // Strictly ascending is Track's invariant, and TreeSet<Float> only dedupes exact equality. Two keys within
+        // TIME_EPSILON are the same key everywhere else in this editor, and a pair that close would make the
+        // interpolation between them a division by nearly nothing.
         List<Float> kept = new ArrayList<>(times.size());
         for (float t : times) {
             if (kept.isEmpty() || t - kept.get(kept.size() - 1) > ClipDocument.TIME_EPSILON) {

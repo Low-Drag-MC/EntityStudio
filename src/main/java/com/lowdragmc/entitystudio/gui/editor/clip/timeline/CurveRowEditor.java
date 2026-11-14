@@ -43,42 +43,31 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * A row whose content is <b>float curves</b> — Unreal's {@code FAnimTimelineTrack_Curve}, which is
- * the base of both timeline rows that hold keys: {@code FAnimTimelineTrack_FloatCurve} (the Curves
- * column) and {@code FAnimTimelineTrack_TransformCurve} / {@code _VectorCurve} (Additive Layer
- * Tracks). Sharing them is Unreal's own structure, not a shortcut: the base holds
- * {@code TArray<const FRichCurve*> Curves}, a per-index colour and a per-index name, and the two
- * subclasses differ only in <i>which</i> curves they hand it
- * ({@code AnimTimelineTrack_Curve.h:19-46}, {@code AnimTimelineTrack_TransformCurve.cpp:22-37}).
+ * A row whose content is float curves — Unreal's {@code FAnimTimelineTrack_Curve}, the base of both
+ * timeline rows that hold keys: {@code FAnimTimelineTrack_FloatCurve} (Curves) and
+ * {@code FAnimTimelineTrack_TransformCurve} / {@code _VectorCurve} (Additive Layer Tracks). Sharing
+ * them is Unreal's own structure: the base holds the curves, a per-index colour and a per-index
+ * name, and the subclasses differ only in which curves they hand it.
  *
- * <p>The <b>interaction</b> is Photon's {@code AnimationTrackEditor}, method for method: a collapsed
- * lane of drawn dots, an expanded pair whose left half lists the curves and whose right half is a
- * graph with real keyframe elements, marquee selection, group drag, and a record poll.
+ * <p>The interaction is Photon's {@code AnimationTrackEditor}, method for method: a collapsed lane
+ * of drawn dots, an expanded pair whose left half lists the curves and whose right half is a graph
+ * with real keyframe elements, marquee selection and group drag.
  *
- * <h2>What is an element and what is drawn</h2>
+ * <p>A dot on the collapsed lane is drawn and hit-tested by distance; a keyframe inside the
+ * expanded graph is an element, because it is positioned in two dimensions and needs its own drag.
+ * That is Photon's rule; having it backwards caused flicker, because an element cannot be clicked
+ * on the frame it was created (it has not been laid out yet).
  *
- * <blockquote>A point marker on a <b>collapsed</b> lane is drawn and hit-tested by distance. A
- * keyframe inside the <b>expanded</b> graph is an element, because it is positioned in two
- * dimensions and needs its own drag.</blockquote>
- *
- * <p>That is Photon's actual rule and the first version of this editor had it backwards, which is
- * where the flicker came from: an element cannot be clicked on the frame it was created, because it
- * has not been laid out yet.
- *
- * <h2>⚠️ A key belongs to a channel, not to a component</h2>
- *
- * <p>Unreal's transform curve is nine <i>independent</i> {@code FRichCurve}s, so Translation.X may
- * carry a key where Translation.Y does not. Ours cannot: a {@link ClipDocument.KeyChannel} is glTF's
- * shape — one time array, {@code components()} values per key — because that is what
- * {@link com.lowdragmc.entitystudio.core.clip.Track} and the file format store.
- *
- * <p>The consequence is visible and worth knowing: dragging the X dot sideways moves Y and Z with
- * it, because they are the same key. Dragging it up and down moves X alone. Splitting them would
- * mean three tracks per vector on disk, which is a data-format change and not a UI one.
+ * <p>A key belongs to a channel, not to a component. Unreal's transform curve is nine independent
+ * {@code FRichCurve}s, so Translation.X may carry a key where Translation.Y does not. Ours cannot: a
+ * {@link ClipDocument.KeyChannel} is glTF's shape — one time array, {@code components()} values per
+ * key — because that is what {@link com.lowdragmc.entitystudio.core.clip.Track} and the file format
+ * store. So dragging the X dot sideways moves Y and Z with it (the same key); up and down moves X
+ * alone. Splitting them would mean three tracks per vector on disk, a data-format change.
  */
 public abstract class CurveRowEditor extends ClipTrackEditor {
 
-    /** X / Y / Z, the way Unreal colours a transform curve ({@code TransformCurve.cpp:39-49}). */
+    /** X / Y / Z, the way Unreal colours a transform curve. */
     protected static final int[] AXIS_COLORS = {0xFFE05050, 0xFF50C878, 0xFF5080E0};
     /** A single unnamed float curve — Unreal uses the curve's own colour; ours have none. */
     protected static final int FLOAT_COLOR = 0xFFE0C060;
@@ -133,8 +122,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         float rangeMax = 1f;
         boolean rangeFitted;
         /**
-         * The extent the <b>collapsed lane</b> last actually drew against — recorded rather than
-         * derived, so a test can assert what happened rather than what should have.
+         * The extent the collapsed lane last actually drew against — recorded rather than derived,
+         * so a test can assert what happened rather than what should have.
          */
         float drawnLaneMin;
 
@@ -161,7 +150,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         float mX1;
         float mY1;
 
-        /** Key count of the graph at its last build; a mismatch means its elements are stale. */
+        /** Key counts and solo curve at the graph's last build; a mismatch means its elements are stale. */
         long builtSignature;
     }
 
@@ -219,10 +208,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     /**
      * The collapsed row: a faint preview of each curve plus a dot per key.
      *
-     * <p>Both, because they answer different questions. The dots say <i>where</i> the keys are — the
-     * thing an author scans a timeline for. The preview says what the curve <i>does</i> between
-     * them, which is what Unreal draws in its outliner row and what a row of bare diamonds cannot
-     * tell you.
+     * <p>Both, because they answer different questions: the dots say where the keys are, what an
+     * author scans a timeline for; the preview says what the curve does between them, which Unreal
+     * draws in its outliner row and a row of bare diamonds cannot tell you.
      */
     protected void drawLaneContent(
             ClipTimelineContext ctx,
@@ -234,12 +222,10 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             float width,
             float height) {
         List<CurveRef> curves = curvesOf(ctx, track);
-        // ⚠️ The row's OWN range, the same one the expanded graph uses, and not a range fitted to
-        // this thumbnail's content. Fitting here was a real bug: a channel the author never touched
-        // holds values a few parts in 10⁵ from zero (see ClipRecorder.pose), and a range fitted to
-        // those is 0.0002 wide — so a flat line became a mountain range, in a 14-pixel row, while
-        // the graph one click away showed the same channel dead flat. A thumbnail that disagrees
-        // with the thing it is a thumbnail of is worse than no thumbnail.
+        // the row's own range, the one the expanded graph uses, not one fitted to this thumbnail: a
+        // channel the author never touched holds values a few parts in 10⁵ from zero (see
+        // ClipRecorder.pose), and a range fitted to those turned a flat line into a mountain range
+        // while the graph one click away showed it flat
         fitRangeOnce(st, curves);
         st.drawnLaneMin = st.rangeMin;
         st.drawnLaneMax = st.rangeMax;
@@ -258,12 +244,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     /**
-     * Double-clicking the collapsed lane opens the row and selects the nearest key.
-     *
-     * <p>Photon's discovery path ({@code AnimationTrackEditor:516-580}). It is deliberately the
-     * <i>only</i> thing a collapsed lane does with a double-click: <b>adding</b> a key happens in
-     * the graph, where the author can see what value they are adding — which is the whole of
-     * complaint 4.
+     * Double-clicking the collapsed lane opens the row and selects the nearest key — Photon's
+     * discovery path. Deliberately the only thing a collapsed lane does with a double-click: adding a
+     * key happens in the graph, where the author can see what value they are adding.
      */
     private void onLaneDoubleClick(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st, UIEvent e) {
         List<CurveRef> curves = curvesOf(ctx, track);
@@ -412,8 +395,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         });
         box.style(style -> style.backgroundTexture(
                         (graphics, mx, my, x, y, w, h, partialTick) -> drawGraph(ctx, graphics, track, st, x, y, w, h))
-                // ⚠️ The marquee is NOT drawn here; the host draws it over the whole lane column.
-                // See ClipTimelineContext.setMarquee — an overlay escapes its own overflow scissor.
+                // the marquee is not drawn here but by the host (ClipTimelineContext.setMarquee)
                 .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> ctx.drawPlayhead(graphics, x, y, w, h)));
         container.addChild(box);
 
@@ -461,12 +443,12 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
      * Grows the row's value range to fit every key, once, and never shrinks it: the range is view
      * state and the author's own Shift+wheel zoom is theirs to keep.
      *
-     * <p>⚠️ It does not count as fitted while the row has <b>no keys at all</b>. An additive row is
-     * created empty and filled by Key, so latching on the first draw would pin it at the default
-     * ±1 and no correction added afterwards would ever fit in it.
+     * <p>Not fitted while the row has no keys at all: an additive row is created empty and filled by
+     * Key, so latching on the first draw would pin it at the default ±1 and no correction added
+     * afterwards would fit.
      *
-     * <p>The ±1 default is also the floor, deliberately: a channel whose values are all zero — or
-     * are float dust a hair away from it — stays flat instead of being magnified into shape.
+     * <p>The ±1 default is also the floor, deliberately: a channel whose values are all zero, or
+     * float dust a hair away from it, stays flat instead of being magnified into shape.
      */
     private void fitRangeOnce(CurveRowUIState st, List<CurveRef> curves) {
         if (st.rangeFitted) {
@@ -543,11 +525,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     /**
-     * One curve as a polyline.
-     *
-     * <p>⚠️ {@code drawLines}, not a chain of rects — this is the one thing in the whole timeline
-     * that is genuinely a line rather than a straight edge, and Photon keeps the same split
-     * ({@code AnimationTrackEditor:1246}). Width 0.5 because a 1-wide quad reads as two pixels.
+     * One curve as a polyline: {@code drawLines}, not a chain of rects, since this is the one thing
+     * in the timeline that is a line rather than a straight edge (Photon keeps the same split).
+     * Width 0.5 because a 1-wide quad reads as two pixels.
      */
     private void drawPolyline(
             ClipTimelineContext ctx,
@@ -583,10 +563,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         }
         List<Vector2f> points = new ArrayList<>(times.size());
         for (float t : times) {
-            // ⚠️ Clamped to the box. A background texture is drawn OUTSIDE its element's overflow
-            // scissor ({@code UIElement.drawInBackgroundInternal}), so a value past the range — one
-            // Shift+wheel zoom is enough — would otherwise draw straight across the rows above and
-            // below. Flat at the edge is what "it leaves the graph here" should look like anyway.
+            // clamped to the box: a background texture is drawn outside its element's own overflow
+            // scissor, so a value past the range (one Shift+wheel zoom is enough) would draw across
+            // the rows above and below. Flat at the edge reads as "it leaves the graph here"
             float py = valueToY(document.sampleComponent(channel, curve.component(), t), y, height, min, max);
             points.add(new Vector2f(ctx.timeToScreenX(t), Math.max(y, Math.min(y + height, py))));
         }
@@ -612,11 +591,10 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     /**
      * Where a tangent handle sits on screen.
      *
-     * <p>A tangent is a slope in <b>value per second</b> (glTF's convention, and what
-     * {@link ClipDocument#setKeyTangent} stores), so the handle is drawn a fixed distance in time
-     * away from its key and offset vertically by {@code slope × that distance}. The distance is a
-     * third of the neighbouring gap, which is what makes the handle stay grabbable whatever the
-     * zoom and whatever the units.
+     * <p>A tangent is a slope in value per second (glTF's convention, and what
+     * {@link ClipDocument#setKeyTangent} stores), so the handle is drawn a distance in time away
+     * from its key and offset vertically by {@code slope × that distance}. The distance is a third of
+     * the neighbouring gap, which keeps the handle grabbable whatever the zoom and the units.
      */
     private Vector2f handlePoint(
             ClipTimelineContext ctx,
@@ -674,10 +652,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             DrawerHelper.drawSolidRect(
                     graphics, x + w / 2f - 2, y + h / 2f - 2, 4, 4, selected ? KEY_SELECTED : KEY_COLOR);
         }));
-        // ⚠️ On the KEY, not on the box. `collectHoverTooltips` does not walk up to parents, and a
-        // keyframe is a real element, so the box would never be the hovered one over a key anyway.
-        // This also replaces a hand-drawn overlay tooltip that fired on x-distance alone, from
-        // anywhere on screen — see NotifyTrackEditor.onHoverTooltips.
+        // on the key, not the box: LDLib2's collectHoverTooltips does not walk up to parents, and
+        // over a key the key is the hovered element. (A hand-drawn overlay tooltip here used to fire
+        // on x-distance alone, from anywhere on screen.)
         el.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
             List<CurveRef> curves = curvesOf(ctx, track);
             if (curveIndex >= curves.size()) {
@@ -710,9 +687,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     /**
      * Puts a keyframe element where its {@code (time, value)} says.
      *
-     * <p>Registered as a lane item, so zoom, pan <b>and a drag that mutates the model</b> all move it
-     * without a rebuild. That is the whole reason a drag does not flicker: rebuilding would destroy
-     * the element the mouse is currently holding.
+     * <p>Registered as a lane item, so zoom, pan and a drag that mutates the model all move it
+     * without a rebuild, which would destroy the element the mouse is holding.
      */
     private void repositionKey(
             ClipTimelineContext ctx,
@@ -783,8 +759,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             ctx.refreshLaneLayout();
             return;
         }
-        // ⚠️ Keep the selection when grabbing one of its members. Replacing it here is what made the
-        // previous version drag one marker out of five.
+        // keep the selection when grabbing one of its members, or a group drag moves only this one
         if (!st.selectedKeys.contains(id)) {
             st.selectedKeys.clear();
             st.selectedKeys.add(id);
@@ -896,10 +871,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     /**
-     * Double-clicking empty graph space adds a key <b>there</b> — at that time, at that value.
-     *
-     * <p>This is complaint 4's answer. A key is added where the author points, on the curve nearest
-     * the cursor, and not by a row menu that has to guess which of nine curves was meant.
+     * Double-clicking empty graph space adds a key there — at that time, at that value, on the curve
+     * nearest the cursor — rather than by a row menu that has to guess which of nine curves was meant.
      */
     private void onGraphDoubleClick(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st, UIEvent e) {
         if (!editable(ctx, track)) {
@@ -1088,8 +1061,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                 return;
             }
             ClipDocument.Key key = curve.channel().key(st.dragKey);
-            // ⚠️ excluding the key being dragged: its own time is a snap candidate sitting exactly
-            // under the cursor, so without this it sticks to where it started and never moves
+            // excluding the key being dragged, or it snaps to its own time and never moves
             float time = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), Set.of(key));
             float lo = st.dragKey > 0 ? curve.channel().key(st.dragKey - 1).time() + MIN_KEY_GAP : 0f;
             float hi = st.dragKey < curve.channel().keyCount() - 1
@@ -1115,11 +1087,11 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     /**
-     * Moves the <b>whole selection</b> by the anchor's delta.
+     * Moves the whole selection by the anchor's delta.
      *
      * <p>The snapshot is restored first, so a drag never compounds: every frame recomputes from
      * where the keys were when the mouse went down. Clamped so no selected key crosses a
-     * <i>non</i>-selected neighbour, which is what keeps the times strictly ascending —
+     * non-selected neighbour, which keeps the times strictly ascending —
      * {@link com.lowdragmc.entitystudio.core.clip.Track} refuses anything else.
      */
     private void groupMove(
@@ -1260,29 +1232,22 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return true;
     }
 
-    /**
-     * Every channel this row touches, snapshotted.
-     *
-     * <p>Keyed by <b>identity</b> and de-duplicated: nine curves of an additive correction are three
-     * channels, and snapshotting one of them three times would make undo restore it three times.
-     */
     // ---- copy / paste --------------------------------------------------------------------------
 
     /**
      * One copied keyframe: which of the row's curves it came from, how far after the earliest
      * copied key it sat, and its whole shape.
      *
-     * <p>⚠️ The <b>curve index</b>, not the channel. A channel is an object in one document; an
-     * index is "the second of this row's curves", which is what lets a key copied from one clip's
-     * Y curve land on another clip's Y curve. Holding the channel would make cross-clip paste either
-     * impossible or, worse, write into the document the key came from.
+     * <p>The curve index, not the channel: a channel is an object in one document, while an index is
+     * "the second of this row's curves", which lets a key copied from one clip's Y curve land on
+     * another clip's. Holding the channel would make cross-clip paste either impossible or, worse,
+     * write into the document the key came from.
      */
     private record CopiedKey(int curve, float offset, float[] value, float[] inTangent, float[] outTangent) {}
 
     /**
-     * ⚠️ Static and shared by every curve row of every open clip — see
-     * {@link PointLaneEditor}'s clipboard for why. Copying a shaped curve out of one clip and into
-     * another is the reason this exists.
+     * Static and shared by every curve row of every open clip (see {@link PointLaneEditor}'s
+     * clipboard): copying a shaped curve out of one clip and into another is why it exists.
      */
     private static final List<CopiedKey> KEY_CLIPBOARD = new ArrayList<>();
 
@@ -1336,10 +1301,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         boolean any = false;
         st.selectedKeys.clear();
         for (CopiedKey copied : KEY_CLIPBOARD) {
-            // ⚠️ A row with fewer curves than the one copied from takes what it can and drops the
-            // rest, rather than refusing outright: pasting a three-component correction onto a
-            // one-component curve is a thing an author will do by accident, and losing the two that
-            // do not fit is a smaller surprise than nothing happening.
+            // a row with fewer curves than the one copied from takes what it can and drops the rest
+            // rather than refusing: pasting a three-component correction onto a one-component curve
+            // happens by accident, and losing what does not fit surprises less than nothing happening
             if (copied.curve() >= curves.size()) {
                 continue;
             }
@@ -1347,10 +1311,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             float[] value = channel.components() == copied.value().length
                     ? copied.value().clone()
                     : Arrays.copyOf(copied.value(), channel.components());
-            // ⚠️ Only what actually landed counts: a row whose keys live inside a notify's window
-            // refuses one pasted outside it, and "something was pasted" is what decides whether a
-            // history entry is pushed — one for a paste that added nothing would undo the edit
-            // before it instead.
+            // only what landed counts: a row whose keys live inside a notify's window refuses one
+            // pasted outside it, and a history entry for a paste that added nothing would undo the
+            // edit before it instead
             any |= document.insertKey(channel, at + copied.offset(), value) != null;
         }
         if (!any) {
@@ -1364,6 +1327,11 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return true;
     }
 
+    /**
+     * Every channel this row touches, snapshotted. Keyed by identity and de-duplicated: nine curves
+     * of an additive correction are three channels, and snapshotting one three times would make undo
+     * restore it three times.
+     */
     private Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> snapshot(List<CurveRef> curves) {
         Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> out = new IdentityHashMap<>();
         for (CurveRef curve : curves) {
@@ -1476,17 +1444,14 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     /**
      * Whether the graph's element set still matches the data.
      *
-     * <p>Only the key <b>count</b>, because that is all the elements depend on — a key that moved is
-     * repositioned, not rebuilt. Polled per tick so a key written by the record poll, or by an undo,
-     * grows an element without anyone having to remember to ask.
+     * <p>Only the key counts (and the solo curve), because that is all the elements depend on — a
+     * key that moved is repositioned, not rebuilt. Polled per tick so a key written elsewhere (Key in
+     * the viewport, an undo) grows an element without anyone having to remember to ask.
      *
-     * <p>⚠️ {@link #isExpandable()} is part of the condition, and leaving it out was a real bug the
-     * idle-rebuild check caught. {@code expanded} means two different things depending on the row:
-     * "the graph is open" for a curve row, "the child rows are shown" for the additive <i>joint</i>
-     * row, which has no graph at all. Without this clause that row's {@code builtSignature} stays 0
-     * forever, never matches, and the whole timeline rebuilds every single tick — every element
-     * thrown away and remade sixty times a second, which looks like nothing and is wrong in every
-     * other way.
+     * <p>{@link #isExpandable()} is part of the condition: {@code expanded} means "the graph is open"
+     * for a curve row but "the child rows are shown" for the additive joint row, which has no graph.
+     * Without it that row's {@code builtSignature} never matches and the whole timeline rebuilds
+     * every tick, which looks like nothing.
      */
     @Override
     public boolean isBoxStale(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
@@ -1523,9 +1488,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     /**
      * A keyframe's own fields.
      *
-     * <p>Pushed by whoever selected it, rather than read out of a shared "what is selected" object.
-     * That seam is Photon's {@code inspectProperty}, and it is why a notify, a key and a bone can
-     * each show completely different rows without the pane knowing any of them exist.
+     * <p>Pushed by whoever selected it (Photon's {@code inspectProperty}), rather than read out of a
+     * shared "what is selected" object, so a notify, a key and a bone each show their own rows
+     * without the pane knowing any of them exist.
      */
     private IConfigurable keyConfigurator(
             ClipTimelineContext ctx, ClipTrack track, CurveRef curve, ClipDocument.Key key) {

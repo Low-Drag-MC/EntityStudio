@@ -13,17 +13,14 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One bone of one layer's branch filter</b>: a name and Unreal's {@code BlendDepth}, both typed.
+ * One bone of one layer's branch filter: a name and Unreal's {@code BlendDepth}, both typed.
  *
- * <p>The name field is itself the <b>drop target</b> for a bone dragged out of the Skeleton pane —
- * which is the whole difference from what this replaced. The first version had no field at all: a
- * row could only be created by dropping onto the list's empty area, so there was nowhere to type, a
- * typo could not be corrected, and a blueprint whose rig had not resolved (the pane then shows
- * nothing) could not author a filter at all. A visible field that accepts a drop is both routes at
- * once, and it is where a drop naturally aims.
+ * <p>The name field is itself the drop target for a bone dragged out of the Skeleton pane. Typed and dropped both,
+ * because drop-only rows had nowhere to type, no way to correct a typo, and nothing at all for a blueprint whose rig
+ * had not resolved (the pane then shows nothing).
  *
- * <p>The row is red when the rig does not have the bone. The graph's diagnostics bar says the same
- * thing ({@code RigValidation}), but this is where the name is fixed.
+ * <p>The row is red when the rig does not have the bone. The graph's diagnostics bar says the same thing
+ * ({@code RigValidation}), but this is where the name is fixed.
  */
 public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilters.Entry> {
 
@@ -71,9 +68,8 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
             }
         });
         depth.layout(l -> l.width(28).flexShrink(0));
-        // ⚠️ Labelled. Unreal's details panel draws these as two named rows, Bone Name and Blend
-        // Depth; drawn inline to save width they became a name and a bare number, and a bare number
-        // beside a bone name is not something anyone can be expected to read.
+        // Labelled: Unreal's details panel draws these as two named rows, Bone Name and Blend Depth, and drawn
+        // inline to save width a bare number beside a bone name is unreadable.
         var depthLabel = new Label();
         depthLabel.setText(Component.translatable("es.node.option.branch_filter.depth"));
         depthLabel.textStyle(style -> style.textColor(TEXT_DIM).textShadow(false));
@@ -101,10 +97,9 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
     }
 
     /**
-     * ⚠️ Repaints without rewriting the fields. A configurator's value can also move underneath it
-     * — the array group replaces an item when the packed string changes — and pushing text back
-     * into a field the author is typing in is how a name comes to be editable one character at a
-     * time.
+     * Repaints without rewriting a focused field. A configurator's value can also move underneath it (the array group
+     * replaces an item when the packed string changes), and pushing text back into a field the author is typing in
+     * makes a name editable one character at a time.
      */
     @Override
     protected void onValueUpdatePassively(BranchFilters.Entry value) {
@@ -123,11 +118,9 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
     // ------------------------------------------------------------------ dropping a bone in
 
     /**
-     * ⚠️ The <b>whole row</b> is the target, not just the bone field — {@code ValueConfigurator}
-     * listens on the inline container, so a bone released over the depth box lands here too. That
-     * is not a nicety: the depth box used to take no drop at all, the event fell through to the
-     * graph view, and the graph view appended the bone to layer 0 whatever layer the cursor was
-     * over. A control that ignores a drop is a control that hands it to whoever is behind it.
+     * The whole row is the target, not just the bone field ({@code ValueConfigurator} listens on the inline
+     * container), so a bone released over the depth box lands here too. A control that ignores a drop hands it to
+     * whoever is behind it: the depth box once did, and the graph view appended the bone to layer 0.
      */
     @Override
     protected boolean canDropObject(Object object) {

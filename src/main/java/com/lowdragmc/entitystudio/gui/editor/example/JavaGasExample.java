@@ -53,45 +53,35 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * <b>The same gameplay layer, written entirely in Java</b> — doc 33 §25.
+ * The same gameplay layer, written entirely in Java (doc 33 §25).
  *
- * <p>{@link GasExample} is the sixty minutes as a designer builds it: every noun is an asset drawn
- * in the editor. This is the other route, end to end, and it exists because the question "can I do
- * all of this from Java?" deserved an answer somebody can run rather than a paragraph.
+ * <p>{@link GasExample} is the sixty minutes as a designer builds it, every noun an asset drawn in the editor. This
+ * is the other route, end to end, because "can I do all of this from Java?" deserved an answer somebody can run.
  *
- * <h2>What is registered here, and what is on disk</h2>
- *
- * <p><b>Not one gameplay file.</b> No {@code es_attribute_set}, no {@code es_effect}, no
- * {@code es_ability}, no {@code es_calculation}:
+ * <p>Not one gameplay file is on disk (no {@code es_attribute_set}, {@code es_effect}, {@code es_ability} or
+ * {@code es_calculation}); registered instead:
  *
  * <ul>
- *   <li>an attribute set — {@link AttributeSets#define}</li>
- *   <li>two tags — {@link GameplayTags#define}</li>
- *   <li>a damage formula — {@link Executions#define}</li>
- *   <li>three effects, <b>by name</b> — {@link GameplayEffects#define}</li>
- *   <li>an ability — {@link GameplayAbilities#define}, a {@link GameplayAbility} class below</li>
+ *   <li>an attribute set: {@link AttributeSets#define}</li>
+ *   <li>two tags: {@link GameplayTags#define}</li>
+ *   <li>a damage formula: {@link Executions#define}</li>
+ *   <li>three effects, by name: {@link GameplayEffects#define}</li>
+ *   <li>an ability: {@link GameplayAbilities#define}, a {@link GameplayAbility} class below</li>
  * </ul>
  *
- * <p>⚠️⚠️⚠️ <b>The effect registry is what made this possible, and it did not exist until this
- * example was written.</b> Everything else had two routes already; an effect had only the asset. It
- * sounds like a small gap and it is not, because <b>almost everything in this layer names an effect
- * by reference</b> — a cost, a cooldown, a conditional, an attack window's payload. Without a
- * registry a project written in Java still had to ship an {@code es_effect} file for every one of
- * them, which is not "Java is first-class", it is "Java may do the parts nothing refers to".
+ * <p>The effect registry is what made this possible; it was added for this example. Everything else had two routes
+ * already, and an effect had only the asset, which matters because almost everything in this layer names an effect by
+ * reference (a cost, a cooldown, a conditional, an attack window's payload). Without it a Java project still had to
+ * ship an {@code es_effect} file for each, which is not "Java is first-class" but "Java may do the parts nothing
+ * refers to".
  *
- * <h2>⚠️ What is still on disk, and why that is a different layer</h2>
+ * <p>Still on disk, and a different layer: an input action, an input context and a two-block script. Those are the
+ * input layer (doc 26): which key means what, and that a press on the client asks the server. They are files because
+ * {@code BuiltinInputs} has no {@code define}: its actions and contexts are a closed, private set, so an add-on cannot
+ * register one. The same gap the effect registry fixed, one layer over, written down rather than worked around.
  *
- * <p>Three files: an input action, an input context, and a two-block script. Those are the
- * <b>input</b> layer (doc 26), not the gameplay layer — which key means what, and that a press on
- * the client asks the server. ⚠️ They are here because {@code BuiltinInputs} has <b>no</b>
- * {@code define}: its actions and contexts are a closed, private set, so an add-on cannot register
- * one. That is the same shape the effect registry just fixed, one layer over, and it is written
- * down rather than worked around.
- *
- * <p>⭐ The script is worth reading anyway: its {@code Try Activate Ability By Class} and the ability's own
- * {@code Apply Gameplay Effect To Self} name things that <b>only exist in Java</b>. Both resolve registry-first, so a
- * graph and a registration meet at the reference — which is the whole claim, seen from the side an
- * author is most likely to doubt it from.
+ * <p>The script is worth reading anyway: its {@code Try Activate Ability By Class} names an ability that only exists
+ * in Java, and resolves registry-first, so a graph and a registration meet at the reference.
  */
 public final class JavaGasExample {
 
@@ -106,7 +96,7 @@ public final class JavaGasExample {
     private static final String NS = "esjava:";
 
     public static final String SET = NS + "vigour";
-    /** An attribute nothing else in the game has — the proof that a set can be declared in Java. */
+    /** An attribute nothing else in the game has: the proof that a set can be declared in Java. */
     public static final String VIGOUR = NS + "vigour";
 
     public static final String ABILITY = NS + "swing";
@@ -122,54 +112,50 @@ public final class JavaGasExample {
     public static final float COST = 2f;
 
     /**
-     * <b>The ability, as a project would write one.</b>
+     * The ability, as a project would write one.
      *
-     * <p>⚠️ Three lines that are exactly the three nodes {@link GasExample}'s graph draws — commit,
-     * do the thing, end. Nothing about the runtime can tell them apart: the same gates were checked
-     * before this was entered, the same {@link AbilityActivation} is handed in, the same
-     * {@code End Ability} semantics apply (reaching the end of this does <b>not</b> end it).
+     * <p>Three lines that are the three nodes {@link GasExample}'s graph draws: commit, do the thing, end. The runtime
+     * cannot tell them apart: the same gates were checked before this was entered, the same {@link AbilityActivation}
+     * is handed in, the same {@code End Ability} semantics apply (reaching the end of this does not end it).
      */
     public static class Swing implements GameplayAbility {
 
         @Override
         public void onActivate(AbilityActivation run) {
-            // ⚠️ Check and commit are separate, as in Unreal: the gates were CHECKED before we were
-            // called, and this is where they are PAID. An ability may begin, look around, and
-            // decide not to happen without charging for it.
+            // Check and commit are separate, as in Unreal: the gates were checked before we were called, and this is
+            // where they are paid. An ability may begin, look around, and decide not to happen without charging.
             if (!run.commitAbility()) {
                 run.end(true);
                 return;
             }
-            // ⚠️⚠️ By NAME, not by handing over a def. That is the point of the whole example: this
-            // reference resolves through the same path an authored effect's would, and an author
-            // could replace it with an es_effect file of the same name without touching this class.
+            // By name rather than holding the def. GameplayEffects.def reads the registry alone; a reference from
+            // settings or a graph resolves the same name registry first, library second (GameplayAssets).
             run.system().applyEffectToSelf(GameplayEffects.def(DAMAGE_EFFECT));
             run.end(false);
         }
 
         @Override
         public void onEnd(AbilityActivation run, boolean cancelled) {
-            // nothing to undo — an instant swing. Declared so that a reader sees where it would go.
+            // nothing to undo for an instant swing; declared so a reader sees where it would go
         }
     }
 
     /**
-     * <b>Everything this example puts in a registry.</b> Idempotent, so running the command twice is
-     * harmless — every {@code define} replaces any earlier registration of the same name.
+     * Everything this example puts in a registry. Idempotent, so running the command twice is harmless: every
+     * {@code define} replaces any earlier registration of the same name.
      *
-     * <p>⚠️ Separated from {@link #install} on purpose: a mod would call <b>this</b> from its own
-     * initialisation and never call {@code install} at all, because the prefab is the example's
-     * business and the registrations are the framework's.
+     * <p>Separate from {@link #install} on purpose: a mod would call this from its own initialisation and never call
+     * {@code install}, because the prefab is the example's business and the registrations are the framework's.
      */
     public static void register() {
         GameplayTags.define(SWUNG_TAG);
         GameplayTags.define(BURNING_TAG);
 
-        // ⭐ A set of the project's own — Unreal cannot do this without a C++ class and a recompile.
+        // a set of the project's own, which Unreal cannot do without a C++ class and a recompile
         AttributeSets.define(AttributeSetDef.of(SET, AttributeDef.of(VIGOUR, 10f, 0f, 10f)));
 
-        // ⭐⭐ The formula: attack power against armour, plus a flat bonus while the body is burning.
-        // The same shape es_calculation draws, in the language the engine's own four are written in.
+        // The formula: attack power against armour, plus a flat bonus while the body is burning. The same shape
+        // es_calculation draws, in the language the engine's own are written in.
         Executions.define(FORMULA, (context, output) -> {
             float power = context.captureSource(AttributeSets.ATTACK_POWER);
             float armour = context.captureTarget(AttributeSets.ARMOR);
@@ -177,8 +163,8 @@ public final class JavaGasExample {
             output.add(AttributeSets.DAMAGE, Math.max(0f, power - armour) + bonus);
         });
 
-        // ⚠️ A cost is an effect like any other, and this is the reference an ability's settings
-        // names. Before GameplayEffects existed, THIS is the line that could not be written.
+        // a cost is an effect like any other, and this is the reference an ability's settings name; before
+        // GameplayEffects existed this line could not be written
         GameplayEffects.define(EffectDef.instant(COST_EFFECT, EffectModifier.of(VIGOUR, ModOp.ADD_BASE, -COST)));
 
         GameplayEffects.define(EffectDef.builder(BURN_EFFECT)
@@ -186,20 +172,19 @@ public final class JavaGasExample {
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING_TAG)))
                 .build());
 
-        // ⚠️⚠️ An effect whose execution names a Java formula and whose conditional names a Java
-        // effect — three registrations meeting at two references, none of them a file.
+        // an effect whose execution names a Java formula and whose conditional names a Java effect: three
+        // registrations meeting at two references, none of them a file
         GameplayEffects.define(EffectDef.builder(DAMAGE_EFFECT)
                 .execution(new ExecutionDef(
                         FORMULA, GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of(BURN_EFFECT))))
                 .build());
 
-        // ⚠️ The settings are registered WITH the ability — Unreal's class defaults are set in the
-        // C++ constructor, and an ability that needed a companion asset to say what it costs would
-        // not really be written in Java.
+        // the settings are registered with the ability, as Unreal's class defaults are set in the C++ constructor:
+        // an ability that needed a companion asset to say what it costs would not really be written in Java
         GameplayAbilities.define(
                 ABILITY,
                 AbilitySettings.of(
-                        GameplayTagContainer.parse(SWUNG_TAG), // what it IS
+                        GameplayTagContainer.parse(SWUNG_TAG), // what it is
                         null,
                         null,
                         null,
@@ -226,10 +211,10 @@ public final class JavaGasExample {
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
-        // ⭐ The Java-declared set beside the built-in ones — a body is granted both kinds the same way.
+        // the Java-declared set beside the built-in ones: a body is granted both kinds the same way
         system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA, SET));
-        // ⭐⭐ Granted by REFERENCE, exactly as an authored one would be. Nothing here says "this one
-        // is a Java ability"; AbilitySystemComponent asks the registry first and the library second.
+        // granted by reference, as an authored one would be; nothing says "a Java ability", the registry is asked
+        // first and the library second
         system.setAbilityRefs(List.of(ABILITY));
         root.addComponent(system);
 
@@ -237,8 +222,7 @@ public final class JavaGasExample {
         scripted.setScriptRef(scriptRef);
         root.addComponent(scripted);
 
-        // ⚠️ Input is PULLED by the mover, so a prefab with no mover never asks and the key arrives
-        // nowhere, silently — the lesson GasExample's scenario found the hard way.
+        // input is pulled by the mover, so a prefab with no mover never asks and the key silently arrives nowhere
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
         InputContextComponent controls = new InputContextComponent();
@@ -252,15 +236,14 @@ public final class JavaGasExample {
      * {@code [client] On Input Action(Swing).started → Call Server RPC} /
      * {@code [server] Server RPC entry → Try Activate Ability By Class(esjava:swing)}.
      *
-     * <p>⚠️ The ability pin holds a reference to something that <b>only exists in Java</b>. A graph
-     * naming a registration, resolving through the same lookup an asset would — which is the claim
-     * of this whole file, in one pin.
+     * <p>The ability pin holds a reference to something that only exists in Java: a graph naming a registration,
+     * resolving through the same lookup an asset would.
      */
     private static CompoundTag script(String actionRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        // ⚠️ The entry first: a call node's argument pins ARE the entry's declaration.
+        // the entry first: a call node's argument pins are the entry's declaration
         NodeModel entry = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 320));
         setOption(entry, "name", RPC_SWING);
 

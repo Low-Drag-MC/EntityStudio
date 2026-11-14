@@ -13,29 +13,24 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>The bodies of an Anim Dynamics node, as a list</b> — Unreal's {@code PhysicsBodyDefinitions}
- * array: one row per bone of the chain, each the constraint, the collision and the box of that
- * bone's body.
+ * The bodies of an Anim Dynamics node, as a list: Unreal's {@code PhysicsBodyDefinitions} array, one row per bone of
+ * the chain, each the constraint, the collision and the box of that bone's body.
  *
- * <p>Hosted by the <i>Body Definitions</i> category of {@link AnimDynamicsEditorNode}, which titles
- * it — see that class for why a group's own title is not what shows. Different from
- * {@link LimitListConfigurator} in two ways, both Unreal's:
+ * <p>Hosted by the Body Definitions category of {@link AnimDynamicsEditorNode}, which titles it (see that class for
+ * why a group's own title is not what shows). Different from {@link LimitListConfigurator} in two ways, both Unreal's:
  *
  * <ul>
- *   <li><b>No add, no remove, no reorder.</b> The rows are the chain's bones, in the chain's
- *       order — {@code AnimDynamicsEditorNode.syncedBodies} keeps them so, as
- *       {@code UpdateChainPhysicsBodyDefinitions} does — and a row is titled by its bone rather
- *       than carrying a bone field that the next sync would overwrite. (Unreal says the same thing
- *       with {@code EditFixedSize}, {@code EditFixedOrder} and a read-only {@code BoundBone}.)</li>
- *   <li><b>The fields come off the definition class</b>, by its {@code @Configurable} annotations
- *       and the same accessors the Inspector uses for a component, wrapped so that every edit writes
- *       through to the option at once. The reflective parser would build the same editors and stop
- *       at the field.</li>
+ *   <li>No add, no remove, no reorder. The rows are the chain's bones, in the chain's order
+ *       ({@code AnimDynamicsEditorNode.syncedBodies} keeps them so, as {@code UpdateChainPhysicsBodyDefinitions} does),
+ *       and a row is titled by its bone rather than carrying a bone field the next sync would overwrite. Unreal says
+ *       the same with {@code EditFixedSize}, {@code EditFixedOrder} and a read-only {@code BoundBone}.</li>
+ *   <li>The fields come off the definition class, by its {@code @Configurable} annotations and the same accessors the
+ *       Inspector uses for a component, wrapped so that every edit writes through to the option at once. The
+ *       reflective parser would build the same editors and stop at the field.</li>
  * </ul>
  *
- * <p>⚠️ The order is <b>not</b> the class's. A row opens on the thing an author came for — how far
- * this bone may bend — and the box it is rarely worth typing is last. Unreal can afford its own
- * order in a panel four times this wide.
+ * <p>The order is not the class's: a row opens on what an author came for (how far this bone may bend) and the box,
+ * rarely worth typing, is last. Unreal can afford its own order in a panel four times this wide.
  */
 public final class BodyListConfigurator extends ArrayConfiguratorGroup<AnimPhysBodyDefinition> {
 
@@ -118,10 +113,9 @@ public final class BodyListConfigurator extends ArrayConfiguratorGroup<AnimPhysB
     }
 
     /**
-     * One field of the row, drawn by the accessor registered for its type — a selector for an enum,
-     * three boxes for a vector, a slider with the field's own range for a number — wired to write
-     * the field <b>and then the row</b>, so the option the compiler reads is never behind the
-     * screen, and carrying the field's own tooltip.
+     * One field of the row, drawn by the accessor registered for its type (a selector for an enum, three boxes for a
+     * vector, a slider with the field's own range for a number), with the field's own tooltip, and wired to write the
+     * field and then the row, so the option the compiler reads is never behind the screen.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void field(

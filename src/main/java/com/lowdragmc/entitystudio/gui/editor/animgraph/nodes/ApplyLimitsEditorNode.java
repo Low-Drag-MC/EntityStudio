@@ -11,8 +11,8 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Apply Limits</b> — Unreal's node of the same name: a <b>list of bones</b> with a range of
- * angles each. No settings besides the list, and no pins of its own.
+ * Apply Limits: Unreal's node of the same name, a list of bones with a range of angles each. No settings besides the
+ * list, and no pins of its own.
  *
  * <p>The rows travel as one String option of {@code ;}-separated {@link AngularRangeLimit}s, the
  * way Leg IK's legs do, and are edited by the list in the Limits category. A row is titled by the

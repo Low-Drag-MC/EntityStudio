@@ -22,9 +22,9 @@ import org.jetbrains.annotations.Nullable;
  * can be swapped for another blueprint's, which is the point of the whole feature: one locomotion
  * blueprint, several weapon blueprints, and the walk cycle never restarts when the weapon changes.
  *
- * <p><b>The pose pins come from the layer's signature</b>, not from an option on this node. That
- * makes the call site and the body impossible to disagree — declaring a second input pose grows a
- * second pin here on the next redefine, and there is no "arity" field for the two to drift on.
+ * <p>The pose pins come from the layer's signature, not from an option on this node, so the call site and the body
+ * cannot disagree: declaring a second input pose grows a second pin here on the next redefine, and there is no
+ * "arity" field for the two to drift on.
  */
 @NodeAttribute(name = "es.node.linked_anim_layer", group = "pose", graphTypes = AnimGraph.class)
 public class LinkedAnimLayerEditorNode extends AnimEditorNode {
@@ -63,11 +63,10 @@ public class LinkedAnimLayerEditorNode extends AnimEditorNode {
     /**
      * The layer this call site targets, or {@code ""} when nothing is chosen yet.
      *
-     * <p><b>No "first declared layer" fallback.</b> The pins come from {@link #signatureInputs},
-     * which cannot guess either, so a fallback here would make the node draw one generic pin and
-     * compile as a call to a layer that might take three — the wires the author drew would go to
-     * inputs the compiler never looks at. An unassigned call site is an authoring mistake and gets
-     * told so, exactly like a Sequence Player with no clip.
+     * <p>No "first declared layer" fallback. The pins come from {@link #signatureInputs}, which cannot guess either,
+     * so a fallback here would draw one generic pin and compile as a call to a layer that might take three, and the
+     * wires the author drew would go to inputs the compiler never looks at. An unassigned call site is an authoring
+     * mistake and is reported, like a Sequence Player with no clip.
      */
     public String layerName() {
         return readStringOption(OPTION_LAYER, "");
@@ -76,10 +75,9 @@ public class LinkedAnimLayerEditorNode extends AnimEditorNode {
     /**
      * The input pose names of the targeted layer.
      *
-     * <p>An unresolved layer yields <b>one</b> pin rather than none. During deserialization the
-     * graphs exist before the layer table does, and a node that offered no pins at that moment
-     * would have its authored wire parked on a placeholder; one pin is the shape of every layer
-     * anyone actually writes, so the common case survives the load untouched.
+     * <p>An unresolved layer yields one pin rather than none. During deserialization the graphs exist before the layer
+     * table does, and a node with no pins at that moment would have its authored wire parked on a placeholder; one pin
+     * is the shape of every layer anyone actually writes, so the common case survives the load untouched.
      */
     private List<String> signatureInputs() {
         AbpLayer layer = resolveLayer();

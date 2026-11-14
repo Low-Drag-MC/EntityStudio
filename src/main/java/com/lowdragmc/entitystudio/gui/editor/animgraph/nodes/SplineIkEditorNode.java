@@ -12,8 +12,8 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Spline IK</b> — Unreal's node of the same name: the chain's two ends, the curve's settings,
- * and a list of control points, each an <b>offset from the bind pose</b>.
+ * Spline IK: Unreal's node of the same name, the chain's two ends, the curve's settings, and a list of control
+ * points, each an offset from the bind pose.
  *
  * <p>No pins: the shape is authored, not aimed. That is the difference between this and every
  * other chain solver in the menu.

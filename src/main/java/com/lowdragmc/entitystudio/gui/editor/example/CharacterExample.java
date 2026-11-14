@@ -87,18 +87,15 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The example: a whole character, authored in code, written into the project as ordinary assets.</b>
+ * A whole character, authored in code and written into the project as ordinary assets: a prefab and a blueprint a
+ * user can open, edit and break, not a runtime special case. Every node goes through the editor's own graph model, so
+ * the result is the same as one built with a mouse.
  *
- * <p>What it produces is a prefab and a blueprint a user can open, look at, edit and break — not a
- * runtime special case. Every node it creates goes through the editor's own graph model, so the
- * result is indistinguishable from one somebody built with a mouse, and anything this can express an
- * author can express too.
+ * <p>In code because an example built by hand is a binary blob nobody can review, that drifts the moment a node gains
+ * an option, and that cannot be rebuilt on another model. This is a recipe: swap the {@link ClipSet} and the same
+ * locomotion appears on another character.
  *
- * <p><b>Why in code at all.</b> An example built by hand is a binary blob that nobody can review, that
- * drifts the moment a node gains an option, and that cannot be rebuilt on a different model. This is
- * a recipe: swap the {@link ClipSet} and the same locomotion appears on another character.
- *
- * <h2>What it builds</h2>
+ * <p>What it builds:
  *
  * <pre>
  * Blend spaces          Locomotion   speed [× direction, when the set has strafes]
@@ -124,25 +121,23 @@ import org.joml.Vector2f;
  *   each of those     →  Ground when it ends on the floor, InAir when it ends in the air
  * </pre>
  *
- * <h2>Three things that are easy to get wrong and are not visible afterwards</h2>
+ * <p>Three things that are easy to get wrong and are not visible afterwards:
  *
  * <ol>
- *   <li><b>Root motion is set to {@code IGNORE_ROOT_MOTION}.</b> The default is Unreal's —
- *       montages only — under which a graph-played clip keeps its travel <i>in the pose</i>, so a
- *       walk cycle walks away from its own collision box while the mover walks the box somewhere
- *       else. Locomotion is the one case that always wants the clip on the spot.</li>
- *   <li><b>Transition order is priority order.</b> {@code Ground → InAir} ("we left the ground") and
- *       {@code Ground → JumpStart} ("we left the ground going up") are both true on the tick a jump
- *       starts, and the first satisfied one wins — so the jump has to be declared first or the
- *       take-off animation never plays and nothing says why. The four mode states are declared
- *       before both of them, and in the order the mode table uses, because "we left the ground" is
- *       true the instant a creative player takes off as well.</li>
- *   <li><b>Every optional state is genuinely optional.</b> Swim, Fly, Climb and Glide each appear
- *       only when the {@link ClipSet} names clips for them and the source really has them. A state
- *       fed a substitute clip is worse than a missing state, because it looks like the transition
- *       fired and the animation is wrong rather than like an animation nobody exported. Minecraft's
- *       own character model has no elytra clip, so the example ships without a Glide state — and
- *       {@link Installed#glideState} says so rather than leaving it to be discovered.</li>
+ *   <li>Root motion is Unreal's default, montages only: the attack and dodges travel by their clips' root motion,
+ *       and a graph-played clip keeps its travel in the pose. That is right only because these locomotion cycles are
+ *       authored in place; a walk cycle that travels would walk away from its own collision box while the mover
+ *       walks the box somewhere else (see {@link #buildBlueprint}).</li>
+ *   <li>Transition order is priority order. {@code Ground → InAir} ("we left the ground") and
+ *       {@code Ground → JumpStart} ("we left the ground going up") are both true on the tick a jump starts and the
+ *       first satisfied one wins, so the jump is declared first or the take-off never plays and nothing says why.
+ *       The four mode states come before both, in the mode table's order, because "we left the ground" is also
+ *       true the instant a creative player takes off.</li>
+ *   <li>Every optional state is genuinely optional. Swim, Fly, Climb and Glide appear only when the
+ *       {@link ClipSet} names clips for them and the source really has them: a state fed a substitute clip looks
+ *       like the transition fired and the animation is wrong, which is worse than a missing state. Minecraft's own
+ *       character model has no elytra clip, so the example ships without a Glide state, and
+ *       {@link Installed#glideState} says so.</li>
  * </ol>
  */
 public final class CharacterExample {
@@ -187,19 +182,16 @@ public final class CharacterExample {
     /** The notify state over the middle of the attack; the script hears it begin and end. */
     public static final String DAMAGE_WINDOW = "DamageWindow";
     /**
-     * The Set By Caller tag the sword character's attack windows carry their damage under (doc 41
-     * §7.5): the number lives on the montage, beside the animation it belongs to, and the shipped
-     * damage formula reads it under the same name. One name, written once, read once.
+     * The Set By Caller tag the sword character's attack windows carry their damage under (doc 41 §7.5): the number
+     * lives on the montage beside its animation, and the shipped damage formula reads it under the same name.
      */
     public static final GameplayTag DAMAGE_TAG = DamageExecution.DAMAGE_CALLER;
     /**
-     * <b>How high that window's hit throws what it hits</b>, in blocks — 0 for a swing that does not.
+     * How high that window's hit throws what it hits, in blocks; 0 for a swing that does not.
      *
-     * <p>The same idea as {@link #DAMAGE_TAG} and for the same reason: which swing of a chain is the
-     * one that knocks a body into the air is a property of <i>that swing</i>, so it is authored on
-     * the notify beside the animation rather than as a branch in the script. The graph reads it with
-     * one {@code Get Hit Set By Caller} and hands it to one knock-up, which is not queued for a
-     * height of zero — so every stage runs the same nodes and only the numbers differ.
+     * <p>Like {@link #DAMAGE_TAG}, which swing of a chain launches is a property of that swing, so it is authored on
+     * the notify rather than as a branch in the script. The graph reads it with one {@code Get Hit Set By Caller} and
+     * hands it to one knock-up, which is not queued for a height of zero, so every stage runs the same nodes.
      */
     public static final GameplayTag LAUNCH_TAG = GameplayTag.of("launch");
     /** The sound the attack's Play Sound notify makes as the swing starts — a registered vanilla sound. */
@@ -207,23 +199,19 @@ public final class CharacterExample {
     /** The Photon FX the attack's Play Effect notify spawns at the body: the project's {@code photon/fx/test.fx}. */
     public static final String ATTACK_EFFECT = "photon:test";
     /**
-     * How long a stand-in attack is made to last, by looping — see {@link #writeAttackMontage}.
-     * Three seconds, so that a multi-process scenario's barriers between "the driver clicked" and
-     * "the watcher looked" cannot outrun it; a one-second stand-in was over before the watcher saw it.
+     * How long a stand-in attack is made to last, by looping (see {@link #writeAttackMontage}). Three seconds so a
+     * multi-process scenario's barriers between "the driver clicked" and "the watcher looked" cannot outrun it; a
+     * one-second stand-in was over before the watcher saw it.
      */
     static final float MIN_ATTACK_SECONDS = 3f;
     /**
-     * <b>The notify state during which a montage may be cut short by something else</b> — the
-     * recovery of a swing, the tail of a dodge.
+     * The notify state during which a montage may be cut short by something else: the recovery of a swing, the tail
+     * of a dodge. The answer to "the recovery is too long and I have to wait before I can do anything". Nothing here
+     * decides what may cut in; a script reads the window ({@code Is Montage Window Open}) and decides.
      *
-     * <p>The answer to "the recovery is too long and I have to wait to stand still before I can do
-     * anything". Nothing here decides <i>what</i> may cut in; a script reads the window
-     * ({@code Is Montage Window Open}) and decides — a light attack plays over it, a direction stops it.
-     *
-     * <p>⚠️ Here rather than on one example because two of them write it and a third reads it, and
-     * the name is the contract between the montage and the script. It moved here from
-     * {@code SwordCharacterExample} when the four-way character wanted the same window; a second
-     * constant with the same literal is how the two would drift apart.
+     * <p>Nothing uses this constant at present: the sword character marks its cancel windows with its own gameplay
+     * tag ({@code SwordCharacterExample.CANCEL_WINDOW}, {@code state.cancelable}), whose field shadows the static
+     * import of this one.
      */
     public static final String CANCEL_WINDOW = "CancelWindow";
 
@@ -238,10 +226,9 @@ public final class CharacterExample {
     /**
      * The speeds the locomotion blend space is laid out over, in blocks per second.
      *
-     * <p>Vanilla's own: 4.317 walking, ×1.3 sprinting. The middle sample is where the walk clip
-     * gives way to the run, and it is deliberately below the walk speed so that ordinary walking is
-     * already past it — a blend space whose samples straddle the speed a character actually travels
-     * at spends its whole life cross-fading two clips at half weight, which looks like neither.
+     * <p>Vanilla's own: 4.317 walking, ×1.3 sprinting. This middle sample, where the walk clip gives way to the run,
+     * is deliberately below vanilla's walking speed so ordinary walking is already past it: samples that straddle the
+     * speed a character actually travels at leave it cross-fading two clips at half weight, which looks like neither.
      */
     static final float WALK_SPEED = 1.6f;
 
@@ -253,35 +240,27 @@ public final class CharacterExample {
     /**
      * Where the forward pose sits on the creative-flight blend space, blocks per second.
      *
-     * <p>{@code FlightSettings.flySpeed}, deliberately <b>not</b> the sprint-flight speed: a blend space
-     * whose far sample is twice the speed anything usually travels at spends its whole life halfway
-     * between the hover and the pose, which is the fault the walk/run samples above are laid out to
-     * avoid. Sprint-flight simply clamps to the far sample, which is the pose it should be in.
+     * <p>{@code FlightSettings.flySpeed}, deliberately not the sprint-flight speed: a far sample at twice the usual
+     * speed would leave ordinary flight halfway between hover and pose, the fault the walk/run samples avoid.
+     * Sprint-flight simply clamps to the far sample.
      */
     private static final float FLY_SPEED = 10.9f;
 
     /**
-     * The speed a ladder is actually climbed at, blocks per second — the divisor for
-     * {@link #CLIMB_RATE}.
+     * The speed a ladder is actually climbed at, blocks per second: the divisor for {@link #CLIMB_RATE}.
      *
-     * <p>Not {@code ClimbingSettings.climbUpSpeed}. That number is assigned <i>after</i> the
-     * displacement it causes, so a tick of gravity comes off it before the body ever travels at it:
-     * 4 becomes about 2.4. Dividing by the number in the settings would play the climb at 60% speed
-     * for ever, which reads as a character hauling itself up in slow motion.
+     * <p>Not {@code ClimbingSettings.climbUpSpeed}: that is assigned after the displacement it causes, so a tick of
+     * gravity comes off it first and 4 becomes about 2.4. Dividing by the setting would play the climb at 60% speed.
      */
     private static final float CLIMB_PLAY_SPEED = 2.4f;
 
     /**
-     * <b>What goes between the locomotion pose and Output Pose</b> — the place a character's
-     * secondary motion lives.
+     * What goes between the locomotion pose and Output Pose: where a character's secondary motion lives, as Unreal's
+     * post-process nodes sit after the state machine. {@link SkirtExample} is the worked example, twelve Anim
+     * Dynamics chains each taking the pose the one before produced.
      *
-     * <p>Unreal's anim graph is a chain and this is where its post-process nodes sit: the state
-     * machine answers "what is this body doing", and everything after it answers "and what does the
-     * cloth, the hair and the IK do about that". {@link SkirtExample} is the worked example — twelve
-     * Anim Dynamics chains, each taking the pose the one before it produced.
-     *
-     * <p>⚠️ A tail that returns the pose it was given is the identity, and {@code null} is the same
-     * thing: locomotion straight to the output, which is every other character here.
+     * <p>A tail that returns the pose it was given is the identity, and {@code null} is the same: locomotion straight
+     * to the output, which is every other character here.
      */
     @FunctionalInterface
     public interface PoseTail {
@@ -289,14 +268,11 @@ public final class CharacterExample {
         /**
          * Appends nodes to {@code model} and hands back whichever one now carries the pose.
          *
-         * @param blueprint the blueprint being built, so a tail can declare the variables its own
-         *                  nodes read — a physics chain's Alpha is a graph-level knob and not a
-         *                  number typed onto a node, which is the whole reason it is a graph node.
-         *                  ⚠️ Declare them and call {@code refreshVariableTypedNodes()} before
-         *                  creating any node that reads one
-         * @param pose      the node currently producing the pose, and its {@code "pose"} port is the
-         *                  one to read — the slot the montages play through, so anything here is
-         *                  downstream of an attack as well as of the walk
+         * @param blueprint the blueprint being built, so a tail can declare the variables its nodes read (a physics
+         *                  chain's Alpha is a graph-level knob). Declare them and call
+         *                  {@code refreshVariableTypedNodes()} before creating any node that reads one
+         * @param pose      the node currently producing the pose; read its {@code "pose"} port. It is the slot the
+         *                  montages play through, so anything here is downstream of an attack as well as the walk
          */
         NodeModel append(AnimationBlueprint blueprint, CustomGraphModelImpl model, NodeModel pose);
     }
@@ -324,19 +300,14 @@ public final class CharacterExample {
      * @param sourceName the source model's display name, as it appears in the Resources panel
      * @param clips      which clip plays which role — see {@link ClipSet}
      * @param name       what to call the assets; {@code "Character"} gives {@code Character.esprefab}
-     * @param orientToMovement whether the body faces where it is going or where the camera is —
-     *                      the decision that makes third-person feel, and an <b>authoring
-     *                      decision</b> rather than anything derivable. See
-     *                      {@link PlayerInputComponent#orientRotationToMovement}. It is a parameter and not a rule
-     *                      about the clip set: what clips exist decides what the blend space
-     *                      <i>can</i> be, and the author decides how the character should
-     *                      <i>feel</i>. Those are two questions and an earlier version of this
-     *                      method answered the second with the first
-     * @throws IllegalStateException when the source is not in the library at all. A <i>clip</i> that
-     *                               is missing is not fatal: it is reported in
-     *                               {@link Installed#missingClips} and the state that wanted it falls
-     *                               back, because an example that refuses to build on a model with
-     *                               one animation short is an example nobody can try
+     * @param orientToMovement whether the body faces where it is going or where the camera is
+     *                      ({@link PlayerInputComponent#orientRotationToMovement}). A parameter, not a rule about the
+     *                      clip set: the clips decide what the blend space can be, the author decides how the
+     *                      character should feel, and an earlier version answered the second with the first
+     * @throws IllegalStateException when the source is not in the library at all. A missing clip is not fatal: it
+     *                               is reported in {@link Installed#missingClips} and its state falls back, because
+     *                               an example that refuses to build on a model one animation short is one nobody
+     *                               can try
      */
     public static Installed install(String sourceName, ClipSet clips, String name, boolean orientToMovement) {
         SourceModel source = findSource(sourceName);
@@ -380,9 +351,7 @@ public final class CharacterExample {
                 name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        // The other half of a character: what the keys mean, and what it does about them. Written
-        // as ordinary assets for the same reason the blueprint is — an example nobody can open and
-        // edit is a binary blob with a recipe next to it.
+        // the other half of a character: what the keys mean, and what it does about them, also as ordinary assets
         String attackMontageRef = writeAttackMontage(name, resolved);
         float[] dodgeStarts = new float[4];
         String dodgeMontageRef = writeDodgeMontage(name, resolved, dodgeStarts);
@@ -414,16 +383,14 @@ public final class CharacterExample {
     }
 
     /**
-     * The attack montage (doc 24 §7): one segment of the attack clip on the default slot, one
-     * section, and a {@value #DAMAGE_WINDOW} notify state over the middle of it handled by
-     * {@code es:montage_notify_window} — which is how the script hears "the blade is live" on the
-     * server, where a hit is judged, and on every client, where it is only shown.
+     * The attack montage (doc 24 §7): one segment of the attack clip on the default slot, one section, and a
+     * {@value #DAMAGE_WINDOW} notify state over the middle handled by {@code es:montage_notify_window}, which is how
+     * the script hears "the blade is live" on the server, where a hit is judged, and on every client, where it is only
+     * shown.
      *
-     * <p>⚠️ A source with no attack animation ({@link ClipSet#hasAttack()}) gets the jump's take-off
-     * as a <b>stand-in</b>, looped until the montage lasts at least {@value #MIN_ATTACK_SECONDS}
-     * seconds so the flow is visible and testable. The window sits at 30–50 % of whatever the
-     * montage's length turns out to be, for the same reason. The default character is such a
-     * source: mc_man has no attack clip.
+     * <p>A source with no attack animation (none named, or not found) gets the jump's take-off as a stand-in, looped
+     * until the montage lasts at least {@value #MIN_ATTACK_SECONDS} seconds so the flow is visible and testable. The
+     * window sits at 30–50 % of whatever the montage's length turns out to be, for the same reason.
      */
     static String writeAttackMontage(String name, Clips clips) {
         String wanted = clips.set.attack();
@@ -439,11 +406,10 @@ public final class CharacterExample {
         float length = duration * laps;
         NotifyEvent window =
                 NotifyEvent.state(1, 0.3f * length, 0.2f * length, 0, new MontageNotifyWindow(DAMAGE_WINDOW));
-        // and the swing's sound, on a track of its own: a client-only type (doc 27 §6-5) that the
-        // server side of this same montage loads as an unknown notify and never plays
+        // the swing's sound, on a track of its own: a client-only type (doc 27 §6-5) that the server side of this
+        // same montage loads as an unknown notify and never plays
         NotifyEvent swing = NotifyEvent.instant(2, 0.05f * length, 1, new PlaySoundNotify(ATTACK_SOUND));
-        // and a burst of particles at the body as the swing starts — a Photon FX, client-only too;
-        // a client without the fx file plays nothing and says so once
+        // a Photon FX burst at the body, client-only too; a client without the fx file plays nothing and says so once
         NotifyEvent burst = NotifyEvent.instant(3, 0.1f * length, 1, new PlayPhotonFxNotify(ATTACK_EFFECT));
         Montage montage = new Montage(
                 name + ATTACK,
@@ -461,16 +427,14 @@ public final class CharacterExample {
     }
 
     /**
-     * The dodge montage: <b>one montage, four sections</b> — F, B, L, R — each one direction's clip
-     * laid end to end on the default slot, and none linked to the next, so a play that starts at a
-     * section's start ends at that section's end. The script picks the direction by where it starts
-     * the montage ({@code startAt}), which is what {@code dodgeStarts} hands back: the four section
-     * starts in seconds, in that order.
+     * The dodge montage: one montage, four sections (F, B, L, R), each direction's clip laid end to end on the
+     * default slot and none linked to the next, so a play that starts at a section's start ends at its end. The
+     * script picks the direction by where it starts the montage ({@code startAt}); {@code dodgeStarts} hands back the
+     * four section starts in seconds, in that order.
      *
-     * <p>Sections rather than four montages because the direction is the only thing that differs,
-     * and because it is the montage feature an author reaches for first — a combo is the same shape
-     * with links. Null when the set has no dodge for every direction, or the source lacks one of
-     * them: there is no half a dodge.
+     * <p>Sections rather than four montages because the direction is the only thing that differs, and it is the
+     * montage feature an author reaches for first (a combo is the same shape with links). Null when the set has no
+     * dodge for every direction or the source lacks one: there is no half a dodge.
      */
     @Nullable
     static String writeDodgeMontage(String name, Clips clips, float[] dodgeStarts) {
@@ -480,9 +444,8 @@ public final class CharacterExample {
         }
         String[] wanted = {set.dodgeForward(), set.dodgeBack(), set.dodgeLeft(), set.dodgeRight()};
         String[] sections = {DODGE_F, DODGE_B, DODGE_L, DODGE_R};
-        // all four first: the loop below writes a clip asset per dodge, and finding the third
-        // missing after two were written would leave orphan clips in the library and a half-filled
-        // dodgeStarts behind a null
+        // all four first: the loop below writes a clip asset per dodge, and a miss found after two were written
+        // would leave orphan clips in the library and a half-filled dodgeStarts behind a null
         for (String clip : wanted) {
             if (!clips.has(clip)) {
                 return null;
@@ -517,14 +480,13 @@ public final class CharacterExample {
     }
 
     /**
-     * The clip as an editable asset that <b>offers its travel as movement</b> — what an author does
-     * by copying a clip out of the source's cache and ticking Root Motion in the clip editor.
+     * The clip as an editable asset that offers its travel as movement: what an author does by copying a clip out of
+     * the source's cache and ticking Root Motion in the clip editor.
      *
-     * <p>Two things decide whether a montage moves the body, and the importer only answers one:
-     * it lifts the root's travel into a track, but a clip's {@link Clip#enableRootMotion()} is the
-     * author's call and starts off (Unreal's {@code bEnableRootMotion}, per sequence, same default).
-     * The cache is regenerated on every import, so the flag cannot live there; hence the copy. A clip
-     * with no travel, or one already offering it, is used where it is.
+     * <p>The importer lifts the root's travel into a track, but {@link Clip#enableRootMotion()} is the author's call
+     * and starts off (Unreal's per-sequence {@code bEnableRootMotion}, same default). The cache is regenerated on
+     * every import, so the flag cannot live there; hence the copy. A clip with no travel, or already offering it, is
+     * used where it is.
      */
     static String offeringRootMotion(String assetName, String ref, @Nullable Clip clip) {
         if (clip == null || clip.rootMotion() == null || clip.enableRootMotion()) {
@@ -534,10 +496,10 @@ public final class CharacterExample {
     }
 
     /**
-     * Records that a clip copied out of a source's import previews on that source — the copy lives in the library, not
-     * in the source's cache, so nothing ties it to the model by its path any more, and a copy whose tracks do not match
-     * a rig closely enough previews on nothing. Said the way an author says it ({@code EditorMeta}), as a blueprint's
-     * Preview Source is: the clip editor, and every montage that borrows its first clip's subject, pose the model.
+     * Records that a clip copied out of a source's import previews on that source. The copy lives in the library, not
+     * the source's cache, so its path no longer ties it to the model, and a copy whose tracks do not match a rig
+     * closely enough previews on nothing. Recorded the way an author would ({@code EditorMeta}), like a blueprint's
+     * Preview Source: the clip editor, and every montage that borrows its first clip's subject, pose the model.
      *
      * @return {@code copyRef}
      */
@@ -563,20 +525,14 @@ public final class CharacterExample {
     // ---- clips ----
 
     /**
-     * The reference of the clip called {@code name} in ONE source's import, or {@code null} when
-     * that import has no such clip.
-     *
-     * <p>Two things this does that a bare name lookup does not, and every example needs both:
+     * The reference of the clip called {@code name} in one source's import, or {@code null} when that import has no
+     * such clip. Unlike a bare name lookup:
      * <ul>
-     *   <li><b>Scoped to the source.</b> Clip names belong to whoever exported them and collide
-     *       across models — a library-wide name lookup hands back another character's walk, and
-     *       poses this rig with somebody else's skeleton.</li>
-     *   <li><b>Matched on the name in the PATH.</b> That same collision makes the library LIST
-     *       every claimant but the first as {@code "walk (spider)"}, so matching the listed name
-     *       finds the clip of whichever model sorts first and <i>nothing</i> for the rest — see
-     *       {@link AssetLookup#assetName}. This was a built spider example failing with "the
-     *       spider import has no clip called 'idle'" against a cache folder holding exactly
-     *       that file.</li>
+     *   <li>Scoped to the source. Clip names collide across models, and a library-wide lookup hands back another
+     *       character's walk, posing this rig with somebody else's skeleton.</li>
+     *   <li>Matched on the name in the path. The same collision makes the library list every claimant but the first
+     *       as {@code "walk (spider)"}, so matching the listed name finds the clip of whichever model sorts first and
+     *       nothing for the rest ({@link AssetLookup#assetName}).</li>
      * </ul>
      */
     @Nullable
@@ -592,12 +548,8 @@ public final class CharacterExample {
     }
 
     /**
-     * Clip references for one source model, by role, resolved once.
-     *
-     * <p><b>Scoped to the source's own cache folder.</b> Display names are not unique — two models
-     * each having a {@code Walk} is ordinary — and a name-based lookup across the whole library
-     * silently picks whichever was indexed first, which produces a character animated by somebody
-     * else's skeleton. The cache path carries the source's uuid, so the filter is exact.
+     * Clip references for one source model, by role, resolved once. Scoped to the given sources' cache folders (the
+     * path carries the uuid), for the reason {@link #clipIn} is.
      */
     static final class Clips {
 
@@ -616,9 +568,7 @@ public final class CharacterExample {
                 String marker = "/" + uuid + "/";
                 for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
                     if (entry.getKey().contains(marker)) {
-                        // keyed by the name in the PATH, not the one the listing shows: a library
-                        // that already has this name shows this source's clip as "walk (mc_man)",
-                        // and a role asking for "walk" would find nothing — AssetLookup.assetName
+                        // keyed by the name in the path, not the listed one ("walk (mc_man)"): see clipIn
                         byName.putIfAbsent(AssetLookup.assetName(entry.getKey()), entry.getKey());
                     }
                 }
@@ -653,13 +603,10 @@ public final class CharacterExample {
         }
 
         /**
-         * Whether this source really carries the named clip — <b>and says so when it does not.</b>
-         *
-         * <p>Recording the miss is the difference between "this character has no swim state because
-         * the set does not describe one" and "…because the model was exported without the clip the
-         * set names". Both end with the state left out; only the second is a mistake, and it used to
-         * be indistinguishable because {@code missing} was filled in exclusively by {@link #or},
-         * which the optional states never reach.
+         * Whether this source really carries the named clip, recording a miss when it does not: that tells "the set
+         * describes no swim state" from "the model was exported without the clip the set names". Both leave the state
+         * out; only the second is a mistake, and {@link #or} alone would not record it, since the optional states
+         * never reach it.
          */
         boolean has(@Nullable String name) {
             if (name == null) {
@@ -688,33 +635,29 @@ public final class CharacterExample {
     /**
      * How every example blend space eases its inputs: Unreal's Exponential at 0.4 s.
      *
-     * <p>⚠️ That is the response these were tuned with before smoothing had a type — an exponential
-     * approach with a 0.15 s time constant — written in Unreal's units: its Exponential divides the
-     * Smoothing Time by e ({@code AnimInterpFilter.cpp:218}), and 0.15·e ≈ 0.41. Unreal's default
-     * type is a Spring Damper; moving to it would be a change of feel rather than a fix.
+     * <p>That is the response these were tuned with before smoothing had a type, an exponential approach with a
+     * 0.15 s time constant, in Unreal's units: its Exponential divides the Smoothing Time by e
+     * ({@code FFIRFilterTimeBased::UpdateAndGetFilteredData}), and 0.15·e ≈ 0.41. Unreal's default type is a Spring
+     * Damper; moving to it would be a change of feel rather than a fix.
      */
     static final BlendSpace.Smoothing AXIS_SMOOTHING =
             BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL);
 
     /**
-     * The Direction axis every strafe set here is laid out on: −180..180, with <b>Wrap Input on</b>
-     * because both ends are straight back ({@link BlendSpace.Axis#wrapInput}). Without it, walking
-     * backwards while the view turned flickered through the forward and sideways walks — the report
-     * was withered's, "按住 S 后退，鼠标一动就一卡一卡".
+     * The Direction axis every strafe set here is laid out on: −180..180, with Wrap Input on because both ends are
+     * straight back ({@link BlendSpace.Axis#wrapInput}). Without it, walking backwards while the view turned
+     * flickered through the forward and sideways walks.
      */
     static BlendSpace.Axis directionAxis() {
         return new BlendSpace.Axis(DIRECTION, -180f, 180f, AXIS_SMOOTHING).withWrapInput(true);
     }
 
     /**
-     * Idle → walk → run → sprint along speed, and — when the set has strafes — the same row again
-     * at ±90° and 180°.
+     * Idle → walk → run → sprint along speed, and, when the set has strafes, the same row again at ±90° and 180°.
      *
-     * <p>The 2D version is what Epic's {@code BS_MM_WalkRunStrafe} is: a character running north
-     * while the camera points east plays the sideways clip rather than turning to face its own
-     * velocity. Without a strafe set the row at direction 0 is all there is, and the character
-     * always faces where it is going — which is honest, and is what {@code ClipSet.hasStrafe} exists
-     * to make visible rather than silently approximate.
+     * <p>The 2D version is Epic's {@code BS_MM_WalkRunStrafe}: a character running north while the camera points east
+     * plays the sideways clip rather than turning to face its velocity. Without a strafe set the row at direction 0 is
+     * all there is, and {@code ClipSet.hasStrafe} makes that visible rather than silently approximated.
      */
     static BlendSpace locomotionSpace(String name, Clips clips, boolean twoDimensional) {
         var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, AXIS_SMOOTHING);
@@ -801,11 +744,8 @@ public final class CharacterExample {
     }
 
     /**
-     * Hovering to flying forward, over speed — creative flight.
-     *
-     * <p>The same two-sample shape as the swim space, and for the same reason: there are exactly two
-     * poses, one for standing still in the air and one for moving through it, and the whole of the
-     * animation is the cross-fade between them.
+     * Hovering to flying forward, over speed: creative flight. Two samples like the swim space, because there are
+     * exactly two poses, still in the air and moving through it, and the animation is the cross-fade between them.
      */
     static BlendSpace flySpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, FLY_SPEED, AXIS_SMOOTHING);
@@ -832,19 +772,17 @@ public final class CharacterExample {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
-        // Montages move the body (doc 24): the attack lunges and a dodge travels by their clips'
-        // own root motion, carried as layered moves through the mover. Under this mode the
-        // locomotion clips keep their travel in the pose, and can, because none of them has any:
-        // mc_man's walk and run cycles are authored in place — their root never leaves the origin
-        // horizontally — which is what makes Unreal's default the right one here too.
+        // Montages move the body (doc 24): the attack lunges and a dodge travels by their clips' own root motion,
+        // carried as layered moves through the mover. Under this mode the locomotion clips keep their travel in the
+        // pose, and can, because mc_man's walk and run cycles are authored in place (the root never leaves the origin
+        // horizontally); that is what makes Unreal's default right here too.
         blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
 
         declare(blueprint, VarType.FLOAT, SPEED);
         declare(blueprint, VarType.VECTOR, VELOCITY);
         declare(blueprint, VarType.FLOAT, VERTICAL_SPEED);
-        // true, not false. This is the value the preview and any un-driven instance runs on once
-        // the guard above stops the Event Graph writing, and "not grounded" sends the state machine
-        // straight to the airborne state — a character that has never moved, falling for ever.
+        // true: the preview and any un-driven instance run on this once the Event Graph's guard stops writing, and
+        // "not grounded" would send the state machine to the airborne state, falling for ever
         declare(blueprint, VarType.BOOL, GROUNDED, 1f);
         declare(blueprint, VarType.BOOL, FALLING);
         declare(blueprint, VarType.BOOL, CROUCHING);
@@ -853,10 +791,8 @@ public final class CharacterExample {
         declare(blueprint, VarType.BOOL, FLYING);
         declare(blueprint, VarType.BOOL, GLIDING);
         declare(blueprint, VarType.BOOL, CLIMBING);
-        // 1, not 0. Same argument as GROUNDED above: with no mover to read, the guard stops the
-        // Event Graph writing and this is the value the preview runs on — and a climb clip whose
-        // play rate is frozen at zero looks exactly like a broken state rather than like a hanging
-        // character, because in the preview there is no ladder for it to be hanging on.
+        // 1, as GROUNDED: the preview runs on this, and a climb frozen at rate zero with no ladder in view looks
+        // like a broken state rather than a hanging character
         declare(blueprint, VarType.FLOAT, CLIMB_RATE, 1f);
         declare(blueprint, VarType.FLOAT, FACING);
         declare(blueprint, VarType.FLOAT, DIRECTION);
@@ -879,15 +815,12 @@ public final class CharacterExample {
         NodeModel mover = owningMovement(event, -1800, 0);
         NodeModel found = found(event, mover, -1600, 0);
 
-        // <b>Nothing is written when there is no mover to read.</b> This is the branch every Unreal
-        // ABP template opens with — {@code Cast to Character → if invalid, return} — and it is not
-        // politeness: the editor preview runs the Event Graph (so does Persona,
-        // {@code UAnimInstance::UpdateAnimation} calls {@code BlueprintUpdateAnimation}
-        // unconditionally), and there is no entity behind it. Without the guard every reader
-        // returns its zero, those zeros are written into the variables every frame, and the preview
-        // is permanently "speed 0, not grounded" — which the state machine reads as airborne, and
-        // which makes the preview value panel look broken because anything typed in is overwritten
-        // a frame later.
+        // Nothing is written when there is no mover to read: the branch every Unreal ABP template opens with
+        // (Cast to Character, if invalid return). The editor preview runs the Event Graph with no entity behind it
+        // (Persona too: UAnimInstance::UpdateAnimation calls BlueprintUpdateAnimation unconditionally). Without the
+        // guard every reader's zero is written each frame, the preview is permanently "speed 0, not grounded", which
+        // the state machine reads as airborne, and anything typed into the preview value panel is overwritten a frame
+        // later.
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
@@ -900,9 +833,8 @@ public final class CharacterExample {
         last = setFrom(event, last, mover, CharacterMovementComponent.class, "isCrouching", CROUCHING, -1100, 0);
         last = setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting", SPRINTING, -1100, 80);
         last = setFrom(event, last, mover, CharacterMovementComponent.class, "isSwimming", SWIMMING, -1100, 160);
-        // the three modes vanilla has and a walk cycle cannot describe. Asked of the mode rather
-        // than of the world, so a character whose table renames one still answers — see
-        // CharacterMovementComponent.isClimbing.
+        // the three modes vanilla has and a walk cycle cannot describe; asked of the mode, not the world, so a
+        // character whose table renames one still answers (CharacterMovementComponent.isClimbing)
         last = setFrom(event, last, mover, CharacterMovementComponent.class, "isFlying", FLYING, -1100, 240);
         last = setFrom(event, last, mover, CharacterMovementComponent.class, "isGliding", GLIDING, -1100, 320);
         last = setFrom(event, last, mover, CharacterMovementComponent.class, "isClimbing", CLIMBING, -1100, 400);
@@ -913,29 +845,23 @@ public final class CharacterExample {
         wire(event, velocity, MemberNodes.RESULT, breakVelocity, "in");
         last = set(event, last, "next", VERTICAL_SPEED, breakVelocity, "y", -520, 580);
 
-        // and the same number as a play rate for the climb clip. One animation covers hauling up,
-        // hanging still and sliding down, because the rate is signed and a frozen playhead is a
-        // pose: the clip runs forward at 1 on a normal climb, stops dead while a crouching body
-        // holds on, and runs backwards on the way down. Dividing here rather than in the state's
-        // own graph keeps every derived number in one place, which is what the Event Graph is for.
+        // the same number as the climb clip's play rate. Signed, so one animation covers hauling up (forward at 1),
+        // a crouching body holding on (stopped) and sliding down (backwards). Divided here rather than in the
+        // state's graph so every derived number is in the Event Graph.
         NodeModel climbRate = addNode(event, DivideNode.class, new Vector2f(-520, 680));
         wire(event, breakVelocity, "y", climbRate, "a");
         setInputConstant(climbRate, "b", CLIMB_PLAY_SPEED);
         last = set(event, last, "next", CLIMB_RATE, climbRate, "out", -220, 680);
 
-        // direction: the angle between where the body faces and where it is actually going, which is
-        // the strafe axis. Written whether or not the blend space uses it, because it costs four
-        // nodes and its absence is what makes somebody think 2D locomotion is a bigger change than
-        // swapping the blend space.
-        /*
-         * ⭐ ONE call — Unreal's "Calculate Direction". See AnimationLibrary.calculateDirection for what
-         * the six nodes it replaces got wrong, in both this example and WitheredExample, in the same way.
-         */
+        // direction: the angle between where the body faces and where it is going, the strafe axis. Written whether
+        // or not the blend space uses it, so 2D locomotion is only a matter of swapping the blend space. One call,
+        // Unreal's Calculate Direction: see AnimationLibrary.calculateDirection for what the hand-built nodes it
+        // replaces got wrong.
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 830));
         setOption(getFacing, "var", FACING);
-        // the facing is an angle about the body's up, so the travel is read about it too — the
-        // world's up until something turns the body (doc 43). Get Up Direction runs in the chain, as
-        // Unreal's does (it is not pure), and its answer is read after it
+        // the facing is an angle about the body's up, so the travel is read about it too (the world's up until
+        // something turns the body, doc 43). Get Up Direction is not pure, so it runs in the chain, as Unreal's does,
+        // and its answer is read after it
         NodeModel up = call(event, last, mover, MovementComponent.class, "getUpDirection", -1020, 930);
         NodeModel wrapped = direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up, -620, 830);
         set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 860);
@@ -1045,17 +971,13 @@ public final class CharacterExample {
     }
 
     /**
-     * A variable <b>something outside the graph decides</b>, so its value is sent to every client
-     * drawing the entity (design doc 39 §7).
+     * A variable something outside the graph decides, so its value is sent to every client drawing the entity (design
+     * doc 39 §7).
      *
-     * <p>⚠️ Not the default, and the difference is the whole point of the tick. Almost every
-     * variable these examples declare is written by the Event Graph from the mover — speed, whether
-     * the feet are down, which way the body is going — and a client works all of those out for
-     * itself, every frame, for free. The ones that come through here are the ones it <i>cannot</i>:
-     * a stance a script chose, on the server, for reasons the client never saw.
-     *
-     * <p>Getting this wrong has no symptom in single player. The character animates perfectly for
-     * the author and stands in the wrong pose for everybody else.
+     * <p>Not the default. Almost every variable here is written by the Event Graph from the mover, which a client
+     * works out for itself every frame; these are the ones it cannot, such as a stance a script chose on the server.
+     * Getting this wrong has no symptom in single player: the character animates perfectly for the author and stands
+     * in the wrong pose for everybody else.
      */
     static VariableDeclarationModelBase declareReplicated(AnimationBlueprint blueprint, VarType type, String name) {
         var variable = declare(blueprint, type, name);
@@ -1068,12 +990,10 @@ public final class CharacterExample {
     /**
      * A state that stands for a movement mode, and the variable that says it is running.
      *
-     * <p>The list of these <b>is</b> the priority order, and it is the same order as
-     * {@code CharacterMovementComponent.buildModes} declares its transitions in: flight beats water,
-     * water beats an open elytra, and a ladder is last. Writing it once and deriving every rule from
-     * it is what stops the graph and the solver drifting apart — the failure that would produce is a
-     * character swimming while a creative-mode player flies, which is a bug in the animation only
-     * and therefore looks like a rendering fault.
+     * <p>The list of these is the priority order, the same order {@code CharacterMovementComponent.buildModes}
+     * declares its transitions in: flight beats water, water beats an open elytra, a ladder is last. Deriving every
+     * rule from the one list stops the graph and the solver drifting apart, which would show as a character swimming
+     * while a creative player flies: a bug in the animation only, so it looks like a rendering fault.
      */
     private record ModeState(NodeModel node, String variable) {}
 
@@ -1098,13 +1018,12 @@ public final class CharacterExample {
                 node -> node.setLocalSubgraph(machine.graphModel),
                 SpawnFlags.DEFAULT);
         machineNode.defineNode();
-        // the slot montages play through (doc 24 §7): the state machine underneath, an attack on
-        // top of it while one plays, and nothing at all the rest of the time
+        // the slot montages play through (doc 24 §7): the state machine underneath, an attack on top of it while
+        // one plays
         NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(60, 0));
         wire(model, machineNode, "pose", slot, "source");
-        // ⚠️ After the slot and not before it: secondary motion answers what the body is actually
-        // doing, and while a montage plays that is the montage. Cloth that hung off the state
-        // machine alone would go still for the whole of an attack.
+        // after the slot, not before: secondary motion answers what the body is doing, and while a montage plays
+        // that is the montage. Cloth hung off the state machine alone would go still for a whole attack.
         NodeModel pose = tail == null ? slot : tail.append(blueprint, model, slot);
         wire(model, pose, "pose", require(model, OutputPoseEditorNode.class), "result");
 
@@ -1114,15 +1033,13 @@ public final class CharacterExample {
         NodeModel jumpStart =
                 clipState(sm, JUMP_START, clips.or(clips.set.jumpStart(), clips.set.idle()), false, 240, -220);
         NodeModel inAir = clipState(sm, IN_AIR, clips.or(clips.set.jumpLoop(), clips.set.idle()), true, 520, -60);
-        // Only when there is something to play. A landing state fed the idle clip is a fifth of a
-        // second where the character visibly does nothing on touching down, which reads as the
-        // transition being broken rather than as a missing animation.
+        // only when there is something to play: a landing fed the idle clip reads as a broken transition
         NodeModel land = clips.set.hasLanding() && clips.has(clips.set.jumpLand())
                 ? clipState(sm, LAND, clips.or(clips.set.jumpLand(), clips.set.idle()), false, 240, 160)
                 : null;
         NodeModel swim = swimRef == null ? null : blendSpaceState(sm, SWIM, swimRef, false, -460, 260);
         NodeModel fly = flyRef == null ? null : blendSpaceState(sm, FLY, flyRef, false, -460, -260);
-        // Climbing is one clip played at a signed rate, not a blend space: see CLIMB_RATE.
+        // climbing is one clip played at a signed rate, not a blend space: see CLIMB_RATE
         NodeModel climb = clips.set.hasClimb() && clips.has(clips.set.climb())
                 ? clipState(sm, CLIMB, clips.or(clips.set.climb(), clips.set.idle()), true, -460, 520, CLIMB_RATE)
                 : null;
@@ -1147,9 +1064,8 @@ public final class CharacterExample {
             overrides.add(new ModeState(climb, CLIMBING));
         }
 
-        // ⚠️ ORDER IS PRIORITY, and these go FIRST — before the jump and the fall. On the tick a
-        // creative player takes off, "we left the ground" is true as well, and declared the other
-        // way round the character would spend the whole flight in the airborne loop.
+        // Order is priority, and these go first, before the jump and the fall: on the tick a creative player takes
+        // off "we left the ground" is true as well, and the other way round the whole flight plays the airborne loop.
         List<NodeModel> ordinary = new ArrayList<>(List.of(ground, crouch, jumpStart, inAir));
         if (land != null) {
             ordinary.add(land);
@@ -1157,16 +1073,14 @@ public final class CharacterExample {
         for (NodeModel from : ordinary) {
             enterOverrides(sm, from, overrides, overrides.size());
         }
-        // and each override state may itself be pre-empted, but only by one above it: a swimmer can
-        // start flying, a glider that hits water swims, and a climber can be interrupted by any of
-        // the three. Nothing pre-empts flight, which is what being first means.
+        // each override state may itself be pre-empted, only by one above it: a swimmer can start flying, a glider
+        // that hits water swims, a climber yields to any of the three, and nothing pre-empts flight
         for (int i = 0; i < overrides.size(); i++) {
             enterOverrides(sm, overrides.get(i).node(), overrides, i);
         }
 
-        // ⚠️ ORDER IS PRIORITY here too. Both "we left the ground" and "we left the ground going up"
-        // are true on the tick a jump starts; declared the other way round, the take-off clip is
-        // simply never reached and nothing reports it.
+        // Order is priority here too: "we left the ground" and "we left the ground going up" are both true on the
+        // tick a jump starts, and the other way round the take-off is never reached and nothing reports it.
         boolBranch(sm, ground, jumpStart, GROUNDED, false, VERTICAL_SPEED, 0.1f, 0.05f);
         boolBranch(sm, crouch, jumpStart, GROUNDED, false, VERTICAL_SPEED, 0.1f, 0.05f);
         boolRule(sm, ground, inAir, GROUNDED, false, 0.15f);
@@ -1175,33 +1089,26 @@ public final class CharacterExample {
         boolRule(sm, ground, crouch, CROUCHING, true, 0.15f);
         boolRule(sm, crouch, ground, CROUCHING, false, 0.15f);
 
-        // ⚠️⚠️⚠️ <b>Landing while the take-off is still playing, which had no way out at all.</b>
-        // Declared BEFORE the exit time, because being back on the floor outranks finishing an
-        // animation about leaving it. The only way out of JumpStart used to be "the clip reached 85%
-        // of itself", and a jump lasts about three quarters of a second whatever the clip does: give
-        // this state a three-second animation — which {@link ClipSet#SKIRT} does, its take-off is a
-        // stand-in — and the character lands, stands up, walks away and is still in the take-off pose
-        // for another 1.8 seconds. mc_man's is 0.33s long, which is why nothing showed it.
-        // ⚠️ Safe on the tick the jump starts: the only way IN to this state is the branch above,
-        // which requires GROUNDED to be false already, so this cannot fire on entry.
+        // Landing while the take-off still plays. Declared before the exit time, because being back on the floor
+        // outranks finishing an animation about leaving it. When exit time was the only way out of JumpStart, a long
+        // take-off (SKIRT's stand-in, about three seconds, against a jump of about three quarters of a second) left
+        // the character landed, walking away and still in the take-off pose; mc_man's 0.33 s hid it.
+        // Safe on the tick the jump starts: the only way in is the branch above, which needs GROUNDED false.
         boolRule(sm, jumpStart, land != null ? land : ground, GROUNDED, true, 0.15f);
-        // and otherwise the take-off clip plays out and hands over; exit time rather than a timer, so
-        // re-timing the animation does not need this number changed to match
+        // otherwise the take-off plays out and hands over; exit time rather than a timer, so re-timing the
+        // animation needs no change here
         exitTimeRule(sm, jumpStart, inAir, 0.85f, 0.1f);
         if (land != null) {
             boolRule(sm, inAir, land, GROUNDED, true, 0.1f);
             exitTimeRule(sm, land, ground, 0.7f, 0.15f);
         } else {
-            // straight back, and with a longer blend than a landing would need: the cross-fade is
-            // the only thing softening the touchdown, so it is doing the landing's job
+            // straight back, on a longer blend: the cross-fade is doing the landing's job
             boolRule(sm, inAir, ground, GROUNDED, true, 0.2f);
         }
 
-        // Coming back out. Two rules rather than one, because where an override ends decides which
-        // state it belongs in: stop flying in mid-air and the answer is the airborne loop, stop
-        // flying on the ground and it is the walk. Routed through Ground either way, the character
-        // would stand up for one tick in the middle of a fall — a pop that reads as the blend being
-        // broken rather than as a missing rule.
+        // Coming back out: two rules, because where an override ends decides where it goes (mid-air to the airborne
+        // loop, on the ground to the walk). Routed through Ground either way, the character would stand up for one
+        // tick in the middle of a fall.
         for (ModeState override : overrides) {
             boolPair(sm, override.node(), ground, override.variable(), false, GROUNDED, true, 0.2f);
             boolPair(sm, override.node(), inAir, override.variable(), false, GROUNDED, false, 0.2f);
@@ -1226,12 +1133,9 @@ public final class CharacterExample {
     }
 
     /**
-     * The same, with the blend space's Play Rate taken from a variable.
-     *
-     * <p>What it is for: a set whose cycles are authored <b>in place</b> has no stride, so the speed
-     * the body travels at and the speed its legs move at are unrelated numbers. A rate that follows
-     * the speed is what relates them, and it is the same trick {@link #clipState}'s {@code rateVar}
-     * plays for the climb — one animation covering a range of speeds instead of a clip per speed.
+     * The same, with the blend space's Play Rate taken from a variable: a set whose cycles are authored in place has
+     * no stride, so the body's speed and its legs' speed are unrelated, and a rate that follows the speed relates
+     * them (the trick {@link #clipState}'s {@code rateVar} plays for the climb).
      */
     static NodeModel blendSpaceState(
             AnimStateMachineGraphModel sm,
@@ -1279,12 +1183,9 @@ public final class CharacterExample {
     }
 
     /**
-     * A state whose body plays one clip, optionally at a rate a variable decides.
-     *
-     * <p>The rate is the whole of the climb: one animation, played forward while the body hauls
-     * itself up, frozen while it hangs on and backwards while it slides down. A blend space cannot
-     * express that — it interpolates <i>poses</i>, and what is wanted here is the same pose sequence
-     * at a different speed and sign.
+     * A state whose body plays one clip, optionally at a rate a variable decides. The rate is the whole of the climb
+     * (forward, frozen, backwards); a blend space cannot express that, since it interpolates poses and this is the
+     * same pose sequence at a different speed and sign.
      */
     static NodeModel clipState(
             AnimStateMachineGraphModel sm,
@@ -1308,8 +1209,8 @@ public final class CharacterExample {
         CustomGraphModelImpl inner = body.graphModel;
         NodeModel player = addNode(inner, SequencePlayerEditorNode.class, new Vector2f(-260, 0));
         setOption(player, "clip", clipRef);
-        // Stated rather than left at "UseClip": whether a jump loop is flagged looping in the source
-        // file is the exporter's business, and a take-off that loops is a character that never lands.
+        // stated rather than left at "UseClip": the source file's loop flag is the exporter's business, and a
+        // take-off that loops never lands
         setOption(player, "loop", loop ? "Loop" : "Once");
         if (rateVar != null) {
             NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, -40));
@@ -1355,7 +1256,7 @@ public final class CharacterExample {
         setOption(result, "duration", duration);
     }
 
-    /** {@code from → to} when {@code variable} is {@code wanted} <b>and</b> {@code number > above}. */
+    /** {@code from → to} when {@code variable} is {@code wanted} and {@code number > above}. */
     static void boolBranch(
             AnimStateMachineGraphModel sm,
             NodeModel from,
@@ -1379,7 +1280,7 @@ public final class CharacterExample {
         setOption(result, "duration", duration);
     }
 
-    /** {@code from → to} when {@code variable} is {@code wanted} <b>and</b> {@code number < below}. */
+    /** {@code from → to} when {@code variable} is {@code wanted} and {@code number < below}. */
     static void boolBelow(
             AnimStateMachineGraphModel sm,
             NodeModel from,
@@ -1404,12 +1305,9 @@ public final class CharacterExample {
     }
 
     /**
-     * {@code from → to} once the clip has played {@code fraction} of the way through.
-     *
-     * <p>The rule itself is a constant true; what gates it is {@code hasExitTime}, which is the
-     * mechanism Unreal uses for the same thing. A timer compared against {@code state_time} would
-     * have to be re-tuned every time the clip's length changes, and would be silently wrong until
-     * somebody noticed the take-off pose cutting off.
+     * {@code from → to} once the clip has played {@code fraction} of the way through. The rule is a constant true,
+     * gated by {@code hasExitTime} as in Unreal; a timer against {@code state_time} would need re-tuning whenever the
+     * clip's length changes, and would be silently wrong until then.
      */
     static void exitTimeRule(
             AnimStateMachineGraphModel sm, NodeModel from, NodeModel to, float fraction, float duration) {
@@ -1445,11 +1343,11 @@ public final class CharacterExample {
     // ---- the prefab ----
 
     /**
-     * The imported model, with the four components that make it a playable character.
+     * The imported model, with the components that make it a playable character.
      *
-     * <p>An {@code animation} component is what an import writes — one clip, no graph — so it is
-     * swapped for an {@code animation_blueprint} carrying the same rig. One pose source per object
-     * (doc 17), so leaving both on would be an ambiguity rather than a layering.
+     * <p>An import writes an {@code animation} component (one clip, no graph), so it is swapped for an
+     * {@code animation_blueprint} carrying the same rig: one pose source per object (doc 17), so both would be an
+     * ambiguity rather than a layering.
      */
     static ESObject buildPrefab(
             String name, SourceModel source, String blueprintRef, boolean orientToMovement, InputExample.Built input) {
@@ -1469,28 +1367,22 @@ public final class CharacterExample {
         graph.setBlueprintRef(blueprintRef);
         root.addComponent(graph);
 
-        // and what makes it move, and what makes a person able to move it. Both are components on
-        // the prefab because that is the only way anything gets either — there is no field on an
-        // entity meaning "can walk" and none meaning "is a player".
+        // what makes it move and what lets a person move it: components, because an entity has no field meaning
+        // "can walk" or "is a player"
         CharacterMovementComponent mover = new CharacterMovementComponent();
         root.addComponent(mover);
-        // What a person able to move it looks like: a script that says what the keys mean, and a
-        // declaration of which key set is live while this prefab is on somebody. Two components,
-        // because they are two decisions — and because that is the split Unreal makes, where the
-        // pawn binds actions and the PlayerController owns the mapping contexts. A weapon prefab
-        // mounted on a hand contributes a context and no script at all.
+        // What the keys mean, and which key set is live while this prefab is on somebody: two components, two
+        // decisions, Unreal's split (the pawn binds actions, the PlayerController owns the mapping contexts). A weapon
+        // prefab mounted on a hand contributes a context and no script.
         PlayerInputComponent playerInput = new PlayerInputComponent();
-        // Whatever the caller asked for, on the producer where Unreal keeps it. It is authored data
-        // on the prefab from here on — an author changes it in the Inspector like any other field —
-        // and it is inert on a copy nobody is steering.
+        // on the producer, where Unreal keeps it; authored data from here on, inert on a copy nobody steers
         playerInput.setOrientRotationToMovement(orientToMovement);
         root.addComponent(playerInput);
-        // Unreal's AController, and the reason it is not the component above: that one is
-        // UEnhancedInputComponent, whose whole content there is a BindAction table. This owns the
-        // control rotation - so a Look action has something to turn - and the two input locks.
+        // Unreal's AController, separate from the component above (UEnhancedInputComponent, a BindAction table):
+        // it owns the control rotation, so a Look action has something to turn, and the two input locks
         root.addComponent(new ControllerComponent());
-        // The script itself is a third component: Unreal's actor blueprint, which also runs on the
-        // server and answers to notifies - the input component only binds actions to it.
+        // the script is a third component: Unreal's actor blueprint, which also runs on the server and answers to
+        // notifies; the input component only binds actions to it
         var script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);
@@ -1503,21 +1395,18 @@ public final class CharacterExample {
     // ---- writing into the project ----
 
     /**
-     * The same source with the importer's <b>180° flip turned off</b>, re-imported if it was on.
+     * The same source with the importer's 180° flip turned off, re-imported if it was on.
      *
-     * <p>{@code rotateY180} is a fact about the file: Minecraft's own models face −Z and the
-     * renderer turns them to +Z, so an export authored −Z-forward — which is what Blender's glTF
-     * exporter produces — is <b>already right</b> and comes in back to front if it gets the flip.
-     * The default is on because most exports need it, and there is nothing in the file to tell
-     * them apart, so it is a per-source setting with an inspector row.
+     * <p>{@code rotateY180} is a fact about the file: Minecraft's own models face −Z and the renderer turns them to
+     * +Z, so an export authored −Z-forward (what Blender's glTF exporter produces) is already right and comes in back
+     * to front if flipped. The default is on because most exports need it and nothing in the file tells them apart,
+     * so it is a per-source setting.
      *
-     * <p>⚠️ <b>An example knows this about its own model, and a person should not have to.</b>
-     * Wrong, it is not subtle and it is not obviously an import setting either: the body walks
-     * where it is going while its animation plays backwards, which reads as a broken blend space.
-     * It cost exactly that on the spider — the mouth bone sits at −Z in the file and it got the
-     * flip anyway.
+     * <p>An example knows this about its own model, and a person should not have to. Wrong, it does not look like an
+     * import setting: the body walks where it is going while its animation plays backwards, which reads as a broken
+     * blend space (it did on the spider, whose mouth bone sits at −Z in the file).
      *
-     * @return the source to build from — the same one when the setting was already right
+     * @return the source to build from, the same one when the setting was already right
      */
     public static SourceModel authoredFacingForward(SourceModel source) {
         if (!source.settings().rotateY180()) {
@@ -1525,8 +1414,8 @@ public final class CharacterExample {
         }
         SourceModel fixed = new SourceModel(
                 source.fileName(), source.uuid(), source.settings().facingAuthoredForward());
-        // the cache is keyed on (content, settings), so this re-parses — everything derived from
-        // the old setting (skeleton, meshes, every clip) is baked the wrong way round
+        // the cache is keyed on (content, settings), so this re-parses: everything derived from the old setting is
+        // baked the wrong way round
         SourceCache.ensureParsed(fixed);
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
             if (entry.getValue().uuid().equals(source.uuid())) {
@@ -1585,11 +1474,10 @@ public final class CharacterExample {
     }
 
     /**
-     * Writes an asset through {@code provider} — a folder of the library's, see {@link ResourceFolders}.
+     * Writes an asset through {@code provider}, a folder of the library's ({@link ResourceFolders}).
      *
-     * <p>⚠️ A refused write is an error, not a reference: the provider answers false for a path that
-     * is not its own or a value it cannot store, and handing back the path anyway gave a prefab a
-     * reference to a file that was never written.
+     * <p>A refused write is an error, not a reference: the provider answers false for a path not its own or a value
+     * it cannot store, and handing back the path anyway gave a prefab a reference to a file never written.
      */
     public static <T> String writeAsset(IResourceProvider<T> provider, String name, T value) {
         IResourcePath path = provider.createSubPath(name);

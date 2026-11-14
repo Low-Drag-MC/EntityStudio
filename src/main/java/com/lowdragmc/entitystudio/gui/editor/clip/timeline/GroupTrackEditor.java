@@ -7,12 +7,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
 
 /**
- * The three header rows — "Notifies", "Curves", "Additive Layer Tracks".
+ * The group header rows — Notifies, Curves, Additive Layer Tracks and Sync Markers on a clip;
+ * Montage, Notifies and Curves on a montage.
  *
- * <p>They carry no items of their own; they group and they own the "add one" button, which is where
- * Unreal puts it too ({@code FAnimTimelineTrack_Notifies} owns the add-track button,
- * {@code AnimTimelineTrack_Notifies.cpp:42/90}; {@code FAnimTimelineTrack_Curves} owns the
- * add-curve menu, {@code AnimTimelineTrack_Curves.cpp:158-292}).
+ * <p>They carry no items of their own; they group and own the "add one" button, where Unreal puts it
+ * too ({@code FAnimTimelineTrack_Notifies} owns the add-track button, {@code FAnimTimelineTrack_Curves}
+ * the add-curve menu).
  */
 public class GroupTrackEditor extends ClipTrackEditor {
 

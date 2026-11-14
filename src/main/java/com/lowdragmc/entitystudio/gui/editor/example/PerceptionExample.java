@@ -62,8 +62,8 @@ import net.minecraft.world.entity.Entity;
 import org.joml.Vector2f;
 
 /**
- * <b>A watcher</b> (doc 50 §6, doc 52 §3.10): an hf_man NPC with an AI perception — sight, hearing, damage and its team's
- * news. Its script turns what it perceives of a player into state tree events, as an Unreal AI controller does with
+ * A watcher (doc 50 §6, doc 52 §3.10): an hf_man NPC with an AI perception (sight, hearing, damage and its team's
+ * news). Its script turns what it perceives of a player into state tree events, as an Unreal AI controller does with
  * {@code SendStateTreeEvent}; its state tree decides what to do about them.
  *
  * <pre>
@@ -79,26 +79,27 @@ import org.joml.Vector2f;
  *          following, a nav mover, the perception, the script and the state tree
  * </pre>
  *
- * <p>A hunt is one move: going after them again is the script's ({@link #lookAgain}) — so a player gone from the world, or
- * never seen (a hit from behind a wall, a teammate's news), is gone after once. Its sight detects neutral bodies — a player
- * is on no team, and so neutral to everybody (doc 50 §6.3). Pigs and skeletons are neutral too, and perceived; the script
- * lets them be (doc 50 §6.13 #4). Hunting, it hears the player's steps and lets them be: Hunt has no way out on a noise.
+ * <p>A hunt is one move: going after them again is the script's ({@link #lookAgain}), so a player gone from the world,
+ * or never seen (a hit from behind a wall, a teammate's news), is gone after once. Its sight detects neutral bodies: a
+ * player is on no team, and so neutral to everybody (doc 50 §6.3). Pigs and skeletons are neutral too, and perceived;
+ * the script lets them be (doc 50 §6.13 #4). Hunting, it hears the player's steps and lets them be: Hunt has no way out
+ * on a noise.
  */
 public final class PerceptionExample {
 
-    /** The watchers' team: friends to each other — neither goes after the other — and told each other's news. */
+    /** The watchers' team: friends to each other (neither goes after the other) and told each other's news. */
     public static final String TEAM = "team.watchers";
     /** How far round a watcher tells its team what it saw, blocks. */
     public static final float TEAM_RANGE = 20f;
-    /** How far it sees a player it has not seen yet, blocks — the user's 200. */
+    /** How far it sees a player it has not seen yet, blocks: the user's 200. */
     public static final float SIGHT_RADIUS = 200f;
-    /** How far a player it has seen stays seen, blocks — as far as a sight goes, 256. */
+    /** How far a player it has seen stays seen, blocks: as far as a sight goes, 256. */
     public static final float LOSE_SIGHT_RADIUS = 256f;
     /** A player seen, felt hitting it, or told of by the team: the event's payload is the player. */
     public static final String SEEN = "watcher.seen";
     /** A player heard: the payload is the stimulus. */
     public static final String HEARD = "watcher.heard";
-    /** A player no longer sensed — out of sight: the payload is the stimulus, where they were last. */
+    /** A player no longer sensed (out of sight): the payload is the stimulus, where they were last. */
     public static final String LOST = "watcher.lost";
 
     private PerceptionExample() {}
@@ -106,7 +107,7 @@ public final class PerceptionExample {
     /** What {@link #install} produced. */
     public record Installed(ResourceLocation prefabRef, String scriptRef, String treeRef) {}
 
-    /** Builds the watcher on {@code sourceName} — the hf_man model — on the sword character's blueprint. */
+    /** Builds the watcher on {@code sourceName} (the hf_man model) on the sword character's blueprint. */
     public static Installed install(
             String sourceName, SwordSet set, String name, SwordCharacterExample.Installed sword) {
         SourceModel source = CharacterExample.findSource(sourceName);
@@ -133,9 +134,9 @@ public final class PerceptionExample {
     }
 
     /**
-     * <b>What makes a body the watcher</b>, on any body: a character mover, an AI controller on team {@link #TEAM}, path
-     * following, a nav mover, the perception, a script running {@code scriptRef} ({@link #script}) and a state tree running
-     * {@code treeRef} ({@link #tree}).
+     * What makes a body the watcher, on any body: a character mover, an AI controller on team {@link #TEAM}, path
+     * following, a nav mover, the perception, a script running {@code scriptRef} ({@link #script}) and a state tree
+     * running {@code treeRef} ({@link #tree}).
      */
     public static void addBrain(ESObject root, String scriptRef, String treeRef) {
         root.addComponent(new CharacterMovementComponent());
@@ -156,7 +157,7 @@ public final class PerceptionExample {
         root.addComponent(tree);
     }
 
-    /** Sight 200 / 256 / 60°, hearing 16, damage, team — neutral bodies detected, so it perceives players. */
+    /** Sight 200 / 256 / 60°, hearing 16, damage, team; neutral bodies detected, so it perceives players. */
     public static AIPerceptionComponent perception() {
         AIPerceptionComponent perception = new AIPerceptionComponent();
         SightSenseConfig sight = new SightSenseConfig();
@@ -174,7 +175,7 @@ public final class PerceptionExample {
         return perception;
     }
 
-    /** <b>The script</b> — see the class comment; {@link #lookAgain} is its On Move Completed half. */
+    /** The script (see the class comment); {@link #lookAgain} is its On Move Completed half. */
     public static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -208,7 +209,7 @@ public final class PerceptionExample {
         wire(model, ifSensed, "trueExec", sendSeen, "trigger");
         wire(model, updated, "actor", sendSeen, "payload");
 
-        // seen with its own eyes: tells its team where — a team stimulus, not a sight, so nobody passes it on
+        // seen with its own eyes: tells its team where; a team stimulus, not a sight, so nobody passes it on
         NodeModel saw = addNode(model, MatchesNode.class, new Vector2f(1500, 200));
         wire(model, stimulus, "sense", saw, "in");
         setInputConstant(saw, "pattern", AISenses.SIGHT);
@@ -228,11 +229,11 @@ public final class PerceptionExample {
     }
 
     /**
-     * <b>A move over, a player still in sight is told of again</b> — sight tells of a player only when it starts or stops
-     * seeing them, so a hunt that got there (or could not), or a look that found nobody, would leave it Watching a player in
-     * plain view. Half a second on after a move that got there, two after one that did not — a player it cannot get to is
-     * searched for every two seconds; only a body standing idle (a move begun meanwhile is that one's); the first player in
-     * sight.
+     * A move over, a player still in sight is told of again: sight tells of a player only when it starts or stops
+     * seeing them, so a hunt that got there (or could not), or a look that found nobody, would leave it Watching a
+     * player in plain view. Half a second on after a move that got there, two after one that did not (a player it
+     * cannot get to is searched for every two seconds); only a body standing idle (a move begun meanwhile is that
+     * one's); the first player in sight.
      *
      * <pre>
      * On Move Completed(result) ─► Branch(result is "ABORTED") ─false─► Branch(result is "SUCCESS")
@@ -302,7 +303,7 @@ public final class PerceptionExample {
         return send;
     }
 
-    /** <b>The state tree</b> — see the class comment. */
+    /** The state tree (see the class comment). */
     public static CompoundTag tree() {
         StateTreeEditorData data = StateTreeCodec.read(StateTreeDocument.newPayload());
         StateTreeEditorState root = data.subTrees.getFirst();
@@ -329,8 +330,8 @@ public final class PerceptionExample {
         onEvent(watch, HEARD, look);
         onEvent(watch, LOST, look);
         hunt.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, watch);
-        // a new event to a state that is on already: the state is selected again with it, and its Move To — exited and
-        // entered again, as a task's state changes on reselection by default — takes the new player, the new place
+        // a new event to a state that is on already: the state is selected again with it, and its Move To (exited and
+        // entered again, as a task's state changes on reselection by default) takes the new player, the new place
         onEvent(hunt, SEEN, hunt);
         onEvent(hunt, LOST, look);
         look.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, watch);

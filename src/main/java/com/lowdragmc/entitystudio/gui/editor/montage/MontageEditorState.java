@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * What the montage editor's panels agree on that is not the montage: the transport and snapping
  * ({@code TimelineState}) and the preview rig, which lives on the document because it is saved
- * with it (the clip editor learned that the hard way — see {@code ClipDocument.previewSubject}).
+ * with it, as the clip's is (see {@code ClipDocument.previewSubject} for why).
  */
 public final class MontageEditorState extends TimelineState {
 
@@ -95,9 +95,9 @@ public final class MontageEditorState extends TimelineState {
 
     // ------------------------------------------------------------------ the View menu
     //
-    // ⚠️ Read straight out of EditorPrefs rather than copied into a field — the editor's settings,
-    // not this montage's: they outlive the tab, and a clip editor open beside this one is looking at
-    // the same three answers. Nothing here is saved with the montage.
+    // read straight out of EditorPrefs rather than copied into a field: the editor's settings, not
+    // this montage's — they outlive the tab, and a clip editor open beside this one reads the same
+    // three answers. Nothing here is saved with the montage.
 
     /**
      * The viewport's effects stand for the playhead rather than for wall-clock time — the "FX Scrub"

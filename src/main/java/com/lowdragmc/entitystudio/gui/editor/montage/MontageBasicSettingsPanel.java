@@ -86,11 +86,10 @@ public class MontageBasicSettingsPanel extends UIElement {
 
     private IConfigurable build() {
         MontageDocument document = state.document;
-        // ⚠️ A configurator's 5th argument is `forceUpdate`, NOT "read only". Passing `readOnly`
-        // there left a read-only montage fully editable — every field took the edit, the tab went
-        // dirty, and Save refused. The gate is the early return in every setter below, and there
-        // is one on every row that writes the document, the three preview rows included: those
-        // three live on the document too and are saved with it.
+        // a configurator's 5th argument is `forceUpdate`, not "read only": passing `readOnly` there
+        // left a read-only montage fully editable (every field took the edit, the tab went dirty,
+        // Save refused). The gate is the early return in every setter that writes the document, the
+        // three preview rows included: they live on the document and are saved with it
         boolean readOnly = !state.writable;
         return IConfigurable.create(group -> {
             group.addConfigurator(new StringConfigurator(
@@ -312,17 +311,16 @@ public class MontageBasicSettingsPanel extends UIElement {
     /**
      * The per-bone tables this montage's blends may name: none, plus the preview rig's own.
      *
-     * <p>⚠️ <b>Blend masks are left out</b>, as Unreal's own montage picker leaves them out
-     * ({@code SBlendProfilePicker.cpp:421-427}): a mask is a layer's per-bone alpha, whose
-     * unmentioned bones are worth <i>nothing</i>, and a montage scaling its blend by one would drop
-     * every bone the author did not list. The runtime refuses one too ({@link MontageBoneBlend}).
+     * <p>Blend masks are left out, as Unreal's montage picker ({@code SBlendProfilePicker}) leaves
+     * them out: a mask is a layer's per-bone alpha, whose unmentioned bones are worth nothing, and a
+     * montage scaling its blend by one would drop every bone the author did not list. The runtime
+     * refuses one too ({@link MontageBoneBlend}).
      *
-     * <p>⚠️ And {@code current} is kept in the list even when the rig does not have it. A name is
-     * resolved against whatever skeleton the montage is played on, so a montage opened without its
-     * preview rig — or authored against another one — must not lose what it says the moment its
-     * Details are drawn.
+     * <p>{@code current} is kept in the list even when the rig does not have it: a name is resolved
+     * against whatever skeleton the montage is played on, so a montage opened without its preview
+     * rig, or authored against another, must not lose what it says the moment its Details are drawn.
      *
-     * <p>⚠️ Asked once, when the row is built. Pointing the montage at another Preview Skeleton is a
+     * <p>Asked once, when the row is built. Pointing the montage at another Preview Skeleton is a
      * document edit, so the pane is rebuilt from {@code MontageEditorView.onStateChanged} and the
      * list is asked again then; nothing here polls the library.
      */

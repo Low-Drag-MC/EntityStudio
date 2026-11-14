@@ -16,21 +16,16 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>The limits of an Anim Dynamics node, as a list</b> — Unreal's {@code SphericalLimits} and
- * {@code PlanarLimits} arrays: rows you add to, remove from and re-order, each a bone field, an
- * offset and the shape's own numbers.
+ * The limits of an Anim Dynamics node, as a list: Unreal's {@code SphericalLimits} and {@code PlanarLimits} arrays,
+ * rows you add to, remove from and re-order, each a bone field, an offset and the shape's own numbers.
  *
- * <p>Hosted by the matching category of {@link AnimDynamicsEditorNode}, which titles it — see that
- * class for why a group's own title is not what shows. The rows are packed into a String option
- * ({@code AnimPhysSphericalLimit.write}) and the option is what the graph saves and the compiler
- * reads. The text was, for a while, the only way to author a limit at all — a line typed into a
- * box — which is what this replaces.
+ * <p>Hosted by the matching category of {@link AnimDynamicsEditorNode}, which titles it (see that class for why a
+ * group's own title is not what shows). The rows are packed into a String option ({@code AnimPhysSphericalLimit.write})
+ * and the option is what the graph saves and the compiler reads.
  *
- * <p>⚠️ Every field of a row <b>writes through</b>: editing the radius re-packs the option at once,
- * rather than leaving the change in an object the option knows nothing about. The row's fields are
- * built by hand for that reason — the reflective parser builds field editors that write the field
- * and stop there — and every one of them carries its own tooltip, because a row of four unlabelled
- * numbers is what an author has to guess at otherwise.
+ * <p>Every field of a row writes through: editing the radius re-packs the option at once, rather than leaving the
+ * change in an object the option knows nothing about. The row's fields are built by hand for that reason (the
+ * reflective parser builds field editors that write the field and stop there), and every one carries its own tooltip.
  */
 public final class LimitListConfigurator<T> extends ArrayConfiguratorGroup<T> {
 

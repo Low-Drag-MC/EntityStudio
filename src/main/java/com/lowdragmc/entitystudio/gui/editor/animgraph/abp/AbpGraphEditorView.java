@@ -8,14 +8,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
 /**
- * The blueprint's centre pane: the stock graph editor stack (breadcrumb, subgraph dives, the
- * bespoke state machine canvas) embedded unchanged, with exactly one behavioural change —
- * {@link #serializeGraph()} emits the WHOLE blueprint document, not just the graph model.
+ * One graph tab of the blueprint editor: the stock graph editor stack (breadcrumb, subgraph dives, the state machine
+ * canvas) with one behavioural change — {@link #serializeGraph()} emits the whole blueprint document, not just the
+ * graph model.
  *
- * <p>That one override is what makes the existing Save button and dirty poll cover variable
- * edits too: {@code GraphEditorView} snapshots {@code serializeGraph()} at load and compares
- * against it on a timer, so a variable renamed in the left pane dirties the editor exactly like
- * a moved node would (design doc 14 §2.3). No new save infrastructure needed.
+ * <p>That override makes the stock Save button and dirty poll cover variable edits too: {@code GraphEditorView}
+ * snapshots {@code serializeGraph()} at load and compares against it on a timer, so a variable renamed in the left pane
+ * dirties the editor like a moved node would (design doc 14 §2.3).
  */
 public class AbpGraphEditorView extends GraphEditorView {
 
@@ -36,8 +35,8 @@ public class AbpGraphEditorView extends GraphEditorView {
     }
 
     /**
-     * With the views made some other way — every level dived into is a new view, so a choice about how the
-     * views look (the debugger's Details folded away) is made here rather than on the first one.
+     * With the views made some other way: every level dived into is a new view, so a choice about how they look (the
+     * debugger's Details folded away) is made here rather than on the first one.
      */
     public AbpGraphEditorView(
             AnimationBlueprint blueprint, Supplier<Component> name, Supplier<? extends ESAnimGraphView> views) {
@@ -57,12 +56,8 @@ public class AbpGraphEditorView extends GraphEditorView {
     }
 
     /**
-     * Tab label for the centre pane. Named after what it shows rather than
-     * {@code GraphEditorView}'s generic "Graph Editor" — and once Animation Layers land they are
-     * sibling tabs in the same container, each carrying its own name.
-     *
-     * <p>No dirty marker here: this feeds {@code dynamicName}, and {@code GraphEditorView}
-     * appends the {@code " *"} itself on top of it.
+     * Tab label, named after what the tab shows rather than {@code GraphEditorView}'s generic "Graph Editor". No dirty
+     * marker: this feeds {@code dynamicName}, and {@code GraphEditorView} appends the {@code " *"} itself.
      */
     public Component tabName() {
         return name.get();

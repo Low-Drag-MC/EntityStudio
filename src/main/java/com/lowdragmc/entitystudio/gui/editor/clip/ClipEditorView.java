@@ -46,18 +46,13 @@ import org.jetbrains.annotations.Nullable;
  * └──────────────┴────────────────────────────┴──────────────┘
  * </pre>
  *
- * <p>Left column tabs, viewport over timeline, details on the right — the same shape the blueprint
- * editor uses one directory over, for the same reason: these are real {@link View}s in a real
- * {@link SplittableWindow}, so every pane can be re-docked, maximised and floated without this
- * class knowing how.
+ * <p>The same shape as the blueprint editor one directory over, for the same reason: these are real {@link View}s in
+ * a real {@link SplittableWindow}, so every pane can be re-docked, maximised and floated without this class knowing
+ * how.
  *
- * <h2>Undo</h2>
- *
- * <p>Edits are wrapped in {@link #beginEdit()} / {@link #commitEdit} and recorded as document
- * <i>snapshots</i>, not as inverse operations. A keyframe drag reorders a channel, can re-tangent
- * its neighbours and can move a whole selection past each other; hand-written inverses for that are
- * how an undo stack comes to disagree with the document it is undoing. The pair also lets one drag
- * be one history entry rather than one per mouse-move frame.
+ * <p>Edits are wrapped in {@link #beginEdit()} / {@link #commitEdit} and recorded as document snapshots, not inverse
+ * operations (see {@link ClipDocument#snapshot}). The pair also makes one drag one history entry rather than one per
+ * mouse-move frame.
  */
 public class ClipEditorView extends View implements TimelineHost {
 
@@ -118,13 +113,11 @@ public class ClipEditorView extends View implements TimelineHost {
         addChild(buildToolbar());
 
         SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
-        // ⚠️ flex(1), not the 100% height a SplittableWindow gives itself. It is not this view's only
-        // child — the toolbar row is above it — so "as tall as the whole view" makes the two of them
-        // 16px taller than the space they are in, and the bottom of the timeline falls off the
-        // outside of the editor. The sibling editors get away with the default because their window
-        // IS their only child. Setting the flex shorthand is enough on its own (taffy: flex >= 0 sets
-        // grow, shrink AND basis, and the basis is what the percentage height was feeding), but the
-        // height is cleared too so nothing reads as if it still had an opinion.
+        // flex(1), not the 100% height a SplittableWindow gives itself: the toolbar row is above it, so 100% made
+        // the two 16px taller than the view and the bottom of the timeline fell outside the editor (the sibling
+        // editors' window is their only child). The flex shorthand alone is enough (taffy: flex >= 0 sets grow,
+        // shrink and basis, and the basis is what the percentage fed); the height is cleared too so nothing reads
+        // as if it still had an opinion.
         rootWindow.layout(l -> l.heightAuto().flex(1));
         // Only our own panes may dock in here — without the gate a pane from the surrounding editor
         // could be dropped in and would then be destroyed with this document. Set before splitting:
@@ -153,11 +146,8 @@ public class ClipEditorView extends View implements TimelineHost {
         dock(previewWindow, pane("es.clip.pane.preview", Icons.MESH, preview));
         dock(timelineWindow, pane("es.clip.pane.timeline", Icons.NODE, timeline));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
-        // ⚠️ Named, not "whichever pane comes out of the set first". `panes` is backed by an
-        // IdentityHashMap, whose iteration order follows identity hash codes — so which of the two
-        // left tabs opened selected was decided afresh by the JVM on every run. It was Basic
-        // Settings most of the time and Skeleton Tree sometimes, which is the kind of difference
-        // nobody reports and every test intermittently trips over.
+        // Selected by name, not "whichever pane comes out of the set first": `panes` iterates in identity-hash
+        // order, so which left tab opened selected changed from run to run.
         ViewContainer leftContainer = leftColumn.getViewContainer();
         if (leftContainer != null) {
             leftContainer.selectView(basicSettingsPane);
@@ -208,17 +198,15 @@ public class ClipEditorView extends View implements TimelineHost {
             l.paddingHorizontal(3);
         });
 
-        // ⚠️ No layout override on any button here. `Button`'s constructor already sets height 14,
-        // padding 2 and `adaptiveWidth` on its text, so a bare Button is "14 tall, as wide as its
-        // label". Every width/height this editor used to pass was fighting that, which is what made
-        // the text sit cramped against the edges.
+        // No layout override on any button here: `Button`'s constructor already sets height 14, padding 2 and
+        // `adaptiveWidth` on its text, so a bare Button is 14 tall and as wide as its label. Sizes passed here
+        // fought that and cramped the text against the edges.
         Button save = new Button();
         save.setText("es.clip.save").setOnClick(e -> saveDocument()).setId("es_clip_save");
         save.style(style -> style.tooltips(
                 Component.translatable(state.writable ? "es.clip.save.tips" : "es.clip.save.read_only")));
-        // ⚠️ Follows the dirty flag, on the ROW's tick. It used to be set once at build time, so a
-        // saved document still offered a live Save button — which reads as "it is still dirty, my
-        // save did nothing". The row is always present; the button is not always active.
+        // Follows the dirty flag on the row's tick (the row is always present, the button not always active). Set
+        // once at build time, a saved document still offered a live Save, which reads as "my save did nothing".
         row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
@@ -287,12 +275,9 @@ public class ClipEditorView extends View implements TimelineHost {
     }
 
     /**
-     * Fires on <b>every</b> state change, including the playhead moving once a frame during
-     * playback. So this may only ever do work that is cheap and idempotent — each panel decides for
-     * itself whether anything it draws actually moved.
-     *
-     * <p>The two configurator-row panels decide for themselves whether anything they show actually
-     * moved, and both ignore changes their own rows made — see {@link #editRow}.
+     * Fires on every state change, including the playhead moving once a frame during playback, so it may only do
+     * cheap, idempotent work: each panel decides for itself whether anything it draws moved. The two
+     * configurator-row panels also ignore changes their own rows made — see {@link #editRow}.
      */
     private void onStateChanged() {
         details.refresh();
@@ -345,26 +330,21 @@ public class ClipEditorView extends View implements TimelineHost {
     }
 
     /**
-     * An edit made by a configurator row in one of this editor's panels, rather than by the
-     * timeline, the viewport or an undo.
+     * An edit made by a configurator row in one of this editor's panels, rather than by the timeline, the viewport
+     * or an undo.
      *
-     * <p>The distinction is what lets a panel built out of configurator rows show values that move
-     * behind its back. Those rows read their supplier once, at build time — {@code NumberConfigurator}
-     * never re-reads it and never rewrites its text field — so after a keyframe drag the Details
-     * panel would still be showing the time the key used to be at. The panel therefore has to
-     * rebuild when the document changes.
-     *
-     * <p>But it must <b>not</b> rebuild when the change came from one of its own fields: those
-     * commit on every keystroke, and a rebuild mid-word tears down the text field the user is
-     * typing into (and leaves ModularUI's {@code focusedElement} pointing at the detached one,
-     * swallowing every later keystroke silently). Marking this editor's own row edits is the
-     * narrowest thing that tells the two apart.
+     * <p>Configurator rows read their supplier once, at build time ({@code NumberConfigurator} never re-reads it or
+     * rewrites its text field), so a panel of them has to rebuild when the document changes behind its back, or
+     * after a keyframe drag the Details pane would still show the key's old time. But it must not rebuild when the
+     * change came from one of its own fields: those commit on every keystroke, and a rebuild mid-word tears down the
+     * field being typed into (and leaves ModularUI's {@code focusedElement} on the detached one, silently swallowing
+     * every later keystroke). Marking this editor's own row edits is the narrowest thing that tells the two apart.
      */
     public void editRow(String nameKey, Runnable mutation) {
         beginEdit();
         mutation.run();
-        // marked BEFORE the commit, because committing is what notifies the panels — set it
-        // afterwards and every panel has already asked and already decided to rebuild
+        // marked before the commit, because committing is what notifies the panels: set afterwards, every panel
+        // has already asked and decided to rebuild
         lastRowEditVersion = state.document.version();
         commitEdit(nameKey);
     }
@@ -375,12 +355,10 @@ public class ClipEditorView extends View implements TimelineHost {
     }
 
     /**
-     * Records an already-applied bone pose as one undo step.
-     *
-     * <p>⚠️ Not {@link #edit}: that snapshots the <b>document</b>, and an un-keyed pose is
-     * deliberately not in a document snapshot (it cannot be saved). {@code commitEdit} would compare
-     * two identical snapshots and push nothing, which is exactly what "改 transform 根本没法 ctrl+z"
-     * was. This restores the pose object instead.
+     * Records an already-applied bone pose as one undo step. Not {@link #edit}: that snapshots the document, and an
+     * un-keyed pose is deliberately not in it (it cannot be saved), so {@code commitEdit} would compare two identical
+     * snapshots and push nothing (a user once found a bone transform could not be undone at all). This restores the
+     * pose object instead.
      */
     private void pushPoseEdit(String nameKey, String joint, BonePose before, BonePose after) {
         Editor editor = getEditor();
@@ -403,11 +381,10 @@ public class ClipEditorView extends View implements TimelineHost {
 
     private void applySnapshot(CompoundTag snapshot) {
         state.document.restore(snapshot);
-        // the same reason as the montage editor's: a restore hands out new Notify and Marker
-        // objects, and a row still selecting an old one edits nothing
+        // a restore hands out new Notify and Marker objects, and a row still selecting an old one edits nothing
         timeline.dropSelections();
-        // reloaded, not merely changed: every value in every configurator row moved behind its
-        // back, so the panels built out of them have to be rebuilt rather than redrawn
+        // reloaded, not merely changed: every value in every configurator row moved behind its back, so the panels
+        // built out of them have to be rebuilt rather than redrawn
         state.notifyReloaded();
     }
 
@@ -436,10 +413,8 @@ public class ClipEditorView extends View implements TimelineHost {
     }
 
     /**
-     * Hands the preview's rig back before the tree goes away.
-     *
-     * <p>The driver is bound to a supplier that reaches into this document. Leaving it bound is how
-     * a closed editor goes on being asked for a clip by a scene that outlives it.
+     * Hands the preview's rig back before the tree goes away. The driver is bound to a supplier that reaches into
+     * this document; left bound, a closed editor goes on being asked for a clip by a scene that outlives it.
      */
     private void detach() {
         if (recorder != null) {
@@ -451,19 +426,19 @@ public class ClipEditorView extends View implements TimelineHost {
         }
     }
 
-    // ------------------------------------------------------------------ test hooks
+    // ------------------------------------------------------------------ panes
 
-    /** The viewport — used by the client autotest harness. */
+    /** The viewport. */
     public ClipPreviewPanel preview() {
         return preview;
     }
 
-    /** The timeline — used by the client autotest harness. */
+    /** The timeline. */
     public ClipTimelineView timeline() {
         return timeline;
     }
 
-    /** The Details pane — the timeline pushes into it, and the autotest harness reads it. */
+    /** The Details pane — the timeline pushes into it. */
     public ClipDetailsPanel details() {
         return details;
     }
@@ -475,12 +450,9 @@ public class ClipEditorView extends View implements TimelineHost {
     }
 
     /**
-     * Key — turns every bone the author has moved into an additive keyframe at the playhead.
-     *
-     * <p>One history entry for one press, however many bones it took, because {@link #edit} is
-     * snapshot-based. Unreal keys the same way ({@code SetKeyImplementation} opens one transaction
-     * bracket around the whole set), and for the same reason: an author who moved a hand and a
-     * forearm together undoes them together.
+     * Key — turns every bone the author has moved into an additive keyframe at the playhead. One history entry per
+     * press, however many bones, as in Unreal ({@code SetKeyImplementation} opens one transaction bracket around the
+     * whole set): an author who moved a hand and a forearm together undoes them together.
      *
      * @return how many joints were keyed, so a caller can tell "nothing was posed" from "done"
      */

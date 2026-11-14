@@ -33,7 +33,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * <b>A health bar over whatever a character strikes</b> — the queen's (doc 41 §17.12 第九轮, user's ruling: "打中就挂、所有人
+ * A health bar over whatever a character strikes — the queen's (doc 41 §17.12 第九轮, user's ruling: "打中就挂、所有人
  * 可见，最后一击后 5 s 卸"), shared with the snow sword: a script on the striker hangs a bar prefab on what it struck, and the
  * bar's own script sets it over its wearer's head and takes it off again.
  *
@@ -58,7 +58,7 @@ public final class TargetHealthBars {
     public static final float CLEARANCE = 0.5f;
 
     /**
-     * <b>The striker's script</b>, on the server, where damage is: each blow of its that lands puts the bar on the one
+     * The striker's script, on the server, where damage is: each blow of its that lands puts the bar on the one
      * it landed on, under {@link #MOUNT} — a mount, so everyone who sees the wearer sees the bar. A second blow finds it
      * worn already and leaves it be; the bar keeps its own time.
      *
@@ -79,7 +79,7 @@ public final class TargetHealthBars {
     }
 
     /**
-     * <b>The bar</b> — the built-in {@code entitystudio:health_bar}, which reads the health of whoever wears it, laid
+     * The bar — the built-in {@code entitystudio:health_bar}, which reads the health of whoever wears it, laid
      * out as the built-in {@code HealthBarPrefab} lays it; set over its wearer's head by its script ({@link #barScript}),
      * which also takes it off again.
      */
@@ -99,7 +99,7 @@ public final class TargetHealthBars {
     }
 
     /**
-     * <b>The bar's own life</b>: over its wearer's head, where vanilla puts a name — its kind's standing height and
+     * The bar's own life: over its wearer's head, where vanilla puts a name — its kind's standing height and
      * {@link #CLEARANCE} — on every copy; and gone {@link #SECONDS} after the last blow the wearer took from anyone, on
      * the server, which alone may take a mount off.
      *

@@ -52,21 +52,22 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>Physics assets ready to simulate</b> (doc 56 §17.13.5) — what the physics asset editor's Simulate is for, without
- * building one by hand first. Each opens on its model with a walk as its preview animation (the editor's own record).
+ * Physics assets ready to simulate (doc 56 §17.13.5): what the physics asset editor's Simulate is for, without building
+ * one by hand first. Each opens on its model with a walk as its preview animation (the editor's own record).
  *
  * <p>Her single mesh weights 276 joints, more than one draw carries: it imports as two meshes ({@code BoneChunks}).
  *
  * <ul>
- *   <li><b>{@code <name>Yunling}</b> — a character whose every loose part is rigged on a {@code PHY_} bone: skirt panels
- *       and folds, wide sleeves and their ribbons, a long braid with its wisps, bangs and side locks, hair ribbons,
- *       earrings, charms, pendants, tassels and belt chains. Every {@code PHY_} part simulates, in a chain of what it is
- *       ({@link Kind}) loading that kind's preset, and meets her body; her body is Default — following the animation as an animation
- *       blueprint's Rigid Body node has it (the asset's solver type RBAN, what Simulate shows), a ragdoll when the game
- *       turns her to physics (switch the solver type to World to see it). She has no clips of her own: her body is the
- *       snow sword's rig bone for bone (both files put {@code Root} at {@value #ROOT_HEIGHT}), so imported at its scale
- *       every one of its clips plays on her — the walk, held on the spot, is her preview, and any other can be picked.</li>
- *   <li><b>{@code <name>Ragdoll}</b> — mc_man generated as it comes: every body simulates, to fall, poke and grab.</li>
+ *   <li>{@code <name>Yunling}: a character whose every loose part is rigged on a {@code PHY_} bone (skirt panels and
+ *       folds, wide sleeves and their ribbons, a long braid with its wisps, bangs and side locks, hair ribbons,
+ *       earrings, charms, pendants, tassels and belt chains). Every {@code PHY_} part simulates, in a chain of what it
+ *       is ({@link Kind}) loading that kind's preset, and meets her body. Her body is Default: following the animation
+ *       as an animation blueprint's Rigid Body node has it (the asset's solver type RBAN, what Simulate shows), a
+ *       ragdoll when the game turns her to physics (switch the solver type to World to see it). She has no clips of
+ *       her own: her body is the snow sword's rig bone for bone (both files put {@code Root} at
+ *       {@value #ROOT_HEIGHT}), so imported at its scale every one of its clips plays on her; the walk, held on the
+ *       spot, is her preview, and any other can be picked.</li>
+ *   <li>{@code <name>Ragdoll}: mc_man generated as it comes, every body simulating, to fall, poke and grab.</li>
  * </ul>
  */
 public final class PhysicsAssetExample {
@@ -80,11 +81,11 @@ public final class PhysicsAssetExample {
     private static final float ROOT_HEIGHT = 0.970f;
 
     /**
-     * What a loose part is, by its bone's name: the chain it is in and the preset that chain loads — the tuning this example
-     * found (§17.13.5), now the presets every project has. The first that matches decides.
+     * What a loose part is, by its bone's name: the chain it is in and the preset that chain loads (the tuning this
+     * example found, §17.13.5, now the presets every project has). The first that matches decides.
      */
     enum Kind {
-        /** Hair, sleeve and skirt ribbons and the bows: long, flat and loose — they trail */
+        /** Hair, sleeve and skirt ribbons and the bows: long, flat and loose; they trail */
         RIBBON("Ribbons", "ribbon", "Ribbon", "Bow"),
         /** Charms, earrings, pendants, tassels, belt chains: they hang and swing, held by nothing */
         DANGLE("Charms", "pendant", "Charm", "Earring", "Pendant", "Tassel", "Chain"),
@@ -135,8 +136,8 @@ public final class PhysicsAssetExample {
             List<Prop> props) {}
 
     /**
-     * A prop to spawn in the world: its prefab's reference, what it is, and what to do with it — lines of
-     * {@link com.lowdragmc.entitystudio.client.ChatMarkup}.
+     * A prop to spawn in the world: its prefab's reference, what it is, and what to do with it (lines of
+     * {@link com.lowdragmc.entitystudio.client.ChatMarkup}).
      */
     public record Prop(String ref, String what, List<String> tryIt) {}
 
@@ -197,7 +198,7 @@ public final class PhysicsAssetExample {
 
     /**
      * A barrel that is a rigid body (doc 56 §21.7): the root object's rigid body made of its one collider, a block across
-     * standing on the entity's feet, a Physics Actor — solid to everything, found by blades — and a barrel drawn on it,
+     * standing on the entity's feet, a Physics Actor (solid to everything, found by blades), and a barrel drawn on it,
      * weighing 40 kg. The entity goes where the body goes.
      */
     public static String installCrate(String name) {
@@ -230,9 +231,9 @@ public final class PhysicsAssetExample {
     public static final float LID_HALF = 3 / 32f;
 
     /**
-     * The barrel with a lid (doc 56 §21.7 #8): a trapdoor of its own rigid body lying on its top, held along the top's back
-     * edge by a Physics Constraint — turning about that edge alone, the two still meeting, so it lies shut on the barrel
-     * and swings open when the barrel is knocked over or the lid is struck.
+     * The barrel with a lid (doc 56 §21.7 #8): a trapdoor of its own rigid body lying on its top, held along the top's
+     * back edge by a Physics Constraint (turning about that edge alone, the two still meeting), so it lies shut on the
+     * barrel and swings open when the barrel is knocked over or the lid is struck.
      */
     public static String installLidCrate(String name) {
         return CharacterExample.writePrefab(name, lidCrate(name)).toString();
@@ -262,7 +263,7 @@ public final class PhysicsAssetExample {
         lid.addChild(trapdoor);
         root.addChild(lid);
 
-        // along the top's back edge: Unreal's twist turns about the joint's X — the edge — free; the swings locked
+        // along the top's back edge: Unreal's twist turns about the joint's X (the edge), free; the swings locked
         ESObject hinge = new ESObject("Hinge");
         hinge.transform().localPosition(0f, 1f, -0.5f);
         PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
@@ -290,10 +291,9 @@ public final class PhysicsAssetExample {
 
     /**
      * A lamp post that stays bent (doc 56 §21.11.3): two fence posts and a lantern, one weightless rigid body, held to the
-     * world at its foot by a Physics Constraint — free to lean up to 80°, not to twist or come off — whose swing drive
-     * stands it up.
-     * With angular plasticity, leaned more than 10° past where the drive pulls, the drive pulls toward where it is: knocked
-     * over, it stays leaning where it was left.
+     * world at its foot by a Physics Constraint (free to lean up to 80°, not to twist or come off) whose swing drive
+     * stands it up. With angular plasticity, leaned more than 10° past where the drive pulls, the drive pulls toward
+     * where it is: knocked over, it stays leaning where it was left.
      */
     public static ESObject bentPost(String name, boolean plastic) {
         ESObject root = new ESObject(name);
@@ -307,15 +307,14 @@ public final class PhysicsAssetExample {
         RigidBodyComponent body = new RigidBodyComponent();
         body.setMassOverrideInKg(POST_KG, true);
         // weightless: Minecraft's gravity on a leaning post outpulls a spring soft enough to push past, and it would
-        // creep
-        // down past each threshold to the ground
+        // creep down past each threshold to the ground
         body.setEnableGravity(false);
         root.addComponent(body);
         root.addChild(block("Post", Blocks.OAK_FENCE, 0, 0.5f, 0, 1, 1, 1));
         root.addChild(block("Post", Blocks.OAK_FENCE, 0, 1.5f, 0, 1, 1, 1));
         root.addChild(block("Lantern", Blocks.LANTERN, 0, 2.5f, 0, 1, 1, 1));
 
-        // the joint's X — its twist axis — up the post: the lean is its swing
+        // the joint's X (its twist axis) up the post: the lean is its swing
         ESObject foot = new ESObject("Foot");
         foot.transform().localRotation(new Quaternionf().rotationZ((float) Math.PI / 2));
         PhysicsConstraintComponent joint = new PhysicsConstraintComponent();
@@ -330,9 +329,8 @@ public final class PhysicsAssetExample {
         p.angularDriveMode = AngularDriveMode.TWIST_AND_SWING;
         p.swingDrive.positionDrive = true;
         p.swingDrive.velocityDrive = true;
-        // in physical units, damped to a stop about its foot — a post turning about its end, which the acceleration
-        // mode's
-        // spring does not know
+        // in physical units, damped to a stop about its foot: a post turning about its end, which the acceleration
+        // mode's spring does not know
         float inertia = POST_KG * POST_HEIGHT * POST_HEIGHT / 3;
         float stiffness = 1500;
         p.swingDrive.spring.set(SpringSetting.physical(stiffness, (float) (2 * Math.sqrt(stiffness * inertia))));
@@ -355,9 +353,9 @@ public final class PhysicsAssetExample {
     }
 
     /**
-     * A seesaw (doc 61): a board, one rigid body of 40 kg, held to the world at its middle by a Physics Constraint free only
-     * to tip about the horizontal across it. What stands on one end weighs it down — a body the physics moves does, a body
-     * the default mover moves does not.
+     * A seesaw (doc 61): a board, one rigid body of 40 kg, held to the world at its middle by a Physics Constraint free
+     * only to tip about the horizontal across it. What stands on one end weighs it down: a body the physics moves does,
+     * a body the default mover moves does not.
      */
     public static ESObject seesaw(String name) {
         ESObject root = new ESObject(name);
@@ -404,8 +402,9 @@ public final class PhysicsAssetExample {
 
     /**
      * A turnstile on a motor (doc 56 §21.11.2): two crossed bars, one rigid body, held to the world at their middle by a
-     * Physics Constraint free only to turn about the upright, whose twist velocity drive turns it at a quarter turn a second
-     * with a torque limit — Unreal's angular velocity drive. Walked into, it pushes; held, it stops and starts again.
+     * Physics Constraint free only to turn about the upright, whose twist velocity drive turns it at a quarter turn a
+     * second with a torque limit (Unreal's angular velocity drive). Walked into, it pushes; held, it stops and starts
+     * again.
      */
     public static ESObject turnstile(String name) {
         ESObject root = new ESObject(name);
@@ -474,7 +473,7 @@ public final class PhysicsAssetExample {
                 ? ImportSettings.DEFAULT.facingAuthoredForward()
                 : new ImportSettings(scaleOf(skeletonOf(snow.model())), false, true, true, 0f);
         Registered registered = register(SOURCE_FILE, SOURCE_NAME, settings);
-        // ⚠️ the library answers from before an import for half a second: what was just parsed is not listed yet
+        // the library answers from before an import for half a second: what was just parsed is not listed yet
         AssetLookup.invalidate();
         PhysicsAsset asset = yunling(skeletonOf(registered.model()), meshesOf(registered.model()));
         walk[0] = snow == null ? "" : heldWalk(snow, name + "Walk");
@@ -529,7 +528,7 @@ public final class PhysicsAssetExample {
     }
 
     /**
-     * The snow sword's walk as a copy that holds its root at its first frame — {@link Clip#forceRootLock}, as the snow
+     * The snow sword's walk as a copy that holds its root at its first frame ({@link Clip#forceRootLock}), as the snow
      * sword's own state machine plays it. Played as imported, the body walks off and snaps back every loop, and every
      * body following it is dragged back across a block in one tick, flinging what hangs off it.
      */
@@ -546,7 +545,7 @@ public final class PhysicsAssetExample {
     /** A library entry for a source: its reference and the model */
     private record Registered(String ref, SourceModel model) {}
 
-    /** The library's entry for {@code file} with {@code settings}, found by file name — or made — and corrected to them. */
+    /** The library's entry for {@code file} with {@code settings}, found by file name or made, corrected to them. */
     private static Registered register(String file, String displayName, ImportSettings settings) {
         for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
             SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
@@ -572,7 +571,7 @@ public final class PhysicsAssetExample {
         return new Registered(CharacterExample.writeAsset(SourceModelResource.INSTANCE, displayName, model), model);
     }
 
-    /** Parsed into its cache, or what stopped it said — not an empty rig found later. */
+    /** Parsed into its cache, or what stopped it said, rather than an empty rig found later. */
     private static void parse(SourceModel model) {
         List<ImportIssue> issues = SourceCache.ensureParsed(model);
         List<ImportIssue> errors = issues.stream()
@@ -584,16 +583,16 @@ public final class PhysicsAssetExample {
     }
 
     /**
-     * The body generated as it comes, Default; every loose part in the chain of its kind, which loads the kind's preset — one
-     * chain a kind, starting at every bone where a part of it begins, what hangs off a part of another kind left out to that
-     * kind's chain. The chains make the rest as for anyone: a body on every bone however small, the bodies they hang off
-     * fitted again without them, the group chains share and no collision where they touch the body as modelled.
+     * The body generated as it comes, Default; every loose part in the chain of its kind, which loads the kind's
+     * preset: one chain a kind, starting at every bone where a part of it begins, what hangs off a part of another kind
+     * left out to that kind's chain. The chains make the rest as for anyone: a body on every bone however small, the
+     * bodies they hang off fitted again without them, the group chains share and no collision where they touch the body
+     * as modelled.
      */
     static PhysicsAsset yunling(Skeleton skeleton, List<Mesh> meshes) {
         PhysicsAsset asset = PhysicsAssetGenerator.generate(skeleton, meshes, new GeneratorSettings());
         // her body Default: following the animation in a Rigid Body node (RBAN, what Simulate shows), a ragdoll when
-        // the game
-        // turns her to physics (World) — UE's way of having both in one asset
+        // the game turns her to physics (World), UE's way of having both in one asset
         asset.solverType = PhysicsAssetSolverType.RBAN;
         for (PhysicsBody body : asset.bodies) {
             body.physicsType = PhysicsType.DEFAULT;
@@ -642,8 +641,8 @@ public final class PhysicsAssetExample {
     }
 
     /**
-     * mc_man's library entry however it was imported, or — a library that has only the file, as a copied project folder
-     * has — imported now from the sources folder as the examples import it: it already faces Minecraft's forward.
+     * mc_man's library entry however it was imported, or (for a library that has only the file, as a copied project
+     * folder has) imported now from the sources folder as the examples import it: it already faces Minecraft's forward.
      */
     private static Registered mcMan() {
         for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
@@ -675,7 +674,7 @@ public final class PhysicsAssetExample {
         return path.getPathWithType();
     }
 
-    /** The rig a source was imported into — the one its cache holds. */
+    /** The rig a source was imported into: the one its cache holds. */
     private static Skeleton skeletonOf(SourceModel source) {
         String marker = "/" + source.uuid() + "/";
         for (var entry : AssetLookup.listRefs(SkeletonResource.INSTANCE)) {
@@ -690,7 +689,7 @@ public final class PhysicsAssetExample {
                 "no rig imported from " + source.fileName() + " — import it in the Resources panel");
     }
 
-    /** Every mesh a source was imported into — what generating fits shapes to. */
+    /** Every mesh a source was imported into: what generating fits shapes to. */
     private static List<Mesh> meshesOf(SourceModel source) {
         String marker = "/" + source.uuid() + "/";
         List<Mesh> meshes = new ArrayList<>();

@@ -17,9 +17,9 @@ import net.minecraft.util.Tuple;
 
 /**
  * Resource panel behaviour for Animation Blueprints — the ABP counterpart of LDLib2's
- * {@code GraphResourceProviderContainer}, minus the cross-library subgraph machinery an ABP
- * never uses (design doc 14 §2.2). Double-clicking a blueprint opens an {@link ABPEditorView};
- * that view's Save button routes the whole document tag back into the provider.
+ * {@code GraphResourceProviderContainer}, minus the cross-library subgraph machinery an ABP never uses (design doc 14
+ * §2.2). Double-clicking a blueprint opens an {@link ABPEditorView}, whose Save routes the whole document tag back into
+ * the provider.
  */
 public class AbpResourceProviderContainer extends ResourceProviderContainer<CompoundTag> {
 
@@ -28,8 +28,8 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
 
     public AbpResourceProviderContainer(IResourceProvider<CompoundTag> provider) {
         super(provider);
-        // dragging a blueprint tile carries its path, so reference targets record the path and not
-        // an anonymous tag copy (the DraggedAsset lesson from the source-model drawer)
+        // dragging a blueprint tile carries its path, so reference targets record the path and not an
+        // anonymous tag copy (see DraggedAsset)
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
 
         setAddDefault(() -> AnimationBlueprintResource.INSTANCE.serializeBlueprint(new AnimationBlueprint()));
@@ -76,8 +76,8 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
         view.setCanRemove(true);
         view.setIcon(AnimationBlueprintResource.INSTANCE.getIcon());
         editor.placeView(view, () -> editor.centerWindow.getLeftTop());
-        // placeView only docks the tab; opening an asset should also bring it to the front, or the
-        // blueprint appears to not have opened at all when it lands behind the Scene tab
+        // placeView only docks the tab; bring it to the front, or a blueprint landing behind the Scene tab
+        // appears not to have opened
         var hostContainer = view.getViewContainer();
         if (hostContainer != null) {
             hostContainer.selectView(view);

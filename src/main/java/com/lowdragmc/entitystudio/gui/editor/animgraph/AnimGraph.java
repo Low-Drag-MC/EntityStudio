@@ -28,9 +28,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * The pose data-flow graph (ANIMGRAPH, design doc 06) — an Animation Blueprint's Main Anim
- * Graph and the body of every state. Fixed root: exactly one {@link OutputPoseEditorNode},
- * ensured on creation and re-ensured after deserialization.
+ * The pose data-flow graph (ANIMGRAPH, design doc 06): an Animation Blueprint's Main Anim Graph and the body of every
+ * state. Fixed root: exactly one {@link OutputPoseEditorNode}, ensured on creation and again after deserialization.
  */
 public class AnimGraph extends Graph implements BlueprintOwned {
 
@@ -49,26 +48,32 @@ public class AnimGraph extends Graph implements BlueprintOwned {
         }
     }
 
-    /** Set on the blueprint's Main Anim Graph only — nested state bodies must not validate
-     *  standalone (their variable references resolve against the blueprint's table). */
+    /**
+     * Set on the blueprint's root pose graphs only (Main Anim Graph and each layer's body). Nested state bodies must
+     * not validate standalone: their variable references resolve against the blueprint's table.
+     */
     @Nullable
     private AnimationBlueprint blueprint;
 
-    /** Called by {@link com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint}'s
-     *  constructor — this graph is that document's Main Anim Graph. */
     @Override
     @Nullable
     public AnimationBlueprint blueprint() {
         return blueprint;
     }
 
+    /**
+     * Called by {@link com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint} for its Main Anim Graph
+     * and for every layer it adds.
+     */
     @Override
     public void attachBlueprint(AnimationBlueprint blueprint) {
         this.blueprint = blueprint;
     }
 
-    /** Live validation: every edit re-runs the front-end + core compiler and surfaces the
-     *  report in the graph editor's bottom diagnostics bar (design doc 07 §3.4). */
+    /**
+     * Live validation: every edit re-runs the front-end and core compiler and shows the report in the graph editor's
+     * diagnostics bar (design doc 07 §3.4).
+     */
     @Override
     public void onGraphChanged(GraphLogger logger) {
         super.onGraphChanged(logger);
@@ -81,10 +86,9 @@ public class AnimGraph extends Graph implements BlueprintOwned {
             boolean isMain = blueprint.mainGraph() == this;
             int elsewhere = 0;
             for (var message : result.report().messages()) {
-                // One compile covers the whole document, but each graph has its own diagnostics
-                // bar: show a message where its node lives, and let the Main Anim Graph be the
-                // catch-all for the document-level ones ("graph has no Output Pose node"). Without
-                // this every layer tab would repeat every other tab's errors, unattributed.
+                // One compile covers the whole document but each graph has its own bar: show a message
+                // where its node lives, with the Main Anim Graph as the catch-all for document-level ones.
+                // Otherwise every layer tab would repeat every other tab's errors, unattributed.
                 if (message.node() != null && !owns(message.node())) {
                     if (isMain && message.severity() == CompileMessage.Severity.ERROR) {
                         elsewhere++;
@@ -105,10 +109,8 @@ public class AnimGraph extends Graph implements BlueprintOwned {
             // the compiler never sees a skeleton, so "this bone is not on the rig" is a second pass
             RigValidation.report(graphModel, logger);
             if (elsewhere > 0) {
-                // The document does not compile and the reason is in a tab the author may not have
-                // open. Routing each message to the graph that owns it stops the tabs repeating
-                // each other, but on its own it also means the Main graph looks clean while the
-                // blueprint is broken — so say the count here, and where to look.
+                // Routing each message to its own graph leaves the Main graph looking clean while the
+                // blueprint is broken in a tab the author may not have open, so say the count here.
                 logger.error(Component.translatable("es.abp.errors_in_layers", elsewhere));
             }
         } catch (Exception e) {
@@ -152,11 +154,10 @@ public class AnimGraph extends Graph implements BlueprintOwned {
     }
 
     /**
-     * Delete protection matches on the node TYPE, never on a cached model reference:
-     * {@code GraphModel.deserializeAdditionalNBT} clears {@code nodeModels} and rebuilds every
-     * node as a new instance, so any reference captured at construction goes stale the moment the
-     * graph is loaded from an asset OR restored from an undo snapshot — and an identity check
-     * against a stale orphan silently protects nothing.
+     * Delete protection matches on the node type, never on a cached model reference:
+     * {@code GraphModel.deserializeAdditionalNBT} rebuilds every node as a new instance, so a reference captured at
+     * construction goes stale once the graph is loaded or restored from an undo snapshot, and an identity check against
+     * it silently protects nothing.
      */
     @Override
     public boolean canExecuteCommand(IGraphCommand command) {
@@ -182,9 +183,9 @@ public class AnimGraph extends Graph implements BlueprintOwned {
     }
 
     /**
-     * Cross-type LOCAL subgraphs must be opted into — deserialization re-instantiates them
-     * through this gate ({@code CustomGraphModelImpl.createLocalSubgraphInstance}); without it
-     * an undo snapshot restore or reload silently drops every nested state machine.
+     * Cross-type LOCAL subgraphs must be opted into: deserialization re-instantiates them through this gate
+     * ({@code CustomGraphModelImpl.createLocalSubgraphInstance}), and without it an undo restore or reload silently
+     * drops every nested state machine.
      */
     @Override
     public boolean acceptsSubgraphGraph(Graph other) {

@@ -14,11 +14,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefi
 import net.minecraft.network.chat.Component;
 
 /**
- * Blueprint variable readers. The variable is referenced by name (an option); the compiler
- * resolves it against the Animation Blueprint's variable table and errors on unknown names. Two nodes so
- * the wire type stays honest: Float variant for Float/Int variables, Bool variant for
- * Bool/Trigger (a trigger reads as bool; referencing one inside a transition rule makes the
- * transition consume it, design doc 06 §6.4).
+ * Blueprint variable readers. The variable is referenced by name (an option); the compiler resolves it against the
+ * Animation Blueprint's variable table and errors on unknown names. One class per shape (number, vector, bool,
+ * reference), but the output pin follows the variable itself ({@link Base#onDefinePorts}); the class decides the pin
+ * when the name does not resolve: while a document loads, and always in a movement graph, which has no blueprint
+ * table (there {@code GetVector} is the only vector getter).
  */
 public final class GetVariableEditorNodes {
 
@@ -40,9 +40,8 @@ public final class GetVariableEditorNodes {
         }
 
         /**
-         * ⚠️ <b>The variable's name, in the title.</b> The name is a Details row now, and a graph
-         * reads six identical boxes without this — Unreal titles a variable getter with the
-         * variable for exactly that reason.
+         * The variable's name, in the title: the name is a Details row, and without this a graph reads six identical
+         * boxes. Unreal titles a variable getter with the variable for exactly that reason.
          */
         @Override
         public Component getDisplayName() {
@@ -51,16 +50,15 @@ public final class GetVariableEditorNodes {
         }
 
         /**
-         * The output pin follows the <b>variable</b>, not the node class.
+         * The output pin follows the variable, not the node class.
          *
-         * <p>This is what makes the type registry reach the graph: a variable of a type nobody here
-         * has heard of still produces a pin of the right shape, so it can be wired into the vector
-         * nodes — which work on any width. Changing the option re-runs this automatically
-         * (LDLib2 re-defines the node), and a wire that stops being legal parks on a conflict
-         * marker rather than vanishing.
+         * <p>This is what makes the type registry reach the graph: a variable of a type nobody here has heard of still
+         * produces a pin of the right shape, so it can be wired into the vector nodes, which work on any width.
+         * Changing the option re-runs this (LDLib2 re-defines the node), and a wire that stops being legal parks on a
+         * conflict marker rather than vanishing.
          *
-         * <p>Falls back to the class's historical type when the name resolves to nothing — which is
-         * the normal state while a document is still loading.
+         * <p>Falls back to the class's own type when the name resolves to nothing, the normal state while a document
+         * is still loading.
          */
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
@@ -108,15 +106,11 @@ public final class GetVariableEditorNodes {
     }
 
     /**
-     * <b>A reference variable's getter, in a pose graph</b> — design doc 39 §8.
+     * A reference variable's getter, in a pose graph (design doc 39 §8). Possible though {@code ExprProgram} is a
+     * float register machine: the reference lane keeps the object, and an asset-typed pin takes it.
      *
-     * <p>⚠️⚠️ Dropping a Clip variable on a pose graph used to do <b>nothing</b> — a silent refusal
-     * in {@code AbpVariableNodes.create}, on the grounds that {@code ExprProgram} is a float
-     * register machine with nowhere to keep an object. True until the reference lane and the
-     * asset-typed pin landed; now there is both somewhere to keep it and something to plug it into.
-     *
-     * <p>The output pin follows the variable, like every other getter here — which is what makes it
-     * connect: it and a pinned Sequence Player's clip port are the same handle.
+     * <p>The output pin follows the variable, like every other getter here, which is what makes it connect: it and a
+     * pinned Sequence Player's clip port are the same handle.
      */
     @NodeAttribute(
             name = "es.node.get_var_ref",

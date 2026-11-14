@@ -15,13 +15,12 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
 /**
- * <b>Stride Warping</b> — Unreal's node of the same name: the feet made to cover the ground the body
- * covers, at the cadence the animator authored.
+ * Stride Warping: Unreal's node of the same name, the feet made to cover the ground the body covers, at the cadence
+ * the animator authored.
  *
- * <p>Three pins, as Unreal shows them: the <b>stride direction</b> (the rig's forward by default),
- * the <b>stride scale</b> that Manual mode uses, and the <b>locomotion speed</b> that Graph mode
- * divides by the animation's own. The feet travel as one String option of {@code ;}-separated rows,
- * the way every list on these nodes does, titled by their IK foot bone.
+ * <p>Three pins, as Unreal shows them: the stride direction (the rig's forward by default), the stride scale that
+ * Manual mode uses, and the locomotion speed that Graph mode divides by the animation's own. The feet travel as one
+ * String option of {@code ;}-separated rows, the way every list on these nodes does, titled by their IK foot bone.
  */
 @NodeAttribute(name = "es.node.stride_warping", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
@@ -161,8 +160,8 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
     @Override
     public List<BoneRef> boneReferences() {
         List<BoneRef> refs = new ArrayList<>();
-        // ⚠️ boneOption, not readStringOption: the two are bone-valued settings, and a string read of one answered
-        // "" every time, so the rig check never saw either of them
+        // boneOption, not readStringOption: the two are bone-valued settings, and a string read of one answers ""
+        // every time, so the rig check would never see either of them
         refs.add(new BoneRef("pelvisBone", "es.stride_warping.pelvis_bone", boneOption("pelvisBone")));
         refs.add(new BoneRef("ikFootRootBone", "es.stride_warping.ik_foot_root_bone", boneOption("ikFootRootBone")));
         for (StrideWarpingFootDefinition foot : feet()) {

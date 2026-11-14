@@ -10,8 +10,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefi
 import net.minecraft.network.chat.Component;
 
 /**
- * Make Dynamic Additive: {@code source - base}, turning two ordinary poses into a delta — Unreal's
- * {@code Make Dynamic Additive} ({@code AnimNode_MakeDynamicAdditive.cpp:12-33}). Design doc 30 §3.3.
+ * Make Dynamic Additive: {@code source - base}, turning two ordinary poses into a delta: Unreal's
+ * {@code Make Dynamic Additive} ({@code FAnimNode_MakeDynamicAdditive}). Design doc 30 §3.3.
  *
  * <p>The {@code meshSpace} option decides which kind of delta comes out, and therefore which Apply
  * node it belongs under; a mismatch is reported at bind time.

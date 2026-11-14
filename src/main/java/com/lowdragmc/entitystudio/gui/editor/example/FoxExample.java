@@ -42,13 +42,11 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The fox: the smallest character there is, and a tail that swings.</b>
+ * The fox: the smallest character there is, and a tail that swings.
  *
- * <p>{@link CharacterExample} is the whole thing — crouch, swim, flight, montages, a state machine
- * with nine states. This is the other end of the range on purpose: three clips, one blend space, one
- * physics chain, and nothing else. What it is for is <i>looking at</i> an Anim Dynamics chain — mount it on
- * yourself, walk, and the tail lags behind you — and being the smallest complete example of the
- * shape a blueprint has.
+ * <p>The other end of the range from {@link CharacterExample}, on purpose: three clips, one blend space, one physics
+ * chain. It is for looking at an Anim Dynamics chain (mount it on yourself, walk, and the tail lags behind you) and
+ * for being the smallest complete example of a blueprint's shape.
  *
  * <pre>
  * Blend space   FoxLocomotion   speed → Survey / Walk / Run
@@ -56,9 +54,8 @@ import org.joml.Vector2f;
  * Anim Graph    [Blend Space Player] → [Anim Dynamics: b_Tail01_012] → Output Pose
  * </pre>
  *
- * <p>⚠️ The chain is a <b>node in the graph</b>, which is Unreal's shape for AnimDynamics and the
- * reason it can be blended: its Alpha is a pin. Wired between the locomotion and the output, so what
- * it lags behind is the walk cycle rather than the bind pose.
+ * <p>The chain is a node in the graph, Unreal's shape for AnimDynamics and the reason it can be blended: its Alpha is
+ * a pin. Wired between the locomotion and the output, so it lags behind the walk cycle rather than the bind pose.
  */
 public final class FoxExample {
 
@@ -69,33 +66,30 @@ public final class FoxExample {
     public static final String WALK = "Walk";
     public static final String RUN = "Run";
 
-    /** The tail, bottom to top — a real three-bone chain in a real imported rig. */
+    /** The tail, bottom to top: a real three-bone chain in a real imported rig. */
     public static final String TAIL_ROOT = "b_Tail01_012";
 
     public static final String TAIL_TIP = "b_Tail03_014";
-    /** A bone the tail should not swing through — the fox's own hip, right in front of it. */
+    /** A bone the tail should not swing through: the fox's own hip, right in front of it. */
     public static final String TAIL_BLOCKER = "b_Hip_01";
 
     public static final String SPEED = "Speed";
-    /** How much of the chain's own answer is used — 0 is the animation untouched, 1 is all of it. */
+    /** How much of the chain's own answer is used: 0 is the animation untouched, 1 is all of it. */
     public static final String TAIL_ALPHA = "TailAlpha";
 
     /**
-     * Two of the tail's authored numbers, named so the scenario can assert they arrived.
-     *
-     * <p>⚠️ Not decoration. Every option on this node reached the solver as {@code ""} for a while —
-     * the export copied them through a String reader — so the tail ran on the solver's defaults no
-     * matter what this file said. Motion-only assertions cannot see that: the tail still swings.
+     * Two of the tail's authored numbers, named so the scenario can assert they arrived: every option on this node
+     * once reached the solver as {@code ""} (the export copied them through a String reader), so the tail ran on the
+     * solver's defaults, and motion-only assertions cannot see that because the tail still swings.
      */
     public static final float TAIL_CONE_ANGLE = 30f;
     /**
-     * ⚠️ Measured, not picked: {@code AnimDynamicsChainTest.moreStiffnessSagsLess} sweeps a
-     * three-bone chain and this is the step where the tip settles within a tenth of the chain's own
-     * length of the pose. At 40 it was a seventh — the tail read as hanging off the animal rather
-     * than following it, which is exactly the complaint.
+     * Measured, not picked: {@code AnimDynamicsChainTest.moreStiffnessSagsLess} sweeps a three-bone chain, and this is
+     * the step where the tip settles within a tenth of the chain's length of the pose. At 40 it was a seventh, and the
+     * tail read as hanging off the animal rather than following it.
      */
     public static final float TAIL_ANGULAR_SPRING = 120f;
-    /** Half the thickness of a tail link, in blocks — a fox's tail is a fat brush, not a wire. */
+    /** Half the thickness of a tail link, in blocks: a fox's tail is a fat brush, not a wire. */
     public static final float TAIL_SPHERE_RADIUS = 0.05f;
 
     /** Where the samples sit on the speed axis, in blocks per second. */
@@ -125,10 +119,9 @@ public final class FoxExample {
                 name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        // ⚠️ The import already put an AnimationComponent on the root, playing the first clip it
-        // found. It has to go — two pose sources on one rig is two things writing one pose — but its
-        // RIG comes across first: the skeleton it resolved and the bone objects it bound. Without
-        // them the blueprint has nothing to pose and produces no chain, no pose and no error.
+        // The import put an AnimationComponent on the root, playing the first clip it found. It has to go (two pose
+        // sources on one rig write one pose), but its rig comes across first: the skeleton it resolved and the bone
+        // objects it bound. Without them the blueprint has nothing to pose and produces no chain, no pose, no error.
         var clipPlayer = root.getComponent(AnimationComponent.class);
         var graph = new AnimationBlueprintComponent();
         if (clipPlayer != null) {
@@ -138,20 +131,19 @@ public final class FoxExample {
         }
         graph.setBlueprintRef(blueprintRef);
         root.addComponent(graph);
-        // the mover is what the Event Graph reads Speed off. Without CONTROL on the mount it never
-        // pushes the body — it watches whatever is carrying the prefab and fills in its state, which
-        // is exactly what a blueprint blending on a host's real speed needs (see ESMountFlags).
+        // the mover is what the Event Graph reads Speed off. Without CONTROL on the mount it never pushes the body:
+        // it watches whatever carries the prefab and fills in its state, which is what a blueprint blending on a
+        // host's real speed needs (see ESMountFlags).
         root.addComponent(new CharacterMovementComponent());
-        // …and something to drive it, so `/es walk 3` moves this fox. It is the stand-in for an AI
-        // and it is what makes the demo a demo: a tail that swings is a tail on a body that is going
-        // somewhere, and a fox standing still only sags under its own gravity.
+        // and something to drive it, so `/es walk 3` moves this fox: a stand-in for an AI, because a tail swings on
+        // a body going somewhere, and a fox standing still only sags under its own gravity
         root.addComponent(new WalkForwardComponent());
 
         hurtVolumes(root);
         return CharacterExample.writePrefab(name, root);
     }
 
-    /** Idle, walk, run over one axis — the honest shape for a set with no strafes. */
+    /** Idle, walk, run over one axis: the honest shape for a set with no strafes. */
     private static BlendSpace locomotion(String name, String sourceUuid) {
         var speed = new BlendSpace.Axis(SPEED, 0f, RUN_SPEED, CharacterExample.AXIS_SMOOTHING);
         return new BlendSpace(
@@ -165,9 +157,8 @@ public final class FoxExample {
     }
 
     /**
-     * A clip of this source's import, by the name the importer gave it — scoped to this source's
-     * own cache folder and matched on the name in the path, both for the reasons in
-     * {@link CharacterExample#clipIn}.
+     * A clip of this source's import, by the name the importer gave it: scoped to this source's cache folder and
+     * matched on the name in the path, for the reasons in {@link CharacterExample#clipIn}.
      */
     private static String clip(String sourceUuid, String name) {
         String ref = CharacterExample.clipIn(sourceUuid, name);
@@ -184,10 +175,9 @@ public final class FoxExample {
         blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
         blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(blueprint.variables().getLast(), SPEED);
-        // ⚠️ The tail's Alpha, as a variable rather than a number typed on the node — which is the
-        // whole reason a physics chain is a graph node at all. "Go rigid while this is happening" is
-        // something the graph knows; wired to a pin it can be answered by a state, a curve or a
-        // script, and the fox is where that is demonstrated as well as tested.
+        // The tail's Alpha as a variable rather than a number on the node, the reason a physics chain is a graph
+        // node at all: "go rigid while this is happening" is something the graph knows, and wired to a pin it can
+        // be answered by a state, a curve or a script. The fox demonstrates and tests that.
         EsVariableDefaults.set(blueprint.addVariable(VarType.FLOAT), 1f);
         blueprint.renameVariable(blueprint.variables().getLast(), TAIL_ALPHA);
         blueprint.refreshVariableTypedNodes();
@@ -197,14 +187,14 @@ public final class FoxExample {
         NodeModel entry = require(event, EsEventNodes.Entry.class);
         NodeModel mover = CharacterExample.owningMovement(event, -1100, 0);
         NodeModel found = CharacterExample.found(event, mover, -900, 0);
-        // ⚠️ The guard every Unreal template opens with (Cast to Character → return if invalid), and
-        // for the same reason: the editor preview runs the Event Graph with no entity behind it, so
-        // without this a zero is written over Speed every frame and the preview can never be walked.
+        // The guard every Unreal template opens with (Cast to Character, return if invalid), for the same reason:
+        // the editor preview runs the Event Graph with no entity behind it, and without this a zero is written over
+        // Speed every frame and the preview can never be walked.
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-700, -200));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
-        // ⚠️ "trueExec", not "next": this is the first write after the guard, so it hangs off the
-        // branch's true side. Everything after it would chain from "next".
+        // "trueExec", not "next": the first write after the guard hangs off the branch's true side; anything after
+        // it would chain from "next"
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -460, -120);
         CharacterExample.set(event, guard, "trueExec", SPEED, speed, MemberNodes.RESULT, -240, -200);
 
@@ -219,21 +209,19 @@ public final class FoxExample {
         NodeModel tail = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(-160, 0));
         setOption(tail, "rootBone", BoneName.of(TAIL_ROOT));
         setOption(tail, "tipBone", BoneName.of(TAIL_TIP));
-        // ⚠️ Numbers that look right, not numbers that make a test's signal big. They were 75° and
-        // double gravity for exactly that reason, and 75° per link over a three-link tail is 225° of
-        // fold: the tail knotted and then wandered. A cone is the whole of what keeps a chain looking
-        // like a tail, and 30 is the solver's own default. The cone and the radius are per BODY —
-        // Unreal's PhysicsBodyDefinitions — and one row authored for the root is the prototype the
-        // rest of the chain is copied from, exactly as Unreal's UpdateChainPhysicsBodyDefinitions does.
+        // Numbers that look right, not numbers that make a test's signal big. They were once 75° and double gravity
+        // for the signal, and 75° per link over a three-link tail is 225° of fold: the tail knotted and wandered. The
+        // cone is what keeps a chain looking like a tail, and 30 is the solver's own default. The cone and the radius
+        // are per body (Unreal's PhysicsBodyDefinitions); one row authored for the root is the prototype the rest of
+        // the chain is copied from, as Unreal's UpdateChainPhysicsBodyDefinitions does.
         var tailBody = new AnimPhysBodyDefinition();
         tailBody.boundBone = BoneName.of(TAIL_ROOT);
         tailBody.coneAngle = TAIL_CONE_ANGLE;
         tailBody.sphereCollisionRadius = TAIL_SPHERE_RADIUS;
         setOption(tail, "bodies", AnimPhysBodyDefinition.write(tailBody));
         setOption(tail, "gravityScale", 1f);
-        // ⚠️ …and a spring back to the pose, which is what makes it look like a tail rather than a
-        // rope. With stiffness at 0 — Unreal's default, and what this demo shipped with first —
-        // gravity always wins: the tail sags until the cone stops it and hangs there.
+        // and a spring back to the pose, which makes it a tail rather than a rope: at stiffness 0 (Unreal's default)
+        // gravity always wins, and the tail sags until the cone stops it and hangs there
         setOption(tail, "angularSpringConstant", TAIL_ANGULAR_SPRING);
         // a ball on the hip, so the tail cannot swing through the animal it belongs to
         setOption(
@@ -251,9 +239,8 @@ public final class FoxExample {
     /**
      * Three hurt volumes on real bones.
      *
-     * <p>Both the radius and the offset are in blocks — a collider is placed at its object's position
-     * and heading with the rig's scale left out — so these are the sizes they say they are, in the
-     * editor, under F3+B, and in whatever a sword swing asks the collision world.
+     * <p>Radius and offset are in blocks (a collider is placed at its object's position and heading with the rig's
+     * scale left out), so these are the sizes they say in the editor, under F3+B, and to a sword swing's query.
      */
     private static void hurtVolumes(ESObject root) {
         Map<String, ESObject> byName = new HashMap<>();

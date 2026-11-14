@@ -52,26 +52,24 @@ import org.lwjgl.glfw.GLFW;
  * shows is the one thing a subclass says ({@link #buildRoots()}); what the rows do is the row
  * editors' business, through {@link ClipTimelineContext}.
  *
- * <p>Structurally Photon's {@code FXTimelineView}, and deliberately so; the previous version of
- * this widget was a single immediate-mode canvas that painted every row, every item, the header
- * column and the ruler in one draw call and hit-tested by arithmetic. It had no event bubbling, no
- * culling, no styling, and <b>no scrollbars</b>.
+ * <p>Structurally Photon's {@code FXTimelineView}, deliberately: a single immediate-mode canvas
+ * that painted everything in one draw call and hit-tested by arithmetic had no event bubbling, no
+ * culling, no styling and no scrollbars.
  *
- * <h2>The three mechanisms worth knowing</h2>
+ * <p>Three mechanisms worth knowing:
  *
  * <ol>
- *   <li><b>Two parallel {@link ScrollerView}s, cross-synced.</b> The header column and the lane
- *       column are separate scrollers with identical row heights, kept level by copying one's
- *       scroll value to the other behind a re-entrancy flag. Only the lane column shows a bar; the
- *       header column reserves the same 8px at the bottom that the horizontal bar occupies, so the
- *       two never drift by a row.</li>
- *   <li><b>Horizontal pan is a scalar, not layout scroll.</b> {@link #viewStart} is a time, and the
+ *   <li>Two parallel {@link ScrollerView}s, cross-synced. The header column and the lane column are
+ *       separate scrollers with identical row heights, kept level by copying one's scroll value to
+ *       the other behind a re-entrancy flag. Only the lane column shows a bar; the header column
+ *       reserves the same 8px at the bottom that the horizontal bar occupies, so the two never drift
+ *       by a row.</li>
+ *   <li>Horizontal pan is a scalar, not layout scroll. {@link #viewStart} is a time, and the
  *       horizontal {@link Scroller} writes it. Nothing is laid out horizontally; lane children are
  *       absolutely positioned and repositioned from it.</li>
- *   <li><b>{@link #registerLaneItem}.</b> Every lane child registers a reposition callback. Zoom,
- *       pan and a drag that mutates a time all re-run those callbacks. <b>That is why a drag needs
- *       no rebuild</b> — and it has to need none, because a rebuild would destroy the very element
- *       the mouse is dragging.</li>
+ *   <li>{@link #registerLaneItem}: every lane child registers a reposition callback, re-run on zoom,
+ *       pan and a drag that mutates a time. That is why a drag needs no rebuild, which would destroy
+ *       the element the mouse is dragging.</li>
  * </ol>
  */
 public abstract class TimelineView extends UIElement implements ClipTimelineContext {
@@ -280,9 +278,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
                     l.width(11);
                     l.height(11);
                 });
-        // ⚠️ Read back every tick, like the play button's label above. The SAME setting also has a
-        // row in Basic Settings, and a toggle that only ever writes shows its own last click rather
-        // than the value — two controls over one field, disagreeing.
+        // read back every tick: the same setting has a row in Basic Settings, and a toggle that only
+        // writes shows its own last click rather than the value
         snap.addEventListener(UIEvents.TICK, e -> snap.setOn(state.snapToFrames(), false));
         snap.style(style -> style.tooltips(Component.translatable("es.clip.snap.tips")));
 
@@ -369,9 +366,9 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             l.heightPercent(100);
             l.flexDirection(FlexDirection.COLUMN);
         });
-        // ONE continuous playhead over the ruler and every lane, so it reads as a single line
-        // instead of a segment per row — and the marquee with it, for the same reason: this is the
-        // only overlay drawn after every row, so nothing can be painted over it. See setMarquee.
+        // one continuous playhead over the ruler and every lane, so it reads as a single line instead
+        // of a segment per row — and the marquee with it: this is the only overlay drawn after every
+        // row, so nothing can be painted over it. See setMarquee.
         column.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTick) -> {
             float lanes = Math.max(0, h - HSCROLL_HEIGHT);
             drawPlayhead(graphics, x, y, w, lanes);
@@ -447,9 +444,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     // ------------------------------------------------------------------ per-tick
 
     /**
-     * Photon's per-tick order ({@code FXTimelineView:200-207}): scroll extent, record poll,
-     * structural staleness, then reposition — reposition last, so it runs after anything that
-     * rebuilt.
+     * Photon's per-tick order (without its record poll): scroll extent, structural staleness, then
+     * reposition — reposition last, so it runs after anything that rebuilt.
      */
     private void onTick() {
         updateHScroll();
@@ -466,21 +462,20 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         if (fitted && fittedFor <= 0.05f && state.timelineDocument().duration() > 0.05f) {
             fitToClip();
         }
-        // Every tick, not only on zoom/pan. A box built this frame has not been laid out yet, so its
-        // height reads 0 and every keyframe in it hides itself — and without a second pass nothing
-        // would ask again. Photon re-runs it per tick for the same reason.
+        // every tick, not only on zoom/pan: a box built this frame has not been laid out yet, so its
+        // height reads 0 and every keyframe in it hides itself, and nothing else would ask again.
+        // Photon re-runs it per tick for the same reason
         refreshLaneLayout();
     }
 
     /**
-     * Rebuilds when the row SET, or an expanded box's element set, no longer matches the document.
+     * Rebuilds when the row set, or an expanded box's element set, no longer matches the document.
      *
-     * <p>Two different things and both are needed. Photon only has the second
-     * ({@code syncBoxStructures}) because its tracks are an authored list that cannot change behind
-     * the UI's back; ours are <b>derived</b> from the document, so record mode writing a correction
-     * on a joint that had none adds a row nobody asked for.
+     * <p>Both are needed. Photon only has the second ({@code syncBoxStructures}) because its tracks
+     * are an authored list that cannot change behind the UI's back; ours are derived from the
+     * document, so keying a correction on a joint that had none adds a row nobody asked for.
      *
-     * <p>A lane's <i>contents</i> are the row's own business, through the same {@code isBoxStale}:
+     * <p>A lane's contents are the row's own business, through the same {@code isBoxStale}:
      * a point lane answers true when its item set is not the document's (an add, a delete, a
      * paste, an undo) and false for a drag, which only moves what is already there — so a drag
      * costs no rebuild and an add costs exactly one.
@@ -530,12 +525,11 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         headersContainer.clearAllChildren();
         lanesContainer.clearAllChildren();
 
-        // ⚠️ Forget the state of rows the document no longer has, BEFORE the new rows ask for
-        // theirs. The map is keyed by name so a row keeps its expansion across a rebuild — which
-        // also means a slot deleted and one created later under the same name inherits the dead
-        // one's state, including a selection pointing at a segment that is no longer anywhere.
-        // Everything in the tree counts as live, not just what is visible: a row inside a collapsed
-        // parent still exists and must keep what the author set on it.
+        // forget the state of rows the document no longer has, before the new rows ask for theirs.
+        // The map is keyed by name, so otherwise a slot deleted and one created later under the same
+        // name inherits the dead one's state, including a selection pointing at a segment that is no
+        // longer anywhere. Everything in the tree counts as live, not just what is visible: a row in
+        // a collapsed parent still exists and keeps what the author set on it.
         List<ClipTrack> roots = buildRoots(); // once: the live set, the rows and the signature all read it
         Set<String> live = new HashSet<>();
         for (ClipTrack track : ClipTrack.flatten(roots, track -> true)) {
@@ -552,13 +546,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * One row: a header and a lane, plus — when it is expanded — <b>a second pair of rows</b>.
-     *
-     * <p>⚠️ A pair, not a taller row. Photon adds one extra child to each column
-     * ({@code FXTimelineView:1052-1059}) and shows or hides both together, so the two independent
-     * scrollers stay level by construction. The first version of this file made the single row
-     * taller instead, which is why it had nowhere to put a channel list and why an expanded row's
-     * label floated in an empty rectangle.
+     * One row: a header and a lane, plus — when it is expanded — a second pair of rows, not a taller
+     * row (see {@link ClipTrackEditor#buildExpandedLeft}).
      */
     private void addRow(ClipTrack track) {
         ClipTrackUIState rowState = stateFor(track);
@@ -643,8 +632,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      */
     protected abstract List<ClipTrack> buildRoots();
 
-    // ⚠️ The pair is built together in `addRow`, so `expandedRight` is non-null exactly when
-    // `expandedLeft` is — `expandedLeft != null` is the one test, here and there.
+    // the pair is built together in `addRow`, so `expandedRight` is non-null exactly when
+    // `expandedLeft` is — `expandedLeft != null` is the one test, here and there
     private UIElement buildHeaderRow(
             ClipTrack track, ClipTrackUIState rowState, @Nullable UIElement expandedLeft, UIElement expandedRight) {
         UIElement row = new UIElement();
@@ -659,10 +648,9 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             l.paddingLeft(2 + track.depth() * 8f);
         });
         row.setOverflowVisible(false);
-        // Background, hover and selection all come from the stylesheet (`.es-clip-track-header`),
-        // so the class is load-bearing rather than decorative. Synced on the row's own tick because
-        // selection changes without a rebuild — and addClass/removeClass are no-ops when the set
-        // already agrees, so this is a boolean compare per row per tick.
+        // background, hover and selection all come from the stylesheet (`.es-clip-track-header`), so
+        // the class is load-bearing. Synced on the row's own tick because selection changes without a
+        // rebuild; addClass/removeClass are no-ops when the set already agrees
         row.addEventListener(UIEvents.TICK, e -> {
             if (isTrackSelected(track)) {
                 row.addClass("__selected__");
@@ -671,12 +659,9 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             }
         });
 
-        // ⚠️ Two different expansions, and only one of them costs a rebuild.
-        //
-        // A row with CHILDREN changes which rows exist, so it has to rebuild. A row with a curve box
-        // already built both halves of its pair above, so opening it is a `setDisplay` — Photon's
-        // toggle does exactly that ({@code FXTimelineView:1132-1137}) and it is why opening a curve
-        // does not tear down and re-create every element on screen.
+        // two different expansions, and only one costs a rebuild: a row with children changes which
+        // rows exist; a row with a curve box already built both halves of its pair, so opening it is
+        // a `setDisplay`, as Photon's toggle does, and does not re-create every element on screen
         boolean hasChildren = !track.children().isEmpty();
         if (hasChildren || expandedLeft != null) {
             Toggle expand = new Toggle();
@@ -723,11 +708,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * The row's view state, created by its own editor the first time it is asked for.
-     *
-     * <p>Through the editor because the default differs by row kind: Unreal shows its three roots
-     * open, and a curve closed — a clip with twenty curves that opened as twenty curve boxes would
-     * be unusable on arrival.
+     * The row's view state, created by its own editor the first time it is asked for, because the
+     * default differs by row kind ({@link GroupTrackEditor#createState}).
      */
     protected ClipTrackUIState stateFor(ClipTrack track) {
         return states.computeIfAbsent(track.key(), k -> track.editor().createState());
@@ -853,12 +835,9 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * ⚠️ A 1-pixel {@code drawSolidRect}, not a line.
-     *
-     * <p>{@code drawLines} with a width of 1 is a quad that straddles two pixel rows as often as it
-     * lands on one, so every line in the first version of this widget read as two or three pixels
-     * of smear. Photon draws every straight edge in its timeline as a rect and keeps
-     * {@code drawLines} for curves ({@code FXTimelineView:258}).
+     * A 1-pixel {@code drawSolidRect}, not a line: {@code drawLines} with a width of 1 is a quad that
+     * straddles two pixel rows as often as it lands on one, and reads as a smear. Photon draws every
+     * straight edge in its timeline as a rect and keeps {@code drawLines} for curves.
      */
     @Override
     public void drawPlayhead(GuiGraphics graphics, float x, float y, float width, float height) {
@@ -906,28 +885,27 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         return ctrl ? Math.max(0f, time) : state.snap(time);
     }
 
-    /**
-     * Where a dragged key or notify lands: the nearest frame, and <b>anything else already on the
-     * timeline</b> — every other key, every notify, the playhead, zero and the clip's end.
-     *
-     * <p>Photon's {@code snapKeyTick} is the shape being copied, and its candidate list is the whole
-     * timeline: every clip's start and end, <b>every keyframe time of every property</b>, every
-     * signal, plus zero and the playhead ({@code FXTimelineView:1310-1356}). Ours used to offer only
-     * the frame grid, the playhead, zero and the duration — which snaps a key to a <i>number</i> and
-     * never to another key. Lining a rotation key up with the translation key beside it, or with the
-     * footstep notify above it, was then a matter of hitting the same pixel twice.
-     *
-     * <p>⚠️ The frame grid is the <b>base</b> answer, not a candidate: with Snap to Frames on, a key
-     * lands on a frame unless something within a few pixels is worth more. Whichever candidate is
-     * nearest wins, and Ctrl turns all of it off.
-     *
-     * @param exclude items that must not snap to themselves; see {@link ClipTimelineContext}
-     */
     @Override
     public float snapKeyTime(float time, boolean ctrl) {
         return snapKeyTime(time, ctrl, null);
     }
 
+    /**
+     * Where a dragged key or notify lands: the nearest frame, and anything else already on the
+     * timeline — every other key, every notify, the playhead, zero and the document's end.
+     *
+     * <p>Photon's {@code snapKeyTick}, whose candidates are the whole timeline: every clip's start and
+     * end, every keyframe time of every property, every signal, zero and the playhead. Offering only
+     * the frame grid, the playhead, zero and the duration snaps a key to a number and never to
+     * another key, so lining a rotation key up with the translation key beside it, or with the
+     * footstep notify above it, meant hitting the same pixel twice.
+     *
+     * <p>The frame grid is the base answer, not a candidate: with Snap to Frames on, a key lands on a
+     * frame unless something within a few pixels is nearer. Whichever candidate is nearest wins, and
+     * Ctrl turns all of it off.
+     *
+     * @param exclude items that must not snap to themselves; see {@link ClipTimelineContext}
+     */
     @Override
     public float snapKeyTime(float time, boolean ctrl, @Nullable Set<?> exclude) {
         float raw = Math.max(0f, time);
@@ -1018,18 +996,16 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     /**
      * Delete deletes. The transport keys are the editor's — see {@code ESEditor#initKeymap}.
      *
-     * <p>This only arrives because this element is {@code setFocusable(true)} and ModularUI focuses
-     * the nearest focusable ancestor of whatever was clicked — with no focus it dispatches
-     * <i>only</i> command events, and a plain {@code KEY_DOWN} listener never fires
-     * ({@code ModularUI.java:1142-1178}). The previous version of this widget had exactly that
-     * listener on a non-focusable element, so not one key ever reached it.
+     * <p>This only arrives because this element is {@code setFocusable(true)}: LDLib2's ModularUI
+     * focuses the nearest focusable ancestor of whatever was clicked, and with no focus it dispatches
+     * only command events, so a plain {@code KEY_DOWN} listener on a non-focusable element never
+     * fires.
      */
     private void onKeyDown(UIEvent event) {
         if (event.keyCode == GLFW.GLFW_KEY_DELETE) {
-            // ⚠️ Only while this widget itself has the focus, unlike the transport keys, which are the
-            // editor's (see ESEditor#initKeymap). Delete means "delete what is selected", and what is
-            // selected depends entirely on where you are: an editor-wide Delete would empty a timeline
-            // selection an author had forgotten about while working in another pane.
+            // only while this widget has the focus, unlike the transport keys: what is selected
+            // depends on where you are, and an editor-wide Delete would empty a timeline selection an
+            // author had forgotten about while working in another pane
             deleteSelection();
             event.stopPropagation();
         }
@@ -1061,14 +1037,12 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * Hands a command to whichever row owns the author's attention — the same two-reference rule
-     * {@link #deleteSelection} uses, and for the same reason: {@link #activeTrack} is "the row the
-     * last click was inside" and {@link #selectedTrack} is "the row drawn highlighted", and clicking
-     * a notify sets the first without setting the second.
+     * Hands a command to whichever row owns the author's attention: the active row, then the
+     * highlighted one — the two-reference rule {@link #deleteSelection} explains.
      *
-     * <p>⚠️ Paste asks the active row too, not just a row with a selection — copying two markers,
+     * <p>Paste asks the active row too, not just a row with a selection: copying two markers,
      * clicking elsewhere in the same lane and pasting has to work, and after a paste the active row
-     * is the one that was pasted into, which is what makes a second paste go to the same place.
+     * is the one pasted into, so a second paste goes to the same place.
      */
     private boolean routeToRow(Predicate<ClipTrack> action) {
         ClipTrack active = activeTrack;
@@ -1251,11 +1225,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * ⚠️ A row with a sub-selection is <b>not</b> highlighted.
-     *
-     * <p>Selecting a notify is not selecting the Notifies row, and drawing both is how an author
-     * comes to believe Delete will take the row. Photon's {@code isTrackSelected} has the same
-     * clause ({@code FXTimelineView:228-235}).
+     * A row with a sub-selection is not highlighted ({@link ClipTrackEditor#hasSubSelection} says
+     * why); Photon's {@code isTrackSelected} has the same clause.
      */
     @Override
     public boolean isTrackSelected(ClipTrack track) {
@@ -1266,11 +1237,10 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      * Drops every row's selection and whatever it pushed into the Details pane — what an undo
      * needs, because a restore replaces the objects the rows and the pane are holding.
      *
-     * <p>⚠️ Without this an undo leaves the Details pane editing a {@code Section} the document no
-     * longer contains: renaming it there rewrites the LIVE sections' links from a name that is not
-     * on screen, and every other row of that pane silently does nothing. The rows themselves are
-     * the same story — a selected segment that was replaced by the restore refuses every edit,
-     * because the document cannot find which slot it belongs to.
+     * <p>Without this an undo leaves the Details pane editing a {@code Section} the document no
+     * longer contains: renaming it there rewrites the live sections' links from a name not on
+     * screen, and every other row of that pane silently does nothing. Likewise a selected segment
+     * replaced by the restore refuses every edit, because the document cannot find its slot.
      */
     public void dropSelections() {
         clearSubSelections();

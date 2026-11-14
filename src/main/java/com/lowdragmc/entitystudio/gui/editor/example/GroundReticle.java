@@ -40,23 +40,23 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 /**
- * <b>A circle on the ground that shows where an ability aims</b> (doc 41 §17.10) — the reticle prefab, its ring, its
- * material and its script, and the targeting keys that put it down or take it away while it is up. What the wither
- * queen's Ultimate aims with.
+ * A circle on the ground that shows where an ability aims (doc 41 §17.10): the reticle prefab, its ring, its material
+ * and its script, and the targeting keys that put it down or take it away while it is up. What the wither queen's
+ * Ultimate aims with.
  */
 public final class GroundReticle {
 
-    /** While the circle is up: puts it down — the fire button of Unreal's third-person template. */
+    /** While the circle is up: puts it down (the fire button of Unreal's third-person template). */
     public static final String CONFIRM_KEY = "key.mouse.left";
     /** While the circle is up: takes it away, having done nothing. */
     public static final String CANCEL_KEY = "key.mouse.right";
     /**
      * Above the character's own contexts, so while the circle is up the two mouse buttons confirm and cancel rather
-     * than swing — Unreal's mapping context pushed at a higher priority for as long as the targeting lasts.
+     * than swing: Unreal's mapping context pushed at a higher priority for as long as the targeting lasts.
      */
     public static final int TARGETING_PRIORITY = 10;
 
-    /** The material parameter the reticle's script colours the ring by — the built-in shaders' {@code Tint}. */
+    /** The material parameter the reticle's script colours the ring by: the built-in shaders' {@code Tint}. */
     public static final String TINT_PARAMETER = BuiltinShaders.TINT;
     /** The ring's colour where it can go. */
     public static final Vector4f VALID_TINT = new Vector4f(0.35f, 1f, 0.35f, 0.9f);
@@ -66,15 +66,14 @@ public final class GroundReticle {
     private static final float RING_INNER = 0.85f;
 
     private static final int RING_SEGMENTS = 48;
-    /** The fill inside the rim — mostly see-through, so the ground under the circle still reads. */
+    /** The fill inside the rim: mostly see-through, so the ground under the circle still reads. */
     private static final int FILL_ALPHA = 60;
 
     private GroundReticle() {}
 
     /**
-     * <b>The reticle prefab</b> — {@link WorldReticleComponent} at its root, which is what Unreal's
-     * {@code ReticleClass} names: a ring lying on the ground, green (it starts where it can go, as Unreal's reticle
-     * starts valid), scaled and coloured by its script.
+     * The reticle prefab: {@link WorldReticleComponent} at its root, what Unreal's {@code ReticleClass} names. A ring
+     * lying on the ground, green (it starts valid, as Unreal's reticle does), scaled and coloured by its script.
      */
     static ESObject reticle(String name, String scriptRef, String meshRef, String materialRef) {
         ESObject root = new ESObject(name + "Reticle");
@@ -94,12 +93,12 @@ public final class GroundReticle {
     }
 
     /**
-     * <b>A ring of radius one, lying flat</b>: a solid rim and a faint fill, one submesh, the fill's faintness in its
-     * vertex colours — so one {@code Tint} colours both and the rim stays the part that reads.
+     * A ring of radius one, lying flat: a solid rim and a faint fill, one submesh, the fill's faintness in its vertex
+     * colours, so one {@code Tint} colours both and the rim stays the part that reads.
      */
     static Mesh ringMesh(String name) {
         int n = RING_SEGMENTS;
-        // the centre, then per segment: the fill's edge, and the rim's inner and outer edge — the fill and the rim
+        // the centre, then per segment: the fill's edge, and the rim's inner and outer edge. The fill and the rim
         // meet at one radius on vertices of their own, so the fill stays faint right up to a solid rim
         int vertices = 1 + n * 3;
         float[] positions = new float[vertices * 3];
@@ -155,7 +154,7 @@ public final class GroundReticle {
     }
 
     /**
-     * The reticle's script — two of the events Unreal's reticle Blueprint implements:
+     * The reticle's script: two of the events Unreal's reticle Blueprint implements:
      *
      * <pre>
      *   On Parameters Initialized (AOE scale) → Set Local Scale
@@ -180,7 +179,7 @@ public final class GroundReticle {
         // the ring is on a child object: the target is it, found by name
         NodeModel ringObject = addFunction(model, ESObject.class, "findObject", new Vector2f(300, 560));
         setInputConstant(ringObject, "path", "Ring");
-        // a renderer's Set Color Parameter Value On Materials — a script function of the renderer (doc 47)
+        // a renderer's Set Color Parameter Value On Materials, a script function of the renderer (doc 47)
         NodeModel green =
                 addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials", new Vector2f(600, 200));
         setInputConstant(green, "parameterName", TINT_PARAMETER);
@@ -197,8 +196,8 @@ public final class GroundReticle {
     }
 
     /**
-     * <b>The targeting context</b> an aiming ability adds while it aims: the two mouse buttons, above the character's
-     * own — so while it is added they confirm and cancel and do not swing — and nothing of Minecraft's on them either.
+     * The targeting context an aiming ability adds while it aims: the two mouse buttons, above the character's own (so
+     * while it is added they confirm and cancel and do not swing), and nothing of Minecraft's on them either.
      */
     static InputContextDef targetingContext(String confirm, String cancel) {
         InputContextDef context = new InputContextDef()

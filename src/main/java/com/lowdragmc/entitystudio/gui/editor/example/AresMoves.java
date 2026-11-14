@@ -12,8 +12,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>The Wither Queen's combo table</b> — every move she has, as data: which clip it plays, which
- * input asks for it, what it needs to have just happened, and what it leaves behind for the next one.
+ * The Wither Queen's combo table — every move she has, as data: which clip it plays, which input asks for it, what it
+ * needs to have just happened, and what it leaves behind for the next one.
  *
  * <pre>
  *   move                  input                           plays        then
@@ -30,9 +30,7 @@ import org.joml.Vector3f;
  *   Ultimate              hold skill                      skillsx
  * </pre>
  *
- * <h2>How a row becomes a move</h2>
- *
- * <p>Each row is a move — a box — of one of her two <b>combo graphs</b> (doc 57 §11): the attack key's and the skill
+ * <p>Each row is a move — a box — of one of her two combo graphs (doc 57 §11): the attack key's and the skill
  * key's, each run by one Gameplay Ability ({@link #ATTACK_ABILITY}, {@link #SKILL_ABILITY}). The input context turns
  * "tap the attack key with sprint held" into {@link #SPRINT_ATTACK_TAP}, and the graph's arrows ({@link #WAYS}) say
  * what that press does: from nothing, the entry's arrow for it starts the combo; while a move plays, the move's own
@@ -44,30 +42,26 @@ import org.joml.Vector3f;
  * <p>The ultimate is no box: it is aimed on the ground before it plays, a circle the camera moves, and is its own
  * ability ({@link #ULTIMATE_ABILITY}) under the skill key's.
  *
- * <h2>The windows every move carries</h2>
- *
- * <p>⚠️ On notify tracks of their own — Committed, Next and Attack, and VFX and Cast on a move that has them — because
- * they overlap and a track holds windows that do not.
+ * <p>The windows every move carries, on notify tracks of their own — Committed, Next and Attack, and VFX and Cast on a
+ * move that has them — because they overlap and a track holds windows that do not:
  *
  * <ul>
- *   <li><b>Attack</b> — an Attack Window over every stretch the blade swings ({@link Move#blows}): the
- *       volume on {@link #WEAPON_COLLIDER} swept, and whatever it meets hurt by {@link Move#damage}. And a
- *       beam's ({@link Move#beam}), over a box of its own, striking again for as long as something stays
- *       in it.</li>
- *   <li><b>VFX</b> — the Photon FX a move shows ({@link Move#fx}).</li>
- *   <li><b>Cast</b> — a Montage Notify its ability answers: a heal ({@link Move#heal}).</li>
- *   <li><b>Committed</b> — from the start to {@link Move#committedUntil}, the move's own
- *       {@code state.ares.committed.*} tag: what the dodge, the block and a parry wait out of a skill, and the
- *       ultimate out of anything. Its end is the move's cancel point, a Combo Cancel Point on the same track. ⚠️ Not a
- *       window on the montage of a combo's move:
- *       its box holds it ({@code ComboMove.committedTags}) from the very instant it starts, and lets go of it at the
- *       cancel point before the move waiting there goes on — so what waited goes first, and there is no frame between
- *       one move's and the next's. The ultimate's is on its montage.</li>
- *   <li><b>Next</b> — a combo window over {@link #CHAIN_OPEN}…{@link Move#chainUntil}: a tap now continues the chain;
- *       a tap after it starts the chain over, from the entry.</li>
+ *   <li>Attack — an Attack Window over every stretch the blade swings ({@link Move#blows}): the volume on
+ *       {@link #WEAPON_COLLIDER} swept, and whatever it meets hurt by {@link Move#damage}. And a beam's
+ *       ({@link Move#beam}), over a box of its own, striking again for as long as something stays in it.</li>
+ *   <li>VFX — the Photon FX a move shows ({@link Move#fx}).</li>
+ *   <li>Cast — a Montage Notify its ability answers: a heal ({@link Move#heal}).</li>
+ *   <li>Committed — from the start to {@link Move#committedUntil}, the move's own {@code state.ares.committed.*} tag:
+ *       what the dodge, the block and a parry wait out of a skill, and the ultimate out of anything. Its end is the
+ *       move's cancel point, a Combo Cancel Point on the same track. For a combo's move the tag is not a window on its
+ *       montage: its box holds it ({@code ComboMove.committedTags}) from the very instant it starts, and lets go of it
+ *       at the cancel point before the move waiting there goes on — so what waited goes first, and there is no frame
+ *       between one move's and the next's. The ultimate's is on its montage.</li>
+ *   <li>Next — a combo window over {@link #CHAIN_OPEN}…{@link Move#chainUntil}: a tap now continues the chain; a tap
+ *       after it starts the chain over, from the entry.</li>
  * </ul>
  *
- * <h2>Who waits for whom</h2>
+ * <p>Who waits for whom:
  *
  * <pre>
  *   a press in the combo playing           the move's cancel point — the end of its committed part
@@ -83,52 +77,49 @@ import org.joml.Vector3f;
  *     .reaction                             a dodge, a block or a parry waiting: the ultimate goes after it
  * </pre>
  *
- * <p>⭐ <b>At a cancel point, in this order</b>: the move lets go of its committed tag — a press waiting for a window
- * there goes first (the framework tries those before the change is told: a dodge pressed to take the queued move back),
- * then what waits on the tag (a dodge, a block or a parry behind a skill; the ultimate behind anything), and only if the
- * combo is still going does its queued move go on. Both cut the combo, so a queued move does not come out after them.
+ * <p>At a cancel point, in this order: the move lets go of its committed tag — a press waiting for a window there goes
+ * first (the framework tries those before the change is told: a dodge pressed to take the queued move back), then what
+ * waits on the tag (a dodge, a block or a parry behind a skill; the ultimate behind anything), and only if the combo is
+ * still going does its queued move go on. Both cut the combo, so a queued move does not come out after them.
  *
- * <p>⭐ <b>When a move may be cut short is its montage's</b> (doc 57): Interruptible Windows on every one — on an attack,
- * the block, a parry, a reaction and the boss's own over the whole of it ({@link #CUT_AN_ATTACK_ANY_TIME}), the dodge
- * and the skill key's combo over its recovery, from its cancel point; on a skill, the boss's over the whole of it and
- * the attack key's combo and a reaction over its recovery. A dodge pressed before that waits up to
+ * <p>When a move may be cut short is its montage's (doc 57): Interruptible Windows on every one — on an attack, the
+ * block, a parry, a reaction and the boss's own over the whole of it ({@link #CUT_AN_ATTACK_ANY_TIME}), the dodge and
+ * the skill key's combo over its recovery, from its cancel point; on a skill, the boss's over the whole of it and the
+ * attack key's combo and a reaction over its recovery. A dodge pressed before that waits up to
  * {@link #DODGE_BUFFER_SECONDS} for the recovery to let it in. Her big laser is no exception: committed until the beam
  * has settled (5.72 s of a 6.25 s clip), it may be dodged out of for its last half second.
  *
- * <p>⚠️ <b>One press waits for a window at a time — the last.</b> The framework keeps one (doc 57 §4.4): a dodge
- * pressed after a skill that waits behind an attack takes the skill back, as it takes back the attack's next stage.
+ * <p>One press waits for a window at a time — the last. The framework keeps one (doc 57 §4.4): a dodge pressed after a
+ * skill that waits behind an attack takes the skill back, as it takes back the attack's next stage.
  *
- * <p>⚠️ <b>The {@code starting} tags close a gap of one frame.</b> A committed window that opens at 0
- * only opens at the first update after the play — one frame on the player's client, one tick on the
- * server — and in between nothing would be held: what waits behind the window would take that
- * frame and cut the new one on its first. So the dodge, a parry, a stagger and the ultimate hold their
- * {@code starting} tag from the moment they are let go until their own window has opened. The combos' moves need none:
- * each holds its committed tag itself from the instant it starts (see "Committed" above).
+ * <p>The {@code starting} tags close a gap of one frame. A committed window that opens at 0 only opens at the first
+ * update after the play — one frame on the player's client, one tick on the server — and in between nothing would be
+ * held: what waits behind the window would take that frame and cut the new one on its first. So the dodge, a parry, a
+ * stagger and the ultimate hold their {@code starting} tag from the moment they are let go until their own window has
+ * opened. The combos' moves need none: each holds its committed tag itself from the instant it starts (see "Committed"
+ * above).
  *
- * <p>⚠️ <b>And a waiter asks again before it goes.</b> One removal tells every waiter in turn — the last to
- * start waiting first — with the count it had when it happened, as Unreal's does: so when a skill's
- * committed part ends with a dodge and the ultimate both waiting, the one told second is told "gone" after the
- * other has already put its own tag there. Every wait here keeps listening and checks the tag is really
- * gone before it plays.
+ * <p>And a waiter asks again before it goes. One removal tells every waiter in turn — the last to start waiting first —
+ * with the count it had when it happened, as Unreal's does: so when a skill's committed part ends with a dodge and the
+ * ultimate both waiting, the one told second is told "gone" after the other has already put its own tag there. Every
+ * wait here keeps listening and checks the tag is really gone before it plays.
  *
- * <p>⚠️ The block holds nothing committed: it is a stance, and a move or a dodge made out of it cuts
- * it at once — the combos cancel it, raised or waiting behind a skill, as they start; the key still held
- * raises it again when the combo is over ({@link AresWitherQueenInput}).
+ * <p>The block holds nothing committed: it is a stance, and a move or a dodge made out of it cuts it at once — the
+ * combos cancel it, raised or waiting behind a skill, as they start; the key still held raises it again when the combo
+ * is over ({@link AresWitherQueenInput}).
  *
- * <p>⭐ The committed window of a stage of the chain ends at the frame the <b>next stage begins
- * from</b>. Measured, not chosen: {@code attacka2}'s first frame is exactly {@code attacka1}'s pose at
- * 1.050 s, {@code attacka3}'s is {@code attacka2}'s at 0.800 s, and {@code attacka4_a}'s is
- * {@code attacka3}'s at 0.750 s (by a pose metric over the sixteen body joints and the weapon's two
- * ends, to within 0.003 of a block). Each of those frames is under a tenth of a second after the
- * stage's blow, and a tenth either side of it the weapon is already half a block to a block and a
- * half out — so a queued stage handing over there is seamless, and anywhere else is a cross-fade.
- * The rest of each clip is the swing coming back to the idle, which is what plays when nothing was
- * pressed.
+ * <p>The committed window of a stage of the chain ends at the frame the next stage begins from. Measured, not chosen:
+ * {@code attacka2}'s first frame is exactly {@code attacka1}'s pose at 1.050 s, {@code attacka3}'s is
+ * {@code attacka2}'s at 0.800 s, and {@code attacka4_a}'s is {@code attacka3}'s at 0.750 s (by a pose metric over the
+ * sixteen body joints and the weapon's two ends, to within 0.003 of a block). Each of those frames is under a tenth of
+ * a second after the stage's blow, and a tenth either side of it the weapon is already half a block to a block and a
+ * half out — so a queued stage handing over there is seamless, and anywhere else is a cross-fade. The rest of each clip
+ * is the swing coming back to the idle, which is what plays when nothing was pressed.
  *
- * <p>⚠️ The three heavy moves that "continue with the third attack" have no such frame — none of
- * {@code skills1}, {@code skills2} or {@code skills4} passes anywhere near {@code attacka3}'s first
- * pose — so they hand over by cross-fade, and their {@link #NEXT} window runs to the end of the
- * clip: a tap anywhere in them asks for the third stage.
+ * <p>The three heavy moves that "continue with the third attack" have no such frame — none of {@code skills1},
+ * {@code skills2} or {@code skills4} passes anywhere near {@code attacka3}'s first pose — so they hand over by
+ * cross-fade, and their {@link #NEXT} window runs to the end of the clip: a tap anywhere in them asks for the third
+ * stage.
  */
 public final class AresMoves {
 
@@ -155,8 +146,8 @@ public final class AresMoves {
     /** Under which a move's cooldown is held, {@code cooldown.ares.<move>} — see {@link Move#cooling}. */
     public static final String COOLDOWN = "cooldown.ares";
     /**
-     * <b>Held by whatever has her in the air</b> — a combo playing a move that flies, the ultimate — a loose tag each
-     * side holds for itself and tells nobody, so that the last of them to let go, and only that one, lands her. See
+     * Held by whatever has her in the air — a combo playing a move that flies, the ultimate — a loose tag each side
+     * holds for itself and tells nobody, so that the last of them to let go, and only that one, lands her. See
      * {@link Move#flies}.
      */
     public static final String FLYING = "state.ares.flying";
@@ -165,8 +156,8 @@ public final class AresMoves {
     /** An attack's committed windows — what the dodge and the block cut. */
     public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
     /**
-     * <b>What the dodge and the block wait for instead of cutting</b>: a skill's committed part, the
-     * dodge's, a parry's and a stagger's — one tag, so that each of them waits on one thing.
+     * What the dodge and the block wait for instead of cutting: a skill's committed part, the dodge's, a parry's and a
+     * stagger's — one tag, so that each of them waits on one thing.
      */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
 
@@ -175,15 +166,15 @@ public final class AresMoves {
     /** The dodge's committed windows — the stretch of each direction its travel is spent over. */
     public static final String DODGE_TRAVEL = DODGE_COMMITTED + ".travel";
     /**
-     * <b>A dodge, a block or a parry waiting behind a skill</b>. Under {@link #COMMITTED}, so the ultimate pressed
-     * meanwhile waits for it too: a reaction goes first.
+     * A dodge, a block or a parry waiting behind a skill. Under {@link #COMMITTED}, so the ultimate pressed meanwhile
+     * waits for it too: a reaction goes first.
      */
     public static final String REACTION_WAITING = COMMITTED + ".reaction";
 
     /**
-     * <b>Held from the play until the run's own committed window has opened</b> — see "Who waits for
-     * whom" above. One per kind, beside its windows: under the tag the run's waiters watch, and not
-     * under the run's own window, whose opening is what lets it go.
+     * Held from the play until the run's own committed window has opened — see the class comment. One per kind,
+     * beside its windows: under the tag the run's waiters watch, and not under the run's own window, whose opening is
+     * what lets it go.
      */
     public static String startingTag(String kindCommitted) {
         return kindCommitted + ".starting";
@@ -200,22 +191,21 @@ public final class AresMoves {
     public static final String BLOCK_ABILITY = "ability.ares.block";
 
     /**
-     * <b>Held for as long as the block is up</b> — a loose tag from the moment it is raised to the
-     * moment the key is let go; not while it waits behind a skill, and not while it comes down.
+     * Held for as long as the block is up — a loose tag from the moment it is raised to the moment the key is let go;
+     * not while it waits behind a skill, and not while it comes down.
      */
     public static final String BLOCKING = "state.ares.blocking";
     /** The opening of the block — the part a blow landing in would be parried rather than blocked. */
     public static final String PARRY = "state.ares.parry";
 
     /**
-     * How long a chain window stays open past the frame the next stage starts from. Short: a stage
-     * started later than that starts from a pose further and further from the one it was drawn to
-     * follow, and past it a tap starts a new chain instead.
+     * How long a chain window stays open past the frame the next stage starts from. Short: a stage started later than
+     * that starts from a pose further and further from the one it was drawn to follow, and past it a tap starts a new
+     * chain instead.
      *
-     * <p>⚠️ A chain has one place to wait in: a press made while the next stage already waits for the cancel point
-     * does nothing (the first press of a queued combo wins). Four taps are four presses each made while the stage
-     * before them plays — and a hold for Normal B's ending made while the third stage still waits does nothing the
-     * same way.
+     * <p>A chain has one place to wait in: a press made while the next stage already waits for the cancel point does
+     * nothing (the first press of a queued combo wins). Four taps are four presses each made while the stage before
+     * them plays — and a hold for Normal B's ending made while the third stage still waits does nothing the same way.
      */
     public static final float CHAIN_GRACE = 0.2f;
     /** Where a chain window opens — a tick into the clip, so the window's start is crossed rather than landed on. */
@@ -225,7 +215,7 @@ public final class AresMoves {
     /** {@link Move#chainUntil} for a move with no {@link #NEXT} window — no chain goes on from it. */
     public static final float NO_CHAIN = 0f;
 
-    /** <b>A tap now continues the chain</b>: {@link #CHAIN_OPEN} to the move's {@link Move#chainUntil}. */
+    /** A tap now continues the chain: {@link #CHAIN_OPEN} to the move's {@link Move#chainUntil}. */
     public static final String NEXT = "next";
 
     /**
@@ -585,10 +575,10 @@ public final class AresMoves {
     // ---- the blows ----
 
     /**
-     * <b>The object her blade's volume is on</b>, under the {@code Weapon} joint — an Attack Volume the
-     * windows light, and the only thing on her that can hurt anything. Its place and size are the ones the
-     * blade was fitted with in the editor: half a block square, stretched 2.23 along the blade and 1.31
-     * across it, three quarters of a block out from the socket.
+     * The object her blade's volume is on, under the {@code Weapon} joint — an Attack Volume the windows light, and the
+     * only thing on her that can hurt anything. Its place and size are the ones the blade was fitted with in the
+     * editor: half a block square, stretched 2.23 along the blade and 1.31 across it, three quarters of a block out
+     * from the socket.
      */
     public static final String WEAPON_COLLIDER = "weapon_collider";
     /** What every blow's Attack Window is called, which is what {@code On Hit} filters on. */
@@ -600,24 +590,23 @@ public final class AresMoves {
     public static final float SKILL_DAMAGE = 5f;
 
     /**
-     * <b>One stretch of a clip in which the blade swings</b> — an Attack Window over it, sweeping the
-     * weapon's volume, on a notify track of its own.
+     * One stretch of a clip in which the blade swings — an Attack Window over it, sweeping the weapon's volume, on a
+     * notify track of its own.
      *
-     * <p>⭐ Measured, not watched: the stretches of the clip in which some part of the blade — its centre or
-     * either end — moves faster than 30 blocks a second in the rig's own space, two hundredths either side,
-     * gaps under a tenth closed, and slivers under a twentieth dropped. Standing still the blade does 1–10;
-     * a swing does 50–220. Where the blade and the socket disagree the blade wins, because the blade is
-     * what the volume is: {@code skills3} swings four times though its socket spikes once.
+     * <p>Measured, not watched: the stretches of the clip in which some part of the blade — its centre or either end —
+     * moves faster than 30 blocks a second in the rig's own space, two hundredths either side, gaps under a tenth
+     * closed, and slivers under a twentieth dropped. Standing still the blade does 1–10; a swing does 50–220. Where the
+     * blade and the socket disagree the blade wins, because the blade is what the volume is: {@code skills3} swings
+     * four times though its socket spikes once.
      *
-     * <p>⚠️ Where the numbers were not the whole story: {@code attacka1} opens with its blade already
-     * moving — the clip was authored to be entered from another, and its first 0.45 is that entry, not a
-     * blow; {@code attacka2} is one fast stretch holding three
-     * blows at 0.26, 0.45 and 0.60, split between them so that each is a window of its own and can land;
-     * the ultimate's later blows are slower than 30 and are taken at 20. The two lasers have none: their
-     * blade barely moves (15 and 20 at the most), and a beam wants a volume of its own.
+     * <p>Where the numbers were not the whole story: {@code attacka1} opens with its blade already moving — the clip
+     * was authored to be entered from another, and its first 0.45 is that entry, not a blow; {@code attacka2} is one
+     * fast stretch holding three blows at 0.26, 0.45 and 0.60, split between them so that each is a window of its own
+     * and can land. The two lasers have none: their blade barely moves (15 and 20 at the most), and a beam wants a
+     * volume of its own.
      *
-     * <p>⭐ And where they were fitted by hand afterwards, the fitting wins: the scythe's flight is two
-     * windows, out and back, and the catch none; the summon's swipe is not a blow at all.
+     * <p>And where they were fitted by hand afterwards, the fitting wins: the scythe's flight is two windows, out and
+     * back, and the catch none; the summon's swipe is not a blow at all.
      */
     public record Blow(float from, float to) {}
 
@@ -628,19 +617,18 @@ public final class AresMoves {
     /** What the big laser's beam is worth each time it strikes. */
     public static final float BEAM_DAMAGE = 3f;
     /**
-     * <b>How often a beam strikes what stays in it</b> — five times a second, every fourth tick: fifteen a
-     * second at {@link #BEAM_DAMAGE}. Nothing else limits it: an effect's damage is past the hurt cooldown
-     * ({@code AbilitySystemComponent.damage} and {@code PlainBodyTarget} zero it), so this is the only rate
-     * there is — and every strike is a hurt, with its flash, its sound and its push, so what it strikes is
-     * driven down the beam as it burns.
+     * How often a beam strikes what stays in it — five times a second, every fourth tick: fifteen a second at
+     * {@link #BEAM_DAMAGE}. Nothing else limits it: an effect's damage is past the hurt cooldown
+     * ({@code AbilitySystemComponent.damage} and {@code PlainBodyTarget} zero it), so this is the only rate there is —
+     * and every strike is a hurt, with its flash and its sound. Not its push: the beam's damage effect zeroes the
+     * knockback ({@code AresWitherQueenExample.beamDamage}), or what it strikes would be driven out of the beam.
      */
     public static final float BEAM_REHIT_SECONDS = 0.2f;
 
     /**
-     * <b>A beam</b> — an Attack Window over a box of its own in her space rather than over the blade:
-     * whatever stands in it is struck, and struck again every {@code reHitSeconds} for as long as it stays
-     * ({@code AttackRules.reHitSeconds}) — damage over time, inside the shape. A wall between her eyes and
-     * what it meets stops it, as it stops a blade.
+     * A beam — an Attack Window over a box of its own in her space rather than over the blade: whatever stands in it is
+     * struck, and struck again every {@code reHitSeconds} for as long as it stays ({@code AttackRules.reHitSeconds}) —
+     * damage over time, inside the shape. A wall between her eyes and what it meets stops it, as it stops a blade.
      *
      * @param halfExtents half the box along her across, up and ahead
      * @param centre      where the box's middle is, from her feet, in her own frame
@@ -648,10 +636,10 @@ public final class AresMoves {
     public record Beam(float from, float to, Vector3f halfExtents, Vector3f centre, float reHitSeconds, float damage) {}
 
     /**
-     * <b>A Photon FX a move shows</b>, placed in her space and following her: {@code offset} from her feet,
-     * turned by {@code rotation} (degrees), {@code scale} all round, played at {@code playRate} — either
-     * {@linkplain #once fired once} and left to play itself out (Play Effect), or {@linkplain #over over a
-     * stretch} of the clip (a Timed Photon FX window, which may stop it as the stretch ends).
+     * A Photon FX a move shows, placed in her space and following her: {@code offset} from her feet, turned by
+     * {@code rotation} (degrees), {@code scale} all round, played at {@code playRate} — either
+     * {@linkplain #once fired once} and left to play itself out (Play Effect), or {@linkplain #over over a stretch} of
+     * the clip (a Timed Photon FX window, which may stop it as the stretch ends).
      *
      * @param length how long the stretch is; unused for one fired once
      */
@@ -706,9 +694,9 @@ public final class AresMoves {
     }
 
     /**
-     * <b>The spark of a blow her block takes</b> — a burst cue on the block's {@code hit} section, so it is seen
-     * wherever that section plays: her own client, and everybody watching her, through the montage the server plays.
-     * A hair into the section rather than on its first frame: the end section finishes exactly where the hit
+     * The spark of a blow her block takes — a burst cue on the block's {@code hit} section, so it is seen wherever that
+     * section plays: her own client, and everybody watching her, through the montage the server plays. A hair into the
+     * section ({@link #BLOCK_HIT_FX_AT}) rather than on its first frame: the end section finishes exactly where the hit
      * begins, and a point there would fire every time the block is lowered.
      */
     public static final String BLOCK_HIT_CUE = "gameplaycue.ares.block_hit";
@@ -729,13 +717,13 @@ public final class AresMoves {
     /** What the summon gives back: ten, half a player's health. */
     public static final float SUMMON_HEAL = 10f;
 
-    /** <b>A heal</b> — {@code amount} of her own health back, {@code at} seconds into the move's clip. */
+    /** A heal — {@code amount} of her own health back, {@code at} seconds into the move's clip. */
     public record Heal(float at, float amount) {}
 
     // ---- the ultimate: aimed, carried there, a vortex, a blast ----
 
     /**
-     * <b>A move aimed on the ground before it plays</b> — a circle on the ground (doc 41 §17.10): held down,
+     * A move aimed on the ground before it plays — a circle on the ground (doc 41 §17.10): held down,
      * a circle of {@code radius} follows the camera over the ground no further than {@code range}; the left button
      * puts it down, the right takes it away. Put down, the point is the move's warp target ({@link #WARP_TARGET}),
      * and the point over it another ({@link #WARP_TARGET_ABOVE}), and its clip's root motion is bent over each of
@@ -753,24 +741,24 @@ public final class AresMoves {
     public static final String ULTIMATE = "Ultimate";
 
     /**
-     * <b>A stretch of the clip bent toward the aimed point</b> — a Motion Warping window over it (Unreal's
+     * A stretch of the clip bent toward the aimed point — a Motion Warping window over it (Unreal's
      * {@code AnimNotifyState_MotionWarping}, skew warp): {@code carries} her there, or {@code turns} her to face it,
      * or both. Carried, she arrives at the point itself — or, {@code above}, at the point lifted by as much as the
      * clip has risen by the window's end ({@link #WARP_TARGET_ABOVE}): a clip that rises on its way there still
      * rises, and comes down onto the point in a window after.
      *
-     * <p>⚠️⚠️ Never across the ground alone ({@code Ignore Z Axis}) over a clip that rises or falls: Unreal's skew
-     * warp takes that as "end the window at the height it began" ({@code RootMotionModifier_SkewWarp.cpp:179,
-     * 196}) and shears the clip's own rise away. Hers stayed a block off the ground through a hover drawn four
-     * and a half up, and the slam never came down.
+     * <p>Never across the ground alone ({@code Ignore Z Axis}) over a clip that rises or falls: Unreal's skew warp
+     * ({@code URootMotionModifier_SkewWarp::ProcessRootMotion}) takes that as "end the window at the height it began"
+     * and shears the clip's own rise away — hers hovered a block off the ground instead of four and a half up, and the
+     * slam never came down.
      *
-     * <p>⚠️ A turn toward the point is best done while she is far from it: facing a point is facing the line
-     * from her to it, which has no direction once she is on top of it — Unreal's {@code Facing} snaps there too.
+     * <p>A turn toward the point is best done while she is far from it: facing a point is facing the line from her to
+     * it, which has no direction once she is on top of it — Unreal's {@code Facing} snaps there too.
      */
     public record Warp(float from, float to, boolean carries, boolean turns, boolean above) {}
 
     /**
-     * <b>A stretch over which she turns after a target as she plays</b> — a Motion Warping window that turns her and
+     * A stretch over which she turns after a target as she plays — a Motion Warping window that turns her and
      * carries her nowhere (Unreal's {@code AnimNotifyState_MotionWarping}: Facing, at a constant rate) on
      * {@link #TRACK_TARGET}, a warp target that follows a body, which whoever plays her keeps on it — the boss on her
      * target, every tick of her fight. Nobody keeping one, the window does nothing, as Unreal's does with no target.
@@ -783,18 +771,18 @@ public final class AresMoves {
     /**
      * How fast the big laser turns after its target, degrees a second — eight blocks out it sweeps some 3.5 blocks a
      * second, short of a player walking across it (4.3), and a sprint leaves it well behind; closer in, slower still.
-     * 45 at first, too quick (the user, 10-27: 大激光追踪真的太快了…再慢一点).
+     * Down from 45, which the user found too quick (10-27: 大激光追踪真的太快了…再慢一点).
      */
     public static final float LASER_TRACK_RATE = 25f;
     /**
-     * How fast the camera sweeps her big laser for whoever wears her, degrees a second — the Turn Window over the same
-     * stretch as {@link Track}, for a player's body only (the user, 2026-10-27: 放 laser 的时候鼠标转就直接控制角色转向;
-     * 45 is doc 57's example).
+     * How fast the camera sweeps her big laser for whoever wears her, degrees a second (45 is doc 57's example) — the
+     * Turn Window over the same stretch as {@link Track}, for a player's body only; the user asked for it (2026-10-27:
+     * 放 laser 的时候鼠标转就直接控制角色转向).
      */
     public static final float LASER_STEER_RATE = 45f;
 
     /**
-     * <b>The vortex</b> — a prefab raised where she aimed when the montage reaches {@code pullAt}, whose Radial
+     * The vortex — a prefab raised where she aimed when the montage reaches {@code pullAt}, whose Radial
      * Force pulls everything within {@code radius} but her toward its still eye ({@code eye}) at {@code pull}
      * blocks a second a second. It shows as {@code fx}, and bursts when that does: {@code blastAfter} seconds
      * after it rises, one blow of {@code blastDamage} to every living thing but her within {@code blastRadius},
@@ -841,9 +829,9 @@ public final class AresMoves {
     /** And its shove outward, blocks a second. */
     public static final float BLAST_IMPULSE = 12f;
     /**
-     * How far above the aimed point it bursts: a body's middle, not the ground itself. ⚠️ Radial damage looks for
-     * what shelters each body along a line from where it bursts, and a point on the ground a hair low is inside
-     * the ground — every body sheltered by the block it stands on.
+     * How far above the aimed point it bursts: a body's middle, not the ground itself. Radial damage looks for what
+     * shelters each body along a line from where it bursts, and a point on the ground a hair low is inside the ground —
+     * every body sheltered by the block it stands on.
      */
     public static final float BLAST_HEIGHT = 0.5f;
     /** Its look, as the author put it on the vortex in the editor: an FX Player on its root, the rest as it comes. */
@@ -865,10 +853,9 @@ public final class AresMoves {
     static final float MOVE_BLEND_IN = 0.15f;
 
     /**
-     * <b>The table.</b> Every time is seconds into the move's own clip, measured off the file: the
-     * committed part of a stage ends at the frame the next stage starts from, and the committed part of
-     * anything else ends where its motion has died down (the joints' summed speed under a quarter of its
-     * peak) — the rest being the return to idle.
+     * The table. Every time is seconds into the move's own clip, measured off the file: the committed part of a stage
+     * ends at the frame the next stage starts from, and the committed part of anything else ends where its motion has
+     * died down (the joints' summed speed under a quarter of its peak) — the rest being the return to idle.
      */
     public static final List<Move> MOVES = List.of(
             // ---- the chain: each stage a tap in the one before's NEXT window (see WAYS) ----
@@ -892,7 +879,7 @@ public final class AresMoves {
                             new Vector3f(-15.775877f, -38.527245f, 152.01753f),
                             0.7f,
                             1.5f)),
-            // ⚠️ Open a hold's threshold longer than the others: a hold is only known to be one
+            // open a hold's threshold longer than the others: a hold is only known to be one
             // AresWitherQueenInput.HOLD_SECONDS after the key went down, so without it a hold begun in
             // the last of the window would arrive after it and be the double slash instead of Normal
             // B's ending. A tap there gets the same grace
@@ -913,7 +900,7 @@ public final class AresMoves {
                             new Vector3f(0f, 66.111443f, 180f),
                             0.8f,
                             1.5f)),
-            // Normal A's last blow. ⚠️ attacka4_b begins mid-swing — its first frame is its fastest —
+            // Normal A's last blow. attacka4_b begins mid-swing — its first frame is its fastest —
             // from attacka3's pose a little after 0.75 (0.833 is the closest), so this one hands over
             // with a jolt of speed however it is timed; that is the clip, not the blend
             move("Light4B", "attacka4_b", Kind.ATTACK, ATTACK_TAP, 0.88f, NO_CHAIN, true, CHAIN_BLEND_IN)
@@ -996,7 +983,7 @@ public final class AresMoves {
             move("SkillC", "skills5", Kind.SKILL, CROUCH_SKILL_TAP, 4.43f, NO_CHAIN, false, MOVE_BLEND_IN)
                     .striking(SKILL_DAMAGE, 1.05f, 1.19f, 1.81f, 1.95f, 2.68f, 2.89f, 3.18f, 3.35f)
                     .cooling(8f),
-            // ⚠️ Locked: eight seconds of her own choreography, which the camera does not get to aim — it is aimed
+            // Locked: eight seconds of her own choreography, which the camera does not get to aim — it is aimed
             // before it plays instead. The clip lunges forward 1.27–1.73, rises to 4.45 by 2.40, hovers, and slams
             // down onto the ground at 8.40, drifting 2.4 back as it falls (measured off the file): she turns to the
             // point as the lunge begins, the lunge and the rise are bent to arrive over it, the hover and the slam
@@ -1038,7 +1025,7 @@ public final class AresMoves {
     // ---- the ways on: the combo graphs' arrows ----
 
     /**
-     * <b>One arrow</b> of a combo graph: {@code input} pressed in {@code from} — null for the entry, nothing playing —
+     * One arrow of a combo graph: {@code input} pressed in {@code from} — null for the entry, nothing playing —
      * goes on to {@code to}, in {@code from}'s combo window {@code window} ({@link #NEXT}; empty for the whole move). A
      * move's own arrows for a press are tried in order; another string's press goes on from the entry's at its cancel
      * point; its own key past its windows does what {@link #LATE_PRESS} says.
@@ -1059,11 +1046,10 @@ public final class AresMoves {
     }
 
     /**
-     * <b>The ways on</b>, both graphs' — a way belongs to the graph its moves are in. What the per-move tags used to say:
-     * the chain's stages each a tap in the stage before's {@link #NEXT}; Normal B's ending the third stage's hold in its
-     * {@code NEXT}; the three heavy moves' tap the third stage, anywhere in them. A press of another string's key goes
-     * on from the entry at the move's cancel point; what a move's own key does once its windows are past is
-     * {@link #LATE_PRESS}.
+     * The ways on, both graphs' — a way belongs to the graph its moves are in: the chain's stages each a tap in the
+     * stage before's {@link #NEXT}; Normal B's ending the third stage's hold in its {@code NEXT}; the three heavy
+     * moves' tap the third stage, anywhere in them. A press of another string's key goes on from the entry at the
+     * move's cancel point; what a move's own key does once its windows are past is {@link #LATE_PRESS}.
      */
     public static final List<Way> WAYS = List.of(
             // ---- the attack key: what a press starts with nothing playing — or, at its cancel point, out of a move it
@@ -1093,7 +1079,7 @@ public final class AresMoves {
             entry(CROUCH_SKILL_TAP, "SkillC"));
 
     /**
-     * <b>What a move's own key does once its windows and its cancel point are past</b> — every other move's nothing:
+     * What a move's own key does once its windows and its cancel point are past — every other move's nothing:
      * the chain's stages pressed after their next window start the chain over from the entry (the third stage's hold,
      * the double slash); the double slash, the scythe, the lasers, the dash and the three skills pressed again once
      * their swing is spent start over — pressed while it swings, nothing (the user, 2026-10-31: 不算 / 回入口 / 自身).
@@ -1124,8 +1110,8 @@ public final class AresMoves {
     /** Their clips, in the same order. */
     public static final List<String> DODGE_CLIPS = List.of("dodge_f", "dodge_b", "dodge_l", "dodge_r");
     /**
-     * <b>Where each dodge's travel is spent</b> — 95% of it — which is its committed part: after it the
-     * body is standing back up, and moving walks out of that.
+     * Where each dodge's travel is spent — 95% of it — which is its committed part: after it the body is standing back
+     * up, and moving walks out of that.
      */
     public static final List<Float> DODGE_COMMITTED_UNTIL = List.of(0.32f, 0.40f, 0.65f, 0.53f);
 
@@ -1142,8 +1128,8 @@ public final class AresMoves {
     // ---- the parry: the block key with a side held ----
 
     /**
-     * <b>A parry to one side</b> — the block key pressed with left or right held. Its magnitude is the
-     * side, counted as the dodge counts its ways: 2 left, 3 right.
+     * A parry to one side — the block key pressed with left or right held. Its magnitude is the side, counted as the
+     * dodge counts its ways: 2 left, 3 right.
      */
     public static final String PARRY_EVENT = "event.ares.parry";
 
@@ -1221,8 +1207,8 @@ public final class AresMoves {
     public static final List<String> GHOST_TRAIL_BONES = List.of("Bone091", "Bone093");
 
     /**
-     * <b>The hit reaction's committed part</b> — the stagger. Firm, as a skill's is: the dodge, the block
-     * and a parry wait for it, and a move goes after it; nothing cuts it but the next blow.
+     * The hit reaction's committed part — the stagger. Firm, as a skill's is: the dodge, the block and a parry wait for
+     * it, and a move goes after it; nothing cuts it but the next blow.
      */
     public static final String HIT_COMMITTED = FIRM_COMMITTED + ".hit";
     /** The hit reaction's committed window. */
@@ -1236,29 +1222,30 @@ public final class AresMoves {
     public static final String BOSS_ABILITIES = "ability.ares.boss";
 
     /**
-     * <b>What may cut an attack short at any point of it</b> — an Interruptible Window over the whole of every attack:
-     * the block, a parry, a reaction, and the boss's turn, break and death, as all of them always could. The dodge is not
-     * here: it has a window of its own over the attack's recovery (the user, 2026-10-27: 收招段能闪，出伤段闪不出).
+     * What may cut an attack short at any point of it — an Interruptible Window over the whole of every attack: the
+     * block, a parry, a reaction, and the boss's turn, break and death, as all of them always could. The dodge is not
+     * here: it has a window of its own over the attack's recovery, as the user asked (2026-10-27:
+     * 收招段能闪，出伤段闪不出).
      */
     public static final List<String> CUT_AN_ATTACK_ANY_TIME =
             List.of(BLOCK_ABILITY, PARRY_ABILITY, REACTION_ABILITIES, BOSS_ABILITIES);
-    /** <b>And over its recovery</b>, from its cancel point: the dodge, and the skill key's combo. */
+    /** And over its recovery, from its cancel point: the dodge, and the skill key's combo. */
     public static final List<String> CUT_AN_ATTACK_RECOVERING = List.of(DODGE_ABILITY, SKILL_ABILITY);
     /**
-     * <b>What may cut a skill — or the ultimate — short at any point of it</b>: the boss's turn, break and death, as they
+     * What may cut a skill — or the ultimate — short at any point of it: the boss's turn, break and death, as they
      * always could. The dodge, the block and a parry do not cancel a skill: they wait out its committed part by its tag
      * and play over its recovery.
      */
     public static final List<String> CUT_A_SKILL_ANY_TIME = List.of(BOSS_ABILITIES);
     /**
-     * <b>And over its recovery</b>: the attack key's combo, the skill key's — the ultimate's recovery, its own — and a
-     * reaction. A blow during a skill's committed part is refused by the stagger's own gates, as ever.
+     * And over its recovery: the attack key's combo, the skill key's — the ultimate's recovery, its own — and a
+     * reaction. A blow during a skill's committed part is refused by the stagger's own gates.
      */
     public static final List<String> CUT_A_SKILL_RECOVERING =
             List.of(ATTACK_ABILITY, SKILL_ABILITY, REACTION_ABILITIES);
     /**
-     * <b>What may cut the dodge, a parry or a stagger short at any point of it</b>: the boss's — and over its recovery,
-     * after its committed part, both combos and a reaction (a parry's swing is committed to its end: they wait it out).
+     * What may cut the dodge, a parry or a stagger short at any point of it: the boss's — and over its recovery, after
+     * its committed part, both combos and a reaction (a parry's swing is committed to its end: they wait it out).
      */
     public static final List<String> CUT_A_REACTION_ANY_TIME = List.of(BOSS_ABILITIES);
 
@@ -1284,10 +1271,9 @@ public final class AresMoves {
     public static final String HIT_CLIP = "stiffness";
 
     /**
-     * <b>Every tag above, declared</b> — what the example writes as its tag table, so the editor's tag
-     * pickers and the Tags panel list them with what each one means, as Unreal's project tag list does.
-     * A tag used without being declared still works (it is made the first time it is named), and that
-     * is exactly how these were invisible in the editor.
+     * Every tag above, declared — what the example writes as its tag table, so the editor's tag pickers and the Tags
+     * panel list them with what each one means, as Unreal's project tag list does. A tag used without being declared
+     * still works (it is made the first time it is named), but the pickers and the panel do not list it.
      */
     public static List<GameplayTagTable.Entry> tagTable() {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();

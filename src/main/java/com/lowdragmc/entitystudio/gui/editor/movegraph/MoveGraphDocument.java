@@ -20,29 +20,23 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>Building a movement graph from code</b> — the same document the editor edits, without one.
+ * Building a movement graph from code: the same document the editor edits, without the editor.
  *
- * <p>What an author does by hand: place the nodes, declare the variables, fill in the move's
- * settings. Everything here is a thin convenience over {@link MoveGraph} and
- * {@link GraphAuthoring}; the graph it hands back is an ordinary one, and it is saved, loaded and
- * compiled by exactly the paths a drawn one takes.
+ * <p>A thin convenience over {@link MoveGraph} and {@link GraphAuthoring}; the graph it hands back is an ordinary
+ * one, saved, loaded and compiled by exactly the paths a drawn one takes.
  *
- * <h2>⚠️ Parameters and state are one list with a line through it</h2>
- *
- * <p>Both become slots in the same {@link ParameterTable}, because the machine has one
- * {@code OP_LOAD_PARAM} space and the distinction is the author's rather than the machine's:
+ * <p>Parameters and state are one list split by an index: both become slots in the same {@link ParameterTable},
+ * because the machine has one {@code OP_LOAD_PARAM} space and the distinction is the author's, not the machine's:
  *
  * <ul>
- *   <li>a <b>parameter</b> is filled in when the move is queued and nothing writes it again;</li>
- *   <li>a <b>state</b> variable is one {@code Generate Move} answers with, so it is replicated,
- *       rolled back and restored — see {@code MoveGraphResult}.</li>
+ *   <li>a parameter is filled in when the move is queued and nothing writes it again;</li>
+ *   <li>a state variable is one {@code Generate Move} answers with, so it is replicated, rolled back and restored
+ *       ({@code MoveGraphResult}).</li>
  * </ul>
  *
- * <p>⚠️⚠️ <b>Which is which is read off the graph, never declared here</b> —
- * {@link MoveGraphResource#stateVariablesOf}. A flag on the declaration would be a second answer
- * to a question the saved asset already answers its own way, and the two would disagree on any
- * graph where the author declared one thing and drew another: the test would pass on a compilation
- * the game never performs.
+ * <p>Which is which is read off the graph ({@link MoveGraphResource#stateVariablesOf}), never declared here. A flag on
+ * the declaration would be a second answer to a question the saved asset already answers its own way, and on a graph
+ * where the author declared one thing and drew another a test would pass on a compilation the game never performs.
  */
 public class MoveGraphDocument {
 
@@ -62,12 +56,10 @@ public class MoveGraphDocument {
         }
 
         /**
-         * The default as the toolkit's variable table stores it — one object, not a float run.
-         *
-         * <p>⚠️ A vector's used to be dropped here, because only a single float was passed along:
-         * a vector parameter an author gave a value to arrived at the runtime as (0, 0, 0). Written
-         * out as tests rather than a switch because {@link VarType} is a registry, not an enum —
-         * a type a mod adds falls through to its first number.
+         * The default as the toolkit's variable table stores it: one object, not a float run (passing a single
+         * float once delivered every authored vector default to the runtime as (0, 0, 0)). Tests rather than a
+         * switch because {@link VarType} is a registry, not an enum: a type a mod adds falls through to its first
+         * number.
          */
         private Object defaultValue() {
             if (type == VarType.VECTOR) {
@@ -91,10 +83,9 @@ public class MoveGraphDocument {
     }
 
     /**
-     * @param initialize whether to place the fixed Proposed Move node. <b>False when loading</b>:
-     *                   the saved graph brings its own, and placing a second would be a second
-     *                   proposal — which the compiler refuses, on a document the author never
-     *                   touched.
+     * @param initialize whether to place the fixed Proposed Move node. False when loading: the saved graph brings its
+     *                   own, and a second would be a second proposal, which the compiler refuses on a document the
+     *                   author never touched.
      */
     public MoveGraphDocument(boolean initialize) {
         this.graph = new MoveGraph(initialize);
@@ -107,10 +98,9 @@ public class MoveGraphDocument {
     /**
      * Declares a variable.
      *
-     * <p>⚠️⚠️ Declared on the <b>graph</b>, not only here. The editor's variables panel writes to
-     * the graph and the resource reads the graph, so a document keeping its own table would be a
-     * second declaration only code could make — and a graph built here would come out of a save
-     * with no variables at all. This list is only the declaration order on top of it.
+     * <p>Declared on the graph, not only here: the editor's variables panel writes to the graph and the resource
+     * reads the graph, so a table kept here would be a declaration only code could make, and a graph built here would
+     * come out of a save with no variables at all. This list is only the declaration order on top of it.
      */
     public MoveGraphDocument declare(Var variable) {
         declared.add(variable);
@@ -120,11 +110,9 @@ public class MoveGraphDocument {
     }
 
     /**
-     * The settings, written where they live — <b>options on the Proposed Move node</b>.
-     *
-     * <p>⚠️ Not fields here. They used to be, and then a graph an author drew in the editor and one
-     * built from code were two different things: the editor edits the node, so a document holding
-     * its own copy would be a second answer that only code could set.
+     * The settings, written where they live: options on the Proposed Move node. Not fields here: the editor edits the
+     * node, so a copy here would be a second answer only code could set, and a drawn graph and a coded one would be
+     * two different things.
      */
     private MoveGraphDocument setting(String option, Object value) {
         GraphAuthoring.setOption(
@@ -169,9 +157,8 @@ public class MoveGraphDocument {
     public CompiledMoveGraph compile(String ref, CompileReport report) {
         IRGraph ir = toIR();
         Set<String> state = MoveGraphResource.stateVariablesOf(ir);
-        // ⚠️ Parameters first and state after, whatever order they were declared in — the two halves
-        // are split by an index, so they have to be contiguous. MoveGraphAssetCompiler re-orders the same
-        // way, for the same reason and off the same rule.
+        // Parameters first and state after, whatever order they were declared in: the two halves are split by an
+        // index, so they have to be contiguous. MoveGraphAssetCompiler re-orders the same way, off the same rule.
         List<Var> ordered = new ArrayList<>(declared.size());
         declared.stream().filter(variable -> !state.contains(variable.name())).forEach(ordered::add);
         declared.stream().filter(variable -> state.contains(variable.name())).forEach(ordered::add);

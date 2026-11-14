@@ -4,12 +4,10 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import net.minecraft.network.chat.Component;
 
 /**
- * One named float curve's row — Unreal's second timeline column.
+ * One named float curve's row — under Unreal's second timeline root, Curves.
  *
- * <p>Keyed by name rather than by object: a rebuild makes new track records out of the document, so
- * a map keyed on the object would lose the row's expansion state on the first edit. Renaming a curve
- * therefore does reset its row state, which is right — it is a different curve as far as everything
- * that addresses curves by name is concerned.
+ * <p>Keyed by name ({@link ClipTrack#key()} says why not by object), so renaming a curve resets its
+ * row state, which is right: it is a different curve to everything that addresses curves by name.
  */
 public record CurveTrack(ClipDocument.Curve curve) implements ClipTrack {
 

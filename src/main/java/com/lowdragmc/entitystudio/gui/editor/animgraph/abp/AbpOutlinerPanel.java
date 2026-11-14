@@ -25,15 +25,14 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The blueprint outliner (design doc 14 §2.3, left-bottom pane): the document's contents as a
- * tree — the Main Anim Graph and the one and only variable table. This is where variables live
- * now that the framework Blackboard is retired; there is exactly one of these per blueprint, so
- * the "every dive level defines variables, only the root ones work" confusion is gone by
- * construction.
+ * The blueprint outliner (design doc 14 §2.3, left-bottom pane): the document's contents as a tree — Basic Settings,
+ * Preview Values, the Main Anim Graph, the Event Graph, the layers and the one variable table. Variables are edited
+ * here and no graph level has a blackboard, so the "every dive level defines variables, only the root ones work"
+ * confusion is gone by construction.
  *
- * <p>Interactions: click a variable → inspect it in the right pane; drag it onto any graph
- * canvas (or double-click it) → a getter node prefilled with its name; right-click → rename /
- * delete; the {@code +} on the Variables row adds one per type.
+ * <p>Interactions: click a row → inspect it in the right pane; drag a variable onto a graph canvas (or double-click it)
+ * → its getter node; right-click → rename / delete; the {@code +} on the Variables row adds a Float, the one on the
+ * Layers row a layer.
  */
 public class AbpOutlinerPanel extends UIElement {
 
@@ -90,9 +89,9 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     /**
-     * Drops the row highlight. Called when the Details pane stops showing what this panel put
-     * there (another pane took it over, or it was cleared) — a highlighted row whose properties are
-     * no longer on screen is the "messy" part of sharing one inspector.
+     * Drops the row highlight, when the Details pane stops showing what this panel put there (another pane took it
+     * over, or it was cleared): a highlighted row whose properties are not on screen is what made sharing one inspector
+     * messy.
      */
     public void clearSelection() {
         if (!treeList.getSelected().isEmpty()) {
@@ -143,13 +142,9 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     /**
-     * A variable row is {@code name — gap — type}, the type on a background of its own.
-     *
-     * <p>⚠️ Both texts size themselves to their content ({@code adaptiveWidth}) and the gap between
-     * them takes the slack, so the type sits hard against the right edge however long the name is.
-     * The previous row was one label reading {@code name  (type)}, which put the type wherever the
-     * name happened to end — a column of them was unreadable, and the type is the thing an author
-     * scans for.
+     * A variable row is {@code name — gap — type}, the type on a background of its own. Both texts size to their
+     * content ({@code adaptiveWidth}) and the gap takes the slack, so the types line up against the right edge however
+     * long the names are — the type is what an author scans for.
      */
     private UIElement variableName(VariableDeclarationModelBase variable) {
         TextElement name = new TextElement();
@@ -193,12 +188,9 @@ public class AbpOutlinerPanel extends UIElement {
     private static Component rowText(AbpTreeNode node) {
         VariableDeclarationModelBase variable = node.variable();
         if (variable != null) {
-            // displayName, not name(): "vector" leaves the author guessing at the width, and the
-            // width is what decides whether their graph compiles
-            //
-            // ⚠️ Still one string, because this is what the row is CALLED — searching, the tooltip
-            // and the UI tests all read it. What the row LOOKS like is createRow's business, and it
-            // draws the two halves separately so the types line up down the panel.
+            // the type's friendly name: a bare "vector" leaves the author guessing at the width, which decides
+            // whether their graph compiles. Still one string because this is what the row is called
+            // (searching, the tooltip and the UI tests read it); createRow draws the halves separately.
             return Component.literal(
                     variable.getName() + "  (" + variable.getDataTypeHandle().getFriendlyName() + ")");
         }
@@ -218,13 +210,9 @@ public class AbpOutlinerPanel extends UIElement {
         };
     }
 
-    /** The Variables row carries the {@code +} button (Unreal Persona's placement). */
     /**
-     * A stable id per row, keyed on what the row <b>is</b> rather than where it sits.
-     *
-     * <p>Row order is not a contract — adding the Event Graph row shifted every index below it —
-     * so anything addressing a row by position breaks the next time the outliner grows. Ids make
-     * that impossible to get wrong, and give styling and UI tests the same handle.
+     * A stable id per row, keyed on what the row is rather than where it sits. Row order is not a contract (it shifts
+     * whenever the outliner grows), so styling and UI tests address rows by id.
      */
     public static String rowId(AbpTreeNode node) {
         VariableDeclarationModelBase variable = node.variable();
@@ -238,6 +226,7 @@ public class AbpOutlinerPanel extends UIElement {
         return "es_row_" + kind.name().toLowerCase(Locale.ROOT);
     }
 
+    /** The Variables and Layers rows carry the {@code +} button (Unreal Persona's placement). */
     private void decorateRow(AbpTreeNode node, UIElement rowUI) {
         rowUI.setId(rowId(node));
         if (node.kind() == AbpTreeNode.Kind.LAYERS) {
@@ -247,21 +236,16 @@ public class AbpOutlinerPanel extends UIElement {
         if (node.kind() != AbpTreeNode.Kind.VARIABLES) {
             return;
         }
-        // ⚠️⚠️ Adds one straight away rather than opening a type menu. The type list is open — every
-        // type the Event Graph carries — so a menu of it was a scroll through hundreds of entries
-        // before an author could get a variable at all. A new variable is a Float called
-        // NewVariable, uniquely numbered, selected in the Inspector; the type is a search box there,
-        // which is the only control that scales with a list nobody can enumerate.
+        // Adds one straight away rather than opening a type menu: the type list is open (every type the
+        // Event Graph carries), hundreds of entries. A new variable is a uniquely numbered Float, selected
+        // in the Inspector, whose type row is a search box.
         rowUI.addChild(
                 addButton(event -> addVariable(TypeHandles.FLOAT)).setId(addButtonId(AbpTreeNode.Kind.VARIABLES)));
     }
 
     /**
-     * The id of a group row's {@code +}.
-     *
-     * <p>⚠️ An id rather than "the Button inside that row", for the reason {@link #rowId} gives about
-     * positions: a descendant query is a statement about the row's internals, and the row grew a type
-     * chip the day after this was written.
+     * The id of a group row's {@code +}: an id rather than "the Button inside that row", since a descendant query
+     * depends on the row's internals, which change.
      */
     public static String addButtonId(AbpTreeNode.Kind kind) {
         return rowIdFor(kind) + "_add";
@@ -276,12 +260,8 @@ public class AbpOutlinerPanel extends UIElement {
                     l.width(7);
                     l.height(7);
                 });
-        // ⚠️⚠️⚠️ <b>All three, and the missing one had a symptom nobody could have guessed from the
-        // code.</b> This stopped MOUSE_DOWN only, and the tree toggles a group open or shut on
-        // CLICK — so pressing {@code +} on the Variables row added a variable and <b>closed the
-        // group it went into</b>, and the author saw nothing happen at all. It went unnoticed while
-        // {@code +} opened a type menu, because the menu covered the row and the second click landed
-        // on the menu; it showed up the moment the button added one outright.
+        // All three: the tree toggles a group open or shut on CLICK, so stopping only MOUSE_DOWN let
+        // pressing + add a variable and close the group it went into, and the author saw nothing happen.
         add.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
         add.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
         add.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
@@ -302,9 +282,8 @@ public class AbpOutlinerPanel extends UIElement {
         } else if (node.kind() == AbpTreeNode.Kind.PREVIEW_VALUES) {
             host.inspectPreviewValues();
         } else if (node.kind() == AbpTreeNode.Kind.MAIN_GRAPH || node.kind() == AbpTreeNode.Kind.EVENT_GRAPH) {
-            // Selectable even though there is nothing to show yet. Falling through to
-            // inspectNothing() below would clear the tree list's selection on the same click that
-            // made it — the row flashed and went straight back to unselected.
+            // Selectable though there is nothing to show yet: inspectNothing() below would clear the
+            // selection on the same click that made it, and the row would flash back to unselected.
             host.inspectGraph();
         } else {
             host.inspectNothing();
@@ -366,12 +345,9 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>Expanded AFTER the rebuild, not before.</b> {@code host.revalidate()} rebuilds this
-     * tree in place, and the group nodes it builds are fresh objects — so expanding the one we are
-     * holding and then asking for a rebuild expands something that is about to be thrown away. The
-     * symptom is the worst kind: press {@code +}, and the thing you just added is not on screen,
-     * because the group it went into closed. It was invisible until the + button existed, because
-     * every other path here already had the group open.
+     * Expands the group so the new row is on screen even if the author had collapsed it. The TreeList re-diffs the tree
+     * against the document every tick, and {@link AbpTreeNode} equality (kind plus key identity) lets a freshly built
+     * group node stand for the one shown, so the order against {@code host.revalidate()} does not matter.
      */
     private void addLayer() {
         AbpLayer layer = blueprint.addLayer();
@@ -397,15 +373,15 @@ public class AbpOutlinerPanel extends UIElement {
         if (variable == null) {
             return;
         }
-        // after the rebuild, not before — see addLayer
+        // expanded so the new row shows — see addLayer
         host.inspectVariable(variable);
         host.revalidate();
         expandGroup(AbpTreeNode.Kind.VARIABLES);
     }
 
     private void renameVariable(VariableDeclarationModelBase variable) {
-        // the validator must reject duplicates too, otherwise confirm closes the dialog and the
-        // rename silently no-ops; show() goes to the UI root, not this ~22%-wide pane
+        // the validator must reject duplicates too, or confirm closes the dialog and the rename silently
+        // does nothing; show() goes to the UI root, not this narrow pane
         Dialog.stringEditorDialog(
                         "es.abp.rename_variable",
                         variable.getName(),

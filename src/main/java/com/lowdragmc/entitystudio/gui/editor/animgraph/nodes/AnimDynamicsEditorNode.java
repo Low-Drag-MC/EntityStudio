@@ -20,48 +20,36 @@ import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Anim Dynamics</b> — Unreal's node of the same name: a run of bones that swings behind the pose
- * the graph produced. A braid, a tail, a cape, a skirt.
+ * Anim Dynamics: Unreal's node of the same name, a run of bones that swings behind the pose the graph produced (a
+ * braid, a tail, a cape, a skirt).
  *
- * <p>It is a node rather than something switched on somewhere, and that is Unreal's shape as well as
- * the useful one: it sits at a chosen point in the pose flow, its {@code Alpha} is a pin like any
- * other, and a state machine can reach it in some states and not others. Wire it between whatever
- * produces the body's pose and the Output Pose.
+ * <p>A node rather than something switched on somewhere, which is Unreal's shape as well as the useful one: it sits at
+ * a chosen point in the pose flow, its {@code Alpha} is a pin like any other, and a state machine can reach it in some
+ * states and not others. Wire it between whatever produces the body's pose and the Output Pose.
  *
- * <h2>Where the properties are</h2>
+ * <p>The chain's root is in the node's title. The two bones (Unreal's {@code BoundBone} and {@code ChainEnd}) are at
+ * the top of the graph's Inspector when the node is selected, and everything else is under them as Unreal's details
+ * panel lays it out: named, collapsible categories ({@link #CATEGORIES}) under Unreal's own category and property
+ * names, every row with a tooltip.
  *
- * <p>In the node's title: the chain's root. At the top of the graph's <b>Inspector</b> when the node
- * is selected: the two bones — Unreal's {@code BoundBone} and {@code ChainEnd}. Everything else is
- * under them, laid out as Unreal's details
- * panel lays it out: <b>named, collapsible categories</b> ({@link #CATEGORIES}), under Unreal's own
- * category and property names, every row with a tooltip saying what it does.
- *
- * <h2>⚠️ How a category is drawn, and why it looks like this</h2>
- *
- * <p>The toolkit draws <b>one row per option</b> and then <b>overwrites that row's label</b> with the
- * option's display name ({@code NodeElement.buildOptionConfigurators}). Two things follow, and both
- * were reported as bugs before they were understood:
+ * <p>The toolkit draws one row per option and then overwrites that row's label with the option's display name
+ * ({@code NodeElement.buildOptionConfigurators}). Two things follow:
  *
  * <ul>
- *   <li>A configurator supplied through {@code withConfigurable} must carry <b>no label of its
- *       own</b> — the node body draws the option's name beside it ({@code FieldValueInspector}) and
- *       showed it twice: {@code Bound Bone Bound Bone}.</li>
- *   <li>A list option whose display name was {@code Component.empty()} had its group title
- *       <i>erased</i>: three unlabelled arrays in the Inspector with no way to tell which was which.
- *       So a category is an option whose display name <b>is</b> the category's title and whose
- *       configurable is the group under it. The options that carry the actual values are declared
- *       {@code withoutConfigurator()} — a value has one editor, in its category, rather than a
- *       second nameless row of its own.</li>
+ *   <li>A configurator supplied through {@code withConfigurable} must carry no label of its own: the node body draws
+ *       the option's name beside it ({@code FieldValueInspector}), and it showed twice.</li>
+ *   <li>A list option whose display name was {@code Component.empty()} had its group title erased, leaving unlabelled
+ *       arrays. So a category is an option whose display name is the category's title and whose configurable is the
+ *       group under it. The options carrying the values are {@code withoutConfigurator()}: a value has one editor, in
+ *       its category, rather than a second nameless row.</li>
  * </ul>
  *
- * <p>Every row is built from the {@link AnimDynamicsSettings} field of the same name
- * ({@link SettingsRows}): the field's type picks the editor, its {@code @Configurable} the label
- * and the tooltip, its {@code @ConfigNumber} the range and wheel step, its initialiser the default.
- * One table, so the panel cannot drift from the solver — and a property with no tooltip is a build
- * failure, not a row an author has to guess at
- * ({@code AnimGraphGameTest.everyAnimDynamicsPropertyIsInACategoryWithTips}).
+ * <p>Every row is built from the {@link AnimDynamicsSettings} field of the same name ({@link SettingsRows}): the
+ * field's type picks the editor, its {@code @Configurable} the label and the tooltip, its {@code @ConfigNumber} the
+ * range and wheel step, its initialiser the default. One table, so the panel cannot drift from the solver; a property
+ * with no tooltip fails {@code AnimGraphGameTest.everyAnimDynamicsPropertyIsInACategoryWithTips}.
  *
- * <p>Every length is in <b>blocks</b>, whatever units the model was exported in.
+ * <p>Every length is in blocks, whatever units the model was exported in.
  */
 @NodeAttribute(name = "es.node.anim_dynamics", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class AnimDynamicsEditorNode extends AnimEditorNode {
@@ -73,7 +61,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     public static final String ROW_SEPARATOR = RowListOption.SEPARATOR;
 
     /**
-     * <b>One category of the Inspector</b> — Unreal's details-panel categories, in Unreal's order.
+     * One category of the Inspector: Unreal's details-panel categories, in Unreal's order.
      *
      * @param optionId the option that hosts the group; it carries no value of its own
      * @param label    the category's title, and the tooltip key is this + {@code .tips}
@@ -92,7 +80,10 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     /** Unreal's {@code PhysicsParameters} → {@code Body Definitions}: one row per bone of the chain. */
     private static final Category BODIES =
             new Category("bodiesCategory", "es.anim_dynamics.category.bodies", false, List.of());
-    /** Unreal's {@code PhysicsParameters}, minus what it marks {@code AdvancedDisplay}. */
+    /**
+     * Unreal's {@code PhysicsParameters}, minus what it marks {@code AdvancedDisplay}, plus the three component
+     * linear-motion rows Unreal files under Settings.
+     */
     private static final Category PHYSICS = new Category(
             "physicsCategory",
             "es.anim_dynamics.category.physics",
@@ -139,11 +130,12 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
                     "doEval"));
 
     /**
-     * Every category, in the order the Inspector shows them — which is the order Unreal's own
-     * details panel pins them to ({@code UAnimGraphNode_AnimDynamics::CustomizeDetails}:
-     * {@code Setup, PhysicsParameters, Settings, SphericalLimit, PlanarLimit, Forces}). Body
-     * Definitions is hoisted out of Physics Parameters, which is the one deviation: it is an array
-     * with its own rows, and Unreal's panel is four times as wide as this one.
+     * Every category, in the order the Inspector shows them: the order Unreal's details panel pins them to
+     * ({@code UAnimGraphNode_AnimDynamics::CustomizeDetails}: {@code Setup, PhysicsParameters, Settings,
+     * SphericalLimit, PlanarLimit, Forces}). The main deviation: Body Definitions is hoisted out of Physics Parameters,
+     * because it is an array with its own rows and Unreal's panel is four times as wide as this one. Smaller ones:
+     * Unreal's Settings category becomes Sim Space, its AdvancedDisplay rows a closed Advanced category at the end, and
+     * Preview, Wind and Retargetting are not here.
      */
     public static final List<Category> CATEGORIES =
             List.of(SETUP, BODIES, PHYSICS, SIM_SPACE, SPHERICAL, PLANAR, FORCES, ADVANCED);
@@ -182,9 +174,10 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     }
 
     /**
-     * <b>The node says which chain it is</b> — Unreal's title reads {@code Chain: A -> B} for the
-     * same reason: a rig with a tail, two ears and a cape has four of these, and four nodes all
-     * called "Anim Dynamics" have to be clicked one at a time to tell apart.
+     * The node says which chain it is (Unreal's title reads {@code Chain: A -> B} for the same reason): a rig with a
+     * tail, two ears and
+     * a cape has four of these, and four nodes all called "Anim Dynamics" have to be clicked one at a time to tell
+     * apart.
      */
     @Override
     public Component getDisplayName() {
@@ -217,9 +210,9 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
                     .build();
         }
         // ---- what the Inspector draws: Unreal's categories, titled and collapsible ----
-        // ⚠️ Driven by the list, not by a second hand-written sequence: the Inspector shows options
-        // in the order they were added, so a call order beside CATEGORIES is a second source of
-        // truth — and it drifted the moment the list was re-ordered to match Unreal's.
+        // Driven by the list, not by a second hand-written sequence: the Inspector shows options in the order they
+        // were added, so a call order beside CATEGORIES is a second source of truth (it drifted the moment the list
+        // was re-ordered to match Unreal's).
         for (Category category : CATEGORIES) {
             rows.category(context, category.optionId(), category.label(), () -> content(category));
         }
@@ -271,10 +264,9 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         context.addInputPort("source", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.source"))
                 .build();
-        // ⚠️ A pin and not just an option, which is the whole difference between this and the
-        // component it replaced: Unreal's FAnimNode_SkeletalControlBase shows Alpha as a pin by
-        // default (meta = PinShownByDefault), because "go rigid while this is happening" is a thing
-        // the graph knows and the asset does not.
+        // A pin and not just an option: Unreal's FAnimNode_SkeletalControlBase shows Alpha as a pin by default
+        // (meta = PinShownByDefault), because "go rigid while this is happening" is a thing the graph knows and the
+        // asset does not.
         context.addInputPort("alpha", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.alpha"))
                 .withDefaultValue(1f)
@@ -293,10 +285,9 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     // ---- the lists, as lists ----
 
     /**
-     * ⚠️ The SAME objects for as long as the option has not changed underneath them. The list
-     * editor rebuilds its rows whenever the list it is handed differs from the one it has, and a
-     * fresh parse of an unchanged string is a list of new objects that differ by identity — which
-     * rebuilt every row on every tick and took the keyboard away after each character typed.
+     * The SAME objects for as long as the option has not changed underneath them. The list editor rebuilds its rows
+     * whenever the list it is handed differs from the one it has, and a fresh parse of an unchanged string differs by
+     * identity, which rebuilt every row on every tick and took the keyboard away after each character typed.
      */
     private List<AnimPhysBodyDefinition> bodiesCache = List.of();
 
@@ -317,16 +308,14 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     }
 
     /**
-     * <b>The rows, kept to the chain</b> — Unreal's {@code UpdateChainPhysicsBodyDefinitions}: one
-     * row per bone from the bound bone to the chain end (or the bound bone alone with the chain
-     * off), in chain order. A bone that keeps its place keeps its row; a bone that joins gets a
-     * <b>copy of the first row</b>, which is the prototype — author the root once and the whole
-     * chain has it; a bone that leaves loses its row.
+     * The rows, kept to the chain: Unreal's {@code UpdateChainPhysicsBodyDefinitions}. One row per bone from the bound
+     * bone to the chain end (or the bound bone alone with the chain off), in chain order. A bone that keeps its place
+     * keeps its row; a bone that joins gets a copy of the first row, which is the prototype (author the root once and
+     * the whole chain has it); a bone that leaves loses its row.
      *
-     * <p>Needs the rig the blueprint is being previewed on to know the chain's bones, so it does
-     * nothing outside an open blueprint editor — which is where the list is edited. A blueprint
-     * authored by code carries whatever rows it wrote, and the compiler lends the first row to any
-     * bone without one.
+     * <p>Needs the rig the blueprint is being previewed on to know the chain's bones, so it does nothing outside an
+     * open blueprint editor, which is where the list is edited. A blueprint authored by code carries whatever rows it
+     * wrote, and the compiler lends the first row to any bone without one.
      */
     public List<AnimPhysBodyDefinition> syncedBodies() {
         List<AnimPhysBodyDefinition> rows = bodies();

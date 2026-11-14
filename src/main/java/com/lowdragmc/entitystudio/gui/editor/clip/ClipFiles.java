@@ -19,12 +19,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Reading and writing {@code .es_animation.nbt} files — the one place the clip editor touches disk.
  *
- * <p><b>Saving always writes the file, never {@code provider.addResource}.</b> That is not a
- * shortcut: every provider that can own a clip is a {@link FileResourceProvider} whose
- * {@code addResource} is itself an {@code NbtIo.write} of this exact wrapper, and it polls
- * {@code lastModified} to notice changes either way. Going through a provider would mean the copy
- * the author parked outside every provider — which is allowed, the copy dialog lets you pick any
- * folder — had to be saved by a second, different mechanism.
+ * <p>Saving always writes the file, never {@code provider.addResource}. Not a shortcut: every provider that can own
+ * a clip is a {@link FileResourceProvider} whose {@code addResource} is itself an {@code NbtIo.write} of this exact
+ * wrapper, and it polls {@code lastModified} to notice changes either way. Going through a provider would need a
+ * second mechanism for a copy the author parked outside every provider, which the copy dialog allows.
  */
 public final class ClipFiles {
 
@@ -39,10 +37,8 @@ public final class ClipFiles {
     }
 
     /**
-     * Where the copy dialog starts: the writable provider's own folder, so the default lands
-     * somewhere the {@code es_animation} panel will list it.
-     *
-     * <p>Asked of the provider rather than spelled out, because the path is LDLib2's to choose.
+     * Where the copy dialog starts: the writable provider's own folder, so the default lands somewhere the
+     * {@code es_animation} panel will list it. Asked of the provider, because the path is LDLib2's to choose.
      */
     public static File defaultSaveDir() {
         IResourceProvider<Clip> writable = writableProvider();
@@ -64,13 +60,12 @@ public final class ClipFiles {
     /**
      * True for anything under the derived-import library's cache ({@code SourceCache.cacheRoot}).
      *
-     * <p>⚠️ The reason the copy dialog refuses these: {@code SourceCache.ensureParsed} deletes the
-     * whole {@code cache/<uuid>} folder and re-parses whenever the source model or its import
-     * settings change. A clip edited in there disappears at the next re-import with nothing to
-     * show for it — a loss that is impossible to explain after the fact.
+     * <p>The copy dialog refuses these because {@code SourceCache.ensureParsed} deletes the whole
+     * {@code cache/<uuid>} folder and re-parses whenever the source model or its import settings change: a clip
+     * edited in there disappears at the next re-import, a loss impossible to explain after the fact.
      *
-     * <p>That folder and no other: a folder of the author's own that happens to be called {@code cache}
-     * is rebuilt by nobody, and this used to refuse it for its name.
+     * <p>That folder and no other: an author's own folder that happens to be called {@code cache} is rebuilt by
+     * nobody, and this used to refuse it for its name.
      */
     public static boolean isInsideCache(@Nullable File file) {
         return isInside(file, SourceCache.cacheRoot());
@@ -99,12 +94,10 @@ public final class ClipFiles {
     /**
      * The document behind a file, layer and all.
      *
-     * <p>⚠️ <b>Read off disk, not out of the library.</b> The resource instance hands back a parsed
-     * {@link Clip}, and a {@link Clip} has no editor segment by construction — that is the whole
-     * point of the segment. Opening through the library alone would therefore silently drop every
-     * correction the moment an author re-opened their own file, and the clip would look right,
-     * because the baked tracks are right. Only the ability to edit or remove the correction would be
-     * gone.
+     * <p>Read off disk, not out of the library: the library hands back a parsed {@link Clip}, which by construction
+     * has no editor segment. Opening through it would silently drop every correction when an author re-opened their
+     * own file, and the clip would still look right, because the baked tracks are right; only the ability to edit or
+     * remove the correction would be gone.
      *
      * @return null when the file cannot be read as one; the caller falls back to the parsed clip.
      */
@@ -137,11 +130,9 @@ public final class ClipFiles {
     }
 
     /**
-     * Writes a document — the baked clip plus its editor-only segment.
-     *
-     * <p>The segment travels <b>inside</b> the {@code data} compound, where {@code ClipCodec.read}
-     * simply does not look for it. So the game loads the file as an ordinary clip and the editor
-     * gets its layer back, out of one file, with no version flag and no second reader.
+     * Writes a document — the baked clip plus its editor-only segment. The segment travels inside the {@code data}
+     * compound, where {@code ClipCodec.read} does not look, so the game loads the file as an ordinary clip and the
+     * editor gets its layer back out of one file, with no version flag and no second reader.
      */
     public static boolean write(File file, ClipDocument document) {
         return write(file, document.name(), document.toFileTag());

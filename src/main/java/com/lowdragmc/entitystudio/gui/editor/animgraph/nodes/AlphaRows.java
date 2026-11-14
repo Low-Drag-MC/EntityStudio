@@ -10,24 +10,21 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>The editor half of {@link AlphaSettings}</b> — the input type's selector with only the chosen recipe's rows
- * under it, and the pin the type asks for — for every node with an alpha to drive: the skeletal controls and the
- * Blend node. Unreal writes the same {@code CustomizePinData} on both ({@code UAnimGraphNode_SkeletalControlBase},
- * {@code UAnimGraphNode_TwoWayBlend.cpp:59-81}).
+ * The editor half of {@link AlphaSettings}: the input type's selector with only the chosen recipe's rows under it,
+ * and the pin the type asks for, for every node with an alpha to drive (the skeletal controls and the Blend node).
+ * Unreal writes the same {@code CustomizePinData} on both ({@code UAnimGraphNode_SkeletalControlBase},
+ * {@code UAnimGraphNode_TwoWayBlend}).
  *
- * <h2>The pins follow the input type</h2>
+ * <p>The pins follow the input type. Unreal shows {@code Alpha} for {@code Float}, {@code bEnabled} for {@code Bool},
+ * and the curve name for {@code Curve}. Here {@code Float} shows a float pin {@code alpha}, {@code Bool} a bool pin
+ * {@code enabled}, and {@code Curve} no pin: the name is an option, because value pins carry numbers and a curve name
+ * is a string. Changing the type re-defines the node ({@link AnimEditorNode#writeOption}), which is what makes the pins
+ * change; every other alpha property writes without re-defining, so a number can be typed one keystroke at a time.
  *
- * <p>Unreal shows {@code Alpha} for {@code Float}, {@code bEnabled} for {@code Bool}, and the curve name for
- * {@code Curve}. Here {@code Float} shows a float pin {@code alpha}, {@code Bool} a bool pin {@code enabled}, and
- * {@code Curve} no pin — the name is an option, because value pins carry numbers and a curve name is a string.
- * Changing the type <b>re-defines</b> the node ({@link AnimEditorNode#writeOption}), which is what makes the pins
- * change; every other alpha property writes without re-defining, so a number can be typed in one keystroke at a time.
- *
- * <h2>The rows are the chosen type's</h2>
- *
- * <p>One selector, and under it only what that type reads: the two scale/bias tables for {@code Float}, the blend
- * settings for {@code Bool}, the curve name and the clamp table for {@code Curve}. Unreal's details panel hides the
- * same rows by the same rule; a curve editor under a Float alpha is a control that edits something nothing reads.
+ * <p>The rows are the chosen type's: one selector, and under it only what that type reads (the two scale/bias tables
+ * for {@code Float}, the blend settings for {@code Bool}, the curve name and the clamp table for {@code Curve}).
+ * Unreal's details panel hides the same rows by the same rule; a curve editor under a Float alpha would edit
+ * something nothing reads.
  */
 final class AlphaRows {
 

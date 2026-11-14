@@ -33,17 +33,16 @@ import org.jetbrains.annotations.Nullable;
  * {@code BlendSpaceProviderContainer} and {@code AbpResourceProviderContainer}: double-click opens
  * the editor, and the editor's Save writes the file back.
  *
- * <p>Two things are different here, and both come from the same fact: <b>clips are the only
- * resource type whose assets are import products</b>. They live in {@code cache/<uuid>/animation/},
+ * <p>Two things differ, both because clips are import products: they live in {@code cache/<uuid>/animation/},
  * which {@code SourceCache} regenerates from the source model and therefore owns.
  *
  * <ol>
- *   <li>{@code canEdit} is forced true. The cache provider refuses it, correctly, because nothing
- *       there can be written — but <i>opening</i> a clip to look at it is not writing to it. The
- *       view asks separately whether it may save.</li>
- *   <li>There is a <b>Create Editable Copy</b> action, because "edit this one" has no answer for an
- *       import product. It is Unity's answer for a clip inside an imported FBX, and it is the whole
- *       reason the cache tier can stay read-only without the clips in it being unusable.</li>
+ *   <li>{@code canEdit} is forced true. The cache provider refuses it, correctly, because nothing there can be
+ *       written, but opening a clip to look at it is not writing to it. The view asks separately whether it may
+ *       save.</li>
+ *   <li>There is a Create Editable Copy action, because "edit this one" has no answer for an import product. It is
+ *       Unity's answer for a clip inside an imported FBX, and what lets the cache tier stay read-only without its
+ *       clips being unusable.</li>
  * </ol>
  */
 public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
@@ -51,11 +50,10 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     /**
      * Open clip editors, keyed by the file they edit.
      *
-     * <p><b>Static</b>, unlike the blend space and blueprint containers' maps. A clip is reachable
-     * from more than one panel — the {@code cache} provider tab, the {@code global} tab, the asset
-     * browser — and each of those builds its own container instance. A per-instance map would let
-     * the same file be opened twice, and two documents over one file means whichever is saved last
-     * silently discards the other's edits.
+     * <p>Static: a clip is reachable from more than one panel (the {@code cache} provider tab, the {@code global}
+     * tab, the asset browser), each building its own container instance. A per-instance map would let the same file
+     * be opened twice, and with two documents over one file whichever is saved last silently discards the other's
+     * edits.
      *
      * <p>Editor UI state, in {@code gui/editor}, which no server ever loads.
      */
@@ -96,13 +94,10 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     }
 
     /**
-     * Whether a clip stored here can be saved over.
-     *
-     * <p>Asked of the <b>path</b> and not of the provider on purpose. The same file is reachable
-     * through the resource panel (where the cache provider says no) and through the asset browser
-     * (where {@code ResourceBehaviorCache} fabricates a writable file provider over whatever folder
-     * the file is in, and would say yes). One file, two answers, and the wrong one writes into a
-     * folder the next re-import deletes.
+     * Whether a clip stored here can be saved over. Asked of the path, not the provider, on purpose: the same file
+     * is reachable through the resource panel (where the cache provider says no) and through the asset browser
+     * (where {@code ResourceBehaviorCache} fabricates a writable file provider over whatever folder the file is in,
+     * and would say yes), and the wrong answer writes into a folder the next re-import deletes.
      */
     public static boolean isWritable(@Nullable IResourcePath path) {
         return path instanceof FilePath filePath && !ClipFiles.isInsideCache(filePath.file);
@@ -117,10 +112,9 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         }
         Clip clip = resourceProvider.getResource(path);
         if (clip == null) {
-            // The path may well belong to another provider — a copy just written into the writable
-            // folder while this container is the cache tab's, say. The library resolves any path
-            // (including files no provider owns); this container only knows its own, and stopping
-            // here would be an open that silently does nothing.
+            // The path may belong to another provider (a copy just written into the writable folder while this
+            // container is the cache tab's, say). The library resolves any path, including files no provider owns;
+            // stopping here would be an open that silently does nothing.
             clip = ClipResource.INSTANCE.getResourceInstance().getResource(path);
         }
         Editor editor = getEditor();
@@ -137,18 +131,17 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         ClipDocument fromDisk = path instanceof FilePath filePath ? ClipFiles.read(filePath.file) : null;
         ClipDocument document = fromDisk != null ? fromDisk : ClipDocument.fromAsset(clip);
         ClipEditorState state = new ClipEditorState(document, isWritable(path));
-        // ⚠️ IfUnset, and quietly: a clip that already recorded a preview subject keeps it, and one
-        // that did not is not marked unsaved for a guess it never asked for. A file from before the
-        // subject existed named a bare mesh: the source that mesh came out of is what its author
-        // was looking at. Otherwise the inference chain.
+        // IfUnset, and quietly: a clip that recorded a preview subject keeps it, and one that did not is not marked
+        // unsaved for a guess it never asked for. A file from before the subject existed named a bare mesh, and the
+        // source that mesh came out of is what its author was looking at; otherwise the inference chain.
         PreviewSubject subject = PreviewSubjects.forLegacyMesh(document.legacyPreviewMeshRef());
         if (subject.isEmpty()) {
             subject = PreviewSubjects.infer(path, clip, null, "");
         }
         state.setPreviewIfUnset(subject, EditorMeta.previewSkeleton(path));
         if (!isWritable(path)) {
-            // an import product cannot carry the choice in its own file — the next import rewrites
-            // it. The library sidecar does, so reopening finds what was picked instead of re-guessing.
+            // an import product cannot carry the choice in its own file (the next import rewrites it); the library
+            // sidecar does, so reopening finds what was picked instead of re-guessing
             state.addListener(EditorMeta.follow(path, state::previewSubject, state::previewSkeletonRef));
         }
 
@@ -186,10 +179,9 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     /**
      * Brings an already-open editor for this path forward.
      *
-     * <p>A view whose container is gone is <b>dropped</b> rather than raised. The map is kept in
-     * step by a {@code REMOVED} listener, and that is enough for closing a tab — but not for an
-     * editor window that went away without one. Without this, the entry would outlive the view and
-     * every later attempt to open that file would silently raise nothing.
+     * <p>A view whose container is gone is dropped rather than raised. The {@code REMOVED} listener keeps the map in
+     * step when a tab is closed, but not when an editor window went away without one; the entry would then outlive
+     * the view and every later attempt to open that file would silently raise nothing.
      *
      * @return true when something was raised.
      */
@@ -216,9 +208,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         if (!(path instanceof FilePath filePath)) {
             return false;
         }
-        // The DOCUMENT, not its baked asset: the file has to carry the additive layer and the
-        // pre-bake tracks beside the baked ones, or re-opening it would compose the correction a
-        // second time — see ClipDocument.toFileTag.
+        // The document, not its baked asset: the file has to carry the additive layer and the pre-bake tracks
+        // beside the baked ones, or re-opening it would compose the correction a second time (ClipDocument.toFileTag)
         if (!ClipFiles.write(filePath.file, document)) {
             return false;
         }
@@ -229,12 +220,10 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     // ------------------------------------------------------------------ create editable copy
 
     /**
-     * Asks where to put a copy, writes it, and opens it.
-     *
-     * <p>The dialog is rooted at the whole library rather than at one folder because the author
-     * decides where their own assets live — but it starts in the writable provider's folder, since
-     * that is the only place the {@code es_animation} panel lists, and it <b>hides everything under
-     * {@code cache/}</b>: see {@link ClipFiles#isInsideCache}.
+     * Asks where to put a copy, writes it, and opens it. The dialog is rooted at the whole library, because the
+     * author decides where their own assets live, but starts in the writable provider's folder, the only place the
+     * {@code es_animation} panel lists, and hides everything under the import cache (see
+     * {@link ClipFiles#isInsideCache}).
      */
     public void createEditableCopy(IResourcePath path) {
         Clip clip = resourceProvider.getResource(path);
@@ -257,9 +246,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     private void completeCopy(Editor editor, Clip clip, File target) {
         File file = ClipFiles.withExtension(target);
         if (ClipFiles.isInsideCache(file)) {
-            // the tree already hid these; this is the belt to that pair of braces, because the cost
-            // of getting it wrong is an edited clip that vanishes at the next re-import. The same
-            // refusal is inside copyTo, so no caller can route around it.
+            // the tree already hid these; checked again because getting it wrong costs an edited clip that vanishes
+            // at the next re-import. The same refusal is inside copyTo, so no caller can route around it.
             Dialog.showNotification("es.clip.copy.failed", "es.clip.copy.in_cache", null)
                     .show(editor);
             return;
@@ -277,11 +265,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     }
 
     /**
-     * The copy itself, without the dialog: the extension rule, the cache refusal and the write.
-     *
-     * <p>Public because the dialog's confirm handler is two lines and a test that drove the dialog
-     * would be testing a tree widget. This is where the decision that matters lives, so this is
-     * what a test drives — and it is the same method a click ends up in.
+     * The copy itself, without the dialog: the extension rule, the cache refusal and the write. Public so a test can
+     * drive the decision that matters without driving a tree widget; it is the same method a click ends up in.
      *
      * @return where the copy landed, or null when it was refused or could not be written.
      */
@@ -301,8 +286,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
                     .show(editor);
             return;
         }
-        // the copy is a different asset at a different path, so it opens as its own document —
-        // the read-only view of the original stays exactly as it was
+        // the copy is a different asset at a different path, so it opens as its own document; the read-only view
+        // of the original stays as it was
         if (!bringOpenToFront(copyPath)) {
             open(editor, copyPath, clip);
         }

@@ -15,67 +15,53 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 
 /**
- * <b>A knock-up that hangs at the top, drawn</b> — the worked example for a movement graph.
+ * A knock-up that hangs at the top, drawn: the worked example for a movement graph. Built in code, like every example
+ * here, so the recipe can be read and is checked by the compiler; installed, the graph is in the library as if drawn.
  *
- * <p>Built in code for the reason every example here is: a recipe over the nodes is something a
- * person can <i>read</i>, and it is checked by the compiler rather than by a binary nobody can
- * open. Install it and the graph is in the library, exactly as if it had been drawn.
- *
- * <h2>The arc, and why it hangs</h2>
- *
- * <p>The vertical velocity is a <b>blend of two shapes in normalised time</b>:
+ * <p>The vertical velocity is a blend of two shapes in normalised time:
  *
  * <pre>{@code   n     = (elapsed + dt/2) / duration  0 at the start, 1 at the end
  *   s     = 1 - 2n                      +1 going up, 0 at the top, −1 coming down
  *   shape = s + hang * (s³ - s)         a straight ramp at hang=0, a cubic at hang=1
  *   vy    = peak * shape                }</pre>
  *
- * <p>The hang is not a special case and nothing suspends gravity: a cubic is <b>flat near its
- * root</b>, so the body's vertical speed stays close to zero around {@code n = 0.5} and it lingers
- * there. A plain ramp — {@code vy = peak * s} — is ordinary ballistics, the velocity curve a thrown
- * object already has, and it passes through the top at full acceleration: a hop.
+ * <p>The hang is not a special case and nothing suspends gravity: a cubic is flat near its root, so the body's
+ * vertical speed stays close to zero around {@code n = 0.5} and it lingers there. A plain ramp ({@code vy = peak * s})
+ * is ordinary ballistics and passes through the top at full acceleration: a hop.
  *
- * <h2>⚠️⚠️⚠️ Hang is not free, and {@code hang = 1} was too expensive</h2>
- *
- * <p>An arc of a given height in a given time contains a fixed amount of travel. Flattening the
- * middle does not remove that travel, it <b>moves it to the ends</b> — and the ends are where a
- * body is already fastest. Measured on the authority, one tick at a time, at {@code hang = 1} with
- * {@code height = 3} over {@code 0.9s}:
+ * <p>Hang is not free, and {@code hang = 1} was too expensive. An arc of a given height in a given time contains a
+ * fixed amount of travel; flattening the middle moves it to the ends, where a body is already fastest. Measured on the
+ * authority, per tick, at {@code hang = 1}, {@code height = 3} over {@code 0.9s}:
  *
  * <pre>{@code   per-tick descent: 0 · 0 · 0.006 · 0.029 · 0.078 · 0.167 · 0.304 · 0.502 · 0.772 · 1.12 }</pre>
  *
- * <p>A hundred and eighty fold between the slowest tick of that fall and the fastest, and a final
- * tick of more than a block. Twenty ticks a second cannot draw that as anything but a body
- * appearing on the ground, and it is what a player reported as "it teleports down" — <b>not</b> a
- * dropped tick, a network stall or a smoothing defect, all of which were looked for first and none
- * of which were there. The integral says it exactly: {@code ∫s dt = T/4} against
- * {@code ∫s³ dt = T/8}, so a cubic needs <b>twice the peak speed</b> for the same height in the
- * same time, and a landing at twice the speed is where that doubling is spent.
+ * <p>A final tick of more than a block, which twenty ticks a second can only draw as a body appearing on the ground:
+ * what a player reported as "it teleports down", not a dropped tick, a network stall or a smoothing defect. The
+ * integral says it exactly: {@code ∫s dt = T/4} against {@code ∫s³ dt = T/8}, so a cubic needs twice the peak speed
+ * for the same height in the same time, spent on the landing.
  *
- * <p>So it is a dial rather than a switch, defaulting to {@link #HANG_DEFAULT} — enough flattening
- * to read as hang, not enough to pay for it with a landing nobody can see. The general form of the
- * integral, {@code ∫(s + k(s³-s)) dt = T(2-k)/8}, gives the coefficient that keeps {@code height}
- * meaning blocks at every setting:
+ * <p>So it is a dial, defaulting to {@link #HANG_DEFAULT}: enough flattening to read as hang, not enough to pay for it
+ * with a landing nobody can see. The general integral, {@code ∫(s + k(s³-s)) dt = T(2-k)/8}, gives the coefficient
+ * that keeps {@code height} meaning blocks at every setting:
  *
  * <pre>{@code   peak = 8·height / (duration · (2 - hang)) }</pre>
  *
- * <p>⚠️ The horizontal velocity is <b>read and put back</b> rather than left alone, because the mix
- * mode is {@code OVERRIDE_VELOCITY} — which replaces all three components. Take the body's own X and
- * Z through a Break and a Make and a knocked-up body keeps drifting the way it was going.
+ * <p>The horizontal velocity is read and put back rather than left alone, because {@code OVERRIDE_VELOCITY} replaces
+ * all three components: the body's own X and Z go through a Break and a Make, so a knocked-up body keeps drifting the
+ * way it was going.
  */
 public final class KnockUpExample {
 
     /** How high it goes, in blocks. Exposed, so a caller may knock a boss up further than a pig. */
     public static final String HEIGHT = "height";
     /**
-     * How much the arc lingers at the top: {@code 0} is plain ballistics, {@code 1} is the full
-     * cubic. Exposed for the same reason {@link #HEIGHT} is — it is the feel of the move, and the
-     * whole point of authoring one is that feel is not a constant somebody has to recompile.
+     * How much the arc lingers at the top: {@code 0} is plain ballistics, {@code 1} the full cubic. Exposed because it
+     * is the feel of the move, and feel should not be a constant somebody has to recompile.
      */
     public static final String HANG = "hang";
     /**
-     * ⚠️ The dial's rest position, and it is deliberately not 1. See the class comment: hang is
-     * bought with landing speed, and the last tick of a full cubic covers more than a block.
+     * The dial's rest position, deliberately not 1: hang is bought with landing speed, and the last tick of a full
+     * cubic covers more than a block (see the class comment).
      */
     public static final float HANG_DEFAULT = 0.35f;
     /** Seconds. Long enough that the flat middle reads as hang rather than as a slow jump. */
@@ -94,16 +80,14 @@ public final class KnockUpExample {
     }
 
     /**
-     * @param hang where the dial rests in the drawing, {@code 0} to {@code 1}. It is a declared
-     *             parameter either way, so a caller may still override it per activation; this is
-     *             the authored default. {@code 0} is the useful <b>control</b>: the same drawing
-     *             reduced to ordinary ballistics, which is what isolates the cube's contribution
-     *             from everything else in the arc.
+     * @param hang where the dial rests in the drawing, {@code 0} to {@code 1}: the authored default of a declared
+     *             parameter, which a caller may still override per activation. {@code 0} is the useful control, the
+     *             same drawing reduced to ordinary ballistics, which isolates the cube's contribution.
      */
     public static MoveGraphDocument graph(float hang) {
         MoveGraphDocument document = new MoveGraphDocument()
-                // ⚠️ OVERRIDE_VELOCITY, not ADDITIVE: a knock-up has to beat whatever the walking
-                // mode proposes, or a body that is holding a direction walks out of its own arc.
+                // OVERRIDE_VELOCITY, not ADDITIVE: a knock-up has to beat whatever the walking mode proposes, or a
+                // body holding a direction walks out of its own arc
                 .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
                 .duration(DURATION)
                 .priority(10)
@@ -114,15 +98,13 @@ public final class KnockUpExample {
 
         // ---- n = (elapsed + dt/2) / duration ----
         //
-        // ⚠️⚠️ The MIDDLE of the slice, not its start, and this is the one subtle thing in the
-        // drawing. A graph proposes a velocity and the solver INTEGRATES it — one velocity held for
-        // the whole slice — so sampling at the start of a slice over a falling curve overshoots
-        // every step and they add up: the same arc reached 2.93 blocks for a height of 2.5 before
-        // this, which is a parameter that does not mean what it says. Sampling the midpoint is the
-        // midpoint rule, and it is exact for the parabola this cubic is the integral of.
+        // The middle of the slice, not its start: the one subtle thing in the drawing. A graph proposes a velocity
+        // and the solver integrates it, one velocity held for the whole slice, so sampling at the start over a
+        // falling curve overshoots every step: the same arc reached 2.93 blocks for a height of 2.5. The midpoint
+        // rule is exact for the parabola this cubic is the integral of.
         //
-        // ⭐ It is also why Unreal's FLayeredMove_JumpTo is a PATH rather than a force: a move that
-        // sets where the body is has no integration to get wrong. A velocity graph has to.
+        // It is also why Unreal's FLayeredMove_JumpTo is a path rather than a force: a move that sets where the body
+        // is has no integration to get wrong. A velocity graph has to.
         NodeModel elapsed = reading(model, MoveReadingEditorNodes.Value.class, "elapsed", -1180, -60);
         NodeModel dt = reading(model, MoveReadingEditorNodes.Value.class, "delta_seconds", -1180, 40);
         NodeModel duration = reading(model, MoveReadingEditorNodes.Value.class, "duration", -880, 60);
@@ -163,10 +145,8 @@ public final class KnockUpExample {
         GraphAuthoring.wire(model, s, "out", shape, "a");
         GraphAuthoring.wire(model, weighted, "out", shape, "b");
 
-        // ---- peak = 8 * height / (duration * (2 - hang)), so `height` means blocks at any dial
-        // setting. ⚠️ Getting this wrong does not look like a bug: the arc still runs, it just no
-        // longer reaches the height the caller asked for, and the parameter quietly becomes a
-        // number with no unit.
+        // ---- peak = 8 * height / (duration * (2 - hang)), so `height` means blocks at any dial setting. Getting this
+        // wrong does not look like a bug: the arc still runs, it just no longer reaches the height asked for.
         NodeModel height = add(model, GetVariableEditorNodes.GetFloat.class, -700, 180);
         GraphAuthoring.setOption(height, "var", HEIGHT);
         NodeModel scaled = add(model, ExprEditorNodes.Mul.class, -540, 180);
@@ -197,19 +177,18 @@ public final class KnockUpExample {
 
         NodeModel proposal = GraphAuthoring.require(model, MoveResultEditorNodes.Proposed.class);
         GraphAuthoring.wire(model, together, "out", proposal, "velocity");
-        // ---- into the air as it starts, as Unreal's JumpTo does (BasicLayeredMoves.cpp:299):
-        // walking puts a body that rose less than its floor sweep back on the floor after every
-        // move, so an arc that begins on the ground would never leave it. Unreal's asks for the
-        // mover's configured air mode; a graph names one, and falling is the stock air mode ----
+        // ---- into the air as it starts, as Unreal's FLayeredMove_JumpTo::GenerateMove does: walking puts a body
+        // that rose less than its floor sweep back on the floor after every move, so an arc that begins on the ground
+        // would never leave it. Unreal's asks for the mover's configured air mode; a graph names one, and falling is
+        // the stock air mode ----
         GraphAuthoring.setOption(proposal, "mode", MovementModes.FALLING);
 
         // ---- and nothing at all when the height is zero ----
         //
-        // ⚠️⚠️ Not an optimisation. Under OVERRIDE_VELOCITY a height of zero proposes a velocity of
-        // zero, which is not "no arc" — it is <b>hold this body perfectly still for the duration</b>,
-        // and a victim frozen in mid-stride looks far more broken than one that was not thrown.
-        // Callers rely on it: the sword example reads its height off a notify payload, so every
-        // stage of the chain queues this move and the ones that do not launch carry a zero.
+        // Not an optimisation. Under OVERRIDE_VELOCITY a height of zero proposes a velocity of zero, which is not "no
+        // arc" but "hold this body perfectly still for the duration", and a victim frozen in mid-stride looks far
+        // more broken than one that was not thrown. (The sword example no longer queues this move for a zero height
+        // at all, since a queued move still takes the body from vanilla for its duration: SwordInputExample.)
         NodeModel launches = add(model, ExprEditorNodes.Gt.class, -120, 320);
         GraphAuthoring.wire(model, height, "out", launches, "a");
         GraphAuthoring.setInputConstant(launches, "b", 0f);

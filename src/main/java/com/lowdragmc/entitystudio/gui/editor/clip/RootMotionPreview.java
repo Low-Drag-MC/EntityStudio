@@ -6,46 +6,40 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * What the clip editor's viewport does with a clip's extracted root motion — Unreal's two
- * independent viewport radio groups, copied ({@code AnimViewportShowCommands.cpp:18-24}).
+ * What the clip editor's viewport does with a clip's extracted root motion — Unreal's two independent viewport radio
+ * groups ({@code FAnimViewportShowCommands}), copied.
  *
- * <h2>Why this exists at all</h2>
+ * <p>Import is destructive: it splits the root joint's translation into a curve pinned horizontally (which stays in
+ * the pose) and a travel curve (the clip's {@link com.lowdragmc.entitystudio.core.clip.RootMotionTrack}). The two are
+ * then independent halves, not two copies of one thing, so nothing goes stale and re-extracting would be wrong.
  *
- * <p>Import is <b>destructive</b>: it splits the root joint's translation into a curve pinned
- * horizontally (which stays in the pose) and a travel curve (which becomes the clip's
- * {@link com.lowdragmc.entitystudio.core.clip.RootMotionTrack}). Afterwards the two are independent
- * halves, not two copies of one thing — so nothing goes stale, and re-extracting would be wrong.
+ * <p>The travel half used to be invisible: the preview's {@code AnimationComponent} never consumes a root motion
+ * track and no panel showed the curve, so a clip that walks across a room looked like one that walks on the spot,
+ * and an author who dragged the root joint sideways added motion that double-counts against a curve they could not
+ * know existed.
  *
- * <p>What was wrong is that the travel half was <b>invisible</b>. The editor previews with
- * {@code AnimationComponent}, which never consumes a root motion track, and no panel showed the
- * curve — so a clip that walks across a room and a clip that walks on the spot looked identical
- * here, and an author who dragged the root joint sideways added motion that double-counts against a
- * curve they had no way to know existed.
- *
- * <p>Unreal's answer is not a timeline row — there is no {@code AnimTimelineTrack_RootMotion}, and
- * its editor shows no bone curves at all. It is <b>two viewport controls</b>: let the preview mesh
- * consume the motion, and draw the path. Both are here.
+ * <p>Unreal's answer is not a timeline row (there is no {@code AnimTimelineTrack_RootMotion}, and its editor shows no
+ * bone curves at all) but two viewport controls: let the preview mesh consume the motion, and draw the path. Both are
+ * here.
  */
 public final class RootMotionPreview {
 
     private RootMotionPreview() {}
 
     /**
-     * Where the preview's root sits at this instant — the whole of what {@link Process} means, as a
-     * function, so it can be checked without a viewport.
+     * Where the preview's root sits at this instant — the whole of what {@link Process} means, as a function, so it
+     * can be checked without a viewport.
      *
-     * <p>⚠️ <b>Both times are RAW playback time, not the normalized playhead.</b>
-     * {@code RootMotionTrack.deltaBetween} counts laps with
-     * {@code floor(cur/duration) - floor(prev/duration)}, so it needs the monotonic clock the
-     * component keeps ({@code AnimationComponent.getTime}); handing it the wrapped playhead makes
-     * every lap boundary read as a jump <i>backwards</i> across the whole clip, and a full lap of
-     * frames then sums to exactly zero — the character walks on the spot in the one mode whose
-     * entire purpose is that it does not. This signature takes the {@link Clip} rather than the
-     * three things it would otherwise need, so nobody can pass a mismatched trio.
+     * <p>Both times are raw playback time, not the normalized playhead. {@code RootMotionTrack.deltaBetween} counts
+     * laps with {@code floor(cur/duration) - floor(prev/duration)}, so it needs the monotonic clock the component keeps
+     * ({@code AnimationComponent.getTime}); given the wrapped playhead, every lap boundary reads as a jump backwards
+     * across the whole clip, a full lap sums to exactly zero, and the character walks on the spot in the one mode whose
+     * purpose is that it does not. Takes the {@link Clip} rather than the three things it needs from it, so nobody can
+     * pass a mismatched trio.
      *
-     * @param accumulated {@link Process#LOOP}'s running total, <b>advanced in place</b>. The other
-     *                    two modes zero it, so switching to LOOP starts walking from where the mesh
-     *                    already is instead of jumping to wherever a stale total had reached.
+     * @param accumulated {@link Process#LOOP}'s running total, advanced in place. The other two modes zero it, so
+     *                    switching to LOOP starts walking from where the mesh already is instead of jumping to
+     *                    wherever a stale total had reached.
      * @param dest        receives the offset to put on the root object
      */
     public static Vector3f offset(
@@ -57,15 +51,13 @@ public final class RootMotionPreview {
         }
         if (mode == Process.LOOP_AND_RESET) {
             accumulated.set(0f);
-            // ⚠️ Relative to the curve's own start, not absolute. The importer pins the travel curve
-            // at whatever the root joint's first key happened to be, which for a rig authored away
-            // from the origin is not zero — taking the absolute value would drop the preview that
-            // far off the grid on frame one and read as "root motion is broken".
+            // Relative to the curve's own start, not absolute: the importer pins the travel curve at the root joint's
+            // first key, which for a rig authored away from the origin is not zero, and the absolute value would drop
+            // the preview that far off the grid on frame one.
             Vector3f start = motion.samplePosition(0f, new Vector3f());
             return motion.samplePosition(clip.normalizeTime(rawTime), dest).sub(start);
         }
-        // LOOP: per-frame deltas, which is what makes a wrapping frame contribute a whole lap
-        // instead of teleporting back to the start — the same call the Sequence Player makes.
+        // LOOP: per-frame deltas (see Process.LOOP)
         accumulated.add(motion.deltaBetween(prevRawTime, rawTime, clip.loop(), new Vector3f()));
         return dest.set(accumulated);
     }
@@ -78,19 +70,15 @@ public final class RootMotionPreview {
         /** "Ignore": preview mesh will not consume root motion. The clip plays on the spot. */
         IGNORE("es.clip.root_motion.process.ignore"),
         /**
-         * "Loop and Reset": consume it, snapping back to the origin every time the clip loops.
-         *
-         * <p>The offset is the travel at the playhead, so scrubbing shows where the character is at
-         * that instant and the lap boundary puts it back at zero. This is the one that answers "how
-         * far does this clip actually move me", which is the question an author has while authoring.
+         * "Loop and Reset": consume it, snapping back to the origin every time the clip loops. The offset is the
+         * travel at the playhead, so scrubbing shows where the character is at that instant and the lap boundary puts
+         * it back at zero: it answers "how far does this clip move me", the question an author has while authoring.
          */
         LOOP_AND_RESET("es.clip.root_motion.process.loop_reset"),
         /**
-         * "Loop": consume it continually, so laps accumulate and the character walks away.
-         *
-         * <p>Driven from per-frame deltas ({@code RootMotionTrack.deltaBetween}) rather than from
-         * the absolute curve, which is what makes a wrapping frame contribute a whole lap instead of
-         * teleporting back to the start — the same call the Sequence Player makes in game.
+         * "Loop": consume it continually, so laps accumulate and the character walks away. Driven from per-frame
+         * deltas ({@code RootMotionTrack.deltaBetween}) rather than the absolute curve, which makes a wrapping frame
+         * contribute a whole lap instead of teleporting back to the start.
          */
         LOOP("es.clip.root_motion.process.loop");
 
@@ -106,15 +94,12 @@ public final class RootMotionPreview {
     }
 
     /**
-     * What gets drawn — Unreal's {@code DoNotVisualizeRootMotion} /
-     * {@code VisualizeRootMotionTrajectory}.
+     * What gets drawn — Unreal's {@code DoNotVisualizeRootMotion} / {@code VisualizeRootMotionTrajectory}.
      *
-     * <p>⚠️⚠️ Unreal has a third, {@code VisualizeRootMotionTrajectoryAndOrientation}, and it is
-     * <b>missing rather than declined</b>. It was declined while nothing produced a yaw curve — an
-     * option whose two settings cannot differ reads as a broken feature rather than a missing one —
-     * but {@code GltfImporter.extractHeading} produces one now, so a clip that turns has a heading
-     * this preview draws nothing of. Adding it is drawing an arrow per sample along the path that
-     * already exists; nobody has.
+     * <p>Unreal's third, {@code VisualizeRootMotionTrajectoryAndOrientation}, is missing rather than declined. It was
+     * declined while nothing produced a yaw curve (an option whose two settings cannot differ reads as broken), but
+     * {@code GltfImporter.extractHeading} produces one now, so a clip that turns has a heading this preview draws
+     * nothing of. Adding it means drawing an arrow per sample along the existing path; not done yet.
      */
     public enum Visualize {
         /** "None". */

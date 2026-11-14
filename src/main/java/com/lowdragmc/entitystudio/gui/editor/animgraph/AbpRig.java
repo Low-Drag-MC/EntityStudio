@@ -9,42 +9,33 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which rig a blueprint is being authored against</b> — the one question three different parts of
- * the editor were each answering for themselves.
- *
- * <p>The answer, in order:
+ * Which rig a blueprint is authored against, answered in one place for the editor parts that need it:
  *
  * <ol>
- *   <li>the blueprint's <b>Target Skeleton</b> when it names one — Unreal's
- *       {@code UAnimBlueprint::TargetSkeleton}, and the only way to reach a rig that per-bone tables
- *       have been added to, since a Source Model always imports the untouchable {@code cache/}
- *       original;</li>
- *   <li>otherwise the rig the <b>preview subject</b> brings — the one the Preview Model imported, or
- *       the one the Preview Prefab's own blueprint component names — which is what every blueprint
- *       used before that field existed;</li>
- *   <li>otherwise <b>nothing</b>. A blueprint with neither is perfectly legal — it just cannot be
- *       checked against a skeleton, and nothing that depends on one should appear.</li>
+ *   <li>the blueprint's Target Skeleton when it names one — Unreal's {@code UAnimBlueprint::TargetSkeleton}, and the
+ *       only way to reach a rig that per-bone tables have been added to, since a Source Model always imports the
+ *       untouchable {@code cache/} original;
+ *   <li>otherwise the rig the preview subject brings (the Source Model's imported skeleton, or the first pose source in
+ *       the Preview Prefab), which is what blueprints used before Target Skeleton existed;
+ *   <li>otherwise nothing: legal, but it cannot be checked against a skeleton and nothing that needs one should
+ *       appear.
  * </ol>
  *
- * <p>⚠️ This is <b>editor-only</b>. At runtime a graph is bound to whatever skeleton the prefab's
- * {@code AnimationBlueprintComponent} names, and neither field here reaches the IR.
+ * <p>Editor-only. At runtime a graph is bound to the skeleton the prefab's {@code AnimationBlueprintComponent} names;
+ * neither field reaches the IR.
  */
 public final class AbpRig {
 
     private AbpRig() {}
 
     /**
-     * What the last resolution was asked and what it answered.
+     * One-slot cache of the last resolution, keyed on the two references the answer depends on. It is asked from a UI
+     * tick, every bone-field update and every graph change, and with a blank Target Skeleton (the default) resolving
+     * lists the source's cache directory ({@code PrefabBuilder.skeletonRefOf}): a filesystem call twenty times a second
+     * while a Skeleton pane is open.
      *
-     * <p>⚠️ ONE slot, keyed on the two references the answer depends on. This is asked from a UI
-     * tick, from every value update of a bone field, and from every graph change — and when the
-     * Target Skeleton is blank, which is the default, resolving does a real
-     * {@code listFiles} on the source's cache directory ({@code PrefabBuilder.skeletonRefOf}). That
-     * is a filesystem syscall twenty times a second for as long as a Skeleton pane is open.
-     *
-     * <p>Keyed on the refs rather than on the blueprint, so re-importing a source or pointing the
-     * blueprint elsewhere invalidates it by construction. A one-entry cache is enough because the
-     * editor looks at one blueprint at a time, and a miss is only as expensive as no cache at all.
+     * <p>Keyed on the refs rather than the blueprint, so pointing the blueprint elsewhere invalidates it by
+     * construction. One entry is enough because the editor looks at one blueprint at a time.
      */
     private static String cachedKey = null;
 

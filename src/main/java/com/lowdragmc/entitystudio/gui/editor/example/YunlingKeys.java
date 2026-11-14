@@ -53,7 +53,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>Yunling's physics, tried by hand</b> (doc 56 §20.10): three keys on her character, each a script of the pose
+ * Yunling's physics, tried by hand (doc 56 §20.10): three keys on her character, each a script of the pose
  * source's physics nodes as a game's would be.
  *
  * <pre>
@@ -66,19 +66,20 @@ import org.joml.Vector2f;
  *                             seconds on, the animation's again and handed back as up from G
  * </pre>
  *
- * <p>Her bodies meet entities (Bodies Meet Entities on), never her own entity.
+ * <p>Her bodies meet entities (her blueprint's Physics Actor collision profile, {@link #addTo}), never her own entity.
  *
- * <p>⚠️ The keys' script runs on the machine with the keyboard (ScriptInputHost): her own client, where her pose is and
+ * <p>The keys' script runs on the machine with the keyboard (ScriptInputHost): her own client, where her pose is and
  * her bodies are. Another player sees none of it, and what the server moves — a mob, an armor stand — pushes her about
- * but goes through her: the server has no ragdoll of her to stop it. Which side a ragdoll runs on is batch 6's. Her
- * box's physics collision and where she lies are the server's too, by server RPCs.
+ * but goes through her: the server has no ragdoll of her to stop it. Nothing syncs a ragdoll, as in Unreal (the user
+ * ruled a built-in one out, doc 56 §22). Her box's physics collision and where she lies are the server's too, by
+ * server RPCs.
  *
  * <p>While she lies her box is switched off and kept with her body, as a game does with its character's capsule when the
  * ragdoll takes over: switched off, crates rolled at her do not stop at nothing to be seen; kept with her — teleported every
  * tick to the ground under her pelvis, which her client tells the server — it is where she lies, shoved along with her,
  * and she gets up where she lay.
  *
- * <p>⚠️ While her bodies are in the level her Rigid Body node is let go: what it simulated — skirt, sleeves, hair — is
+ * <p>While her bodies are in the level her Rigid Body node is let go: what it simulated — skirt, sleeves, hair — is
  * simulated by those bodies then, not twice over.
  */
 public final class YunlingKeys {
@@ -179,11 +180,11 @@ public final class YunlingKeys {
      *
      * <p>Is Simulating Physics with no bone asks the root body's, which simulates when she is down and not for an arm.
      *
-     * <p>⚠️ Handed back: once up again, her bodies in the level are let go and what swings is her Rigid Body node's again
+     * <p>Handed back: once up again, her bodies in the level are let go and what swings is her Rigid Body node's again
      * — kept, the bodies her skirt and sleeves hang from would jump in a tick from lying to standing and fling them. The
      * node starts from the animation: her sleeves as modelled, out level, fall into place in a third of a second.
      *
-     * <p>⚠️ The pull is on the arm's two bodies only, not Below: her sleeves hang from the forearm, and pulled to the
+     * <p>The pull is on the arm's two bodies only, not Below: her sleeves hang from the forearm, and pulled to the
      * animation they would stand out as modelled.
      */
     private static CompoundTag script(String fall, String shove, String blow) {
@@ -397,7 +398,7 @@ public final class YunlingKeys {
     /**
      * The blow's pull: Unreal's hit reaction — local, the arm turned toward the animation against the body above it and
      * nothing pulling where it is — and soft (1.5 Hz, under damped), so a blow swings it and it comes back with a sway.
-     * ⚠️ Not in the world as well: pulled to its place too, a blow of 16 blocks a second moved the hand under 0.2.
+     * Not in the world as well: pulled to its place too, a blow of 16 blocks a second moved the hand under 0.2.
      */
     private static NodeModel pullSettings(CustomGraphModelImpl model, float x, float y) {
         NodeModel turn = addFunction(model, SpringSetting.class, "makeSpringSetting", new Vector2f(x, y));

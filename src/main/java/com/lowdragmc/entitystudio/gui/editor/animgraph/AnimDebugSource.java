@@ -11,15 +11,14 @@ import java.util.WeakHashMap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What an anim graph on screen is debugging</b> — Unreal's "debug object" for an Animation Blueprint
- * ({@code UAnimBlueprint::GetObjectBeingDebugged}): the blueprint editor's own preview, or a body in the
- * world that the debugger window has open. Every element that draws live state — the flow on a wire, a
- * state's glow, a player's playhead — asks the nearest one of these above it, so the same graph elements
- * serve both and neither knows the other exists.
+ * What an anim graph on screen is debugging — Unreal's debug object for an Animation Blueprint
+ * ({@code UAnimBlueprint::GetObjectBeingDebugged}): the blueprint editor's own preview, or a body in the world that the
+ * debugger window has open. Every element that draws live state (a wire's flow, a state's glow, a player's playhead)
+ * asks the nearest one above it, so the same graph elements serve both.
  *
- * <p>⚠️ <b>Found up the UI tree</b>, not handed in: every subgraph dive builds a fresh view from the graph
- * editor's factory, so anything given at construction would only reach the level that happened to be open.
- * A node <i>model</i> has no UI tree, so it asks by its document instead ({@link #forBlueprint}).
+ * <p>Found up the UI tree, not handed in: every subgraph dive builds a fresh view from the graph editor's factory, so
+ * anything given at construction would only reach the level that happened to be open. A node model has no UI tree, so
+ * it asks by its document instead ({@link #forBlueprint}).
  */
 public interface AnimDebugSource {
 
@@ -57,17 +56,16 @@ public interface AnimDebugSource {
     // ------------------------------------------------------------------------------ by document
 
     /**
-     * Weak both ways: a source holds its document, so a strong value would keep its own weak key alive
-     * for ever and only {@link #unregister} would ever clear it. Unregistering is still what a source does;
-     * this is so forgetting to cannot leak a debugger's graphs.
+     * Weak both ways: a source holds its document, so a strong value would keep its own weak key alive and only
+     * {@link #unregister} would clear it. Sources still unregister; this is so forgetting to cannot leak a debugger's
+     * graphs.
      */
     Map<AnimationBlueprint, WeakReference<AnimDebugSource>> BY_DOCUMENT =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * Says what {@code document} is debugging — for its node models, which have no UI tree to look up.
-     * The debugger registers the copy of the document it loaded; the blueprint editor needs none (its
-     * nodes find it among the open editors).
+     * Says what {@code document} is debugging, for its node models. The debugger registers the copy of the document it
+     * loaded; the blueprint editor does not need to (its nodes find it among the open editors).
      */
     static void register(AnimationBlueprint document, AnimDebugSource source) {
         BY_DOCUMENT.put(document, new WeakReference<>(source));

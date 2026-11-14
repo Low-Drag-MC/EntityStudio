@@ -25,15 +25,10 @@ public class ClipTimelineView extends TimelineView {
     /**
      * The row tree: Unreal's roots, in Unreal's order.
      *
-     * <p>Notifies / Curves / Additive Layer Tracks, and <b>no row for the animation's own bone
-     * curves</b> — {@code AnimModel_AnimSequenceBase.cpp:165-188} creates no root for them either.
-     * The fourth root Unreal has, Attributes, is not here: a bone-scoped value of an arbitrary type
-     * has no consumer in this project yet, and a row that can be filled in but never read is worse
-     * than no row.
-     *
-     * <p>Derived from the document on every rebuild, never stored: a track is a cheap value object
-     * and the mutable per-row state is keyed by {@link ClipTrack#key()}, so a rebuild costs the
-     * rows nothing they cannot get back.
+     * <p>Notifies / Curves / Additive Layer Tracks, and no row for the animation's own bone curves
+     * ({@link ClipTrack} says why). Unreal's fourth root, Attributes, is not here: a bone-scoped value
+     * of an arbitrary type has no consumer in this project yet, and a row that can be filled in but
+     * never read is worse than no row. Sync Markers is ours, last (see below).
      */
     @Override
     protected List<ClipTrack> buildRoots() {
@@ -77,23 +72,15 @@ public class ClipTimelineView extends TimelineView {
                 "es.clip.timeline.add_additive",
                 0,
                 additiveRows,
-                // A joint has to be picked first — from the Skeleton Tree, or by clicking a bone.
-                // There is no sensible default: "which bone" is the entire content of the request,
-                // and a picker listing sixty-five joints is a worse way to answer it than the tree
-                // already open beside this. Nothing happens when nothing is focused, which is what
-                // the button's tooltip says.
+                // the joint is picked first, in the Skeleton Tree or by clicking a bone. No default:
+                // the bone is the whole request, and a picker of sixty-five joints is a worse answer
+                // than the tree beside this. Nothing happens when nothing is focused, as the button's
+                // tooltip says
                 writable() ? () -> AdditiveTrackEditor.addJoint(this, clipState.focusedJoint()) : null));
-        // ⚠️ LAST, and its own root rather than a second lane under "Notifies".
-        //
-        // Its own root because putting a thing that never fires under a heading that means "these
-        // fire" is how an author comes to believe a marker does something — Unreal draws markers in
-        // its notify panel, but its notify root is not a group with an add-button labelled Notify;
-        // ours is.
-        //
-        // Last because Notifies / Curves / Additive Layer Tracks is Unreal's set in Unreal's order,
-        // and a clip using no sync markers should not have the three rows it does use pushed down by
-        // two it does not. That is not hypothetical: inserted second, this pushed the correction row
-        // past the bottom of the viewport and the authoring scenario stopped being able to click it.
+        // last, and its own root rather than a lane under "Notifies" (MarkerTrack says why). Last
+        // because Notifies / Curves / Additive Layer Tracks is Unreal's set in Unreal's order, and a
+        // clip using no sync markers should not have the rows it does use pushed down (inserted
+        // second, it pushed the correction row off-screen)
         roots.add(new ClipTrack.Group(
                 "sync_markers",
                 Component.translatable("es.clip.timeline.sync_markers"),

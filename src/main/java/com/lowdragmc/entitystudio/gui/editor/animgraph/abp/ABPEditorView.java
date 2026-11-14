@@ -58,15 +58,13 @@ import org.jetbrains.annotations.Nullable;
  * │  Variables   │                            │              │
  * └──────────────┴────────────────────────────┴──────────────┘
  * </pre>
- * Everything that belongs to the DOCUMENT rather than to a particular graph — variables and the
- * preview — lives in the left column, exactly once. The centre is the existing
- * {@code GraphEditorView} stack embedded unchanged, so breadcrumbs, subgraph dives and the
- * bespoke state machine canvas keep working with no changes at all.
+ * Everything that belongs to the document rather than to one graph (variables, layers, the preview) lives in the left
+ * column, once. The centre is the stock {@code GraphEditorView} stack embedded unchanged — the Main Anim Graph, the
+ * Event Graph and each opened layer as tabs — so breadcrumbs, dives and the state machine canvas work as they are.
  *
- * <p>The right pane inspects ABP items only. Graph node selection still goes to the graph view's
- * own inspector panel: the framework fires selection into {@code GraphView.inspector} from a
- * protected per-element hook with no external listener seam, so unifying the two would mean
- * subclassing the selection choke point — deferred (doc 14 Q17).
+ * <p>The right pane inspects ABP items only. Graph node selection still goes to the graph view's own inspector panel:
+ * the framework fires it into {@code GraphView.inspector} from a protected per-element hook with no listener seam, so
+ * unifying the two would mean subclassing the selection choke point — deferred (doc 14 Q17).
  */
 public class ABPEditorView extends View implements AnimDebugSource {
 
@@ -75,9 +73,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
     private final AnimationBlueprint blueprint;
     private final AbpGraphEditorView graphEditor;
     /**
-     * The Event Graph, a sibling tab rather than a second thing loaded into the same view:
-     * {@code GraphView.loadGraph} clears the undo stack, so swapping would throw away the history
-     * of whichever graph you just left.
+     * The Event Graph, a sibling tab rather than loaded into the same view: {@code GraphView.loadGraph} clears the undo
+     * stack, so swapping would throw away the history of the graph you just left.
      */
     private final AbpGraphEditorView eventGraphEditor;
 
@@ -103,7 +100,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
 
     @Nullable
     private IResourcePath assetPath;
-    /** Set by an edit that changes the inspector's SHAPE; applied on the next tick (see ctor). */
+    /** Set by an edit that changes the inspector's shape; applied on the next tick (see the constructor). */
     @Nullable
     private VariableDeclarationModelBase deferredInspect;
     /** True while this view is itself handing the Details pane a new configurable. */
@@ -123,14 +120,12 @@ public class ABPEditorView extends View implements AnimDebugSource {
             l.heightPercent(100);
         });
 
-        // Same docking primitives the editor shell itself is built from, one level down: each pane
-        // is a real View with a tab, so panes can be re-docked and — the reason this matters —
-        // Animation Layers can simply be extra tabs alongside the Main Anim Graph.
+        // The editor shell's own docking primitives, one level down: each pane is a View with a tab, so
+        // panes can be re-docked and animation layers are just extra tabs beside the Main Anim Graph.
         SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
-        // Only our own panes may dock in here. Without the gate a pane from the surrounding
-        // editor (the Scene, say) could be dropped into the blueprint editor and would then be
-        // destroyed along with it when the document is closed. Set before splitting: the filter
-        // is inherited by every window split out of this one.
+        // Only our own panes may dock in here, or a pane from the surrounding editor (the Scene, say)
+        // dropped in would be destroyed with the document. Set before splitting: windows split out of
+        // this one inherit the filter.
         rootWindow.setViewFilter(panes::contains);
         var columns = rootWindow
                 .splitStyle(style -> style.percentage(22).minPercentage(10).maxPercentage(60))
@@ -150,13 +145,12 @@ public class ABPEditorView extends View implements AnimDebugSource {
 
         dock(previewWindow, pane("es.abp.preview.title", Icons.MESH, preview));
         dock(outlinerWindow, pane("es.abp.outliner.title", Icons.MODEL, outliner));
-        // ⚠️ A tab BESIDE the outliner, not a fourth column. Both answer "what can I name from
-        // here" — one the blueprint's own variables and layers, the other the rig's bones and
-        // tables — and a graph editor that gave each of them a permanent column would leave the
-        // graph itself the narrowest thing on screen.
+        // A tab beside the outliner, not a fourth column: both answer "what can I name from here" (the
+        // blueprint's variables and layers, the rig's bones and tables), and a column each would leave
+        // the graph the narrowest thing on screen.
         dock(outlinerWindow, pane("es.abp.skeleton.title", Icons.MODEL, skeletonPanel));
         dock(inspectorWindow, pane("editor.view.inspector", Icons.SETTINGS, inspector));
-        // the graph editor IS a View already — it just needs a tab label of its own
+        // the graph editor is a View already; it only needs a tab label
         graphEditor.setDynamicName(graphEditor::tabName);
         dock(graphWindow, graphEditor);
         eventGraphEditor.setDynamicName(eventGraphEditor::tabName);
@@ -165,30 +159,26 @@ public class ABPEditorView extends View implements AnimDebugSource {
         this.graphWindow = graphWindow;
         addChild(rootWindow);
 
-        // Belt and braces on top of the viewFilter. A consumed drop is stopped by
-        // SplittableWindow itself, but a drop that no inner window claims (over a tab header, say)
-        // keeps bubbling — and the editor's own centre window would happily take our pane. Never
-        // let one of our panes escape this boundary.
+        // On top of the viewFilter: a drop no inner window claims (over a tab header, say) keeps
+        // bubbling, and the editor's own centre window would take our pane. Never let one escape.
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
                 e.stopPropagation();
             }
         });
 
-        // the graph editor owns save + dirty detection for the WHOLE document (see AbpGraphEditorView)
+        // every graph tab serializes the whole document (see AbpGraphEditorView), so any tab's Save writes
+        // everything and an edit in one dirties the others
         graphEditor.loadGraph(blueprint.mainGraph(), onSaved);
-        // both views serialize the WHOLE document, so either tab's Save writes everything and an
-        // edit in one dirties the other — which is what "one document, two graphs" should feel like
         eventGraphEditor.loadGraph(blueprint.eventGraph(), onSaved);
         if (graphContainer != null) {
             graphContainer.selectView(graphEditor);
         }
         setDynamicName(this::tabName);
 
-        // Rebuilding the inspector from inside a configurator's own change event detaches the
-        // widget that is still on the dispatch stack — and ModularUI keeps `focusedElement`
-        // pointing at the detached one, silently swallowing every later keystroke. So any
-        // re-inspect triggered by an edit is deferred to the next tick.
+        // Rebuilding the inspector from inside a configurator's own change event detaches the widget
+        // still on the dispatch stack, and ModularUI keeps `focusedElement` pointing at it, silently
+        // swallowing every later keystroke. So a re-inspect triggered by an edit waits for the next tick.
         addEventListener(UIEvents.TICK, e -> {
             VariableDeclarationModelBase pending = deferredInspect;
             if (pending != null) {
@@ -197,9 +187,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
             }
             chainFocus = selectedChainBone();
         });
-        // ⚠️ The viewport is told which chain is being looked at rather than going and asking: a
-        // gizmo that read the editor's selection itself would answer the same thing into a second
-        // open document (GizmoContext says so about `selected`, and this is the same rule).
+        // The viewport is told which chain is being looked at rather than asking: a gizmo reading the
+        // editor's selection itself would answer the same into a second open document (the rule
+        // GizmoContext states for `selected`).
         preview.setChainFocus(() -> chainFocus);
     }
 
@@ -231,11 +221,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * The bound bone of the Anim Dynamics node the graph has selected, or {@code ""} when none is.
-     *
-     * <p>⚠️ Never {@code null}: null means "this viewport has no notion of a focused chain", which is
-     * what a prefab viewport passes ({@code GizmoContext.chainFocus}). This editor always has the
-     * notion, even while nothing is picked.
+     * The bound bone of the Anim Dynamics node the graph has selected ({@code RigidBodyGizmo.FOCUS} for a Rigid Body
+     * node), or {@code ""} when none is. Never {@code null}: null means "this viewport has no notion of a focused
+     * chain", which is what a prefab viewport passes ({@code GizmoContext.chainFocus}).
      */
     private String chainFocus = "";
 
@@ -289,17 +277,17 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     private Component tabName() {
-        // the asset's name, as every document tab says it — the path's own spelling carried the type suffix
+        // the asset's name, as every document tab says it, not the path (which carries the type suffix)
         String name =
                 assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         return Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 
     /**
-     * Unsaved edits are the user's to keep — the graph editor's own save-before-close prompt is
-     * unreachable here (it has no tab of its own), so it is mirrored on the blueprint tab.
-     * {@code clear()} matters: the embedded editor registers itself with the global
-     * {@code SubgraphRegistry} on load and only drops that registration here.
+     * Unsaved edits are the user's to keep: the graph editor's own save-before-close prompt is unreachable here (its
+     * tab here cannot be closed), so it is mirrored on the blueprint tab. {@code clear()} matters: an embedded editor
+     * registers itself with the global {@code SubgraphRegistry} on load and only drops that registration there (the
+     * Main and layer editors are cleared below; the Event Graph's is not).
      */
     @Override
     protected void onClose() {
@@ -323,13 +311,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Whether ANY tab has unsaved work.
-     *
-     * <p>Every tab serializes the whole document, so in principle they all notice every edit —
-     * but the dirty check is a poll driven by the view's own tick, and a tab that is not in front
-     * is not the one being ticked. Asking only the Main tab therefore risks throwing away work
-     * done in a layer tab with no prompt, which is the one outcome a close prompt exists to
-     * prevent. Asking all of them costs a boolean each.
+     * Whether any tab has unsaved work. Every tab serializes the whole document, but the dirty check is a poll driven
+     * by the view's own tick and a tab not in front is not ticked, so asking only the Main tab could close away a layer
+     * tab's work without a prompt.
      */
     private boolean isAnyEditorDirty() {
         if (graphEditor.isDirty() || eventGraphEditor.isDirty()) {
@@ -349,8 +333,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
         for (AbpGraphEditorView view : layerEditors.values()) {
             view.clear();
         }
-        // and the viewport's own object tree, which is told rather than dropped — see
-        // AnimPreviewPanel.dispose. Letting it become garbage frees nothing a component can notice.
+        // and the viewport's own object tree, which is told rather than dropped (AnimPreviewPanel.dispose)
         preview.dispose();
         for (View pane : panes) {
             DocumentPanes.release(pane);
@@ -360,11 +343,10 @@ public class ABPEditorView extends View implements AnimDebugSource {
     // ---- outliner callbacks
 
     /**
-     * Navigate back to the Main Anim Graph. This POPS the dive stack rather than re-loading:
-     * {@code getCurrentView()} is the topmost dive view, so loading into it would bind the main
-     * graph to the wrong level while the breadcrumb still claimed we were inside a subgraph —
-     * and {@code GraphView.loadGraph} clears the undo history even when the graph is already the
-     * one on screen. {@code popToLevel(0)} is a clean no-op when we are already at the root.
+     * Navigates back to the Main Anim Graph by popping the dive stack rather than re-loading:
+     * {@code getCurrentView()} is the topmost dive view, so loading into it would bind the main graph to the wrong
+     * level while the breadcrumb still showed a subgraph, and {@code GraphView.loadGraph} clears the undo history even
+     * for the graph already on screen. {@code popToLevel(0)} is a no-op at the root.
      */
     public void loadMainGraph() {
         graphEditor.popToLevel(0);
@@ -385,27 +367,23 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Opens an animation layer's body as a sibling tab, creating the tab on first use.
+     * Opens an animation layer's body as a sibling tab, created on first use.
      *
-     * <p>A tab and not a dive. The framework's two navigation primitives both refuse this shape:
-     * {@code enterExternalGraph} needs a resource path (a layer is a segment of one asset, not an
-     * asset), and {@code enterSubgraph} needs the calling node to OWN the inner model — which is
-     * exactly what a layer must not be, since its implementation is swappable. Tabs also mean
-     * every layer keeps its own undo history, which {@code loadGraph} would otherwise clear.
+     * <p>A tab and not a dive: {@code enterExternalGraph} needs a resource path (a layer is a segment of one asset),
+     * and {@code enterSubgraph} needs the calling node to own the inner model, which a layer must not be since its
+     * implementation is swappable. Tabs also keep each layer's undo history, which {@code loadGraph} would clear.
      */
     public void loadLayerGraph(AbpLayer layer) {
         AbpGraphEditorView view = layerEditors.get(layer);
         if (view == null || view.getViewContainer() == null) {
             view = new AbpGraphEditorView(blueprint, () -> Component.literal(layer.name()));
             view.setDynamicName(view::tabName);
-            // Closable, and re-openable by double-clicking the outliner row — Unreal's behaviour
-            // for exactly this. A layer tab is the one tab an author can accumulate a lot of, so
-            // "you can open it but never put it away" is not a liveable answer.
+            // Closable and re-openable by double-clicking the outliner row, as in Unreal: layer tabs are
+            // the ones an author accumulates.
             view.setCanRemove(true);
             AbpGraphEditorView closing = view;
             view.addEventListener(UIEvents.REMOVED, e -> {
-                // drop it from the map so re-opening builds a fresh one rather than handing back
-                // a view that is no longer in any container
+                // so re-opening builds a fresh view rather than one no longer in any container
                 if (layerEditors.get(layer) == closing) {
                     layerEditors.remove(layer);
                 }
@@ -417,7 +395,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
             if (graphWindow != null) {
                 dock(graphWindow, view);
             }
-            // the same whole-document save handler as the other tabs: one document, N graphs
+            // the same whole-document save handler as the other tabs
             view.loadGraph(layer.graph(), onSaved);
         }
         if (graphContainer != null) {
@@ -440,20 +418,16 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Re-runs the graph's compile diagnostics. Variable edits happen outside the graph model, so
-     * the framework's own change hook never fires for them — without this an "unknown variable"
-     * error would linger on screen after the user just added that variable.
+     * Re-runs the graph's compile diagnostics. Variable edits happen outside the graph model, so the framework's change
+     * hook never fires for them, and an "unknown variable" error would linger after the variable was added.
      */
     public void revalidate() {
         graphEditor.getCurrentView().refreshGraphLogger();
     }
 
     /**
-     * A graph row is selected but has no properties of its own yet.
-     *
-     * <p>Deliberately an empty Details pane rather than {@link #inspectNothing()}: the difference
-     * is that this keeps the outliner's selection. It is also where graph-level settings will hang
-     * when there are any — the row has to be selectable before it can own anything.
+     * A graph row is selected but has no properties of its own yet: an empty Details pane rather than
+     * {@link #inspectNothing()}, which would drop the outliner's selection.
      */
     public void inspectGraph() {
         inspectDocument(IConfigurable.create(group -> {}));
@@ -470,10 +444,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Every document inspection goes through here so the Details pane and the outliner can never
-     * disagree: whoever takes the pane over next — or clears it — drops the outliner's row
-     * highlight with it. Our own switch from one row to another is exempt, since the tree list has
-     * already moved its selection by the time it calls us.
+     * Every document inspection goes through here so the Details pane and the outliner cannot disagree: whoever takes
+     * the pane over next, or clears it, drops the outliner's row highlight. Our own switch from one row to another is
+     * exempt, since the tree list has already moved its selection by the time it calls us.
      */
     private void inspectDocument(IConfigurable configurable) {
         selfInspecting = true;
@@ -490,20 +463,18 @@ public class ABPEditorView extends View implements AnimDebugSource {
 
     /**
      * Basic Settings — the blueprint's own class defaults (Unreal's Details panel on an ABP):
+     *
      * <ul>
-     *   <li><b>Preview Subject</b>: what the preview viewport instantiates — a Source Model or a
-     *       prefab, see {@link PreviewRows}. Unreal keeps the Preview Mesh on the asset for exactly
-     *       this reason: the preview must not depend on what else the user happens to have open.</li>
-     *   <li><b>Target Skeleton</b>: which rig the preview plays on and the blend profile dropdowns
-     *       read their names off. Unreal's {@code UAnimBlueprint::TargetSkeleton}; blank means the
-     *       one the subject brings.</li>
-     *   <li><b>Root Motion Mode</b>: stored on the document; see {@link RootMotionMode} for why
-     *       nothing evaluates it yet.</li>
+     *   <li>Preview Subject: what the preview viewport instantiates, a Source Model or a prefab ({@link PreviewRows}).
+     *       Unreal keeps the Preview Mesh on the asset so the preview does not depend on what else is open.
+     *   <li>Target Skeleton: the rig the preview plays on and the blend profile dropdowns read their names off —
+     *       Unreal's {@code UAnimBlueprint::TargetSkeleton}; blank means the one the subject brings.
+     *   <li>Root Motion Mode: what the graph does with its clips' root motion; see {@link RootMotionMode}.
      * </ul>
      */
     public void inspectBasicSettings() {
         inspectDocument(IConfigurable.create(group -> {
-            // one subject, one row — see PreviewRows for why it was two
+            // one subject, one row (see PreviewRows)
             group.addConfigurator(PreviewRows.subjectRow(
                     "es.preview.subject", blueprint::previewSubject, blueprint::setPreviewSubject));
             group.addConfigurator(PreviewRows.skeletonRow(
@@ -523,23 +494,20 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Live preview parameters — Unreal's split between an asset's <b>Class Defaults</b> and the
-     * values on the running preview instance. These rows write straight into the preview's
-     * {@code AnimGraphInstance}, so dragging one drives the state machine immediately and nothing
-     * touches the variable defaults stored in the document.
+     * Live preview parameters — Unreal's split between an asset's Class Defaults and the values on the running preview
+     * instance. These rows write straight into the preview's {@code AnimGraphInstance}, so dragging one drives the
+     * state machine immediately and the document's variable defaults are untouched.
      */
     public void inspectPreviewValues() {
-        // Rows come from the DOCUMENT's variable table, not from the compiled instance. The
-        // preview recompiles itself whenever the document changes, so there are windows where no
-        // instance exists — keying the panel's structure off it made the whole pane blank at
-        // random. Values still read and write the live instance; they simply degrade to the
+        // Rows come from the document's variable table, not the compiled instance: the preview recompiles
+        // on every document change, and keying the pane's structure off an instance that is sometimes
+        // missing blanked it at random. Values read and write the live instance and fall back to the
         // declared default while one is being built.
         inspectDocument(IConfigurable.create(group -> {
             for (VariableDeclarationModelBase variable : blueprint.variables()) {
                 VarType type = AnimationBlueprint.typeOf(variable);
-                // ⚠️⚠️ An ASSET reference gets a row too: a Clip variable drives a Sequence Player's
-                // pin, so it decides what the preview plays, and this is where values are tried out.
-                // The runtime-only kinds (Entity, Level) still get none — nothing here could name one.
+                // An asset reference gets a row too: a Clip variable driving a Sequence Player's pin decides
+                // what the preview plays. Runtime-only kinds (Entity, Level) get none: nothing here could name one.
                 if (type.isReference()) {
                     var kind = EsAssetTypeHandles.kindOf(variable.getDataTypeHandle());
                     if (kind != null) {
@@ -573,12 +541,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * One component of a variable, read from the LIVE preview instance.
-     *
-     * <p>Widths are taken from the instance's own table rather than the document's: the two
-     * disagree for as long as it takes a retype to recompile, and trusting the document there reads
-     * past the variable — quietly showing the neighbouring parameter's value, or running off the
-     * end of the block.
+     * One component of a variable, read from the live preview instance. Widths come from the instance's own table, not
+     * the document's: the two disagree until a retype recompiles, and trusting the document would read past the
+     * variable into the next parameter or off the end of the block.
      */
     private float liveComponent(VariableDeclarationModelBase variable, int component) {
         var driver = preview.driver();
@@ -595,8 +560,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * What the live preview's reference lane holds for this variable, falling back to what the
-     * blackboard declared while no instance exists — the same arrangement the numeric rows use.
+     * What the live preview's reference lane holds for this variable, falling back to what the blackboard declared
+     * while no instance exists, as the numeric rows do.
      */
     private String liveReference(VariableDeclarationModelBase variable) {
         var driver = preview.driver();
@@ -673,20 +638,18 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Right pane for a variable: name / type / scope / default. Rebuilt (not merely refreshed) when
-     * the type changes, because the default row's shape follows the type.
+     * Right pane for a variable: name, type, scope, replication, default. Rebuilt (not merely refreshed) when the type
+     * changes, because the default row's shape follows the type.
      *
-     * <p>⚠️ <b>The default row is the declaration's own</b> ({@code buildConfigurator}, which goes
-     * through {@code ITypeConfigurable} or LDLib2's accessor for the Java type). It used to be a
-     * number field per float component, which is why a variable could only be one of four numeric
-     * types — the row could not have drawn anything else. It draws anything now, and a type nothing
-     * has an editor for simply gets no row rather than a broken one.
+     * <p>The default row is the declaration's own ({@code buildConfigurator}, through {@code ITypeConfigurable} or
+     * LDLib2's accessor for the Java type), so it draws any type, and a type nothing has an editor for gets no row
+     * rather than a broken one.
      */
     public void inspectVariable(VariableDeclarationModelBase variable) {
         inspectDocument(IConfigurable.create(group -> {
-            // The text field commits on EVERY keystroke, so intermediate text is routinely blank
-            // or colliding. Reject those in the field's own validator (it just turns red) rather
-            // than by rebuilding the inspector — see the TICK note in the constructor.
+            // The text field commits on every keystroke, so intermediate text is routinely blank or
+            // colliding. Reject it in the field's own validator (it turns red) rather than by rebuilding
+            // the inspector — see the TICK note in the constructor.
             StringConfigurator nameRow = new StringConfigurator(
                     "es.abp.variable.name",
                     variable::getName,
@@ -699,10 +662,9 @@ public class ABPEditorView extends View implements AnimDebugSource {
                     false);
             nameRow.setTextValidator(name -> blueprint.canRename(variable, name));
             group.addConfigurator(nameRow);
-            // ⚠️⚠️ A SEARCH box, not a drop-down. The type list is open now — every type the Event
-            // Graph carries, which is every type LDLib2 knows plus every asset kind and anything a
-            // mod adds — so a menu of it is a scroll through hundreds of entries in no order anybody
-            // asked for. Typing three letters is the only interaction that scales with that.
+            // A search box, not a drop-down: the type list is open (every type the Event Graph carries —
+            // LDLib2's, every asset kind, anything a mod adds), and a menu of hundreds of entries does not
+            // scale where typing three letters does.
             group.addConfigurator(new SearchComponentConfigurator<>(
                     "es.abp.variable.type",
                     variable::getDataTypeHandle,
@@ -711,7 +673,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
                             return;
                         }
                         variable.setDataTypeHandle(type);
-                        // the constant still holds a value of the OLD type; re-seed it, or the
+                        // the constant still holds a value of the old type; re-seed it, or the
                         // default row would hand a Vector3f to a float accessor
                         variable.createInitializationValue();
                         // every getter and setter referencing it now has the wrong pin type
@@ -724,8 +686,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
                     false,
                     (word, handler) -> {
                         String search = word.toLowerCase(Locale.ROOT);
-                        // whatever the Event Graph carries — a mod's type is selectable with no
-                        // change here, and no registration with the animation system either
+                        // whatever the Event Graph carries: a mod's type is selectable with no change
+                        // here and no registration with the animation system
                         for (TypeHandle type : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
                             if (Thread.currentThread().isInterrupted()) {
                                 return; // the search runs off-thread; cancelled as the query moves
@@ -737,13 +699,10 @@ public class ABPEditorView extends View implements AnimDebugSource {
                     },
                     TypeHandle::getFriendlyName,
                     UIElementProvider.text(type -> Component.literal(type == null ? "---" : type.getFriendlyName()))));
-            // Public/private, in Unreal's sense: EXPOSED is what an AnimationBlueprintComponent may
-            // override on the instance, LOCAL is the graph's own business.
-            // ⚠️⚠️ Rebuilt afterwards, the same as the type row above. Scope decides whether every
-            // component carrying this blueprint offers an override row for the variable, so changing
-            // it changes another panel — and a setter that only writes the field left that panel
-            // showing the old answer until the author clicked something else, which reads as the
-            // scope not having taken.
+            // Public / private in Unreal's sense: EXPOSED is what an AnimationBlueprintComponent may override
+            // on the instance, LOCAL is the graph's own business. Rebuilt afterwards like the type row: scope
+            // decides whether components carrying this blueprint offer an override row, and a setter that
+            // only wrote the field left that panel showing the old answer, as if the scope had not taken.
             group.addConfigurator(new SelectorConfigurator<>(
                     "es.abp.variable.scope",
                     variable::getScope,
@@ -756,23 +715,18 @@ public class ABPEditorView extends View implements AnimDebugSource {
                     false,
                     List.of(VariableScope.EXPOSED, VariableScope.LOCAL),
                     EnumAccessor::getEnumDisplayKey));
-            // ⚠️ Offered whenever the type can actually carry a value across (doc 39 §7).
-            //
-            // ⚠️⚠️⚠️ <b>Not gated on the scope, and that gate was a real bug.</b> It used to be
-            // offered for EXPOSED variables only, on the reasoning that a local one is written by
-            // the Event Graph and a server runs no Event Graph. The reasoning is wrong and the
-            // shipped examples disprove it: the sword's {@code Armed} is written by a server-side
-            // script and read by the pose graph, so it is nobody's to edit from outside — LOCAL —
-            // and it is the one variable that MUST reach the other client. Scope says who may set a
-            // variable; replication says who needs to be told. They are different questions.
+            // Offered whenever the type can carry a value across (doc 39 §7), and not gated on the scope.
+            // Offering it for EXPOSED only, on the reasoning that a local variable is written by the Event
+            // Graph and a server runs none, was a bug: a LOCAL variable can be written by a server-side script
+            // and read by the pose graph, and then it must reach the other clients. Scope says who may set a
+            // variable; replication says who needs to be told.
             if (EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
                 group.addConfigurator(new BooleanConfigurator(
                                 "es.abp.variable.replicate",
                                 () -> blueprint.isReplicated(variable),
                                 value -> {
                                     blueprint.setReplicated(variable, value);
-                                    // same reason as the scope row: the tick is written into the projection
-                                    // every component reads, so the panel showing it has to be rebuilt
+                                    // as for the scope row: other panels read the tick, so rebuild
                                     deferredInspect = variable;
                                     revalidate();
                                 },
@@ -785,14 +739,12 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Right pane for an animation layer: its name and its input pose list — together, the
-     * signature another blueprint has to match to override this layer at runtime.
+     * Right pane for an animation layer: its name and input pose list — together the signature another blueprint has to
+     * match to override this layer at runtime.
      *
-     * <p>The inputs are one comma-separated row rather than a list widget with buttons. Two
-     * reasons: the codebase already edits list-shaped node data this way (the layered blend's
-     * branch filters), and a layer has one input pose in almost every real case, so a row that
-     * usually reads {@code In Pose} is the honest size for it. The commit is positional, so
-     * editing a name is a rename and the nodes referencing it follow.
+     * <p>The inputs are one comma-separated row rather than a list widget with buttons: a layer has one input pose in
+     * almost every real case, so a row that usually reads {@code In Pose} is the honest size for it. The commit is
+     * positional, so editing a name is a rename and the nodes referencing it follow.
      */
     public void inspectLayer(AbpLayer layer) {
         inspectDocument(IConfigurable.create(group -> {
@@ -824,9 +776,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * Fallback path for "variable → getter node": drops one in the middle of whatever graph the
-     * centre pane currently shows. The primary route is dragging the row onto the canvas
-     * ({@code ESAnimGraphView.onGraphViewDragPerform}).
+     * Fallback for "variable → getter node": drops one in the middle of the Main Anim Graph tab's current level. The
+     * primary route is dragging the row onto a canvas ({@code ESAnimGraphView.onGraphViewDragPerform}).
      */
     public void createGetterAtViewCenter(VariableDeclarationModelBase variable) {
         if (graphEditor.getCurrentView() instanceof ESAnimGraphView view) {

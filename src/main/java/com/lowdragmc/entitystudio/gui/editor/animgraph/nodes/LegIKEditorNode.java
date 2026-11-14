@@ -12,9 +12,9 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Leg IK</b> — Unreal's node of the same name: its Settings, and a <b>list of legs</b>, each a
- * row of {@link LegIKDefinition}'s fields. No pins of its own: every leg's goal is a bone in the
- * pose, which is the whole point of the node (doc 36 §3.1).
+ * Leg IK: Unreal's node of the same name, its Settings and a list of legs, each a row of {@link LegIKDefinition}'s
+ * fields. No pins of its own: every leg's goal is a bone in the pose, which is the whole point of the node (doc 36
+ * §3.1).
  *
  * <p>The legs travel as one String option of {@code ;}-separated rows, the way the Anim Dynamics
  * lists do, and are edited by the list in the Legs category. A row is titled by its FK foot bone.

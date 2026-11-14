@@ -9,21 +9,16 @@ import org.jetbrains.annotations.Nullable;
 /**
  * One row of the timeline.
  *
- * <p>The row set mirrors Unreal's Animation Sequence editor exactly, because that is what this
- * editor is for — <b>Notifies / Curves / Additive Layer Tracks</b>, each under a header row, and
- * <b>no row for the animation's own bone curves</b>. Unreal does not show those either:
- * {@code grep BoneAnimationTracks Editor/Persona/} returns nothing, and its three
- * {@code RefreshTracks()} implementations create no root for bone data
- * ({@code AnimModel_AnimSequenceBase.cpp:165-188}).
+ * <p>The row set mirrors Unreal's Animation Sequence editor — Notifies / Curves / Additive Layer
+ * Tracks, each under a header row — and, like Unreal's {@code RefreshTracks()}, has no row for the
+ * animation's own bone data. On purpose: a clip imported from a mocap export has a key on every
+ * joint on every frame, and drawing them is a wall of diamonds that tells the author nothing and
+ * lets them edit nothing useful. The base animation is made in Blender or Maya; this window is for
+ * what gets attached to it afterwards.
  *
- * <p>That absence is the whole correction this rewrite is about. A clip imported from a mocap
- * export has a key on every joint on every frame; drawing them is a wall of diamonds that tells the
- * author nothing and lets them edit nothing useful. The base animation is made in Blender or Maya.
- * This window is for what gets attached to it afterwards.
- *
- * <p>Tracks are <b>derived from the document on every rebuild</b>, never stored. They are cheap
- * value objects; the mutable per-row UI state lives in {@link ClipTrackUIState}, keyed by the
- * track's {@link #key()} so it survives the rebuild that a structural edit causes.
+ * <p>Tracks are derived from the document on every rebuild, never stored. They are cheap value
+ * objects; the mutable per-row UI state lives in {@link ClipTrackUIState}, keyed by the track's
+ * {@link #key()} so it survives the rebuild that a structural edit causes.
  */
 public interface ClipTrack {
 

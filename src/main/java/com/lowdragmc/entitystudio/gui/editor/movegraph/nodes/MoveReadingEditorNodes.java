@@ -22,26 +22,19 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>Reading the movement frame</b> — the only way an authored graph can ask about anything.
+ * Reading the movement frame: the only way an authored graph can ask about anything.
  *
- * <p>{@link MoveGraphContext} is the whole of what there is to read, and that is the purity
- * boundary made into data: a graph runs inside {@code MoveSolver.step}, which is replayed from a
- * snapshot on every correction, so it must have no way to reach a clock, a block or an entity. It
- * has none — these two nodes and the graph's own variables are its entire vocabulary.
+ * <p>{@link MoveGraphContext} is the whole of what there is to read, the purity boundary made into data: a graph runs
+ * inside {@code MoveSolver.step}, which is replayed from a snapshot on every correction, so it must have no way to
+ * reach a clock, a block or an entity. These two nodes and the graph's own variables are its entire vocabulary.
  *
- * <h2>⚠️ Two nodes rather than one, split by what comes out</h2>
+ * <p>Two nodes rather than one, split by what comes out (a number or a vector). One node whose output type changed
+ * with its setting would need dynamic ports, which in this toolkit re-order a node's pins and have caught this project
+ * out before, and a wire already drawn would be left attached to a pin of the wrong type.
  *
- * <p>Some readings are a number and some are a vector. One node whose output type changed with a
- * dropdown would need dynamic ports, which in this toolkit re-order a node's pins and have caught
- * this project out before; and a wire already drawn would be left attached to a pin of the wrong
- * type. Two nodes, each with a dropdown already filtered to the right width, cannot do either.
- *
- * <h2>⚠️ A dropdown, not a text field</h2>
- *
- * <p>The reading travels as its <b>name</b> (a slot index would break the day the layout gains a
- * slot — see {@code MoveGraphContext}), and a String option's generic row is free text.
- * {@code RuleResultEditorNode} records what that costs: a name typed slightly wrong parses to
- * nothing and falls back silently. So the row is a selector over the names that exist.
+ * <p>A picker, not a text field: the reading travels as its name (a slot index would break the day the layout gains
+ * a slot, see {@code MoveGraphContext}), and a String option's generic row is free text, where a name typed slightly
+ * wrong parses to nothing and falls back silently. So the row only offers the names that exist.
  */
 public final class MoveReadingEditorNodes {
 
@@ -62,11 +55,9 @@ public final class MoveReadingEditorNodes {
     /**
      * What the palette shows for a reading.
      *
-     * <p>⚠️⚠️ Half these names are <b>derived</b> — a movement block's fields become readings by
-     * being in its schema ({@code MoveGraphContext}), so nobody writes a lang key for them and a
-     * block a mod registers has none by construction. So: a key when there is one, and otherwise
-     * the field's own name made readable, which is a decent label for free and never a raw key on
-     * screen.
+     * <p>Half these names are derived: a movement block's fields become readings by being in its schema
+     * ({@code MoveGraphContext}), so nobody writes a lang key for them and a block a mod registers has none. So a key
+     * when there is one, and otherwise the field's own name made readable, never a raw key on screen.
      */
     private static String label(String reading) {
         String key = "es.move.reading." + reading;
@@ -106,14 +97,11 @@ public final class MoveReadingEditorNodes {
     }
 
     /**
-     * The option row both nodes share: a <b>searchable</b> picker over the names of the right width.
+     * The option row both nodes share: a searchable picker over the names of the right width.
      *
-     * <p>⚠️ Searchable rather than a dropdown because the list is <b>derived and open</b> — every
-     * field of every registered movement block is in it ({@code MoveGraphContext}), so it is already
-     * past forty entries and grows when anyone adds a block. Scrolling that to find "crouching" is
-     * not a way to author anything.
-     *
-     * <p>The search matches the label as well as the name, so typing "crouch" finds
+     * <p>Searchable rather than a dropdown because the list is derived and open: every field of every registered
+     * movement block is in it ({@code MoveGraphContext}), so it is already past forty entries and grows when anyone
+     * adds a block. The search matches the label as well as the name, so typing "crouch" finds
      * {@code es:character.crouching} without knowing which block it lives on.
      */
     private static void defineReading(IOptionDefinitionContext context, int width, String fallback) {
@@ -139,8 +127,8 @@ public final class MoveReadingEditorNodes {
     }
 
     /**
-     * ⚠️ Runs off the UI thread, so it checks for interruption: the query moves on while a worker
-     * is still walking the candidates.
+     * Runs off the UI thread, so it checks for interruption: the query moves on while a worker is still walking the
+     * candidates.
      */
     private static void matches(String word, int width, Consumer<String> handler) {
         String query = word.toLowerCase(Locale.ROOT);
@@ -158,9 +146,9 @@ public final class MoveReadingEditorNodes {
     /**
      * A number off the frame: elapsed, the body's speed, gravity, whether it is on the ground.
      *
-     * <p>⚠️ The readings about legs — grounded, the ticks in the air — answer <b>0</b> on a mover that has
-     * no {@code CharacterMoveBlock}. A flying sword has no legs, and a graph queued onto one must
-     * degrade rather than fail; a knockback does not care either way.
+     * <p>The readings about legs (grounded, the ticks in the air) answer 0 on a mover that has no
+     * {@code CharacterMoveBlock}: a flying sword has no legs, and a graph queued onto one must degrade rather than
+     * fail.
      */
     @NodeAttribute(name = "es.node.move.value", group = "move", graphTypes = MoveGraph.class)
     public static class Value extends AnimEditorNode {

@@ -24,10 +24,10 @@ import org.jetbrains.annotations.Nullable;
  * the concrete timeline view — Photon's {@code TimelineContext} in the same role, and the reason a
  * new kind of row is one class plus one registration rather than an edit to the host.
  *
- * <p><b>Times are seconds, not ticks.</b> Photon's timeline counts in Minecraft ticks because a
- * particle effect is authored against them; a clip's own unit is seconds all the way down
- * ({@code Clip.duration()}, {@code Track.times}, glTF), and converting at the edges would put a
- * rounding step between what the author drags and what the file records.
+ * <p>Times are seconds, not ticks. Photon counts in ticks because a particle effect is authored
+ * against them; a clip is seconds all the way down ({@code Clip.duration()}, {@code Track.times},
+ * glTF), and converting at the edges would put a rounding step between what the author drags and
+ * what the file records.
  */
 public interface ClipTimelineContext {
 
@@ -109,40 +109,33 @@ public interface ClipTimelineContext {
     void drawPlayhead(GuiGraphics graphics, float x, float y, float width, float height);
 
     /**
-     * Shows a selection rectangle over the <b>whole lane column</b>, in screen coordinates.
+     * Shows a selection rectangle over the whole lane column, in screen coordinates. Only draws: the
+     * selection itself stays the row's.
      *
-     * <p>⚠️ A row may not draw its own. An element's {@code overlayTexture} is painted outside the
-     * {@code overflow: hidden} scissor ({@code UIElement.drawInBackgroundInternal} calls
-     * {@code drawBackgroundOverlay} after {@code drawContents}, and the scissor lives inside the
-     * latter) — so a marquee dragged past the bottom of its own lane escaped the lane and was then
-     * painted over by every row underneath, which is what "在 notifies 拖拽选框还会被底下的 track
-     * 盖住" was. Handing it to the host puts it in the one overlay that is drawn after all of them,
-     * beside the playhead, which is where Photon draws its own.
-     *
-     * <p>The selection itself stays the row's: this only draws.
+     * <p>A row must not draw its own. An element's {@code overlayTexture} is painted outside the
+     * {@code overflow: hidden} scissor (LDLib2 draws the background overlay after
+     * {@code drawContents}, where the scissor lives), so a marquee dragged past its own lane escaped
+     * it and was painted over by every row underneath. The host draws it in the one overlay drawn
+     * after all rows, beside the playhead, as Photon does.
      */
     void setMarquee(float x0, float y0, float x1, float y1);
 
     void clearMarquee();
 
-    /** Where a dragged <b>playhead</b> lands: the nearest frame, or the raw time when {@code ctrl}. */
+    /** Where a dragged playhead lands: the nearest frame, or the raw time when {@code ctrl}. */
     float snap(float time, boolean ctrl);
 
     /**
-     * Where a dragged <b>key or notify</b> lands.
-     *
-     * <p>Frames first, because that is the unit an animator works in and what the ruler is labelled
-     * with — but also the playhead and time 0, the way Photon's {@code snapKeyTick} snaps to
-     * features rather than only to a grid. Ctrl turns all of it off.
+     * Where a dragged key or notify lands: frames first, the unit an animator works in and the ruler
+     * is labelled with, but also the playhead and time 0, the way Photon's {@code snapKeyTick} snaps
+     * to features rather than only to a grid. Ctrl turns all of it off.
      */
     float snapKeyTime(float time, boolean ctrl);
 
     /**
-     * The same, with some items excluded — the ones being dragged, which must not snap to where they
-     * already are. Photon passes the same kind of exclusion for the sub-clips it is resizing
-     * ({@code FXTimelineView.snapKeyTick(tick, ctrl, excludeSubClips)}), and for the same reason: a
-     * dragged item's own time is still in the candidate list, sitting right under the cursor, so
-     * without this it snaps to itself and will not move at all.
+     * The same, excluding the items being dragged: their own time is still a candidate, right under
+     * the cursor, so without this they snap to themselves and will not move. Photon's
+     * {@code snapKeyTick} takes the same kind of exclusion for the sub-clips it resizes.
      *
      * @param exclude {@link ClipDocument.Key} and {@link ClipDocument.NotifyItem} instances, by identity
      */
@@ -151,13 +144,13 @@ public interface ClipTimelineContext {
     // ------------------------------------------------------------------ history / preview
 
     /**
-     * Records an edit that has <b>not</b> been applied yet — the history executes it.
+     * Records an edit that has not been applied yet — the history executes it.
      * Use for structural changes (add / remove a notify, a curve, a key).
      */
     void pushEdit(String nameKey, Runnable doFn, Runnable undoFn);
 
     /**
-     * Records an edit that has <b>already</b> been applied — the history only remembers how to get
+     * Records an edit that has already been applied — the history only remembers how to get
      * back. Use after a drag, which mutates the model live so the author can see it.
      */
     void pushApplied(String nameKey, Runnable redo, Runnable undo);
@@ -212,19 +205,15 @@ public interface ClipTimelineContext {
 
     // ------------------------------------------------------------------ lane items
 
-    /**
-     * A lane child and how to re-lay it out when the time↔pixel mapping moves.
-     *
-     * <p>Registered elements are dropped on every rebuild.
-     */
+    /** A lane child and how to re-lay it out when the time↔pixel mapping moves. */
     record LaneItem(UIElement element, Runnable reposition) {}
 
     /**
      * Registers an absolutely-positioned lane child with its reposition callback.
      *
-     * <p><b>This is why a drag costs no rebuild.</b> Zoom, pan and a drag that mutates a time all
-     * re-run the same callbacks instead of tearing the tree down and building it again — which is
-     * also the only way the element under the cursor survives the drag it is in the middle of.
+     * <p>This is why a drag costs no rebuild: zoom, pan and a drag that mutates a time all re-run
+     * the callbacks instead of rebuilding the tree, which is also the only way the element under the
+     * cursor survives the drag it is in the middle of.
      *
      * <p>Every lane item registers here: a notify, a window, a section, a marker, and the keyframes
      * and tangent handles inside an expanded curve box. Registrations are dropped on every rebuild.
@@ -239,15 +228,15 @@ public interface ClipTimelineContext {
     void selectTrack(ClipTrack track);
 
     /**
-     * Makes a row the Delete target <b>without</b> highlighting it or clearing its sub-selection —
+     * Makes a row the Delete target without highlighting it or clearing its sub-selection —
      * used when what is really selected is an item inside it.
      */
     void setActiveTrack(@Nullable ClipTrack track);
 
     /**
-     * <b>A plain click on an item.</b> The row becomes the active one and every <i>other</i> row
-     * drops its selection: the timeline has one selection, not one per row, and a click that is
-     * not Ctrl or Shift replaces it — a section and a notify were never both "the selected thing".
+     * A plain click on an item: the row becomes the active one and every other row drops its
+     * selection. The timeline has one selection, not one per row, and a click without Ctrl or Shift
+     * replaces it — after a plain click a section and a notify are never both "the selected thing".
      */
     void selectItemIn(ClipTrack track);
 
@@ -286,12 +275,12 @@ public interface ClipTimelineContext {
     // ------------------------------------------------------------------ posing
 
     /**
-     * Key every bone the author has moved, at the playhead.
+     * Key every bone the author has moved, at the playhead — Unreal's
+     * {@code UAnimPreviewInstance::SetKey}.
      *
-     * <p>⚠️ There is no "record mode" here any more, and there was never one in Unreal. A bone is
-     * dragged whenever the author likes and stays where it was put; this is the button that turns
-     * that into keyframes ({@code UAnimPreviewInstance::SetKey}). The previous version made the
-     * author arm a toggle on this row first, and a drag outside it did nothing and said nothing.
+     * <p>No record mode, as Unreal has none: a bone is dragged whenever the author likes and stays
+     * where it was put; this turns that into keyframes. A record toggle armed on the row used to be
+     * required, and a drag without it did nothing and said nothing.
      *
      * @return how many joints were keyed
      */
@@ -305,8 +294,8 @@ public interface ClipTimelineContext {
     /**
      * A track key as a fragment of an element id.
      *
-     * <p>⚠️ Every character a key may carry that an id may not, in one place: there used to be two
-     * of these and they disagreed about {@code '.'}, so the same row answered to two different ids
+     * <p>Every character a key may carry that an id may not, in one place: there used to be two of
+     * these and they disagreed about {@code '.'}, so the same row answered to two different ids
      * depending on which file had built it.
      */
     static String safeKey(ClipTrack track) {

@@ -12,14 +12,13 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 
 /**
- * <b>The editor half of a skeletal control</b> — Unreal's {@code UAnimGraphNode_SkeletalControlBase}:
- * the {@code source} and {@code pose} pins, the alpha pin the input type asks for, and the
- * {@code Alpha} and {@code Performance} categories of the Inspector, for every node that extends
- * {@code SkeletalControlNode} in core. A node adds its own options, categories and bones and
- * nothing else.
+ * The editor half of a skeletal control, Unreal's {@code UAnimGraphNode_SkeletalControlBase}: the {@code source} and
+ * {@code pose} pins, the alpha pin the input type asks for, and the {@code Alpha} and {@code Performance} categories of
+ * the Inspector, for every node that extends {@code SkeletalControlNode} in core. A node adds its own options,
+ * categories and bones and nothing else.
  *
- * <p>The pins follow the input type and the Alpha category is the chosen type's rows — {@link AlphaRows}, which the
- * Blend node shares.
+ * <p>The pins follow the input type and the Alpha category is the chosen type's rows ({@link AlphaRows}, which the
+ * Blend node shares).
  */
 public abstract class SkeletalControlEditorNode extends AnimEditorNode {
 

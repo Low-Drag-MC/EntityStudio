@@ -26,23 +26,21 @@ import org.joml.Vector2f;
 
 /**
  * "Drag an animation asset into the graph" — the asset counterpart of {@link
- * com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes} (design intent: Unreal
- * drops a player node when you drag an animation asset onto an AnimGraph, and a whole state when
- * you drop it on a state machine — a clip gives a Sequence Player, a blend space a Blend Space
- * Player).
+ * com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes}. As in Unreal, dropping on an AnimGraph gives a
+ * player node (a clip a Sequence Player, a blend space a Blend Space Player) and dropping on a state machine a whole
+ * state.
  *
- * <p>Like the other structural helpers in this editor (Add State, Add State Machine) these mutate
- * the model outside the undo stack — a known v1 gap.
+ * <p>Like the other structural helpers in this editor (Add State, Add State Machine) these mutate the model outside the
+ * undo stack — a known gap.
  */
 public final class AnimAssetNodes {
 
     private AnimAssetNodes() {}
 
     /**
-     * Resolves a drag payload to a stored clip reference, or {@code null} when the payload is not
-     * a clip. Two shapes reach here: resource tiles that decode a fresh copy carry their path
-     * along in a {@link DraggedAsset} (the Source Model drawer), while a plain resource panel drags
-     * the library value itself, which reverse-maps by identity.
+     * Resolves a drag payload to a stored clip reference, or {@code null} when it is not a clip. Tiles that decode a
+     * fresh copy carry their path in a {@link DraggedAsset} (the Source Model drawer); a plain resource panel drags the
+     * library value itself, which reverse-maps by identity.
      */
     @Nullable
     public static String clipRefOf(@Nullable Object payload) {
@@ -67,11 +65,7 @@ public final class AnimAssetNodes {
         return null;
     }
 
-    /**
-     * Creates a Sequence Player playing {@code clipRef} at {@code position}. The node is titled
-     * after the clip, so a graph full of players reads as the animations it plays rather than as
-     * four rows of "Sequence Player".
-     */
+    /** Creates a Sequence Player playing {@code clipRef} at {@code position}, titled after the clip. */
     @Nullable
     public static NodeModel createSequencePlayer(GraphModel model, String clipRef, Vector2f position) {
         return createPlayer(model, SequencePlayerEditorNode.class, "clip", clipRef, position);
@@ -93,8 +87,7 @@ public final class AnimAssetNodes {
         GraphAuthoring.setOption(node, option, ref);
         String name = AssetLookup.displayName(ref);
         if (!name.isEmpty()) {
-            // the node is titled after the asset, so a graph full of players reads as the
-            // animations it plays rather than as four rows of "Sequence Player"
+            // so a graph full of players reads as the animations it plays, not as rows of "Sequence Player"
             node.setTitle(Component.literal(name));
         }
         return node;
@@ -126,7 +119,7 @@ public final class AnimAssetNodes {
         if (!name.isEmpty()) {
             state.setTitle(Component.literal(name));
         }
-        // body: player → the fixed Output Pose, i.e. exactly what the user would have wired by hand
+        // body: player → the fixed Output Pose, what the user would have wired by hand
         NodeModel player = blendSpace
                 ? createBlendSpacePlayer(body.graphModel, ref, new Vector2f(40, 0))
                 : createSequencePlayer(body.graphModel, ref, new Vector2f(40, 0));

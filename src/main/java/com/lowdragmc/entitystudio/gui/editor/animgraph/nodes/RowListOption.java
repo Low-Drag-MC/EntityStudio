@@ -7,27 +7,23 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * A node option holding a <b>list of rows</b>: the packed string on one side, parsed row objects on
- * the other, and a cache so the two only cross when the string actually changed.
+ * A node option holding a list of rows: the packed string on one side, parsed row objects on the other, and a cache so
+ * the two only cross when the string actually changed. Used by the row lists of Leg IK, Foot Placement, Stride
+ * Warping, Apply Limits, Spline IK and Orientation Warping; Anim Dynamics keeps its own caches and shares only
+ * {@link #parse} and {@link #pack}.
  *
- * <p>Six nodes carry a list like this — the legs of Leg IK and of Foot Placement, the feet of Stride
- * Warping, the limits of Apply Limits, the control points of Spline IK, the bodies and limits of
- * Anim Dynamics — and five of them had a verbatim copy of the same thirty lines. The sixth copy was
- * written this round, which is what made this worth extracting: the copies had already started to
- * differ in their comments while agreeing in their code.
- *
- * <p><b>Why the cache is not an optimization.</b> A configurator row edits the object it was handed;
- * if every {@code get()} parsed afresh, the object the row is editing would be replaced underneath
- * it between frames and the edit would land on a copy nobody reads. So while the packed string is
- * unchanged, {@code get()} must return the <i>same</i> objects, not equal ones.
+ * <p>The cache is not an optimization. A configurator row edits the object it was handed; if every {@code get()}
+ * parsed afresh, the object the row is editing would be replaced underneath it between frames and the edit would land
+ * on a copy nobody reads. So while the packed string is unchanged, {@code get()} must return the same objects, not
+ * equal ones.
  */
 public final class RowListOption<T> {
 
     /**
-     * The rows of a list travel as ONE string option, separated by {@code ;} — which no bone name
-     * and no number contains. A list option would read better and the toolkit has no type handle for
-     * one: its options are the scalars a pin can carry. The row format is already a codec
-     * ({@code AnimPhysSphericalLimit.write}), so this is the same text the compiler reads.
+     * The rows of a list travel as ONE string option, separated by {@code ;}, which no bone name and no number
+     * contains. A list option would read better, but the toolkit has no type handle for one: its options are the
+     * scalars a pin can carry. The row format is already a codec ({@code AnimPhysSphericalLimit.write}), so this is
+     * the same text the compiler reads.
      */
     public static final String SEPARATOR = ";";
 
@@ -46,7 +42,7 @@ public final class RowListOption<T> {
         this.write = write;
     }
 
-    /** ⚠️ The same objects while the option has not changed — see the class comment. */
+    /** The same objects while the option has not changed (see the class comment). */
     public List<T> get() {
         String packed = node.readStringOption(optionId, "");
         if (!packed.equals(cacheFor)) {
@@ -59,9 +55,9 @@ public final class RowListOption<T> {
     /**
      * Packs {@code rows} back into the option.
      *
-     * <p>Writes without re-defining the node ({@code setOptions}, not {@code writeOptions}): none of
-     * these lists changes the node's ports, and re-defining rebuilds the node element — which takes
-     * the keyboard away from the field being typed in.
+     * <p>Writes without re-defining the node ({@code setOptions}, not {@code writeOptions}): none of these lists
+     * changes the node's ports, and re-defining rebuilds the node element, which takes the keyboard away from the field
+     * being typed in.
      */
     public void set(List<T> rows) {
         cache = new ArrayList<>(rows);

@@ -8,14 +8,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What every panel of a timeline editor agrees on that is <b>not</b> part of the document: the
- * playhead, whether it is playing, how the timeline snaps, which notifies the preview just fired.
- * The clip editor's state extends this with the clip's own concerns; the montage editor's with
- * the montage's.
+ * What every panel of a timeline editor agrees on that is not part of the document: the playhead,
+ * whether it is playing, how the timeline snaps, which notifies the preview just fired. The clip
+ * editor's state extends this with the clip's own concerns; the montage editor's with the montage's.
  *
- * <p>Panels talk through this rather than to each other, so adding a panel does not mean wiring
- * it to the others. See {@code ClipEditorState} for why the timeline's <i>selection</i> is
- * deliberately not here.
+ * <p>Panels talk through this rather than to each other, so adding a panel does not mean wiring it
+ * to the others. The timeline's selection is deliberately not here ({@link ClipTrackUIState} says
+ * why).
  */
 public abstract class TimelineState {
 
@@ -56,9 +55,9 @@ public abstract class TimelineState {
      * The document's contents were replaced wholesale — undo, redo, a reload.
      *
      * <p>Separate from {@link #notifyChanged} because a panel built out of LDLib2 configurators has
-     * to be <i>rebuilt</i> to show values that changed behind its back, and rebuilding one on every
-     * ordinary edit would tear down the very text field the user is typing into. So an edit says
-     * "redraw" and only this says "your rows are stale".
+     * to be rebuilt to show values that changed behind its back, and rebuilding one on every ordinary
+     * edit would tear down the text field the user is typing into. So an edit says "redraw" and only
+     * this says "your rows are stale".
      */
     public void addReloadListener(Runnable listener) {
         reloadListeners.add(listener);
@@ -140,12 +139,10 @@ public abstract class TimelineState {
     /**
      * Notifies the preview has just fired, and the ticks of highlight each has left.
      *
-     * <p><b>The point of the whole notify lane.</b> A marker sitting at 0.42s tells an author where
-     * they put it; it does not tell them whether the character's foot is down at 0.42s. Lighting the
-     * marker at the moment the animation actually emits the event is the only thing that answers
-     * that, and it is what Persona's preview does. The event comes from the preview's notify
-     * listener, which routes it through the same collection rule the graph obeys in the world,
-     * rather than a second guess made in the UI.
+     * <p>A marker at 0.42s tells an author where they put it, not whether the foot is down at 0.42s;
+     * lighting it when the animation actually emits the event answers that, as Persona's preview
+     * does. The event comes from the preview's notify listener, through the same collection rule the
+     * graph obeys in the world, rather than a second guess made in the UI.
      */
     private final Map<ClipDocument.NotifyItem, Integer> firing = new IdentityHashMap<>();
 

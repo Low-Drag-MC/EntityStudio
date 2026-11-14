@@ -14,9 +14,8 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
 /**
- * <b>Modify Bone</b> — Unreal's node of the same name: three vector pins and, for each, a mode and
- * a space in the Inspector, under Unreal's three categories. The bone is a Details row and the
- * title names it.
+ * Modify Bone: Unreal's node of the same name, three vector pins and, for each, a mode and a space in the Inspector,
+ * under Unreal's three categories. The bone is a Details row and the title names it.
  *
  * <p>Every mode starts at {@code Ignore}, as Unreal's does: a freshly placed node changes nothing
  * until a channel is switched on, so wiring one in cannot move a bone by accident.

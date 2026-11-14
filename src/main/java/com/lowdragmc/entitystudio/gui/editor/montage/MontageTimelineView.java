@@ -9,10 +9,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The montage editor's timeline: {@link TimelineView} with the montage's rows, in Persona's order
- * ({@code FAnimModel_AnimMontage::RefreshTracks}) — the <b>Montage</b> root holding the section row
- * and one row per slot, then <b>Notifies</b>, then Persona's third root <b>Curves</b> — a montage
- * carries named curves of its own ({@code UAnimSequenceBase::RawCurveData}, doc 24 §4.14), authored
- * against this timeline and edited in the clip editor's own curve box.
+ * ({@code FAnimModel_AnimMontage::RefreshTracks}) — the Montage root holding the section row and one
+ * row per slot, then Notifies, then Curves.
  */
 public class MontageTimelineView extends TimelineView {
 
@@ -56,11 +54,10 @@ public class MontageTimelineView extends TimelineView {
                 notifyLanes,
                 writable() ? () -> NotifyTrackEditor.INSTANCE.addTrack(this) : null));
 
-        // ⚠️ A montage has curves of its own — it inherits RawCurveData from UAnimSequenceBase, and
-        // Persona shows the same Curves track here as on a sequence. They are not the segments'
-        // curves: those belong to the clips and are edited in the clip editor, while these are
-        // authored against THIS timeline and win where the names collide (FBlendedCurve::Combine —
-        // see SlotNode).
+        // a montage has curves of its own: it inherits RawCurveData from UAnimSequenceBase, and
+        // Persona shows the same Curves track here as on a sequence (doc 24 §4.14). Not the segments'
+        // curves, which belong to the clips: these are authored against this timeline and win where
+        // the names collide (FBlendedCurve::Combine — see SlotNode)
         List<ClipTrack> curveRows = new ArrayList<>();
         for (var curve : document.curves()) {
             curveRows.add(new CurveTrack(curve));
@@ -92,8 +89,8 @@ public class MontageTimelineView extends TimelineView {
                 consider(best, raw, tolerance, section.time());
             }
         }
-        // and the montage's own curve keys, the way a clip timeline offers its curves' — a notify
-        // an author lines up with a curve key is the whole reason both rows are on one timeline
+        // and the montage's own curve keys, as a clip timeline offers its curves': lining a notify up
+        // with a curve key is why both rows are on one timeline
         for (var curve : montageState.document.curves()) {
             considerKeys(best, raw, tolerance, curve, exclude);
         }

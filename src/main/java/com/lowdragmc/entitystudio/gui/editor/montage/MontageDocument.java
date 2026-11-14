@@ -32,13 +32,13 @@ import org.jetbrains.annotations.Nullable;
  * every method leaves the document in the state the Persona editor would leave it in, and
  * {@link #toAsset()} therefore never has anything to correct:
  * <ul>
- *   <li><b>Segments never have gaps</b> — every segment edit ends in {@link #collapse}
+ *   <li>Segments never have gaps — every segment edit ends in {@link #collapse}
  *       ({@code FAnimTrack::CollapseAnimSegments}): sorted by start, the first at 0, each butted
  *       against the end of the one before. Dragging one past its neighbour reorders them.</li>
- *   <li><b>The length is derived</b>: the furthest segment end across every slot. Sections and
- *       notifies past it are clamped by {@link #toAsset()}, not refused here.</li>
- *   <li><b>Sections</b>: sorted by time, the first at 0, names unique, the last never deleted,
- *       deleting one unlinks it, renaming one <i>relinks</i> it (§9-13).</li>
+ *   <li>The length is derived: the furthest segment end across every slot. Sections and notifies
+ *       past it are clamped by {@link #toAsset()}, not refused here.</li>
+ *   <li>Sections: sorted by time, the first at 0, names unique, the last never deleted, deleting
+ *       one unlinks it, renaming one relinks it (§9-13).</li>
  * </ul>
  *
  * <p>Segments, slots and sections are mutable objects rather than records so the timeline can
@@ -48,8 +48,8 @@ import org.jetbrains.annotations.Nullable;
 public final class MontageDocument extends KeyedDocument implements NotifyDocument {
 
     public static final String EDITOR_TAG = "esEditor";
-    // ⚠️ TIME_EPSILON is KeyedDocument's — inherited, not redeclared. Two constants of the same
-    // name and the same value in a class and its base is where a later drift starts.
+    // TIME_EPSILON is KeyedDocument's, inherited rather than redeclared: two constants of one name
+    // and value in a class and its base is where a later drift starts
 
     // ------------------------------------------------------------------ nested types
 
@@ -253,7 +253,7 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
 
     /**
      * The immutable asset this document currently describes. Cached: the same document at the
-     * same {@link #version()} hands back the <b>same instance</b>, which is what lets the preview
+     * same {@link #version()} hands back the same instance, which is what lets the preview
      * tell "did anything change" with an identity comparison.
      */
     public Montage toAsset() {
@@ -571,9 +571,9 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
     }
 
     /**
-     * A drag: the requested start, then the collapse decides the order. ⚠️ Not clamped before the
-     * sort — a block dragged left of the first one asks for a negative start, and that is exactly
-     * what puts it first; the collapse pins it to 0 afterwards.
+     * A drag: the requested start, then the collapse decides the order. Not clamped before the sort:
+     * a block dragged left of the first one asks for a negative start, which is what puts it first;
+     * the collapse pins it to 0 afterwards.
      */
     public void moveSegment(Segment segment, float startPos) {
         Slot slot = slotOf(segment);
@@ -651,11 +651,10 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
      * {@code FAnimModel_AnimMontage::ClampToEndTime}: sections and notifies past the new end are
      * pulled back to it.
      *
-     * <p>⚠️ Done <b>here</b>, when the length changes, and not left to {@link Montage}'s
-     * constructor. The constructor clamps too — it has to, an asset cannot describe something
-     * after its own end — but it is only reached on the way to disk, so a montage whose segments
-     * got shorter would go on showing a section at 1.5 s in a 1 s montage and then silently
-     * rewrite it to 1 s the moment the author pressed Save.
+     * <p>Done here, when the length changes, and not left to {@link Montage}'s constructor. The
+     * constructor clamps too (an asset cannot describe something after its own end), but it is only
+     * reached on the way to disk, so a montage whose segments got shorter would go on showing a
+     * section at 1.5 s in a 1 s montage and then silently rewrite it to 1 s on Save.
      */
     private void clampToLength() {
         float end = duration();
@@ -664,10 +663,10 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
                 section.time = end;
             }
         }
-        // ⚠️ Over a copy: move() re-sorts the live list, and the second notify past the end would
-        // have been the iterator's ConcurrentModificationException. A state is pulled back whole
-        // where it fits rather than pinned to the end with no duration left — that would make it
-        // a point (BEGIN and no END), the same rule Montage's constructor keeps on the way to disk.
+        // over a copy: move() re-sorts the live list, and the second notify past the end would throw
+        // ConcurrentModificationException. A state is pulled back whole where it fits rather than
+        // pinned to the end with no duration left, which would make it a point (BEGIN and no END) —
+        // the rule Montage's constructor keeps on the way to disk
         for (ClipDocument.NotifyItem notify : List.copyOf(notifyLanes.notifies())) {
             float span = Math.min(notify.duration(), end);
             if (notify.time() > end - span) {
@@ -721,10 +720,10 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
                 new Section(unique, Math.max(0f, Math.min(time, Math.max(0f, duration()))), MontageSection.NONE);
         sections.add(section);
         ensureStartingSection();
-        // ⚠️ The section BEFORE this one in time, which is what an author inserting one in the
-        // middle means. Unreal links the array-previous entry, and its array is in insertion
-        // order; ours is kept sorted, so "the last element" is the latest in time — linking that
-        // one makes playback jump backwards from the end of the montage to the new section.
+        // the section before this one in time, which is what an author inserting one in the middle
+        // means. Unreal links the array-previous entry of an insertion-ordered array; ours is kept
+        // sorted, so its last element is the latest in time, and linking that one would make
+        // playback jump backwards from the end of the montage to the new section
         int index = sections.indexOf(section);
         if (index > 0) {
             Section previous = sections.get(index - 1);
@@ -766,7 +765,7 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
         touch();
     }
 
-    /** Renames and <b>relinks</b>: every {@code next} that named the old name names the new one. */
+    /** Renames and relinks: every {@code next} that named the old name names the new one. */
     public boolean renameSection(Section section, String name) {
         if (name == null || name.isEmpty() || name.equals(section.name) || sectionNamed(name) != null) {
             return false;
@@ -821,7 +820,7 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
         }
     }
 
-    /** Wholesale, from an undo snapshot: {@code {name, time, next}} triples. */
+    /** Wholesale, from an undo snapshot: {@code {name, next}} pairs and their times. */
     public void replaceSections(List<String[]> names, List<Float> times) {
         sections.clear();
         for (int i = 0; i < names.size(); i++) {
@@ -876,8 +875,8 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
         syncGroup = other.syncGroup;
         syncSlotIndex = other.syncSlotIndex;
         notifyLanes.copyFrom(other.notifyLanes);
-        // ⚠️ The curves as well, or an undo would put everything else back and leave a curve edit
-        // standing: the rows sit in the same timeline and go into the same history entry.
+        // the curves as well, or an undo would put everything else back and leave a curve edit
+        // standing: the rows sit in the same timeline and go into the same history entry
         curves().clear();
         curves().addAll(other.curves());
         previewSubject = other.previewSubject;
@@ -886,7 +885,7 @@ public final class MontageDocument extends KeyedDocument implements NotifyDocume
         touch();
     }
 
-    /** What the runtime never reads: the preview subject, rig and slot, and an empty notify lane the author added. */
+    /** What the runtime never reads: the preview subject, rig and slot. */
     private CompoundTag editorSegment() {
         CompoundTag tag = new CompoundTag();
         previewSubject.write(tag);

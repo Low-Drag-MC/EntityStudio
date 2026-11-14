@@ -20,20 +20,15 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Additive Layer Tracks — Unreal's third timeline column, and the only place this editor writes bone
- * data at all.
+ * Additive Layer Tracks — Unreal's third timeline root, and the only place this editor writes bone data.
  *
- * <p>Two levels, exactly as Unreal nests them: a <b>joint</b> row
- * ({@code FAnimTimelineTrack_TransformCurve}) holding up to nine curves, opening into three
- * <b>axis</b> rows ({@code FAnimTimelineTrack_VectorCurve}) for translation, rotation and scale —
- * and the joint row's nine curves are literally
- * {@code Translation.X/Y/Z, Rotation.Roll/Pitch/Yaw, Scale.X/Y/Z}, coloured red/green/blue by index
- * ({@code AnimTimelineTrack_TransformCurve.cpp:29-49}).
+ * <p>Two levels, as Unreal nests them: a joint row ({@code FAnimTimelineTrack_TransformCurve}) holding up to nine
+ * curves, opening into three axis rows ({@code FAnimTimelineTrack_VectorCurve}) for translation, rotation and scale.
+ * The nine are {@code Translation.X/Y/Z, Rotation.Roll/Pitch/Yaw, Scale.X/Y/Z}, coloured red/green/blue by index, as
+ * in Unreal.
  *
- * <p>⚠️ <b>Editor-only.</b> Unreal's {@code FTransformCurve} is {@code WITH_EDITORONLY_DATA} and its
- * comment says why: <i>"TransformCurves are used to edit additive animation in editor"</i>
- * ({@code AnimCurveTypes.h:1068-1077}). Nothing at runtime evaluates one; it is baked into the
- * animation the game plays. Ours is the same — see
+ * <p>Editor-only: Unreal's {@code FTransformCurve} is {@code WITH_EDITORONLY_DATA} ("used to edit additive animation
+ * in editor"); nothing at runtime evaluates one, it is baked into the animation the game plays. Ours too — see
  * {@link com.lowdragmc.entitystudio.gui.editor.clip.AdditiveBake}.
  */
 public final class AdditiveTrackEditor {
@@ -86,11 +81,10 @@ public final class AdditiveTrackEditor {
     // ------------------------------------------------------------------ the joint row
 
     /**
-     * A corrected joint: nine curves drawn, three child rows to edit them in, and the record button.
+     * A corrected joint: nine curves drawn, three child rows to edit them in.
      *
-     * <p>Not curve-box-expandable — its expand toggle shows the three axis rows, which is where the
-     * graphs live. Unreal does the same: {@code ShowCurves()} is documented as <i>"by default, hide
-     * curves in parent tracks when children are expanded"</i> ({@code AnimTimelineTrack_Curve.h:52}).
+     * <p>Not curve-box-expandable: its expand toggle shows the three axis rows, where the graphs live. Unreal's
+     * {@code ShowCurves()} likewise hides curves in parent tracks when children are expanded.
      */
     public static final class Joint extends CurveRowEditor {
 
@@ -116,11 +110,9 @@ public final class AdditiveTrackEditor {
         }
 
         /**
-         * "Select this bone" and "remove its correction".
-         *
-         * <p>⚠️ There is no record toggle here any more. Keying is a <b>button in the viewport</b>
-         * (Unreal's Key), not a mode armed on a timeline row, and a bone is dragged whenever the
-         * author likes. The toggle that used to live here made a drag do nothing until it was found.
+         * The remove button. No record toggle: keying is a button in the viewport (Unreal's Key), not a mode armed on
+         * a row, and a bone is dragged whenever the author likes. The toggle that used to be here made a drag do
+         * nothing until it was found.
          */
         @Override
         @Nullable
@@ -233,10 +225,10 @@ public final class AdditiveTrackEditor {
     /**
      * Opens an empty correction on a joint — the "+" on the Additive Layer Tracks group.
      *
-     * <p>Empty, deliberately. The previous version wrote three keys the moment you pressed it, which
-     * pinned all three axis sets for the whole clip before the author had touched anything. An empty
-     * row costs nothing ({@link ClipDocument#sourceAsset()} skips a channel with no keys) and is what
-     * the record button then fills.
+     * <p>Empty on purpose: writing three keys on press pinned all three axis sets for the whole clip before the
+     * author had touched anything. An empty row costs nothing (the bake,
+     * {@link com.lowdragmc.entitystudio.gui.editor.clip.AdditiveBake#bake}, skips a channel with no keys) and is what
+     * keying then fills.
      */
     public static void addJoint(ClipTimelineContext ctx, @Nullable String jointName) {
         if (!ctx.writable() || jointName == null || jointName.isEmpty()) {

@@ -47,41 +47,27 @@ import org.joml.Vector3f;
 /**
  * The blueprint's own preview viewport — Unreal Persona's Preview Scene, one per open document.
  *
- * <p>It owns everything: its own {@link ESObject} tree (built from the blueprint's
- * {@code previewSubject} — a Source Model or a Prefab — via {@link PreviewRig}), its own
- * {@link AnimationBlueprintComponent} driving that tree from the <b>live, unsaved</b> document,
- * and its own transport. It reads nothing from the currently open prefab.
+ * <p>It owns everything: its own {@link ESObject} tree (built from the blueprint's {@code previewSubject} via
+ * {@link PreviewRig}), its own {@link AnimationBlueprintComponent} driving that tree from the live, unsaved document,
+ * and its own transport. It reads nothing from the open prefab: borrowing a prefab object that referenced this asset
+ * left the model and skeleton to whatever prefab was open, and no preview without one. It is live regardless of the
+ * Scene's play state.
  *
- * <p>That independence is the point. The previous version borrowed a prefab object that happened
- * to reference this asset, which meant the answer to "what model and skeleton does the preview
- * use?" was "whatever the open prefab decided" — and no prefab meant no preview at all. Now the
- * blueprint answers it, and the preview is live regardless of the Scene's own play state.
+ * <p>The same viewport as the clip and montage editors: a {@link SceneEditor} with its projection selector, the shared
+ * ground grid and view axes, and the tree shown through {@link PrefabSceneAdapter}, which also advances it once per
+ * drawn frame. No transform gizmo: a blueprint's preview is a body to look at, not a rig to pose.
  *
- * <h2>The same viewport as the clip and montage editors</h2>
- *
- * <p>A {@link SceneEditor} with its projection selector (perspective / orthographic), the shared
- * ground grid and view axes, and the tree shown through {@link PrefabSceneAdapter} — which is also
- * what advances it, once per drawn frame. Its own gizmo bar is off: a blueprint's preview is a body
- * to look at, not a rig to pose. Before this the panel drew a hand-rolled {@code Scene} of its own,
- * with no projection switch and a transport of three words.
- *
- * <h2>Root motion</h2>
- *
- * <p>Persona's "Process Root Motion", the same three modes as the clip and montage editors and the
- * same default — <b>Loop and Reset</b> ({@code DebugSkelMeshComponent.cpp}: the requested mode from
- * the start). The graph's own root motion mode decides what is extracted; this only decides whether
- * the body consumes it: Ignore pins it (the driver's {@code setPreviewInPlace}), Loop lets it walk,
- * Loop and Reset walks and comes home when the animation loops. A graph has no loop of its own to
- * notice, so the owner may hand one in ({@link #setLoopPhase}) — the blend space editor does, with
- * its samples' shared phase — and otherwise the body comes home on restart.
+ * <p>Root motion: Persona's "Process Root Motion", the clip and montage editors' three modes with Persona's default,
+ * Loop and Reset. The graph's root motion mode decides what is extracted; this only decides whether the body consumes
+ * it: Ignore pins it (the driver's {@code setPreviewInPlace}), Loop lets it walk, Loop and Reset walks and comes home
+ * when the animation loops. A graph has no loop of its own to notice, so the owner may hand one in
+ * ({@link #setLoopPhase}, as the blend space editor does); otherwise the body comes home on restart.
  */
 public class AnimPreviewPanel extends UIElement {
 
     /**
-     * No subject can print like this, so the first tick always builds — including for none.
-     *
-     * <p>⚠️ Written as an escape, not as the character. A raw NUL byte compiles and runs correctly
-     * and makes the whole source file <b>binary</b> to git, grep and every diff viewer.
+     * No subject prints like this, so the first tick always builds, including for none. Written as an escape: a raw NUL
+     * byte compiles fine and makes the whole source file binary to git, grep and every diff viewer.
      */
     private static final String NEVER_BUILT = "\0";
 
@@ -137,18 +123,17 @@ public class AnimPreviewPanel extends UIElement {
     }
 
     /**
-     * @param withTransport false for a viewport whose subject does not play — the blend profile
-     *                      editor judges a mask against the reference pose, and a transport there
-     *                      is a row of buttons that can only do nothing.
+     * @param withTransport false for a viewport whose subject does not play (the blend profile editor judges a mask
+     *                      against the reference pose)
      */
     public AnimPreviewPanel(AnimationBlueprint blueprint, boolean withTransport) {
         this(blueprint, withTransport, "es_abp_view_options");
     }
 
     /**
-     * @param viewOptionsId what to call the View button, for an editor that opens this viewport
-     *                      <b>beside</b> a blueprint's own — the skeleton editor does, and two
-     *                      buttons under one name is a UI test aiming at whichever it finds first.
+     * @param viewOptionsId the View button's id, for an editor that opens this viewport beside a blueprint's own (the
+     *                      skeleton editor does): two buttons under one id is a UI test aiming at whichever it finds
+     *                      first
      */
     public AnimPreviewPanel(AnimationBlueprint blueprint, boolean withTransport, String viewOptionsId) {
         this.blueprint = blueprint;
@@ -168,13 +153,13 @@ public class AnimPreviewPanel extends UIElement {
             layout.widthPercent(100);
             layout.flex(1);
         });
-        // Photon's particle manager on the level BEFORE createScene copies it into the renderer;
+        // Photon's particle manager goes on the level before createScene copies it into the renderer;
         // an effect notify the blueprint crosses plays into it (PreviewPhotonFx)
         TrackedDummyWorld level = new TrackedDummyWorld();
         effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
-        // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
-        // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
+        // before, never after: Scene.createScene has claimed the after-slot for the pass that draws and
+        // advances every scene object (see ClipPreviewPanel)
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
         // one invisible block so the world pass runs at all; see ClipPreviewPanel
         sceneEditor.scene.setRenderedCore(List.of(new BlockPos(0, -1, 0)));
@@ -185,16 +170,15 @@ public class AnimPreviewPanel extends UIElement {
             // a viewport that does not play has no root motion to process either
             sceneEditor.topBar.addChild(rootMotionProcessSelector());
         }
-        // ⚠️ Whatever the transport says: a viewport that does not play still costs what it costs,
-        // and the skeleton editor — the one built without a transport — is a viewport an author opens
-        // precisely to look at a body. The clip and montage editors carry the same entry.
-        // and Persona's Floor: the ground the grid draws and a Foot Placement stands on
+        // Persona's Floor (the ground the grid draws and a Foot Placement stands on) and the statistics,
+        // with or without a transport: a viewport that does not play still costs what it costs, and the
+        // skeleton editor's, built without one, is opened precisely to look at a body. The clip and
+        // montage editors carry the same menu.
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(
                 viewOptionsId, "es.preview.options", List.of(PreviewFloor.option(), PreviewStatsOverlay.option())));
         ViewAxes.attachTo(sceneEditor.scene);
-        // ⚠️ The same menu the prefab viewport has, because this is the viewport a physics chain is
-        // actually tuned in: a gizmo an author cannot switch on where they are looking is one they
-        // will conclude does not exist.
+        // the prefab viewport's gizmo menu too: this is where a physics chain is tuned, and a gizmo that
+        // cannot be switched on where the author is looking seems not to exist
         var gizmos = GizmoOptions.button();
         if (gizmos != null) {
             sceneEditor.topBar.addChild(gizmos);
@@ -204,8 +188,8 @@ public class AnimPreviewPanel extends UIElement {
                 sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewPhotonFx),
                 PreviewStatsOverlay::isShown);
-        // no Hierarchy here, so nothing is ever the selected object — draw the gizmos that are
-        // switched on rather than none of them, see PrefabSceneAdapter.setSelectionDriven
+        // no Hierarchy here, so nothing is ever selected: draw the gizmos that are switched on rather than
+        // none (PrefabSceneAdapter.setSelectionDriven)
         adapter.setSelectionDriven(false);
         addChild(sceneEditor);
         if (withTransport) {
@@ -326,18 +310,17 @@ public class AnimPreviewPanel extends UIElement {
             watchLoop(current);
         }
         if (adapter != null) {
-            // structure changes register scene objects into the very map the scene iterates while
-            // rendering, so the mirror is reconciled on the UI tick and never mid-frame
+            // structure changes register scene objects into the map the scene iterates while rendering,
+            // so the mirror is reconciled on the UI tick, never mid-frame
             adapter.syncStructure();
         }
         ESObject root = previewRoot();
         if (root != null) {
-            // NOTE: the tree is advanced per FRAME by the adapter, from the scene's render pass —
-            // not here. This callback is the UI tick (20 Hz), and evaluating the pose at 20 Hz while
-            // the viewport redraws at the monitor's rate is visibly stepped.
-            // Re-arm whenever the tree grows: the bone objects the framing measures are mirrored
-            // from the pose and only appear once the graph has resolved, which is a retry cooldown
-            // away — a fixed countdown framed on an empty tree and zoomed to 1.5.
+            // The tree is advanced per frame by the adapter, from the scene's render pass, not here: this is
+            // the 20 Hz UI tick, and a pose evaluated at 20 Hz in a viewport redrawn at the monitor's rate is
+            // visibly stepped.
+            // Re-arm the framing whenever the tree grows: the bone objects it measures are mirrored from the
+            // pose and only appear once the graph has resolved, so a fixed countdown framed an empty tree.
             int[] count = {0};
             root.forEachInSubtree(object -> count[0]++);
             if (count[0] != lastObjectCount) {
@@ -350,7 +333,10 @@ public class AnimPreviewPanel extends UIElement {
         }
     }
 
-    /** Tells the driver the current mode, and goes home when it changed — Persona resets the root transform on a mode change too. */
+    /**
+     * Tells the driver the current mode, and goes home when it changed — Persona resets the root transform on a mode
+     * change too.
+     */
     private void applyRootMotionProcess(AnimationBlueprintComponent current) {
         if (rootMotionProcess == appliedProcess) {
             return;
@@ -389,10 +375,9 @@ public class AnimPreviewPanel extends UIElement {
     }
 
     private void rebuildPreview(PreviewSubject subject) {
-        // ⚠️ Told, not dropped. Assigning null over the old tree frees nothing a component can
-        // notice: no onDisable, no onDestroy, and a PoseSourceComponent that never hands its bones
-        // back — so every change of subject left the previous rig frozen on a pose nothing would
-        // ever evaluate again.
+        // Told, not dropped: assigning null over the old tree frees nothing a component can notice (no
+        // onDisable, no onDestroy, a PoseSourceComponent that never hands its bones back), which left the
+        // previous rig frozen on a pose nothing would evaluate again.
         if (previewTree != null) {
             previewTree.destroy();
         }
@@ -404,22 +389,21 @@ public class AnimPreviewPanel extends UIElement {
         if (adapter != null) {
             adapter.show(null);
         }
-        // The subject whole — every mesh a source imported, or the prefab as assembled — on its own
-        // rig, or the Target Skeleton when the blueprint names one: that is what the field is for,
-        // and blank falls back to the subject's own rig. One builder for every animation editor.
+        // The subject whole (every mesh a source imported, or the prefab as assembled) on the Target
+        // Skeleton when the blueprint names one, else its own rig. One builder for every animation editor.
         PreviewRig.Built built = PreviewRig.build(subject, blueprint.targetSkeleton(), () -> true);
         if (built == null) {
             return;
         }
-        // The subject brings its own pose source — an import's single-clip component, a prefab's
-        // blueprint component — and in THIS viewport that component is a rival: the blueprint under
-        // edit is the subject, and one object may carry only one pose source. So the driver TAKES
-        // ITS PLACE, and its rig with it — re-bound by name when the Target Skeleton is another rig.
+        // The subject brings its own pose source (an import's single-clip component, a prefab's blueprint
+        // component), a rival here: the blueprint under edit is what plays, and one object may carry only
+        // one pose source. So the driver takes its place and its rig, re-bound by name when the Target
+        // Skeleton is another rig.
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
         if (component.physicsAssetRef().isEmpty() && subject.kind() == PreviewSubject.Kind.SOURCE_MODEL) {
-            // UE's preview mesh brings its physics asset, so a Rigid Body node simulates the moment it is placed; a
-            // model
-            // has no field for one here, so it is the asset made to preview this model (its editor's record), if any
+            // UE's preview mesh brings its physics asset, so a Rigid Body node simulates the moment it is placed;
+            // a model has no field for one here, so it is the asset made to preview this model (its editor's
+            // record), if any
             component.setPhysicsAssetRef(AssetRef.of(physicsAssetOf(subject)));
         }
         component.putNotifyService(PreviewPhotonFx.class, effects);
@@ -433,8 +417,7 @@ public class AnimPreviewPanel extends UIElement {
         component.setPreviewInPlace(
                 appliedProcess == RootMotionPreview.Process.IGNORE); // before the first compile: the mode is baked in
         component.setLiveIr(this::translateLive);
-        // the Event Graph is not in the IR — without this the preview would follow pose-graph
-        // edits instantly and Event Graph edits never
+        // the Event Graph is not in the IR; without this the preview would never follow its edits
         component.setLiveEventGraph(this::serializeLiveEventGraph);
         // the floor under the feet follows the View menu's Floor, frame by frame
         component.setPreviewGround(PreviewFloor::probe);
@@ -447,16 +430,15 @@ public class AnimPreviewPanel extends UIElement {
             adapter.show(built.tree());
         }
         if (onDriverBuilt != null) {
-            // before the first frame resolves the graph: anything the owner has to teach the
-            // component (extra asset resolvers, for one) has to be in place by then, or the first
-            // compile silently binds without it
+            // before the first frame resolves the graph: anything the owner teaches the component (extra
+            // asset resolvers, say) must be in place by then, or the first compile silently binds without it
             onDriverBuilt.accept(component);
         }
     }
 
     /**
-     * The physics asset whose editor previews {@code subject} — the first the library lists — else the one made with the
-     * model on import, or {@code ""}.
+     * The physics asset whose editor previews {@code subject} — the first the library lists — else the one made with
+     * the model on import, or {@code ""}.
      */
     private static String physicsAssetOf(PreviewSubject subject) {
         for (var entry : AssetLookup.listRefs(PhysicsAssetResource.INSTANCE)) {
@@ -468,7 +450,7 @@ public class AnimPreviewPanel extends UIElement {
         return ImportPhysics.madeWith(subject.sourceRef());
     }
 
-    /** The wireframe ground plane and the owner's overlay, inside the scene's render pass. */
+    /** The wireframe ground plane, inside the scene's render pass (the owner's overlay goes through the adapter). */
     private void drawGrid() {
         if (sceneEditor == null || !PreviewFloor.isShown()) {
             return;
@@ -479,9 +461,8 @@ public class AnimPreviewPanel extends UIElement {
     }
 
     /**
-     * The IR the open (unsaved) document currently translates to, or null when it does not
-     * translate — a half-built graph is normal while editing, and the component keeps its last good
-     * instance rather than blanking the preview.
+     * The IR the open, unsaved document translates to, or null when it does not — a half-built graph is normal while
+     * editing, and the component keeps its last good instance rather than blanking the preview.
      */
     @Nullable
     private CompoundTag translateLive() {
@@ -493,11 +474,8 @@ public class AnimPreviewPanel extends UIElement {
     }
 
     /**
-     * The open document's Event Graph, serialised — what the preview actually runs.
-     *
-     * <p>The graph model rather than any compiled form, because there is no compiled form: the Event
-     * Graph is a KilaGraph blueprint and KilaGraph's interpreter walks the model. Serialising it is
-     * also what makes the change detectable — an equal tag means nothing moved.
+     * The open document's Event Graph, serialized — what the preview runs. The model, since there is no compiled form
+     * (KilaGraph's interpreter walks the model); an equal tag means nothing changed.
      */
     @Nullable
     private CompoundTag serializeLiveEventGraph() {
@@ -508,23 +486,16 @@ public class AnimPreviewPanel extends UIElement {
         }
     }
 
-    /**
-     * Called with each freshly built driver, before it compiles. The blend space editor uses this to
-     * attach its live asset resolver.
-     */
+    /** Called with each freshly built driver, before it compiles; the blend space editor attaches its resolver here. */
     public AnimPreviewPanel setOnDriverBuilt(@Nullable Consumer<AnimationBlueprintComponent> onDriverBuilt) {
         this.onDriverBuilt = onDriverBuilt;
         return this;
     }
 
     /**
-     * Gives this viewport's private tree back, for a document that is closing.
-     *
-     * <p>⚠️ <b>Told, not dropped</b> — the same rule {@link #rebuildPreview} already follows when it
-     * swaps models, and the reason is the same: letting the tree become garbage frees nothing a
-     * component can notice. Idempotent, and it leaves the panel able to rebuild: a caller that
-     * disposes a panel still on screen gets its preview back on the next tick rather than an empty
-     * viewport.
+     * Gives this viewport's private tree back, for a document that is closing — told, not dropped, for the reason in
+     * {@link #rebuildPreview}. Idempotent, and the panel can rebuild: one disposed while still on screen gets its
+     * preview back on the next tick.
      */
     public void dispose() {
         if (previewTree != null) {
@@ -539,7 +510,6 @@ public class AnimPreviewPanel extends UIElement {
         }
     }
 
-    /** The live evaluation instance behind the preview — what the Preview Values panel writes to. */
     /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
     @Nullable
     public PreviewPhotonFx previewPhotonFx() {
@@ -557,6 +527,7 @@ public class AnimPreviewPanel extends UIElement {
         }
     }
 
+    /** The component driving the preview; its instance is what the Preview Values panel writes to. */
     @Nullable
     public AnimationBlueprintComponent driver() {
         return driver;

@@ -6,35 +6,22 @@ import org.joml.Vector3f;
 /**
  * A bone the author has moved but not yet keyed — Unreal's {@code FAnimNode_ModifyBone}.
  *
- * <h2>The interaction this exists to make possible</h2>
- *
- * <p>In Unreal you drag a bone in the viewport <b>whenever you like</b>, it stays where you put it
- * while the animation keeps playing around it, and then you press <b>Key</b> to commit it. There is
- * no mode to arm first. {@code UAnimPreviewInstance} is that in two pieces:
+ * <p>As in Unreal, a bone is dragged in the viewport whenever you like, stays put while the animation plays around
+ * it, and Key commits it; there is no mode to arm first (see {@link ClipRecorder}). {@code UAnimPreviewInstance}'s
  * {@code BoneControllers} (these) are applied on top of the evaluated pose every frame
- * ({@code FAnimPreviewInstanceProxy::ApplyBoneControllers}, {@code AnimPreviewInstance.cpp:203}),
- * and {@code SetKey()} converts them into transform curves at the current time
- * ({@code :339-403}) and then clears them.
+ * ({@code FAnimPreviewInstanceProxy::ApplyBoneControllers}), and {@code SetKey} converts them into transform curves
+ * at the current time and then clears them.
  *
- * <p>⚠️ The previous version of this editor invented a different model — arm a record button on a
- * timeline row, then drag — and it was unusable: a drag outside record mode did nothing at all and
- * said nothing, which is indistinguishable from a broken gizmo. This is the third time inventing
- * where copying was available.
+ * <p>A correction, not a pose, and time-independent. The values are what an
+ * {@linkplain ClipDocument.AdditivePath additive layer} key holds (an offset, a turn in euler degrees, a scale
+ * factor), composed onto whatever the clip already produces for that joint. Time-independent because Unreal's
+ * modify-bone node has no notion of the current frame either: scrubbing carries the drag along until it is keyed,
+ * which is what makes "pose it here, scrub there, key it there" work.
  *
- * <h2>⚠️ It is a correction, not a pose, and it is time-independent</h2>
- *
- * <p>The values here are the same thing an {@linkplain ClipDocument.AdditivePath additive layer}
- * key holds: an offset, a turn in euler degrees, and a scale factor, composed onto whatever the
- * clip already produces for that joint. Time-independent because Unreal's is: a modify-bone node
- * has no notion of the current frame, it just runs. Scrubbing therefore carries the drag with you
- * until you key it — which is what makes "pose it here, scrub there, key it there" work.
- *
- * <p>⚠️ <b>Nothing shows these numbers, and nothing should.</b> They were {@code @Configurable} for a
- * while and the Details pane drew them — so selecting a bone on a clip that was plainly animating
- * showed {@code 0,0,0 / 0,0,0 / 1,1,1} at every frame. That is the correct value of a correction
- * nobody has made yet, and it is useless: the pane is where "where is this bone" is answered. Unreal
- * shows the bone's <i>pose</i> there and never shows a modify-bone node's fields at all. See
- * {@link JointPoseHandle}.
+ * <p>Nothing shows these numbers, and nothing should. When they were {@code @Configurable} the Details pane drew
+ * them, and selecting a bone on a plainly animating clip showed {@code 0,0,0 / 0,0,0 / 1,1,1} at every frame:
+ * correct for a correction nobody has made, and useless where the pane should say where the bone is. Unreal shows
+ * the bone's pose there and never a modify-bone node's fields. See {@link JointPoseHandle}.
  */
 public final class BonePose {
 
@@ -43,14 +30,7 @@ public final class BonePose {
 
     private final Vector3f translation = new Vector3f();
 
-    /**
-     * ⚠️ Euler <b>degrees</b>, XYZ — not a quaternion.
-     *
-     * <p>Unreal's rotation curve is three {@code FVectorCurve} components in degrees
-     * ({@code AnimCurveTypes.h:302-337}), and a correction is exactly the case where someone wants
-     * to type "-8 degrees about X". A quaternion cannot be keyed component-wise into anything an
-     * author can reason about.
-     */
+    /** Euler degrees, XYZ — not a quaternion, for the reason given on {@link ClipDocument.AdditivePath}. */
     private final Vector3f rotation = new Vector3f();
 
     private final Vector3f scale = new Vector3f(1f, 1f, 1f);
@@ -62,9 +42,9 @@ public final class BonePose {
     }
 
     /**
-     * Live, and mutated in place by whoever poses the bone — {@link ClipRecorder#pose}. The caller
-     * tells the document afterwards ({@link ClipDocument#posesChanged}), because it also knows
-     * whether anything else has to be told.
+     * Live, and mutated in place by whoever poses the bone ({@link ClipRecorder#pose}). The caller tells the
+     * document afterwards ({@link ClipDocument#posesChanged}), because it also knows whether anything else has to be
+     * told.
      */
     public Vector3f translation() {
         return translation;

@@ -16,16 +16,11 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Root motion from montages, as the game's default graph has it — so the montage's travel is
  * extracted and handed to the driver, and whether the body follows it is the viewport's Process
- * Root Motion setting ({@code AnimationBlueprintComponent.setPreviewInPlace}), not something baked
- * into the graph. It used to be baked in as Ignore, which made every montage lunge on the spot with
- * no way to see it move.
+ * Root Motion setting ({@code AnimationBlueprintComponent.setPreviewInPlace}), not baked into the
+ * graph. Baked in as Ignore, every montage lunged on the spot with no way to see it move.
  *
- * <h2>⚠️ It used to build IR, and that is the point of this class now</h2>
- * Two nodes and one wire is all this needs, and the engine had no way to say that: it built an
- * {@code IRNode} pair, gave them uuids, wired them, serialised the lot to NBT, handed the tag to
- * the component through {@code setLiveIr}, and let it deserialise and run the whole compiler —
- * to connect two Java objects. {@link AnimGraphBuilder} exists so that it does not have to, and
- * this was its first caller.
+ * <p>Built with {@link AnimGraphBuilder} (its first caller): two nodes and one wire, rather than IR
+ * nodes serialised to NBT and run through the whole compiler to connect two Java objects.
  */
 public final class MontagePreviewGraph {
 
@@ -40,9 +35,9 @@ public final class MontagePreviewGraph {
     public static CompiledAnimGraph build(String slot, @Nullable RootMotionMode override) {
         AnimGraphBuilder builder = new AnimGraphBuilder();
         builder.rootMotionMode(override != null ? override : RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
-        // ⚠️ A bind pose underneath, not null. There is no locomotion to blend out of here, but a
-        // pose input is non-null by contract — the compiler substitutes a bind pose for an
-        // unconnected one rather than leaving a hole, and SlotNode's child walk assumes it.
+        // a bind pose underneath, not null: there is no locomotion to blend out of, but a pose input
+        // is non-null by contract (the compiler substitutes a bind pose for an unconnected one, and
+        // SlotNode's child walk assumes it)
         builder.mainRoot(new OutputPoseNode(
                 new SlotNode(slot, new BindPoseNode(), builder.nextStateSlot()), builder.nextStateSlot()));
         return builder.build();

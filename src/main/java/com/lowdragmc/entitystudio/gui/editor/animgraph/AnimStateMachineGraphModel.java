@@ -18,14 +18,14 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Graph model of a state machine graph. On top of {@link AnimGraphModel}:
+ *
  * <ul>
- *   <li>{@code es_state} node discriminator for {@link StateNodeModel};</li>
- *   <li>TRANSITION wires connect only to TRANSITION ports;</li>
- *   <li>every state→state wire eagerly gets a nested {@link TransitionRuleGraph} (a LOCAL
- *       subgraph), tracked by a wire-uid → rule-graph-uid map persisted as an extra
- *       {@code es_transitions} tag. Transition attrs (duration/exit time/priority) live as
- *       options on the rule graph's fixed Result node — no custom wire class needed (the
- *       framework deserializes wires as plain {@code WireModel}).</li>
+ *   <li>{@code es_state} node discriminator for {@link StateNodeModel};
+ *   <li>TRANSITION wires connect only to TRANSITION ports;
+ *   <li>every state→state wire eagerly gets a nested {@link TransitionRuleGraph} (a LOCAL subgraph), tracked by a
+ *       wire-uid → rule-graph-uid map persisted as an extra {@code es_transitions} tag. Transition attributes live as
+ *       options on the rule graph's fixed Result node, so no custom wire class is needed (the framework deserializes
+ *       wires as plain {@code WireModel}).
  * </ul>
  */
 public class AnimStateMachineGraphModel extends AnimGraphModel {
@@ -76,15 +76,12 @@ public class AnimStateMachineGraphModel extends AnimGraphModel {
     }
 
     /**
-     * A transition's rule graph belongs to the transition: when the wire goes, so does the rule.
-     * Without this every deleted transition left its rule graph behind in {@code localSubGraphs},
-     * re-serialized on every save and re-instantiated on every load, forever.
+     * A transition's rule graph belongs to the transition: when the wire goes, so does the rule. Otherwise it stays in
+     * {@code localSubGraphs}, saved and loaded forever.
      *
-     * <p>Undo-safe: {@code UndoableGraphCommand} snapshots the whole model <em>before</em>
-     * executing, and that snapshot carries both the local subgraph and the {@code es_transitions}
-     * mapping — so undoing a delete brings the rule graph back with its contents intact.
-     * (This is also why the sweep must live here and NOT in {@code serializeNBT}, which the
-     * dirty-poll calls several times a second, outside any snapshot.)
+     * <p>Undo-safe: {@code UndoableGraphCommand} snapshots the whole model before executing, rule graph and
+     * {@code es_transitions} mapping included. That is also why the sweep lives here and not in {@code serializeNBT},
+     * which the dirty poll calls several times a second, outside any snapshot.
      */
     @Override
     protected void onElementsDeleting(ElementsByType elementsByType) {
@@ -133,8 +130,7 @@ public class AnimStateMachineGraphModel extends AnimGraphModel {
         CompoundTag tag = super.serializeNBT(provider);
         ListTag transitions = new ListTag();
         for (Map.Entry<UUID, UUID> entry : wireToRule.entrySet()) {
-            // drop orphans: the wire was deleted (its rule graph stays behind as an unreferenced
-            // local subgraph — harmless, collected on the next full rewrite)
+            // drop entries whose wire no longer exists
             boolean wireAlive = false;
             for (WireModel wire : getWireModels()) {
                 if (wire != null && entry.getKey().equals(wire.getUid())) {

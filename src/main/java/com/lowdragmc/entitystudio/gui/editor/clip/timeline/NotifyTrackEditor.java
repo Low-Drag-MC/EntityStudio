@@ -31,25 +31,24 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The Notifies tracks — Persona's notify panel ({@code SAnimNotifyPanel.cpp}), one {@link NotifyLane}
+ * The Notifies tracks — Persona's notify panel ({@code SAnimNotifyPanel}), one {@link NotifyLane}
  * per track.
  *
  * <p>A notify here is a {@link NotifyItem}: a typed {@link Notify} placed at a time on a track.
- * Everything about <i>being a lane of draggable points and bars</i> is {@link PointLaneEditor}.
- * What is here is what makes the notify lane the notify lane:
+ * Being a lane of draggable points and bars is {@link PointLaneEditor}'s; what is here is what makes
+ * the notify lane the notify lane:
  *
  * <ul>
- *   <li><b>Add Notify... / Add Notify State...</b> on the lane's right-click, each listing the
- *       types that may sit on this document — a Montage Notify never appears in a clip editor,
- *       because its type says so ({@code NotifyType.canBePlaced}), exactly as Persona's class
- *       picker filters on {@code CanBePlaced} ({@code PersonaUtils.cpp:207});</li>
- *   <li>a track header that is <b>double-clicked into a text box</b> and right-clicked for Rename,
- *       Insert Track Above and Remove Track; the group's {@code +} adds a track
- *       ({@code AnimTimelineTrack_NotifiesPanel.cpp:88-158});</li>
- *   <li>Details drawn from the notify's own fields, with Persona's "Trigger Settings" folded
- *       away beneath them ({@code AnimNotifyDetails.cpp:419-435});</li>
- *   <li>a bar in the type's colour that lights as the preview crosses it — because a notify
- *       <b>fires</b>, which is the entire difference from a sync marker.</li>
+ *   <li>Add Notify... / Add Notify State... on the lane's right-click, each listing the types that
+ *       may sit on this document — a Montage Notify never appears in a clip editor because its type
+ *       says so ({@code NotifyType.canBePlaced}), as Persona's class picker filters on
+ *       {@code CanBePlaced};</li>
+ *   <li>a track header that is double-clicked into a text box and right-clicked for Rename, Insert
+ *       Track Above and Remove Track; the group's {@code +} adds a track, as in Persona;</li>
+ *   <li>Details drawn from the notify's own fields, with Persona's "Trigger Settings" folded away
+ *       beneath them;</li>
+ *   <li>a bar in the type's colour that lights as the preview crosses it, because a notify fires —
+ *       the entire difference from a sync marker.</li>
  * </ul>
  */
 public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
@@ -79,10 +78,10 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     }
 
     /**
-     * ⚠️ Open, so a notify's own keyed rows are visible without being hunted for. A lane's children
-     * are an FX notify's property animations ({@link FxDriveTrack}) and nothing else, so a track
-     * without them has no expander and this changes nothing — but a binding added in the Inspector
-     * appearing on the timeline is the whole point of putting it there.
+     * Open, so a notify's own keyed rows are visible without being hunted for: a binding added in the
+     * Inspector appearing on the timeline is the point of putting it there. A lane's only children are
+     * an FX notify's property animations ({@link FxDriveTrack}), so a track without them has no
+     * expander and this changes nothing.
      */
     @Override
     public PointUIState<NotifyItem> createState() {
@@ -207,11 +206,11 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     // ---- menus ---------------------------------------------------------------------------------
 
     /**
-     * Persona's two submenus in place of one "add" leaf: <b>Add Notify...</b> — New Notify, the
-     * names already in use, then every instant type this document may carry — and
-     * <b>Add Notify State...</b> with the same shape for windows. What is listed is decided by the
-     * types themselves ({@code NotifyType.canBePlaced}), so an addon's type appears without a line
-     * here and a montage-only one does not appear on a clip.
+     * Persona's two submenus in place of one "add" leaf: Add Notify... — New Notify, the names
+     * already in use, then every instant type this document may carry — and Add Notify State... with
+     * the same shape for windows. What is listed is decided by the types themselves
+     * ({@code NotifyType.canBePlaced}), so an addon's type appears without a line here and a
+     * montage-only one does not appear on a clip.
      */
     @Override
     protected void addMenuEntries(
@@ -430,11 +429,11 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     /**
      * Swaps the header's label for a text box — Persona's {@code SInlineEditableTextBlock}. The
      * document is written once, when the box closes (Enter, or focus leaving), so the history gets
-     * <b>one</b> entry and nothing rebuilds the row under the author's cursor mid-word.
+     * one entry and nothing rebuilds the row under the author's cursor mid-word.
      *
-     * <p>⚠️ Focus is asked for twice: now, and again when the row lands in the tree. A header built
-     * during a rebuild is not attached yet, and {@code UIElement.focus()} on a detached element is a
-     * no-op — which left a just-added track's box open but deaf, every keystroke going nowhere.
+     * <p>Focus is asked for twice: now, and again when the row lands in the tree. A header built
+     * during a rebuild is not attached yet, and LDLib2's {@code UIElement.focus()} on a detached
+     * element is a no-op, which left a just-added track's box open but deaf.
      */
     private void beginRename(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         if (!ctx.writable()
@@ -499,9 +498,9 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
      * away. Read-only clips take no edit; the setters are gated rather than the rows, or a
      * read-only clip would take every edit and only Save refuse.
      *
-     * <p>⚠️ Every row that a lane gesture can change is built with {@code forceUpdate}: a notify is
-     * dragged along its track and its window's end is dragged, and the Time and Duration rows have
-     * to follow the cursor. LDLib2 polls the supplier only under that flag.
+     * <p>Every row that a lane gesture can change is built with {@code forceUpdate}: the Time and
+     * Duration rows have to follow a notify or its window's end being dragged, and LDLib2 polls the
+     * supplier only under that flag.
      */
     @Override
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, NotifyItem notify, ConfiguratorGroup group) {
@@ -593,13 +592,12 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         if (!(notify.instance() instanceof PlacedNotify placed)) {
             return;
         }
-        // ⚠️⚠️ NOT gated on placed.isPlaced() here, and that was a real bug for one round: a notify
-        // whose placement comes and goes with one of its own fields (an attack window switched between
-        // Colliders and Shape) is inspected once and its rows are rebuilt by the selector WITHOUT this
-        // method running again — so whether the gizmo existed depended on which mode the notify
-        // happened to be in at the moment it was clicked. The handle is therefore always handed over,
-        // and whether it is live is reconciled per frame by the preview that owns the gizmo (see
-        // PreviewAttackVolume.placementIsLive).
+        // not gated on placed.isPlaced(): a notify whose placement comes and goes with one of its own
+        // fields (an attack window switched between Colliders and Shape) has its rows rebuilt by the
+        // selector without this method running again, so the gizmo would exist only if the notify
+        // was in the placed mode when clicked. The handle is always handed over, and whether it is
+        // live is reconciled per frame by the preview that owns the gizmo
+        // (PreviewAttackVolume.placementIsLive)
         BoneLocator bones = ctx.previewBones();
         if (bones == null) {
             return; // no preview driver: nothing to place against
@@ -673,7 +671,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         return advanced;
     }
 
-    /** Persona's "Trigger Settings" — when it fires, and where ({@code AnimNotifyDetails.cpp:419-435}). */
+    /** Persona's "Trigger Settings" — when it fires, and where. */
     private Configurator triggerRows(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
         ConfiguratorGroup trigger = new ConfiguratorGroup("es.clip.notify.trigger", true);
         NumberConfigurator threshold = new NumberConfigurator(
@@ -689,7 +687,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         threshold.setTips(Component.translatable("es.clip.notify.weight_threshold.tips"));
         trigger.addConfigurator(threshold);
         if (!notify.isState()) {
-            // a state never rolls (AnimNotifyQueue.cpp:48); Persona hides the row for one too
+            // a state never rolls (Unreal's PassesChanceOfTriggering); Persona hides the row for one too
             NumberConfigurator chance = new NumberConfigurator(
                     "es.clip.notify.chance",
                     notify::triggerChance,
@@ -770,9 +768,9 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     /**
      * The whole notify list plus the track names, restored wholesale.
      *
-     * <p>Snapshot/restore rather than per-notify inverse operations — Photon's shape, and it
-     * sidesteps the object-identity trap the previous version fell into: an undo that re-created a
-     * notify left every other history entry pointing at an object the document no longer held.
+     * <p>Snapshot/restore rather than per-notify inverse operations — Photon's shape, and it avoids
+     * the object-identity trap: an undo that re-created a notify left every other history entry
+     * pointing at an object the document no longer held.
      */
     private record NotifySnapshot(List<NotifyItem> notifies, List<String> tracks) {}
 
@@ -781,8 +779,8 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         NotifyDocument lanes = (NotifyDocument) document;
         List<NotifyItem> copies = new ArrayList<>();
         for (NotifyItem notify : lanes.notifies()) {
-            // ⚠️ copied: the snapshot is what an undo restores, and a live reference to the very
-            // object the author is editing would restore whatever it had become
+            // copied: a live reference to the object the author is editing would make an undo
+            // restore whatever it had become
             copies.add(notify.copy());
         }
         return new NotifySnapshot(copies, new ArrayList<>(lanes.notifyTrackNames()));
@@ -795,7 +793,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         lanes.replaceNotifies(s.notifies(), s.tracks());
     }
 
-    /** Times <b>and</b> durations: a resize that changed no start is still a change. */
+    /** Times and durations: a resize that changed no start is still a change. */
     @Override
     protected boolean sameTimes(Object a, Object b) {
         List<NotifyItem> x = ((NotifySnapshot) a).notifies();

@@ -4,13 +4,13 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which animation plays which part of a sword character</b>, by name, for one source model —
+ * Which animation plays which part of a sword character, by name, for one source model —
  * {@link ClipSet}'s counterpart for a character that carries a weapon, and the whole of what
  * changes when {@link SwordCharacterExample} is rebuilt on another export.
  *
  * <p>Two locomotion sets, because the body stands differently with the blade out: a sheathed one
  * and an armed one, and the two clips that carry the body from one to the other. Attacks are a
- * <b>light chain</b> — each stage a clip that starts from the pose the previous stage has at its
+ * light chain — each stage a clip that starts from the pose the previous stage has at its
  * cancel point, which is the timing {@link #comboWindows} records — plus a heavy and, optionally, a
  * finisher out of the first light stage. Dodges are forward and back.
  *
@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
  * @param comboWindows   per light stage, seconds into the stage from which the next stage may start;
  *                       unused on a stage nothing follows
  * @param lightHits      per light stage, seconds into the stage at which the blade is fastest
- * @param finisherWindow seconds into the <b>first</b> light stage from which the finisher may start
+ * @param finisherWindow seconds into the first light stage from which the finisher may start
  */
 public record SwordSet(
         String bodyMesh,
@@ -65,17 +65,16 @@ public record SwordSet(
          * How fast the walk clip's feet walk the ground at play rate 1, in blocks a second — what
          * Stride Warping divides the body's real speed by to know how much more stride to ask for.
          *
-         * <p>⚠️ Measured, not declared, and measured <b>twice</b>: {@code tools/glb_stride.py} reads
-         * the IK markers' own translation keys out of the file and reports the backward plateau —
-         * 0.897 a second in the units the file is authored in — and the scenario then reads what the
-         * feet do in the world, which is what pins the number at 1.0 blocks. ⚠️ The first conversion
-         * between those two was wrong by the scale the other way round (0.83), and the symptom was
-         * the feet sliding <i>more</i> when the warp was allowed to go further, not less: past the
-         * body's speed the foot slides forwards instead of backwards, and the reading is a magnitude.
+         * <p>Measured, and twice: {@code tools/glb_stride.py} reads the IK markers' own translation keys
+         * out of the file and reports the backward plateau (0.897 a second in the file's units), and the
+         * scenario reads what the feet do in the world, which pins it at 1.0 blocks. Converting between
+         * the two with the scale the wrong way round once gave 0.83, and the symptom was the feet sliding
+         * more when the warp was allowed further, not less: past the body's speed a foot slides forwards,
+         * and the reading is a magnitude.
          *
-         * <p>The number the blend space is laid out on ({@code CharacterExample.WALK_SPEED}, 1.6) is
-         * a <b>declaration</b> and does not agree with the clip. That disagreement is the sliding
-         * doc 36 §9.6 measured, and this field is what corrects for it.
+         * <p>The number the blend space is laid out on ({@code CharacterExample.WALK_SPEED}, 1.6) is a
+         * declaration and does not agree with the clip. That disagreement is the sliding doc 36 §9.6
+         * measured, and this field corrects for it.
          */
         float walkStrideSpeed) {
 
@@ -96,21 +95,21 @@ public record SwordSet(
     }
 
     /**
-     * <b>hf_man</b>: a Minecraft-shaped body (472 triangles on the 64×64 skin layout, 1 unit = 1
+     * hf_man: a Minecraft-shaped body (472 triangles on the 64×64 skin layout, 1 unit = 1
      * block) with a katana skinned to the tool joints — the scabbard on {@code Tool_L}, the blade
      * on {@code Tool_R} — so drawing and sheathing are pure bone animation and the whole weapon is
      * one mesh with two materials. 38 joints, 104 clips, of which these are used.
      *
      * <p>What the file does not have, and what is done about it:
      * <ul>
-     *   <li><b>No sheathed run.</b> The sheathed set walks, and the walk's play rate follows the
+     *   <li>No sheathed run. The sheathed set walks, and the walk's play rate follows the
      *       speed ({@link SwordCharacterExample#WALK_RATE}); a clip played faster is a jog, a clip
      *       replaced by the armed run would put the blade in the hand.</li>
-     *   <li><b>No jump without the blade.</b> Sheathed, the body keeps its locomotion pose in the
+     *   <li>No jump without the blade. Sheathed, the body keeps its locomotion pose in the
      *       air, which is what a vanilla player does.</li>
-     *   <li><b>No crouch, swim, climb or flight</b>, so no such states — a state fed a stand-in is
+     *   <li>No crouch, swim, climb or flight, so no such states — a state fed a stand-in is
      *       worse than none (see {@link ClipSet#MC_MAN}).</li>
-     *   <li>⚠️ <b>26 clips were exported with their root joint 5 blocks below the floor</b> — the
+     *   <li>26 clips were exported with their root joint 5 blocks below the floor, the
      *       locomotion loops among them. The file was corrected in place
      *       ({@code tools/glb_lift_root.py}, the original kept as {@code .bak}); a re-export from
      *       Blender should have the root where it belongs.</li>

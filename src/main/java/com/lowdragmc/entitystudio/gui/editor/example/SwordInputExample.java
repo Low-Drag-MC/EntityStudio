@@ -89,10 +89,11 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * <b>What the keys mean on a character with a sword</b> — {@link InputExample}'s shape, with the
+ * What the keys mean on a character with a sword — {@link InputExample}'s shape, with the
  * one bit of state a blade adds.
  *
- * <h2>The keys</h2>
+ * <p>The keys:
+ *
  * <pre>
  * R            draw the blade, or sheathe it
  * left mouse   light attack; pressed again while the body holds {@code state.combo_window}, the next
@@ -103,28 +104,31 @@ import org.joml.Vector3f;
  * everything else: the built-in controls (WASD, space, shift, ctrl, the mouse)
  * </pre>
  *
- * <h2>The two ways a chain continues, both on purpose</h2>
- *
- * <p>The light chain <b>cancels</b>: {@code Montage Jump To Section} inside the window cuts the
- * stage's recovery and the next one starts at once — responsive, and what an action game's light
- * attacks feel like. The heavy <b>queues</b>: {@code Montage Set Next Section} inside its window
+ * <p>The two ways a chain continues, both on purpose. The light chain cancels: {@code Montage Jump To Section}
+ * inside the window cuts the stage's recovery and the next one starts at once — responsive, and what an action
+ * game's light attacks feel like. The heavy queues: {@code Montage Set Next Section} inside its window
  * leaves the heavy to play out and the finisher picks up at the section boundary, where the author
- * matched the two poses — committed, and Unreal's own documented idiom
- * ({@code AnimInstance.h:669-677}, "relink next section"). Queueing also cancels the automatic
+ * matched the two poses — committed, and Unreal's own documented idiom ("relink next section", in
+ * {@code Montage_SetNextSection}'s documentation). Queueing also cancels the automatic
  * blend-out, because the montage re-reads the link every sub-step (doc 24 §4.16).
  *
- * <p><b>Sheathed, every combat key draws the blade first.</b> The attack and dodge clips are all
+ * <p>Sheathed, every combat key draws the blade first. The attack and dodge clips are all
  * authored with the sword in hand; played over a sheathed body the blade would appear in the hand
  * from nowhere. So a combat key on a sheathed body does what a player would do first, and the next
- * press attacks. Nothing interrupts a montage that is playing except a combo continuation.
+ * press attacks. Nothing interrupts a montage that is playing except a combo continuation, or, while the body holds
+ * {@code state.cancelable} (a montage's cancel window), a combat key or a move; inside the heavy's own combo window
+ * its key queues the finisher instead.
  *
- * <h2>The graph, in the same shape as {@link InputExample}</h2>
+ * <p>The graph, in the same shape as {@link InputExample}:
+ *
  * <pre>
- * [R].Started ─► Branch(any montage playing?) ─no─► Branch(Armed?)
+ * blocked = any montage playing AND NOT Has Tag(state.cancelable)
+ *
+ * [R].Started ─► Branch(blocked) ─no─► Branch(Armed?)
  *        yes ─► Play Montage(Sheathe) ─► Set Anim Variable(Armed = false) ─► Call Server RPC "sheathe"{key}
  *        no  ─► Play Montage(Draw)    ─► Set Anim Variable(Armed = true)  ─► Call Server RPC "draw"{key}
  *
- * [LMB].Started ─► Branch(any montage playing?)
+ * [LMB].Started ─► Branch(blocked)
  *        no  ─► Branch(Armed?) ─yes─► [aim] ─► Play Montage(Light, section 1) ─► RPC "light"{key, section:"1", jump:false}
  *                              ─no──► (draw, as above)
  *
@@ -155,24 +159,25 @@ import org.joml.Vector3f;
  *        └─yes─► Branch(Is Locally Controlled) ─yes─► Branch(attackBuffer &gt; 0 AND Light playing AND stage &lt; last)
  *                                                    ─yes─► attackBuffer = 0 ─► [advance the chain]
  * On Tag Changed(state.cancelable) ─► Branch(held) ─yes─► the same, starting the chain instead
- * On Hit("DamageWindow") ─► Switch Has Authority ─authority─► Apply Damage
+ * On Hit("DamageWindow") ─► Branch(launch height &gt; 0) ─yes─► Queue Layered Move(knock-up)   (the damage is the
+ *                           window's effect, not the script's)
  * Tick ─► attackBuffer = max(0, attackBuffer − dt)
  * </pre>
  *
- * <p><b>The windows are tags</b> ({@code Tag Window} notifies on the montages, held on the body's
+ * <p>The windows are tags ({@code Tag Window} notifies on the montages, held on the body's
  * ability system component): the script reads them with {@code Has Tag} and hears them with
  * {@code On Tag Changed}, and keeps no variable of its own for either — a tag window is dropped by
- * the notify runtime whichever way the montage leaves it. The variable this replaced had to be
+ * the notify runtime whichever way the montage leaves it. A script variable would have to be
  * cleared on the window's End, on a section change and on the montage's end, and a right click
  * after a light stage's leftover window would have queued a finisher onto a heavy that was not
  * playing (doc 32 §8.5, doc 33 §4.8).
  *
- * <p><b>The stage is the montage's section, not a counter.</b> The next stage's name is the
+ * <p>The stage is the montage's section, not a counter. The next stage's name is the
  * current section's number plus one ({@code Montage Get Current Section → Parse Number → + 1 → To Int →
  * To String}), so the script keeps nothing that could drift from what is actually playing, and a
  * proxy or the server, which never run the key handlers, know the stage the same way.
  *
- * <p><b>Armed lives in the animation blueprint</b> ({@code Set Anim Variable}) — see
+ * <p>Armed lives in the animation blueprint ({@code Set Anim Variable}) — see
  * {@link SwordCharacterExample} for why: it is replicated with the blueprint's component, arrives
  * whole for a late joiner, and is what the pose graph switches on. The owning client writes it as
  * it predicts the montage; the server writes it as it serves the request.
@@ -182,11 +187,8 @@ public final class SwordInputExample {
     private SwordInputExample() {}
 
     /**
-     * The montages the script plays, from {@link SwordCharacterExample#install}.
-     *
-     * <p>⚠️ No {@code lightName}: there was one, for a montage entry node's filter to compare
-     * against, and the filter now takes the <b>reference</b> ({@code light}) — which is what tells
-     * two montages of the same name apart, and was the bug that made this combo's window never fire.
+     * The montages the script plays, from {@link SwordCharacterExample#install}, by reference: only a reference
+     * tells two montages of the same name apart (comparing names once kept this combo's window from ever firing).
      *
      * @param finisherWindow seconds into the first light stage from which the finisher may start
      */
@@ -218,20 +220,15 @@ public final class SwordInputExample {
             String dodgeActionRef) {}
 
     /**
-     * Seconds the knock-up arc lasts.
+     * Seconds the knock-up arc lasts: the number that decides how it feels, and not a smoothing setting. A knock-up
+     * of this height takes the same path however long it is given; what changes is how fast the body travels it. At
+     * 0.9 the peak is about 1.1 blocks per tick, which a twenty-a-second simulation draws as roughly three frames per
+     * tick a third of a block apart — coarse however good the interpolation. At 1.8 it is half that and the same arc
+     * reads as floaty.
      *
-     * <p>⚠️⚠️ <b>This is the number that decides how it feels, and it is not a smoothing setting.</b>
-     * A knock-up of this height takes the same path however long it is given; what changes is how
-     * fast the body travels it. At 0.9 the peak is about 1.1 blocks per tick, and a simulation that
-     * advances twenty times a second draws that as roughly three frames per tick with a third of a
-     * block between them — which reads as coarse no matter how good the interpolation is. At 1.8 it
-     * is half that and the same arc reads as floaty.
-     *
-     * <p>⚠️ So a report of "the knock-up is not smooth" has two quite different possible answers,
-     * and they get confused constantly: the drawing being wrong (a bug), or the body simply moving
-     * fast (this number). {@code es_launch} uses <b>four</b> seconds because it is a measurement
-     * fixture, which is why the pig there looks far smoother than anything in combat does — it is
-     * four times slower, not better drawn.
+     * <p>So "the knock-up is not smooth" has two different answers that get confused: the drawing being wrong (a
+     * bug), or the body simply moving fast (this number). {@code es_launch} uses four seconds because it is a
+     * measurement fixture, which is why its pig looks far smoother than anything in combat: slower, not better drawn.
      */
     public static final float KNOCK_UP_SECONDS = 1.8f;
 
@@ -244,7 +241,7 @@ public final class SwordInputExample {
     public static final String RPC_SHEATHE = "sheathe";
     public static final String RPC_LIGHT = "light";
     public static final String RPC_HEAVY = "heavy";
-    /** The heavy's finisher <b>queued</b> on the montage already playing, rather than played anew. */
+    /** The heavy's finisher queued on the montage already playing, rather than played anew. */
     public static final String RPC_HEAVY_NEXT = "heavy_next";
 
     public static final String RPC_DODGE = "dodge";
@@ -253,34 +250,27 @@ public final class SwordInputExample {
     static final String JUMP = "jump";
 
     /**
-     * <b>How long a press that could not be used is remembered</b> — seconds counted down on Tick.
+     * How long a press that could not be used is remembered — seconds counted down on Tick.
      *
-     * <p>⚠️ A player presses <i>before</i> the window opens: they are watching the swing, not the
-     * notify. Without this the press is simply dropped and the chain stops, which reads as "the game
-     * missed my input" — the single most common complaint about a combo that has no buffer.
+     * <p>A player presses before the window opens: they are watching the swing, not the notify. Without this the
+     * press is dropped and the chain stops, which reads as "the game missed my input", the most common complaint
+     * about a combo with no buffer.
      *
-     * <p>⚠️ There is nothing to reuse here: Unreal's Enhanced Input has <b>no</b> buffer of any kind
-     * (its triggers all judge the current frame's shape), and GAS's only equivalent is one bit with
-     * no timestamp. A buffer is the game's to write, and this is the game — so it lives in the
-     * script, not in the input layer (doc 24 §4.17).
+     * <p>Nothing to reuse: Unreal's Enhanced Input has no buffer of any kind (its triggers all judge the current
+     * frame's shape), and GAS's only equivalent is one bit with no timestamp. A buffer is the game's to write, and
+     * this is the game — so it lives in the script, not in the input layer (doc 24 §4.17).
      */
     public static final String ATTACK_BUFFER_VAR = "attackBuffer";
 
     public static final float ATTACK_BUFFER_SECONDS = 0.2f;
     /**
-     * How long a cancelled montage takes to go away — the blend-out a <b>cut</b> uses, not the
-     * montage's own.
+     * How long a cancelled montage takes to go away — the blend-out a cut uses, not the montage's own. Its own value
+     * rather than the asset's, as Unreal does it: {@code Montage_Stop} takes the blend-out as an argument.
      *
-     * <p>Its own value rather than the asset's, as Unreal does it: {@code Montage_Stop} takes the
-     * blend-out as an argument.
-     *
-     * <p>⚠️⚠️⚠️ <b>It used to be 0.08 s, which was a workaround for a bug and not a judgement about
-     * feel.</b> A cut montage went on carrying the body for the whole blend-out — pose and
-     * <i>root motion</i> alike — so any blend long enough to look like one made walking out of a
-     * recovery look like the recovery still happening. Making the blend almost instant hid that and
-     * cost the transition: cancelling read as a hard cut to the walk. A cut montage now stops
-     * carrying the body at the cut ({@code AnimationBlueprintComponent.onMontageBlendingOut}), so
-     * the blend can be a blend again.
+     * <p>It was 0.08 s once, a workaround and not a judgement about feel: a cut montage went on carrying the body
+     * (root motion too) for the whole blend-out, so walking out of a recovery looked like the recovery still
+     * happening, and the near-instant blend made cancelling read as a hard cut. A cut montage now stops carrying the
+     * body at the cut ({@code AnimationBlueprintComponent.onMontageBlendingOut}), so the blend can be a blend again.
      */
     public static final float CANCEL_BLEND_OUT = 0.15f;
     /** Move's magnitude above which a dodge is forward rather than a back-flip. */
@@ -295,7 +285,7 @@ public final class SwordInputExample {
      */
     public static final float LUNGE_STOP_SHORT = 1.2f;
     /**
-     * A target that gets further than this, flat, is let go of <b>mid-lunge</b> — a switch-off
+     * A target that gets further than this, flat, is let go of mid-lunge — a switch-off
      * condition on the target: it was knocked away or teleported, and a lunge that still chased it
      * would drag the body across the room. Cancel Warping drops the target, so the rest of the
      * stage travels as animated.
@@ -321,7 +311,7 @@ public final class SwordInputExample {
     /**
      * The built-in bindings plus the mouse — everything that is true however the player is looking.
      *
-     * <p>See {@link InputExample#controls}. The combat keys are <b>not</b> here: they are a second
+     * <p>See {@link InputExample#controls}. The combat keys are not here: they are a second
      * context, because they are only meaningful in one perspective — {@link #combat}.
      */
     private static InputContextDef controls() {
@@ -335,30 +325,26 @@ public final class SwordInputExample {
     }
 
     /**
-     * <b>The combat keys, live behind the shoulder only, with vanilla's mouse turned off while they
-     * are.</b>
+     * The combat keys, live behind the shoulder only, with vanilla's mouse turned off while they are.
      *
      * <p>Two contexts rather than one, and this is what the split is for. A character whose light
      * attack is the left mouse button is in a fight with vanilla over that button: press it and the
-     * prefab swings <i>and</i> the block in front of the player breaks. So this context says both
+     * prefab swings and the block in front of the player breaks. So this context says both
      * halves of the answer in one place — the keys it binds and the vanilla interactions it takes away
      * while it is live — and a perspective decides whether it is live at all.
      *
-     * <p>⚠️ <b>{@code THIRD_PERSON}, and that is not decoration.</b> In first person Minecraft draws no
-     * player and {@code ESFrameDriver} does not advance the driver's own tree at all, so a sword
-     * character cannot be played from inside its own head — and the honest consequence is that the
-     * mouse goes back to being vanilla's there: the player mines and hits exactly as they always did.
-     * Press F5 and the character takes it over again, with no reload and nothing to configure.
+     * <p>{@code THIRD_PERSON} is not decoration. In first person Minecraft draws no player, so a sword character
+     * cannot be played from inside its own head, and the mouse goes back to being vanilla's there: the player mines
+     * and hits as they always did. Press F5 and the character takes it over again, with nothing to reload or
+     * configure. Movement is deliberately in the other context, live in both: walking works in first person; only
+     * the fighting needs a camera that can see the character.
      *
-     * <p>⚠️ <b>Movement is deliberately in the other context</b>, which is live in both. Walking works
-     * in first person; only the fighting needs a camera that can see the character.
-     *
-     * <p>⚠️⚠️ <b>What it costs, stated because an example should state it:</b> both mouse buttons belong
-     * to the character behind the shoulder, so mining, placing, opening a chest, eating, drinking,
-     * throwing, mounting and leashing are all off while this context is live. That is the whole point —
-     * a light attack cannot share the left button with breaking a block — but it is the first thing a
-     * player runs into, so the command that installs this says it too ({@code ClientCommands}). A
-     * character that wants the world back keeps fewer of these, or leaves the empty swing alone.
+     * <p>What it costs, stated because an example should state it: both mouse buttons belong to the character behind
+     * the shoulder, so mining, placing, opening a chest, eating, drinking, throwing, mounting and leashing are all
+     * off while this context is live. That is the point — a light attack cannot share the left button with breaking
+     * a block — but it is the first thing a player runs into, so the command that installs this says it too
+     * ({@code ClientCommands}). A character that wants the world back keeps fewer of these, or leaves the empty
+     * swing alone.
      */
     private static InputContextDef combat(String draw, String attack, @Nullable String heavy, String dodge) {
         InputContextDef context = new InputContextDef()
@@ -397,17 +383,14 @@ public final class SwordInputExample {
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
         NodeModel setMove = addMovementInput(model, new Vector2f(880, 0), CharacterIntentBlock.MOVE);
         wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
-        // ⚠️⚠️ Walking out of a recovery: inside a CancelWindow, asking to move stops what is playing.
-        // This is the other half of "the recovery is too long" — the light attack cuts in through
-        // attackBlock's gate, and a direction cuts in here. Both read the same window and neither
-        // needs the montage's permission for anything else.
+        // Walking out of a recovery: inside a cancel window, asking to move stops what is playing. The other half of
+        // "the recovery is too long": the light attack cuts in through attackBlock's gate, a direction cuts in here,
+        // both reading the same window.
         NodeModel cancelable = cancelable(model, 320, 260);
         NodeModel recovering = branch(model, move, "triggered", cancelable, MemberNodes.RESULT, 560, 0);
         NodeModel cut = InputExample.montageFunction(model, "montageStop", "", 560, 120);
-        // ⚠️⚠️ An explicit, SHORT blend-out — not the montage's own (−1). A cancel that fades over the
-        // dodge's authored 0.15 s keeps playing the dodge, root motion included, for three ticks after
-        // the player asked to walk out of it: "it still plays a bit of the montage at the end". The
-        // montage's own time is right for a montage ending; a cancel is not an ending.
+        // an explicit blend-out, not the montage's own (−1): the montage's time is right for a montage ending, and a
+        // cancel is not an ending — see CANCEL_BLEND_OUT
         setInputConstant(cut, "inBlendOutTime", CANCEL_BLEND_OUT);
         wire(model, recovering, "trueExec", cut, "trigger");
         // both ways lead to the same statement: a request to move is made either way, and the cut is
@@ -426,7 +409,7 @@ public final class SwordInputExample {
         var buffer = (VariableDeclarationModelBase)
                 model.createVariable(ATTACK_BUFFER_VAR, Float.class, 0f, VariableKind.LOCAL);
 
-        // ⚠️ Before any block that calls one — see declareRpcs
+        // before any block that calls one — see declareRpcs
         Map<String, NodeModel> rpcs = declareRpcs(model, montages);
 
         NodeModel anyPlaying = InputExample.montageFunction(model, "montageIsPlaying", "", -320, 1000);
@@ -446,9 +429,8 @@ public final class SwordInputExample {
         y += 700;
         serverBlock(model, rpcs, montages, y);
         y += 1400;
-        // ⚠️ The knock-up is an ASSET the script names, not a node's pins: it is KnockUpExample's
-        // drawing, shortened to the beat a combo needs — long enough to be one, short enough that
-        // the victim is staggered rather than removed.
+        // the knock-up is an asset the script names, not a node's pins: KnockUpExample's drawing, shortened to the
+        // beat a combo needs — long enough to be one, short enough that the victim is staggered rather than removed
         String knockUp = CharacterExample.writeAsset(
                 MoveGraphResource.INSTANCE,
                 "SwordKnockUp",
@@ -487,14 +469,12 @@ public final class SwordInputExample {
             VariableDeclarationModelBase buffer,
             float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        // ⚠️⚠️ "Busy" is not "something is playing" any more: it is "something is playing that is not
-        // willing to be cut short". A heavy past its swing, or a dodge past its travel, opens a
-        // CancelWindow and a light attack goes straight in over it — which is what makes a long
-        // recovery something a player can play out of instead of waiting through.
-        //
-        // ⚠️ The light chain's stages deliberately have no such window (SwordCharacterExample), so a
-        // press inside a stage still falls through to the combo path below rather than restarting the
-        // chain — that distinction is the whole reason the window is named rather than a flag.
+        // "Busy" is not "something is playing": it is "something is playing that is not willing to be cut short". A
+        // heavy past its swing, or a dodge past its travel, opens a cancel window and a light attack goes straight in
+        // over it, so a long recovery is something a player can play out of instead of waiting through. The light
+        // chain's stages deliberately have no such window (SwordCharacterExample), so a press inside a stage still
+        // falls through to the combo path below rather than restarting the chain — the reason the window is named
+        // rather than a flag.
         NodeModel busy = branch(model, pressed, "started", blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
         // nothing in the way: the first stage — aimed at whatever is near — or the draw
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
@@ -524,14 +504,14 @@ public final class SwordInputExample {
 
         advanceLightChain(model, montages, light, advance, "trueExec", 820, cy);
 
-        // ⚠️ And a press that could NOT be used is remembered rather than dropped: too early for the
-        // window, or during the dodge that led into this. The window's own Begin spends it — see
-        // notifyBlock. This is the whole of the input buffer (doc 24 §4.17).
+        // and a press that could not be used is remembered rather than dropped: too early for the window, or during
+        // the dodge that led into this. The window opening spends it — see notifyBlock. This is the whole of the
+        // input buffer (doc 24 §4.17).
         setBuffer(model, advance, "falseExec", ATTACK_BUFFER_SECONDS, 820, cy + 500);
     }
 
     /**
-     * <b>Aim the lunge</b>: the nearest living thing but the body itself, within {@link #LUNGE_REACH}
+     * Aim the lunge: the nearest living thing but the body itself, within {@link #LUNGE_REACH}
      * blocks, becomes the warp target the light stages' Motion Warping windows bend their travel
      * onto — followed while it moves, the lunge stopping {@link #LUNGE_STOP_SHORT} short of it on the
      * line back to the body, the body turned to face it (the window's own setting) — and is let go of
@@ -539,17 +519,14 @@ public final class SwordInputExample {
      * is dropped and the stage travels as animated. Unreal's own idiom: the ability sets the target
      * before {@code Montage_Play}, and the windows on the montage do the rest.
      *
-     * <p>Run on <b>both</b> sides, each picking its own — see the server's light handler for why.
+     * <p>Run on both sides, each picking its own — see the server's light handler for why.
      *
      * <p>Laid out as a {@code Sequence}: 1 drops the last swing's target (conditions and all), 2
      * branches on whether anything was found and adds the target and its switch-off condition, 3 is
      * the play. A sequence rather than the branch leading into the play, because an exec pin takes
      * one wire — the branch's two outcomes could not both lead into the same play — and because
-     * "do these, then that" is what Unreal's Sequence node is for.
-     *
-     * <p>The query is pure: {@code Get Host Entity → Entity Info.Position} is where the body stands,
-     * {@code Nearest Entity} the one thing near it, pulled by the branch and by the add as they
-     * need them.
+     * "do these, then that" is what Unreal's Sequence node is for. The query is pure, pulled by the branch and by the
+     * add as they need it.
      *
      * @return the sequence; the play goes on its third pin ({@code PortIds.out(3)})
      */
@@ -602,12 +579,12 @@ public final class SwordInputExample {
     }
 
     /**
-     * <b>Into the next light stage, now</b> — {@code Montage Jump To Section} inside the window, the
+     * Into the next light stage, now — {@code Montage Jump To Section} inside the window, the
      * stage's recovery cut short, then the same request to the server.
      *
      * <p>Shared by the two ways a chain continues: the press that lands inside the window, and the
-     * window that opens on a press already buffered. One subgraph, so the two cannot drift — the
-     * second one is the whole reason a press slightly too early still reads as a combo.
+     * window that opens on a press already buffered (the reason a press slightly too early still reads as a combo).
+     * One subgraph, so the two cannot drift.
      */
     private static void advanceLightChain(
             CustomGraphModelImpl model,
@@ -626,9 +603,8 @@ public final class SwordInputExample {
         NodeModel nextName = addNode(model, ToStringNode.class, new Vector2f(x - 180, y + 280));
         wire(model, whole, "out", nextName, "in");
 
-        // ⚠️ The server is asked BEFORE the jump here, and that order is the whole of it: the name is
-        // worked out from the stage playing now, and a pure chain is worked out again for each node that
-        // reads it — asked after the jump, it would name the stage after the next one.
+        // The server is asked BEFORE the jump: the name is worked out from the stage playing now, and a pure chain is
+        // worked out again for each node that reads it, so asked after the jump it would name the stage after next.
         NodeModel askJump = callServer(model, from, port, RPC_LIGHT, x, y);
         // no key: nothing was predicted here, the chain it jumps is already playing
         key(model, askJump, null);
@@ -643,8 +619,8 @@ public final class SwordInputExample {
     /**
      * {@code attackBuffer = seconds}, appended to the chain.
      *
-     * <p>⚠️ Through an {@code Add} of the number and zero: a {@code Set Variable}'s value port is
-     * defined from the variable's own type and carries <b>no inline constant</b>.
+     * <p>Through an {@code Add} of the number and zero: a {@code Set Variable}'s value port is
+     * defined from the variable's own type and carries no inline constant.
      */
     private static NodeModel setBuffer(
             CustomGraphModelImpl model, NodeModel from, String port, float seconds, float x, float y) {
@@ -659,7 +635,7 @@ public final class SwordInputExample {
     }
 
     /**
-     * <b>The buffer runs down on its own</b>: {@code attackBuffer = max(0, attackBuffer − dt)} every
+     * The buffer runs down on its own: {@code attackBuffer = max(0, attackBuffer − dt)} every
      * tick, which is the whole of its bookkeeping.
      *
      * <p>Counted down rather than compared against a clock: a script has the tick's own delta and no
@@ -689,20 +665,17 @@ public final class SwordInputExample {
             LightState light,
             float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        // ⚠️⚠️ The heavy's gate is the shared one with ONE exception, and the exception has to be exactly
-        // as narrow as the path it protects: while the HEAVY ITSELF is playing AND its combo window is
-        // open, a second right click must go down the queue-the-finisher path below rather than start a
-        // new heavy. Any wider and the heavy key goes dead where the finisher cannot be queued anyway.
+        // The heavy's gate is the shared one with ONE exception, exactly as narrow as the path it protects: while the
+        // heavy itself is playing AND its combo window is open, a second right click must go down the
+        // queue-the-finisher path below rather than start a new heavy.
         //
         //   blocked = playing AND (NOT cancelable OR (the heavy is playing AND its window is open))
         //
-        // ⚠️⚠️⚠️ It WAS just "the heavy is playing" for one round, and that left a dead band: the heavy's
-        // cancel window runs to the end of the montage while its combo window closes a blend-out plus a
-        // queue guard earlier (SwordCharacterExample), so for the last quarter-second of every heavy the
-        // press was blocked, could not queue, and did nothing at all — while the light, the dodge and the
-        // draw all cut in there. A set with no finisher had no queue path at all, so its heavy key was
-        // inert for the whole window. Found in review, not in play, because "nothing happened" is what a
-        // recovery looks like anyway.
+        // Any wider and the heavy key goes dead where the finisher cannot be queued. "The heavy is playing" alone
+        // left a dead band: the heavy's cancel window runs to the end of the montage while its combo window closes a
+        // blend-out plus a queue guard earlier (SwordCharacterExample), so for the last quarter-second of every heavy
+        // the press could neither cut in nor queue, while the light, the dodge and the draw all cut in there; and a
+        // set with no finisher, with no queue path at all, had a heavy key inert for the whole window.
         NodeModel heavyRecovering =
                 InputExample.montageFunction(model, "montageIsPlaying", montages.heavy(), 0, y + 320);
         NodeModel notCancelable = addNode(model, NotNode.class, new Vector2f(160, y + 240));
@@ -710,7 +683,7 @@ public final class SwordInputExample {
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(480, y + 220));
         wire(model, anyPlaying, MemberNodes.RESULT, blocked, "in1");
         if (montages.finisher()) {
-            // the queue path exists, so the press is kept for it — but only while it is REACHABLE,
+            // the queue path exists, so the press is kept for it — but only while it is reachable,
             // which is the heavy playing and its combo window still open
             NodeModel queueable = addNode(model, AndNode.class, new Vector2f(160, y + 360));
             wire(model, heavyRecovering, MemberNodes.RESULT, queueable, "in1");
@@ -756,21 +729,20 @@ public final class SwordInputExample {
         wire(model, chainable, "out", canFinish, "in1");
         wire(model, inFirst, "out", canFinish, "in2");
         NodeModel finish = branch(model, busy, "trueExec", canFinish, "out", 560, cy);
-        // a new play, which ends the light chain — Play Montage stops the group's other montages
+        // a new play, which ends the light chain and with it the stage's tag window — Play Montage stops the group's
+        // other montages
         NodeModel finisher = InputExample.playMontage(model, montages.heavy(), 820, cy);
         setInputConstant(finisher, "startingSection", FINISHER_SECTION);
         wire(model, finish, "trueExec", finisher, "trigger");
-        // a new play ends the light chain, and with it the stage's tag window
         NodeModel askFinisher = callServer(model, finisher, "next", RPC_HEAVY, 1600, cy);
         key(model, askFinisher, finisher);
         setInputConstant(askFinisher, EventParams.portId(1), FINISHER_SECTION);
 
         // ---- and out of the HEAVY itself, by queueing the link rather than jumping (doc 24 §4.16)
         //
-        // ⚠️ The other half of the light chain's idiom, deliberately shown beside it: the heavy
-        // plays its recovery out and the finisher picks up at the section boundary, where the author
-        // matched the two poses. Queueing also cancels the automatic blend-out — the montage re-reads
-        // the link every sub-step — so the heavy that would have ended simply carries on.
+        // The other half of the light chain's idiom, deliberately shown beside it: the heavy plays its recovery out
+        // and the finisher picks up at the section boundary. Queueing also cancels the automatic blend-out, so the
+        // heavy that would have ended simply carries on.
         float qy = cy + 500;
         NodeModel heavyPlaying =
                 InputExample.montageFunction(model, "montageIsPlaying", montages.heavy(), -320, qy + 80);
@@ -782,11 +754,9 @@ public final class SwordInputExample {
         setInputConstant(link, "sectionNameToChange", HEAVY_SECTION);
         setInputConstant(link, "nextSection", FINISHER_SECTION);
         wire(model, queue, "trueExec", link, "trigger");
-        // ⚠️ The heavy's window stays open after the link is queued — the heavy is still playing it —
-        // so a second press inside it queues the same link again, which Set Next Section makes a
-        // no-op. With a script variable this was a Set to false; a tag window is the montage's.
-        // no key: this relinks a montage that is already running, so nothing new was predicted —
-        // which is why this entry declares the section and nothing else
+        // The heavy's window stays open after the link is queued (the heavy is still playing it), so a second press
+        // inside it queues the same link again, which Set Next Section makes a no-op. No key: this relinks a montage
+        // that is already running, so nothing new was predicted — which is why this entry declares the section alone.
         NodeModel askLink = callServer(model, link, "next", RPC_HEAVY_NEXT, 1600, qy);
         setInputConstant(askLink, EventParams.portId(0), FINISHER_SECTION);
     }
@@ -826,8 +796,8 @@ public final class SwordInputExample {
 
     private static void serverBlock(
             CustomGraphModelImpl model, Map<String, NodeModel> entries, Montages montages, float y) {
-        // ⚠️ The entries were made by declareRpcs, before anything called them; this lays them out
-        // and reads their declared pins — p0 the key, p1 the section, p2 (light only) the jump flag.
+        // The entries were made by declareRpcs, before anything called them; this lays them out and reads their
+        // declared pins — p0 the key, p1 the section, p2 (light only) the jump flag.
         // draw / sheathe: play under the client's key, and record the state the client predicted
         NodeModel drawRequest = place(entries.get(RPC_DRAW), 0, y);
         NodeModel serveDraw = InputExample.playMontage(model, montages.draw(), 620, y);
@@ -851,10 +821,9 @@ public final class SwordInputExample {
         NodeModel jump = InputExample.montageFunction(model, "montageJumpToSection", montages.light(), 760, y);
         wire(model, lightRequest, EventParams.portId(1), jump, "sectionName");
         wire(model, which, "trueExec", jump, "trigger");
-        // ⚠️ Aimed here too, by the server's own search: what the client's pick, riding its requests, is held to
+        // Aimed here too, by the server's own search: what the client's pick, riding its requests, is held to
         // (MotionWarpingIntentBlock.hold) — the same thing goes the client's way, one too far from the server's goes
-        // the
-        // server's, and one the server did not find is taken only on a body the server has where the client says.
+        // the server's, and one the server did not find is taken only on a body the server has where the client says.
         // The snow sword's moves look on the steering client alone instead (ComboGraphs.aimFunction, doc 54 §10).
         NodeModel aimed = aim(model, which, "falseExec", 760, y + 200);
         NodeModel serveLight = InputExample.playMontage(model, montages.light(), 1980, y + 200);
@@ -870,10 +839,9 @@ public final class SwordInputExample {
             wire(model, heavyRequest, EventParams.portId(0), serveHeavy, "predictionKey");
             wire(model, heavyRequest, EventParams.portId(1), serveHeavy, "startingSection");
             if (montages.finisher()) {
-                // ⚠️ A queued link is not a play: the server relinks its own copy of the montage
-                // that is already running, and the copy carries on into the finisher by itself —
-                // there is no prediction key here because nothing new was started, which is why
-                // this entry declares the section alone.
+                // a queued link is not a play: the server relinks its own copy of the montage that is already
+                // running, and the copy carries on into the finisher by itself; no prediction key, nothing new was
+                // started
                 y += 300;
                 NodeModel nextRequest = place(entries.get(RPC_HEAVY_NEXT), 0, y);
                 NodeModel serveLink =
@@ -917,13 +885,10 @@ public final class SwordInputExample {
 
         // ---- the cancel window opening spends a press that was too early ----
         //
-        // ⚠️⚠️ Without this the interrupt only works for a press made INSIDE the window, and a player
-        // does not watch for windows — they press while they are still watching the swing. The press
-        // was remembered (attackBuffer) and then expired, so the heavy or the dodge played its whole
-        // recovery and the attack arrived after it: "it still plays a bit of the montage first", which
-        // is exactly what a buffer exists to prevent and what the combo chain already does with its own
-        // window. Same shape as spendBuffer, one step shorter: this starts the chain rather than
-        // advancing it.
+        // Without this the interrupt only works for a press made inside the window, and a player presses while still
+        // watching the swing: the press was remembered (attackBuffer) and then expired, so the heavy or the dodge
+        // played its whole recovery and the attack arrived after it ("it still plays a bit of the montage first").
+        // Same shape as spendBuffer, one step shorter: this starts the chain rather than advancing it.
         NodeModel cancelChanged = addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(-320, y + 1200));
         setFilter(cancelChanged, "tag", SwordCharacterExample.CANCEL_WINDOW.name());
         NodeModel cancelOpened = branch(model, cancelChanged, "next", cancelChanged, "held", 0, y + 1200);
@@ -947,42 +912,31 @@ public final class SwordInputExample {
         setInputConstant(askCut, EventParams.portId(1), "1");
         setInputConstant(askCut, EventParams.portId(2), false);
 
-        // ---- the hit's DAMAGE (doc 32 / doc 33 §21): NOT HERE ANY MORE
+        // ---- the hit's damage (doc 32 / doc 33 §21) is not here
         //
-        // ⚠️⚠️⚠️ This used to be a payload read and an Apply Damage, and the amount was typed twice,
-        // once into the window's payload and once into the node. The window names an effect now
-        // (SwordCharacterExample.swingDamage), so the hit IS the gameplay effect: the shipped
-        // formula reads the attacker's es:attack_power and the victim's es:armor, the window's Set
-        // By Caller rows arrive in its spec, and the authority check, the invulnerability bypass
-        // and the knockback all come with it. The On Hit below is the knock-up's, not the damage's.
-        //
-        // ⚠️ Two things that were wrong here and are gone with it:
-        //   * the knockback was DOUBLE. LivingEntity.hurt applies 0.4 of its own to every hit
-        //     (LivingEntity:1252), and this added another 0.4 on top — the node's own comment said
-        //     "vanilla's own swing is about 0.4", believing hurt() applied none.
-        //   * the damage was a number, so it could not read armour, could not bring an effect along
-        //     and could not be changed by a buff.
-        //
-        // The Apply Damage node still exists and is still the right tool for a hit that is not a
-        // gameplay effect — a trap, a falling rock. It is Unreal's UGameplayStatics::ApplyDamage.
+        // The window names an effect (SwordCharacterExample.swingDamage), so the hit is the gameplay effect: the
+        // shipped formula reads the attacker's es:attack_power and the victim's es:armor, the window's Set By Caller
+        // rows arrive in its spec, and the authority check, the invulnerability bypass and the knockback all come with
+        // it. As a payload read and an Apply Damage here, the amount was typed twice, could not read armour or be
+        // changed by a buff, and the 0.4 knockback added here doubled vanilla's: LivingEntity.hurt applies 0.4 of its
+        // own to every hit.
+        // Apply Damage (Unreal's UGameplayStatics::ApplyDamage) is still the tool for a hit that is not a gameplay
+        // effect — a trap, a falling rock.
 
         // ---- the knock-up, off the same window's Set By Caller
         //
-        // ⚠️⚠️ Still wired by hand, and NOT because the damage above it failed to move: a knock-up
-        // is a LAYERED MOVE, and no effect component queues one. The effect carries everything an
-        // effect can carry — the numbers, the tags, the conditional effects — and this carries the
-        // one thing it cannot. Both arrive off the same hit without either knowing about the other:
-        // this On Hit through the attacking body's delegate, and the ability system as the window's
-        // action (AbilitySystemComponent.onHit), which HitEvents runs after every listener — so the
-        // knock-up is queued before the effect's own hurt() and knockback land (doc 41 §6.3).
+        // Wired by hand because a knock-up is a layered move, and no effect component queues one: the effect carries
+        // everything an effect can, and this the one thing it cannot. Both arrive off the same hit without either
+        // knowing about the other: this On Hit through the attacking body's delegate, and the ability system as the
+        // window's action (AbilitySystemComponent.onHit), which HitEvents runs after every listener — so the knock-up
+        // is queued before the effect's own hurt() and knockback land (doc 41 §6.3).
         //
-        // ⚠️⚠️ NO branch on WHICH stage, and that is the point of reading the height off the notify:
-        // every stage of the chain runs these nodes, and the ones that do not launch carry a zero.
-        // Which swing throws a body into the air is then an edit on the montage beside its animation
-        // (SwordCharacterExample.FINISHER_LAUNCH), exactly as its damage is, rather than a shape in
-        // this graph that has to be found and understood before it can be changed.
+        // No branch on which stage: that is the point of reading the height off the notify. Every stage runs these
+        // nodes and the ones that do not launch carry a zero, so which swing throws a body into the air is an edit on
+        // the montage beside its animation (SwordCharacterExample.FINISHER_LAUNCH), as its damage is, not a shape in
+        // this graph.
         //
-        // ⚠️ The server's alone, with no branch for it: Queue Layered Move is authority-only here (stricter than
+        // The server's alone, with no branch for it: Queue Layered Move is authority-only here (stricter than
         // Unreal's, which any end may call), since a layered move a client started on its own is one the next
         // correction removes — a client hearing its own copy of the hit skips it, and the victim does not twitch.
         NodeModel hit = addEvent(model, Body.ON_HIT, new Vector2f(0, y + 800));
@@ -990,17 +944,16 @@ public final class SwordInputExample {
         NodeModel height =
                 addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude", new Vector2f(320, y + 1000));
         setInputConstant(height, "dataTag", CharacterExample.LAUNCH_TAG.name());
-        // ⚠️⚠️ And nothing is queued at all on a stage that carries no height. Letting the move run
-        // and stay silent is NOT the same: a queued move drives the body for its duration, so every
-        // mob a light swing touched would be taken away from vanilla — no knockback, no AI — for a
-        // second, with nothing on screen to say why.
+        // And nothing is queued on a stage that carries no height. A zero-height move is not the same: a queued move
+        // drives the body for its duration, so every mob a light swing touched would be taken from vanilla — no
+        // knockback, no AI — for a second, with nothing on screen to say why.
         NodeModel launches = addNode(model, GreaterThanNode.class, new Vector2f(500, y + 1000));
         wire(model, height, MemberNodes.RESULT, launches, "a");
         setInputConstant(launches, "b", 0f);
         NodeModel lifts = branch(model, hit, "next", launches, "out", 700, y + 800);
         NodeModel throwUp =
                 addFunction(model, MovementComponent.class, "queueLayeredMove", new Vector2f(1000, y + 800));
-        // ⚠️ The move first: naming it is what gives this node its height pin.
+        // the move first: naming it is what gives this node its height pin
         setOption(throwUp, "move", knockUp);
         wire(model, lifts, "trueExec", throwUp, "trigger");
         wire(model, hit, "target", throwUp, "body");
@@ -1025,13 +978,12 @@ public final class SwordInputExample {
     }
 
     /**
-     * <b>{@code Has Tag(state.cancelable)}</b> — whether whatever is playing has reached the part of
+     * {@code Has Tag(state.cancelable)} — whether whatever is playing has reached the part of
      * itself it is willing to be cut short in: the tag a {@code Tag Window} on the montage holds.
      *
-     * <p>Two readers, and they are two <i>nodes</i> rather than one shared one on purpose: a pure node
-     * is pulled by whoever reads it, so the movement handler and the attack handler each get the answer
-     * for their own frame. Sharing one would be the same answer read twice, which is fine — and
-     * indistinguishable on screen from a wire drawn across the whole graph, which is not.
+     * <p>One node per reader on purpose: a pure node is pulled by whoever reads it, so each handler gets the answer
+     * for its own frame. Sharing one would give the same answer, but look on screen like a wire drawn across the
+     * whole graph.
      */
     private static NodeModel cancelable(CustomGraphModelImpl model, float x, float y) {
         return hasTag(model, SwordCharacterExample.CANCEL_WINDOW, x, y);
@@ -1050,15 +1002,13 @@ public final class SwordInputExample {
     }
 
     /**
-     * <b>"Something is playing that is not willing to be cut short"</b> — the gate <i>every</i> combat
-     * key asks, on the {@code out} pin.
+     * "Something is playing that is not willing to be cut short" — the gate every combat key asks, on the
+     * {@code out} pin.
      *
-     * <p>⚠️⚠️ This is the difference between "the light attack may interrupt a recovery" and "anything
-     * may". The first version only taught the attack key about the window, which left R and V and the
-     * heavy still refusing to start until the montage was completely over — so a recovery was
-     * interruptible by exactly one of the four things a player might press, which is not a rule anybody
-     * could guess. A window that says "cut me" says it to everyone; <i>what</i> may cut in is still the
-     * graph's to decide, and the graph's answer here is "whatever the player pressed".
+     * <p>Every key, not only the light attack: with only the attack key taught about the window, a recovery was
+     * interruptible by one of the four things a player might press, which is not a rule anybody could guess. A window
+     * that says "cut me" says it to everyone; what may cut in is still the graph's to decide, and its answer here is
+     * "whatever the player pressed" (the heavy narrows it, see heavyBlock).
      */
     private static NodeModel blockedGate(CustomGraphModelImpl model, NodeModel anyPlaying, float x, float y) {
         NodeModel cancelable = cancelable(model, x, y + 200);
@@ -1154,15 +1104,14 @@ public final class SwordInputExample {
     }
 
     /**
-     * <b>Every rpc this script has, declared before anything calls one.</b>
+     * Every rpc this script has, declared before anything calls one.
      *
-     * <p>⚠️ Up front, and that is not tidiness: a call node's argument pins <i>are</i> the entry's
+     * <p>Up front, and that is not tidiness: a call node's argument pins are the entry's
      * declaration ({@code EsScriptNodes.defineRpcInputs} reads it out of the graph), so an entry
      * built after its callers would leave them with no pins to wire. {@link #serverBlock} takes
      * these same nodes and lays them out where the server side reads.
      *
-     * <p>What each one carries is what it used to pack into a compound with the {@code mc/nbt}
-     * nodes: the key the client predicted under, which section it asked for, and — for the light
+     * <p>Each carries the key the client predicted under, which section it asked for, and — for the light
      * chain — whether the server should jump the montage that is already playing.
      */
     private static Map<String, NodeModel> declareRpcs(CustomGraphModelImpl model, Montages montages) {
@@ -1171,9 +1120,8 @@ public final class SwordInputExample {
         entries.put(RPC_SHEATHE, entry(model, RPC_SHEATHE, key()));
         entries.put(
                 RPC_LIGHT, entry(model, RPC_LIGHT, key(), section(), new EventParams.Param(JUMP, TypeHandles.BOOL)));
-        // ⚠️ Under the same conditions serverBlock lays them out under. Declared unconditionally,
-        // the two heavy entries were left at (0,0) on a character with no heavy montage — stacked on
-        // top of whatever is there, invisible, and still in the rpc table.
+        // under the same conditions serverBlock lays them out under: declared unconditionally, the two heavy entries
+        // sat at (0,0) on a character with no heavy montage, stacked on whatever is there, and still in the rpc table
         if (montages.heavy() != null) {
             entries.put(RPC_HEAVY, entry(model, RPC_HEAVY, key(), section()));
             if (montages.finisher()) {
@@ -1200,14 +1148,14 @@ public final class SwordInputExample {
     }
 
     /**
-     * <b>A window opening on a press already made</b>: if the buffer still has time on it and this
+     * A window opening on a press already made: if the buffer still has time on it and this
      * is a light stage with another one after it, the chain continues at once and the buffer is
      * spent. That is what makes a press a tenth of a second early still a combo (doc 24 §4.17).
      *
-     * <p>⚠️ <b>Only on the copy that is driving</b>. A notify fires on every copy — the server's and
+     * <p>Only on the copy that is driving. A notify fires on every copy — the server's and
      * every client's — while a chain is continued the way a key press continues it: predicted here,
      * requested of the server, replayed by the server for everyone. Without the gate the server
-     * would continue the chain <i>itself</i> as well, and a spectator's copy would jump a stage the
+     * would continue the chain itself as well, and a spectator's copy would jump a stage the
      * authority never sent.
      */
     private static void spendBuffer(

@@ -11,14 +11,9 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The bridge from a graph element on screen to the live evaluation it is debugging — what Unreal calls
- * debugging an Animation Blueprint. Every graph element can ask "how much pose weight is flowing through
- * the node I was compiled from right now", and the wires and state boxes render themselves from the
- * answer.
- *
- * <p>The evaluation is whatever {@link AnimDebugSource} the element sits inside: the blueprint editor's
- * preview, or a body in the world the debugger window has open. Resolution goes up the UI tree — see
- * {@link AnimDebugSource} for why.
+ * The bridge from a graph element on screen to the live evaluation it is debugging (Unreal's Animation Blueprint
+ * debugging): how much pose weight flows through the node an element was compiled from, which the wires and state boxes
+ * draw from. The evaluation is whatever {@link AnimDebugSource} the element sits inside.
  */
 public final class AnimGraphDebug {
 
@@ -41,9 +36,9 @@ public final class AnimGraphDebug {
     }
 
     /**
-     * One state, as its popup says it — Unreal's {@code FStateMachineStateDebugData}: its weight within its
-     * machine, and how long it has been active — which Unreal records for the machine's <b>current</b>
-     * state only ({@code AnimNode_StateMachine.cpp:633}), so {@code seconds} is 0 for a state fading out.
+     * One state, as its popup says it — Unreal's {@code FStateMachineStateDebugData}: its weight within its machine and
+     * how long it has been active. Unreal records the time for the machine's current state only, so {@code seconds} is
+     * 0 for a state fading out.
      */
     public record LiveState(float weight, float seconds, boolean current) {}
 
@@ -51,9 +46,8 @@ public final class AnimGraphDebug {
     public record LiveTransition(UUID from, UUID to, float alpha) {}
 
     /**
-     * A state's live reading, or null when nothing is being debugged, the state was compiled from nothing
-     * here, or its machine did not run this frame — the side of a blend that is not showing still holds
-     * the state it froze in, and saying it would be describing a moment that is gone.
+     * A state's live reading, or null when nothing is being debugged, the state compiled to nothing, or its machine did
+     * not run this frame (the side of a blend that is not showing still holds the state it froze in).
      */
     @Nullable
     public static LiveState stateOf(@Nullable AnimGraphInstance instance, @Nullable UUID editorStateUid) {
@@ -88,10 +82,9 @@ public final class AnimGraphDebug {
     }
 
     /**
-     * The copy of the machine a state belongs to that <b>ran this frame</b> — a machine in a layer called
-     * from two places is two machines, and the one on the branch not showing is frozen in an old state. Of
-     * two that both ran, the one carrying more weight — the rule {@link #playheadOf} follows, so a popup and
-     * a playhead on one graph read the same copy.
+     * The copy of the state's machine that ran this frame: a machine in a layer called from two places is two machines,
+     * and the one on the branch not showing is frozen in an old state. Of two that both ran, the one carrying more
+     * weight — the rule {@link #playheadOf} follows, so a popup and a playhead on one graph read the same copy.
      */
     @Nullable
     private static StateMachineNode machineOf(@Nullable AnimGraphInstance instance, @Nullable UUID stateUid) {
@@ -103,6 +96,7 @@ public final class AnimGraphDebug {
         for (StateMachineNode machine : instance.binding().graph().machinesOfState(stateUid)) {
             if (machine.updatedThisFrame(instance)) {
                 // 0 for every copy while nothing records (F3+E reads without switching recording on): the first
+                // copy that ran wins
                 float weight = instance.debugWeightOf(machine);
                 if (weight > bestWeight) {
                     best = machine;
@@ -114,10 +108,9 @@ public final class AnimGraphDebug {
     }
 
     /**
-     * Where a player node's playhead is, 0..1 of its length — Unreal's sequence player record
-     * ({@code SGraphNodeSequencePlayer.cpp:243}) — or {@code -1} when there is no such player being
-     * debugged, or none of its copies was updated this frame. With several copies (a layer called twice),
-     * the one carrying the most weight — the one on screen.
+     * Where a player node's playhead is, 0..1 of its length (Unreal's {@code SGraphNodeSequencePlayer} position), or
+     * {@code -1} when no such player is being debugged or none of its copies was updated this frame. With several
+     * copies (a layer called twice), the one carrying the most weight — the one on screen.
      */
     public static float playheadOf(@Nullable AnimGraphInstance instance, @Nullable UUID editorNodeUid) {
         if (instance == null || editorNodeUid == null || !instance.isDebugEnabled()) {
@@ -127,7 +120,7 @@ public final class AnimGraphDebug {
         float bestWeight = ACTIVE_EPS;
         for (AnimNode node : instance.binding().graph().debugNodes(editorNodeUid)) {
             if (node instanceof PhasedPlayer player) {
-                // ⚠️ this frame's, not the player's own lastWeight: a copy on a branch that did not run
+                // this frame's weight, not the player's own lastWeight: a copy on a branch that did not run
                 // still holds the weight it last ran with
                 float weight = instance.debugWeightOf(node);
                 if (weight > bestWeight) {

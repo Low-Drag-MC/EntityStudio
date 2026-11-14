@@ -14,9 +14,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * Spawning a getter node for a blueprint variable — the payload behind "drag a variable into the
- * graph" (design doc 14 §2.4). There are only two getter nodes so the wire type stays honest:
- * the Float variant covers FLOAT/INT, the Bool variant covers BOOL.
+ * Spawning a getter (or, in an Event Graph, a setter) node for a blueprint variable — the payload behind "drag a
+ * variable into the graph" (design doc 14 §2.4). The getter is picked by the variable's shape so the wire type stays
+ * honest: see {@link #getterFor}.
  */
 public final class AbpVariableNodes {
 
@@ -41,14 +41,13 @@ public final class AbpVariableNodes {
     }
 
     /**
-     * Creates the variable's getter at {@code position} with its {@code var} option prefilled.
-     * Like the other structural helpers in this editor (Add State, Add State Machine) this
-     * mutates the model outside the undo stack — a known v1 gap.
+     * Creates the variable's getter at {@code position} with its {@code var} option prefilled. Like the other
+     * structural helpers in this editor (Add State, Add State Machine) this mutates the model outside the undo stack —
+     * a known gap.
      *
-     * @param eventGraph whether the destination is an Event Graph. It decides two things for a
-     *                   {@link VarType#isReference() reference} variable: which node can carry it,
-     *                   and whether it may be dropped there at all.
-     * @return the node, or {@code null} when there is no getter this variable can have here
+     * @param eventGraph whether the destination is an Event Graph, which decides which node carries a
+     *                   {@link VarType#isReference() reference} variable
+     * @return the node, or {@code null} when it could not be created
      */
     @Nullable
     public static NodeModel create(
@@ -56,13 +55,10 @@ public final class AbpVariableNodes {
         VarType type = AnimationBlueprint.typeOf(variable);
         Class<? extends Node> nodeClass;
         if (type.isReference()) {
-            // ⚠️⚠️⚠️ <b>This used to refuse the drop outright in a pose graph, and the refusal was
-            // silent.</b> The reason given was that a pose graph runs on ExprProgram — a register
-            // machine over floats — with nothing that could hold an object. It was true until the
-            // instance grew a reference lane and a node setting could be promoted to an asset-typed
-            // port; now there is somewhere to keep the value AND something to plug it into, and the
-            // only thing the refusal achieved was "I dragged a Clip variable onto the graph and
-            // nothing happened". Doc 14 §7.4, revisited by doc 39 §8.
+            // A pose graph accepts it too. It used to refuse silently, because ExprProgram is a register
+            // machine over floats; since the instance has a reference lane and a node setting can be
+            // promoted to an asset-typed port, there is somewhere to keep the value and something to plug
+            // it into. Doc 14 §7.4, revisited by doc 39 §8.
             nodeClass = eventGraph ? EsEventNodes.GetVariable.class : GetVariableEditorNodes.GetRef.class;
         } else {
             nodeClass = getterFor(type);
@@ -76,11 +72,9 @@ public final class AbpVariableNodes {
     }
 
     /**
-     * Creates a {@code Set} statement for the variable — the other half of what dropping a variable
-     * onto an Event Graph offers, exactly as Unreal does it.
-     *
-     * <p>The Event Graph's node, not the pose graph's: it writes straight into the parameter block
-     * rather than into KilaGraph's variable store.
+     * Creates a {@code Set} statement for the variable — the other half of what dropping a variable onto an Event Graph
+     * offers, as in Unreal. The Event Graph's own node: it writes straight into the parameter block rather than into
+     * KilaGraph's variable store.
      */
     @Nullable
     public static NodeModel createSetter(

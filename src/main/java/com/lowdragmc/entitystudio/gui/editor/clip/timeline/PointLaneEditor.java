@@ -26,20 +26,20 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A lane of <b>named points in time</b> — and, for a lane that has them, <b>windows</b> with two
- * draggable ends — that can be selected, marquee-selected, dragged as a group and deleted: the
- * widget the Notifies lanes, the Sync Markers lane and the montage's Sections lane all are.
+ * A lane of named points in time — and, for a lane that has them, windows with two draggable ends —
+ * that can be selected, marquee-selected, dragged as a group and deleted: the widget the Notifies
+ * lanes, the Sync Markers lane and the montage's Sections lane all are.
  *
- * <p><b>Every point and every window is an element</b>, laid out absolutely in the lane and
- * repositioned through {@link ClipTimelineContext#registerLaneItem} — Photon's clip
+ * <p>Every point and every window is an element, laid out absolutely in the lane and repositioned
+ * through {@link ClipTimelineContext#registerLaneItem} — Photon's clip
  * ({@code ClipTrackEditor.createClipElement}), and Persona's {@code SAnimNotifyNode}. The rules are
  * theirs:
  *
  * <ul>
  *   <li>a window's two ends, {@link #EDGE_PX} wide, change its length — the left end moves the
  *       start with the end fixed, the right end the end with the start fixed
- *       ({@code SAnimNotifyNode::DurationHandleHitTest}); the body between them <b>selects and
- *       moves</b>; a point is all body;</li>
+ *       ({@code SAnimNotifyNode::DurationHandleHitTest}); the body between them selects and moves;
+ *       a point is all body;</li>
  *   <li>selection happens on mouse-down; Ctrl / Shift toggle membership and start no drag; a
  *       plain click inside a multi-selection keeps it whole for the drag and narrows to the one
  *       point on release (Persona's mouse-up rule);</li>
@@ -48,22 +48,19 @@ import org.jetbrains.annotations.Nullable;
  *   <li>the right button on an item is the item's menu, on empty space the lane's "add here".</li>
  * </ul>
  *
- * <p>An earlier version drew the points instead and hit-tested them by distance from the cursor,
- * which made the middle of a window nothing at all: a press there fell through to the lane, became
- * an empty box select and cleared the selection. It was drawn because a first element version had
- * lost multi-select, marquee and group drag, and had a marker that could not be clicked on the
- * frame a rebuild made it. Those are answered here without giving the elements up: the selection
- * lives in the model ({@link PointUIState#selected}), the marquee is the lane's, a drag moves
- * every selected item by repositioning — never rebuilding — and the lane rebuilds itself only when
- * its item <b>set</b> changes ({@link #isBoxStale}), not on a drag.
+ * <p>An earlier version drew the points and hit-tested them by distance from the cursor, which made
+ * the middle of a window nothing at all: a press there fell through to the lane, became an empty box
+ * select and cleared the selection. It was drawn because a first element version had lost
+ * multi-select, marquee and group drag, and had a marker that could not be clicked on the frame a
+ * rebuild made it. Those are answered here without giving the elements up: the selection lives in
+ * the model ({@link PointUIState#selected}), the marquee is the lane's, a drag moves every selected
+ * item by repositioning — never rebuilding — and the lane rebuilds only when its item set changes
+ * ({@link #isBoxStale}), not on a drag.
  *
- * <h2>Why this is a base class rather than two files</h2>
- *
- * <p>Because it was two files for about an hour, and this project has already paid once for two
- * copies of one composition. Everything below is lane mechanics — pixels, grab zones, drag anchors,
- * marquee rectangles, undo snapshots — and none of it knows or cares whether the point it is moving
+ * <p>A base class rather than one copy per lane: everything below is lane mechanics — pixels, grab
+ * zones, drag anchors, marquee rectangles, undo snapshots — and none of it cares whether a point
  * makes something happen when the playhead crosses it. That difference lives entirely in the
- * handful of abstract methods, and it is the only difference there is.
+ * abstract methods.
  *
  * @param <T> the document's point type — {@link ClipDocument.NotifyItem}, {@link ClipDocument.Marker}
  *            or {@code MontageDocument.Section}
@@ -153,7 +150,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     protected abstract String labelOf(T point);
 
     /**
-     * What a copy remembers and a paste puts back — the point's <b>name</b>.
+     * What a copy remembers and a paste puts back — the point's name.
      *
      * <p>Separate from {@link #labelOf} because a lane may draw more than the name: the section
      * lane draws "Intro &gt; Loop", and pasting that back through {@link #relabel} would create a
@@ -204,18 +201,16 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /**
-     * A restore on the way through History — <b>the only way a lane restores</b>, whatever the entry
-     * is (a drag, an add, a paste, a track operation, an edit typed into the Details pane).
+     * A restore on the way through History — the only way a lane restores, whatever the entry is (a
+     * drag, an add, a paste, a track operation, an edit typed into the Details pane).
      *
-     * <p>⚠️ Not {@link #restore} alone: the restore rebuilds the points from the snapshot, so the
-     * row's selection and the Details pane are holding objects the document no longer contains — and
-     * a rename typed into the pane would rewrite the live points' links from a name that is not on
-     * screen. Dropped first, then the panels told, the same order {@code SlotTrackEditor.restore}
-     * keeps. {@code dropSelections} clears the inspection itself, so nothing here does it twice.
-     *
-     * <p>The notify lane used to keep a second version of this that only cleared the inspection: the
-     * <i>row's</i> identity-keyed selection survived the restore still holding the old items, and the
-     * next Delete pushed a history entry for notifies the document had already let go of.
+     * <p>Not {@link #restore} alone: the restore rebuilds the points from the snapshot, so the row's
+     * selection and the Details pane are holding objects the document no longer contains, and a
+     * rename typed into the pane would rewrite the live points' links from a name not on screen.
+     * Dropped first, then the panels told, the order {@code SlotTrackEditor.restore} keeps;
+     * {@code dropSelections} clears the inspection itself. (A version that only cleared the
+     * inspection left the row's identity-keyed selection holding the old items, and the next Delete
+     * pushed a history entry for notifies the document had already let go of.)
      */
     protected final void undoRestore(ClipTimelineContext ctx, TimelineDocument document, Object snapshot) {
         restore(document, snapshot);
@@ -287,10 +282,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     @SuppressWarnings("unchecked")
     public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         PointUIState<T> st = (PointUIState<T>) state;
-        // ⚠️ The marquee is NOT drawn here — the host draws it over the whole lane column. An
-        // overlay texture escapes its own element's overflow scissor, so a rectangle dragged past
-        // the bottom of this lane spilled out and was painted over by the rows below it. See
-        // ClipTimelineContext.setMarquee.
+        // the marquee is not drawn here but by the host (ClipTimelineContext.setMarquee)
         UIElement lane = laneShell(ctx, track, laneId(), (graphics, x, y, w, h) -> {});
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onLaneMouseDown(ctx, track, st, e));
         lane.addEventListener(UIEvents.DOUBLE_CLICK, e -> onLaneDoubleClick(ctx, track, st, e));
@@ -316,7 +308,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /**
-     * The lane is stale when its item <b>set</b> is not the document's — a point added by the menu,
+     * The lane is stale when its item set is not the document's — a point added by the menu,
      * a paste, a Delete, an undo, a notify moved to another track. Polled by the host every tick;
      * a drag re-sorts the list without changing the set, so it costs no rebuild.
      */
@@ -345,8 +337,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      */
     private UIElement createItem(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, T point, int index) {
         UIElement element = new UIElement();
-        // ⚠️ NOT under the lane's own id: a test finds the lanes by that prefix, and an item id
-        // that started with it read as one more lane
+        // not under the lane's own id: a test finds the lanes by that prefix, and an item id that
+        // started with it read as one more lane
         element.setId(ctx.idPrefix() + "_item_" + safeKey(track) + "_" + index);
         element.addClass("es-clip-lane-item");
         element.setOverflowVisible(false);
@@ -425,7 +417,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
      *
      * <p>All {@code drawSolidRect}: a 1-pixel rectangle is one pixel wide at any GUI scale, whereas
      * {@code drawLines} with a width of 1 is a quad that lands across two pixel rows as often as
-     * one. That is the whole of "线好粗".
+     * one, and reads as a thick line.
      */
     private void drawItem(
             ClipTimelineContext ctx,
@@ -497,11 +489,12 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /**
      * The item's name and time, through LDLib2's own tooltip layer.
      *
-     * <p>⚠️ <b>Not drawn by hand in the overlay.</b> Photon draws its signal tooltip that way
-     * ({@code SignalTrackEditor.drawSignalTooltip}) and it has two faults: an overlay is painted by
-     * the element itself, so anything drawn later covers it, and an {@code overlayTexture} callback
-     * runs every frame whether or not the cursor is near. {@code HOVER_TOOLTIPS} fires only while
-     * this item is the hovered element and hands the text to the tooltip layer.
+     * <p>Not drawn by hand in the overlay. Photon draws its signal tooltip that way
+     * ({@code SignalTrackEditor.drawSignalTooltip}), which has two faults: an overlay is painted by
+     * the element itself, so anything drawn later covers it, and an
+     * {@code overlayTexture} callback runs every frame whether or not the cursor is near.
+     * {@code HOVER_TOOLTIPS} fires only while this item is the hovered element and hands the text to
+     * the tooltip layer.
      */
     private void onItemTooltips(T point, UIEvent event) {
         event.hoverTooltips = new HoverTooltips(
@@ -550,7 +543,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             return;
         }
         if (!st.selected.contains(point)) {
-            // a plain click on something new: the timeline's ONE selection is replaced, on
+            // a plain click on something new: the timeline's one selection is replaced, on
             // every row — a section, a segment or a notify on another track lets go
             ctx.selectItemIn(track);
             st.selected.clear();
@@ -639,7 +632,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /**
-     * This row's selection <b>and its sibling rows'</b> — the rows this same editor serves, which
+     * This row's selection and its sibling rows' — the rows this same editor serves, which
      * share one document list (every notify track, whatever their number, is one notify list).
      * A drag moves all of it and Delete takes all of it, which is what a selection spanning
      * tracks means in Persona.
@@ -717,9 +710,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /**
-     * Moves the <b>whole selection</b> by the anchor's delta, clamped so the earliest stays at or
-     * after zero, and repositions every item — no rebuild, which would destroy the element under
-     * the mouse. Selecting five and dragging one has to move five.
+     * Moves the whole selection by the anchor's delta, clamped so the earliest stays at or after
+     * zero, and repositions every item — no rebuild, which would destroy the element under the mouse.
      */
     private void updateDrag(ClipTimelineContext ctx, PointUIState<T> st, UIEvent e) {
         T anchor = st.dragAnchor;
@@ -727,8 +719,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         if (anchorOrigin == null) {
             return;
         }
-        // ⚠️ the whole moving selection is excluded: every one of their times is a candidate, and
-        // the anchor's is under the cursor, so a point would otherwise snap to itself and stick
+        // the whole moving selection is excluded from snapping, or a point snaps to itself and sticks
         float target = ctx.snapKeyTime(ctx.xToTime(e.x) - st.grabOffset, e.isCtrlDown(), st.dragOrigins.keySet());
         float delta = target - anchorOrigin;
         float earliest = Float.MAX_VALUE;
@@ -761,9 +752,9 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         Object after = snapshot(document);
         if (sameTimes(before, after)) {
             // a click, not a drag — no history entry. And Persona's mouse-up rule
-            // (SAnimNotifyTrack::OnMouseButtonUp, SAnimNotifyPanel.cpp:1420-1440): the press kept a
-            // selected point's whole group so that a drag could move it; released without one, a
-            // plain click means this point alone, whatever else — on any row — was selected with it
+            // (SAnimNotifyTrack::OnMouseButtonUp): the press kept a selected point's whole group so
+            // that a drag could move it; released without one, a plain click means this point alone,
+            // whatever else — on any row — was selected with it
             if (anchor != null && totalSelected(ctx) > 1) {
                 selectOnly(ctx, track, st, anchor);
             }
@@ -794,7 +785,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     /**
      * Photon's {@code onClipDrag}: the right end follows the cursor with the start fixed; the left
-     * end follows it with the <b>end</b> fixed, so the window shortens from the front — the new
+     * end follows it with the end fixed, so the window shortens from the front — the new
      * edge snaps against everything but this window's own edges, and the length never goes below
      * what the document allows ({@link #minDuration}).
      */
@@ -927,21 +918,20 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /**
      * One copied point: what it is, and how far it sat after the earliest one copied with it.
      *
-     * <p>⚠️ Offsets rather than absolute times, which is what makes pasting two markers a quarter of
-     * a second apart give you two markers a quarter of a second apart wherever you put them. Storing
-     * absolute times and adding a delta at paste is the same arithmetic done later and one place
-     * more to get it wrong.
+     * <p>Offsets rather than absolute times, so two markers copied a quarter of a second apart paste
+     * a quarter of a second apart wherever they go; absolute times plus a delta at paste is the same
+     * arithmetic done later and one more place to get it wrong.
      */
     protected record Copied(float offset, String label, @Nullable CompoundTag extra) {}
 
     /**
-     * ⚠️ <b>Static, and shared by every lane of every open clip.</b> That is deliberate: copying a
-     * footstep out of one clip and pasting it into another is the reason an author reaches for
-     * Ctrl+C at all, and a per-tab clipboard would silently make the useful case the broken one.
+     * Static and shared by every lane of every open clip, deliberately: copying a footstep out of one
+     * clip into another is why an author reaches for Ctrl+C at all, and a per-tab clipboard would
+     * silently break the useful case.
      *
-     * <p>Keyed by the concrete editor, so a marker cannot be pasted into the notify lane — the two
-     * look identical on screen and mean entirely different things, and a paste that silently
-     * converted one into the other would be worse than one that does nothing.
+     * <p>Keyed by the concrete editor, so a marker cannot be pasted into a notify lane: the two look
+     * identical on screen and mean entirely different things, and a paste that silently converted one
+     * into the other would be worse than one that does nothing.
      */
     private static final Map<Class<?>, List<Copied>> CLIPBOARD = new HashMap<>();
 
@@ -998,9 +988,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         }
         st.explicitSelection = true;
         Object after = snapshot(document);
-        // ⚠️ ONE history entry for the whole paste. addPoint pushes nothing itself — that is
-        // addAt's job, and this deliberately does not call addAt: pasting three markers has to
-        // undo as one action, not three.
+        // one history entry for the whole paste: addPoint pushes nothing (addAt does, which is why
+        // this does not call it), so pasting three markers undoes as one action
         ctx.pushApplied(addKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
         ctx.inspectSelection();
         ctx.refreshPreview();
@@ -1013,9 +1002,9 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /**
      * Pushes the selected point's own fields into the Details pane.
      *
-     * <p>Photon's {@code inspectSignal}: whoever selects something says what to show. Before this
-     * the pane read a global selection object, which meant it could only ever show one kind of
-     * thing and every row kind had to agree on what "selected" meant.
+     * <p>Photon's {@code inspectSignal}: whoever selects something says what to show. A global
+     * selection object read by the pane could only ever show one kind of thing, and every row kind
+     * had to agree on what "selected" meant.
      */
     private void inspect(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st) {
         if (st.selected.size() != 1) {
@@ -1039,7 +1028,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         extendLaneMenu(menu, ctx, track, state);
     }
 
-    /** The entries of a right-click <b>on a point</b> — Delete by default; the point is already selected. */
+    /** The entries of a right-click on a point — Delete by default; the point is already selected. */
     @SuppressWarnings("unchecked")
     protected void hitMenuEntries(
             TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, T hit) {

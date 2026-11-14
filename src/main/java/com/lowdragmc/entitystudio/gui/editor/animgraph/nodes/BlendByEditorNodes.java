@@ -21,11 +21,11 @@ import net.minecraft.network.chat.Component;
  * Blend Poses by Bool / by Int — Unreal's blend lists ({@code UAnimGraphNode_BlendListBase}), with what Unreal's
  * Details shows for them:
  * <ul>
- *   <li>a <b>blend time per pose</b> — True / False Blend Time, or Blend Time 0…N — shown as pins, as Unreal shows
- *       them ({@code PinShownByDefault}), each one a setting again when unpinned;</li>
- *   <li><b>Blend Type</b>: the shape of the fade, a drawn <b>Custom Blend Curve</b> under {@code Custom}, and a
- *       <b>Blend Profile</b> from the skeleton to make it per bone;</li>
- *   <li><b>Option</b>: the <b>Child Update Mode</b> — what the poses not shown do.</li>
+ *   <li>a blend time per pose (True / False Blend Time, or Blend Time 0…N), shown as pins as Unreal shows them
+ *       ({@code PinShownByDefault}), each one a setting again when unpinned;</li>
+ *   <li>Blend Type: the shape of the fade, a drawn Custom Blend Curve under {@code Custom}, and a Blend Profile from
+ *       the skeleton to make it per bone;</li>
+ *   <li>Option: the Child Update Mode, what the poses not shown do.</li>
  * </ul>
  * The values are {@link BlendListSettings}' fields, so panel, option and runtime read one table.
  */
@@ -169,8 +169,8 @@ public final class BlendByEditorNodes {
 
         /**
          * After the blend profile, as Unreal's {@code DisplayAfter} puts them: the switch, then the profile it turns on.
-         * Both always shown — this panel has no Unreal {@code EditCondition} greying — and the compiler reads the
-         * second only when the first is ticked.
+         * Both always shown (this panel has no {@code EditCondition} greying), and the compiler reads the second only
+         * when the first is ticked.
          */
         @Override
         void addProfileRows(ConfiguratorGroup group) {

@@ -11,15 +11,13 @@ import net.minecraft.network.chat.Component;
 /**
  * The Sync Markers lane — Unreal's {@code FAnimSyncMarker}.
  *
- * <p>The same widget as the Notifies lane above it ({@link PointLaneEditor}) and a different
- * meaning: <b>nothing happens when the playhead crosses one of these</b>. A marker is a landmark
- * that other clips navigate by, so that a walk and a run put their feet down together instead of
- * merely reaching the same fraction of their own loops. See
- * {@link com.lowdragmc.entitystudio.core.animgraph.MarkerSync}.
+ * <p>The same widget as the Notifies lanes ({@link PointLaneEditor}) with a different meaning:
+ * nothing happens when the playhead crosses one of these. A marker is a landmark other clips navigate
+ * by, so that a walk and a run put their feet down together instead of merely reaching the same
+ * fraction of their own loops. See {@link com.lowdragmc.entitystudio.core.animgraph.MarkerSync}.
  *
- * <p>Which is why there is no firing highlight and no arguments here: a marker has nothing to fire
- * and nothing to say. It has a name, and the name is the whole of its meaning — the follower is
- * looking for a marker called exactly that.
+ * <p>So there is no firing highlight and no arguments: a marker has only a name, and the name is the
+ * whole of its meaning — the follower looks for a marker called exactly that.
  */
 public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
 
@@ -107,9 +105,9 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     protected void inspectOne(
             ClipTimelineContext ctx, ClipTrack track, ClipDocument.Marker marker, ConfiguratorGroup group) {
         ClipDocument document = ClipTimelineContext.clipDocument(ctx);
-        // ⚠️ The 5th argument is forceUpdate, not read-only — it used to be handed the read-only
-        // flag, which made the rows LIVE only on a clip nobody could edit. Read-only is the
-        // setters' business; live is what a marker dragged on the lane needs of its Time row.
+        // the 5th argument is forceUpdate, not read-only: handed the read-only flag, the rows were live
+        // only on a clip nobody could edit. Read-only is the setters' business; live is what a marker
+        // dragged on the lane needs of its Time row
         StringConfigurator name = new StringConfigurator(
                 "es.clip.marker.name",
                 marker::name,

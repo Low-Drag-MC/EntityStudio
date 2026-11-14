@@ -62,22 +62,23 @@ import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The blend space editor — Persona's blend space asset window: the layout on the left of the
- * inspector, the subject on the left of that, and a crosshair that drives the preview.
+ * The blend space editor, Persona's blend space asset window: the details down the left, the preview above the sample
+ * grid on the right, and a crosshair on the grid that drives the preview.
  *
  * <pre>
- * ┌──────────────┬────────────────────────────┬──────────────┐
- * │              │                            │              │
- * │   Preview    │   Sample layout (2D grid)  │  Inspector   │
- * │              │   drag points / crosshair  │  axes+sample │
- * └──────────────┴────────────────────────────┴──────────────┘
+ * ┌──────────────┬────────────────────────────┐
+ * │              │   Preview                  │
+ * │   Details    ├────────────────────────────┤
+ * │ axes+samples │   Sample layout (2D grid)  │
+ * │              │   drag points / crosshair  │
+ * └──────────────┴────────────────────────────┘
  * </pre>
  *
- * <p><b>The preview runs the real pipeline, not a special case.</b> The panel is handed a synthetic
- * in-memory Animation Blueprint — one Blend Space node wired to Output Pose, with X and Y variables
- * feeding its pins — so {@code AnimPreviewPanel}, {@code AnimationBlueprintComponent}, camera
- * framing, the In Place toggle and parameter writes all work unchanged. The crosshair simply writes
- * the X/Y parameters, exactly like the blueprint editor's Preview Values rows do.
+ * <p>The preview runs the real pipeline, not a special case. The panel is handed a synthetic in-memory Animation
+ * Blueprint (one Blend Space node wired to Output Pose, with X and Y variables feeding its pins), so
+ * {@code AnimPreviewPanel}, {@code AnimationBlueprintComponent}, camera framing, the In Place toggle and parameter
+ * writes all work unchanged. The crosshair simply writes the X/Y parameters, as the blueprint editor's Preview Values
+ * rows do.
  *
  * <p>The blend space under edit is unsaved, so the component resolves it through a live override
  * ({@code setLiveBlendSpaces}) rather than the asset library.
@@ -131,16 +132,14 @@ public class BlendSpaceEditorView extends View {
         this.canvas = new BlendSpaceCanvas(document, this::onLayoutEdited, this::onCursorMoved, this::onSampleSelected);
         this.canvas.setOnSampleMoved(sample -> markDirty());
         this.canvas.setFilteredPosition(this::previewFilteredPosition);
-        // adding or deleting a sample on the grid changes the list the details pane shows; without
-        // this the left pane kept listing a sample that no longer existed
+        // adding or deleting a sample on the grid changes the list the details pane shows
         this.canvas.setOnSamplesChanged(this::rebuildDetails);
         details.layout(l -> l.widthPercent(100).heightPercent(100));
 
         SplittableWindow root = new SplittableWindow().setImmortal(true);
         root.setViewFilter(panes::contains);
-        // Persona's blend space window: Asset Details down the left, the viewport above the sample
-        // grid on the right. The grid belongs under the preview because you scrub the grid and read
-        // the result directly above it — side by side makes that a saccade across the screen.
+        // The grid belongs under the preview, as in Persona: you scrub the grid and read the result directly above
+        // it, where side by side makes that a saccade across the screen.
         var columns = root.splitStyle(
                         style -> style.percentage(26).minPercentage(12).maxPercentage(45))
                 .splitNew(YogaEdge.LEFT);
@@ -165,9 +164,8 @@ public class BlendSpaceEditorView extends View {
     /**
      * The grid plus its toolbar.
      *
-     * <p>The asset had no way to be saved at all: the blueprint editor inherits a Save button from
-     * LDLib's graph editor, and this view is not one, so it silently had none. Ctrl+S is bound too,
-     * because that is the first thing anyone tries.
+     * <p>A Save button of its own: the blueprint editor inherits one from LDLib's graph editor, and this view is not
+     * one. Ctrl+S is bound too, because that is the first thing anyone tries.
      */
     private UIElement canvasPane() {
         UIElement container = new UIElement().layout(l -> {
@@ -296,9 +294,9 @@ public class BlendSpaceEditorView extends View {
         if (driver == null) {
             return;
         }
-        // attaching is what invalidates the binding, so it must not happen every tick: doing that
-        // rebuilt the instance every frame and the phase never advanced. setOnDriverBuilt covers
-        // the normal path; this only catches a driver that appeared some other way.
+        // attaching is what invalidates the binding, so it must not happen every tick: that rebuilt the instance
+        // every frame and the phase never advanced. setOnDriverBuilt covers the normal path; this only catches a
+        // driver that appeared some other way.
         if (attachedTo != driver) {
             attachedTo = driver;
             attachLiveResolver(driver);
@@ -355,17 +353,9 @@ public class BlendSpaceEditorView extends View {
     }
 
     /**
-     * Rebuilds the whole details pane.
-     *
-     * <p>One pane holding everything (axes AND samples) rather than a separate inspector that
-     * swaps contents on selection: with a swapping inspector you cannot see a sample's coordinates
-     * and the axis range they are relative to at the same time, which is exactly the comparison
-     * placing a sample requires.
-     */
-    /**
-     * What the Preview Model / Preview Prefab rows call. A view setting, not an edit: the subject
-     * goes to the library sidecar at once and never into the asset, so choosing one does not dirty
-     * the document — see {@code BlendSpaceDocument.previewSubject}.
+     * What the preview subject row calls. A view setting, not an edit: the subject goes to the library sidecar at
+     * once and never into the asset, so choosing one does not dirty the document (see
+     * {@code BlendSpaceDocument.previewSubject}).
      */
     public void choosePreview(PreviewSubject subject) {
         document.setPreviewSubject(subject);
@@ -373,10 +363,17 @@ public class BlendSpaceEditorView extends View {
         EditorMeta.setPreview(assetPath, subject, "");
     }
 
+    /**
+     * Rebuilds the whole details pane.
+     *
+     * <p>One pane holding everything (axes AND samples) rather than a separate inspector that swaps contents on
+     * selection: with a swapping inspector you cannot see a sample's coordinates and the axis range they are relative
+     * to at the same time, which is exactly the comparison placing a sample requires.
+     */
     public void rebuildDetails() {
         details.clear();
         details.inspect(IConfigurable.create(father -> {
-            // one subject, one row — see PreviewRows for why it was two
+            // one subject, one row (see PreviewRows)
             father.addConfigurator(
                     PreviewRows.subjectRow("es.preview.subject", document::previewSubject, this::choosePreview));
             father.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
@@ -398,15 +395,14 @@ public class BlendSpaceEditorView extends View {
     }
 
     /**
-     * One axis's settings in Unreal's order ({@code BlendSpaceDetails.cpp:198-262}): the
+     * One axis's settings in Unreal's order ({@code FBlendSpaceDetails::CustomizeDetails}): the
      * {@code FBlendParameter} rows, then Smoothing Time, Smoothing Type, Damping Ratio and Max Speed.
      *
-     * <p>⚠️ The last three have edit conditions — Type needs a Smoothing Time, Damping Ratio a Spring
-     * Damper, Max Speed an Exponential or a Spring Damper — and <b>Unreal greys them out where these
-     * are hidden</b>. An LDLib2 configurator has no disabled look, and a row that looks editable but
-     * changes nothing is worse than no row; the Anim Dynamics panel hides its conditional rows for the
-     * same reason. Shown and hidden every tick rather than rebuilt, so typing into Smoothing Time —
-     * whose first keystroke may well be a 0 — never tears down the field being typed into.
+     * <p>The last three have edit conditions (Type needs a Smoothing Time, Damping Ratio a Spring Damper, Max Speed an
+     * Exponential or a Spring Damper). Unreal greys them out; here they are hidden, because an LDLib2 configurator has
+     * no disabled look and a row that looks editable but changes nothing is worse than no row (the Anim Dynamics panel
+     * hides its conditional rows for the same reason). Shown and hidden every tick rather than rebuilt, so typing into
+     * Smoothing Time (whose first keystroke may well be a 0) never tears down the field being typed into.
      */
     private ConfiguratorGroup axisGroup(String title, BlendSpaceDocument.Axis axis) {
         ConfiguratorGroup group = new ConfiguratorGroup(title, false);
@@ -632,10 +628,8 @@ public class BlendSpaceEditorView extends View {
     /**
      * Closing an unmodified document just closes it; a modified one offers to save.
      *
-     * <p>{@code View}'s default asks "really close?" every single time and never mentions saving,
-     * which is the wrong question in both directions: noise when there is nothing to lose, and no
-     * way to keep the work when there is. This mirrors the blueprint editor, which is the other
-     * document editor in the app and already behaves correctly.
+     * <p>{@code View}'s default asks "really close?" every time and never mentions saving: noise when there is nothing
+     * to lose, and no way to keep the work when there is. This mirrors the blueprint editor.
      */
     @Override
     protected void onClose() {

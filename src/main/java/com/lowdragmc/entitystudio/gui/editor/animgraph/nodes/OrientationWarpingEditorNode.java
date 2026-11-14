@@ -23,12 +23,12 @@ import net.minecraft.network.chat.Component;
 import org.joml.Vector3f;
 
 /**
- * <b>Orientation Warping</b> — Unreal's node of the same name: the lower body turned onto the
- * direction the body is travelling while the spine is turned back, so one forward run strafes in
- * every direction with the chest still facing where the character looks.
+ * Orientation Warping: Unreal's node of the same name, the lower body turned onto the direction the body is
+ * travelling while the spine is turned back, so one forward run strafes in every direction with the chest still
+ * facing where the character looks.
  *
- * <p>The two bone lists are row lists like every other list on these nodes, each row a bone an
- * author can drag in from the Skeleton panel.
+ * <p>The two bone lists are row lists like every other list on these nodes, each row a bone an author can drag in
+ * from the Skeleton panel.
  */
 @NodeAttribute(name = "es.node.orientation_warping", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
@@ -71,10 +71,9 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
     /**
      * The settings fields that are ordinary scalar rows.
      *
-     * <p>⚠️ Separate from {@link #settingsFields()}, which the guard test reads: {@code spineBones}
-     * and {@code ikFootBones} are settings fields too, but they are row lists with an editor of
-     * their own. Defining them through {@link SettingsRows} as well would declare the same option
-     * twice.
+     * <p>Separate from {@link #settingsFields()}, which the guard test reads: {@code spineBones} and
+     * {@code ikFootBones} are settings fields too, but row lists with an editor of their own, and defining them
+     * through {@link SettingsRows} as well would declare the same option twice.
      */
     private static List<String> scalarFields() {
         List<String> fields = new ArrayList<>(SETTINGS_FIELDS);
@@ -96,14 +95,13 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
                     .withoutConfigurator()
                     .build();
         }
-        // Unreal's CurrentAnimAsset, which its own graph wires by hand. What it is for is the
-        // look-ahead (targetTime), and a node without one still warps — it just cannot see past the
-        // frame it is on. ⚠️ It needs a row of its own: an option with neither a pin nor a
-        // configurator is one an author can never set, and targetTime, preferFutureRootMotion and
-        // the whole look-ahead branch are reachable only through it.
+        // Unreal's CurrentAnimAsset, which its own graph wires by hand. It is for the look-ahead (targetTime); a
+        // node without one still warps, it just cannot see past the frame it is on. It needs a row of its own: an
+        // option with neither a pin nor a configurator is one an author can never set, and targetTime,
+        // preferFutureRootMotion and the whole look-ahead branch are reachable only through it.
         //
-        // A pin from the start, as Unreal's is (PinShownByDefault): the clip a warp looks ahead in
-        // is usually whichever one is playing, which only the graph knows.
+        // A pin from the start, as Unreal's is (PinShownByDefault): the clip a warp looks ahead in is usually
+        // whichever one is playing, which only the graph knows.
         PinnableOptions.define(
                 context,
                 "currentClip",
@@ -229,10 +227,9 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
     @Override
     public List<BoneRef> boneReferences() {
         List<BoneRef> refs = new ArrayList<>();
-        // ⚠️ rootBone is here for the reason the setting exists at all: a name that resolves to
-        // nothing falls back to joint 0, which on a rig with several top-level bones is a helper
-        // nobody is skinned to — the node then reports an angle and turns something invisible.
-        // Unvalidated, a typo and an empty box produce the same silent success.
+        // rootBone is checked for the reason the setting exists at all: a name that resolves to nothing falls back
+        // to joint 0, which on a rig with several top-level bones is a helper nobody is skinned to, and the node
+        // then reports an angle and turns something invisible. Unchecked, a typo and an empty box both fail silently.
         refs.add(new BoneRef("rootBone", "es.orientation_warping.root_bone", boneOption("rootBone")));
         refs.add(new BoneRef(
                 "ikFootRootBone", "es.orientation_warping.ik_foot_root_bone", boneOption("ikFootRootBone")));
