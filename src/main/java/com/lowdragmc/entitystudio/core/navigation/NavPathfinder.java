@@ -1606,7 +1606,9 @@ public final class NavPathfinder {
             if (start == NONE) {
                 return Result.of(Status.NO_START, metUnknown);
             }
+            int startStand = projected;
             int goal = reachAsPartial ? nearestNode(goalX, goalY, goalZ) : project(goalX, goalY, goalZ);
+            goalStand = reachAsPartial ? (goal >= 0 ? floorOf(goal) : 0) : projected;
             // a goal on ground not built yet is not one known to be off the ground: it is headed for (doc 50 §5.8)
             if (goal == NONE && query.requireNavigableEndLocation()) {
                 return Result.of(Status.NO_END, metUnknown);
@@ -1637,7 +1639,7 @@ public final class NavPathfinder {
             int budget = optimistic
                     ? (int) Math.min(Integer.MAX_VALUE, (long) filter.maxSearchNodes() * optimisticNodes - spent)
                     : filter.maxSearchNodes();
-            openStart(start);
+            openStart(start, startStand);
             int best = start;
             double bestDistance = distanceToGoal(start);
             int expanded = 0;
@@ -1691,8 +1693,10 @@ public final class NavPathfinder {
                 }
                 state[slot][index] = CLOSED;
                 expanded++;
-                // heading for the nearest place the body may reach: that place, and no other near it
-                if (node == goal || !reachAsPartial && accepted(node, accept)) {
+                // heading for the nearest place the body may reach: that place, and no other near it — a big body's at
+                // the goal's height, as its corner's cell may be under it at another (Footprint)
+                if (node == goal && (agent.footprint() == 1 || standOf(node) == goalStand)
+                        || !reachAsPartial && accepted(node, accept)) {
                     return new Result(
                             reachAsPartial ? Status.PARTIAL : Status.SUCCESS,
                             build ? path(node, reachAsPartial, expanded) : null,
@@ -1836,18 +1840,22 @@ public final class NavPathfinder {
                 if (Math.abs(dx) > extentXZ + half || Math.abs(dz) > extentXZ + half) {
                     continue;
                 }
-                column(gx, gz, top, bottom);
-                for (int c = 0; c < colCount; c++) {
-                    int node = colNode[c];
-                    if (!usableHere(node)) {
-                        continue;
-                    }
-                    int standing = floorOf(node);
-                    if (agent.footprint() > 1) {
-                        if (!toFoot.evaluate(this, gx, gz, standing, agent.step16(), agent.step16())) {
+                int found = heightsAt(gx, gz, top, bottom);
+                for (int c = 0; c < found; c++) {
+                    int node;
+                    int standing;
+                    if (agent.footprint() == 1) {
+                        node = heightNode[c];
+                        standing = floorOf(node);
+                        if (!usableHere(node)) {
                             continue;
                         }
-                        standing = toFoot.top;
+                    } else {
+                        standing = heights[c];
+                        if (!footprintUsable(gx, gz, standing)) {
+                            continue;
+                        }
+                        node = toFoot.node[0];
                     }
                     double dy = standing / 16.0 - y;
                     double distance = dx * dx + dy * dy + dz * dz;
@@ -1861,6 +1869,76 @@ public final class NavPathfinder {
         }
         nearestStand = bestStand;
         return best;
+    }
+
+    // what heightsAt found: each height, and for a body a block wide its cell
+    private int[] heights = new int[16];
+    private int[] heightNode = new int[16];
+
+    /**
+     * The heights, sixteenths, a body cornered at ({@code gx}, {@code gz}) may stand at with its feet in
+     * [{@code bottom}, {@code top}], into {@link #heights} — and for a body a block wide, the cells, into
+     * {@link #heightNode}: the floors of its own column, or for a big body every floor of any of its columns
+     * ({@link Footprint}), once each. How many.
+     */
+    private int heightsAt(int gx, int gz, int top, int bottom) {
+        if (agent.footprint() == 1) {
+            column(gx, gz, top, bottom);
+            if (heightNode.length < colCount) {
+                heightNode = new int[colCount];
+            }
+            System.arraycopy(colNode, 0, heightNode, 0, colCount);
+            return colCount;
+        }
+        int k = agent.footprint();
+        int count = 0;
+        for (int i = 0; i < k; i++) {
+            for (int j = 0; j < k; j++) {
+                column(gx + i, gz + j, top, bottom);
+                for (int c = 0; c < colCount; c++) {
+                    int floor = floorOf(colNode[c]);
+                    boolean seen = false;
+                    for (int h = 0; h < count && !seen; h++) {
+                        seen = heights[h] == floor;
+                    }
+                    if (!seen) {
+                        if (count == heights.length) {
+                            heights = Arrays.copyOf(heights, count * 2);
+                        }
+                        heights[count++] = floor;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Whether a big body may stand cornered at ({@code gx}, {@code gz}) at {@code standing}: its footprint there, left
+     * in {@link #toFoot}, on ground the filter allows, in water it can be in.
+     */
+    private boolean footprintUsable(int gx, int gz, int standing) {
+        return toFoot.standsAt(this, gx, gz, standing)
+                && allows(situated(toFoot.area, toFoot.under ? UNDER : 0))
+                && (!toFoot.swims || allows(SWIM_AREA));
+    }
+
+    /**
+     * Whether the body may be at {@code node} standing at {@code standing}: {@link #usableHere}, or a big body's
+     * {@link #footprintUsable}.
+     */
+    private boolean usableAt(int node, int standing) {
+        return agent.footprint() == 1 ? usableHere(node) : footprintUsable(columnX(node), columnZ(node), standing);
+    }
+
+    /**
+     * Whether {@code node}, the body standing at {@code standing}, is a place on the ground ({@link #isGround}) — for a
+     * big body, its whole footing.
+     */
+    private boolean groundAt(int node, int standing) {
+        return agent.footprint() == 1
+                ? isGround(node)
+                : toFoot.standsAt(this, columnX(node), columnZ(node), standing) && toFoot.ground;
     }
 
     /**
@@ -1888,10 +1966,11 @@ public final class NavPathfinder {
             goalY = y;
             goalZ = z;
             int start = project(x, y, z);
-            if (start < 0 || !usableHere(start)) {
+            int startStand = projected;
+            if (start < 0 || !usableAt(start, startStand)) {
                 return null;
             }
-            openStart(start);
+            openStart(start, startStand);
             int chosen = NONE;
             int chosenStand = 0;
             int within = 0;
@@ -1906,7 +1985,7 @@ public final class NavPathfinder {
                 state[slot][index] = CLOSED;
                 expanded++;
                 // reservoir sampling over places on the ground: the n-th found replaces the choice with chance 1/n
-                if (isGround(node) && random.nextInt(++within) == 0) {
+                if (groundAt(node, stand[slot][index]) && random.nextInt(++within) == 0) {
                     chosen = node;
                     chosenStand = stand[slot][index];
                 }
@@ -1950,18 +2029,22 @@ public final class NavPathfinder {
                     if (dx * dx + dz * dz > radius * radius) {
                         continue;
                     }
-                    column(gx, gz, top, bottom);
-                    for (int c = 0; c < colCount; c++) {
-                        int node = colNode[c];
-                        if (!isGround(node) || !usableHere(node)) {
-                            continue;
-                        }
-                        int standing = floorOf(node);
-                        if (agent.footprint() > 1) {
-                            if (!toFoot.evaluate(this, gx, gz, standing, agent.step16(), agent.step16())) {
+                    int found = heightsAt(gx, gz, top, bottom);
+                    for (int c = 0; c < found; c++) {
+                        int node;
+                        int standing;
+                        if (agent.footprint() == 1) {
+                            node = heightNode[c];
+                            standing = floorOf(node);
+                            if (!isGround(node) || !usableHere(node)) {
                                 continue;
                             }
-                            standing = toFoot.top;
+                        } else {
+                            standing = heights[c];
+                            if (!footprintUsable(gx, gz, standing) || !toFoot.ground) {
+                                continue;
+                            }
+                            node = toFoot.node[0];
                         }
                         if (random.nextInt(++within) == 0) {
                             chosen = node;
@@ -2411,27 +2494,46 @@ public final class NavPathfinder {
 
     /**
      * The node a body whose footprint is centred at ({@code x}, {@code z}) with its feet at {@code y} stands
-     * on: the highest cell within half a block above its feet and two below — {@link #UNKNOWN} when nothing is
-     * found and some of that is not known.
+     * on: the highest cell within half a block above its feet and two below — for a big body, the highest floor under
+     * any of its columns there ({@link Footprint}) — and where it stands on it in {@link #projected}. {@link #UNKNOWN}
+     * when nothing is found and some of that is not known.
      */
     private int project(double x, double y, double z) {
         double half = agent.footprint() / 2.0;
         int ax = (int) Math.floor(x - half + 0.5);
         int az = (int) Math.floor(z - half + 0.5);
         int feet = (int) Math.floor(y * 16.0);
-        column(ax, az, feet + 8, feet - 32);
-        if (colCount > 0) {
-            return colNode[0];
-        }
-        if (colUnknown) {
-            return UNKNOWN;
+        if (agent.footprint() > 1) {
+            if (toFoot.evaluate(this, ax, az, feet, 8, 32)) {
+                projected = toFoot.top;
+                return toFoot.node[0];
+            }
+            if (toFoot.unknown) {
+                return UNKNOWN;
+            }
+        } else {
+            column(ax, az, feet + 8, feet - 32);
+            if (colCount > 0) {
+                projected = floorOf(colNode[0]);
+                return colNode[0];
+            }
+            if (colUnknown) {
+                return UNKNOWN;
+            }
         }
         // nothing under the point itself: the nearest place within Unreal's query extent, as its search puts both ends
         // on the mesh (findNearestPoly with DefaultQueryExtent) — a body standing past a ledge's edge, held up by the
         // ledge, or a goal there, is the ledge's; looked for under the point alone, it was nowhere, and a body
         // following somebody gave up the moment they stood at an edge
-        return nearest(x, y, z, QUERY_EXTENT_XZ, QUERY_EXTENT_Y);
+        int best = nearest(x, y, z, QUERY_EXTENT_XZ, QUERY_EXTENT_Y);
+        projected = nearestStand;
+        return best;
     }
+
+    /** Where the body stands on the node {@link #project} or {@link #projectStart} last gave, sixteenths. */
+    private int projected;
+    /** Where the body stands at the goal of the search under way, as {@link #projected} said. */
+    private int goalStand;
 
     /**
      * A search's start: {@link #project}, but a body that swims sunk in deep water — its head under, the bottom no
@@ -2447,12 +2549,25 @@ public final class NavPathfinder {
             return start;
         }
         double half = agent.footprint() / 2.0;
+        int ax = (int) Math.floor(x - half + 0.5);
+        int az = (int) Math.floor(z - half + 0.5);
         int feet = (int) Math.floor(y * 16.0);
-        column((int) Math.floor(x - half + 0.5), (int) Math.floor(z - half + 0.5), feet + SWIM_UP_TO * 16, feet + 8);
+        column(ax, az, feet + SWIM_UP_TO * 16, feet + 8);
         for (int i = colCount - 1; i >= 0; i--) {
-            if (waterState(cellOf(colNode[i]), agent) == SURFACE) {
-                return colNode[i];
+            int surface = colNode[i];
+            if (waterState(cellOf(surface), agent) != SURFACE) {
+                continue;
             }
+            int floor = floorOf(surface);
+            if (agent.footprint() == 1) {
+                projected = floor;
+                return surface;
+            }
+            if (toFoot.standsAt(this, ax, az, floor)) {
+                projected = floor;
+                return toFoot.node[0];
+            }
+            break;
         }
         return start;
     }
@@ -2468,16 +2583,6 @@ public final class NavPathfinder {
     static final double QUERY_EXTENT_XZ = 0.5;
 
     static final double QUERY_EXTENT_Y = 2.5;
-
-    /** Where a body standing in {@code node} stands: its floor, or for a big body the highest under it. */
-    private int standAt(int node) {
-        int floor = floorOf(node);
-        if (agent.footprint() > 1
-                && toFoot.evaluate(this, columnX(node), columnZ(node), floor, agent.step16(), agent.step16())) {
-            return toFoot.top;
-        }
-        return floor;
-    }
 
     /**
      * How a cell holds {@code agent}: {@link #DRY} (water too shallow to swim in counts as dry), at the
@@ -2537,13 +2642,13 @@ public final class NavPathfinder {
         push(node, cost + estimate(node) * TIE_BREAK);
     }
 
-    /** Opens the search's first node: reached by nothing, on what it stands on — a big body's whole footprint. */
-    private void openStart(int start) {
+    /**
+     * Opens the search's first node, the body standing at {@code standing} on it ({@link #projected}): reached by
+     * nothing, on what it stands on — a big body's whole footprint.
+     */
+    private void openStart(int start, int standing) {
         long cell = cellOf(start);
-        int standing = standAt(start);
-        if (agent.footprint() > 1
-                && toFoot.evaluate(
-                        this, columnX(start), columnZ(start), floorOf(start), agent.step16(), agent.step16())) {
+        if (agent.footprint() > 1 && toFoot.standsAt(this, columnX(start), columnZ(start), standing)) {
             open(start, standing, 0f, NONE, NavPath.START, toFoot.area, toFoot.under ? UNDER : 0);
         } else {
             open(
@@ -3431,8 +3536,22 @@ public final class NavPathfinder {
     // ---- big bodies ----
 
     /**
-     * A big body's footprint: the cell under each of its columns, the highest floor, the worst ground, and whether it
-     * walks the bottom of water ({@link #UNDER}) — some column in water it does not swim.
+     * A big body's footprint: the cell under each of its columns, the floor it stands on, the worst ground, and whether
+     * it walks the bottom of water ({@link #UNDER}) — some column in water it does not swim.
+     *
+     * <p>It stands on the highest floor under it, as a box rests on whatever is highest under any part of it. The
+     * columns within a step of that floor are its footing: what it stands on, and the ground and water it is on. Over
+     * the others it hangs — past a ledge's edge, over the stair below the one it is on, across a trench narrower than
+     * it is — and each of those needs only room for the body above it, nothing in that room that hurts or holds, and
+     * no deeper a drop under it than the body would take. Moving a column at a time, part of a body wider than a block
+     * is always still below when it goes up anything higher than a step, and still above going down: asked to stand
+     * within a step everywhere, as it once was, it went up and down nothing but steps — no block, no stair, no ledge.
+     *
+     * <p>Its place in the search is the cell under its corner column ({@link #node}{@code [0]}), as every other body's
+     * is the cell it stands in. Hanging, that is the corner column's highest cell under the body, and one cell is then
+     * one place only while the body is taller than the deepest it hangs: a body shorter than the drop it takes can stand
+     * at two heights over the one corner cell — on a floor, and on another more than its height above it beside the
+     * corner — and the search keeps the cheaper of the two.
      */
     private static final class Footprint {
         int[] node = new int[4];
@@ -3441,46 +3560,91 @@ public final class NavPathfinder {
         int slow;
         boolean swims;
         boolean under;
+        /** Whether every column it stands on is ground of its own: no rung, no scaffolding, no gate's way, no water. */
+        boolean ground;
+        /** Whether a column it would be over had nothing under it found, and part of what was looked at is not known. */
+        boolean unknown;
 
         /**
          * Evaluates the footprint cornered at ({@code gx}, {@code gz}) for a body coming from standing height
-         * {@code from}: under each column the highest cell within {@code up} above and {@code down} below it;
-         * false when a column has none, a column's footing is more than a step below the highest, a column is
-         * no place for it (a rung, a doorway, a shut gate), it would be half in deep water, or a column has no
-         * room for it at the height it comes in at.
+         * {@code from}: it stands on the highest cell of any column with its floor within {@code up} above and
+         * {@code down} below {@code from}; under each other column, the highest cell below that. False when no column
+         * has one in reach, a column has nothing under the body within the drop it takes, a column is no place for it
+         * (a doorway, a shut gate; one it stands on, a rung), it would be half in deep water, or a column has no room
+         * for it at the height it comes in at.
          */
         boolean evaluate(NavPathfinder search, int gx, int gz, int from, int up, int down) {
             NavAgent agent = search.agent;
             int k = agent.footprint();
-            if (node.length < k * k) {
-                node = new int[k * k];
+            int count = k * k;
+            if (node.length < count) {
+                node = new int[count];
             }
             top = Integer.MIN_VALUE;
+            unknown = false;
             for (int i = 0; i < k; i++) {
                 for (int j = 0; j < k; j++) {
                     search.column(gx + i, gz + j, from + up, from - down);
+                    int n = i * k + j;
                     if (search.colCount == 0) {
+                        unknown |= search.colUnknown;
+                        node[n] = NONE;
+                        continue;
+                    }
+                    node[n] = search.colNode[0];
+                    top = Math.max(top, search.floorOf(node[n]));
+                }
+            }
+            if (top == Integer.MIN_VALUE) {
+                return false;
+            }
+            int step = agent.step16();
+            int hang = Math.max(agent.drop16(), step);
+            for (int i = 0; i < k; i++) {
+                for (int j = 0; j < k; j++) {
+                    int n = i * k + j;
+                    if (node[n] != NONE) {
+                        continue;
+                    }
+                    // nothing in reach: what it would hang over, as deep as it would drop
+                    search.column(gx + i, gz + j, top, top - hang);
+                    if (search.colCount == 0) {
+                        unknown |= search.colUnknown;
                         return false;
                     }
-                    int cell = search.colNode[0];
-                    node[i * k + j] = cell;
-                    top = Math.max(top, search.floorOf(cell));
+                    node[n] = search.colNode[0];
                 }
             }
             int height = agent.height16();
+            int comesIn = Math.max(from, top);
             int wet = 0;
+            int footing = 0;
             boolean inWater = false;
             area = -1;
             slow = 0;
-            for (int n = 0; n < k * k; n++) {
+            ground = true;
+            for (int n = 0; n < count; n++) {
                 long cell = search.cellOf(node[n]);
                 int floor = search.floorOf(node[n]);
-                if (floor < top - agent.step16()
-                        || NavCell.has(cell, NavCell.NO_FLOOR | NavCell.DOOR)
+                if (floor < top - hang
+                        || NavCell.has(cell, NavCell.DOOR)
                         || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)
-                        || NavCell.headroom(cell) < Math.max(from, top) - floor + height) {
+                        || NavCell.headroom(cell) < comesIn - floor + height) {
                     return false;
                 }
+                int hazard = search.hazardOf(node[n]);
+                if (floor < top - step) {
+                    // hung over: only what reaches up into the body counts
+                    if (reachesInto(hazard, floor, top, height)) {
+                        area = search.worse(area, NavCell.hazardArea(hazard));
+                        slow = Math.max(slow, NavCell.hazardSlow(hazard));
+                    }
+                    continue;
+                }
+                if (NavCell.has(cell, NavCell.NO_FLOOR)) {
+                    return false;
+                }
+                footing++;
                 int water = waterState(cell, agent);
                 if (water == SUBMERGED && !agent.can(NavCapabilities.WALK_UNDERWATER)) {
                     return false;
@@ -3491,18 +3655,34 @@ public final class NavPathfinder {
                     return false;
                 }
                 inWater |= water != DRY;
-                int hazard = search.hazardOf(node[n]);
-                area = n == 0
-                        ? search.areaOf(cell, hazard, height)
-                        : search.worse(area, search.areaOf(cell, hazard, height));
+                ground &= water == DRY && !NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD | NavCell.GATE);
+                area = search.worse(area, search.areaOf(cell, hazard, height));
                 slow = Math.max(slow, search.slowOf(cell, hazard, height));
             }
-            if (wet != 0 && wet != k * k) {
+            if (wet != 0 && wet != footing) {
                 return false;
             }
             swims = wet != 0;
             under = !swims && inWater;
             return true;
+        }
+
+        /** {@link #evaluate} standing at {@code top} exactly — where it is at a place the search reached. */
+        boolean standsAt(NavPathfinder search, int gx, int gz, int top) {
+            return evaluate(search, gx, gz, top, 0, 0);
+        }
+
+        /**
+         * Whether {@code hazard}, over a floor at {@code floor}, reaches up into a body standing at {@code top}: it is
+         * a block's, from its height above the floor up to that block's top.
+         */
+        private static boolean reachesInto(int hazard, int floor, int top, int height) {
+            if (hazard == 0) {
+                return false;
+            }
+            int bottom = floor + NavCell.hazardHeight(hazard);
+            int blockTop = (Math.floorDiv(bottom, 16) + 1) * 16;
+            return blockTop > top && bottom < top + height;
         }
 
         /** Whether every column under it has room for a body {@code rise} higher than its own floor's top. */
@@ -3518,13 +3698,17 @@ public final class NavPathfinder {
         }
     }
 
-    /** The moves of a big body into the footprint one column over; true when one is a level walk or swim. */
+    /**
+     * The moves of a big body into the footprint one column over, by the rules a body a block wide moves by: level,
+     * a step up or down, down a stair's front, or a drop; up a stair's front, or a jump. True when one is a level walk or
+     * swim.
+     */
     private boolean bigSide(int from, int side, int dx, int dz) {
         int standing = standOf(from);
         int step = agent.step16();
         int fx = columnX(from);
         int fz = columnZ(from);
-        if (!fromFoot.evaluate(this, fx, fz, standing, 0, step)) {
+        if (!fromFoot.standsAt(this, fx, fz, standing)) {
             return false;
         }
         boolean fromSwims = fromFoot.swims;
@@ -3536,7 +3720,7 @@ public final class NavPathfinder {
                 kind = NavPath.SWIM;
             } else if (fromSwims && rise > agent.swimExit16()) {
                 kind = 0;
-            } else if (-rise <= step) {
+            } else if (-rise <= step || walksDownStairs(toFoot.top, dx, dz)) {
                 kind = NavPath.WALK;
             } else {
                 kind = -rise <= agent.drop16() ? NavPath.DROP : 0;
@@ -3570,24 +3754,65 @@ public final class NavPathfinder {
         } else {
             frontierAhead(from, fx, fz, dx, dz);
         }
+        // up more than a step: walked up a stair's front, else jumped — as high as either reaches
         if (!fromSwims
-                && agent.jump16() > 0
-                && toFoot.evaluate(this, fx + dx, fz + dz, standing, agent.jump16(), 0)
+                && toFoot.evaluate(this, fx + dx, fz + dz, standing, Math.max(16 + step, agent.jump16()), 0)
                 && toFoot.top - standing > step
-                && !toFoot.swims
-                && fromFoot.roomAbove(this, toFoot.top - standing)) {
+                && !toFoot.swims) {
             int rise = toFoot.top - standing;
             int situations = toFoot.under ? UNDER : 0;
-            relax(
-                    from,
-                    toFoot.node[0],
-                    NavPath.JUMP,
-                    cost(from, toFoot.node[0], NavPath.JUMP, false, rise, toFoot.area, situations, toFoot.slow, true),
-                    toFoot.top,
-                    toFoot.area,
-                    situations);
+            byte kind = rise <= 16 + step && walksUpStairs(standing, dx, dz)
+                    ? NavPath.WALK
+                    : rise <= agent.jump16() ? NavPath.JUMP : 0;
+            // room over what it leaves for it risen, walked or jumped — as a narrow body's walk into a rise asks
+            if (kind != 0 && fromFoot.roomAbove(this, rise)) {
+                relax(
+                        from,
+                        toFoot.node[0],
+                        kind,
+                        cost(from, toFoot.node[0], kind, false, rise, toFoot.area, situations, toFoot.slow, true),
+                        toFoot.top,
+                        toFoot.area,
+                        situations);
+            }
         }
         return level;
+    }
+
+    /**
+     * Whether the rise onto {@link #toFoot} from {@code standing} along ({@code dx}, {@code dz}) is walked: every
+     * column of it more than a step up is a stair walked up from its front ({@link #stairWalked}), dry — the columns
+     * it comes into, as the ones it leaves are no higher than it stands.
+     */
+    private boolean walksUpStairs(int standing, int dx, int dz) {
+        int count = agent.footprint() * agent.footprint();
+        for (int n = 0; n < count; n++) {
+            int node = toFoot.node[n];
+            long cell = cellOf(node);
+            int rise = floorOf(node) - standing;
+            if (rise > agent.step16() && (waterState(cell, agent) != DRY || !stairWalked(node, cell, rise, dx, dz))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether the descent from {@link #fromFoot} to {@code top} along ({@code dx}, {@code dz}) is walked: every column
+     * it leaves more than a step above where it comes down to is a stair walked down its front
+     * ({@link #descentWalked}) — the ones it stays over being no higher than that.
+     */
+    private boolean walksDownStairs(int top, int dx, int dz) {
+        int count = agent.footprint() * agent.footprint();
+        for (int n = 0; n < count; n++) {
+            int node = fromFoot.node[n];
+            long cell = cellOf(node);
+            int drop = floorOf(node) - top;
+            if (drop > agent.step16() && !descentWalked(node, cell, drop, dx, dz, false)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** A big body's diagonal: everything level, so each footprint's own room is the room it needs. */

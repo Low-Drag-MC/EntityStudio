@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -55,6 +56,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
@@ -123,6 +125,55 @@ public final class PathFollowingGameTest {
             helper.assertTrue(
                     w.firstPath != null && w.firstPath.count(NavPath.JUMP) == 1, "one jump: " + describe(w.firstPath));
         });
+    }
+
+    /**
+     * A body two columns wide and three blocks tall — always partly over one column while it crosses the next — up a
+     * block and a flight of stairs onto a landing, and back down: the block jumped up and dropped off, the stairs walked
+     * both ways.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void aWideBodyGoesUpABlockAndStairsAndBackDown(GameTestHelper helper) {
+        deck(helper, 2, 2, 28, 10);
+        fill(helper, 10, DECK + 1, 2, 28, DECK + 1, 10, STONE);
+        BlockState stair = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST);
+        fill(helper, 16, DECK + 2, 2, 16, DECK + 2, 10, stair);
+        fill(helper, 17, DECK + 2, 2, 17, DECK + 2, 10, STONE);
+        fill(helper, 17, DECK + 3, 2, 17, DECK + 3, 10, stair);
+        fill(helper, 18, DECK + 2, 2, 18, DECK + 3, 10, STONE);
+        fill(helper, 18, DECK + 4, 2, 18, DECK + 4, 10, stair);
+        fill(helper, 19, DECK + 2, 2, 28, DECK + 4, 10, STONE);
+        Walker walker = Walker.at(
+                helper,
+                4,
+                6,
+                DECK + 1,
+                mover -> {},
+                root -> root.addComponent(new BodyShapeComponent().standing(1.4f, 3.1f, 2.6f)));
+        Vec3 landing = at(helper, 24.0, DECK + 5, 6.0);
+        Vec3 start = at(helper, 5.0, DECK + 1, 6.0);
+        // its radius, 0.7: a tenth of it plus 1.1 of it, and a hair
+        double reach = 0.7 * 0.1 + 0.7 * 1.1 + 0.01;
+        walker.goesTo(
+                helper,
+                landing,
+                "up the block and the stairs",
+                500,
+                w -> {
+                    assertNear(helper, w.body.position(), landing, reach, "on the landing");
+                    helper.assertTrue(
+                            w.firstPath != null && w.firstPath.count(NavPath.JUMP) == 1,
+                            "the block jumped, the stairs walked: " + describe(w.firstPath));
+                },
+                w -> w.goesTo(helper, start, "down the stairs and off the block", 500, back -> {
+                    assertNear(helper, back.body.position(), start, reach, "where it started");
+                    helper.assertTrue(
+                            back.firstPath != null
+                                    && back.firstPath.count(NavPath.DROP) == 1
+                                    && back.firstPath.count(NavPath.JUMP) == 0,
+                            "the stairs walked down, the block dropped off: " + describe(back.firstPath));
+                }));
     }
 
     /** Off a ledge three blocks high. */
@@ -1390,10 +1441,22 @@ public final class PathFollowingGameTest {
         }
 
         static Walker at(GameTestHelper helper, int x, int z, int y, Consumer<NavMoverComponent> tune) {
+            return at(helper, x, z, y, tune, root -> {});
+        }
+
+        /** {@link #at}, with {@code shape} adding to its root what makes its body another shape. */
+        static Walker at(
+                GameTestHelper helper,
+                int x,
+                int z,
+                int y,
+                Consumer<NavMoverComponent> tune,
+                Consumer<ESObject> shape) {
             StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, y, z));
             MoverPrefabs.giveBody(body, () -> {
                 ESObject root = new ESObject("Walker");
                 root.addComponent(new CharacterMovementComponent());
+                shape.accept(root);
                 root.addComponent(new AIControllerComponent());
                 root.addComponent(new PathFollowingComponent());
                 NavMoverComponent mover = new NavMoverComponent();

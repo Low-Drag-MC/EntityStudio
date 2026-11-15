@@ -1482,6 +1482,177 @@ class NavPathfinderTest {
         assertEquals(NavPathfinder.Status.SUCCESS, through.status(), "through the two-wide gap instead");
     }
 
+    /** Two columns wide and three blocks tall: a body that is always partly over one column while it crosses another. */
+    private static final NavAgent WIDE = NavAgent.HUMANOID.withSize(1.4f, 3.1f);
+
+    @Test
+    void aWideBodyJumpsUpABlockAndDropsBackOffIt() {
+        // the ledge's top is at 2, from x = 5 on
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE);
+        NavPathfinder.Result up = find(world, WIDE, 1.0, 1.0, 1.0, 10.0, 2.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, up.status(), describe(up.path()));
+        assertEquals(1, up.path().count(NavPath.JUMP), "one jump: " + describe(up.path()));
+        int jump = indexOf(up.path(), NavPath.JUMP);
+        assertEquals(5.0, up.path().x(jump), 1.0E-9, "onto its edge, half the body still over the ground below");
+        assertEquals(2.0, up.path().y(jump), 1.0E-9, "standing on the ledge");
+        NavPathfinder.Result down = find(world, WIDE, 10.0, 2.0, 1.0, 1.0, 1.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, down.status(), describe(down.path()));
+        assertEquals(1, down.path().count(NavPath.DROP), "one drop: " + describe(down.path()));
+        int drop = indexOf(down.path(), NavPath.DROP);
+        assertEquals(4.0, down.path().x(drop), 1.0E-9, "once the last of it is off the edge, not before");
+        NavAgent grounded = WIDE.withReach(WIDE.step16(), 0, WIDE.drop16());
+        NavPathfinder.Result walker = find(world, grounded, 1.0, 1.0, 1.0, 10.0, 2.0, 1.0);
+        assertEquals(NavPathfinder.Status.PARTIAL, walker.status(), "a wide body that does not jump does not get up");
+        // sent to the edge, half of it over the ground below — its corner column the low one: there, on the ledge
+        NavPathfinder.Result toEdge = find(world, WIDE, 1.0, 1.0, 1.0, 5.0, 2.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, toEdge.status(), describe(toEdge.path()));
+        assertEquals(2.0, toEdge.path().y(toEdge.path().size() - 1), 1.0E-9, "ending up on the ledge");
+        // and from there, down
+        NavPathfinder.Result fromEdge = find(world, WIDE, 5.0, 2.0, 1.0, 1.0, 1.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, fromEdge.status(), describe(fromEdge.path()));
+        assertEquals(2.0, fromEdge.path().y(0), 1.0E-9, "starting on the ledge");
+        assertEquals(1, fromEdge.path().count(NavPath.DROP));
+    }
+
+    @Test
+    void aWideBodyWalksUpAStairOnlyWithRoomOverWhatItLeaves() {
+        NavTestWorld world = new NavTestWorld().ground();
+        long stair = northStair(world);
+        // a stair across x 0..3 at z = 6, the floor a block up north of it, walls either side of the way in
+        world.fill(-8, 1, -8, 40, 1, 5, STONE)
+                .fill(0, 1, 6, 3, 1, 6, stair)
+                .fill(-1, 1, 6, -1, 5, 9, STONE)
+                .fill(4, 1, 6, 4, 5, 9, STONE);
+        NavAgent grounded = WIDE.withReach(WIDE.step16(), 0, WIDE.drop16());
+        NavPathfinder.Result open = find(world, grounded, 2.0, 1.0, 12.0, 2.0, 2.0, 2.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, open.status(), describe(open.path()));
+        // a slab's underside 3.5 over the ground at z = 8: room to stand under, not to rise half a block there
+        long topSlab = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES;
+        world.fill(0, 4, 8, 3, 4, 8, topSlab);
+        NavPathfinder.Result low = find(world, grounded, 2.0, 1.0, 12.0, 2.0, 2.0, 2.0);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                low.status(),
+                "its back still under the slab as it steps up: " + describe(low.path()));
+    }
+
+    @Test
+    void aWideBodyIsAtItsGoalOnlyAtTheGoalsHeight() {
+        // a roof a block thick from x = 5 on, its underside a block up: a body under a block tall walks under it, and
+        // stands on its edge over the open ground beside it — over the same corner column, two blocks higher
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 2, -8, 40, 2, 40, STONE);
+        NavAgent low = NavAgent.HUMANOID.withSize(1.4f, 0.9f);
+        NavPathfinder.Result onTheRoof = find(world, low, 1.0, 1.0, 1.0, 5.0, 3.0, 1.0);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                onTheRoof.status(),
+                "the roof's edge is out of its reach; under it is not there: " + describe(onTheRoof.path()));
+    }
+
+    @Test
+    void aWideBodyWalksUpAndDownAStaircase() {
+        NavTestWorld world = new NavTestWorld().ground();
+        long stair = northStair(world);
+        // four wide (x 0..3), up north: stairs at z = 6, 5, 4 a block higher each, the landing at 4 north of them
+        world.fill(-8, 1, -8, 40, 3, 3, STONE)
+                .fill(0, 1, 6, 3, 1, 6, stair)
+                .fill(0, 1, 5, 3, 1, 5, STONE)
+                .fill(0, 2, 5, 3, 2, 5, stair)
+                .fill(0, 1, 4, 3, 2, 4, STONE)
+                .fill(0, 3, 4, 3, 3, 4, stair);
+        NavAgent grounded = WIDE.withReach(WIDE.step16(), 0, WIDE.drop16());
+        NavPathfinder.Result up = find(world, grounded, 2.0, 1.0, 11.0, 2.0, 4.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, up.status(), "walked up, no jump needed: " + describe(up.path()));
+        assertEquals(0, up.path().count(NavPath.JUMP));
+        NavPathfinder.Result jumper = find(world, WIDE, 2.0, 1.0, 11.0, 2.0, 4.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, jumper.status(), describe(jumper.path()));
+        assertEquals(
+                0, jumper.path().count(NavPath.JUMP), "and walked by one that can jump: " + describe(jumper.path()));
+        NavQueryFilter noDrops =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DROP).build();
+        NavPathfinder.Result down = find(world, grounded, noDrops, 2.0, 4.0, 1.0, 2.0, 1.0, 11.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, down.status(), "walked down its fronts: " + describe(down.path()));
+        assertEquals(0, down.path().count(NavPath.DROP));
+        // stood on a stair, half of it over the one below: from there, and to there
+        NavPathfinder.Result fromHalfway = find(world, grounded, 2.0, 3.0, 6.0, 2.0, 4.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, fromHalfway.status(), describe(fromHalfway.path()));
+        assertEquals(3.0, fromHalfway.path().y(0), 1.0E-9, "starting on the stair it stands on");
+        NavPathfinder.Result toHalfway = find(world, grounded, 2.0, 1.0, 11.0, 2.0, 3.0, 6.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, toHalfway.status(), describe(toHalfway.path()));
+        NavPath there = toHalfway.path();
+        assertEquals(3.0, there.y(there.size() - 1), 1.0E-9, "ending on the stair it was sent to");
+    }
+
+    @Test
+    void aWideBodyHangsOverATrenchNoDeeperThanItDrops() {
+        // a trench a block wide along x = 5, three deep: no deeper than the body drops
+        NavTestWorld shallow =
+                new NavTestWorld().fill(-8, 0, -8, 40, 3, 40, STONE).fill(5, 1, -8, 5, 3, 40, 0L);
+        NavPathfinder.Result over = find(shallow, WIDE, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, over.status(), describe(over.path()));
+        assertEquals(0, over.path().count(NavPath.DROP), "walked over, never down into it");
+        assertEquals(0, over.path().count(NavPath.JUMP));
+        // four deep: past the drop it takes, not stood over
+        NavTestWorld deep = new NavTestWorld().fill(-8, 0, -8, 40, 4, 40, STONE).fill(5, 1, -8, 5, 4, 40, 0L);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(deep, WIDE, 1.0, 5.0, 1.0, 10.0, 5.0, 1.0).status(),
+                "a trench deeper than it drops is a wall to it");
+    }
+
+    @Test
+    void whatAWideBodyHangsOverCountsOnlyWhereItReachesIntoTheBody() {
+        long cobweb = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
+        NavQueryFilter noWebs =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.COBWEB).build();
+        // the trench, three deep, webs all along its bottom: under the body crossing it
+        NavTestWorld under = new NavTestWorld()
+                .fill(-8, 0, -8, 40, 3, 40, STONE)
+                .fill(5, 1, -8, 5, 3, 40, 0L)
+                .fill(5, 1, -8, 5, 1, 40, cobweb);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(under, WIDE, noWebs, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0).status(),
+                "webs below it are not in its way");
+        // and webs hung where the body crosses: in it
+        NavTestWorld across = new NavTestWorld()
+                .fill(-8, 0, -8, 40, 3, 40, STONE)
+                .fill(5, 1, -8, 5, 3, 40, 0L)
+                .fill(5, 5, -8, 5, 5, 40, cobweb);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(across, WIDE, noWebs, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0).status(),
+                "webs at its chest over the trench keep out a body kept off webs");
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(across, WIDE, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0).status(),
+                "and only slow one that is not");
+    }
+
+    /** A stair facing south — its high half to the north — the profiles it needs put in {@code world}. */
+    private static long northStair(NavTestWorld world) {
+        NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
+        int[] tops = new int[256];
+        for (int z = 0; z < 16; z++) {
+            for (int x = 0; x < 16; x++) {
+                tops[z * 16 + x] = z < 8 ? 16 : 8;
+            }
+        }
+        int profile = interner.intern(NavEntryProfiles.profileOf(tops));
+        world.profiles = interner.build();
+        return NavBlockInfo.withProfile(NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES, profile);
+    }
+
+    /** The first point of {@code path} reached by a move of {@code kind}; −1 with none. */
+    private static int indexOf(NavPath path, byte kind) {
+        for (int i = 0; i < path.size(); i++) {
+            if (path.kind(i) == kind) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     // ---- what a search went through, for the debug view (doc 50 §5.6) ----
 
     @Test
