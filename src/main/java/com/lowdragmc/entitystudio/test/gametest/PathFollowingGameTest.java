@@ -286,6 +286,37 @@ public final class PathFollowingGameTest {
         });
     }
 
+    /**
+     * A body two columns wide and three blocks tall across the same pool and out: in off the bank, swum, and climbed out
+     * with its footing on the far bank while the rest of it is still over the water.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 900)
+    @PrefixGameTestTemplate(false)
+    public static void aWideBodySwimsAcrossAPoolAndClimbsOut(GameTestHelper helper) {
+        deck(helper, 2, 2, 20, 8);
+        fill(helper, 6, DECK - 2, 1, 13, DECK - 2, 9, STONE);
+        fill(helper, 6, DECK - 1, 1, 6, DECK - 1, 9, STONE);
+        fill(helper, 13, DECK - 1, 1, 13, DECK - 1, 9, STONE);
+        fill(helper, 6, DECK - 1, 1, 13, DECK + 4, 1, STONE);
+        fill(helper, 6, DECK - 1, 9, 13, DECK + 4, 9, STONE);
+        fill(helper, 7, DECK - 1, 2, 12, DECK, 8, Blocks.WATER.defaultBlockState());
+        Walker walker = Walker.at(
+                helper,
+                3,
+                5,
+                DECK + 1,
+                mover -> {},
+                root -> root.addComponent(new BodyShapeComponent().standing(1.4f, 3.1f, 2.6f)));
+        Vec3 goal = at(helper, 17.0, DECK + 1, 5.0);
+        double reach = 0.7 * 0.1 + 0.7 * 1.1 + 0.01;
+        walker.goesTo(helper, goal, "across the water and out", 700, w -> {
+            assertNear(helper, w.body.position(), goal, reach, "on the far bank");
+            helper.assertTrue(
+                    w.firstPath != null && w.firstPath.count(NavPath.SWIM) >= 1 && w.firstPath.count(NavPath.JUMP) == 0,
+                    "swum and climbed out: " + describe(w.firstPath));
+        });
+    }
+
     /** Through a shut oak door it opens, lined up with the doorway, and shut behind it. */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)

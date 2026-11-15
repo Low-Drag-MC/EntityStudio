@@ -1537,6 +1537,177 @@ class NavPathfinderTest {
     }
 
     @Test
+    void aShortWideBodyStandsUnderARoofsEdgeAndOnItBoth() {
+        // a roof a block thick from x = 5 on, its underside a block up — under it room for a body under a block tall;
+        // a block to get up onto it by at x 3..4, z 6..9. At the roof's edge over the open ground, the one cell under
+        // the corner column is a place under the roof and another on it: reached under it first, on it too
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 2, -8, 40, 2, 40, STONE).fill(3, 1, 6, 4, 1, 9, STONE);
+        NavAgent low = NavAgent.HUMANOID.withSize(1.4f, 0.9f);
+        NavPathfinder.Result onTheEdge = find(world, low, 1.0, 1.0, 1.0, 5.0, 3.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, onTheEdge.status(), describe(onTheEdge.path()));
+        NavPath path = onTheEdge.path();
+        assertEquals(3.0, path.y(path.size() - 1), 1.0E-9, "on the roof, over the corner it walked under");
+    }
+
+    @Test
+    void aWideBodySwimsDeepWaterAndClimbsOutOntoABankLevelWithIt() {
+        // the channel three wide, two deep, its banks level with the water: dropped in, swum, climbed out
+        NavTestWorld world = new NavTestWorld().ground();
+        world.fill(5, -1, -8, 7, 0, 40, WATER).fill(5, -2, -8, 7, -2, 40, STONE);
+        NavPathfinder.Result across = find(world, WIDE, 1.0, 1.0, 1.0, 11.0, 1.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, across.status(), describe(across.path()));
+        NavPath path = across.path();
+        assertTrue(path.count(NavPath.SWIM) > 0, "having swum: " + describe(path));
+        int out = -1;
+        for (int i = 1; i < path.size(); i++) {
+            if (path.kind(i - 1) == NavPath.SWIM && path.kind(i) != NavPath.SWIM) {
+                out = i;
+            }
+        }
+        assertTrue(out > 0, "a move out of the water");
+        assertEquals(NavPath.WALK, path.kind(out), "climbed out, walked: " + describe(path));
+        assertEquals(
+                16.0, (path.y(out) - path.y(out - 1)) * 16.0, 1.0E-6, "onto the bank, the rest still over the water");
+        assertEquals(0, path.count(NavPath.JUMP), "no jump out of water");
+        assertEquals(
+                9f * 20f / 4.317f + 6f,
+                path.costAt(out) - path.costAt(out - 1),
+                1.0E-3f,
+                "a block's walk on the water's border and a jump's air time, as a narrow body's climb out");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, WIDE.withSwimExit(NavAgent.NO_SWIM_EXIT), 1.0, 1.0, 1.0, 11.0, 1.0, 1.0)
+                        .status(),
+                "a body that does not climb out of water does not get out");
+        NavAgent sinker = WIDE.withCapabilities(NavCapabilities.PASS_DOORS);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(world, sinker, 1.0, 1.0, 1.0, 11.0, 1.0, 1.0).status(),
+                "nor one that does not swim across");
+    }
+
+    @Test
+    void aWideBodyWadesFromWaterItSwimsOntoTheBeach() {
+        // a block of water on the ground from x = 5 on, deep enough to swim, its head out: swum, then waded out with
+        // part of it still in the water and part on the beach, then walked
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, WATER);
+        NavPathfinder.Result out = find(world, WIDE, 10.0, 1.0, 1.0, 1.0, 1.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, out.status(), describe(out.path()));
+        assertTrue(out.path().count(NavPath.SWIM) > 0, "swum first: " + describe(out.path()));
+        NavPathfinder.Result in = find(world, WIDE, 1.0, 1.0, 1.0, 10.0, 1.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, in.status(), "and back in: " + describe(in.path()));
+    }
+
+    @Test
+    void aWideBodySwimsFromDeepWaterIntoTheShallowsByIt() {
+        // a shore as the sea has one: the beach, a block of water on the ground from x = 5, deep from x = 10 on — the
+        // shallows' floor level with the top of the deep water, half of the body on each as it crosses
+        NavTestWorld world = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 40, 1, 40, WATER)
+                .fill(10, -2, -8, 40, -2, 40, STONE)
+                .fill(10, -1, -8, 40, 0, 40, WATER);
+        NavPathfinder.Result in = find(world, WIDE, 1.0, 1.0, 1.0, 15.0, 1.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, in.status(), "out into the deep: " + describe(in.path()));
+        NavPathfinder.Result out = find(world, WIDE, 15.0, 1.0, 1.0, 1.0, 1.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, out.status(), "and back onto the beach: " + describe(out.path()));
+    }
+
+    @Test
+    void aWideBodyJumpsOnlyFromDryGround() {
+        // a ledge from x = 5; before it a strip of water a block wide at x = 4 for z up to 6, dry from z = 7 on. Half
+        // in the water it does not jump: it takes off where all of it stands dry
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE).fill(4, 1, -8, 4, 1, 6, WATER);
+        NavPathfinder.Result up = find(world, WIDE, 1.0, 1.0, 1.0, 10.0, 2.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, up.status(), describe(up.path()));
+        int jump = indexOf(up.path(), NavPath.JUMP);
+        assertTrue(jump > 0, "a jump: " + describe(up.path()));
+        assertTrue(up.path().z(jump - 1) >= 8.0, "taking off with none of it in the water: " + describe(up.path()));
+    }
+
+    @Test
+    void aWideBodyHangsPastRungsToTheFloorUnderThem() {
+        // the ledge from x = 5, a ladder two high up its face at x = 4: the upper rung hangs in the air, which holds
+        // up nobody that does not climb — the body jumps up hanging over the ladder's foot
+        NavTestWorld world =
+                new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE).fill(4, 1, -8, 4, 2, 40, LADDER);
+        NavPathfinder.Result up = find(world, WIDE, 1.0, 1.0, 1.0, 10.0, 2.0, 1.0);
+        assertEquals(NavPathfinder.Status.SUCCESS, up.status(), describe(up.path()));
+        assertEquals(1, up.path().count(NavPath.JUMP), describe(up.path()));
+    }
+
+    @Test
+    void whatAWideBodyPassesThroughJumpingOrDroppingCounts() {
+        long cobweb = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
+        NavQueryFilter noWebs =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.COBWEB).build();
+        // a jump up a block, webs all along over where it takes off from: over its head standing, in its way rising
+        NavTestWorld up =
+                new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 40, STONE).fill(3, 5, -8, 3, 5, 40, cobweb);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(up, WIDE, 1.0, 1.0, 1.0, 10.0, 2.0, 1.0).status(),
+                "the webs only slow one that may go through them");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(up, WIDE, noWebs, 1.0, 1.0, 1.0, 10.0, 2.0, 1.0).status(),
+                "and keep out one that may not");
+        // a drop three blocks east off a ledge, webs all along in the shaft over where its far side lands
+        NavTestWorld down =
+                new NavTestWorld().ground().fill(-8, 1, -8, 4, 3, 40, STONE).fill(6, 5, -8, 6, 5, 40, cobweb);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(down, WIDE, 1.0, 4.0, 1.0, 10.0, 1.0, 1.0).status(),
+                "dropped through them");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(down, WIDE, noWebs, 1.0, 4.0, 1.0, 10.0, 1.0, 1.0).status(),
+                "not by one kept off webs");
+    }
+
+    @Test
+    void everythingHangingOverAFloorCountsNotOnlyTheLowest() {
+        long cobweb = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
+        // a wither rose's kind: walked through, at a little care
+        long rose = NavBlockInfo.of(NavBlockInfo.CAUTIOUS, 0, 0);
+        NavQueryFilter noWebs =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.COBWEB).build();
+        // a body a block wide, three tall, and the only way on a gap in a wall: a rose at its knees there, a cobweb at
+        // its chest over it
+        NavAgent tall = NavAgent.HUMANOID.withSize(0.8f, 3.1f);
+        NavTestWorld gap = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 5, 40, STONE)
+                .fill(5, 1, 0, 5, 5, 0, 0L)
+                .set(5, 2, 0, rose)
+                .set(5, 3, 0, cobweb);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(gap, tall, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "through the gap, slowed");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(gap, tall, noWebs, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "the cobweb over the rose is in its way");
+        // a wide body crossing a trench: a rose low in it, a cobweb hanging at the body's chest over it
+        NavTestWorld trench = new NavTestWorld()
+                .fill(-8, 0, -8, 40, 3, 40, STONE)
+                .fill(5, 1, -8, 5, 3, 40, 0L)
+                .fill(5, 2, -8, 5, 2, 40, rose)
+                .fill(5, 5, -8, 5, 5, 40, cobweb);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(trench, WIDE, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0).status(),
+                "over the trench, slowed");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(trench, WIDE, noWebs, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0).status(),
+                "the cobweb over the rose is in its way over the trench too");
+    }
+
+    @Test
     void aWideBodyIsAtItsGoalOnlyAtTheGoalsHeight() {
         // a roof a block thick from x = 5 on, its underside a block up: a body under a block tall walks under it, and
         // stands on its edge over the open ground beside it — over the same corner column, two blocks higher

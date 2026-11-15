@@ -391,6 +391,22 @@ class NavPathSmootherTest {
                 "a whole block is not walked");
     }
 
+    @Test
+    void aWideBodysRaycastHangsOverWhatItsSearchDoes() {
+        // a body two columns wide stood on a ledge's edge, half of it over the ground a block below: along the edge it
+        // walks, as the search has it stand there; off the far end of the ledge it stops
+        NavAgent wide = NavAgent.HUMANOID.withSize(1.4f, 3.1f);
+        NavTestWorld ledge = new NavTestWorld().ground().fill(5, 1, -8, 40, 1, 12, STONE);
+        NavPathSmoother.Raycast along =
+                new NavPathSmoother().raycast(ledge, wide, NavQueryFilter.defaults(), 5.0, 2.0, 1.0, 5.0, 10.0);
+        assertFalse(along.hit(), "along the edge, not stopped where it stands");
+        assertEquals(10.0, along.z(), 1.0E-9);
+        assertEquals(2.0, along.y(), 1.0E-9, "on the ledge all the way");
+        NavPathSmoother.Raycast pastTheEnd =
+                new NavPathSmoother().raycast(ledge, wide, NavQueryFilter.defaults(), 5.0, 2.0, 1.0, 5.0, 20.0);
+        assertTrue(pastTheEnd.hit(), "the ledge ends at z = 12: nothing holds it up past it but the ground below");
+    }
+
     // ---- the other questions ----
 
     @Test

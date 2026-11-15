@@ -34,8 +34,13 @@ public final class NavSection {
     private final NavEntryProfiles profiles;
     private final long[] cells;
     private final char[] columns;
-    /** One per cell, {@link NavCell#hazard} or 0; null when no cell has one, which is nearly always. */
-    private final int[] hazards;
+    /**
+     * Per cell, where its hazards ({@link NavCell#hazard}, lowest first) start in {@link #hazardList}, and one more for
+     * the end of the last; null when no cell has one, which is nearly always.
+     */
+    private final int[] hazardStarts;
+
+    private final int[] hazardList;
     /**
      * One per cell: the area of opening the door or gate there, by number + 1, or 0 for the built-in one of its kind;
      * null when no cell has an add-on's ({@link #opening}), which is nearly always.
@@ -59,7 +64,8 @@ public final class NavSection {
             NavEntryProfiles profiles,
             long[] cells,
             char[] columns,
-            int[] hazards,
+            int[] hazardStarts,
+            int[] hazardList,
             byte[] openings,
             NavRegions regions,
             NavVolume volume) {
@@ -71,7 +77,8 @@ public final class NavSection {
         this.profiles = profiles;
         this.cells = cells;
         this.columns = columns;
-        this.hazards = hazards;
+        this.hazardStarts = hazardStarts;
+        this.hazardList = hazardList;
         this.openings = openings;
         this.regions = regions;
         this.volume = volume;
@@ -95,6 +102,7 @@ public final class NavSection {
                 NO_COLUMNS,
                 null,
                 null,
+                null,
                 NavRegions.EMPTY,
                 volume);
     }
@@ -102,7 +110,19 @@ public final class NavSection {
     /** The same section, its cells grouped into {@code regions}. */
     NavSection withRegions(NavRegions regions) {
         return new NavSection(
-                x, y, z, version, generation, profiles, cells, columns, hazards, openings, regions, volume);
+                x,
+                y,
+                z,
+                version,
+                generation,
+                profiles,
+                cells,
+                columns,
+                hazardStarts,
+                hazardList,
+                openings,
+                regions,
+                volume);
     }
 
     public NavVolume volume() {
@@ -136,9 +156,19 @@ public final class NavSection {
         return profiles;
     }
 
-    /** What a body standing in cell {@code i} meets above its floor ({@link NavCell#hazard}), or 0. */
+    /** The lowest thing over cell {@code i}'s floor that hurts or holds a body back ({@link NavCell#hazard}), or 0. */
     public int hazard(int i) {
-        return hazards == null ? 0 : hazards[i];
+        return hazardCount(i) == 0 ? 0 : hazardList[hazardStarts[i]];
+    }
+
+    /** How many things over cell {@code i}'s floor hurt or hold a body back. */
+    public int hazardCount(int i) {
+        return hazardStarts == null ? 0 : hazardStarts[i + 1] - hazardStarts[i];
+    }
+
+    /** The {@code k}-th thing over cell {@code i}'s floor that hurts or holds a body back, lowest first. */
+    public int hazard(int i, int k) {
+        return hazardList[hazardStarts[i] + k];
     }
 
     /**
@@ -218,8 +248,8 @@ public final class NavSection {
         if (cells != NO_CELLS) {
             bytes += 16 + 8L * cells.length + 16 + 2L * columns.length;
         }
-        if (hazards != null) {
-            bytes += 16 + 4L * hazards.length;
+        if (hazardStarts != null) {
+            bytes += 16 + 4L * hazardStarts.length + 16 + 4L * hazardList.length;
         }
         if (openings != null) {
             bytes += 16 + openings.length;
@@ -240,7 +270,7 @@ public final class NavSection {
     public void addHeap(long[] bytes, long[] counts) {
         bytes[0] += 56
                 + (cells == NO_CELLS ? 0 : arrayBytes(cells.length, 8) + arrayBytes(columns.length, 2))
-                + (hazards == null ? 0 : arrayBytes(hazards.length, 4))
+                + (hazardStarts == null ? 0 : arrayBytes(hazardStarts.length, 4) + arrayBytes(hazardList.length, 4))
                 + (openings == null ? 0 : arrayBytes(openings.length, 1))
                 + volume.heapBytes()
                 + volumeRegionBytes();

@@ -61,9 +61,13 @@ public final class NavPathSmoother {
 
     private int highestFloor;
 
-    // the cells under one swept box: their floors and headroom, row by row from its first column
+    // the cells under one swept box: their floors and headroom, row by row from its first column — and for a wide body
+    // the cells themselves, and where each is
     private int[] coverFloor = new int[9];
     private int[] coverHeadroom = new int[9];
+    private long[] coverCell = new long[9];
+    private NavSection[] coverSection = new NavSection[9];
+    private int[] coverIndex = new int[9];
     private int coverX0;
     private int coverZ0;
     private int coverWidth;
@@ -72,7 +76,6 @@ public final class NavPathSmoother {
     private int lastArea;
     private boolean lastUnder;
     private float lastFactor;
-    private int lastHazard;
     /** Per area number, this straightening: its cost, negative where this agent never goes. */
     private final float[] areaCost = new float[NavAreas.MAX];
 
@@ -98,12 +101,17 @@ public final class NavPathSmoother {
         if (coverFloor.length < cover) {
             coverFloor = new int[cover];
             coverHeadroom = new int[cover];
+            coverCell = new long[cover];
+            coverSection = new NavSection[cover];
+            coverIndex = new int[cover];
         }
     }
 
     /** Lets go of what the question read — the source holds a level. */
     private void finish() {
         sections.clear();
+        Arrays.fill(coverSection, null);
+        lastSection = null;
         source = null;
         agent = null;
         filter = null;
@@ -310,10 +318,15 @@ public final class NavPathSmoother {
                     == NONE) {
                 return false;
             }
-            lineCost += (float) (stepLength * perBlock) * lastFactor;
             // the body stands on what is under it here — not on what it swept over on its way, which may be a
-            // bump it has already walked off
-            floor = floorUnder(x, z, half);
+            // bump it has already walked off. More than a step under where it stood: past the end of a ledge a wide
+            // body hung over the edge of, it falls — no walk
+            int under = floorUnder(x, z, half);
+            if (under < floor - agent.step16()) {
+                return false;
+            }
+            lineCost += (float) (stepLength * perBlock) * lastFactor;
+            floor = under;
             lowestFloor = Math.min(lowestFloor, floor);
             highestFloor = Math.max(highestFloor, floor);
             px = x;
@@ -332,6 +345,9 @@ public final class NavPathSmoother {
      * {@link #lineCost} as that ground changes.
      */
     private int stand(double x0, double x1, double z0, double z1, int floor, boolean swim) {
+        if (!swim && agent.footprint() > 1) {
+            return standWide(x0, x1, z0, z1, floor);
+        }
         int cx0 = (int) Math.floor(x0);
         int cx1 = (int) Math.floor(x1);
         int cz0 = (int) Math.floor(z0);
@@ -356,7 +372,7 @@ public final class NavPathSmoother {
                 if (cell == 0L || !crossable(cell, swim)) {
                     return NONE;
                 }
-                int area = NavPathfinder.areaFor(cell, lastHazard, agent.height16());
+                int area = NavPathfinder.areaFor(lastSection, lastIndex, agent.height16());
                 // walking the bottom, as the search has it (NavPathfinder#situations): the bottom's area unless the
                 // ground is dearer — a walk line crosses only water the body does not swim
                 boolean bottom = !swim && NavPathfinder.waterState(cell, agent) != NavPathfinder.DRY;
@@ -365,7 +381,7 @@ public final class NavPathSmoother {
                     return NONE;
                 }
                 under |= bottom;
-                int slow = NavPathfinder.slowFor(cell, lastHazard, agent.height16());
+                int slow = NavPathfinder.slowFor(lastSection, lastIndex, agent.height16());
                 float factor = areaCost / Math.max(0.05f, 1f - slow / 64f);
                 if (factor > worstFactor) {
                     worstFactor = factor;
@@ -383,8 +399,108 @@ public final class NavPathSmoother {
                 return NONE;
             }
         }
+        entered(worst, under, worstFactor);
+        return top;
+    }
+
+    /**
+     * {@link #stand} for a body wider than a block, as the search has one stand ({@code NavPathfinder.Footprint}): on
+     * the highest floor under the box, the columns within a step of it its footing, the lower ones hung over — room
+     * over them, nothing hanging into the body, no deeper than it drops. What holds it up is a floor or the top of
+     * water it swims, never a rung. The highest within a step of {@code floor}, or {@link #NONE}: a line steps, it does
+     * not rise or drop further.
+     */
+    private int standWide(double x0, double x1, double z0, double z1, int floor) {
+        int cx0 = (int) Math.floor(x0);
+        int cx1 = (int) Math.floor(x1);
+        int cz0 = (int) Math.floor(z0);
+        int cz1 = (int) Math.floor(z1);
+        int count = (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
+        if (coverFloor.length < count) {
+            coverFloor = Arrays.copyOf(coverFloor, count);
+            coverHeadroom = Arrays.copyOf(coverHeadroom, count);
+            coverCell = Arrays.copyOf(coverCell, count);
+            coverSection = Arrays.copyOf(coverSection, count);
+            coverIndex = Arrays.copyOf(coverIndex, count);
+        }
+        coverX0 = cx0;
+        coverZ0 = cz0;
+        coverWidth = cx1 - cx0 + 1;
+        int step = agent.step16();
+        int hang = Math.max(agent.drop16(), step);
+        int top = NONE;
+        int n = 0;
+        for (int cz = cz0; cz <= cz1; cz++) {
+            for (int cx = cx0; cx <= cx1; cx++) {
+                long cell = holding(cx, cz, floor + step, floor - hang);
+                if (cell == 0L) {
+                    return NONE;
+                }
+                coverCell[n] = cell;
+                coverFloor[n] = lastFloor;
+                coverHeadroom[n] = NavCell.headroom(cell);
+                coverSection[n] = lastSection;
+                coverIndex[n] = lastIndex;
+                top = Math.max(top, lastFloor);
+                n++;
+            }
+        }
+        if (top < floor - step) {
+            return NONE;
+        }
+        int height = agent.height16();
+        int worst = -1;
+        float worstFactor = -1f;
+        boolean under = false;
+        for (int i = 0; i < n; i++) {
+            long cell = coverCell[i];
+            int below = top - coverFloor[i];
+            if (below > hang || coverHeadroom[i] < below + height) {
+                return NONE;
+            }
+            int area;
+            int slow;
+            boolean bottom = false;
+            if (below > step) {
+                // hung over: only what hangs up in the body
+                if (NavCell.has(cell, NavCell.DOOR)
+                        || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)) {
+                    return NONE;
+                }
+                area = NavPathfinder.hazardArea(coverSection[i], coverIndex[i], below, below + height);
+                if (area < 0) {
+                    continue;
+                }
+                slow = NavPathfinder.hazardSlow(coverSection[i], coverIndex[i], below, below + height);
+            } else {
+                if (!crossable(cell, false)) {
+                    return NONE;
+                }
+                area = NavPathfinder.areaFor(coverSection[i], coverIndex[i], below + height);
+                bottom = NavPathfinder.waterState(cell, agent) != NavPathfinder.DRY;
+                slow = NavPathfinder.slowFor(coverSection[i], coverIndex[i], below + height);
+            }
+            float areaCost = this.areaCost[bottom ? over(area, UNDERWATER_AREA) : area];
+            if (areaCost < 0f) {
+                return NONE;
+            }
+            under |= bottom;
+            float factor = areaCost / Math.max(0.05f, 1f - slow / 64f);
+            if (factor > worstFactor) {
+                worstFactor = factor;
+                worst = area;
+            }
+        }
+        entered(worst, under, worstFactor);
+        return top;
+    }
+
+    /**
+     * What stepping onto the ground under the box costs on top, as the search charges it — the ground's entering when it
+     * changes, the bottom's going under — and that ground, for the next.
+     */
+    private void entered(int worst, boolean under, float worstFactor) {
         if (lastArea >= 0) {
-            // entering costs as the search charges them: the ground's when it changes, the bottom's going under
             if (worst != lastArea) {
                 lineCost += areaEntering[worst];
             }
@@ -395,7 +511,6 @@ public final class NavPathSmoother {
         lastArea = worst;
         lastUnder = under;
         lastFactor = worstFactor;
-        return top;
     }
 
     /**
@@ -447,8 +562,11 @@ public final class NavPathSmoother {
 
     // ---- cells ----
 
-    /** The floor and hazard of the cell {@link #highest} or {@link #swimCell} last found. */
+    /** The floor of the cell {@link #highest} or {@link #swimCell} last found, and where the cell is. */
     private int lastFloor;
+
+    private NavSection lastSection;
+    private int lastIndex;
 
     private NavSection section(int sx, int sy, int sz) {
         long key = NavSection.key(sx, sy, sz);
@@ -465,8 +583,21 @@ public final class NavPathSmoother {
 
     /** The highest cell in column ({@code cx}, {@code cz}) with its floor in [{@code bottom}, {@code top}], or 0. */
     private long highest(int cx, int cz, int top, int bottom) {
+        return highest(cx, cz, top, bottom, false);
+    }
+
+    /**
+     * {@link #highest} of the cells that hold a wide body up, as the search has them ({@code NavPathfinder#holding}): a
+     * floor, or the top of water it swims — not a rung, nor water it sinks through.
+     */
+    private long holding(int cx, int cz, int top, int bottom) {
+        return highest(cx, cz, top, bottom, true);
+    }
+
+    private long highest(int cx, int cz, int top, int bottom, boolean holding) {
         int lx = cx & 15;
         int lz = cz & 15;
+        boolean swims = agent.can(NavCapabilities.SWIM);
         for (int sy = top >> 8; sy >= bottom >> 8; sy--) {
             NavSection section = section(cx >> 4, sy, cz >> 4);
             if (section == UNKNOWN) {
@@ -482,9 +613,13 @@ public final class NavPathSmoother {
                 if (floor < bottom) {
                     return 0L;
                 }
+                if (holding && NavCell.has(cell, NavCell.NO_FLOOR) && !(swims && NavCell.has(cell, NavCell.SWIM))) {
+                    continue;
+                }
                 read.add(section.key());
                 lastFloor = floor;
-                lastHazard = section.hazard(i);
+                lastSection = section;
+                lastIndex = i;
                 return cell;
             }
         }

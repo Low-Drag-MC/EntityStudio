@@ -22,9 +22,9 @@ import java.util.Arrays;
  *       still makes a cell, marked {@link NavCell#NO_FLOOR}.</li>
  *   <li>How much room is above it? Up to the first thing a head hits
  *       ({@link NavBlockInfo#obstructionBottom}), at most {@link #HEADROOM_REACH} blocks. Less than
- *       {@link #MIN_HEADROOM} and it is no place at all. On the way up, the first thing that hurts or holds
+ *       {@link #MIN_HEADROOM} and it is no place at all. On the way up, everything that hurts or holds
  *       a body back — a cobweb at head height, fire, powder snow — is noted with its height
- *       ({@link NavSection#hazard}); whether a body meets it is the search's question.</li>
+ *       ({@link NavSection#hazard}); whether a body meets one is the search's question.</li>
  *   <li>What is the body standing in? The fluid from the body's lowest part up: from the floor's own
  *       block when it holds fluid, otherwise from the block above a floor inside its block — the water over
  *       a mangrove's mud, the lava over the nether's soul sand.</li>
@@ -51,13 +51,19 @@ public final class NavSectionBuilder {
     private static final int STEP_ON_PROBE = 4;
 
     private long[] cells = new long[1024];
-    private int[] hazards = new int[1024];
+    /** Per cell built, where its hazards start in {@link #hazardList}; one more at the end. */
+    private int[] hazardStarts = new int[1025];
+
+    private int[] hazardList = new int[64];
+    private int hazardCount;
     private byte[] openings = new byte[1024];
     private final char[] columns = new char[257];
     /** Whether the danger scan of the cell being built met a block nobody knows. */
     private boolean sawUnknown;
-    /** The hazard the cell being built has over its floor, or 0. */
-    private int hazard;
+    /** The hazards the cell being built has over its floor, lowest first, and how many. */
+    private int[] hazard = new int[NavSectionBuilder.HEADROOM_REACH];
+
+    private int hazards;
     /** The area of opening the door or gate the cell being built is in, an add-on's, or −1. */
     private int opening;
     /** The areas' priorities, by number, as they were when this build began ({@link NavAreas#priorities}). */
@@ -101,7 +107,7 @@ public final class NavSectionBuilder {
         originY = sy << 4;
         originZ = sz << 4;
         int count = 0;
-        boolean anyHazard = false;
+        hazardCount = 0;
         boolean anyOpening = false;
         for (int lz = 0; lz < 16; lz++) {
             for (int lx = 0; lx < 16; lx++) {
@@ -113,11 +119,15 @@ public final class NavSectionBuilder {
                     }
                     if (count == cells.length) {
                         cells = Arrays.copyOf(cells, count * 2);
-                        hazards = Arrays.copyOf(hazards, count * 2);
+                        hazardStarts = Arrays.copyOf(hazardStarts, count * 2 + 1);
                         openings = Arrays.copyOf(openings, count * 2);
                     }
-                    hazards[count] = hazard;
-                    anyHazard |= hazard != 0;
+                    hazardStarts[count] = hazardCount;
+                    if (hazardCount + hazards > hazardList.length) {
+                        hazardList = Arrays.copyOf(hazardList, Math.max(hazardList.length * 2, hazardCount + hazards));
+                    }
+                    System.arraycopy(hazard, 0, hazardList, hazardCount, hazards);
+                    hazardCount += hazards;
                     openings[count] = (byte) (opening + 1);
                     anyOpening |= opening >= 0;
                     cells[count++] = cell;
@@ -138,7 +148,8 @@ public final class NavSectionBuilder {
                 profiles,
                 Arrays.copyOf(cells, count),
                 columns.clone(),
-                anyHazard ? Arrays.copyOf(hazards, count) : null,
+                hazardCount != 0 ? startsOf(count) : null,
+                hazardCount != 0 ? Arrays.copyOf(hazardList, hazardCount) : null,
                 anyOpening ? Arrays.copyOf(openings, count) : null,
                 NavRegions.EMPTY,
                 volume);
@@ -146,13 +157,20 @@ public final class NavSectionBuilder {
         return section.withRegions(regionBuilder.build(section));
     }
 
+    /** Where each of the {@code count} cells' hazards start in the list, and its end after the last. */
+    private int[] startsOf(int count) {
+        int[] starts = Arrays.copyOf(hazardStarts, count + 1);
+        starts[count] = hazardCount;
+        return starts;
+    }
+
     /**
-     * The cell whose feet are in block ({@code lx}, {@code ly}, {@code lz}), or 0 when there is none; its hazard, if
-     * any, is left in {@link #hazard}. 0 is never a real cell: every real one has headroom of at least
+     * The cell whose feet are in block ({@code lx}, {@code ly}, {@code lz}), or 0 when there is none; its hazards, if
+     * any, are left in {@link #hazard}. 0 is never a real cell: every real one has headroom of at least
      * {@link #MIN_HEADROOM}, which sets a bit.
      */
     long cellAt(NavBlockSource src, int lx, int ly, int lz) {
-        hazard = 0;
+        hazards = 0;
         opening = -1;
         long feet = src.info(lx, ly, lz);
         if (NavBlockInfo.isUnknown(feet)) {
@@ -215,9 +233,9 @@ public final class NavSectionBuilder {
                 headroom = y * 16 + obstruction - floorAbs;
                 break;
             }
-            if (hazard == 0) {
-                noteHazard(above, y * 16 - floorAbs);
-            }
+            // every one, not only the first: what a body meets depends on how high over this floor it is — a
+            // berry bush at a body's feet hid the cobweb at its chest, and one hanging over the floor is above both
+            noteHazard(above, y * 16 - floorAbs);
         }
         if (headroom < 0) {
             // nothing within reach: at least everything that was looked at, and no more is claimed —
@@ -225,12 +243,16 @@ public final class NavSectionBuilder {
             headroom = (ly + HEADROOM_REACH + 1) * 16 - floorAbs;
         }
         if (headroom < MIN_HEADROOM) {
-            hazard = 0;
+            hazards = 0;
             return 0L;
         }
-        if (hazard != 0 && NavCell.hazardHeight(hazard) >= headroom) {
-            hazard = 0;
+        int kept = 0;
+        for (int h = 0; h < hazards; h++) {
+            if (NavCell.hazardHeight(hazard[h]) < headroom) {
+                hazard[kept++] = hazard[h];
+            }
         }
+        hazards = kept;
 
         switch (kind) {
             case NavBlockInfo.CLIMBABLE -> flags |= NavCell.CLIMB;
@@ -280,11 +302,12 @@ public final class NavSectionBuilder {
             int z = originZ + lz;
             int floor16 = (originY << 4) + floorAbs;
             area = NavModifier.apply(modifiers, area, x, floor16, z);
-            if (hazard != 0) {
-                hazard = NavCell.hazard(
-                        NavModifier.apply(modifiers, NavCell.hazardArea(hazard), x, floor16, z),
-                        NavCell.hazardHeight(hazard),
-                        NavCell.hazardSlow(hazard));
+            for (int h = 0; h < hazards; h++) {
+                int over = hazard[h];
+                hazard[h] = NavCell.hazard(
+                        NavModifier.apply(modifiers, NavCell.hazardArea(over), x, floor16, z),
+                        NavCell.hazardHeight(over),
+                        NavCell.hazardSlow(over));
             }
         }
         if (sawUnknown) {
@@ -310,7 +333,7 @@ public final class NavSectionBuilder {
                 && NavBlockInfo.facing(below) == NavBlockInfo.facing(feet);
     }
 
-    /** The first thing above the floor that hurts or holds a body back, if it is that. */
+    /** A block above the floor that hurts or holds a body back, if it is that, noted after those under it. */
     private void noteHazard(long info, int height16) {
         int area =
                 switch (NavBlockInfo.kind(info)) {
@@ -330,7 +353,7 @@ public final class NavSectionBuilder {
             area = area < 0 ? own : worse(area, own);
         }
         if (area >= 0) {
-            hazard = NavCell.hazard(area, height16, NavBlockInfo.slow(info));
+            hazard[hazards++] = NavCell.hazard(area, height16, NavBlockInfo.slow(info));
         }
     }
 

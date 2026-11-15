@@ -45,17 +45,18 @@ import org.jetbrains.annotations.Nullable;
  * it for one whose head is not. A swimmer swims at the surface — entering deep water low down it comes up there; a
  * body that walks underwater walks the bottom; one that does neither keeps out. A swimmer leaves water onto dry ground
  * up to its {@link NavAgent#swimExit16} above it — a bank level with the water, climbed out of it as vanilla's swimmer
- * does (doc 50 §4.10 ②). A body wider than a block does not leave water at all: some of its footprint is always still
- * in it.
+ * does (doc 50 §4.10 ②).
  *
  * <p>Doors, as vanilla ({@code WalkNodeEvaluator}): a shut wooden door needs a body that opens doors and passes them,
  * an open one a body that passes them, an iron one is a wall; a shut gate needs a body that opens gates, an open one
  * has nothing to collide with. A shut door or gate is only ever walked into — that is the {@link NavPath#DOOR} point a
  * follower opens it at — never jumped or dropped at; a doorway is passed along its axis.
  *
- * <p>Big bodies: a body wider than a block stands on the highest floor under its footprint, and every column under it
- * must give footing within a step of that, room for it, and ground it may cross; it neither climbs nor uses doorways,
- * and swims only with all of it in water.
+ * <p>Big bodies ({@link Footprint}): a body wider than a block stands on the highest floor under its footprint; the
+ * columns within a step of it are its footing, the lower ones it hangs over — room over them, nothing hanging into it,
+ * no deeper than it drops. It moves by the same rules a body a block wide does — stairs, jumps from dry ground, drops,
+ * swimming and climbing out onto a bank — and swims with all of its footing in water it swims, wades with some of it;
+ * it neither climbs nor uses doorways. Each height it stands at over a cell is a place of its own ({@link #stateAt}).
  *
  * <p>Ground not built yet (doc 50 §5.8): navigation is built round what finds paths, so a goal may lie in ground
  * nobody has built — which is not ground known to have no floor: such a goal is headed for, not refused
@@ -295,6 +296,12 @@ public final class NavPathfinder {
     private final long[] cacheKey = new long[64];
     private final int[] cacheSlot = new int[64];
     private NavSection[] sectionOf = new NavSection[64];
+    /**
+     * Per slot, the next slot over the same section holding a big body's places at other heights over its cells
+     * ({@link #stateAt}); {@link #NONE} for none. Those slots are no section's own: never in {@link #slots}.
+     */
+    private int[] heightNext = new int[64];
+
     private float[][] g = new float[64][];
     private int[][] parent = new int[64][];
     private int[][] stand = new int[64][];
@@ -928,8 +935,7 @@ public final class NavPathfinder {
         public float perBlock(NavSection section, int region) {
             int i = section.regions().first(region);
             long cell = section.cell(i);
-            int hazard = section.hazard(i);
-            float multiplier = areaCost[situated(areaOf(cell, hazard, agent.height16()), situations(cell))];
+            float multiplier = areaCost[situated(areaFor(section, i, agent.height16()), situations(cell))];
             if (multiplier < 0f) {
                 return -1f;
             }
@@ -941,7 +947,7 @@ public final class NavPathfinder {
                 }
                 ticks = swimTicks * swim;
             }
-            return ticks * multiplier / Math.max(0.05f, 1f - slowOf(cell, hazard, agent.height16()) / 64f);
+            return ticks * multiplier / Math.max(0.05f, 1f - slowFor(section, i, agent.height16()) / 64f);
         }
 
         /** What stepping into it costs on top, as {@link #cost} has it: its ground's entering, and a situation's. */
@@ -952,8 +958,8 @@ public final class NavPathfinder {
             long cell = section.cell(i);
             int from = fromSection.regions().first(fromRegion);
             long fromCell = fromSection.cell(from);
-            int ground = areaOf(cell, section.hazard(i), height);
-            float total = ground != areaOf(fromCell, fromSection.hazard(from), height) ? areaEntering[ground] : 0f;
+            int ground = areaFor(section, i, height);
+            float total = ground != areaFor(fromSection, from, height) ? areaEntering[ground] : 0f;
             int entered = situations(cell) & ~situations(fromCell);
             if ((entered & IN_DOORWAY) != 0) {
                 total += areaEntering[DOORWAY_AREA];
@@ -1694,8 +1700,8 @@ public final class NavPathfinder {
                 state[slot][index] = CLOSED;
                 expanded++;
                 // heading for the nearest place the body may reach: that place, and no other near it — a big body's at
-                // the goal's height, as its corner's cell may be under it at another (Footprint)
-                if (node == goal && (agent.footprint() == 1 || standOf(node) == goalStand)
+                // the goal's height, as the cell under its corner holds a place at every height it stands at (stateAt)
+                if (sameCell(node, goal) && (agent.footprint() == 1 || standOf(node) == goalStand)
                         || !reachAsPartial && accepted(node, accept)) {
                     return new Result(
                             reachAsPartial ? Status.PARTIAL : Status.SUCCESS,
@@ -2073,7 +2079,7 @@ public final class NavPathfinder {
     private boolean usableHere(int node) {
         long cell = cellOf(node);
         if (NavCell.headroom(cell) < agent.height16()
-                || !allows(situated(areaOf(cell, hazardOf(node), agent.height16()), situations(cell)))
+                || !allows(situated(areaOf(node, agent.height16()), situations(cell)))
                 || swimsIn(cell) && !allows(SWIM_AREA)) {
             return false;
         }
@@ -2171,7 +2177,7 @@ public final class NavPathfinder {
      */
     private void acrossLinks(int node) {
         for (int e : links.from(sectionOf(node).key())) {
-            if (landed(e, true) != node) {
+            if (!sameCell(landed(e, true), node)) {
                 continue;
             }
             int area = links.area(e);
@@ -2192,13 +2198,14 @@ public final class NavPathfinder {
                 standing = toFoot.top;
                 ground = toFoot.area;
                 situations = toFoot.under ? UNDER : 0;
+                to = stateAt(toFoot.node[0], standing);
             } else {
                 if (!usableHere(to)) {
                     continue;
                 }
                 long cell = cellOf(to);
                 standing = floorOf(to);
-                ground = areaOf(cell, hazardOf(to), agent.height16());
+                ground = areaOf(to, agent.height16());
                 situations = situations(cell);
             }
             if (!allows(situated(ground, situations))) {
@@ -2379,6 +2386,13 @@ public final class NavPathfinder {
             metUnknown = true;
             return UNKNOWN_SLOT;
         }
+        int slot = newSlot(section);
+        slots.put(key, slot);
+        return slot;
+    }
+
+    /** A slot for the cells of {@code section}, nothing reached in it yet — a section's own, or another height's. */
+    private int newSlot(NavSection section) {
         int slot = slotCount++;
         if (slot >= sectionOf.length) {
             int grown = sectionOf.length * 2;
@@ -2391,8 +2405,10 @@ public final class NavPathfinder {
             state = Arrays.copyOf(state, grown);
             corridorBits = Arrays.copyOf(corridorBits, grown);
             wayOf = Arrays.copyOf(wayOf, grown);
+            heightNext = Arrays.copyOf(heightNext, grown);
         }
         sectionOf[slot] = section;
+        heightNext[slot] = NONE;
         corridorBits[slot] = corridorOn ? regionsInCorridor(section) : null;
         wayOf[slot] = corridorOn ? wayIn(section) : null;
         int cells = section.size();
@@ -2407,8 +2423,36 @@ public final class NavPathfinder {
         } else {
             Arrays.fill(state[slot], 0, cells, UNSEEN);
         }
-        slots.put(key, slot);
         return slot;
+    }
+
+    /**
+     * The node of a big body standing at {@code standing} over the cell {@code cell} under its corner column. Hanging
+     * over that column, it may stand at several heights over the one cell — on a floor beside the corner, and on
+     * another more than its height above that one — and each is a place of its own: a node in another slot over the
+     * same section ({@link #heightNext}), so the search keeps every one of them. A body a block wide stands on its cell:
+     * the cell is the node.
+     */
+    private int stateAt(int cell, int standing) {
+        if (agent.footprint() == 1) {
+            return cell;
+        }
+        int index = cell & 0xFFF;
+        int slot = cell >>> 12;
+        while (state[slot][index] != UNSEEN && stand[slot][index] != standing) {
+            int next = heightNext[slot];
+            if (next == NONE) {
+                next = newSlot(sectionOf[slot]);
+                heightNext[slot] = next;
+            }
+            slot = next;
+        }
+        return slot << 12 | index;
+    }
+
+    /** Whether nodes {@code a} and {@code b} are over the same cell — at whatever height ({@link #stateAt}). */
+    private boolean sameCell(int a, int b) {
+        return a >= 0 && b >= 0 && (a & 0xFFF) == (b & 0xFFF) && sectionOf[a >>> 12] == sectionOf[b >>> 12];
     }
 
     private NavSection sectionOf(int node) {
@@ -2417,10 +2461,6 @@ public final class NavPathfinder {
 
     private long cellOf(int node) {
         return sectionOf[node >>> 12].cell(node & 0xFFF);
-    }
-
-    private int hazardOf(int node) {
-        return sectionOf[node >>> 12].hazard(node & 0xFFF);
     }
 
     private static int floorOf(NavSection section, long cell) {
@@ -2480,6 +2520,23 @@ public final class NavPathfinder {
                 }
             }
         }
+    }
+
+    /**
+     * The highest cell of column ({@code gx}, {@code gz}) with its floor in [{@code bottom}, {@code top}] that holds a
+     * big body up ({@link Footprint}): a floor, or the top of water it swims — not a rung, as it climbs nothing, nor
+     * the top of water it sinks through. {@link #NONE} with none; {@link #colUnknown} as {@link #column} left it.
+     */
+    private int holding(int gx, int gz, int top, int bottom) {
+        column(gx, gz, top, bottom);
+        boolean swims = agent.can(NavCapabilities.SWIM);
+        for (int c = 0; c < colCount; c++) {
+            long cell = cellOf(colNode[c]);
+            if (!NavCell.has(cell, NavCell.NO_FLOOR) || swims && NavCell.has(cell, NavCell.SWIM)) {
+                return colNode[c];
+            }
+        }
+        return NONE;
     }
 
     /** The cell whose feet are in block ({@code gx}, {@code by}, {@code gz}). */
@@ -2651,14 +2708,7 @@ public final class NavPathfinder {
         if (agent.footprint() > 1 && toFoot.standsAt(this, columnX(start), columnZ(start), standing)) {
             open(start, standing, 0f, NONE, NavPath.START, toFoot.area, toFoot.under ? UNDER : 0);
         } else {
-            open(
-                    start,
-                    standing,
-                    0f,
-                    NONE,
-                    NavPath.START,
-                    areaOf(cell, hazardOf(start), agent.height16()),
-                    situations(cell));
+            open(start, standing, 0f, NONE, NavPath.START, areaOf(start, agent.height16()), situations(cell));
         }
     }
 
@@ -3247,15 +3297,15 @@ public final class NavPathfinder {
         }
         // what it touches on the way: the ground it ends on, and on the way down whatever the fall passes
         int reach = kind == NavPath.DROP ? standing - landFloor + height : height;
-        int ground = areaOf(landCell, hazardOf(landing), reach);
+        int ground = areaOf(landing, reach);
         int situations = situations(landCell);
-        int slow = slowOf(landCell, hazardOf(landing), reach);
+        int slow = slowOf(landing, reach);
         float cost = cost(from, landing, kind, false, landFloor - standing, ground, situations, slow, true);
         if (fromSwims && rise > agent.step16() && cost >= 0f) {
             // climbing out up the bank's face takes about a jump's air time — not a jump, the swim lifts it
             cost += JUMP_EXTRA;
         }
-        int landed = reach == height ? ground : areaOf(landCell, hazardOf(landing), height);
+        int landed = reach == height ? ground : areaOf(landing, height);
         relax(from, landing, kind, cost, landFloor, landed, situations);
         boolean level = Math.abs(rise) <= agent.step16()
                 && !NavCell.has(landCell, NavCell.NO_FLOOR | NavCell.DOOR)
@@ -3302,10 +3352,10 @@ public final class NavPathfinder {
             return;
         }
         // the body rises through its own column first: what hangs there within the jump counts
-        int landed = areaOf(cell, hazardOf(target), height);
-        int ground = worse(landed, areaOf(fromCell, hazardOf(from), rise + height));
+        int landed = areaOf(target, height);
+        int ground = worse(landed, areaOf(from, rise + height));
         int situations = situations(cell);
-        int slow = Math.max(slowOf(cell, hazardOf(target), height), slowOf(fromCell, hazardOf(from), rise + height));
+        int slow = Math.max(slowOf(target, height), slowOf(from, rise + height));
         relax(
                 from,
                 target,
@@ -3331,9 +3381,9 @@ public final class NavPathfinder {
                 || doorway(target, dx, dz, false) != FREE) {
             return;
         }
-        int ground = areaOf(cell, hazardOf(target), height);
+        int ground = areaOf(target, height);
         int situations = situations(cell);
-        int slow = slowOf(cell, hazardOf(target), height);
+        int slow = slowOf(target, height);
         relax(
                 from,
                 target,
@@ -3415,7 +3465,7 @@ public final class NavPathfinder {
                         && !NavCell.has(above, NavCell.DOOR)
                         && !(NavCell.has(above, NavCell.GATE) && !NavCell.has(above, NavCell.OPEN))) {
                     int floor = floorOf(up);
-                    int ground = areaOf(above, hazardOf(up), height);
+                    int ground = areaOf(up, height);
                     int situations = situations(above);
                     relax(
                             node,
@@ -3429,7 +3479,7 @@ public final class NavPathfinder {
                                     floor - standing,
                                     ground,
                                     situations,
-                                    slowOf(above, hazardOf(up), height),
+                                    slowOf(up, height),
                                     false),
                             floor,
                             ground,
@@ -3442,7 +3492,7 @@ public final class NavPathfinder {
             long below = cellOf(down);
             if (NavCell.has(below, NavCell.CLIMB | NavCell.SCAFFOLD) && waterState(below, agent) == DRY) {
                 int floor = floorOf(down);
-                int ground = areaOf(below, hazardOf(down), height);
+                int ground = areaOf(down, height);
                 int situations = situations(below);
                 relax(
                         node,
@@ -3456,7 +3506,7 @@ public final class NavPathfinder {
                                 floor - standing,
                                 ground,
                                 situations,
-                                slowOf(below, hazardOf(down), height),
+                                slowOf(down, height),
                                 false),
                         floor,
                         ground,
@@ -3510,10 +3560,10 @@ public final class NavPathfinder {
             return;
         }
         // the worst of the three cells it moves into, and every situation it passes through on the way
-        int landed = areaOf(cell, hazardOf(target), height);
+        int landed = areaOf(target, height);
         int ground = worse(landed, worse(sideArea[a], sideArea[b]));
         int situations = situations(cell);
-        int slow = Math.max(slowOf(cell, hazardOf(target), height), Math.max(sideSlow[a], sideSlow[b]));
+        int slow = Math.max(slowOf(target, height), Math.max(sideSlow[a], sideSlow[b]));
         relax(
                 from,
                 target,
@@ -3537,41 +3587,56 @@ public final class NavPathfinder {
 
     /**
      * A big body's footprint: the cell under each of its columns, the floor it stands on, the worst ground, and whether
-     * it walks the bottom of water ({@link #UNDER}) — some column in water it does not swim.
+     * it swims, or walks the bottom of water ({@link #UNDER}) — some column in water it does not swim.
      *
      * <p>It stands on the highest floor under it, as a box rests on whatever is highest under any part of it. The
      * columns within a step of that floor are its footing: what it stands on, and the ground and water it is on. Over
      * the others it hangs — past a ledge's edge, over the stair below the one it is on, across a trench narrower than
-     * it is — and each of those needs only room for the body above it, nothing in that room that hurts or holds, and
-     * no deeper a drop under it than the body would take. Moving a column at a time, part of a body wider than a block
-     * is always still below when it goes up anything higher than a step, and still above going down: asked to stand
-     * within a step everywhere, as it once was, it went up and down nothing but steps — no block, no stair, no ledge.
+     * it is, from a bank over the water — and each of those needs only room for the body above it, nothing in that
+     * room that hurts or holds, and no deeper a drop under it than the body would take. Moving a column at a time,
+     * part of a body wider than a block is always still below when it goes up anything higher than a step, and still
+     * above going down: asked to stand within a step everywhere, as it once was, it went up and down nothing but steps —
+     * no block, no stair, no ledge, no bank out of the water.
      *
-     * <p>Its place in the search is the cell under its corner column ({@link #node}{@code [0]}), as every other body's
-     * is the cell it stands in. Hanging, that is the corner column's highest cell under the body, and one cell is then
-     * one place only while the body is taller than the deepest it hangs: a body shorter than the drop it takes can stand
-     * at two heights over the one corner cell — on a floor, and on another more than its height above it beside the
-     * corner — and the search keeps the cheaper of the two.
+     * <p>What holds it up is a floor, or the top of water it swims ({@link #holding}) — never a rung, as it climbs
+     * nothing and falls past a ladder or a vine as through the air, nor water it does not swim, which it sinks
+     * through. All of its footing in water it swims, it swims; some in water and some on dry ground, it wades — walks
+     * the bottom; only some of it on the top of deep water is no place: it cannot half float.
+     *
+     * <p>Its place in the search is the cell under its corner column ({@link #node}{@code [0]}) at the height it stands
+     * at ({@link #stateAt}): hanging, the corner column may be a low one, and the one cell under it is a place at every
+     * height the body stands at over it.
      */
     private static final class Footprint {
         int[] node = new int[4];
         int top;
+        /** The ground it stands on, and how much it is held back there: the worst over its columns. */
         int area;
+
         int slow;
+        /**
+         * The same on its way in ({@link #evaluate}) or out of it ({@link #through}): what it stands on, and what hangs
+         * in the space it is swept through — the shaft of a drop into it, the rise of a jump out of it.
+         */
+        int passArea;
+
+        int passSlow;
         boolean swims;
         boolean under;
-        /** Whether every column it stands on is ground of its own: no rung, no scaffolding, no gate's way, no water. */
+        /** Whether none of what it stands on is in water — swum, waded or walked the bottom of. */
+        boolean dry;
+        /** Whether every column it stands on is ground of its own: no scaffolding, no gate's way, no water. */
         boolean ground;
         /** Whether a column it would be over had nothing under it found, and part of what was looked at is not known. */
         boolean unknown;
 
         /**
          * Evaluates the footprint cornered at ({@code gx}, {@code gz}) for a body coming from standing height
-         * {@code from}: it stands on the highest cell of any column with its floor within {@code up} above and
-         * {@code down} below {@code from}; under each other column, the highest cell below that. False when no column
-         * has one in reach, a column has nothing under the body within the drop it takes, a column is no place for it
-         * (a doorway, a shut gate; one it stands on, a rung), it would be half in deep water, or a column has no room
-         * for it at the height it comes in at.
+         * {@code from}: it stands on the highest cell holding it up of any column with its floor within {@code up}
+         * above and {@code down} below {@code from}; under each other column, the highest holding it up below that.
+         * False when no column has one in reach, a column has nothing under the body within the drop it takes, a column
+         * is no place for it (a doorway, a shut gate), it would half float, or a column has no room for it at the
+         * height it comes in at.
          */
         boolean evaluate(NavPathfinder search, int gx, int gz, int from, int up, int down) {
             NavAgent agent = search.agent;
@@ -3584,14 +3649,12 @@ public final class NavPathfinder {
             unknown = false;
             for (int i = 0; i < k; i++) {
                 for (int j = 0; j < k; j++) {
-                    search.column(gx + i, gz + j, from + up, from - down);
                     int n = i * k + j;
-                    if (search.colCount == 0) {
+                    node[n] = search.holding(gx + i, gz + j, from + up, from - down);
+                    if (node[n] == NONE) {
                         unknown |= search.colUnknown;
-                        node[n] = NONE;
                         continue;
                     }
-                    node[n] = search.colNode[0];
                     top = Math.max(top, search.floorOf(node[n]));
                 }
             }
@@ -3607,24 +3670,26 @@ public final class NavPathfinder {
                         continue;
                     }
                     // nothing in reach: what it would hang over, as deep as it would drop
-                    search.column(gx + i, gz + j, top, top - hang);
-                    if (search.colCount == 0) {
+                    node[n] = search.holding(gx + i, gz + j, top, top - hang);
+                    if (node[n] == NONE) {
                         unknown |= search.colUnknown;
                         return false;
                     }
-                    node[n] = search.colNode[0];
                 }
             }
             int height = agent.height16();
             int comesIn = Math.max(from, top);
             int wet = 0;
+            int floating = 0;
             int footing = 0;
             boolean inWater = false;
             area = -1;
             slow = 0;
             ground = true;
             for (int n = 0; n < count; n++) {
-                long cell = search.cellOf(node[n]);
+                NavSection section = search.sectionOf(node[n]);
+                int i = node[n] & 0xFFF;
+                long cell = section.cell(i);
                 int floor = search.floorOf(node[n]);
                 if (floor < top - hang
                         || NavCell.has(cell, NavCell.DOOR)
@@ -3632,17 +3697,14 @@ public final class NavPathfinder {
                         || NavCell.headroom(cell) < comesIn - floor + height) {
                     return false;
                 }
-                int hazard = search.hazardOf(node[n]);
                 if (floor < top - step) {
-                    // hung over: only what reaches up into the body counts
-                    if (reachesInto(hazard, floor, top, height)) {
-                        area = search.worse(area, NavCell.hazardArea(hazard));
-                        slow = Math.max(slow, NavCell.hazardSlow(hazard));
+                    // hung over: only what hangs up in the body counts
+                    int over = hazardArea(section, i, top - floor, top - floor + height);
+                    if (over >= 0) {
+                        area = search.worse(area, over);
+                        slow = Math.max(slow, hazardSlow(section, i, top - floor, top - floor + height));
                     }
                     continue;
-                }
-                if (NavCell.has(cell, NavCell.NO_FLOOR)) {
-                    return false;
                 }
                 footing++;
                 int water = waterState(cell, agent);
@@ -3651,19 +3713,26 @@ public final class NavPathfinder {
                 }
                 if (water == SURFACE && agent.can(NavCapabilities.SWIM)) {
                     wet++;
+                    floating += NavCell.has(cell, NavCell.NO_FLOOR) ? 1 : 0;
                 } else if (water == SURFACE && !agent.can(NavCapabilities.WALK_UNDERWATER)) {
                     return false;
+                } else {
+                    // water it does not swim in: what it walks the bottom of. Water it swims in it wades, the rest
+                    // of it on dry ground — walked, as a narrow body steps from water it swims onto a bank
+                    inWater |= water != DRY;
                 }
-                inWater |= water != DRY;
                 ground &= water == DRY && !NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD | NavCell.GATE);
-                area = search.worse(area, search.areaOf(cell, hazard, height));
-                slow = Math.max(slow, search.slowOf(cell, hazard, height));
+                area = search.worse(area, areaFor(section, i, top - floor + height));
+                slow = Math.max(slow, slowFor(section, i, top - floor + height));
             }
-            if (wet != 0 && wet != footing) {
+            if (floating != 0 && wet != footing) {
+                // on the top of deep water and on ground at once: the shallows by deep water float with it
                 return false;
             }
-            swims = wet != 0;
+            swims = wet != 0 && wet == footing;
             under = !swims && inWater;
+            dry = wet == 0 && !inWater;
+            through(search, comesIn + height);
             return true;
         }
 
@@ -3673,16 +3742,25 @@ public final class NavPathfinder {
         }
 
         /**
-         * Whether {@code hazard}, over a floor at {@code floor}, reaches up into a body standing at {@code top}: it is
-         * a block's, from its height above the floor up to that block's top.
+         * {@link #passArea} and {@link #passSlow} for the body swept from where it stands up to {@code high}, its top,
+         * over every column: what it stands on, and the worst of what hangs in that space.
          */
-        private static boolean reachesInto(int hazard, int floor, int top, int height) {
-            if (hazard == 0) {
-                return false;
+        void through(NavPathfinder search, int high) {
+            passArea = area;
+            passSlow = slow;
+            int step = search.agent.step16();
+            int count = search.agent.footprint() * search.agent.footprint();
+            for (int n = 0; n < count; n++) {
+                NavSection section = search.sectionOf(node[n]);
+                int i = node[n] & 0xFFF;
+                int floor = search.floorOf(node[n]);
+                int low = floor >= top - step ? 0 : top - floor;
+                int over = hazardArea(section, i, low, high - floor);
+                if (over >= 0) {
+                    passArea = search.worse(passArea, over);
+                    passSlow = Math.max(passSlow, hazardSlow(section, i, low, high - floor));
+                }
             }
-            int bottom = floor + NavCell.hazardHeight(hazard);
-            int blockTop = (Math.floorDiv(bottom, 16) + 1) * 16;
-            return blockTop > top && bottom < top + height;
         }
 
         /** Whether every column under it has room for a body {@code rise} higher than its own floor's top. */
@@ -3700,8 +3778,8 @@ public final class NavPathfinder {
 
     /**
      * The moves of a big body into the footprint one column over, by the rules a body a block wide moves by: level,
-     * a step up or down, down a stair's front, or a drop; up a stair's front, or a jump. True when one is a level walk or
-     * swim.
+     * a step up or down, down a stair's front, a drop, or into water; up a stair's front, out of water it swims onto a
+     * bank, or a jump from dry ground. True when one is a level walk or swim.
      */
     private boolean bigSide(int from, int side, int dx, int dz) {
         int standing = standOf(from);
@@ -3726,54 +3804,66 @@ public final class NavPathfinder {
                 kind = -rise <= agent.drop16() ? NavPath.DROP : 0;
             }
             if (kind != 0 && (rise <= 0 || fromFoot.roomAbove(this, rise))) {
-                int reach = kind == NavPath.DROP ? -rise + agent.height16() : agent.height16();
-                int ground = toFoot.area;
                 int situations = toFoot.under ? UNDER : 0;
-                int slow = toFoot.slow;
-                if (reach != agent.height16()) {
-                    ground = worse(ground, areaOf(cellOf(toFoot.node[0]), hazardOf(toFoot.node[0]), reach));
-                }
+                int to = stateAt(toFoot.node[0], toFoot.top);
                 relax(
                         from,
-                        toFoot.node[0],
+                        to,
                         kind,
-                        cost(from, toFoot.node[0], kind, false, rise, ground, situations, slow, true),
+                        cost(from, to, kind, false, rise, toFoot.passArea, situations, toFoot.passSlow, true),
                         toFoot.top,
                         toFoot.area,
                         situations);
                 if (rise == 0 && (kind == NavPath.WALK && !fromSwims || kind == NavPath.SWIM && fromSwims)) {
                     level = true;
                     sideKind[side] = kind;
-                    sideNode[side] = toFoot.node[0];
+                    sideNode[side] = to;
                     sideStand[side] = toFoot.top;
-                    sideArea[side] = ground;
+                    sideArea[side] = toFoot.area;
                     sideSituations[side] = situations;
-                    sideSlow[side] = slow;
+                    sideSlow[side] = toFoot.slow;
                 }
             }
         } else {
             frontierAhead(from, fx, fz, dx, dz);
         }
-        // up more than a step: walked up a stair's front, else jumped — as high as either reaches
-        if (!fromSwims
-                && toFoot.evaluate(this, fx + dx, fz + dz, standing, Math.max(16 + step, agent.jump16()), 0)
-                && toFoot.top - standing > step
-                && !toFoot.swims) {
+        // up more than a step: up a stair's front, out of the water onto a bank, else jumped — as high as any reaches
+        int up = Math.max(16 + step, Math.max(agent.jump16(), fromSwims ? agent.swimExit16() : 0));
+        if (toFoot.evaluate(this, fx + dx, fz + dz, standing, up, 0) && toFoot.top - standing > step) {
             int rise = toFoot.top - standing;
-            int situations = toFoot.under ? UNDER : 0;
-            byte kind = rise <= 16 + step && walksUpStairs(standing, dx, dz)
-                    ? NavPath.WALK
-                    : rise <= agent.jump16() ? NavPath.JUMP : 0;
-            // room over what it leaves for it risen, walked or jumped — as a narrow body's walk into a rise asks
+            byte kind;
+            boolean climbsOut = false;
+            if (rise <= 16 + step && !toFoot.swims && walksUpStairs(standing, dx, dz)) {
+                kind = NavPath.WALK;
+            } else if (fromSwims && toFoot.dry && rise <= agent.swimExit16()) {
+                // climbed out, as the mover climbs out of water it swims: its footing on the bank, the rest of it
+                // still over the water
+                kind = NavPath.WALK;
+                climbsOut = true;
+            } else if (fromFoot.dry && rise <= agent.jump16()) {
+                // from dry ground only, as a body a block wide jumps; into water it swims as onto ground
+                kind = NavPath.JUMP;
+            } else {
+                kind = 0;
+            }
+            // room over what it leaves for it risen — as a narrow body's move up asks
             if (kind != 0 && fromFoot.roomAbove(this, rise)) {
-                relax(
-                        from,
-                        toFoot.node[0],
-                        kind,
-                        cost(from, toFoot.node[0], kind, false, rise, toFoot.area, situations, toFoot.slow, true),
-                        toFoot.top,
-                        toFoot.area,
-                        situations);
+                int ground = toFoot.passArea;
+                int slow = toFoot.passSlow;
+                if (kind == NavPath.JUMP) {
+                    // it rises over where it took off from first: what hangs there within the jump counts
+                    fromFoot.through(this, toFoot.top + agent.height16());
+                    ground = worse(ground, fromFoot.passArea);
+                    slow = Math.max(slow, fromFoot.passSlow);
+                }
+                int situations = toFoot.under ? UNDER : 0;
+                int to = stateAt(toFoot.node[0], toFoot.top);
+                float cost = cost(from, to, kind, false, rise, ground, situations, slow, true);
+                if (climbsOut && cost >= 0f) {
+                    // up the bank's face takes about a jump's air time, as a narrow body's climb out costs
+                    cost += JUMP_EXTRA;
+                }
+                relax(from, to, kind, cost, toFoot.top, toFoot.area, situations);
             }
         }
         return level;
@@ -3829,20 +3919,12 @@ public final class NavPathfinder {
         int ground = worse(toFoot.area, worse(sideArea[a], sideArea[b]));
         int situations = toFoot.under ? UNDER : 0;
         int slow = Math.max(toFoot.slow, Math.max(sideSlow[a], sideSlow[b]));
+        int to = stateAt(toFoot.node[0], standing);
         relax(
                 from,
-                toFoot.node[0],
+                to,
                 kind,
-                cost(
-                        from,
-                        toFoot.node[0],
-                        kind,
-                        true,
-                        0,
-                        ground,
-                        situations | sideSituations[a] | sideSituations[b],
-                        slow,
-                        true),
+                cost(from, to, kind, true, 0, ground, situations | sideSituations[a] | sideSituations[b], slow, true),
                 standing,
                 toFoot.area,
                 situations);
@@ -3851,14 +3933,15 @@ public final class NavPathfinder {
     // ---- ground and cost ----
 
     /**
-     * The ground of a cell for a body reaching {@code reach} sixteenths above its floor: the cell's own, or
-     * what hangs over its floor ({@link NavSection#hazard}) when the body reaches it — a cobweb at a man's head,
-     * which a chicken walks under; anything in the shaft a body falls down — whichever is worse.
+     * The ground of cell {@code i} of {@code section} for a body standing on it and reaching {@code reach} sixteenths
+     * above its floor: the cell's own, or what hangs over its floor ({@link NavSection#hazard}) where the body reaches
+     * it — a cobweb at a man's head, which a chicken walks under; anything in the shaft a body falls down — whichever
+     * is worse.
      */
-    static int areaFor(long cell, int hazard, int reach) {
-        int area = NavCell.area(cell);
-        if (hazard != 0 && NavCell.hazardHeight(hazard) < reach) {
-            int over = NavCell.hazardArea(hazard);
+    static int areaFor(NavSection section, int i, int reach) {
+        int area = NavCell.area(section.cell(i));
+        int over = hazardArea(section, i, 0, reach);
+        if (over >= 0) {
             int[] ranks = NavAreas.priorities();
             if (NavAreas.priority(ranks, over) > NavAreas.priority(ranks, area)) {
                 area = over;
@@ -3868,20 +3951,58 @@ public final class NavPathfinder {
     }
 
     /** How much a cell holds a body back, the same way: the cell's own, or what the body reaches. */
-    static int slowFor(long cell, int hazard, int reach) {
-        int slow = NavCell.slow(cell);
-        if (hazard != 0 && NavCell.hazardHeight(hazard) < reach) {
-            slow = Math.max(slow, NavCell.hazardSlow(hazard));
+    static int slowFor(NavSection section, int i, int reach) {
+        return Math.max(NavCell.slow(section.cell(i)), hazardSlow(section, i, 0, reach));
+    }
+
+    /**
+     * The worst of what hangs over cell {@code i}'s floor in the body's way from {@code low} up to {@code high}
+     * sixteenths above that floor — each thing a block's, from its height up a block — or −1 for nothing: what a body
+     * standing on the floor reaches from 0, and one held up over it by something else only from where it is.
+     */
+    static int hazardArea(NavSection section, int i, int low, int high) {
+        int area = -1;
+        int[] ranks = null;
+        for (int k = 0, n = section.hazardCount(i); k < n; k++) {
+            int hazard = section.hazard(i, k);
+            if (inTheWay(hazard, low, high)) {
+                int over = NavCell.hazardArea(hazard);
+                if (area < 0) {
+                    area = over;
+                } else {
+                    ranks = ranks == null ? NavAreas.priorities() : ranks;
+                    if (NavAreas.priority(ranks, over) > NavAreas.priority(ranks, area)) {
+                        area = over;
+                    }
+                }
+            }
+        }
+        return area;
+    }
+
+    /** How much what hangs over cell {@code i}'s floor from {@code low} up to {@code high} holds a body back, the same way. */
+    static int hazardSlow(NavSection section, int i, int low, int high) {
+        int slow = 0;
+        for (int k = 0, n = section.hazardCount(i); k < n; k++) {
+            int hazard = section.hazard(i, k);
+            if (inTheWay(hazard, low, high)) {
+                slow = Math.max(slow, NavCell.hazardSlow(hazard));
+            }
         }
         return slow;
     }
 
-    private int areaOf(long cell, int hazard, int reach) {
-        return areaFor(cell, hazard, reach);
+    private static boolean inTheWay(int hazard, int low, int high) {
+        int bottom = NavCell.hazardHeight(hazard);
+        return bottom < high && bottom + 16 > low;
     }
 
-    private int slowOf(long cell, int hazard, int reach) {
-        return slowFor(cell, hazard, reach);
+    private int areaOf(int node, int reach) {
+        return areaFor(sectionOf(node), node & 0xFFF, reach);
+    }
+
+    private int slowOf(int node, int reach) {
+        return slowFor(sectionOf(node), node & 0xFFF, reach);
     }
 
     /** The worse of two grounds for this search: one it never goes onto, else the dearer. */
