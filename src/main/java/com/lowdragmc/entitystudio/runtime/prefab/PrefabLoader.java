@@ -107,6 +107,22 @@ public final class PrefabLoader {
             return id == null ? null : kind.cast(template(id));
         }
 
+        @Override
+        public void release(ESAssetKind<?> kind, String ref) {
+            ResourceLocation id = kind == ESAssetKinds.PREFAB ? ResourceLocation.tryParse(ref) : null;
+            if (id != null) {
+                templates.release(id);
+            }
+        }
+
+        @Override
+        public void keep(ESAssetKind<?> kind, String ref) {
+            ResourceLocation id = kind == ESAssetKinds.PREFAB ? ResourceLocation.tryParse(ref) : null;
+            if (id != null) {
+                templates.keep(id);
+            }
+        }
+
         @Nullable
         @Override
         public CompoundTag read(ResourceLocation id) {

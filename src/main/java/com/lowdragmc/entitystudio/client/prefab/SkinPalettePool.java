@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.client.render.mesh.MeshKeyed;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
-import java.util.IdentityHashMap;
-import java.util.Map;
 
 /**
  * One skin palette per mesh, reused across every entity drawing that mesh.
@@ -19,17 +18,13 @@ import java.util.Map;
  */
 public final class SkinPalettePool {
 
-    private static final Map<Mesh, SkinPalette> PALETTES = new IdentityHashMap<>();
+    /** Kept while the mesh is: an unloaded model's palette goes once nothing draws it. */
+    private static final MeshKeyed<SkinPalette> PALETTES = new MeshKeyed<>(palette -> {});
 
     private SkinPalettePool() {}
 
     static SkinPalette forMesh(Mesh mesh) {
-        SkinPalette palette = PALETTES.get(mesh);
-        if (palette == null) {
-            palette = new SkinPalette(mesh);
-            PALETTES.put(mesh, palette);
-        }
-        return palette;
+        return PALETTES.computeIfAbsent(mesh, SkinPalette::new);
     }
 
     /**

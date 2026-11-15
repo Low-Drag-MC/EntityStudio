@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -24,6 +25,8 @@ public final class AnimBindingCache {
     private record Key(String blueprintRef, String modelRef) {}
 
     private final Map<Key, AnimGraphBinding> bindings = new HashMap<>();
+    /** Bindings {@linkplain #release released}: shared while an entity still plays one, built again once none does. */
+    private final Map<Key, WeakReference<AnimGraphBinding>> released = new HashMap<>();
     /** Refs that failed to build, so a broken asset is not retried every frame. */
     private final Map<Key, String> failures = new HashMap<>();
 
@@ -40,6 +43,12 @@ public final class AnimBindingCache {
         if (existing != null) {
             return existing;
         }
+        WeakReference<AnimGraphBinding> let = released.get(key);
+        AnimGraphBinding held = let == null ? null : let.get();
+        if (held != null) {
+            return held;
+        }
+        released.remove(key);
         if (failures.containsKey(key)) {
             return null;
         }
@@ -67,6 +76,7 @@ public final class AnimBindingCache {
     /** Drops everything — after a resource reload, or when the editor saves an asset. */
     public void invalidateAll() {
         bindings.clear();
+        released.clear();
         failures.clear();
     }
 
@@ -74,7 +84,36 @@ public final class AnimBindingCache {
     public void invalidate(String blueprintRef, String modelRef) {
         Key key = new Key(blueprintRef, modelRef);
         bindings.remove(key);
+        released.remove(key);
         failures.remove(key);
+    }
+
+    /**
+     * Stops holding every binding of the blueprint (doc 66 §7.1): an entity playing one keeps it, and the next to ask
+     * shares it while one does; once none does it goes, clips and all.
+     */
+    public void release(String blueprintRef) {
+        bindings.entrySet().removeIf(entry -> {
+            if (!entry.getKey().blueprintRef().equals(blueprintRef)) {
+                return false;
+            }
+            released.put(entry.getKey(), new WeakReference<>(entry.getValue()));
+            return true;
+        });
+    }
+
+    /** Holds what {@link #release} let go of again, where it is still around. */
+    public void keep(String blueprintRef) {
+        released.entrySet().removeIf(entry -> {
+            if (!entry.getKey().blueprintRef().equals(blueprintRef)) {
+                return false;
+            }
+            AnimGraphBinding held = entry.getValue().get();
+            if (held != null) {
+                bindings.putIfAbsent(entry.getKey(), held);
+            }
+            return true;
+        });
     }
 
     public int size() {

@@ -41,9 +41,36 @@ public final class ESAssets {
         private volatile Derived current;
     }
 
-    /** One derived value: what it was derived from, against which generation, and what else it read ({@link #dependency}). */
+    /**
+     * One derived value: what it was derived from, against which generation, and what else it read ({@link #dependency}).
+     * The value held, or only {@code released} for it once {@link #release} let go of it.
+     */
     private record Derived(
-            WeakReference<Object> base, int generation, @Nullable Object value, List<Dependency> dependencies) {
+            WeakReference<Object> base,
+            int generation,
+            @Nullable Object value,
+            @Nullable WeakReference<Object> released,
+            List<Dependency> dependencies) {
+
+        @Nullable
+        Object held() {
+            return released == null ? value : released.get();
+        }
+
+        @Nullable
+        Derived let() {
+            return released != null ? this : value == null ? null : withHeld(null, new WeakReference<>(value));
+        }
+
+        @Nullable
+        Derived kept() {
+            Object held = held();
+            return released == null ? this : held == null ? null : withHeld(held, null);
+        }
+
+        private Derived withHeld(@Nullable Object value, @Nullable WeakReference<Object> released) {
+            return new Derived(base, generation, value, released, dependencies);
+        }
 
         boolean derivedFrom(Object base) {
             return this.base.get() == base;
@@ -235,6 +262,44 @@ public final class ESAssets {
     }
 
     /**
+     * This library stops holding the asset, and what is derived from it: whatever still holds one keeps getting the
+     * same object, and what nothing holds is collected and read again when next asked for (doc 66 §7.1). What the
+     * registered sources build in code stays.
+     */
+    public void release(ESAssetKind<?> kind, @Nullable String ref) {
+        hold(kind, ref, false);
+    }
+
+    /** Holds what {@link #release} let go of again, if it is still around: a later preload of what was unloaded. */
+    public void keep(ESAssetKind<?> kind, @Nullable String ref) {
+        hold(kind, ref, true);
+    }
+
+    private void hold(ESAssetKind<?> kind, @Nullable String ref, boolean held) {
+        if (ref == null || ref.isEmpty()) {
+            return;
+        }
+        for (AssetSource source : sources) {
+            if (held) {
+                source.keep(kind, ref);
+            } else {
+                source.release(kind, ref);
+            }
+        }
+        derived.forEach((derivedKind, slots) -> {
+            Slot slot = derivedKind == kind || derivedKind.base() == kind ? slots.get(ref) : null;
+            if (slot != null) {
+                synchronized (slot) {
+                    Derived now = slot.current;
+                    if (now != null) {
+                        slot.current = held ? now.kept() : now.let();
+                    }
+                }
+            }
+        });
+    }
+
+    /**
      * {@link #get}, for a derivation that depends on what it reads: the value being derived on this thread is made again
      * when next asked once the asset found is not {@code same} as the one read now — none where there was one, one where
      * there was none, or one that tells apart from it. Outside a derivation, {@link #get} itself.
@@ -296,13 +361,17 @@ public final class ESAssets {
                 derived.computeIfAbsent(kind, k -> new ConcurrentHashMap<>()).computeIfAbsent(ref, r -> new Slot());
         int generation = kind.generation();
         Derived was = slot.current;
+        Object held = was == null ? null : was.held();
         Set<Slot> busy = BUSY.get();
         if (!busy.add(slot)) {
-            return was == null ? null : kind.cast(was.value());
+            return kind.cast(held);
         }
         try {
-            if (was != null && was.isFor(base, generation) && was.dependenciesUnchanged(this)) {
-                return kind.cast(was.value());
+            if (was != null
+                    && (was.released() == null || held != null)
+                    && was.isFor(base, generation)
+                    && was.dependenciesUnchanged(this)) {
+                return kind.cast(held);
             }
             if (was != null && was.derivedFrom(base)) {
                 // a generation moved, or an asset it read changed: rare, so said out loud
@@ -320,11 +389,15 @@ public final class ESAssets {
                 DERIVING.set(outer);
                 RECORDING.set(outerRecording);
             }
-            Derived made = new Derived(new WeakReference<>(base), generation, value, List.copyOf(read));
+            Derived made = new Derived(new WeakReference<>(base), generation, value, null, List.copyOf(read));
             synchronized (slot) {
                 Derived now = slot.current;
-                if (now != was && now != null && now.isFor(base, generation)) {
-                    return kind.cast(now.value());
+                Object theirs = now == null ? null : now.held();
+                if (now != was
+                        && now != null
+                        && (now.released() == null || theirs != null)
+                        && now.isFor(base, generation)) {
+                    return kind.cast(theirs);
                 }
                 slot.current = made;
             }

@@ -3,11 +3,11 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.util.IdentityWeakCache;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -19,48 +19,28 @@ import org.jetbrains.annotations.Nullable;
  * resolved input sources, the per-node dispatch tag — against the graph model's identity, so a thousand entities
  * pointing at one graph object build that structure once and then carry only their own value slots.
  *
- * <p>Keyed by reference and invalidated by tag identity, as {@code SharedBindings} is: saving an asset produces a
- * different tag instance, so an edit is noticed without diffing anything.
+ * <p>Keyed by the saved tag's identity, and kept only while something holds that tag — the library, or an entity
+ * playing it: saving an asset produces a different tag instance, so an edit is noticed without diffing anything, and an
+ * unloaded blueprint's graph goes with it (doc 66 §7.1).
  */
 public final class SharedEventGraphs {
 
-    private record Entry(CompoundTag tag, EsEventGraph graph) {}
-
-    /** Guarded by itself. */
-    private static final Map<String, Entry> CACHE = new HashMap<>();
-    /** Bumped by {@link #clear}: a graph read across one is not kept. */
-    private static int clears;
+    /** Empty for a tag that does not describe a usable graph, so it is not read again. */
+    private static final IdentityWeakCache<CompoundTag, Optional<EsEventGraph>> GRAPHS = new IdentityWeakCache<>();
 
     private SharedEventGraphs() {}
 
     /**
-     * The graph for a blueprint reference, deserialised once. Read holding no lock, so a preload reading one ahead
+     * The graph saved in a blueprint's tag, deserialised once. Read holding no lock, so a preload reading one ahead
      * holds up no entity asking for another; two threads reading one at once are both handed the one kept first.
      *
      * @param params the blueprint's compiled variable table, which the graph's Get/Set pins type themselves against
      * @return null when the tag does not describe a usable graph; the blueprint then runs with no Event Graph
      */
     @Nullable
-    public static EsEventGraph get(String ref, CompoundTag tag, ParameterTable params) {
-        int clearsBefore;
-        synchronized (CACHE) {
-            Entry cached = CACHE.get(ref);
-            if (cached != null && cached.tag() == tag) {
-                return cached.graph();
-            }
-            clearsBefore = clears;
-        }
-        EsEventGraph graph = deserialize(tag, params);
-        synchronized (CACHE) {
-            Entry cached = CACHE.get(ref);
-            if (cached != null && cached.tag() == tag) {
-                return cached.graph();
-            }
-            if (clears == clearsBefore) {
-                CACHE.put(ref, new Entry(tag, graph));
-            }
-            return graph;
-        }
+    public static EsEventGraph get(CompoundTag tag, ParameterTable params) {
+        return GRAPHS.get(tag, saved -> Optional.ofNullable(deserialize(saved, params)))
+                .orElse(null);
     }
 
     /**
@@ -125,15 +105,8 @@ public final class SharedEventGraphs {
         };
     }
 
-    /**
-     * Drops everything. An entry holds the event NBT, the graph, through the graph's variable-type binding the first
-     * {@code ParameterTable} it was built with, and KilaGraph's prepared-graph cache key. Keyed by blueprint
-     * reference, so closing one project and opening another would otherwise keep every graph either ever loaded.
-     */
+    /** Drops everything: a world left. */
     public static void clear() {
-        synchronized (CACHE) {
-            clears++;
-            CACHE.clear();
-        }
+        GRAPHS.clear();
     }
 }

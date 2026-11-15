@@ -24,6 +24,15 @@ public interface AssetSource {
         return List.of();
     }
 
+    /**
+     * Stops holding what this source handed out for {@code ref}: still handed out while anything else holds it, read
+     * again once nothing does. Nothing, for a source that builds its assets in code.
+     */
+    default void release(ESAssetKind<?> kind, String ref) {}
+
+    /** Holds what {@link #release} let go of again, if it is still around. */
+    default void keep(ESAssetKind<?> kind, String ref) {}
+
     /** A source of one kind. */
     static <T> AssetSource of(ESAssetKind<T> kind, Function<String, ? extends T> lookup) {
         return new AssetSource() {

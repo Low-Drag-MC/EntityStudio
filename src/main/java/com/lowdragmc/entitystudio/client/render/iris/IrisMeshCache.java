@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
+import com.lowdragmc.entitystudio.client.render.mesh.MeshKeyed;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import java.util.IdentityHashMap;
-import java.util.Map;
 
 /**
  * One {@link IrisMeshData} per {@link Mesh}, beside the {@link MeshRenderData} it extends.
@@ -12,11 +11,12 @@ import java.util.Map;
  * this holds the twelve bytes a vertex that only a pack asks for. Built on first use, so a client that never enables
  * one never allocates it.
  *
- * <p>Keyed by identity, like the cache it parallels, and released through {@code ESRenderCaches}.
+ * <p>Keyed by identity and kept while the mesh is, like the cache it parallels, and released through
+ * {@code ESRenderCaches}.
  */
 public final class IrisMeshCache {
 
-    private static final Map<Mesh, IrisMeshData> MESHES = new IdentityHashMap<>();
+    private static final MeshKeyed<IrisMeshData> MESHES = new MeshKeyed<>(IrisMeshData::close);
 
     /** The {@link IrisCompat#pipelineGeneration} the resident vertex arrays were built under. */
     private static int pipelineGeneration;
@@ -38,8 +38,12 @@ public final class IrisMeshCache {
 
     /** Releases every mesh's compatibility stream, through {@code ESRenderCaches} like its sibling. */
     public static void releaseAll() {
-        MESHES.values().forEach(IrisMeshData::close);
         MESHES.clear();
+    }
+
+    /** Deletes the stream of every mesh nothing holds any more. Once a frame. */
+    public static void sweep() {
+        MESHES.sweep();
     }
 
     public static int size() {

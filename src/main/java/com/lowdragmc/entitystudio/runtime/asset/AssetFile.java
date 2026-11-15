@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.LDLib2;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -117,6 +118,22 @@ public final class AssetFile {
                     .get(ref));
         }
 
+        @Override
+        public void release(ESAssetKind<?> kind, String ref) {
+            Cache<?> cache = caches.get(kind);
+            if (cache != null) {
+                cache.release(ref);
+            }
+        }
+
+        @Override
+        public void keep(ESAssetKind<?> kind, String ref) {
+            Cache<?> cache = caches.get(kind);
+            if (cache != null) {
+                cache.keep(ref);
+            }
+        }
+
         /** Every {@code <name>.<type>.nbt} under the assets directory, at any depth. */
         @Override
         public List<String> refs(ESAssetKind<?> kind) {
@@ -153,7 +170,19 @@ public final class AssetFile {
     public static final class Cache<T> {
         private static final long RECHECK_NANOS = 50_000_000L;
 
-        private record Entry<T>(long modified, T asset, long checkedAt, int writes) {}
+        /** {@code asset} held, or {@code released} for it once {@link #release} let go of it. */
+        private record Entry<T>(
+                long modified, @Nullable T asset, @Nullable WeakReference<T> released, long checkedAt, int writes) {
+
+            @Nullable
+            T held() {
+                return released == null ? asset : released.get();
+            }
+
+            Entry<T> checked(long now, int writes) {
+                return new Entry<>(modified, asset, released, now, writes);
+            }
+        }
 
         private final String type;
         private final BiFunction<String, CompoundTag, T> decode;
@@ -178,8 +207,13 @@ public final class AssetFile {
             long now = System.nanoTime();
             int writes = WRITES.get();
             Entry<T> known = parsed.get(ref);
+            T held = known == null ? null : known.held();
+            if (known != null && held == null) {
+                parsed.remove(ref, known);
+                known = null;
+            }
             if (known != null && known.writes() == writes && now - known.checkedAt() < RECHECK_NANOS) {
-                return known.asset();
+                return held;
             }
             File file = fileFor(ref);
             if (file == null || !file.isFile()) {
@@ -188,23 +222,47 @@ public final class AssetFile {
             }
             long modified = file.lastModified();
             if (known != null && known.modified() == modified) {
-                parsed.replace(ref, known, new Entry<>(modified, known.asset(), now, writes));
-                return known.asset();
+                parsed.replace(ref, known, known.checked(now, writes));
+                return held;
             }
             CompoundTag data = read(file, type);
             T asset = data == null ? null : decode.apply(ref, data);
             if (asset == null) {
                 return null;
             }
-            Entry<T> mine = new Entry<>(modified, asset, now, writes);
+            Entry<T> mine = new Entry<>(modified, asset, null, now, writes);
             // one asset, one instance: another thread that read the same version keeps its value, and one that looked
             // at the file after this one did read what is there now
-            return parsed.compute(
-                            ref,
-                            (key, was) -> was != null && (was.modified() == modified || was.checkedAt() - now > 0)
-                                    ? was
-                                    : mine)
-                    .asset();
+            Entry<T> kept = parsed.compute(
+                    ref,
+                    (key, was) -> was != null
+                                    && was.held() != null
+                                    && (was.modified() == modified || was.checkedAt() - now > 0)
+                            ? was
+                            : mine);
+            T keptAsset = kept.held();
+            return keptAsset != null ? keptAsset : asset;
+        }
+
+        /** Stops holding {@code ref}'s asset: still handed out while anything else holds it, read again once not. */
+        public void release(String ref) {
+            parsed.computeIfPresent(ref, (key, entry) -> {
+                T held = entry.held();
+                return held == null
+                        ? null
+                        : new Entry<>(
+                                entry.modified(), null, new WeakReference<>(held), entry.checkedAt(), entry.writes());
+            });
+        }
+
+        /** Holds what {@link #release} let go of again, if it is still around. */
+        public void keep(String ref) {
+            parsed.computeIfPresent(ref, (key, entry) -> {
+                T held = entry.held();
+                return held == null
+                        ? null
+                        : new Entry<>(entry.modified(), held, null, entry.checkedAt(), entry.writes());
+            });
         }
 
         public void clear() {

@@ -33,6 +33,16 @@ public final class ESRenderCaches {
      * thread when the connection drops. Deleting a VAO from the wrong thread is undefined behaviour that usually looks
      * like working.
      */
+    /**
+     * Frees what is kept for an asset nothing holds any more: the buffers of a mesh collected once it was unloaded and
+     * nothing drew it, a released texture not drawn lately (doc 66 §7.1). Render thread, once a frame.
+     */
+    public static void sweep() {
+        MeshRenderCache.sweep();
+        IrisMeshCache.sweep();
+        ESTextureCache.sweep();
+    }
+
     public static void releaseAll() {
         if (!RenderSystem.isOnRenderThread()) {
             RenderSystem.recordRenderCall(ESRenderCaches::releaseAll);

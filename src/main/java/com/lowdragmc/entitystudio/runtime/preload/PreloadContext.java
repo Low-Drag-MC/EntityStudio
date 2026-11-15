@@ -44,4 +44,10 @@ public interface PreloadContext {
 
     /** {@link #onGameThread(Runnable)}, with what to let go of if it never runs: the side went away first. */
     void onGameThread(Runnable job, Runnable dropped);
+
+    /**
+     * Something loaded outside {@link #asset} — a texture, a shared binding — that unloading the prefab lets go of.
+     * What {@link #asset} and {@link #prefab} load is told already.
+     */
+    void loaded(Preloaded preloaded);
 }

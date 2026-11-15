@@ -32,11 +32,25 @@ public final class ESTextureCache {
 
     private static final long MISS_RETRY_NANOS = 2_000_000_000L;
 
+    /**
+     * Textures {@linkplain #release released}, by when each was last drawn. A texture is a name, held by nothing a
+     * collector could follow, so "still in use" is "drawn lately": one not drawn for {@link #RELEASE_AFTER_NANOS} is
+     * deleted, and read from its file again if anything draws it after.
+     */
+    private static final Map<String, Long> RELEASED = new HashMap<>();
+
+    private static final long RELEASE_AFTER_NANOS = 30_000_000_000L;
+
     private ESTextureCache() {}
 
     public static ResourceLocation get(String textureName) {
         ResourceLocation cached = CACHE.get(textureName);
-        if (cached != null) return cached;
+        if (cached != null) {
+            if (!RELEASED.isEmpty()) {
+                RELEASED.computeIfPresent(textureName, (name, drawn) -> System.nanoTime());
+            }
+            return cached;
+        }
         long now = System.nanoTime();
         Long missUntil = MISS_UNTIL.get(textureName);
         if (missUntil != null && now < missUntil) {
@@ -119,6 +133,42 @@ public final class ESTextureCache {
         }
         CACHE.clear();
         MISS_UNTIL.clear();
+        RELEASED.clear();
+    }
+
+    /** Lets the texture go once nothing has drawn it for a while (doc 66 §7.1). Render thread. */
+    public static void release(String textureName) {
+        if (CACHE.containsKey(textureName)) {
+            RELEASED.put(textureName, System.nanoTime());
+        }
+    }
+
+    /** Keeps it again: a later preload of what was unloaded. Render thread. */
+    public static void keep(String textureName) {
+        RELEASED.remove(textureName);
+    }
+
+    /** Deletes every released texture not drawn lately. Render thread, between frames. */
+    public static void sweep() {
+        if (RELEASED.isEmpty()) {
+            return;
+        }
+        long now = System.nanoTime();
+        RELEASED.entrySet().removeIf(entry -> {
+            if (now - entry.getValue() < RELEASE_AFTER_NANOS) {
+                return false;
+            }
+            ResourceLocation location = CACHE.remove(entry.getKey());
+            if (location != null && !location.equals(MissingTextureAtlasSprite.getLocation())) {
+                Minecraft.getInstance().getTextureManager().release(location);
+            }
+            return true;
+        });
+    }
+
+    /** How many textures are resident. */
+    public static int size() {
+        return CACHE.size();
     }
 
     private static ResourceLocation load(String textureName) {

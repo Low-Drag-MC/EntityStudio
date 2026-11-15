@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -36,7 +37,21 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
         long stamp(ResourceLocation id);
     }
 
-    private record Entry(@Nullable ESObject template, Map<ResourceLocation, Long> stamps) {}
+    /** {@code template} held, or {@code released} for it once {@link #release} let go of it. */
+    private record Entry(
+            @Nullable ESObject template,
+            @Nullable WeakReference<ESObject> released,
+            Map<ResourceLocation, Long> stamps) {
+
+        Entry(@Nullable ESObject template, Map<ResourceLocation, Long> stamps) {
+            this(template, null, stamps);
+        }
+
+        @Nullable
+        ESObject held() {
+            return released == null ? template : released.get();
+        }
+    }
 
     /** One thread's bake under way. */
     private static final class Bake {
@@ -109,15 +124,19 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
             known = baked.get(id);
             dropsBefore = drops;
         }
-        if (known == null || !fresh(known)) {
+        ESObject template = known == null ? null : known.held();
+        if (known == null || (known.released() != null && template == null) || !fresh(known)) {
             Entry built = build(id, bake);
             boolean cut = bake.cutByALoop.remove(id);
             synchronized (baked) {
                 Entry now = baked.get(id);
-                if (now != null && now != known) {
+                ESObject theirs = now == null ? null : now.held();
+                if (now != null && now != known && (theirs != null || now.released() == null)) {
                     known = now;
+                    template = theirs;
                 } else {
                     known = built;
+                    template = built.template();
                     if (!cut && drops == dropsBefore) {
                         baked.put(id, built);
                     }
@@ -125,7 +144,41 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
             }
         }
         dependOn(bake, known.stamps());
-        return known.template();
+        return template;
+    }
+
+    /**
+     * Stops holding {@code id}'s template: still handed out while anything else holds it, baked again once nothing
+     * does. A spawn copies its template and keeps none of it, so what nothing is spawning goes.
+     */
+    public void release(ResourceLocation id) {
+        synchronized (baked) {
+            Entry entry = baked.get(id);
+            if (entry == null || entry.released() != null) {
+                return;
+            }
+            if (entry.template() == null) {
+                baked.remove(id);
+            } else {
+                baked.put(id, new Entry(null, new WeakReference<>(entry.template()), entry.stamps()));
+            }
+        }
+    }
+
+    /** Holds what {@link #release} let go of again, if it is still around. */
+    public void keep(ResourceLocation id) {
+        synchronized (baked) {
+            Entry entry = baked.get(id);
+            if (entry == null || entry.released() == null) {
+                return;
+            }
+            ESObject held = entry.released().get();
+            if (held == null) {
+                baked.remove(id);
+            } else {
+                baked.put(id, new Entry(held, entry.stamps()));
+            }
+        }
     }
 
     private Entry build(ResourceLocation id, Bake bake) {

@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
@@ -51,6 +52,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      * <p>Concurrent because the decode happens on whichever thread asked, while the scan runs on the screen tick.
      */
     private final Map<IResourcePath, T> contents = new ConcurrentHashMap<>();
+    /** What was decoded and then {@linkplain #release released}: no longer in {@link #contents}. */
+    private final Map<IResourcePath, WeakReference<T>> released = new ConcurrentHashMap<>();
 
     /** Concurrent as {@link #contents} is: a read on a worker (a preload) checks it while the scan writes it. */
     private final Map<File, Long> resourcesLastModified = new ConcurrentHashMap<>();
@@ -132,6 +135,14 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         if (decoded != null) {
             return decoded;
         }
+        WeakReference<T> let = released.get(path);
+        if (let != null) {
+            T held = let.get();
+            if (held != null) {
+                return held;
+            }
+            released.remove(path, let);
+        }
         File file = known.get(path);
         if (file == null) {
             return null;
@@ -159,7 +170,35 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      */
     @Override
     public @Nullable T getLoadedResource(IResourcePath path) {
-        return contents.get(path);
+        T decoded = contents.get(path);
+        if (decoded != null) {
+            return decoded;
+        }
+        WeakReference<T> let = released.get(path);
+        return let == null ? null : let.get();
+    }
+
+    @Override
+    public void release(IResourcePath path) {
+        T decoded = contents.remove(path);
+        if (decoded != null) {
+            released.put(path, new WeakReference<>(decoded));
+        }
+    }
+
+    @Override
+    public void keep(IResourcePath path) {
+        WeakReference<T> let = released.remove(path);
+        T held = let == null ? null : let.get();
+        if (held != null) {
+            contents.putIfAbsent(path, held);
+        }
+    }
+
+    @Override
+    public boolean isReleased(IResourcePath path) {
+        WeakReference<T> let = released.get(path);
+        return let != null && let.get() != null;
     }
 
     /**
@@ -325,6 +364,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                         // here (see `contents`). The stamp first: a read in flight checks it after publishing.
                         resourcesLastModified.put(file, stamp);
                         contents.remove(path);
+                        released.remove(path);
                         changed = true;
                     }
                 }
@@ -335,6 +375,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                 for (var file : removed) {
                     resourcesLastModified.remove(file);
                     contents.remove(new FilePath(file));
+                    released.remove(new FilePath(file));
                     displayNames.remove(new FilePath(file));
                 }
                 changed = true;

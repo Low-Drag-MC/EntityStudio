@@ -114,9 +114,10 @@ class MeshStreamsTest {
 
     @Test
     void theGeometryStreamIsPositionThenAPackedNormal() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false)));
+        Mesh mesh = mesh(submesh(0, false, false));
+        MeshStreams streams = new MeshStreams(mesh);
         ByteBuffer out = buffer(streams.geometryBytes());
-        streams.writeGeometry(out, null);
+        streams.writeGeometry(mesh, out, null);
 
         assertEquals(streams.geometryBytes(), out.position(), "wrote exactly the stream's length");
         out.flip();
@@ -135,12 +136,13 @@ class MeshStreamsTest {
 
     @Test
     void deformedPositionsReplaceTheSubmeshsOwnPerSubmesh() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false), submesh(1, false, false)));
+        Mesh mesh = mesh(submesh(0, false, false), submesh(1, false, false));
+        MeshStreams streams = new MeshStreams(mesh);
         MeshStreams.Deformed[] deformed = new MeshStreams.Deformed[2];
         deformed[0] = new MeshStreams.Deformed(new float[] {9, 9, 9, 9, 9, 9}, new float[] {0, 0, 1, 0, 0, 1});
 
         ByteBuffer out = buffer(streams.geometryBytes());
-        streams.writeGeometry(out, deformed);
+        streams.writeGeometry(mesh, out, deformed);
         out.flip();
 
         assertEquals(9f, out.getFloat(), EPS, "the first submesh took its deformed copy");
@@ -168,9 +170,10 @@ class MeshStreamsTest {
 
     @Test
     void aMeshWithoutVertexColoursWritesOpaqueWhite() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false)));
+        Mesh mesh = mesh(submesh(0, false, false));
+        MeshStreams streams = new MeshStreams(mesh);
         ByteBuffer out = buffer(streams.staticBytes());
-        streams.writeStatic(out);
+        streams.writeStatic(mesh, out);
         out.flip();
 
         assertEquals(0.25f, out.getFloat(), EPS);
@@ -186,9 +189,10 @@ class MeshStreamsTest {
 
     @Test
     void vertexColoursReachTheGpuAtAll() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, true)));
+        Mesh mesh = mesh(submesh(0, false, true));
+        MeshStreams streams = new MeshStreams(mesh);
         ByteBuffer out = buffer(streams.staticBytes());
-        streams.writeStatic(out);
+        streams.writeStatic(mesh, out);
         out.flip();
         out.position(8);
 
@@ -207,9 +211,10 @@ class MeshStreamsTest {
 
     @Test
     void skinWeightsQuantiseToExactlyFullInfluence() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, true, false)));
+        Mesh mesh = mesh(submesh(0, true, false));
+        MeshStreams streams = new MeshStreams(mesh);
         ByteBuffer out = buffer(streams.skinBytes());
-        streams.writeSkin(out);
+        streams.writeSkin(mesh, out);
         out.flip();
 
         assertEquals(1, out.get(), "joint indices ride through unchanged");
@@ -227,9 +232,10 @@ class MeshStreamsTest {
 
     @Test
     void anUnskinnedSubmeshInsideARiggedModelIsHeldRigidlyByTheFirstJoint() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, true, false), submesh(1, false, false)));
+        Mesh mesh = mesh(submesh(0, true, false), submesh(1, false, false));
+        MeshStreams streams = new MeshStreams(mesh);
         ByteBuffer out = buffer(streams.skinBytes());
-        streams.writeSkin(out);
+        streams.writeSkin(mesh, out);
         out.flip();
         out.position(2 * MeshStreams.SKIN_STRIDE); // past the skinned submesh's two vertices
 
@@ -297,9 +303,10 @@ class MeshStreamsTest {
 
     @Test
     void indicesStaySubmeshLocal() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false), submesh(1, false, false)));
+        Mesh mesh = mesh(submesh(0, false, false), submesh(1, false, false));
+        MeshStreams streams = new MeshStreams(mesh);
         ByteBuffer out = buffer(streams.indexBytes());
-        streams.writeIndices(out);
+        streams.writeIndices(mesh, out);
         out.flip();
         out.position(3 * Integer.BYTES);
 
@@ -315,29 +322,31 @@ class MeshStreamsTest {
 
     @Test
     void aBufferInTheWrongByteOrderIsRefused() {
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, true, true)));
+        Mesh mesh = mesh(submesh(0, true, true));
+        MeshStreams streams = new MeshStreams(mesh);
         ByteBuffer wrong = ByteBuffer.allocate(streams.geometryBytes()).order(ByteOrder.BIG_ENDIAN);
 
-        assertThrows(IllegalArgumentException.class, () -> streams.writeGeometry(wrong, null));
+        assertThrows(IllegalArgumentException.class, () -> streams.writeGeometry(mesh, wrong, null));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> streams.writeStatic(
-                        ByteBuffer.allocate(streams.staticBytes()).order(ByteOrder.BIG_ENDIAN)));
+                        mesh, ByteBuffer.allocate(streams.staticBytes()).order(ByteOrder.BIG_ENDIAN)));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> streams.writeSkin(ByteBuffer.allocate(streams.skinBytes()).order(ByteOrder.BIG_ENDIAN)));
+                () -> streams.writeSkin(
+                        mesh, ByteBuffer.allocate(streams.skinBytes()).order(ByteOrder.BIG_ENDIAN)));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> streams.writeIndices(
-                        ByteBuffer.allocate(streams.indexBytes()).order(ByteOrder.BIG_ENDIAN)));
+                        mesh, ByteBuffer.allocate(streams.indexBytes()).order(ByteOrder.BIG_ENDIAN)));
     }
 
     @Test
     void aCentroidIsTheAverageOfItsTrianglesCorners() {
         // the fixture's one triangle is indices {0, 1, 0} over positions (1,2,3) and (4,5,6),
         // so two corners at the first vertex and one at the second
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false)));
-        float[] centroids = streams.centroids();
+        Mesh mesh = mesh(submesh(0, false, false));
+        float[] centroids = new MeshStreams(mesh).centroids(mesh);
 
         assertEquals(3, centroids.length, "one triangle, three floats");
         assertEquals((1f + 4f + 1f) / 3f, centroids[0], 1e-6f);
@@ -349,13 +358,14 @@ class MeshStreamsTest {
     void centroidsRunAcrossEverySubmeshInSectionOrder() {
         // The layout a sort indexes into: one entry per triangle of the whole mesh, submeshes concatenated in section
         // order. A per-submesh array would need the caller to know which is which — the section offsets' job already.
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false), submesh(1, false, false)));
+        Mesh mesh = mesh(submesh(0, false, false), submesh(1, false, false));
+        MeshStreams streams = new MeshStreams(mesh);
 
-        assertEquals(6, streams.centroids().length, "two triangles now");
+        assertEquals(6, streams.centroids(mesh).length, "two triangles now");
         assertEquals(2, streams.indexCount() / 3);
         assertArrayEquals(
-                Arrays.copyOfRange(streams.centroids(), 0, 3),
-                Arrays.copyOfRange(streams.centroids(), 3, 6),
+                Arrays.copyOfRange(streams.centroids(mesh), 0, 3),
+                Arrays.copyOfRange(streams.centroids(mesh), 3, 6),
                 "the two submeshes are identical, so their centroids must be too");
     }
 
@@ -363,7 +373,8 @@ class MeshStreamsTest {
     void centroidsAreComputedOnceAndKept() {
         // sorting asks for them every time it re-sorts; recomputing a hundred-thousand-triangle
         // model's centroids on each would undo the point of sorting on a threshold
-        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false)));
-        assertSame(streams.centroids(), streams.centroids());
+        Mesh mesh = mesh(submesh(0, false, false));
+        MeshStreams streams = new MeshStreams(mesh);
+        assertSame(streams.centroids(mesh), streams.centroids(mesh));
     }
 }

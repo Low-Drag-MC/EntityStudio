@@ -59,16 +59,26 @@ public final class MeshRenderData implements AutoCloseable {
         this.streams = new MeshStreams(mesh);
         this.geometryBuffer = upload(
                 streams.geometryBytes(),
-                out -> streams.writeGeometry(out, deformed),
+                out -> streams.writeGeometry(mesh, out, deformed),
                 GL15.GL_ARRAY_BUFFER,
                 deformed == null ? GL15.GL_STATIC_DRAW : GL15.GL_DYNAMIC_DRAW);
-        this.staticBuffer =
-                upload(streams.staticBytes(), streams::writeStatic, GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW);
+        this.staticBuffer = upload(
+                streams.staticBytes(),
+                out -> streams.writeStatic(mesh, out),
+                GL15.GL_ARRAY_BUFFER,
+                GL15.GL_STATIC_DRAW);
         this.skinBuffer = streams.isSkinned()
-                ? upload(streams.skinBytes(), streams::writeSkin, GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW)
+                ? upload(
+                        streams.skinBytes(),
+                        out -> streams.writeSkin(mesh, out),
+                        GL15.GL_ARRAY_BUFFER,
+                        GL15.GL_STATIC_DRAW)
                 : -1;
-        this.indexBuffer =
-                upload(streams.indexBytes(), streams::writeIndices, GL15.GL_ARRAY_BUFFER, GL15.GL_STATIC_DRAW);
+        this.indexBuffer = upload(
+                streams.indexBytes(),
+                out -> streams.writeIndices(mesh, out),
+                GL15.GL_ARRAY_BUFFER,
+                GL15.GL_STATIC_DRAW);
     }
 
     /** The arrangement these buffers were built from: sections, counts, strides. */
@@ -297,7 +307,7 @@ public final class MeshRenderData implements AutoCloseable {
         }
         ByteBuffer data = MemoryUtil.memAlloc(streams.geometryBytes());
         try {
-            streams.writeGeometry(data, deformed);
+            streams.writeGeometry(mesh, data, deformed);
             data.flip();
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, geometryBuffer);
             GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, data);

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -247,6 +248,10 @@ public final class ESFrameDriver {
         if (minecraft.level != null) {
             finishFrame(minecraft.level);
         }
+        // what this frame drew is not kept past it: a body gone would otherwise stay, and all it holds with it — an
+        // unloaded prefab's meshes among them — until something else is drawn
+        RenderBounds.clear();
+        MoverVisualOffset.forget();
     }
 
     /**

@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.preload.Preloaded;
 import com.lowdragmc.entitystudio.runtime.preload.Preloader;
 import com.lowdragmc.entitystudio.runtime.preload.Preloads;
 import com.lowdragmc.photon.client.fx.FXHelper;
@@ -24,6 +26,19 @@ import net.minecraft.resources.ResourceLocation;
  * render thread and uploaded on it. All of it otherwise happens in the first frame that draws them.
  */
 public final class ClientPreloads {
+
+    /** A texture a material names, let go of once nothing draws it ({@link ESTextureCache#release}). */
+    private record Texture(String name) implements Preloaded {
+        @Override
+        public void release(ESAssets library) {
+            ESTextureCache.release(name);
+        }
+
+        @Override
+        public void keep(ESAssets library) {
+            ESTextureCache.keep(name);
+        }
+    }
 
     private ClientPreloads() {}
 
@@ -63,6 +78,7 @@ public final class ClientPreloads {
                 if (decoded != null) {
                     context.onGameThread(decoded::upload, decoded::discard);
                 }
+                context.loaded(new Texture(texture.ref()));
             }
             ShaderDescription shader = data.shader();
             if (shader != null) {

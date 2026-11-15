@@ -40,6 +40,9 @@ final class PreloadBatch implements PreloadContext {
     private final Set<ResourceLocation> walked = ConcurrentHashMap.newKeySet();
     private final Set<CompoundTag> scripts =
             Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    /** What unloading the prefab lets go of. */
+    private final Set<Preloaded> held = ConcurrentHashMap.newKeySet();
+
     private final AtomicInteger pending = new AtomicInteger(1);
     private final AtomicInteger loaded = new AtomicInteger();
     private final CompletableFuture<Void> done = new CompletableFuture<>();
@@ -99,9 +102,15 @@ final class PreloadBatch implements PreloadContext {
             return;
         }
         Runnable load = () -> {
+            Preloaded.Asset asset = new Preloaded.Asset(kind, ref);
+            // held again first: an unload let go of it, and it may still be around
+            if (side.wasLetGo(asset)) {
+                library.keep(kind, ref);
+            }
             Object value = library.get(kind, ref);
             if (value != null) {
                 loaded.incrementAndGet();
+                held.add(asset);
                 Preloads.walkAsset(kind, value, ref, this);
             }
         };
@@ -122,7 +131,17 @@ final class PreloadBatch implements PreloadContext {
             onGameThread(() -> walk(prefab, BuiltInPrefabs.instantiate(prefab)), "prefab", prefab.toString());
         } else {
             onWorker(
-                    () -> walk(prefab, library.get(ESAssetKinds.PREFAB, prefab.toString())),
+                    () -> {
+                        Preloaded.Asset asset = new Preloaded.Asset(ESAssetKinds.PREFAB, prefab.toString());
+                        if (side.wasLetGo(asset)) {
+                            library.keep(ESAssetKinds.PREFAB, prefab.toString());
+                        }
+                        ESObject template = library.get(ESAssetKinds.PREFAB, prefab.toString());
+                        if (template != null) {
+                            held.add(asset);
+                        }
+                        walk(prefab, template);
+                    },
                     "prefab",
                     prefab.toString());
         }
@@ -131,6 +150,18 @@ final class PreloadBatch implements PreloadContext {
     /** Prefabs found and walked: what a preload may say it preloaded. */
     Set<ResourceLocation> walked() {
         return walked;
+    }
+
+    /** What it loaded, for an unload to let go of. Complete once it is done. */
+    Set<Preloaded> held() {
+        return held;
+    }
+
+    @Override
+    public void loaded(Preloaded preloaded) {
+        if (!stale()) {
+            held.add(preloaded);
+        }
     }
 
     private void walk(ResourceLocation prefab, @Nullable ESObject tree) {

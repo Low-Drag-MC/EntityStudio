@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -38,9 +39,10 @@ public final class ScriptAssets {
     /** One exposed variable of a script: its name and the type its value pin takes. */
     public record Exposed(String name, TypeHandle type) {}
 
-    private record Parsed(CompoundTag tag, List<Exposed> exposed) {}
+    /** The tag held weakly: an unloaded script is not kept by what was read of it (doc 66 §7.1). */
+    private record Parsed(WeakReference<CompoundTag> tag, List<Exposed> exposed) {}
 
-    private record ParsedEvents(CompoundTag tag, Map<String, List<EventParams.Param>> events) {}
+    private record ParsedEvents(WeakReference<CompoundTag> tag, Map<String, List<EventParams.Param>> events) {}
 
     private static final Map<String, Parsed> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, ParsedEvents> EVENTS = new ConcurrentHashMap<>();
@@ -54,11 +56,11 @@ public final class ScriptAssets {
             return List.of();
         }
         Parsed cached = CACHE.get(ref);
-        if (cached != null && cached.tag == tag) {
+        if (cached != null && cached.tag.get() == tag) {
             return cached.exposed;
         }
         List<Exposed> exposed = read(tag);
-        CACHE.put(ref, new Parsed(tag, exposed));
+        CACHE.put(ref, new Parsed(new WeakReference<>(tag), exposed));
         return exposed;
     }
 
@@ -89,7 +91,7 @@ public final class ScriptAssets {
             return Map.of();
         }
         ParsedEvents cached = EVENTS.get(ref);
-        if (cached != null && cached.tag == tag) {
+        if (cached != null && cached.tag.get() == tag) {
             return cached.events;
         }
         // Re-entrancy: loading the graph defines its nodes, and a Call Custom Script Event in it whose script
@@ -111,7 +113,7 @@ public final class ScriptAssets {
         } finally {
             reading.remove(ref);
         }
-        EVENTS.put(ref, new ParsedEvents(tag, events));
+        EVENTS.put(ref, new ParsedEvents(new WeakReference<>(tag), events));
         return events;
     }
 

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -18,8 +19,11 @@ import org.jetbrains.annotations.Nullable;
 public final class SharedBindings {
 
     private static final AnimBindingCache CACHE = new AnimBindingCache();
-    /** The IR each cached pair was built from, so a re-save is noticed once rather than N times. */
-    private static final Map<String, Object> BUILT_FROM = new HashMap<>();
+    /**
+     * The IR each cached pair was built from, so a re-save is noticed once rather than N times. Held weakly: an unloaded
+     * blueprint's IR is not kept by having been compared.
+     */
+    private static final Map<String, WeakReference<Object>> BUILT_FROM = new HashMap<>();
 
     private SharedBindings() {}
 
@@ -41,10 +45,11 @@ public final class SharedBindings {
      */
     public static boolean invalidateIfChanged(String blueprintRef, String skeletonRef, Object source) {
         String key = blueprintRef + "\u0000" + skeletonRef;
-        if (BUILT_FROM.get(key) == source) {
+        WeakReference<Object> built = BUILT_FROM.get(key);
+        if (built != null && built.get() == source) {
             return false;
         }
-        BUILT_FROM.put(key, source);
+        BUILT_FROM.put(key, new WeakReference<>(source));
         CACHE.invalidate(blueprintRef, skeletonRef);
         return true;
     }
@@ -52,6 +57,16 @@ public final class SharedBindings {
     public static void invalidateAll() {
         CACHE.invalidateAll();
         BUILT_FROM.clear();
+    }
+
+    /** @see AnimBindingCache#release */
+    public static void release(String blueprintRef) {
+        CACHE.release(blueprintRef);
+    }
+
+    /** @see AnimBindingCache#keep */
+    public static void keep(String blueprintRef) {
+        CACHE.keep(blueprintRef);
     }
 
     public static int size() {

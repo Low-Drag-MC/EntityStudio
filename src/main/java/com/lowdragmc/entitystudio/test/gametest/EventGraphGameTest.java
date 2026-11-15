@@ -86,7 +86,7 @@ public final class EventGraphGameTest {
         AnimGraphInstance instance =
                 instantiate(compiled, constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
 
-        EsEventGraph graph = SharedEventGraphs.get("test:saved", eventTag, compiled.params());
+        EsEventGraph graph = SharedEventGraphs.get(eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
         // frozen: exactly how a world entity runs one
         instance.setEventGraph(EventGraphExecution.create(graph, true));
@@ -153,8 +153,8 @@ public final class EventGraphGameTest {
         CompiledAnimGraph compiled = compile(helper, blueprint, "shared graph");
         CompoundTag eventTag = serializedEvent(blueprint);
 
-        EsEventGraph shared = SharedEventGraphs.get("test:shared", eventTag, compiled.params());
-        EsEventGraph again = SharedEventGraphs.get("test:shared", eventTag, compiled.params());
+        EsEventGraph shared = SharedEventGraphs.get(eventTag, compiled.params());
+        EsEventGraph again = SharedEventGraphs.get(eventTag, compiled.params());
         assertTrue(helper, "the same asset yields the same graph object", shared == again);
 
         AnimGraphInstance one =
@@ -191,16 +191,13 @@ public final class EventGraphGameTest {
         EsEventGraph ahead;
         try {
             ahead = java.util.concurrent.CompletableFuture.supplyAsync(
-                            () -> SharedEventGraphs.get("test:ahead", eventTag, compiled.params()))
+                            () -> SharedEventGraphs.get(eventTag, compiled.params()))
                     .get(10, java.util.concurrent.TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
         assertTrue(helper, "read on the other thread", ahead != null);
-        assertTrue(
-                helper,
-                "and handed out here",
-                SharedEventGraphs.get("test:ahead", eventTag, compiled.params()) == ahead);
+        assertTrue(helper, "and handed out here", SharedEventGraphs.get(eventTag, compiled.params()) == ahead);
         helper.succeed();
     }
 
@@ -478,8 +475,8 @@ public final class EventGraphGameTest {
                 SharedBindings.invalidateIfChanged("test:resave", "fox", second));
 
         // the event graph cache keys the same way, and must also hand back a fresh graph
-        EsEventGraph before = SharedEventGraphs.get("test:resave", eventOf(helper, first), compiled.params());
-        EsEventGraph after = SharedEventGraphs.get("test:resave", eventOf(helper, second), compiled.params());
+        EsEventGraph before = SharedEventGraphs.get(eventOf(helper, first), compiled.params());
+        EsEventGraph after = SharedEventGraphs.get(eventOf(helper, second), compiled.params());
         assertTrue(helper, "a re-save yields a different Event Graph object", before != after);
         helper.succeed();
     }

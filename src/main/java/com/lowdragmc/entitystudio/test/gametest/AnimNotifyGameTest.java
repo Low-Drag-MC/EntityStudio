@@ -414,7 +414,7 @@ public final class AnimNotifyGameTest {
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "saved notify handler");
         AnimGraphInstance instance = instantiate(compiled, clipWithNotifies(named(1, 0.5f, "footstep")));
-        EsEventGraph graph = SharedEventGraphs.get("test:notify", eventTag, compiled.params());
+        EsEventGraph graph = SharedEventGraphs.get(eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
         assertTrue(
                 helper,

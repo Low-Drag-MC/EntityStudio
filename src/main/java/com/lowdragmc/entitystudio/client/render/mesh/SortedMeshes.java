@@ -115,7 +115,7 @@ public final class SortedMeshes {
      * between sections would draw one material's geometry with another's.
      */
     private static void upload(Entry entry, Mesh mesh, MeshStreams streams) {
-        float[] centroids = streams.centroids();
+        float[] centroids = streams.centroids(mesh);
         ByteBuffer out = scratch(streams.indexBytes());
         for (int s = 0; s < streams.sectionCount(); s++) {
             MeshSection section = streams.section(s);

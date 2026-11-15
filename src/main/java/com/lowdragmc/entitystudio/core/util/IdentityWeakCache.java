@@ -50,6 +50,10 @@ public final class IdentityWeakCache<K, V> {
         return values.size();
     }
 
+    public void clear() {
+        values.clear();
+    }
+
     @SuppressWarnings("unchecked")
     private void sweep() {
         for (Reference<? extends K> gone; (gone = collected.poll()) != null; ) {

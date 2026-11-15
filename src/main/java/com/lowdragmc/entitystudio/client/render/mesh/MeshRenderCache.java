@@ -2,8 +2,6 @@ package com.lowdragmc.entitystudio.client.render.mesh;
 
 import com.lowdragmc.entitystudio.client.render.ESShaders;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import java.util.IdentityHashMap;
-import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -16,11 +14,12 @@ import org.jetbrains.annotations.Nullable;
  * <p>Also what makes instancing possible: drawing N instances in one call requires them to share one vertex buffer.
  *
  * <p>Keyed by identity: meshes come from a cached asset, so the same model yields the same object, and identity is
- * cheaper and stricter than value equality on a vertex array.
+ * cheaper and stricter than value equality on a vertex array. Kept while the mesh is, so an unloaded model's buffers
+ * are deleted once nothing draws it ({@link MeshKeyed}).
  */
 public final class MeshRenderCache {
 
-    private static final Map<Mesh, MeshRenderData> MESHES = new IdentityHashMap<>();
+    private static final MeshKeyed<MeshRenderData> MESHES = new MeshKeyed<>(MeshRenderData::close);
 
     private MeshRenderCache() {}
 
@@ -43,8 +42,12 @@ public final class MeshRenderCache {
      * release these: they do not own them.
      */
     public static void releaseAll() {
-        MESHES.values().forEach(MeshRenderData::close);
         MESHES.clear();
+    }
+
+    /** Deletes the buffers of every mesh nothing holds any more. Once a frame. */
+    public static void sweep() {
+        MESHES.sweep();
     }
 
     /** How many meshes are resident. */

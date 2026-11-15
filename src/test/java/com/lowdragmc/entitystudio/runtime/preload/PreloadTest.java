@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.preload;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,8 +18,10 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
@@ -79,8 +80,23 @@ class PreloadTest {
         }
     }
 
+    /** Naming only a word, which {@link Naming} names too. */
+    static class NamingAWord extends ESComponent {
+        @ESAssetRef("estest_preload_word")
+        AssetRef word = AssetRef.of("a");
+
+        @Override
+        public String type() {
+            return "estest_preload_naming_a_word";
+        }
+    }
+
     private static final ResourceLocation PREFAB = ResourceLocation.parse("estest:preload/naming");
     private static final ResourceLocation HOLDING = ResourceLocation.parse("estest:preload/holding");
+    private static final ResourceLocation OTHER = ResourceLocation.parse("estest:preload/other");
+
+    /** What the library was told to let go of and to hold again, in order: {@code release:kind:ref}. */
+    private final List<String> held = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeAll
     static void accessors() {
@@ -97,13 +113,27 @@ class PreloadTest {
         root.addChild(child);
         ESObject holding = new ESObject("holding");
         holding.addComponent(new Holding());
+        ESObject other = new ESObject("other");
+        other.addComponent(new NamingAWord());
         return ESAssets.of(
                 AssetSource.of(
                         ESAssetKinds.PREFAB,
                         ref -> PREFAB.toString().equals(ref)
                                 ? root
-                                : HOLDING.toString().equals(ref) ? holding : null),
+                                : HOLDING.toString().equals(ref)
+                                        ? holding
+                                        : OTHER.toString().equals(ref) ? other : null),
                 new AssetSource() {
+                    @Override
+                    public void release(ESAssetKind<?> kind, String ref) {
+                        held.add("release:" + kind.id() + ":" + ref);
+                    }
+
+                    @Override
+                    public void keep(ESAssetKind<?> kind, String ref) {
+                        held.add("keep:" + kind.id() + ":" + ref);
+                    }
+
                     @Nullable
                     @Override
                     public <T> T find(ESAssetKind<T> kind, String ref) {
@@ -196,10 +226,17 @@ class PreloadTest {
         PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
         Preloader preloader = new Preloader(false, this::library, lane);
         PreloadHandle first = preloader.preload(PREFAB);
-        assertSame(first, preloader.preload(PREFAB), "under way: the same preload");
+        PreloadHandle waiting = preloader.preload(PREFAB);
         awaitQueued(lane, 2);
         lane.drain(TimeUnit.SECONDS.toNanos(1));
         first.done().get(10, TimeUnit.SECONDS);
+        waiting.done().get(10, TimeUnit.SECONDS);
+        assertEquals(
+                1,
+                asked.stream()
+                        .filter(entry -> entry.startsWith("estest_preload_drawn:d1@"))
+                        .count(),
+                "under way: waited for, not walked again");
         int walked = asked.size();
 
         PreloadHandle again = preloader.preload(List.of(PREFAB, PREFAB));
@@ -256,6 +293,172 @@ class PreloadTest {
         assertThrows(IllegalStateException.class, () -> preloader.preloadNow(PREFAB));
     }
 
+    @Test
+    void anUnloadLetsGoOfWhatNoOtherPreloadedPrefabLoaded() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        finish(lane, preloader.preload(PREFAB));
+        finish(lane, preloader.preload(OTHER));
+        preloader.unload(PREFAB);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+
+        assertEquals(
+                Set.of("prefab:" + PREFAB, "estest_preload_drawn:d1", "estest_preload_drawn:d2"),
+                told("release"),
+                "the words the other prefab names too stay");
+        assertFalse(preloader.isPreloaded(PREFAB));
+        assertTrue(preloader.isPreloaded(OTHER));
+
+        held.clear();
+        preloader.unload(OTHER);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        assertEquals(
+                Set.of("prefab:" + OTHER, "estest_preload_word:a", "estest_preload_word:b"),
+                told("release"),
+                "and go with the last prefab that named them");
+    }
+
+    @Test
+    void aHandleKeepsWhatItAskedForUntilItIsReleased() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        PreloadHandle first = preloader.preload(PREFAB);
+        PreloadHandle second = preloader.preload(PREFAB);
+        finish(lane, first);
+        finish(lane, second);
+
+        first.release();
+        first.release();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        assertTrue(told("release").isEmpty(), "the second handle still asks for it");
+        assertTrue(preloader.isPreloaded(PREFAB));
+
+        second.release();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        assertTrue(told("release").contains("prefab:" + PREFAB), "the last let go of it: unloaded");
+        assertFalse(preloader.isPreloaded(PREFAB));
+    }
+
+    @Test
+    void anUnloadWhileItIsLoadingLetsGoOnceItIsDone() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        PreloadHandle handle = preloader.preload(PREFAB);
+        preloader.unload(PREFAB);
+        finish(lane, handle);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+
+        assertTrue(told("release").contains("estest_preload_drawn:d1"), "loaded after it was unloaded: let go");
+        assertFalse(preloader.isPreloaded(PREFAB));
+    }
+
+    @Test
+    void preloadingAgainHoldsAgainWhatWasLetGo() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        finish(lane, preloader.preload(PREFAB));
+        preloader.unload(PREFAB);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        held.clear();
+
+        finish(lane, preloader.preload(PREFAB));
+        assertTrue(
+                told("keep")
+                        .containsAll(Set.of("prefab:" + PREFAB, "estest_preload_word:a", "estest_preload_drawn:d1")),
+                "held again: " + held);
+        assertTrue(told("release").isEmpty());
+    }
+
+    @Test
+    void whatASideKeepsOrSpawnedOnlyAnUnloadLetsGo() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        preloader.started();
+        preloader.spawned(PREFAB);
+        preloader.keepPreloaded(OTHER);
+        PreloadHandle handle = preloader.preload(List.of(PREFAB, OTHER));
+        finish(lane, handle);
+        handle.release();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        assertTrue(told("release").isEmpty(), "spawned, and kept: still asked for");
+
+        preloader.unload(OTHER);
+        assertTrue(told("release").contains("prefab:" + OTHER), "on the game thread: let go there and then");
+        assertFalse(preloader.kept().contains(OTHER));
+    }
+
+    @Test
+    void aHandleOfAnEarlierSessionReleasesNothingOfThisOne() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        PreloadHandle before = preloader.preload(PREFAB);
+        finish(lane, before);
+        preloader.stopped();
+        PreloadHandle now = preloader.preload(PREFAB);
+        finish(lane, now);
+
+        before.release();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        assertTrue(told("release").isEmpty());
+        assertTrue(preloader.isPreloaded(PREFAB));
+    }
+
+    @Test
+    void aHandleFromBeforeAnUnloadReleasesNothingOfALaterOne() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        PreloadHandle before = preloader.preload(PREFAB);
+        finish(lane, before);
+        preloader.unload(PREFAB);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        PreloadHandle after = preloader.preload(PREFAB);
+        finish(lane, after);
+        held.clear();
+
+        before.release();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        assertTrue(told("release").isEmpty(), "the unload took its claim already");
+        assertTrue(preloader.isPreloaded(PREFAB));
+        after.release();
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        assertTrue(told("release").contains("prefab:" + PREFAB));
+    }
+
+    @Test
+    void whatWasLetGoInAnEarlierSessionIsHeldAgainWhenPreloaded() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(true, this::library, lane);
+        finish(lane, preloader.preload(PREFAB));
+        preloader.unload(PREFAB);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        preloader.stopped();
+        held.clear();
+
+        finish(lane, preloader.preload(PREFAB));
+        assertTrue(told("keep").contains("prefab:" + PREFAB), "a client's library outlives a world: " + held);
+    }
+
+    /** What the library was told, as {@code kind:ref}. */
+    private Set<String> told(String what) {
+        synchronized (held) {
+            return held.stream()
+                    .filter(entry -> entry.startsWith(what + ":"))
+                    .map(entry -> entry.substring(what.length() + 1))
+                    .collect(Collectors.toSet());
+        }
+    }
+
+    /** Runs the game thread's share until the preload is done. */
+    private static void finish(PreloadLanes.GameLane lane, PreloadHandle handle) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!handle.isDone() && System.nanoTime() < deadline) {
+            lane.drain(TimeUnit.SECONDS.toNanos(1));
+            Thread.sleep(2);
+        }
+        assertTrue(handle.isDone(), "the preload finished");
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+    }
+
     private static void awaitQueued(PreloadLanes.GameLane lane, int jobs) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (lane.pending() < jobs && System.nanoTime() < deadline) {
@@ -309,6 +512,9 @@ class PreloadTest {
 
             @Override
             public void onGameThread(Runnable job, Runnable dropped) {}
+
+            @Override
+            public void loaded(Preloaded preloaded) {}
         };
         // a node's constants, a subgraph's, and a blackboard variable's default
         CompoundTag graph = new CompoundTag();

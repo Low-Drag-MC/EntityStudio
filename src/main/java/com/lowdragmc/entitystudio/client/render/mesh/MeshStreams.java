@@ -70,17 +70,18 @@ public final class MeshStreams {
     /** What a weight quantises to when a vertex is fully held by one joint. */
     private static final int WEIGHT_ONE = 255;
 
-    private final Mesh mesh;
+    // no Mesh field: the shared buffers are kept while their mesh is (MeshRenderCache), and a field would keep it
+    // always
     private final MeshSection[] sections;
     private final int vertexCount;
     private final int indexCount;
     private final boolean anySkinned;
-    /** Lazily built by {@link #centroids()}: most meshes are never sorted. */
+    /** Lazily built by {@link #centroids}: most meshes are never sorted. */
     @Nullable
     private float[] centroids;
 
+    /** The streams of {@code mesh}; every writer is handed that same mesh. */
     public MeshStreams(Mesh mesh) {
-        this.mesh = mesh;
         this.sections = new MeshSection[mesh.submeshCount()];
         int baseVertex = 0;
         int indexOffset = 0;
@@ -138,14 +139,14 @@ public final class MeshStreams {
      * <p>Model space, so this is only true for geometry drawn as authored, which is what sorting is offered on
      * ({@code MeshRendererComponent}). A deformed subject's triangles have moved and these would order the wrong thing.
      */
-    public float[] centroids() {
+    public float[] centroids(Mesh mesh) {
         if (centroids == null) {
-            centroids = computeCentroids();
+            centroids = computeCentroids(mesh);
         }
         return centroids;
     }
 
-    private float[] computeCentroids() {
+    private float[] computeCentroids(Mesh mesh) {
         float[] out = new float[indexCount / 3 * 3];
         int at = 0;
         for (int s = 0; s < sections.length; s++) {
@@ -200,7 +201,7 @@ public final class MeshStreams {
      *                 target's deformed copy), indexed by the submesh index. An entry may be null, meaning that
      *                 submesh is undeformed.
      */
-    public void writeGeometry(ByteBuffer out, @Nullable Deformed[] deformed) {
+    public void writeGeometry(Mesh mesh, ByteBuffer out, @Nullable Deformed[] deformed) {
         requireNativeOrder(out);
         for (int s = 0; s < sections.length; s++) {
             SubMesh submesh = mesh.submesh(s);
@@ -225,7 +226,7 @@ public final class MeshStreams {
      * the GPU path dropped it (see {@code ESVertexFormats}). A mesh without colours writes opaque white, the identity
      * for the multiply the shader does.
      */
-    public void writeStatic(ByteBuffer out) {
+    public void writeStatic(Mesh mesh, ByteBuffer out) {
         requireNativeOrder(out);
         for (int s = 0; s < sections.length; s++) {
             SubMesh submesh = mesh.submesh(s);
@@ -250,7 +251,7 @@ public final class MeshStreams {
      * whole mesh, so it has to write something, and "held rigidly by the first joint" is what an unskinned vertex in a
      * rigged model means.
      */
-    public void writeSkin(ByteBuffer out) {
+    public void writeSkin(Mesh mesh, ByteBuffer out) {
         if (!anySkinned) {
             return;
         }
@@ -282,7 +283,7 @@ public final class MeshStreams {
      * {@code gl_VertexID}, so the attribute fetch and the shader's own vertex id agree. Baking the offset in would make
      * them disagree once a shader pulls a stream by id, which is what the deformed path does.
      */
-    public void writeIndices(ByteBuffer out) {
+    public void writeIndices(Mesh mesh, ByteBuffer out) {
         requireNativeOrder(out);
         for (int s = 0; s < sections.length; s++) {
             for (int index : mesh.submesh(s).indices()) {

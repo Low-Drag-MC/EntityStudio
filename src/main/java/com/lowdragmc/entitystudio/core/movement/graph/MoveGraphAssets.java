@@ -17,6 +17,15 @@ public interface MoveGraphAssets {
     @Nullable
     CompiledMoveGraph graph(String ref);
 
+    /**
+     * The saved graph {@link #graph} compiles, for what holds a compiled graph to hold too: a library keeps an unloaded
+     * graph only while something holds it, and read again it compiles anew — a re-save, to whatever compares them.
+     */
+    @Nullable
+    default Object source(String ref) {
+        return null;
+    }
+
     /** Answers nothing, for a host with no library. */
     MoveGraphAssets NONE = ref -> null;
 }

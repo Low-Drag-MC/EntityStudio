@@ -232,6 +232,7 @@ public final class ESClientRuntime {
         // tree answers rather than a class reaching across it.
         MorphedMeshes.endFrame(); // deformed copies nobody drew this frame go back (doc 31 §3.3)
         SortedMeshes.endFrame(); // and the depth-sorted index buffers, on the same rule
+        ESRenderCaches.sweep(); // and what an unloaded asset left
         RenderPaths.endFrame();
         DeformScheduler.endFrame();
         // The shadow pass runs before this stage in the same frame, so its count is complete by

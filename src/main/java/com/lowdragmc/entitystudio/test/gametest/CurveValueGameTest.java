@@ -142,7 +142,7 @@ public final class CurveValueGameTest {
         CompiledAnimGraph compiled = compile(helper, blueprint, "saved curve read");
         AnimGraphInstance instance =
                 instantiate(compiled, clipWithCurve("a", "FootIK", 0.25f), clipWithCurve("b", "FootIK", 0.75f));
-        EsEventGraph graph = SharedEventGraphs.get("test:curve", eventTag, compiled.params());
+        EsEventGraph graph = SharedEventGraphs.get(eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
         String curveRef = ScriptMembers.ref(AnimationBlueprintRun.class, "getCurveValue");
         assertTrue(

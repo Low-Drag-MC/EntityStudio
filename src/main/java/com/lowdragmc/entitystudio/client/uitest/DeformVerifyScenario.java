@@ -186,8 +186,8 @@ public class DeformVerifyScenario implements UIScenario {
             // and an oracle that did not would agree with several wrong kernels
             ByteBuffer geometry = ByteBuffer.allocate(streams.geometryBytes()).order(ByteOrder.nativeOrder());
             ByteBuffer skin = ByteBuffer.allocate(streams.skinBytes()).order(ByteOrder.nativeOrder());
-            streams.writeGeometry(geometry, null);
-            streams.writeSkin(skin);
+            streams.writeGeometry(mesh, geometry, null);
+            streams.writeSkin(mesh, skin);
             // the subject's own rows, not the whole frame's: the reference indexes a palette from
             // its start, which is what the kernel does too once PaletteBase has been added
             float[] frameRows = skinning.paletteRowsForFrame();

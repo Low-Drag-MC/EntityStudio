@@ -52,6 +52,7 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
+import com.lowdragmc.entitystudio.runtime.preload.Preloaded;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -888,6 +889,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     @Nullable
     private CompoundTag resolvedIr;
+    /**
+     * The blueprint asset {@link #resolvedIr} and {@link #resolvedEventGraph} are parts of, held so they stay the same
+     * objects: the library keeps an unloaded blueprint only while something holds it (doc 66 §7.1), and read again it
+     * would be new parts, an edit to the re-save check.
+     */
+    @Nullable
+    private transient CompoundTag heldBlueprint;
     /** The Event Graph tag this component last built from — the re-save check compares identity. */
     @Nullable
     private transient CompoundTag resolvedEventGraph;
@@ -915,6 +923,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private final Map<String, AnimGraphInstance> layerInstances = new LinkedHashMap<>();
     /** The ir tag each cached overlay was built from — identity changes when the asset is re-saved. */
     private final Map<String, CompoundTag> layerIr = new LinkedHashMap<>();
+    /** Each overlay's blueprint asset, held as {@link #heldBlueprint} is. */
+    private final Map<String, CompoundTag> layerBlueprints = new LinkedHashMap<>();
 
     private int layerCheckCooldown;
     /** Spaces out link retries while a reference cannot be resolved (see {@link #advance}). */
@@ -2426,6 +2436,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 dropAnimator();
                 return;
             }
+            // the asset first, then what is derived from it: held, it is what the derivation is of
+            heldBlueprint = assets().get(ESAssetKinds.BLUEPRINT, effectiveBlueprintRef());
             irTag = assets().get(ESAssetKinds.BLUEPRINT_IR, effectiveBlueprintRef());
             if (irTag == null) {
                 dropAnimator();
@@ -2529,6 +2541,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         layerInstances.clear();
         layersToInitialize.clear();
         layerIr.clear();
+        layerBlueprints.clear();
         layersDirty = !linkableLayerRefs().isEmpty();
         poseVersion++;
         bindBones();
@@ -2643,8 +2656,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // is one graph for the whole crowd, which is what makes the prepared structure shared
         var graph = live
                 ? SharedEventGraphs.deserializeStandalone(tag, binding.graph().params())
-                : SharedEventGraphs.get(
-                        effectiveBlueprintRef(), tag, binding.graph().params());
+                : SharedEventGraphs.get(tag, binding.graph().params());
         animator.instance().setEventGraph(EventGraphExecution.create(graph, !live));
     }
 
@@ -2750,15 +2762,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // instance, and dropping its tag would stop watching it, so fixing and saving would change nothing.
         List<String> refs = linkableLayerRefs();
         layerIr.keySet().removeIf(ref -> !refs.contains(ref));
+        layerBlueprints.keySet().removeIf(ref -> !refs.contains(ref));
     }
 
     @Nullable
     private AnimGraphInstance buildLayerInstance(String ref, Skeleton skeleton) {
+        CompoundTag layerBlueprint = assets().get(ESAssetKinds.BLUEPRINT, ref);
         CompoundTag irTag = assets().get(ESAssetKinds.BLUEPRINT_IR, ref);
         if (irTag == null) {
             return null;
         }
         layerIr.put(ref, irTag);
+        if (layerBlueprint != null) {
+            layerBlueprints.put(ref, layerBlueprint);
+        }
         // Shared like any other binding (a crowd wearing the same sword compiles it once), except under a preview's
         // private settings, as for the base: the in-place override is baked into the binding, so a shared one would
         // send the overlay travelling across the viewport while the blueprint's own implementation stays put.
@@ -2773,7 +2790,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (eventTag != null) {
             // a linked blueprint runs its own Event Graph, against its own variable table — that is
             // how a weapon overlay derives its own parameters without the base knowing they exist
-            var graph = SharedEventGraphs.get(ref, eventTag, binding.graph().params());
+            var graph = SharedEventGraphs.get(eventTag, binding.graph().params());
             impl.setEventGraph(EventGraphExecution.create(graph, true));
         }
         return impl;
@@ -2821,6 +2838,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         ESAssets library = context.library();
+        // told as assets so an unload lets them go: the blueprint, its skeleton, and what the binding plays
+        context.asset(ESAssetKinds.BLUEPRINT, blueprintRef);
+        context.asset(ESAssetKinds.SKELETON, skeletonRef);
         CompoundTag irTag = library.get(ESAssetKinds.BLUEPRINT_IR, blueprintRef);
         Skeleton rig = library.get(ESAssetKinds.SKELETON, skeletonRef);
         if (irTag == null || rig == null) {
@@ -2835,14 +2855,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             binding = AnimGraphBinding.bind(
                     result.graph(),
                     rig,
-                    ref -> library.get(ESAssetKinds.CLIP, ref),
-                    ref -> library.get(ESAssetKinds.BLEND_SPACE, ref));
+                    ref -> {
+                        context.asset(ESAssetKinds.CLIP, ref);
+                        return library.get(ESAssetKinds.CLIP, ref);
+                    },
+                    ref -> {
+                        context.asset(ESAssetKinds.BLEND_SPACE, ref);
+                        return library.get(ESAssetKinds.BLEND_SPACE, ref);
+                    });
         } catch (Exception e) {
             return; // and this too
         }
+        context.loaded(new PreloadedBinding(blueprintRef));
         CompoundTag eventTag = library.get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, blueprintRef);
         if (eventTag != null) {
-            SharedEventGraphs.get(blueprintRef, eventTag, binding.graph().params());
+            SharedEventGraphs.get(eventTag, binding.graph().params());
         }
         context.onGameThread(() -> {
             if (SharedBindings.get(blueprintRef, skeletonRef, () -> binding) == binding) {
@@ -2851,6 +2878,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 }
             }
         });
+    }
+
+    /** The shared bindings of a blueprint, let go of with it ({@link SharedBindings#release}). */
+    private record PreloadedBinding(String blueprintRef) implements Preloaded {
+        @Override
+        public void release(ESAssets library) {
+            SharedBindings.release(blueprintRef);
+        }
+
+        @Override
+        public void keep(ESAssets library) {
+            SharedBindings.keep(blueprintRef);
+        }
     }
 
     @Nullable

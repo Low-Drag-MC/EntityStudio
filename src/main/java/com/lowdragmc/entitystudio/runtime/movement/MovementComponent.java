@@ -5135,7 +5135,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         if (library != moveGraphAssetsOf) {
             moveGraphAssetsOf = library;
-            moveGraphAssets = ref -> library.get(ESAssetKinds.COMPILED_MOVE_GRAPH, ref);
+            moveGraphAssets = new MoveGraphAssets() {
+                @Override
+                public CompiledMoveGraph graph(String ref) {
+                    return library.get(ESAssetKinds.COMPILED_MOVE_GRAPH, ref);
+                }
+
+                @Override
+                public Object source(String ref) {
+                    return library.get(ESAssetKinds.MOVE_GRAPH, ref);
+                }
+            };
         }
         return moveGraphAssets;
     }

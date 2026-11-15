@@ -103,6 +103,9 @@ public class GraphTurnGenerator extends TurnGenerator {
     // from it and rebuilt when it is a different object. See bind().
     @Nullable
     private transient CompiledMoveGraph bound;
+    /** What {@link #bound} was compiled from, held so it stays the graph handed out ({@link MoveGraphAssets#source}). */
+    @Nullable
+    private transient Object boundSource;
     /** An authored value changed, so the parameter block has to be refilled once. */
     private transient boolean valuesEdited;
 
@@ -176,6 +179,12 @@ public class GraphTurnGenerator extends TurnGenerator {
             return null;
         }
         CompiledMoveGraph resolved = assets.graph(graphRef);
+        if (resolved != null && resolved != bound) {
+            // the saved graph held first, then the compile asked again: held, it is what that compile is of
+            boundSource = assets.source(graphRef);
+            CompiledMoveGraph again = assets.graph(graphRef);
+            resolved = again != null ? again : resolved;
+        }
         if (resolved != null && (resolved != bound || valuesEdited)) {
             if (resolved != bound) {
                 ctx = MoveGraphContext.newBlock();

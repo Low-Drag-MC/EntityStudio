@@ -14,9 +14,10 @@ import org.jetbrains.annotations.Nullable;
  * Preloading prefabs and assets ahead of their first use, so that use does not stall on loading (doc 66).
  *
  * <pre>{@code
- * ESPreload.client().preload(id);          // in the background
+ * ESPreload.client().preload(id);          // in the background, until the handle is released
  * ESPreload.client().preloadNow(id);       // right now, on the render thread
  * ESPreload.server().keepPreloaded(id);    // for the whole session
+ * ESPreload.client().unload(id);           // let go of what it loaded
  * }</pre>
  *
  * <p>Each side loads its own: a server what its simulation reads, a client that and what it draws and plays.
@@ -47,7 +48,7 @@ public final class ESPreload {
     /**
      * Loads a prefab and everything it names — its meshes and animations, what its abilities play and spawn, their
      * effects — in the background on the side this runs on, so its first spawn and their first use do not stall. Call it
-     * ahead of when it is needed: a boss's room entered, a wave about to come.
+     * ahead of when it is needed: a boss's room entered, a wave about to come. It stays loaded until Unload Prefab.
      *
      * @param prefab  the prefab to load
      * @param context an object of the body running this — which side it is on
@@ -77,6 +78,25 @@ public final class ESPreload {
         ResourceLocation id = prefab == null ? null : ResourceLocation.tryParse(prefab);
         Boolean client = sideOf(context);
         return id != null && client != null && of(client).isPreloaded(id);
+    }
+
+    /**
+     * Unloads a prefab on the side this runs on: what preloading it loaded is let go of, unless another preloaded
+     * prefab uses it too. Bodies in the world using any of it keep it; the rest is freed once nothing uses it. Call it
+     * once it is no longer needed: a boss beaten, a level left.
+     *
+     * @param prefab  the prefab to unload
+     * @param context an object of the body running this — which side it is on
+     */
+    @ScriptCallable(name = "unloadPrefab")
+    public static void unloadPrefab(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.PREFAB_ID) String prefab,
+            @ScriptPin(defaultToSelf = true) @Nullable ESObject context) {
+        ResourceLocation id = prefab == null ? null : ResourceLocation.tryParse(prefab);
+        Boolean client = sideOf(context);
+        if (id != null && client != null) {
+            of(client).unload(id);
+        }
     }
 
     @Nullable

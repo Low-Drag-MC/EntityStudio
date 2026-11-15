@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client;
 import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
 
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.entitystudio.client.render.ESTextureCache;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
@@ -64,7 +66,8 @@ public class ClientCommands {
 
     /**
      * {@code /es preload <prefab>}: preloads a prefab in the background (doc 66) — on this client, and on the server too
-     * in a world played alone — and says when it is done; {@code /es preload} says what is going on.
+     * in a world played alone — and says when it is done; {@code /es preload unload <prefab>} unloads it on both;
+     * {@code /es preload} says what is going on, and how many meshes and textures are on the GPU.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> preloadCommand() {
         return createLiteral("preload")
@@ -72,9 +75,23 @@ public class ClientCommands {
                     var client = ESPreload.client();
                     context.getSource()
                             .sendSystemMessage(Component.literal("[es] preload: " + client.pendingJobs()
-                                    + " render-thread jobs queued; kept: " + client.kept()));
+                                    + " render-thread jobs queued; kept: " + client.kept() + "; resident: "
+                                    + MeshRenderCache.size() + " meshes, " + ESTextureCache.size() + " textures"));
                     return 1;
                 })
+                .then(createLiteral("unload")
+                        .then(RequiredArgumentBuilder.<CommandSourceStack, ResourceLocation>argument(
+                                        "prefab", ResourceLocationArgument.id())
+                                .executes(context -> {
+                                    ResourceLocation prefab = context.getArgument("prefab", ResourceLocation.class);
+                                    ESPreload.client().unload(prefab);
+                                    var server = Minecraft.getInstance().getSingleplayerServer();
+                                    if (server != null) {
+                                        server.execute(() -> ESPreload.server().unload(prefab));
+                                    }
+                                    context.getSource().sendSystemMessage(Component.literal("[es] unloaded " + prefab));
+                                    return 1;
+                                })))
                 .then(RequiredArgumentBuilder.<CommandSourceStack, ResourceLocation>argument(
                                 "prefab", ResourceLocationArgument.id())
                         .executes(context -> {

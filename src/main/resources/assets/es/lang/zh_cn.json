@@ -13583,7 +13583,7 @@
   "es.member.com.lowdragmc.entitystudio.runtime.warp.WarpEvents$RootMotionCall.setRootMotion.in.yaw": "这个 tick 的转向，身体空间下的度数",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload": "预加载",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab": "预加载预制体",
-  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.desc": "在运行它的这一端，于后台加载一个预制体以及它点名的一切——网格和动画、它的技能会播放和生成的东西、这些东西的特效——这样它第一次生成、它们第一次被用到时都不会卡顿。在需要之前调用：进入首领的房间、一波敌人即将到来。",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.desc": "在运行它的这一端，于后台加载一个预制体以及它点名的一切——网格和动画、它的技能会播放和生成的东西、这些东西的特效——这样它第一次生成、它们第一次被用到时都不会卡顿。在需要之前调用：进入首领的房间、一波敌人即将到来。它会一直保持加载，直到「卸载预制体」。",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.in.prefab": "要加载的预制体",
   "es.pin.context": "上下文",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.in.context": "运行它的身体上的一个对象——据此判断在哪一端",
@@ -13591,5 +13591,9 @@
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.desc": "在运行它的这一端，某个预制体是否已经预加载完：对它的「预加载预制体」已经完成。",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.in.prefab": "预制体",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.in.context": "运行它的身体上的一个对象——据此判断在哪一端",
-  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.out.returnValue": "它点名的一切都加载完后为 true"
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.out.returnValue": "它点名的一切都加载完后为 true",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab": "卸载预制体",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab.desc": "在运行它的这一端卸载一个预制体：预加载它时加载的东西都会放掉，除非另一个已预加载的预制体也用到。世界里还在用其中任何东西的身体照样用着；其余的在没有谁再用之后释放。在不再需要时调用：首领被击败、离开一个关卡。",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab.in.prefab": "要卸载的预制体",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab.in.context": "运行它的身体上的一个对象——据此判断在哪一端"
 }

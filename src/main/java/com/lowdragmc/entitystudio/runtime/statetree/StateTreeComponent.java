@@ -142,6 +142,13 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     /** The compiled tree {@link #instanceData} was made for, or null before the first start. */
     @Nullable
     private transient StateTree runningTree;
+    /**
+     * The saved tree {@link #runningTree} was compiled from, held so the compile stays the one handed out: the library
+     * keeps an unloaded tree only while something holds it (doc 66 §7.1), and read again it would compile anew — a save,
+     * to {@link #followAsset}.
+     */
+    @Nullable
+    private transient Object heldAsset;
     /** The asset {@link #runningTree} was started from — a tree the reference was changed under since is not followed. */
     private transient String runningRef = "";
     /** Unreal's {@code bIsRunning}: started and not stopped since — a finished tree still is. */
@@ -451,6 +458,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         if (!runsHere()) {
             return;
         }
+        // the asset first, then its compile: held, it is what the compile is of
+        Object asset = stateTree.isEmpty() ? null : assets().get(ESAssetKinds.STATE_TREE, stateTree.ref());
         StateTree tree = resolveTree();
         if (tree == null && running && runningTree != null && stateTree.ref().equals(runningRef)) {
             // its asset does not resolve now: Unreal's holds the tree it runs, and starts that one again
@@ -485,6 +494,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
             instanceData = new StateTreeInstanceData();
             instanceData.setTrace(trace);
             runningTree = tree;
+            heldAsset = asset;
         }
         runningRef = stateTree.ref();
         // what an earlier run was handed is not this one's: a start finds everything again

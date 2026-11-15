@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.util.ArrayList;
@@ -123,6 +124,23 @@ public final class AssetPickers {
     public static <T> T find(ESAssetKind<T> kind, String ref) {
         Picker<?, ?> picker = PICKERS.get(kind);
         return picker == null ? null : kind.cast(picker.find(ref));
+    }
+
+    /**
+     * The library stops holding, or holds again, what {@code ref} names ({@code ResourceInstance.release}). What was
+     * made of it ({@link Picker#loaded}) goes with it: kept by the stored object, which is all it holds.
+     */
+    public static void hold(ESAssetKind<?> kind, String ref, boolean held) {
+        Picker<?, ?> picker = PICKERS.get(kind);
+        IResourcePath path = picker == null ? null : AssetLookup.pathOf(picker.resource(), ref);
+        if (path == null) {
+            return;
+        }
+        if (held) {
+            picker.resource().getResourceInstance().keep(path);
+        } else {
+            picker.resource().getResourceInstance().release(path);
+        }
     }
 
     /** Every registered resource, in registration order: the Resources panel shows each. */

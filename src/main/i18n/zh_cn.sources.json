@@ -13558,7 +13558,7 @@
   "es.member.com.lowdragmc.entitystudio.runtime.warp.WarpEvents$RootMotionCall.setRootMotion.in.yaw": "8ad7a7b6c136/b647947fc69f",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload": "dd988b29f9db/d0472e460a8e",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab": "0820367f50aa/dceb0786128c",
-  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.desc": "a90e5c3a3bb6/9a4b60e22831",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.desc": "8d240f032a1a/8ef145e0313e",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.in.prefab": "4fa2f8a79d44/fc2fb74becb7",
   "es.pin.context": "cc11b3a28fa3/d9aa9fe0d6bb",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.preloadPrefab.in.context": "b67f5bac179d/b2b6d1045226",
@@ -13566,5 +13566,9 @@
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.desc": "83435dfd218d/f243f00cc9d9",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.in.prefab": "15ee0d192adf/0f77e34a6a3a",
   "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.in.context": "b67f5bac179d/b2b6d1045226",
-  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.out.returnValue": "51d0c267156d/a07a1b99f61b"
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.isPrefabPreloaded.out.returnValue": "51d0c267156d/a07a1b99f61b",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab": "0e096311ceb6/98b9cb48b35a",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab.desc": "378096ce4d63/e3224d1d67a2",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab.in.prefab": "e7619c93c947/85d681d07e48",
+  "es.member.com.lowdragmc.entitystudio.runtime.preload.ESPreload.unloadPrefab.in.context": "b67f5bac179d/b2b6d1045226"
 }

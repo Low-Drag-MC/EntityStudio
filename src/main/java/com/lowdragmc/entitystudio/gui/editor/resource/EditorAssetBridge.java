@@ -98,6 +98,16 @@ public final class EditorAssetBridge {
         }
 
         @Override
+        public void release(ESAssetKind<?> kind, String ref) {
+            AssetPickers.hold(kind, ref, false);
+        }
+
+        @Override
+        public void keep(ESAssetKind<?> kind, String ref) {
+            AssetPickers.hold(kind, ref, true);
+        }
+
+        @Override
         public List<String> refs(ESAssetKind<?> kind) {
             var resource = AssetPickers.resourceOf(kind);
             if (resource == null) {
