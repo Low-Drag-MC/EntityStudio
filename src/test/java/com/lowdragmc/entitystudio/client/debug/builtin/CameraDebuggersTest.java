@@ -102,6 +102,12 @@ class CameraDebuggersTest {
         CameraDebugger.lines(CameraDebugger.Seen.only(CameraDebugger.Standing.NOT_PLACED, ""), lines);
         assertEquals(1, lines.size(), text(lines));
         assertEquals(DebugLine.DIM, lines.getFirst().colour());
+
+        // a camera for the other perspective is how a body wears one for each (doc 67), not a mistake
+        lines.clear();
+        CameraDebugger.lines(
+                CameraDebugger.Seen.only(CameraDebugger.Standing.OTHER_PERSPECTIVE, "first person"), lines);
+        assertEquals(List.of(new DebugLine("  for first person: not used in this perspective", DebugLine.DIM)), lines);
     }
 
     /**

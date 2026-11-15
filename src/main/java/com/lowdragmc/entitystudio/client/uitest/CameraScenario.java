@@ -7,14 +7,18 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.lang.reflect.Method;
+import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -87,6 +91,13 @@ public class CameraScenario implements UIScenario {
     private static final float NARROW_FOV = 30f;
 
     private static final float WIDE_FOV = 90f;
+
+    /** The first-person camera's field of view for the hands: neither Minecraft's 70 nor either of the two above. */
+    private static final float HANDS_FOV = 50f;
+
+    private static final String BEHIND_CAMERA = "es.camera_behind";
+    private static final String INSIDE_CAMERA = "es.camera_inside";
+    private static final String NARROW_MULTIPLE = "es.camera_narrow_multiple";
 
     /** How far sideways the camera's own object is pushed, in blocks. */
     private static final float PIVOT = 3f;
@@ -425,6 +436,58 @@ public class CameraScenario implements UIScenario {
                 return Math.abs(got - expected) < 0.02 * expected;
             });
             g.screenshot("99a_camera_fov");
+        });
+
+        // ⭐ doc 67: a body can wear a camera for each perspective, and F5 picks. The third-person one is the narrow
+        // one already mounted, on its arm; a first-person one is added beside it, wide, with a field of view of its
+        // own for the hands. Measured both ways round, by which camera placed the frame and by the angle the world
+        // was drawn at — and the hands' pass, which starts from Minecraft's fixed 70 and only moves for the
+        // first-person field of view: before doc 67 it took the camera's Field Of View too.
+        s.group("each perspective looks through its own camera", g -> {
+            g.step("make the narrow camera the third-person one, and give the body a first-person one", ctx -> {
+                CameraComponent behind = ESEntityRuntime.find(ctx.mc().player, CameraComponent.class);
+                ctx.require("the narrow camera is on the player", behind != null && behind.fov == NARROW_FOV);
+                behind.perspective = PerspectiveFilter.THIRD_PERSON;
+                CameraComponent inside = new CameraComponent();
+                inside.perspective = PerspectiveFilter.FIRST_PERSON;
+                inside.fov = WIDE_FOV;
+                inside.firstPersonFov = HANDS_FOV;
+                behind.owner().root().addComponent(inside);
+                ctx.put(BEHIND_CAMERA, behind);
+                ctx.put(INSIDE_CAMERA, inside);
+            });
+            g.settleMs(300).check("behind the body, the third-person camera places the frame", ctx -> {
+                ctx.put(NARROW_MULTIPLE, ESViewMetrics.screenMultiple());
+                return ESCameraDriver.placedCamera() == ctx.get(BEHIND_CAMERA);
+            });
+            g.check("and the hands keep Minecraft's 70 though the camera narrows the world", ctx -> {
+                double hands = handsFov(ctx);
+                ctx.log("hands' fov " + hands);
+                return Math.abs(hands - 70.0) < 1e-3;
+            });
+            g.step("go inside the head", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+            g.settleMs(300).check("inside it, the first-person camera places it", ctx -> {
+                ctx.log("placed " + ESCameraDriver.placedCamera());
+                return ESCameraDriver.placedCamera() == ctx.get(INSIDE_CAMERA);
+            });
+            g.check("and the world is drawn at its field of view", ctx -> {
+                float narrow = ctx.get(NARROW_MULTIPLE);
+                float wide = ESViewMetrics.screenMultiple();
+                double expected = Math.tan(Math.toRadians(WIDE_FOV) / 2) / Math.tan(Math.toRadians(NARROW_FOV) / 2);
+                double got = narrow / wide;
+                ctx.log("multiple " + narrow + " -> " + wide + ", ratio " + got + " against " + expected);
+                return Math.abs(got - expected) < 0.02 * expected;
+            });
+            g.check("and the hands at its first-person field of view", ctx -> {
+                double hands = handsFov(ctx);
+                ctx.log("hands' fov " + hands);
+                return Math.abs(hands - HANDS_FOV) < 1e-3;
+            });
+            g.step("third person again", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.settleMs(300).check("and the third-person camera is back", ctx -> {
+                return ESCameraDriver.placedCamera() == ctx.get(BEHIND_CAMERA);
+            });
+            unmount(g);
         });
 
         // ⭐ The arm is anchored by the object carrying it — Unreal's boom is a scene component and
@@ -851,6 +914,22 @@ public class CameraScenario implements UIScenario {
 
     private static float roll(TestContext ctx) {
         return ctx.mc().gameRenderer.getMainCamera().getRoll();
+    }
+
+    /**
+     * The angle Minecraft draws its hands at: {@code GameRenderer.getFov} asked as {@code renderItemInHand} asks it,
+     * without the player's slider, so the field-of-view event fires the way it does for the hands' pass. Private in
+     * vanilla, so reached by reflection here rather than through an accessor written for a test.
+     */
+    private static double handsFov(TestContext ctx) {
+        try {
+            Method getFov = GameRenderer.class.getDeclaredMethod("getFov", Camera.class, float.class, boolean.class);
+            getFov.setAccessible(true);
+            GameRenderer renderer = ctx.mc().gameRenderer;
+            return (double) getFov.invoke(renderer, renderer.getMainCamera(), 1f, false);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("GameRenderer.getFov is not where it was", e);
+        }
     }
 
     /** Where the camera sits relative to the player's eyes, which is vanilla's own anchor. */

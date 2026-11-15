@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
+import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +38,57 @@ class PlayerInputComponentHooksTest {
 
     private static float yawOf(Vector3f direction) {
         return Orientation.yawOf(direction.x, direction.z);
+    }
+
+    /** This machine's camera, as the client would install it, looking through {@code perspective}. */
+    private static ActionSource lookingThrough(ViewPerspective perspective) {
+        return new ActionSource() {
+            @Override
+            public ActionInstance state(String actionId) {
+                return SILENT;
+            }
+
+            @Override
+            public ViewPerspective perspective() {
+                return perspective;
+            }
+        };
+    }
+
+    /**
+     * The facing has an answer for each perspective (doc 67): stepping sideways behind the shoulder the body turns to
+     * its travel, and looking out of its eyes it keeps facing the look, by default. Decided here, where the request is
+     * made — the request carries the facing, so nothing about the perspective has to reach the server.
+     */
+    @Test
+    void firstPersonHasItsOwnFacing() {
+        PlayerInputComponent input = new PlayerInputComponent();
+        assertTrue(input.orientRotationToMovement(), "third person faces the travel by default");
+        assertFalse(input.orientRotationToMovementFirstPerson(), "first person faces the look by default");
+        try {
+            ActionSource.Holder.install(lookingThrough(ViewPerspective.FIRST_PERSON));
+            input.externalIntent().look(90f, 0f).move(0f, 1f);
+            CharacterIntentBlock inside = produce(input, 0);
+            assertEquals(90f, yawOf(inside.orientationIntent), 1e-3f, "first person: the look, while stepping aside");
+
+            ActionSource.Holder.install(lookingThrough(ViewPerspective.THIRD_PERSON_BACK));
+            input.externalIntent().look(90f, 0f).move(0f, 1f);
+            CharacterIntentBlock behind = produce(input, 1);
+            float turned = Math.abs(((yawOf(behind.orientationIntent) - 90f) % 360f + 540f) % 360f - 180f);
+            assertEquals(90f, turned, 1e-3f, "third person: the travel, a quarter turn from the look");
+
+            input.setOrientRotationToMovementFirstPerson(true);
+            ActionSource.Holder.install(lookingThrough(ViewPerspective.FIRST_PERSON));
+            input.externalIntent().look(90f, 0f).move(0f, 1f);
+            CharacterIntentBlock asked = produce(input, 2);
+            assertEquals(
+                    yawOf(behind.orientationIntent),
+                    yawOf(asked.orientationIntent),
+                    1e-3f,
+                    "switched on for first person, it faces the travel there too");
+        } finally {
+            ActionSource.Holder.install(null);
+        }
     }
 
     /**

@@ -6,6 +6,9 @@ import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.input.ActionSource;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -38,8 +41,9 @@ import org.joml.Vector3f;
  * so a camera added only for its field of view or roll leaves F5 as it was. One that must stay on the eyes hangs off
  * an arm of length 0.
  *
- * <p>The one in charge is the first on whatever {@code Minecraft.getCameraEntity()} is wearing: usually the local
- * player, or whoever they spectate or a cutscene hands the view to.
+ * <p>The one in charge is the first for the player's current perspective ({@link #perspective}) on whatever
+ * {@code Minecraft.getCameraEntity()} is wearing: usually the local player, or whoever they spectate or a cutscene
+ * hands the view to. One camera to an object, so a body with one for each perspective carries them on two objects.
  *
  * <p>Nothing here crosses the wire. The server rebuilds movement from the request's own yaw, and other clients draw
  * the body from the replicated orientation. Unreal draws the line in the same place: {@code ControlRotation} is not
@@ -52,6 +56,21 @@ public class CameraComponent extends ESComponent {
 
     // What a script sets here is set only on the copy it runs on: the view is the client's, and Unreal's camera
     // replicates nothing either.
+
+    /**
+     * Which perspective this camera is looked through in. A body may wear one for each: a first-person camera on the
+     * head, a third-person one on a spring arm. Of the running cameras on the body being looked through, the first
+     * whose perspective matches the player's is the one in charge. Any is both, and folds its arm away in first
+     * person.
+     *
+     * @implNote Unreal has no perspective: the view target's first active camera is the view
+     *           ({@code AActor::CalcCamera}), and a game switches perspective by switching which camera is active.
+     *           Minecraft's player switches it at will (F5), so the camera says which it is for and the switch picks
+     *           it. Switching cameras by enabling and disabling them still works.
+     */
+    @Configurable(name = "es.camera.perspective", tips = "es.camera.perspective.tip")
+    @ScriptProperty(keywords = {"first person", "third person", "view mode"})
+    public PerspectiveFilter perspective = PerspectiveFilter.ANY;
 
     /**
      * The field of view this camera renders at, in degrees; 0 leaves the player's own
@@ -71,6 +90,25 @@ public class CameraComponent extends ESComponent {
             name = "fieldOfView",
             keywords = {"fov", "zoom"})
     public float fov = 0f;
+
+    /**
+     * The field of view of what is drawn in front of everything in first person — Minecraft's hands and held items,
+     * and whatever a prefab draws there — in degrees; 0 is Minecraft's own 70. Separate from Field Of View, as
+     * Minecraft keeps it separate: the hands do not widen with the player's slider or with sprinting.
+     *
+     * @implNote Unreal's {@code UCameraComponent.FirstPersonFieldOfView} (with {@code bEnableFirstPersonFieldOfView}:
+     *           zero here is that switch off). Unreal applies it in the vertex shader; Minecraft draws its hands in a
+     *           pass of their own with their own projection ({@code GameRenderer.renderItemInHand}), and this is that
+     *           projection's angle.
+     */
+    @Configurable(name = "es.camera.first_person_fov", tips = "es.camera.first_person_fov.tip")
+    @ConfigNumber(
+            range = {0f, 170f},
+            wheel = 5f)
+    @ScriptProperty(
+            name = "firstPersonFieldOfView",
+            keywords = {"hand fov", "viewmodel fov", "first person fov"})
+    public float firstPersonFov = 0f;
 
     /**
      * How far the view is rolled, in degrees, on top of wherever the lens points. Positive leans the
@@ -143,10 +181,45 @@ public class CameraComponent extends ESComponent {
     @ScriptProperty(keywords = {"hurt shake", "damage tilt", "camera shake"})
     public float hurtTilt = 1f;
 
-    /** The hurt tilt of whatever {@code body} looks through: its camera's, Minecraft's whole for a body with none. */
-    public static float hurtTiltOf(@Nullable Entity body) {
-        CameraComponent camera = body == null ? null : ESEntityRuntime.find(body, CameraComponent.class);
+    /**
+     * The hurt tilt of whatever {@code body} looks through in {@code perspective}: its camera's, Minecraft's whole for
+     * a body with none.
+     */
+    public static float hurtTiltOf(@Nullable Entity body, ViewPerspective perspective) {
+        CameraComponent camera = inCharge(body, perspective);
         return camera == null ? 1f : Math.max(0f, camera.hurtTilt);
+    }
+
+    /**
+     * The camera {@code body} is looked through with in {@code perspective}: the first running one whose
+     * {@link #perspective} matches, mount by mount as {@code ESEntityRuntime.find} ranks them. Null when it wears
+     * none for that perspective, which leaves the view to Minecraft. With no camera on this side
+     * ({@link ViewPerspective#NONE}) only a camera for any perspective answers.
+     */
+    @Nullable
+    public static CameraComponent inCharge(@Nullable Entity body, ViewPerspective perspective) {
+        ESEntityRuntime runtime = body == null ? null : ESEntityRuntime.of(body);
+        return runtime == null
+                ? null
+                : runtime.find(CameraComponent.class, camera -> camera.perspective.matches(perspective));
+    }
+
+    /**
+     * The camera whose opinion counts for {@code body} on the side asking: on a client the one it is looked through in
+     * that client's perspective; on a server, which has no perspective, the first running camera whatever it is for.
+     *
+     * <p>Both halves matter. The perspective is a client's, and the holder it is read from is one per process, so a
+     * single-player server thread would otherwise follow the host's F5; and a server asking only for cameras of any
+     * perspective would find none on a body that wears one for each.
+     */
+    @Nullable
+    public static CameraComponent onThisSide(@Nullable Entity body) {
+        if (body == null) {
+            return null;
+        }
+        return body.level().isClientSide()
+                ? inCharge(body, ActionSource.viewPerspective())
+                : ESEntityRuntime.find(body, CameraComponent.class);
     }
 
     @Override

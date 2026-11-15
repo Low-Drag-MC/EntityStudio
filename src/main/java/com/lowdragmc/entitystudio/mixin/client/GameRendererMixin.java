@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.mixin.client;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -24,6 +25,6 @@ public abstract class GameRendererMixin {
     /** The player's Damage Tilt, as {@code bobHurt} reads it, times the camera body's hurt tilt. */
     @ModifyExpressionValue(method = "bobHurt", at = @At(value = "INVOKE", target = "Ljava/lang/Double;doubleValue()D"))
     private double entitystudio$tiltAsTheCameraSays(double tilt) {
-        return tilt * CameraComponent.hurtTiltOf(minecraft.getCameraEntity());
+        return tilt * CameraComponent.hurtTiltOf(minecraft.getCameraEntity(), ESCameraDriver.perspective());
     }
 }

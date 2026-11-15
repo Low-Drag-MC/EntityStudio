@@ -1,12 +1,13 @@
 package com.lowdragmc.entitystudio.client.camera;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -112,15 +113,15 @@ public final class ESCameraDriver {
 
     /**
      * The camera the last setup of the world's camera was placed from, or null — kept for the debugger, which
-     * asks "is it this one" of a camera a body wears: the first one found is in charge and a second is
+     * asks "is it this one" of a camera a body wears: the first one for the perspective is in charge and a second is
      * silently ignored ({@link #active}). One field store a frame.
      */
     @Nullable
     private static CameraComponent lastCamera;
 
     /**
-     * The camera the frame was placed from (the first on whatever this client looks through), or null when none of
-     * ours placed it. For the debugger.
+     * The camera the frame was placed from (the first for the perspective on whatever this client looks through), or
+     * null when none of ours placed it.
      */
     @Nullable
     public static CameraComponent placedCamera() {
@@ -231,16 +232,29 @@ public final class ESCameraDriver {
     private static long lastSetupNanos;
 
     /**
-     * How wide the lens is. Fired at the end of {@code GameRenderer.getFov}, just after {@code Camera.setup}, so the
-     * view point of that setup is still current. Zero says nothing, and the player's slider, the sprint widening and
-     * the pull-in underwater all stay.
+     * How wide the lens is. Fired at the end of {@code GameRenderer.getFov}, after {@code Camera.setup}, so the view
+     * point of that setup is still current. Zero says nothing, and the player's slider, the sprint widening and the
+     * pull-in underwater all stay.
+     *
+     * <p>Asked twice a frame: for the level ({@code usedConfiguredFov}: the player's slider went in), and for the
+     * hands' own pass, which starts from a fixed 70 ({@code renderItemInHand}). Each gets its own number — the camera's
+     * Field Of View would otherwise widen the hands with it.
      */
     @SubscribeEvent
     public static void onComputeFov(ViewportEvent.ComputeFov event) {
         ViewPoint pose = viewPointFor(event.getCamera());
-        if (pose != null && pose.fov() > 0f) {
-            event.setFOV(pose.fov());
+        if (pose == null) {
+            return;
         }
+        float fov = event.usedConfiguredFov() ? pose.fov() : pose.firstPersonFov();
+        if (fov > 0f) {
+            event.setFOV(fov);
+        }
+    }
+
+    /** The perspective this client is looking through: the player's F5, which a prefab's camera follows. */
+    public static ViewPerspective perspective() {
+        return ESClientInput.perspectiveOf(Minecraft.getInstance().options.getCameraType());
     }
 
     /**
@@ -269,13 +283,12 @@ public final class ESCameraDriver {
     }
 
     /**
-     * The camera of whatever this client is looking through, or null. The first one found over
-     * every prefab on that entity: a body wearing two cameras is an authoring mistake with no
-     * sensible answer, and picking one quietly is better than blending two.
+     * The camera of whatever this client is looking through, for the perspective it is looking through it in, or null.
+     * The first one found over every prefab on that entity: two cameras for the same perspective is an authoring
+     * mistake with no sensible answer, and picking one quietly is better than blending two.
      */
     @Nullable
-    private static CameraComponent active() {
-        Entity looking = Minecraft.getInstance().getCameraEntity();
-        return looking == null ? null : ESEntityRuntime.find(looking, CameraComponent.class);
+    public static CameraComponent active() {
+        return CameraComponent.inCharge(Minecraft.getInstance().getCameraEntity(), perspective());
     }
 }

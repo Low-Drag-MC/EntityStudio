@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import java.util.List;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
@@ -35,8 +36,9 @@ import org.jetbrains.annotations.Nullable;
  * that ({@link #NOT_LOOKED_THROUGH}, the spring arm's words too), and {@code F3 + E} nothing at all, or a card for
  * every player in sight would carry a line saying it has no view.
  *
- * <p>The camera in charge is the first one found on whatever this client looks through ({@code ESCameraDriver}); a
- * second camera on the same body is ignored without a word anywhere else, so this is where it is said.
+ * <p>The camera in charge is the first one for the current perspective found on whatever this client looks through
+ * ({@code ESCameraDriver}); a second one for the same perspective is ignored without a word anywhere else, so this is
+ * where it is said. One for the other perspective is not a mistake (doc 67), and says only that it waits for F5.
  */
 public final class CameraDebugger implements ComponentDebugger<CameraComponent> {
 
@@ -65,6 +67,11 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
         NOT_LOOKED_THROUGH,
         /** The body is looked through, and another camera on it placed the frame. */
         ANOTHER_CAMERA,
+        /**
+         * The body is looked through, in the perspective this camera is not for: the one for this perspective is in
+         * charge, and this one waits for F5 (doc 67). Not a mistake, unlike {@link #ANOTHER_CAMERA}.
+         */
+        OTHER_PERSPECTIVE,
         /** The body is looked through, and no camera of ours placed the frame — switched off, or no frame yet. */
         NOT_PLACED,
         IN_CHARGE
@@ -142,6 +149,11 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
         if (minecraft.getCameraEntity() != body) {
             return Seen.only(Standing.NOT_LOOKED_THROUGH, "");
         }
+        if (!camera.perspective.matches(ESCameraDriver.perspective())) {
+            return Seen.only(
+                    Standing.OTHER_PERSPECTIVE,
+                    camera.perspective == PerspectiveFilter.FIRST_PERSON ? "first person" : "third person");
+        }
         CameraComponent placed = ESCameraDriver.placedCamera();
         if (placed != null && placed != camera) {
             return Seen.only(Standing.ANOTHER_CAMERA, DebugNames.path(placed));
@@ -180,7 +192,7 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
     public static void brief(Seen seen, List<DebugLine> into) {
         switch (seen.standing()) {
             case NOT_LOOKED_THROUGH -> {}
-            case ANOTHER_CAMERA, NOT_PLACED -> into.add(standing(seen));
+            case ANOTHER_CAMERA, OTHER_PERSPECTIVE, NOT_PLACED -> into.add(standing(seen));
             case IN_CHARGE ->
                 into.add(new DebugLine(
                         "  in charge  " + perspective(seen)
@@ -197,6 +209,7 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
             // ESCameraDriver takes the first camera on the body and nothing else says the second is ignored
             case ANOTHER_CAMERA ->
                 new DebugLine("  ignored: another camera on this body is in charge — " + seen.other(), BAD);
+            case OTHER_PERSPECTIVE -> new DebugLine("  for " + seen.other() + ": not used in this perspective", DIM);
             case NOT_PLACED -> new DebugLine("  looked through, but no camera of ours placed this frame", DIM);
             case IN_CHARGE -> throw new IllegalStateException("the camera in charge says more than its standing");
         };

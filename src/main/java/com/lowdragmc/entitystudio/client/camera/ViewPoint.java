@@ -19,7 +19,8 @@ import org.joml.Vector3f;
  *   <li>{@code CameraMixin} on {@code setPosition}, in {@code Camera.setup}, takes {@link #x} {@link #y} {@link #z};
  *   <li>{@code CameraMixin} on the pull-back and the turn-round, after that, takes {@link #armPlaced}: an arm of ours
  *       reached back already, so vanilla's is skipped; with no arm they run, and third person is vanilla's;
- *   <li>{@code ViewportEvent.ComputeFov}, in {@code GameRenderer.getFov} after setup, takes {@link #fov}.
+ *   <li>{@code ViewportEvent.ComputeFov}, in {@code GameRenderer.getFov} after setup, takes {@link #fov} for the
+ *       level and {@link #firstPersonFov} for the hands' own pass.
  * </ul>
  *
  * <p>The arm is placed here rather than left to vanilla's {@code move(-zoom, dy, dx)}: that pulls back along the lens,
@@ -37,6 +38,7 @@ public final class ViewPoint {
     private final CameraView view = new CameraView();
     private final Vector3f angles = new Vector3f();
     private boolean armPlaced;
+    private float firstPersonFov;
 
     /**
      * Places the rig for {@code viewer} and keeps what vanilla needs from it.
@@ -47,6 +49,7 @@ public final class ViewPoint {
     void computeFrom(CameraComponent camera, @Nullable SpringArmComponent arm, Camera vanilla, CameraViewer viewer) {
         camera.view(viewer, view);
         armPlaced = arm != null;
+        firstPersonFov = camera.firstPersonFov;
         // vanilla builds its rotation from three angles and CameraMixin turns it by the body's frame
         // afterwards, so the angles are the lens with that frame taken back off
         CameraView.lensAngles(view.rotation, viewer.frame, angles);
@@ -90,6 +93,11 @@ public final class ViewPoint {
     /** Degrees, or 0 to leave the player's own field of view alone. */
     public float fov() {
         return view.fov;
+    }
+
+    /** The hands' pass: degrees, or 0 to leave Minecraft's 70 alone. */
+    public float firstPersonFov() {
+        return firstPersonFov;
     }
 
     /**

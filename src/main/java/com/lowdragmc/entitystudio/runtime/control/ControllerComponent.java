@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -203,12 +202,13 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * The turn, its pitch limited by this prefab's camera: the camera's opinion, not the controller's, as Unreal's
+     * The turn, its pitch limited by this prefab's camera — on a client the one looked through in its perspective
+     * ({@link CameraComponent#onThisSide}): the camera's opinion, not the controller's, as Unreal's
      * {@code ProcessViewRotation} inside {@code UpdateRotation}. The arithmetic is
      * {@link CameraComponent#allowedPitchDelta}, where a test can reach it.
      */
     static void turn(Entity host, float yaw, float pitch) {
-        CameraComponent camera = ESEntityRuntime.find(host, CameraComponent.class);
+        CameraComponent camera = CameraComponent.onThisSide(host);
         host.turn(yaw, camera == null ? pitch : camera.allowedPitchDelta(host.getXRot(), pitch));
     }
 

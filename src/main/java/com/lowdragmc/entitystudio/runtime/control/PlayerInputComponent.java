@@ -249,7 +249,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
 
     /**
      * Which way to ask the body to face — the orientation block of Unreal's {@code OnProduceInput}, chosen by
-     * {@link #orientRotationToMovement} and {@link #maintainLastInputOrientation}. Override to face some other way (a
+     * {@link #orientsToMovementNow()} and {@link #maintainLastInputOrientation}. Override to face some other way (a
      * lock-on, a vehicle facing its velocity), writing with {@link MoveIntentBuilder#orientTo} and its siblings.
      *
      * <p>{@link MoveIntentBuilder#orientationDecided()} is true when a script's Orientation Intent already spoke this
@@ -257,7 +257,23 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * {@link #onSteeringInterrupted}, as the default's ({@link OrientationPolicy}) does.
      */
     protected void produceOrientation(MoveIntentBuilder out) {
-        orientation.apply(out, orientRotationToMovement, maintainLastInputOrientation);
+        orientation.apply(out, orientsToMovementNow(), maintainLastInputOrientation);
+    }
+
+    /**
+     * Whether the body faces the way it moves right now: {@link #orientRotationToMovementFirstPerson} while this
+     * machine looks through first person, {@link #orientRotationToMovement} otherwise.
+     *
+     * <p>Decided where the request is made, and the request carries the answer: the server and every replay see the
+     * facing, never the perspective, so the player's F5 needs no wire and cannot make the two ends disagree. A request
+     * a server makes itself (a script steering through {@link #externalIntent()}) is third person's: a server has no
+     * perspective, and in single player the holder the perspective is read from is the host's, shared by both threads.
+     */
+    public boolean orientsToMovementNow() {
+        Entity host = hostEntity();
+        boolean onAServer = host != null && !host.level().isClientSide();
+        boolean firstPerson = !onAServer && ActionSource.viewPerspective().isFirstPerson();
+        return firstPerson ? orientRotationToMovementFirstPerson : orientRotationToMovement;
     }
 
     /**
@@ -280,7 +296,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     // ---- facing: Unreal's two flags, on the producer where Unreal has them ----
 
     /**
-     * Face the way you move, or else face where the camera looks while moving.
+     * Face the way you move, or else face where the camera looks while moving. In third person, and wherever there is
+     * no camera; first person has a setting of its own.
      *
      * <p>Only decides where the body is asked to face. How fast it gets there is the mode's
      * turn rate or turn generator, and the Leashed To Look generator is what makes "face the camera"
@@ -303,6 +320,27 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             category = "es_input",
             keywords = {"orient rotation to movement", "strafe", "aim"})
     private boolean orientRotationToMovement = true;
+
+    /**
+     * The same choice while the player looks through first person. Off by default: looking out of the body's eyes, it
+     * faces where they look as it moves, so a body or arms drawn for first person stay in front of the camera when
+     * stepping sideways.
+     *
+     * @implNote Unreal's first-person template leaves its character turning with the view (ACharacter's
+     * {@code bUseControllerRotationYaw}), where the third-person template orients to movement; they are two
+     * characters there, as Unreal has no perspective to switch. Here it is one body the player switches with F5, so
+     * the producer keeps an answer for each.
+     */
+    @Configurable(
+            name = "es.player_input.orient_to_movement_first_person",
+            tips = "es.player_input.orient_to_movement_first_person.tips")
+    @ScriptProperty(
+            name = "orientToMovementFirstPerson",
+            getter = "orientRotationToMovementFirstPerson",
+            setter = "setOrientRotationToMovementFirstPerson",
+            category = "es_input",
+            keywords = {"orient rotation to movement", "first person", "strafe"})
+    private boolean orientRotationToMovementFirstPerson = false;
 
     /**
      * Keep turning toward the last direction after the push stops, so a quick tap or stick flick still
@@ -369,6 +407,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
 
     public void setOrientRotationToMovement(boolean orientRotationToMovement) {
         this.orientRotationToMovement = orientRotationToMovement;
+    }
+
+    public boolean orientRotationToMovementFirstPerson() {
+        return orientRotationToMovementFirstPerson;
+    }
+
+    public void setOrientRotationToMovementFirstPerson(boolean orientRotationToMovementFirstPerson) {
+        this.orientRotationToMovementFirstPerson = orientRotationToMovementFirstPerson;
     }
 
     public boolean maintainLastInputOrientation() {

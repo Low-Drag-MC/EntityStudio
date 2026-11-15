@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.gui.editor.view.ScenePreview;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -15,6 +16,7 @@ import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector2f;
 
@@ -70,9 +72,15 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
 
     @Override
     public UIElement create(CameraComponent camera, ESObject owner, OverlayContext context) {
-        boolean[] firstPerson = {false};
+        // the switch's own state, for a camera that serves both perspectives; one for a single perspective shows it
+        boolean[] chosen = {false};
+        BooleanSupplier firstPerson = () -> switch (camera.perspective) {
+            case FIRST_PERSON -> true;
+            case THIRD_PERSON -> false;
+            case ANY -> chosen[0];
+        };
         CameraView view = new CameraView();
-        ScenePreview picture = new ScenePreview(context, () -> camera.restView(!firstPerson[0], view));
+        ScenePreview picture = new ScenePreview(context, () -> camera.restView(!firstPerson.getAsBoolean(), view));
         picture.setId(PREVIEW_ID);
         // Opaque: the preview's level has no sky, and the scene only clears depth, so without a backdrop of its own
         // the picture is drawn over whatever the viewport has behind it
@@ -93,10 +101,11 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         stage.addChild(picture);
 
         Button perspective = new Button();
-        perspective.setText(perspectiveKey(false), true);
+        perspective.setText(perspectiveKey(firstPerson.getAsBoolean()), true);
         perspective.setOnClick(e -> {
-            firstPerson[0] = !firstPerson[0];
-            perspective.setText(perspectiveKey(firstPerson[0]), true);
+            if (camera.perspective == PerspectiveFilter.ANY) {
+                chosen[0] = !chosen[0];
+            }
         });
         perspective.setId(PERSPECTIVE_ID);
         perspective.layout(l -> l.height(FOOTER));
@@ -133,7 +142,15 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         // player, and the picture has to be that window's shape inside this frame
         float[] fitted = {-1f, -1f};
         String[] said = {""};
+        boolean[] shown = {firstPerson.getAsBoolean()};
         Runnable follow = () -> {
+            // the camera's perspective can be changed in the inspector while this is up
+            boolean now = firstPerson.getAsBoolean();
+            if (now != shown[0]) {
+                shown[0] = now;
+                perspective.setText(perspectiveKey(now), true);
+            }
+            perspective.setActive(camera.perspective == PerspectiveFilter.ANY);
             float aspect = ScenePreview.gameAspect();
             float roomWidth = stage.getSizeWidth();
             float roomHeight = stage.getSizeHeight();

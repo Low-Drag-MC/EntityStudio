@@ -25,6 +25,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,24 @@ public final class ESInputRuntime {
 
     /** One per action any pushed context mentions. Survives a rebuild — see {@link #rebuild}. */
     private final Map<String, Bound> actions = new HashMap<>();
+
+    /**
+     * Actions the last rebuild left with no mapping while they were in progress: kept for one more evaluation, fed
+     * nothing, so the press under way ends as Canceled or Completed rather than vanishing. Pressing F5 while a block is
+     * held is the case that matters: the block's context goes, and without this the block never hears its key come up.
+     * Unreal's {@code UEnhancedPlayerInput::NotifyInputActionsUnmapped} (its value reset, evaluated once more).
+     */
+    private final Set<String> unmapped = new HashSet<>();
+
+    /**
+     * Actions that had their last evaluation; dropped at the start of the next one, so what they fired is readable for
+     * the frame it fired in. Unreal drops them at the end of the same {@code ProcessInputStack}, after its delegates
+     * have run; ours are read after {@link #advance} returns.
+     */
+    private final Set<String> retired = new HashSet<>();
+
+    /** What the last rebuild bound. A retired action is only dropped if it is still not among them. */
+    private Set<String> wanted = Set.of();
 
     /** Flattened, priority-masked, with instanced trigger and modifier chains. */
     private List<Live> live = List.of();
@@ -217,6 +236,9 @@ public final class ESInputRuntime {
     public void clear() {
         pushed.clear();
         actions.clear();
+        unmapped.clear();
+        retired.clear();
+        wanted = Set.of();
         liveByBinding.clear();
         heldOver.clear();
         ignoreHeldOnRebuild = true;
@@ -463,6 +485,14 @@ public final class ESInputRuntime {
      */
     public void advance(float deltaSeconds) {
         refreshAssets();
+        if (!retired.isEmpty()) {
+            for (String actionId : retired) {
+                if (!wanted.contains(actionId)) {
+                    actions.remove(actionId);
+                }
+            }
+            retired.clear();
+        }
         if (dirty) {
             rebuild();
         }
@@ -470,7 +500,7 @@ public final class ESInputRuntime {
         // a screen that has just taken the input takes the keys that are down with it — see ClientKeyEdges
         ClientKeyEdges.track();
         boolean withheld = !ClientKeyEdges.gameHasInput();
-        if (live.isEmpty()) {
+        if (live.isEmpty() && unmapped.isEmpty()) {
             ClientKeyEdges.drain();
             return;
         }
@@ -498,9 +528,12 @@ public final class ESInputRuntime {
             bound.runtime().feed(context, binding.triggers(), binding.modifiers(), sample.value(), deltaSeconds);
         }
         context.edges(0, 0);
+        // the unmapped ones too: fed nothing, they fall to None, which is the Canceled or Completed they owe
         for (Bound bound : actions.values()) {
             bound.runtime().endEvaluation(context, deltaSeconds, withheld);
         }
+        retired.addAll(unmapped);
+        unmapped.clear();
         ClientKeyEdges.drain();
     }
 
@@ -649,7 +682,21 @@ public final class ESInputRuntime {
             }
         }
 
-        actions.keySet().retainAll(wantedActions);
+        // An action no longer mapped goes now if it was idle; one in progress gets a last evaluation first (unmapped)
+        for (Iterator<Map.Entry<String, Bound>> it = actions.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Bound> entry = it.next();
+            if (wantedActions.contains(entry.getKey())) {
+                continue;
+            }
+            if (entry.getValue().runtime().instance().state() == TriggerState.NONE) {
+                it.remove();
+            } else {
+                unmapped.add(entry.getKey());
+            }
+        }
+        unmapped.retainAll(actions.keySet());
+        unmapped.removeAll(wantedActions);
+        wanted = Set.copyOf(wantedActions);
         liveByBinding.keySet().removeIf(binding -> !wantedActions.contains(binding.actionId()));
 
         debugContexts = List.copyOf(contextViews);

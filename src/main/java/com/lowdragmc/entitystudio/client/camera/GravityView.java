@@ -90,7 +90,7 @@ public final class GravityView {
             looking.setYRot(looking.getYRot() + twist);
             looking.yRotO += twist;
             // what a lagging arm has eased toward was measured in the old frame too
-            CameraComponent camera = ESEntityRuntime.find(looking, CameraComponent.class);
+            CameraComponent camera = CameraComponent.inCharge(looking, ESCameraDriver.perspective());
             SpringArmComponent arm = camera == null ? null : camera.arm();
             if (arm != null) {
                 arm.twistYaw(twist);

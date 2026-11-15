@@ -17,6 +17,9 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -409,24 +412,62 @@ public class VanillaRulesGameTest {
      * The hurt tilt is the struck body's camera's to say (the user's ruling: not the ability system's) — whatever
      * struck it: Minecraft's whole for a body with no camera of ours, its camera's number for one with. What
      * the client's tilt is scaled by (GameRendererMixin).
+     *
+     * <p>Of the camera the body is looked through in the perspective asked about (doc 67): one worn for third person
+     * says nothing in first, and the first-person one does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theHurtTiltIsTheStruckBodysCameraToSay(GameTestHelper helper) {
         Fixture f = body(helper);
+        ViewPerspective behind = ViewPerspective.THIRD_PERSON_BACK;
         assertEq(
                 helper,
                 "a body with nothing of ours: Minecraft's tilt",
                 1f,
-                CameraComponent.hurtTiltOf(f.attacker()),
+                CameraComponent.hurtTiltOf(f.attacker(), behind),
                 0f);
-        assertEq(helper, "a body with no camera: Minecraft's tilt", 1f, CameraComponent.hurtTiltOf(f.body()), 0f);
+        assertEq(
+                helper,
+                "a body with no camera: Minecraft's tilt",
+                1f,
+                CameraComponent.hurtTiltOf(f.body(), behind),
+                0f);
         var camera = new CameraComponent();
         camera.hurtTilt = 0f;
         f.system().owner().addComponent(camera);
-        assertEq(helper, "⭐ its camera's: none", 0f, CameraComponent.hurtTiltOf(f.body()), 0f);
+        assertEq(helper, "⭐ its camera's: none", 0f, CameraComponent.hurtTiltOf(f.body(), behind), 0f);
         camera.hurtTilt = 2f;
-        assertEq(helper, "⭐ and twice Minecraft's", 2f, CameraComponent.hurtTiltOf(f.body()), 0f);
+        assertEq(helper, "⭐ and twice Minecraft's", 2f, CameraComponent.hurtTiltOf(f.body(), behind), 0f);
+
+        camera.perspective = PerspectiveFilter.THIRD_PERSON;
+        ViewPerspective inside = ViewPerspective.FIRST_PERSON;
+        assertEq(
+                helper,
+                "a third-person camera says nothing in first person: Minecraft's tilt",
+                1f,
+                CameraComponent.hurtTiltOf(f.body(), inside),
+                0f);
+        // on an object of its own, as a head's camera is: one camera to an object
+        var firstPerson = new CameraComponent();
+        firstPerson.perspective = PerspectiveFilter.FIRST_PERSON;
+        firstPerson.hurtTilt = 0.5f;
+        var head = new ESObject("Head");
+        f.system().owner().addChild(head);
+        head.addComponent(firstPerson);
+        assertEq(helper, "⭐ the first-person one does", 0.5f, CameraComponent.hurtTiltOf(f.body(), inside), 0f);
+        assertEq(
+                helper,
+                "⭐ and behind the body it is still the other",
+                2f,
+                CameraComponent.hurtTiltOf(f.body(), behind),
+                0f);
+        assertEq(
+                helper,
+                "with no camera on this side only a camera for any perspective answers",
+                1f,
+                CameraComponent.hurtTiltOf(f.body(), ViewPerspective.NONE),
+                0f);
         helper.succeed();
     }
 

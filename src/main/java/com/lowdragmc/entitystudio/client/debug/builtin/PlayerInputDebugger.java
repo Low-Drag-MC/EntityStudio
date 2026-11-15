@@ -152,7 +152,8 @@ public final class PlayerInputDebugger implements ComponentDebugger<PlayerInputC
                 input.inputListenerCount(),
                 input.lastProducedTick(),
                 input.steeringInterrupted(),
-                input.orientRotationToMovement(),
+                // the flag in force for this client's perspective, which is what the body is doing
+                input.orientsToMovementNow(),
                 input.maintainLastInputOrientation(),
                 input.useBaseRelativeMovement());
     }

@@ -639,6 +639,73 @@ class ESInputRuntimeTest {
         assertEquals(ViewPerspective.THIRD_PERSON_FRONT, ESClientInput.perspectiveOf(CameraType.THIRD_PERSON_FRONT));
     }
 
+    /**
+     * Pressing F5 while an action is under way ends it rather than dropping it: a block held behind the shoulder hears
+     * Completed when its context stops being live, and a hold still on its way hears Canceled — Unreal's
+     * {@code NotifyInputActionsUnmapped}. Dropped silently, a block whose release is its Completed would stay up for
+     * ever, and nothing in the asset would explain why.
+     *
+     * <p>Then it is gone: the frame after, the action is not evaluated any more and reads as idle; and an action that
+     * comes back before its last evaluation keeps going rather than being dropped behind the runtime's back.
+     */
+    @Test
+    void anActionUnderWayWhenItsContextGoesEndsRatherThanVanishing() {
+        library.action(DISMOUNT, new InputActionDef());
+        library.action(PRONE, new InputActionDef());
+        library.context(
+                MOUNTED,
+                new InputContextDef()
+                        .perspective(PerspectiveFilter.THIRD_PERSON)
+                        .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT)))
+                        .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
+        ClientKeys.hold(SPACE, 0f);
+        ClientKeys.hold(C, 0f);
+        runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
+        runtime.push(MOUNTED);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(C, 1f);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "held: triggering");
+        assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(), "0.05 s of a 0.22 s hold: on its way");
+
+        runtime.perspective(ViewPerspective.FIRST_PERSON);
+        runtime.advance(TICK);
+        assertEquals(
+                TriggerEvent.COMPLETED,
+                runtime.state(DISMOUNT).event(),
+                "the context went with the key still down: what was triggering completes");
+        assertEquals(TriggerEvent.CANCELED, runtime.state(PRONE).event(), "and what was on its way is canceled");
+
+        runtime.advance(TICK);
+        assertEquals(TriggerEvent.NONE, runtime.state(DISMOUNT).event(), "said once, then gone");
+        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state());
+        assertFalse(runtime.isActive(), "nothing is bound in first person");
+
+        // back the other way with the key held: the binding is new, so the held key waits to be let go
+        runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(), "a key held over the switch waits");
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "pressed again, it fires");
+
+        // unmapped by one rebuild and mapped again by the next, before its last evaluation: kept, not dropped
+        runtime.perspective(ViewPerspective.FIRST_PERSON);
+        runtime.suppresses(VanillaInteraction.USE_ITEM); // a click gate rebuilds at once
+        runtime.perspective(ViewPerspective.THIRD_PERSON_FRONT);
+        runtime.advance(TICK);
+        runtime.advance(TICK);
+        assertTrue(runtime.isActive(), "still bound behind the body");
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "and its runtime still answers");
+    }
+
     // ---- rebuilding ----
 
     /**

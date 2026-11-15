@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode;
@@ -222,7 +223,7 @@ public class SnowSwordScenario implements UIScenario {
             // ⭐ struck, its camera does not tilt and the sound plays (the user, 10-27) — on the client that draws it
             g.check("⭐ struck, its camera does not tilt, and it sounds as it is", ctx -> {
                 var self = ctx.mc().player;
-                float tilt = CameraComponent.hurtTiltOf(self);
+                float tilt = CameraComponent.hurtTiltOf(self, ESCameraDriver.perspective());
                 float sound = VanillaDamageBridge.factor(self, VanillaRule.HURT_SOUND);
                 ctx.log("its hurt tilt " + tilt + ", its hurt sound " + sound);
                 return tilt == 0f && sound == 1f;

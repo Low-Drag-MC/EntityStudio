@@ -116,8 +116,8 @@ public final class ESClientInput {
                 .perspective(perspectiveOf(Minecraft.getInstance().options.getCameraType()));
     }
 
-    /** Vanilla's three states, as the input layer's three — package-private so a test can check it. */
-    static ViewPerspective perspectiveOf(CameraType type) {
+    /** Vanilla's three states, as the input layer's three; the camera driver asks the same question. */
+    public static ViewPerspective perspectiveOf(CameraType type) {
         return switch (type) {
             case FIRST_PERSON -> ViewPerspective.FIRST_PERSON;
             case THIRD_PERSON_BACK -> ViewPerspective.THIRD_PERSON_BACK;
