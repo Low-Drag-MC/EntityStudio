@@ -372,7 +372,7 @@ public final class NavPathSmoother {
                 if (cell == 0L || !crossable(cell, swim)) {
                     return NONE;
                 }
-                int area = NavPathfinder.areaFor(lastSection, lastIndex, agent.height16());
+                int area = NavPathfinder.areaFor(lastSection, lastIndex, agent.height16(), this.areaCost);
                 // walking the bottom, as the search has it (NavPathfinder#situations): the bottom's area unless the
                 // ground is dearer — a walk line crosses only water the body does not swim
                 boolean bottom = !swim && NavPathfinder.waterState(cell, agent) != NavPathfinder.DRY;
@@ -467,7 +467,7 @@ public final class NavPathSmoother {
                         || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)) {
                     return NONE;
                 }
-                area = NavPathfinder.hazardArea(coverSection[i], coverIndex[i], below, below + height);
+                area = NavPathfinder.hazardArea(coverSection[i], coverIndex[i], below, below + height, this.areaCost);
                 if (area < 0) {
                     continue;
                 }
@@ -476,7 +476,7 @@ public final class NavPathSmoother {
                 if (!crossable(cell, false)) {
                     return NONE;
                 }
-                area = NavPathfinder.areaFor(coverSection[i], coverIndex[i], below + height);
+                area = NavPathfinder.areaFor(coverSection[i], coverIndex[i], below + height, this.areaCost);
                 bottom = NavPathfinder.waterState(cell, agent) != NavPathfinder.DRY;
                 slow = NavPathfinder.slowFor(coverSection[i], coverIndex[i], below + height);
             }

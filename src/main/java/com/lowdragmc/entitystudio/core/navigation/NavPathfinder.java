@@ -935,7 +935,7 @@ public final class NavPathfinder {
         public float perBlock(NavSection section, int region) {
             int i = section.regions().first(region);
             long cell = section.cell(i);
-            float multiplier = areaCost[situated(areaFor(section, i, agent.height16()), situations(cell))];
+            float multiplier = areaCost[situated(areaFor(section, i, agent.height16(), areaCost), situations(cell))];
             if (multiplier < 0f) {
                 return -1f;
             }
@@ -958,8 +958,8 @@ public final class NavPathfinder {
             long cell = section.cell(i);
             int from = fromSection.regions().first(fromRegion);
             long fromCell = fromSection.cell(from);
-            int ground = areaFor(section, i, height);
-            float total = ground != areaFor(fromSection, from, height) ? areaEntering[ground] : 0f;
+            int ground = areaFor(section, i, height, areaCost);
+            float total = ground != areaFor(fromSection, from, height, areaCost) ? areaEntering[ground] : 0f;
             int entered = situations(cell) & ~situations(fromCell);
             if ((entered & IN_DOORWAY) != 0) {
                 total += areaEntering[DOORWAY_AREA];
@@ -3699,7 +3699,7 @@ public final class NavPathfinder {
                 }
                 if (floor < top - step) {
                     // hung over: only what hangs up in the body counts
-                    int over = hazardArea(section, i, top - floor, top - floor + height);
+                    int over = hazardArea(section, i, top - floor, top - floor + height, search.areaCost);
                     if (over >= 0) {
                         area = search.worse(area, over);
                         slow = Math.max(slow, hazardSlow(section, i, top - floor, top - floor + height));
@@ -3722,7 +3722,7 @@ public final class NavPathfinder {
                     inWater |= water != DRY;
                 }
                 ground &= water == DRY && !NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD | NavCell.GATE);
-                area = search.worse(area, areaFor(section, i, top - floor + height));
+                area = search.worse(area, areaFor(section, i, top - floor + height, search.areaCost));
                 slow = Math.max(slow, slowFor(section, i, top - floor + height));
             }
             if (floating != 0 && wet != footing) {
@@ -3755,7 +3755,7 @@ public final class NavPathfinder {
                 int i = node[n] & 0xFFF;
                 int floor = search.floorOf(node[n]);
                 int low = floor >= top - step ? 0 : top - floor;
-                int over = hazardArea(section, i, low, high - floor);
+                int over = hazardArea(section, i, low, high - floor, search.areaCost);
                 if (over >= 0) {
                     passArea = search.worse(passArea, over);
                     passSlow = Math.max(passSlow, hazardSlow(section, i, low, high - floor));
@@ -3936,14 +3936,19 @@ public final class NavPathfinder {
      * The ground of cell {@code i} of {@code section} for a body standing on it and reaching {@code reach} sixteenths
      * above its floor: the cell's own, or what hangs over its floor ({@link NavSection#hazard}) where the body reaches
      * it — a cobweb at a man's head, which a chicken walks under; anything in the shaft a body falls down — whichever
-     * is worse.
+     * is worse. Worse first by {@code cost}, the filter's per area: any of them it keeps the body off is the ground, so
+     * the filter has its say on everything the body touches — fire at its knees does not hide the cobweb at its chest
+     * from a filter keeping it off cobwebs. Then by priority.
      */
-    static int areaFor(NavSection section, int i, int reach) {
+    static int areaFor(NavSection section, int i, int reach, float[] cost) {
         int area = NavCell.area(section.cell(i));
-        int over = hazardArea(section, i, 0, reach);
+        if (cost[area] < 0f) {
+            return area;
+        }
+        int over = hazardArea(section, i, 0, reach, cost);
         if (over >= 0) {
             int[] ranks = NavAreas.priorities();
-            if (NavAreas.priority(ranks, over) > NavAreas.priority(ranks, area)) {
+            if (cost[over] < 0f || NavAreas.priority(ranks, over) > NavAreas.priority(ranks, area)) {
                 area = over;
             }
         }
@@ -3958,15 +3963,19 @@ public final class NavPathfinder {
     /**
      * The worst of what hangs over cell {@code i}'s floor in the body's way from {@code low} up to {@code high}
      * sixteenths above that floor — each thing a block's, from its height up a block — or −1 for nothing: what a body
-     * standing on the floor reaches from 0, and one held up over it by something else only from where it is.
+     * standing on the floor reaches from 0, and one held up over it by something else only from where it is. Worst as
+     * {@link #areaFor} has it: one {@code cost} keeps the body off first, then by priority.
      */
-    static int hazardArea(NavSection section, int i, int low, int high) {
+    static int hazardArea(NavSection section, int i, int low, int high, float[] cost) {
         int area = -1;
         int[] ranks = null;
         for (int k = 0, n = section.hazardCount(i); k < n; k++) {
             int hazard = section.hazard(i, k);
             if (inTheWay(hazard, low, high)) {
                 int over = NavCell.hazardArea(hazard);
+                if (cost[over] < 0f) {
+                    return over;
+                }
                 if (area < 0) {
                     area = over;
                 } else {
@@ -3998,7 +4007,7 @@ public final class NavPathfinder {
     }
 
     private int areaOf(int node, int reach) {
-        return areaFor(sectionOf(node), node & 0xFFF, reach);
+        return areaFor(sectionOf(node), node & 0xFFF, reach, areaCost);
     }
 
     private int slowOf(int node, int reach) {

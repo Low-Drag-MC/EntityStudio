@@ -1708,6 +1708,61 @@ class NavPathfinderTest {
     }
 
     @Test
+    void aFiltersSayGoesForEverythingTheBodyTouches() {
+        long cobweb = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
+        long fire = NavBlockInfo.of(NavBlockInfo.BURNING, 0, 0);
+        NavQueryFilter noWebs =
+                NavQueryFilter.defaults().toBuilder().exclude(NavAreas.COBWEB).build();
+        NavAgent tall = NavAgent.HUMANOID.withSize(0.8f, 3.1f);
+        // the only way on a gap in a wall: fire at the knees there, a cobweb at the chest — fire ranks above a cobweb,
+        // and was the ground there; a filter kept off cobwebs is kept off this one all the same
+        NavTestWorld gap = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 5, 40, STONE)
+                .fill(5, 1, 0, 5, 5, 0, 0L)
+                .set(5, 2, 0, fire)
+                .set(5, 3, 0, cobweb);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(gap, tall, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "through the fire and the web, at the fire's price");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(gap, tall, noWebs, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "the web over the fire keeps out a body kept off webs");
+        assertTrue(
+                new NavPathSmoother()
+                        .raycast(gap, tall, noWebs, 0.5, 1.0, 0.5, 10.5, 0.5)
+                        .hit(),
+                "and stops its straight walk");
+        // the web on the floor itself, under the fire
+        NavTestWorld underfoot = new NavTestWorld()
+                .ground()
+                .fill(5, 1, -8, 5, 5, 40, STONE)
+                .fill(5, 1, 0, 5, 5, 0, 0L)
+                .set(5, 1, 0, cobweb)
+                .set(5, 2, 0, fire);
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(underfoot, tall, noWebs, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "the web it stands in counts under the fire over it too");
+        // a wide body hung over a trench: fire and a web both in it over the trench
+        NavTestWorld trench = new NavTestWorld()
+                .fill(-8, 0, -8, 40, 3, 40, STONE)
+                .fill(5, 1, -8, 5, 3, 40, 0L)
+                .fill(5, 4, -8, 5, 4, 40, fire)
+                .fill(5, 5, -8, 5, 5, 40, cobweb);
+        assertEquals(
+                NavPathfinder.Status.SUCCESS,
+                find(trench, WIDE, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0).status(),
+                "over the trench through both");
+        assertEquals(
+                NavPathfinder.Status.PARTIAL,
+                find(trench, WIDE, noWebs, 1.0, 4.0, 1.0, 10.0, 4.0, 1.0).status(),
+                "not for one kept off webs");
+    }
+
+    @Test
     void aWideBodyIsAtItsGoalOnlyAtTheGoalsHeight() {
         // a roof a block thick from x = 5 on, its underside a block up: a body under a block tall walks under it, and
         // stands on its edge over the open ground beside it — over the same corner column, two blocks higher
