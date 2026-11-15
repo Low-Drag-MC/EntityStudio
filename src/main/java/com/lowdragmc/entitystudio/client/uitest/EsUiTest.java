@@ -730,10 +730,11 @@ public final class EsUiTest {
     }
 
     /**
-     * Discards every subject in the server's level, for a teardown. ⚠️ Not those near the player: teardowns run in the order
-     * they were added, and {@link #restorePlayerOnTeardown}'s, added first, has already taken the player home — a subject
-     * left where the scenario was stays in its chunk, out of the next scenario's {@code /es clear}, and comes back as
-     * that scenario's subject when a later one goes there.
+     * Discards every subject loaded in the server's level, for a teardown. ⚠️ Register it before
+     * {@link #restorePlayerOnTeardown}: teardowns run in the order they were added, and once the player is home a subject
+     * left where the scenario was may already be in an unloaded chunk — out of reach of this and of the next scenario's
+     * {@code /es clear}, it comes back as a later scenario's subject when one goes there (an {@code es_sword} waiting on
+     * a barrel's blueprint).
      */
     public static void discardAllSubjects(ServerContext sc) {
         List<Entity> subjects = new ArrayList<>();

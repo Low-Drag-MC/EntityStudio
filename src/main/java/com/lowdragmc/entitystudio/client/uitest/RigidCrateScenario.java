@@ -47,6 +47,8 @@ public class RigidCrateScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
+        // before the player is taken home: a barrel left behind in an unloaded chunk is a later scenario's subject
+        s.teardownServer("discard the barrel", EsUiTest::discardAllSubjects);
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         s.step(
@@ -145,7 +147,6 @@ public class RigidCrateScenario implements UIScenario {
                 HeldKeys.release(ctx.mc().player);
             }
         });
-        s.teardownServer("discard the barrel", EsUiTest::discardAllSubjects);
     }
 
     @Nullable

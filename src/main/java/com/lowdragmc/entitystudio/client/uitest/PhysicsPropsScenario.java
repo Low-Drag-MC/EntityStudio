@@ -51,6 +51,11 @@ public class PhysicsPropsScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
+        // before the player is taken home: a prop left behind in an unloaded chunk is a later scenario's subject
+        s.teardownServer("discard the props, take the character off", sc -> {
+            EsUiTest.discardAllSubjects(sc);
+            command(sc, "es unmount @s " + EsMpFixtures.MOUNT);
+        });
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         s.step("the example's props, and a character to walk as", ctx -> {
@@ -192,10 +197,6 @@ public class PhysicsPropsScenario implements UIScenario {
             if (ctx.mc().player != null) {
                 HeldKeys.release(ctx.mc().player);
             }
-        });
-        s.teardownServer("discard the props, take the character off", sc -> {
-            EsUiTest.discardAllSubjects(sc);
-            command(sc, "es unmount @s " + EsMpFixtures.MOUNT);
         });
     }
 

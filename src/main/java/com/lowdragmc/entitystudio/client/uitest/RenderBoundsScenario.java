@@ -69,6 +69,8 @@ public class RenderBoundsScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
+        // before the player is taken home: a prop left behind in an unloaded chunk is a later scenario's subject
+        s.teardownServer("the prop gone", EsUiTest::discardAllSubjects);
         EsUiTest.restorePlayerOnTeardown(s);
         s.step(
                 "a prop of two blocks ten apart",
@@ -272,7 +274,6 @@ public class RenderBoundsScenario implements UIScenario {
             }
         });
         s.teardownServer("the pig gone", sc -> command(sc, "kill @e[tag=" + PIG_TAG + "]"));
-        s.teardownServer("the prop gone", EsUiTest::discardAllSubjects);
     }
 
     private static final String HAT = "es.render_bounds.hat";
