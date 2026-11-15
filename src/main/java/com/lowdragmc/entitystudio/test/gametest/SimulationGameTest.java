@@ -1580,6 +1580,9 @@ public final class SimulationGameTest {
         Vec3 stood = player.position();
         BlockPos marker = helper.absolutePos(new BlockPos(2, 2, 2));
         helper.setBlock(new BlockPos(2, 2, 2), Blocks.DIAMOND_BLOCK);
+        // stood on something: put in the air, the world's pig fell for the ticks it ran before its copy was looked
+        // at, and the two were compared a few hundredths apart
+        helper.setBlock(new BlockPos(3, 1, 3), Blocks.STONE);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
         SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLAY, SimulationStage.WORLD);
         Entity[] copy = new Entity[1];
