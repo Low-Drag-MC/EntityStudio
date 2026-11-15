@@ -10,6 +10,13 @@ import com.lowdragmc.entitystudio.testsupport.AssetsDir;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -115,6 +122,57 @@ class AssetFileTest {
             assertNull(cache.get("es:attack"), "and so is one that names no file at all");
             assertEquals(3, decodes[0], "neither of which reached the decoder");
         } finally {
+            AssetsDir.restore();
+        }
+    }
+
+    /** A file put back to an older version — an older timestamp — is read again, not mistaken for the newer one. */
+    @Test
+    void aFileRolledBackIsReadAgain(@TempDir Path assets) {
+        AssetsDir.pointAt(assets);
+        try {
+            String ref = ref("Attack.es_montage.nbt");
+            File file = AssetFile.fileFor(ref);
+            assertNotNull(file);
+            AssetFile.write(file, TYPE, data("newer"));
+            AssetFile.Cache<String> cache = new AssetFile.Cache<>(TYPE, tag -> tag.getString("value"));
+            assertEquals("newer", cache.get(ref));
+
+            long newer = file.lastModified();
+            AssetFile.write(file, TYPE, data("older"));
+            assertTrue(file.setLastModified(newer - 60_000L));
+            assertEquals("older", cache.get(ref));
+        } finally {
+            AssetsDir.restore();
+        }
+    }
+
+    /** Readers racing for one file are handed one object. */
+    @Test
+    void readersAtOnceGetOneValue(@TempDir Path assets) throws Exception {
+        AssetsDir.pointAt(assets);
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            String ref = ref("Attack.es_montage.nbt");
+            File file = AssetFile.fileFor(ref);
+            assertNotNull(file);
+            AssetFile.write(file, TYPE, data("one"));
+            AssetFile.Cache<String> cache = new AssetFile.Cache<>(TYPE, tag -> new String(tag.getString("value")));
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<String>> read = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                read.add(pool.submit(() -> {
+                    start.await();
+                    return cache.get(ref);
+                }));
+            }
+            start.countDown();
+            String first = read.getFirst().get(10, TimeUnit.SECONDS);
+            for (Future<String> each : read) {
+                assertSame(first, each.get(10, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
             AssetsDir.restore();
         }
     }

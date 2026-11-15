@@ -145,10 +145,10 @@ public final class AssetFile {
      * Decoded assets by reference, re-read when the file's timestamp moves — so an edit saved
      * while an integrated server runs is picked up, and a crowd of a thousand reads one file once.
      *
-     * <p>The timestamp is looked at no more often than once a tick per asset ({@link #RECHECK_NANOS}), unless this
-     * process wrote an asset file since ({@link #write}): every script component asks for its graph every tick, which
-     * was two file stats per component per tick. Safe from any thread, and a file is read outside any lock, so a preload
-     * reading a large clip on a worker holds up nobody else's lookups.
+     * <p>The timestamp is looked at no more often than once a tick per asset ({@link #RECHECK_NANOS}): every script
+     * component asks for its graph every tick, which was two file stats per component per tick. A file written through
+     * {@link #write} is seen at once; one saved some other way (the editor's library) within the tick. Safe from any
+     * thread, and a file is read outside any lock, so a preload reading a large clip on a worker holds up nobody else.
      */
     public static final class Cache<T> {
         private static final long RECHECK_NANOS = 50_000_000L;
@@ -197,8 +197,13 @@ public final class AssetFile {
                 return null;
             }
             Entry<T> mine = new Entry<>(modified, asset, now, writes);
-            // another thread that read the same version first keeps its value: one asset, one instance
-            return parsed.compute(ref, (key, was) -> was != null && was.modified() == modified ? was : mine)
+            // one asset, one instance: another thread that read the same version keeps its value, and one that looked
+            // at the file after this one did read what is there now
+            return parsed.compute(
+                            ref,
+                            (key, was) -> was != null && (was.modified() == modified || was.checkedAt() - now > 0)
+                                    ? was
+                                    : mine)
                     .asset();
         }
 

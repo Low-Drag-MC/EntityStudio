@@ -42,7 +42,6 @@ public final class ClientPreloads {
         Preloads.object(PlaysPhotonFx.class, (notify, context) -> context.fx(notify.fx()));
         Preloads.object(PhotonFxPlayerComponent.class, (player, context) -> context.fx(player.fx()));
 
-        // the buffers, uploaded once per mesh and shared by everything drawing it
         Preloads.kind(ESAssetKinds.MESH, (mesh, ref, context) -> {
             if (context.clientSide()) {
                 context.onGameThread(() -> MeshRenderCache.get(mesh));
@@ -60,9 +59,9 @@ public final class ClientPreloads {
                 if (texture.isEmpty() || texture.source() != null) {
                     continue; // a source resolves itself where it draws (a player's skin, an atlas)
                 }
-                Runnable upload = ESTextureCache.prefetch(texture.ref());
-                if (upload != null) {
-                    context.onGameThread(upload);
+                ESTextureCache.Prefetched decoded = ESTextureCache.prefetch(texture.ref());
+                if (decoded != null) {
+                    context.onGameThread(decoded::upload, decoded::discard);
                 }
             }
             ShaderDescription shader = data.shader();

@@ -267,7 +267,7 @@ public class EsScriptGraph extends BlueprintGraph {
         return found;
     }
 
-    /** Set once the graph is read for sharing ({@link SharedScriptGraphs}): nothing edits it from then on. */
+    /** Read for sharing ({@link SharedScriptGraphs}): nothing edits it from then on. */
     private volatile boolean shared;
 
     @Nullable
@@ -277,14 +277,13 @@ public class EsScriptGraph extends BlueprintGraph {
         shared = true;
     }
 
-    /** Whether the graph is a shared one ({@link SharedScriptGraphs}), whose shape never changes. */
     public boolean isShared() {
         return shared;
     }
 
     /**
      * What {@code make} works out from the graph — its entries, say — kept with a shared graph, so every runner over it
-     * pays once; made afresh on a graph that may still be edited.
+     * pays once; made afresh on one that may still be edited.
      */
     @SuppressWarnings("unchecked")
     public <T> T derived(Object key, Function<? super EsScriptGraph, T> make) {

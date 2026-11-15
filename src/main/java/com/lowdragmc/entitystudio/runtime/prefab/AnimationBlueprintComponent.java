@@ -2807,10 +2807,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * What the first entity playing this blueprint would build, built ahead (doc 66): the binding every entity with
-     * this blueprint and skeleton shares — the graph compiled, its clips and blend spaces decoded, on whatever thread
-     * walks it — then, on the render thread, that binding cached with its Event Graph. Only the case a crowd shares: a
-     * Java blueprint is built in code, and a preview compiles its own.
+     * Builds ahead the binding a crowd playing this blueprint on this skeleton shares (doc 66): compiled and bound on the
+     * calling thread, cached with its Event Graph on the render thread. A Java blueprint and a preview build their own.
      */
     public void preload(PreloadContext context) {
         String blueprintRef = effectiveBlueprintRef();

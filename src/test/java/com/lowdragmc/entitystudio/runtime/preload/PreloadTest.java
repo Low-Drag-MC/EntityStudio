@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.preload;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -50,13 +52,35 @@ class PreloadTest {
         @ESAssetRef("estest_preload_drawn")
         List<AssetRef> drawn = List.of(AssetRef.of("d1"), AssetRef.EMPTY, AssetRef.of("d2"));
 
+        /** Only a client loads a mesh. */
+        @ESAssetRef(ESAssetKinds.MESH_ID)
+        AssetRef mesh = AssetRef.of("m");
+
         @Override
         public String type() {
             return "estest_preload_naming";
         }
     }
 
+    /** A component whose preload holds something until the game thread takes it, and lets it go if never. */
+    static class Holding extends ESComponent {
+        static final List<String> HAPPENED = Collections.synchronizedList(new ArrayList<>());
+
+        static {
+            Preloads.object(
+                    Holding.class,
+                    (holding, context) ->
+                            context.onGameThread(() -> HAPPENED.add("uploaded"), () -> HAPPENED.add("let go")));
+        }
+
+        @Override
+        public String type() {
+            return "estest_preload_holding";
+        }
+    }
+
     private static final ResourceLocation PREFAB = ResourceLocation.parse("estest:preload/naming");
+    private static final ResourceLocation HOLDING = ResourceLocation.parse("estest:preload/holding");
 
     @BeforeAll
     static void accessors() {
@@ -71,12 +95,23 @@ class PreloadTest {
         ESObject child = new ESObject("child");
         child.addComponent(new Naming());
         root.addChild(child);
+        ESObject holding = new ESObject("holding");
+        holding.addComponent(new Holding());
         return ESAssets.of(
-                AssetSource.of(ESAssetKinds.PREFAB, ref -> PREFAB.toString().equals(ref) ? root : null),
+                AssetSource.of(
+                        ESAssetKinds.PREFAB,
+                        ref -> PREFAB.toString().equals(ref)
+                                ? root
+                                : HOLDING.toString().equals(ref) ? holding : null),
                 new AssetSource() {
                     @Nullable
                     @Override
                     public <T> T find(ESAssetKind<T> kind, String ref) {
+                        if (kind == ESAssetKinds.MESH) {
+                            asked.add(
+                                    "mesh:" + ref + "@" + Thread.currentThread().getName());
+                            return null;
+                        }
                         if (kind != WORD && kind != DRAWN) {
                             return null;
                         }
@@ -152,6 +187,84 @@ class PreloadTest {
         assertTrue(asked.stream().noneMatch(entry -> entry.startsWith("estest_preload_drawn")));
     }
 
+    @Test
+    void aServerNeverAsksForWhatOnlyAClientLoads() {
+        new Preloader(false, this::library, new PreloadLanes.GameLane()).preloadNow(PREFAB);
+        assertTrue(asked.stream().noneMatch(entry -> entry.startsWith("mesh:")), "server: " + asked);
+        new Preloader(true, this::library, new PreloadLanes.GameLane()).preloadNow(PREFAB);
+        assertTrue(asked.stream().anyMatch(entry -> entry.startsWith("mesh:m")), "client: " + asked);
+    }
+
+    @Test
+    void aPrefabPreloadedOrUnderWayIsNotWalkedTwice() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        PreloadHandle first = preloader.preload(PREFAB);
+        assertSame(first, preloader.preload(PREFAB), "under way: the same preload");
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        awaitQueued(lane, 2);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        first.done().get(10, TimeUnit.SECONDS);
+        int walked = asked.size();
+
+        PreloadHandle again = preloader.preload(List.of(PREFAB, PREFAB));
+        assertTrue(again.isDone(), "preloaded this session: nothing to do");
+        assertEquals(walked, asked.size());
+
+        preloader.reloaded();
+        assertFalse(preloader.isPreloaded(PREFAB), "what was loaded was dropped");
+        PreloadHandle afresh = preloader.preload(PREFAB);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        awaitQueued(lane, 2);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        afresh.done().get(10, TimeUnit.SECONDS);
+        assertTrue(asked.size() > walked, "walked again after a reload");
+    }
+
+    @Test
+    void gameThreadWorkNeverRunIsLetGo() throws Exception {
+        Holding.HAPPENED.clear();
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(true, this::library, lane);
+        PreloadHandle handle = preloader.preload(HOLDING);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        awaitQueued(lane, 1);
+        preloader.stopped();
+        handle.done().get(10, TimeUnit.SECONDS);
+        assertEquals(List.of("let go"), Holding.HAPPENED);
+
+        Holding.HAPPENED.clear();
+        preloader.started();
+        PreloadHandle taken = preloader.preload(HOLDING);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        awaitQueued(lane, 1);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        taken.done().get(10, TimeUnit.SECONDS);
+        assertEquals(List.of("uploaded"), Holding.HAPPENED);
+    }
+
+    @Test
+    void aPrefabThatIsNotThereIsNotPreloaded() throws Exception {
+        PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
+        Preloader preloader = new Preloader(false, this::library, lane);
+        ResourceLocation missing = ResourceLocation.parse("estest:preload/missing");
+        PreloadHandle handle = preloader.preload(missing);
+        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        handle.done().get(10, TimeUnit.SECONDS);
+        assertFalse(preloader.isPreloaded(missing));
+        preloader.preloadNow(missing);
+        assertFalse(preloader.isPreloaded(missing));
+    }
+
+    @Test
+    void preloadNowIsForTheSidesOwnThread() throws Exception {
+        Preloader preloader = new Preloader(false, this::library, new PreloadLanes.GameLane());
+        Thread game = new Thread(preloader::started);
+        game.start();
+        game.join();
+        assertThrows(IllegalStateException.class, () -> preloader.preloadNow(PREFAB));
+    }
+
     private static void awaitQueued(PreloadLanes.GameLane lane, int jobs) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (lane.pending() < jobs && System.nanoTime() < deadline) {
@@ -204,7 +317,7 @@ class PreloadTest {
             public void script(@Nullable CompoundTag graph, Supplier<? extends EsScriptGraph> type) {}
 
             @Override
-            public void onGameThread(Runnable job) {}
+            public void onGameThread(Runnable job, Runnable dropped) {}
         };
         // a node's constants, a subgraph's, and a blackboard variable's default
         CompoundTag graph = new CompoundTag();

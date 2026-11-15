@@ -502,7 +502,13 @@ public final class MemberNodes {
         /** The pins {@code param} expands into as the node's choice stands, or null to keep the ones it was saved with. */
         @Nullable
         final List<PinExpansion.Pin> expanded(PinExpansion<?> expansion, MemberParam param) {
-            return expansion.pins(optionValue(param.name(), Object.class, null));
+            return expansion.pins(choice(param));
+        }
+
+        /** What the node chose for an expanding parameter, as its option holds it. */
+        @Nullable
+        final Object choice(MemberParam param) {
+            return optionValue(param.name(), Object.class, null);
         }
 
         /**
@@ -644,6 +650,39 @@ public final class MemberNodes {
      */
     public static void numberShared(GraphModel model) {
         numberShared(model, new int[1]);
+    }
+
+    /**
+     * What a graph's member nodes chose for their parameters of {@code type} — a Spawn Prefab's class — subgraphs
+     * included. Read off the options, so on the thread the graph is read on.
+     */
+    public static List<Object> choicesFor(GraphModel model, Class<?> type) {
+        List<Object> choices = new ArrayList<>();
+        choicesFor(model, type, choices);
+        return choices;
+    }
+
+    private static void choicesFor(GraphModel model, Class<?> type, List<Object> into) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof MemberNode<?> member
+                    && member.resolve().member() instanceof MemberFunction function) {
+                for (MemberParam param : function.params()) {
+                    if (param.type() == type) {
+                        Object choice = member.choice(param);
+                        if (choice != null) {
+                            into.add(choice);
+                        }
+                    }
+                }
+            }
+        }
+        var subGraphs = model.getLocalSubGraphs();
+        if (subGraphs != null) {
+            for (var sub : subGraphs) {
+                choicesFor(sub, type, into);
+            }
+        }
     }
 
     private static void numberShared(GraphModel model, int[] next) {

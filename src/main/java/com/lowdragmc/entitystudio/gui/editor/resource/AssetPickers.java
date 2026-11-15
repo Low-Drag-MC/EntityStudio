@@ -49,8 +49,8 @@ public final class AssetPickers {
             if (loaded == null) {
                 return load.apply(ref, stored);
             }
-            // once per saved object and reference: an editor tab edits a copy and a save puts a new object in the
-            // library (InputAssetContainer), so the object asked for is never changed under what was made of it
+            // an editor tab edits a copy and a save puts a new object in the library (InputAssetContainer), so the
+            // object asked for is never changed under what was made of it
             Map<String, T> byRef = loaded.get(stored, key -> new ConcurrentHashMap<>());
             T made = byRef.get(ref);
             if (made == null) {

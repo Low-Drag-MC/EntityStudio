@@ -14,10 +14,13 @@ import java.util.concurrent.Executors;
  */
 final class PreloadLanes {
 
+    static volatile Thread workerThread;
+
     static final ExecutorService WORKER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "ES Preload");
         thread.setDaemon(true);
         thread.setPriority(Thread.MIN_PRIORITY + 1);
+        workerThread = thread;
         return thread;
     });
 
@@ -43,16 +46,21 @@ final class PreloadLanes {
             jobs.add(job);
         }
 
+        /** Whether {@code job} was still queued, and is not any more. */
+        boolean remove(Job job) {
+            return jobs.remove(job);
+        }
+
         /** Runs queued work until {@code budgetNanos} is spent — at least one job, so a long one cannot stall the rest. */
         void drain(long budgetNanos) {
             if (jobs.isEmpty()) {
                 return;
             }
-            long deadline = System.nanoTime() + budgetNanos;
+            long start = System.nanoTime();
             Job job;
             while ((job = jobs.poll()) != null) {
                 job.run();
-                if (System.nanoTime() >= deadline) {
+                if (System.nanoTime() - start >= budgetNanos) {
                     break;
                 }
             }

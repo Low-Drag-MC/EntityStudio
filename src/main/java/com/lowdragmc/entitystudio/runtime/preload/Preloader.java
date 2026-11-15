@@ -2,8 +2,10 @@ package com.lowdragmc.entitystudio.runtime.preload;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,6 +14,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One side's preloading: its library, and the game thread that does what only it may (a client's render thread: the
@@ -23,22 +26,24 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class Preloader {
 
-    /** How a client preloads a Photon effect, set by the client ({@code FXHelper.preload}); nothing until then. */
+    /** Photon's preload, installed by the client ({@link #installFx}); common code cannot name Photon. */
     static volatile Function<String, CompletableFuture<?>> fxAsync = fx -> CompletableFuture.completedFuture(null);
-    /** And right now, on the render thread ({@code FXHelper.preloadNow}). */
+
     static volatile Consumer<String> fxNow = fx -> {};
 
     private final boolean client;
     private final Supplier<ESAssets> library;
     private final PreloadLanes.GameLane lane;
     private final Set<ResourceLocation> kept = ConcurrentHashMap.newKeySet();
-    /** Prefabs spawned this session whose later needs were preloaded ({@link #spawned}). */
     private final Set<ResourceLocation> spawned = ConcurrentHashMap.newKeySet();
-    /** Prefabs whose preload has finished this session ({@link #isPreloaded}). */
     private final Set<ResourceLocation> preloaded = ConcurrentHashMap.newKeySet();
+    private final Map<ResourceLocation, PreloadHandle> inFlight = new ConcurrentHashMap<>();
 
     private volatile boolean live;
-    /** Bumped whenever this side goes away or drops what it loaded: what a preload asked for before is then not done. */
+    /** The thread this side's session came up on: its game thread. */
+    @Nullable
+    private volatile Thread gameThread;
+    /** Bumped whenever this side goes away or drops what it loaded: a preload asked for before stops. */
     private final AtomicInteger generation = new AtomicInteger();
 
     Preloader(boolean client, Supplier<ESAssets> library, PreloadLanes.GameLane lane) {
@@ -74,18 +79,41 @@ public final class Preloader {
         return preload(List.of(prefab));
     }
 
-    /** {@link #preload(ResourceLocation)} for several, done once all are. */
+    /**
+     * {@link #preload(ResourceLocation)} for several, done once all are. One already preloaded this session is not
+     * walked again, and one being preloaded is waited for rather than started twice.
+     */
     public PreloadHandle preload(Collection<ResourceLocation> prefabs) {
-        PreloadBatch batch = new PreloadBatch(this, library.get(), false);
-        prefabs.forEach(batch::prefab);
-        batch.seal();
-        List<ResourceLocation> asked = List.copyOf(prefabs);
-        batch.done().thenRun(() -> {
-            if (!batch.stale()) {
-                preloaded.addAll(asked);
+        List<PreloadHandle> parts = new ArrayList<>();
+        List<ResourceLocation> fresh = new ArrayList<>();
+        for (ResourceLocation prefab : prefabs) {
+            if (preloaded.contains(prefab)) {
+                continue;
             }
-        });
-        return new PreloadHandle(batch);
+            PreloadHandle running = inFlight.get(prefab);
+            if (running != null) {
+                parts.add(running);
+            } else if (!fresh.contains(prefab)) {
+                fresh.add(prefab);
+            }
+        }
+        if (!fresh.isEmpty()) {
+            PreloadBatch batch = new PreloadBatch(this, library.get(), false);
+            PreloadHandle handle = new PreloadHandle(batch.done(), batch::loaded);
+            fresh.forEach(prefab -> inFlight.put(prefab, handle));
+            fresh.forEach(batch::prefab);
+            batch.seal();
+            batch.done().thenRun(() -> {
+                if (!batch.stale()) {
+                    fresh.stream().filter(batch.walked()::contains).forEach(preloaded::add);
+                }
+                fresh.forEach(prefab -> inFlight.remove(prefab, handle));
+            });
+            parts.add(handle);
+        }
+        return parts.isEmpty()
+                ? new PreloadHandle(CompletableFuture.completedFuture(null), () -> 0)
+                : PreloadHandle.of(parts);
     }
 
     /** Whether a preload of {@code prefab} on this side has finished, this session. */
@@ -98,7 +126,7 @@ public final class Preloader {
         PreloadBatch batch = new PreloadBatch(this, library.get(), false);
         batch.asset(kind, ref);
         batch.seal();
-        return new PreloadHandle(batch);
+        return new PreloadHandle(batch.done(), batch::loaded);
     }
 
     /**
@@ -106,10 +134,17 @@ public final class Preloader {
      * thread only — behind a loading screen of one's own, say.
      */
     public void preloadNow(ResourceLocation prefab) {
+        Thread game = gameThread;
+        if (game != null && game != Thread.currentThread()) {
+            throw new IllegalStateException(
+                    "preloadNow is for this side's game thread; preload in the background instead");
+        }
         PreloadBatch batch = new PreloadBatch(this, library.get(), true);
         batch.prefab(prefab);
         batch.seal();
-        preloaded.add(prefab);
+        if (!batch.stale() && batch.walked().contains(prefab)) {
+            preloaded.add(prefab);
+        }
     }
 
     /**
@@ -127,14 +162,13 @@ public final class Preloader {
         }
     }
 
-    /** What is kept preloaded. */
     public Set<ResourceLocation> kept() {
         return Set.copyOf(kept);
     }
 
     /**
-     * A prefab was spawned on this side: what it uses later is preloaded in the background, once a session — its own
-     * assets it has just loaded anyway, so the walk finds those done.
+     * A prefab was built on this side: what it uses later is preloaded in the background, once a session. What it has
+     * just loaded to be built the walk finds done.
      */
     public void spawned(ResourceLocation prefab) {
         if (spawned.add(prefab)) {
@@ -142,13 +176,12 @@ public final class Preloader {
         }
     }
 
-    /** How much game-thread work is waiting. */
     public int pendingJobs() {
         return lane.pending();
     }
 
-    /** This side came up — a world joined, a server started: what is kept is preloaded. */
     void started() {
+        gameThread = Thread.currentThread();
         live = true;
         spawned.clear();
         preloaded.clear();
@@ -157,23 +190,21 @@ public final class Preloader {
         }
     }
 
-    /** This side went away: what is under way stops, and what is queued for its game thread is dropped. */
     void stopped() {
         live = false;
         generation.incrementAndGet();
         spawned.clear();
         preloaded.clear();
+        inFlight.clear();
         lane.clear();
     }
 
-    /**
-     * What was loaded was dropped ({@code /es reload}, a re-import): what is under way stops — it would fill the caches
-     * with what was just dropped — and what is kept is preloaded again.
-     */
+    /** What was loaded was dropped: what is under way stops, or it would fill the caches with what was just dropped. */
     void reloaded() {
         generation.incrementAndGet();
         spawned.clear();
         preloaded.clear();
+        inFlight.clear();
         if (live && !kept.isEmpty()) {
             preload(List.copyOf(kept));
         }

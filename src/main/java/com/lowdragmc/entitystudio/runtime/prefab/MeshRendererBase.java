@@ -767,7 +767,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         retry.reset();
     }
 
-    /** Every material it names: its slots', the overlays on all of them and each slot's own. What a preload loads. */
+    /** Every material it names: its slots', the overlays on all of them and each slot's own. */
     public List<String> materialRefs() {
         List<String> refs = new ArrayList<>();
         for (String slot : materials) {

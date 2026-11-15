@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.preload;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.asset.SenseCodec;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
@@ -31,7 +32,6 @@ public final class BuiltinPreloads {
     private BuiltinPreloads() {}
 
     public static void register() {
-        // a montage plays its segments' clips and fires its notifies
         Preloads.kind(ESAssetKinds.MONTAGE, (montage, ref, context) -> {
             for (int track = 0; track < montage.slotTrackCount(); track++) {
                 for (MontageSegment segment : montage.slotTrack(track).segments()) {
@@ -42,7 +42,6 @@ public final class BuiltinPreloads {
                 Preloads.walkObject(montage.notify(i).instance(), context);
             }
         });
-        // a clip its additive base and its own notifies
         Preloads.kind(ESAssetKinds.CLIP, (clip, ref, context) -> {
             context.asset(ESAssetKinds.CLIP, clip.additive().baseClipRef());
             for (int i = 0; i < clip.notifyCount(); i++) {
@@ -55,7 +54,6 @@ public final class BuiltinPreloads {
             }
         });
 
-        // an ability: its graph, what it costs and cools down with, the combo it runs
         Preloads.kind(ESAssetKinds.ABILITY, (ability, ref, context) -> {
             context.script(ability.graph(), EsAbilityGraph::new);
             AbilitySettings settings = ability.settings();
@@ -77,7 +75,6 @@ public final class BuiltinPreloads {
         Preloads.object(GameplayCueNotifies.Burst.class, (notify, context) -> cue(notify.gameplayCue(), context));
         Preloads.object(GameplayCueNotifies.Looping.class, (notify, context) -> cue(notify.gameplayCue(), context));
 
-        // graphs, read for sharing on the thread that runs them
         Preloads.kind(ESAssetKinds.SCRIPT, (graph, ref, context) -> context.script(graph, EsScriptGraph::new));
         Preloads.kind(
                 ESAssetKinds.CALCULATION,
@@ -111,10 +108,13 @@ public final class BuiltinPreloads {
         Preloads.kind(
                 ESAssetKinds.MOVE_GRAPH, (graph, ref, context) -> context.asset(ESAssetKinds.COMPILED_MOVE_GRAPH, ref));
         Preloads.loadOnGameThread(ESAssetKinds.COMPILED_MOVE_GRAPH);
-        // a UI template builds elements
+        // a UI template builds UI elements as it is read
         Preloads.loadOnGameThread(ESAssetKinds.UI);
 
         Preloads.object(AnimationBlueprintComponent.class, AnimationBlueprintComponent::preload);
+        Preloads.object(AIPerceptionComponent.class, (perception, context) -> perception
+                .senseConfigs()
+                .forEach(sense -> Preloads.walkObject(sense, context)));
         Preloads.object(MeshRendererBase.class, (renderer, context) -> renderer.materialRefs()
                 .forEach(material -> context.asset(ESAssetKinds.MATERIAL, material)));
     }

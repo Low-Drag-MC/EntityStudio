@@ -31,10 +31,7 @@ public final class EsScriptEnv extends EvaluationEnvironment implements Bindable
     @Nullable
     private final EsScriptEnv parent;
 
-    /**
-     * This runner's calls of the graph's member nodes, made on first use: the graph may be shared by many runners
-     * ({@link SharedScriptGraphs}), so a node's own call state would be every runner's at once.
-     */
+    /** The graph may be shared by many runners ({@link SharedScriptGraphs}): a node's own call state would be theirs. */
     @Nullable
     private MemberCallScope memberCalls;
 

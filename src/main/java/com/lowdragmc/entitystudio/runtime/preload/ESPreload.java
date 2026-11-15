@@ -40,7 +40,6 @@ public final class ESPreload {
         return clientSide ? CLIENT : SERVER;
     }
 
-    /** The preloader of the side {@code level} is on. */
     public static Preloader of(Level level) {
         return of(level.isClientSide());
     }
@@ -87,22 +86,27 @@ public final class ESPreload {
         return host == null ? null : host.level().isClientSide();
     }
 
-    /** One side's assets were dropped ({@code /es reload}, a re-import): its kept prefabs are preloaded again. */
+    /** Whether this is the thread a background preload reads and decodes on. */
+    public static boolean isPreloadThread() {
+        return Thread.currentThread() == PreloadLanes.workerThread;
+    }
+
+    /** One side's assets were dropped ({@code /es reload}, a re-import). */
     public static void reloaded(boolean clientSide) {
         of(clientSide).reloaded();
     }
 
-    /** A side came up — a world joined, a server started. */
+    /** A world joined, a server started. */
     public static void started(boolean clientSide) {
         of(clientSide).started();
     }
 
-    /** A side went away — a world left, a server stopped. */
+    /** A world left, a server stopping. */
     public static void stopped(boolean clientSide) {
         of(clientSide).stopped();
     }
 
-    /** Runs a slice of one side's game-thread preload work. On that side's game thread. */
+    /** On that side's game thread. */
     public static void drain(boolean clientSide, long budgetNanos) {
         of(clientSide).lane().drain(budgetNanos);
     }

@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -218,6 +219,7 @@ public final class Simulations {
             return false;
         }
         ESAssets.reloaded();
+        ESPreload.reloaded(false);
         ESLevelRuntime.reloadPrefabs(sandbox);
         for (ServerPlayer inside : sandbox.players()) {
             ESPackets.sendTo(inside, ESReloadPrefabsPayload.INSTANCE);

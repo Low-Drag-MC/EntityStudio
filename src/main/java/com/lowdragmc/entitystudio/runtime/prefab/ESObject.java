@@ -1341,17 +1341,12 @@ public class ESObject implements ESTarget, Destroyable {
         return copy(plan, ESComponent::serialize);
     }
 
-    /**
-     * A template's component data, serialized once for every copy made of it ({@link #copyTemplate}). A baked template
-     * is shared and never changed ({@code PrefabTemplates}), so what it serializes to never goes stale.
-     */
     @Nullable
     private volatile Map<ESComponent, CompoundTag> templateData;
 
     /**
-     * {@link #copy()} of a baked template — what every spawn makes: its components serialized the first time, and each
-     * copy reading a copy of that, rather than serializing the whole tree again on every spawn. Only for a tree nobody
-     * changes.
+     * {@link #copy()} of a baked template, as every spawn makes: its components are serialized once and each copy reads
+     * a copy of that. Only for a tree nobody changes — a baked template never is ({@code PrefabTemplates}).
      */
     public ESObject copyTemplate() {
         Map<ESComponent, CompoundTag> data = templateData;

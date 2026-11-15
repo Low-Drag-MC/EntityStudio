@@ -236,7 +236,8 @@ public final class ScriptMembersBenchGameTest {
         for (int i = 0; i < graphs.length; i++) {
             CompoundTag saved = graphs[i];
             assertTrue(helper, labels[i] + "'s graph loads", EsScriptRunner.of(saved) != null);
-            bodies[i] = () -> EsScriptRunner.of(saved);
+            // a new tag each time, as a save makes: the same one is read once and shared (SharedScriptGraphs)
+            bodies[i] = () -> EsScriptRunner.of(saved.copy());
         }
         return inTurns(labels, bodies, LOAD_WARMUP, LOAD_RUNS, LOAD_RUNS);
     }

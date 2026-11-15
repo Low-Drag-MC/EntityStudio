@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.editor.resource.*;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -200,6 +201,10 @@ public final class AssetLookup {
     }
 
     private static synchronized <T> void refresh(Resource<T> resource) {
+        // a preload reads what the library knows; a rescan from its worker would race the scans the panel runs
+        if (ESPreload.isPreloadThread()) {
+            return;
+        }
         long now = System.nanoTime();
         Long last = LAST_REFRESH.get(resource);
         if (last != null && now - last < REFRESH_INTERVAL_NANOS) return;

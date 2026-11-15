@@ -7,8 +7,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.SharedScriptGraphs;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -29,10 +31,13 @@ import org.jetbrains.annotations.Nullable;
  */
 final class PreloadBatch implements PreloadContext {
 
+    private static final Runnable NOTHING = () -> {};
+
     private final Preloader side;
     private final ESAssets library;
     private final boolean inline;
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
+    private final Set<ResourceLocation> walked = ConcurrentHashMap.newKeySet();
     private final Set<CompoundTag> scripts =
             Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
     private final AtomicInteger pending = new AtomicInteger(1);
@@ -114,7 +119,7 @@ final class PreloadBatch implements PreloadContext {
         }
         if (BuiltInPrefabs.has(prefab)) {
             // built in code each time: built where it will be used
-            onGameThread(() -> walk(BuiltInPrefabs.instantiate(prefab)), "prefab", prefab.toString());
+            onGameThread(() -> walk(prefab, BuiltInPrefabs.instantiate(prefab)), "prefab", prefab.toString());
         } else {
             // baked on the game thread, walked on the worker: a bake holds the templates' lock, which every spawn on
             // this side waits for
@@ -122,7 +127,7 @@ final class PreloadBatch implements PreloadContext {
                     () -> {
                         ESObject template = library.get(ESAssetKinds.PREFAB, prefab.toString());
                         if (template != null) {
-                            onWorker(() -> walk(template), "prefab", prefab.toString());
+                            onWorker(() -> walk(prefab, template), "prefab", prefab.toString());
                         }
                     },
                     "prefab",
@@ -130,16 +135,22 @@ final class PreloadBatch implements PreloadContext {
         }
     }
 
-    private void walk(@Nullable ESObject tree) {
+    /** Prefabs found and walked: what a preload may say it preloaded. */
+    Set<ResourceLocation> walked() {
+        return walked;
+    }
+
+    private void walk(ResourceLocation prefab, @Nullable ESObject tree) {
         if (tree == null) {
             return;
         }
         loaded.incrementAndGet();
         tree.forEachInSubtree(object -> {
             for (ESComponent component : object.components()) {
-                Preloads.walkObject(component, this);
+                run(() -> Preloads.walkObject(component, this), NOTHING, component.type(), prefab.toString());
             }
         });
+        walked.add(prefab);
     }
 
     @Override
@@ -148,7 +159,7 @@ final class PreloadBatch implements PreloadContext {
             return;
         }
         if (inline) {
-            run(() -> Preloader.fxNow.accept(fx), "fx", fx);
+            run(() -> Preloader.fxNow.accept(fx), NOTHING, "fx", fx);
             return;
         }
         pending.incrementAndGet();
@@ -175,42 +186,64 @@ final class PreloadBatch implements PreloadContext {
         if (graph == null || graph.isEmpty() || stale() || !scripts.add(graph)) {
             return;
         }
-        // read for sharing on the thread that runs it: a graph's prepared form is one thread's
-        onGameThread(() -> SharedScriptGraphs.get(graph, type), "script", "");
+        // read for sharing on the thread that runs it: a graph's prepared form is one thread's. A Spawn Prefab's
+        // class is a choice its node made, saved as a plain string, so it is found on the graph once read
+        onGameThread(
+                () -> {
+                    EsScriptGraph read = SharedScriptGraphs.get(graph, type);
+                    for (Object choice : MemberNodes.choicesFor(read.graphModel, PrefabClass.class)) {
+                        if (choice instanceof String prefab) {
+                            prefab(ResourceLocation.tryParse(prefab));
+                        }
+                    }
+                },
+                "script",
+                "");
         onWorker(() -> GraphConstants.walk(graph, this), "script", "");
     }
 
     @Override
-    public void onGameThread(Runnable job) {
-        onGameThread(job, "work", "");
+    public void onGameThread(Runnable job, Runnable dropped) {
+        onGameThread(job, dropped, "work", "");
     }
 
     private void onGameThread(Runnable job, String what, String ref) {
+        onGameThread(job, NOTHING, what, ref);
+    }
+
+    private void onGameThread(Runnable job, Runnable dropped, String what, String ref) {
         if (inline) {
-            run(job, what, ref);
+            run(job, dropped, what, ref);
             return;
         }
         if (stale()) {
+            drop(dropped, what, ref);
             return;
         }
         pending.incrementAndGet();
-        side.lane().submit(new PreloadLanes.Job() {
+        PreloadLanes.Job queued = new PreloadLanes.Job() {
             @Override
             public void run() {
-                PreloadBatch.this.run(job, what, ref);
+                PreloadBatch.this.run(job, dropped, what, ref);
                 release();
             }
 
             @Override
             public void drop() {
+                PreloadBatch.this.drop(dropped, what, ref);
                 release();
             }
-        });
+        };
+        side.lane().submit(queued);
+        // the side may have gone between the check above and the submit, emptying the lane before this was in it
+        if (stale() && side.lane().remove(queued)) {
+            queued.drop();
+        }
     }
 
     private void onWorker(Runnable job, String what, String ref) {
         if (inline) {
-            run(job, what, ref);
+            run(job, NOTHING, what, ref);
             return;
         }
         if (stale()) {
@@ -219,7 +252,7 @@ final class PreloadBatch implements PreloadContext {
         pending.incrementAndGet();
         try {
             PreloadLanes.WORKER.execute(() -> {
-                run(job, what, ref);
+                run(job, NOTHING, what, ref);
                 release();
             });
         } catch (RuntimeException e) {
@@ -228,12 +261,21 @@ final class PreloadBatch implements PreloadContext {
         }
     }
 
-    private void run(Runnable job, String what, String ref) {
+    private void run(Runnable job, Runnable dropped, String what, String ref) {
         if (stale()) {
+            drop(dropped, what, ref);
             return;
         }
         try {
             job.run();
+        } catch (Throwable e) {
+            failed(e, what, ref);
+        }
+    }
+
+    private void drop(Runnable dropped, String what, String ref) {
+        try {
+            dropped.run();
         } catch (Throwable e) {
             failed(e, what, ref);
         }

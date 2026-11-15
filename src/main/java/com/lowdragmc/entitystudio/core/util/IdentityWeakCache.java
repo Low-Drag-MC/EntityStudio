@@ -45,14 +45,6 @@ public final class IdentityWeakCache<K, V> {
         return won != null ? won : made;
     }
 
-    public void remove(K key) {
-        values.remove(new Key<>(key, null));
-    }
-
-    public void clear() {
-        values.clear();
-    }
-
     public int size() {
         sweep();
         return values.size();

@@ -53,12 +53,11 @@ public final class ESTextureCache {
     }
 
     /**
-     * Finds and decodes a texture now, on any thread, and hands back its upload for the render thread — what a preload
-     * does ahead of the first draw (doc 66), which would otherwise do all of it there. Null when it is in already or
-     * there is no such file; a miss is left for the draw to find, as it would have.
+     * Finds and decodes a texture now, on any thread, for the render thread to upload — what a preload does ahead of the
+     * first draw (doc 66). Null when it is in already or there is no such file: a miss is left for the draw to find.
      */
     @Nullable
-    public static Runnable prefetch(String textureName) {
+    public static Prefetched prefetch(String textureName) {
         if (CACHE.containsKey(textureName)) {
             return null;
         }
@@ -66,23 +65,49 @@ public final class ESTextureCache {
         if (file == null) {
             return null;
         }
-        NativeImage image;
         try (var in = new FileInputStream(file)) {
-            image = NativeImage.read(in);
+            return new Prefetched(textureName, file, NativeImage.read(in));
         } catch (Exception e) {
             return null; // the draw reads it again and says why
         }
-        return () -> {
-            if (CACHE.containsKey(textureName)) {
-                image.close();
+    }
+
+    /** A texture decoded ahead: uploaded on the render thread, or discarded if that never comes. */
+    public static final class Prefetched {
+        private final String textureName;
+        private final File file;
+
+        @Nullable
+        private NativeImage image;
+
+        private Prefetched(String textureName, File file, NativeImage image) {
+            this.textureName = textureName;
+            this.file = file;
+            this.image = image;
+        }
+
+        /** Render thread. */
+        public void upload() {
+            NativeImage decoded = image;
+            image = null;
+            if (decoded == null) {
                 return;
             }
-            ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
-                    EntityStudio.MODID, "preview/" + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
-            Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
-            CACHE.put(textureName, location);
+            if (CACHE.containsKey(textureName)) {
+                decoded.close();
+                return;
+            }
+            CACHE.put(textureName, register(file, decoded));
             MISS_UNTIL.remove(textureName);
-        };
+        }
+
+        public void discard() {
+            NativeImage decoded = image;
+            image = null;
+            if (decoded != null) {
+                decoded.close();
+            }
+        }
     }
 
     /** Drops all cached registrations, e.g. after a reimport overwrote texture files. */
@@ -108,18 +133,21 @@ public final class ESTextureCache {
             return MissingTextureAtlasSprite.getLocation();
         }
         try (var in = new FileInputStream(file)) {
-            NativeImage image = NativeImage.read(in);
-            // Reduced only here, because a ResourceLocation cannot hold anything else. Qualified by
-            // the file's path, or two non-ASCII names would reduce to one location and the second
-            // registration would replace the first (AssetNames.asciiPath).
-            ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
-                    EntityStudio.MODID, "preview/" + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
-            Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
-            return location;
+            return register(file, NativeImage.read(in));
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to load preview texture {}", file, e);
             return MissingTextureAtlasSprite.getLocation();
         }
+    }
+
+    private static ResourceLocation register(File file, NativeImage image) {
+        // Reduced only here, because a ResourceLocation cannot hold anything else. Qualified by
+        // the file's path, or two non-ASCII names would reduce to one location and the second
+        // registration would replace the first (AssetNames.asciiPath).
+        ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID, "preview/" + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
+        Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
+        return location;
     }
 
     /**

@@ -17,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public interface PreloadContext {
 
-    /** The library being preloaded from. */
     ESAssets library();
 
     /** Whether this is the client's preload: the only one that draws, so the only one that uploads anything. */
@@ -39,5 +38,10 @@ public interface PreloadContext {
     void script(@Nullable CompoundTag graph, Supplier<? extends EsScriptGraph> type);
 
     /** Work that must run on the game thread (the render thread on a client): an upload, a compile, a bind. */
-    void onGameThread(Runnable job);
+    default void onGameThread(Runnable job) {
+        onGameThread(job, () -> {});
+    }
+
+    /** {@link #onGameThread(Runnable)}, with what to let go of if it never runs: the side went away first. */
+    void onGameThread(Runnable job, Runnable dropped);
 }
