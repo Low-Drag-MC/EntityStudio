@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.util.IdentityWeakCache;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Saved script graphs, each read once and shared by every runner over it, as an Animation Blueprint's Event Graph is
@@ -59,25 +61,25 @@ public final class SharedScriptGraphs {
             return reads != null && !reads.isEmpty();
         }
 
-        synchronized EsScriptGraph graph(CompoundTag tag, Supplier<? extends EsScriptGraph> factory, Thread owner) {
-            // reading a graph reads other assets too (a Get Script Variable's type, a spawned class's parameters):
-            // /es reload reads it again, as it compiles state trees again
-            if (reloads != ESAssets.reloadGeneration()) {
-                reloads = ESAssets.reloadGeneration();
-                byThread.clear();
-            }
-            List<Read> reads = byThread.computeIfAbsent(owner, thread -> new ArrayList<>(1));
-            for (Read read : reads) {
-                if (read.factory == factory) {
-                    return read.graph;
+        /**
+         * Read holding no lock: reading one graph reads other assets (a Get Script Variable's type, a spawned class's
+         * parameters, its template baked), which another thread may be reading while it waits for this one.
+         */
+        EsScriptGraph graph(CompoundTag tag, Supplier<? extends EsScriptGraph> factory, Thread owner) {
+            int reloadsBefore;
+            synchronized (this) {
+                reloadsBefore = sinceReload();
+                EsScriptGraph kept = kept(owner, factory, null);
+                if (kept != null) {
+                    return kept;
                 }
             }
             // a factory not seen yet may still make a type already read: the same method reference written twice
             EsScriptGraph fresh = factory.get();
-            for (Read read : reads) {
-                if (read.graph.getClass() == fresh.getClass()) {
-                    reads.add(new Read(factory, read.graph));
-                    return read.graph;
+            synchronized (this) {
+                EsScriptGraph kept = kept(owner, factory, fresh.getClass());
+                if (kept != null) {
+                    return kept;
                 }
             }
             // straight to the graph model rather than through GraphResource: the resource API's signatures name
@@ -86,8 +88,53 @@ public final class SharedScriptGraphs {
             // before any executor sees it: each runner keeps its member calls in the slots this numbers
             MemberNodes.numberShared(fresh.graphModel);
             fresh.markShared();
-            reads.add(new Read(factory, fresh));
-            return fresh;
+            // the preload thread runs no graph: one it reads for itself is read only for what it says
+            if (owner == Thread.currentThread() && ESPreload.isPreloadThread()) {
+                return fresh;
+            }
+            synchronized (this) {
+                if (sinceReload() != reloadsBefore) {
+                    return fresh;
+                }
+                EsScriptGraph kept = kept(owner, factory, fresh.getClass());
+                if (kept != null) {
+                    return kept;
+                }
+                byThread.computeIfAbsent(owner, thread -> new ArrayList<>(1)).add(new Read(factory, fresh));
+                return fresh;
+            }
+        }
+
+        /** Reading a graph reads other assets too: {@code /es reload} reads it again, as it compiles state trees again. */
+        private int sinceReload() {
+            int now = ESAssets.reloadGeneration();
+            if (reloads != now) {
+                reloads = now;
+                byThread.clear();
+            }
+            return now;
+        }
+
+        @Nullable
+        private EsScriptGraph kept(Thread owner, Supplier<?> factory, @Nullable Class<?> type) {
+            List<Read> reads = byThread.get(owner);
+            if (reads == null) {
+                return null;
+            }
+            for (Read read : reads) {
+                if (read.factory == factory) {
+                    return read.graph;
+                }
+            }
+            if (type != null) {
+                for (Read read : reads) {
+                    if (read.graph.getClass() == type) {
+                        reads.add(new Read(factory, read.graph));
+                        return read.graph;
+                    }
+                }
+            }
+            return null;
         }
     }
 }

@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -19,6 +20,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>A template requested while it is being built is a cycle: the answer is null and the baker keeps a
  * stand-in (doc 42 §4.4). One instance per side; templates are shared and must never be mutated.
+ *
+ * <p>Baked holding no lock, so a bake ahead of time on a preload thread holds up no spawn; two threads baking one
+ * template at once are both handed the one kept first.
  */
 public final class PrefabTemplates implements PrefabBaker.Templates {
 
@@ -34,16 +38,27 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
 
     private record Entry(@Nullable ESObject template, Map<ResourceLocation, Long> stamps) {}
 
-    private final Source source;
-    private final Map<ResourceLocation, Entry> baked = new HashMap<>();
-    /** Templates being built, innermost last. */
-    private final Deque<ResourceLocation> building = new ArrayDeque<>();
-    /** Per template being built, the stamps its bake has read so far. */
-    private final Deque<Map<ResourceLocation, Long>> reading = new ArrayDeque<>();
+    /** One thread's bake under way. */
+    private static final class Bake {
+        /** Templates being built, innermost last. */
+        private final Deque<ResourceLocation> building = new ArrayDeque<>();
+        /** Per template being built, the stamps its bake has read so far. */
+        private final Deque<Map<ResourceLocation, Long>> reading = new ArrayDeque<>();
+        /** Builds that hit a cycle; not cached, since where the loop is cut depends on request order. */
+        private final Set<ResourceLocation> cutByALoop = new HashSet<>();
+    }
 
-    private final Set<ResourceLocation> saidCycle = new HashSet<>();
-    /** Builds that hit a cycle; not cached, since where the loop is cut depends on request order. */
-    private final Set<ResourceLocation> cutByALoop = new HashSet<>();
+    private final Source source;
+    /** Guarded by itself. */
+    private final Map<ResourceLocation, Entry> baked = new HashMap<>();
+    /**
+     * Bumped by every {@link #clear} and {@link #invalidate}, under {@link #baked}'s lock: a bake begun before one may
+     * have read the file as it was, and is not kept.
+     */
+    private long drops;
+
+    private final ThreadLocal<Bake> bakes = new ThreadLocal<>();
+    private final Set<ResourceLocation> saidCycle = ConcurrentHashMap.newKeySet();
 
     public PrefabTemplates(Source source) {
         this.source = source;
@@ -52,55 +67,84 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
     /** The baked template, or null when missing or self-containing. Never mutate the result. */
     @Nullable
     @Override
-    public synchronized ESObject template(ResourceLocation id) {
-        if (building.contains(id)) {
+    public ESObject template(ResourceLocation id) {
+        Bake bake = bakes.get();
+        if (bake != null) {
+            return template(id, bake);
+        }
+        bake = new Bake();
+        bakes.set(bake);
+        try {
+            return template(id, bake);
+        } finally {
+            bakes.remove();
+        }
+    }
+
+    @Nullable
+    private ESObject template(ResourceLocation id, Bake bake) {
+        if (bake.building.contains(id)) {
             if (saidCycle.add(id)) {
                 EntityStudio.LOGGER.error(
                         "[es] prefab {} contains itself (through {}); the occurrence "
                                 + "that closes the loop is kept as saved and not placed",
                         id,
-                        building);
+                        bake.building);
             }
             // the asker depends on this file too, so it rebuilds once the cycle is fixed
-            dependOn(Map.of(id, source.stamp(id)));
+            dependOn(bake, Map.of(id, source.stamp(id)));
             // only the loop's members depend on where it was entered; what holds the loop is cached
             boolean inLoop = false;
-            for (ResourceLocation member : building) {
+            for (ResourceLocation member : bake.building) {
                 inLoop |= member.equals(id);
                 if (inLoop) {
-                    cutByALoop.add(member);
+                    bake.cutByALoop.add(member);
                 }
             }
             return null;
         }
-        Entry known = baked.get(id);
+        Entry known;
+        long dropsBefore;
+        synchronized (baked) {
+            known = baked.get(id);
+            dropsBefore = drops;
+        }
         if (known == null || !fresh(known)) {
-            known = build(id);
-            if (!cutByALoop.remove(id)) {
-                baked.put(id, known);
+            Entry built = build(id, bake);
+            boolean cut = bake.cutByALoop.remove(id);
+            synchronized (baked) {
+                Entry now = baked.get(id);
+                if (now != null && now != known) {
+                    known = now;
+                } else {
+                    known = built;
+                    if (!cut && drops == dropsBefore) {
+                        baked.put(id, built);
+                    }
+                }
             }
         }
-        dependOn(known.stamps());
+        dependOn(bake, known.stamps());
         return known.template();
     }
 
-    private Entry build(ResourceLocation id) {
-        building.addLast(id);
+    private Entry build(ResourceLocation id, Bake bake) {
+        bake.building.addLast(id);
         Map<ResourceLocation, Long> stamps = new HashMap<>();
-        reading.addLast(stamps);
+        bake.reading.addLast(stamps);
         try {
             stamps.put(id, source.stamp(id));
             CompoundTag tag = source.read(id);
             ESObject template = tag == null ? null : PrefabFile.fromTag(tag, this);
             return new Entry(template, Map.copyOf(stamps));
         } finally {
-            reading.removeLast();
-            building.removeLast();
+            bake.reading.removeLast();
+            bake.building.removeLast();
         }
     }
 
-    private void dependOn(Map<ResourceLocation, Long> stamps) {
-        Map<ResourceLocation, Long> into = reading.peekLast();
+    private static void dependOn(Bake bake, Map<ResourceLocation, Long> stamps) {
+        Map<ResourceLocation, Long> into = bake.reading.peekLast();
         if (into != null) {
             into.putAll(stamps);
         }
@@ -115,19 +159,24 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
         return true;
     }
 
-    public synchronized void clear() {
-        baked.clear();
+    public void clear() {
+        synchronized (baked) {
+            drops++;
+            baked.clear();
+        }
         saidCycle.clear();
-        cutByALoop.clear();
     }
 
     /**
      * Drops {@code id}'s template and every template built from it. Writers call this after saving:
      * modification times can be second-granular, so the stamp may not have moved yet.
      */
-    public synchronized void invalidate(ResourceLocation id) {
-        baked.entrySet()
-                .removeIf(entry ->
-                        entry.getKey().equals(id) || entry.getValue().stamps().containsKey(id));
+    public void invalidate(ResourceLocation id) {
+        synchronized (baked) {
+            drops++;
+            baked.entrySet()
+                    .removeIf(entry -> entry.getKey().equals(id)
+                            || entry.getValue().stamps().containsKey(id));
+        }
     }
 }

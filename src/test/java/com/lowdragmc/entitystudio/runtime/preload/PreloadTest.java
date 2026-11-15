@@ -144,10 +144,7 @@ class PreloadTest {
         PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
         Preloader preloader = new Preloader(false, this::library, lane);
         PreloadHandle handle = preloader.preload(PREFAB);
-        // the prefab is baked on the game thread; the worker walks it and reads the words; the drawn kind is the game
-        // thread's again
-        assertEquals(1, lane.pending(), "the prefab's bake queued for the game thread");
-        lane.drain(TimeUnit.SECONDS.toNanos(1));
+        // the worker bakes the prefab, walks it and reads the words; the drawn kind is the game thread's
         awaitQueued(lane, 2);
         assertEquals(2, lane.pending(), "both drawn assets queued for the game thread");
         assertFalse(handle.isDone(), "not done while game-thread work is queued");
@@ -173,7 +170,6 @@ class PreloadTest {
         PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
         Preloader preloader = new Preloader(false, this::library, lane);
         PreloadHandle handle = preloader.preload(PREFAB);
-        lane.drain(TimeUnit.SECONDS.toNanos(1));
         awaitQueued(lane, 2);
         preloader.stopped();
         handle.done().get(10, TimeUnit.SECONDS);
@@ -201,7 +197,6 @@ class PreloadTest {
         Preloader preloader = new Preloader(false, this::library, lane);
         PreloadHandle first = preloader.preload(PREFAB);
         assertSame(first, preloader.preload(PREFAB), "under way: the same preload");
-        lane.drain(TimeUnit.SECONDS.toNanos(1));
         awaitQueued(lane, 2);
         lane.drain(TimeUnit.SECONDS.toNanos(1));
         first.done().get(10, TimeUnit.SECONDS);
@@ -214,7 +209,6 @@ class PreloadTest {
         preloader.reloaded();
         assertFalse(preloader.isPreloaded(PREFAB), "what was loaded was dropped");
         PreloadHandle afresh = preloader.preload(PREFAB);
-        lane.drain(TimeUnit.SECONDS.toNanos(1));
         awaitQueued(lane, 2);
         lane.drain(TimeUnit.SECONDS.toNanos(1));
         afresh.done().get(10, TimeUnit.SECONDS);
@@ -227,7 +221,6 @@ class PreloadTest {
         PreloadLanes.GameLane lane = new PreloadLanes.GameLane();
         Preloader preloader = new Preloader(true, this::library, lane);
         PreloadHandle handle = preloader.preload(HOLDING);
-        lane.drain(TimeUnit.SECONDS.toNanos(1));
         awaitQueued(lane, 1);
         preloader.stopped();
         handle.done().get(10, TimeUnit.SECONDS);
@@ -236,7 +229,6 @@ class PreloadTest {
         Holding.HAPPENED.clear();
         preloader.started();
         PreloadHandle taken = preloader.preload(HOLDING);
-        lane.drain(TimeUnit.SECONDS.toNanos(1));
         awaitQueued(lane, 1);
         lane.drain(TimeUnit.SECONDS.toNanos(1));
         taken.done().get(10, TimeUnit.SECONDS);
@@ -249,7 +241,6 @@ class PreloadTest {
         Preloader preloader = new Preloader(false, this::library, lane);
         ResourceLocation missing = ResourceLocation.parse("estest:preload/missing");
         PreloadHandle handle = preloader.preload(missing);
-        lane.drain(TimeUnit.SECONDS.toNanos(1));
         handle.done().get(10, TimeUnit.SECONDS);
         assertFalse(preloader.isPreloaded(missing));
         preloader.preloadNow(missing);

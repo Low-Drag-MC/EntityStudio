@@ -26,25 +26,41 @@ public final class SharedEventGraphs {
 
     private record Entry(CompoundTag tag, EsEventGraph graph) {}
 
+    /** Guarded by itself. */
     private static final Map<String, Entry> CACHE = new HashMap<>();
+    /** Bumped by {@link #clear}: a graph read across one is not kept. */
+    private static int clears;
 
     private SharedEventGraphs() {}
 
     /**
-     * The graph for a blueprint reference, deserialised once.
+     * The graph for a blueprint reference, deserialised once. Read holding no lock, so a preload reading one ahead
+     * holds up no entity asking for another; two threads reading one at once are both handed the one kept first.
      *
      * @param params the blueprint's compiled variable table, which the graph's Get/Set pins type themselves against
      * @return null when the tag does not describe a usable graph; the blueprint then runs with no Event Graph
      */
     @Nullable
-    public static synchronized EsEventGraph get(String ref, CompoundTag tag, ParameterTable params) {
-        Entry cached = CACHE.get(ref);
-        if (cached != null && cached.tag() == tag) {
-            return cached.graph();
+    public static EsEventGraph get(String ref, CompoundTag tag, ParameterTable params) {
+        int clearsBefore;
+        synchronized (CACHE) {
+            Entry cached = CACHE.get(ref);
+            if (cached != null && cached.tag() == tag) {
+                return cached.graph();
+            }
+            clearsBefore = clears;
         }
         EsEventGraph graph = deserialize(tag, params);
-        CACHE.put(ref, new Entry(tag, graph));
-        return graph;
+        synchronized (CACHE) {
+            Entry cached = CACHE.get(ref);
+            if (cached != null && cached.tag() == tag) {
+                return cached.graph();
+            }
+            if (clears == clearsBefore) {
+                CACHE.put(ref, new Entry(tag, graph));
+            }
+            return graph;
+        }
     }
 
     /**
@@ -114,7 +130,10 @@ public final class SharedEventGraphs {
      * {@code ParameterTable} it was built with, and KilaGraph's prepared-graph cache key. Keyed by blueprint
      * reference, so closing one project and opening another would otherwise keep every graph either ever loaded.
      */
-    public static synchronized void clear() {
-        CACHE.clear();
+    public static void clear() {
+        synchronized (CACHE) {
+            clears++;
+            CACHE.clear();
+        }
     }
 }

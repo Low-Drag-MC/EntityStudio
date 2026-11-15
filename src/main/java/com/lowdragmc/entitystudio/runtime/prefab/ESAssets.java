@@ -35,20 +35,18 @@ public final class ESAssets {
     private static volatile ESAssets client = NONE;
     private static volatile ESAssets server = NONE;
 
-    /** One derived value: what it was derived from, against which generation, and what else it read ({@link #dependency}). */
+    /** Where one reference's derived value is kept. */
     private static final class Slot {
         @Nullable
-        private WeakReference<Object> base;
+        private volatile Derived current;
+    }
 
-        private int generation;
-
-        @Nullable
-        private Object value;
-
-        private List<Dependency> dependencies = List.of();
+    /** One derived value: what it was derived from, against which generation, and what else it read ({@link #dependency}). */
+    private record Derived(
+            WeakReference<Object> base, int generation, @Nullable Object value, List<Dependency> dependencies) {
 
         boolean derivedFrom(Object base) {
-            return this.base != null && this.base.get() == base;
+            return this.base.get() == base;
         }
 
         boolean isFor(Object base, int generation) {
@@ -77,7 +75,7 @@ public final class ESAssets {
         private final BiPredicate<Object, Object> same;
 
         @Nullable
-        private Object seen;
+        private volatile Object seen;
 
         Dependency(ESAssetKind<?> kind, String ref, BiPredicate<Object, Object> same, @Nullable Object found) {
             this.kind = kind;
@@ -282,9 +280,11 @@ public final class ESAssets {
     }
 
     /**
-     * Under the slot's own lock, not inside the map's: a derivation may ask this library for other assets, and a
-     * compile should not hold up lookups of anything else. A value asked for again while it is being made or checked on
-     * this thread — assets that read each other — is handed over as it is, made of nothing more.
+     * Made holding no lock: a derivation asks this library for other assets, which may be being derived on another
+     * thread asking for this one (linked state trees, one compiled ahead by a preload while the game thread compiles the
+     * other). Two threads deriving one value at once are both handed the one kept first. A value asked for again while
+     * it is being made or checked on this thread — assets that read each other — is handed over as it is, made of
+     * nothing more.
      */
     @Nullable
     private <T> T derive(ESAssetKind<T> kind, String ref) {
@@ -295,38 +295,42 @@ public final class ESAssets {
         Slot slot =
                 derived.computeIfAbsent(kind, k -> new ConcurrentHashMap<>()).computeIfAbsent(ref, r -> new Slot());
         int generation = kind.generation();
-        synchronized (slot) {
-            Set<Slot> busy = BUSY.get();
-            if (!busy.add(slot)) {
-                return kind.cast(slot.value);
+        Derived was = slot.current;
+        Set<Slot> busy = BUSY.get();
+        if (!busy.add(slot)) {
+            return was == null ? null : kind.cast(was.value());
+        }
+        try {
+            if (was != null && was.isFor(base, generation) && was.dependenciesUnchanged(this)) {
+                return kind.cast(was.value());
             }
+            if (was != null && was.derivedFrom(base)) {
+                // a generation moved, or an asset it read changed: rare, so said out loud
+                EntityStudio.LOGGER.info("[es] {} '{}' derived again: what it was derived against changed", kind, ref);
+            }
+            ESAssets outer = DERIVING.get();
+            List<Dependency> outerRecording = RECORDING.get();
+            List<Dependency> read = new ArrayList<>();
+            DERIVING.set(this);
+            RECORDING.set(read);
+            Object value;
             try {
-                boolean derivedHere = slot.isFor(base, generation);
-                if (!derivedHere || !slot.dependenciesUnchanged(this)) {
-                    if (slot.derivedFrom(base)) {
-                        // a generation moved, or an asset it read changed: rare, so said out loud
-                        EntityStudio.LOGGER.info(
-                                "[es] {} '{}' derived again: what it was derived against changed", kind, ref);
-                    }
-                    ESAssets outer = DERIVING.get();
-                    List<Dependency> outerRecording = RECORDING.get();
-                    List<Dependency> read = new ArrayList<>();
-                    DERIVING.set(this);
-                    RECORDING.set(read);
-                    try {
-                        slot.value = kind.derive(ref, base);
-                    } finally {
-                        DERIVING.set(outer);
-                        RECORDING.set(outerRecording);
-                    }
-                    slot.base = new WeakReference<>(base);
-                    slot.generation = generation;
-                    slot.dependencies = List.copyOf(read);
-                }
-                return kind.cast(slot.value);
+                value = kind.derive(ref, base);
             } finally {
-                busy.remove(slot);
+                DERIVING.set(outer);
+                RECORDING.set(outerRecording);
             }
+            Derived made = new Derived(new WeakReference<>(base), generation, value, List.copyOf(read));
+            synchronized (slot) {
+                Derived now = slot.current;
+                if (now != was && now != null && now.isFor(base, generation)) {
+                    return kind.cast(now.value());
+                }
+                slot.current = made;
+            }
+            return kind.cast(value);
+        } finally {
+            busy.remove(slot);
         }
     }
 

@@ -179,6 +179,31 @@ public final class EventGraphGameTest {
         helper.succeed();
     }
 
+    /** Read ahead on another thread (a preload), the graph is the one every entity then gets (doc 66 §10.5). */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphReadOnAnotherThreadIsTheOneEveryEntityGets(GameTestHelper helper) {
+        AnimationBlueprint blueprint = blendBlueprint();
+        wireInterp(blueprint);
+        CompiledAnimGraph compiled = compile(helper, blueprint, "read ahead");
+        CompoundTag eventTag = serializedEvent(blueprint);
+
+        EsEventGraph ahead;
+        try {
+            ahead = java.util.concurrent.CompletableFuture.supplyAsync(
+                            () -> SharedEventGraphs.get("test:ahead", eventTag, compiled.params()))
+                    .get(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        assertTrue(helper, "read on the other thread", ahead != null);
+        assertTrue(
+                helper,
+                "and handed out here",
+                SharedEventGraphs.get("test:ahead", eventTag, compiled.params()) == ahead);
+        helper.succeed();
+    }
+
     /**
      * A statement sees what the statement before it wrote.
      *

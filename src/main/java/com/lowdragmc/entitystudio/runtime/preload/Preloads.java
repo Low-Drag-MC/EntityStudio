@@ -64,7 +64,7 @@ public final class Preloads {
 
     /**
      * Loads {@code kind} on the game thread rather than a worker: a kind whose loading builds something only the game
-     * thread may touch (a UI), or compiles a graph.
+     * thread may touch (a UI).
      */
     public static void loadOnGameThread(ESAssetKind<?> kind) {
         GAME_THREAD_KINDS.put(kind, Boolean.TRUE);

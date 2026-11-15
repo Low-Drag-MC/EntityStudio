@@ -2807,8 +2807,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Builds ahead the binding a crowd playing this blueprint on this skeleton shares (doc 66): compiled and bound on the
-     * calling thread, cached with its Event Graph on the render thread. A Java blueprint and a preview build their own.
+     * Builds ahead the binding a crowd playing this blueprint on this skeleton shares (doc 66), and reads its Event
+     * Graph: on the calling thread, the binding kept on the render thread. A Java blueprint and a preview build their own.
      */
     public void preload(PreloadContext context) {
         String blueprintRef = effectiveBlueprintRef();
@@ -2841,15 +2841,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return; // and this too
         }
         CompoundTag eventTag = library.get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, blueprintRef);
+        if (eventTag != null) {
+            SharedEventGraphs.get(blueprintRef, eventTag, binding.graph().params());
+        }
         context.onGameThread(() -> {
-            AnimGraphBinding shared = SharedBindings.get(blueprintRef, skeletonRef, () -> binding);
-            if (shared == binding) {
+            if (SharedBindings.get(blueprintRef, skeletonRef, () -> binding) == binding) {
                 for (String diagnostic : binding.diagnostics()) {
                     EntityStudio.LOGGER.warn("blueprint '{}': {}", blueprintRef, diagnostic);
                 }
-            }
-            if (shared != null && eventTag != null) {
-                SharedEventGraphs.get(blueprintRef, eventTag, shared.graph().params());
             }
         });
     }

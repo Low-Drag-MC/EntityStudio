@@ -9,8 +9,7 @@ import java.util.concurrent.Executors;
  * Where a preload's work runs: reading and decoding on one worker thread, work only the game thread may do queued for
  * it and run a slice at a time ({@link GameLane#drain}).
  *
- * <p>One worker, not a pool: what a preload derives (a state tree compiled) locks what it reads, and two workers
- * compiling linked assets in opposite order could lock each other.
+ * <p>One worker, not a pool: it shares the machine with the game it is preloading for.
  */
 final class PreloadLanes {
 

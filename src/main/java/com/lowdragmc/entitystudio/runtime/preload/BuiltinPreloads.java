@@ -99,7 +99,6 @@ public final class BuiltinPreloads {
                 context.asset(ESAssetKinds.COMPILED_STATE_TREE, component.getStateTree());
             }
         });
-        Preloads.loadOnGameThread(ESAssetKinds.COMPILED_STATE_TREE);
         Preloads.kind(ESAssetKinds.COMPILED_STATE_TREE, (tree, ref, context) -> {
             for (int i = 0; i < tree.numNodes(); i++) {
                 Preloads.walkObject(tree.node(i), context);
@@ -107,7 +106,6 @@ public final class BuiltinPreloads {
         });
         Preloads.kind(
                 ESAssetKinds.MOVE_GRAPH, (graph, ref, context) -> context.asset(ESAssetKinds.COMPILED_MOVE_GRAPH, ref));
-        Preloads.loadOnGameThread(ESAssetKinds.COMPILED_MOVE_GRAPH);
         // a UI template builds UI elements as it is read
         Preloads.loadOnGameThread(ESAssetKinds.UI);
 

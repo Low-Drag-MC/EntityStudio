@@ -121,15 +121,8 @@ final class PreloadBatch implements PreloadContext {
             // built in code each time: built where it will be used
             onGameThread(() -> walk(prefab, BuiltInPrefabs.instantiate(prefab)), "prefab", prefab.toString());
         } else {
-            // baked on the game thread, walked on the worker: a bake holds the templates' lock, which every spawn on
-            // this side waits for
-            onGameThread(
-                    () -> {
-                        ESObject template = library.get(ESAssetKinds.PREFAB, prefab.toString());
-                        if (template != null) {
-                            onWorker(() -> walk(prefab, template), "prefab", prefab.toString());
-                        }
-                    },
+            onWorker(
+                    () -> walk(prefab, library.get(ESAssetKinds.PREFAB, prefab.toString())),
                     "prefab",
                     prefab.toString());
         }
@@ -186,11 +179,13 @@ final class PreloadBatch implements PreloadContext {
         if (graph == null || graph.isEmpty() || stale() || !scripts.add(graph)) {
             return;
         }
-        // read for sharing on the thread that runs it: a graph's prepared form is one thread's. A Spawn Prefab's
-        // class is a choice its node made, saved as a plain string, so it is found on the graph once read
-        onGameThread(
+        // read for the game thread, which runs it. A Spawn Prefab's class is a choice its node made, saved as a plain
+        // string, so it is found on the graph once read
+        onWorker(
                 () -> {
-                    EsScriptGraph read = SharedScriptGraphs.get(graph, type);
+                    Thread runs = side.gameThread();
+                    EsScriptGraph read =
+                            SharedScriptGraphs.get(graph, type, runs != null ? runs : Thread.currentThread());
                     for (Object choice : MemberNodes.choicesFor(read.graphModel, PrefabClass.class)) {
                         if (choice instanceof String prefab) {
                             prefab(ResourceLocation.tryParse(prefab));

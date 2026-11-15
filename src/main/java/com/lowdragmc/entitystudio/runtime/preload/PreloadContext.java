@@ -32,7 +32,7 @@ public interface PreloadContext {
     void fx(@Nullable String fx);
 
     /**
-     * A saved script graph, read for sharing ({@code SharedScriptGraphs}) on the game thread that runs it, and every
+     * A saved script graph, read for sharing ({@code SharedScriptGraphs}) by the game thread that runs it, and every
      * asset its pins name walked.
      */
     void script(@Nullable CompoundTag graph, Supplier<? extends EsScriptGraph> type);

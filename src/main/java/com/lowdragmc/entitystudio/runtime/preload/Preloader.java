@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * One side's preloading: its library, and the game thread that does what only it may (a client's render thread: the
- * uploads and compiles; a server's: reading script graphs). Got from {@link ESPreload}.
+ * uploads and shader compiles). Got from {@link ESPreload}.
  *
  * <p>Three ways in, as Photon's {@code FXHelper} has: {@link #preload} in the background, {@link #preloadNow} right
  * there on the game thread (behind a loading screen of one's own), {@link #keepPreloaded} for the whole session —
@@ -68,6 +68,12 @@ public final class Preloader {
 
     int generation() {
         return generation.get();
+    }
+
+    /** This side's game thread, or null before it first came up. */
+    @Nullable
+    Thread gameThread() {
+        return gameThread;
     }
 
     /**

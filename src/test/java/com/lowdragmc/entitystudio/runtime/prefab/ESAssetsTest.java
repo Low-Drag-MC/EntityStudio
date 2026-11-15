@@ -18,6 +18,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.nbt.CompoundTag;
@@ -245,6 +250,84 @@ class ESAssetsTest {
         String x = library.get(looped.get(), "x");
         assertSame(x, library.get(looped.get(), "x"), "settled");
         assertSame(y, library.get(looped.get(), "y"), "settled");
+    }
+
+    /**
+     * Two values that read each other, each being made on its own thread at once — linked state trees, one compiled by
+     * a preload while the game thread compiles the other: neither waits for the other's.
+     */
+    @Test
+    void valuesThatReadEachOtherMadeOnTwoThreadsAtOnceDoNotLockUp() throws Exception {
+        CyclicBarrier bothMaking = new CyclicBarrier(2);
+        ThreadLocal<Boolean> met = ThreadLocal.withInitial(() -> false);
+        AtomicReference<ESAssetKind<String>> looped = new AtomicReference<>();
+        looped.set(ESAssetKind.builder("estest_looped_threads", String.class)
+                .derivedFrom(WORD, (ref, word) -> {
+                    if (!met.get()) {
+                        met.set(true);
+                        await(bothMaking);
+                    }
+                    String other = ESAssets.deriving()
+                            .dependency(
+                                    looped.get(),
+                                    "x".equals(ref) ? "y" : "x",
+                                    (was, now) -> was.charAt(0) == now.charAt(0));
+                    return word + "+" + (other == null ? "?" : other.substring(0, 1));
+                })
+                .build());
+        ESAssets library =
+                ESAssets.of(AssetSource.of(WORD, ref -> "x".equals(ref) ? "apple" : "y".equals(ref) ? "bee" : null));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<String> x = pool.submit(() -> library.get(looped.get(), "x"));
+            Future<String> y = pool.submit(() -> library.get(looped.get(), "y"));
+            assertTrue(x.get(10, TimeUnit.SECONDS).startsWith("apple+"));
+            assertTrue(y.get(10, TimeUnit.SECONDS).startsWith("bee+"));
+        } finally {
+            pool.shutdownNow();
+        }
+        met.set(true);
+        String x = library.get(looped.get(), "x");
+        String y = library.get(looped.get(), "y");
+        assertEquals("apple+b", x);
+        assertEquals("bee+a", y);
+        assertSame(x, library.get(looped.get(), "x"), "settled");
+    }
+
+    /** Asked on two threads at once, a value is made by each and both are handed the one kept first. */
+    @Test
+    void twoThreadsMakingOneValueAtOnceAreHandedTheSameOne() throws Exception {
+        CyclicBarrier bothMaking = new CyclicBarrier(2);
+        AtomicInteger derivations = new AtomicInteger();
+        ESAssetKind<Object> made = ESAssetKind.builder("estest_made_twice", Object.class)
+                .derivedFrom(WORD, (ref, word) -> {
+                    derivations.incrementAndGet();
+                    await(bothMaking);
+                    return new Object();
+                })
+                .build();
+        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "w"));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Object> first = pool.submit(() -> library.get(made, "x"));
+            Future<Object> second = pool.submit(() -> library.get(made, "x"));
+            Object kept = first.get(10, TimeUnit.SECONDS);
+            assertSame(kept, second.get(10, TimeUnit.SECONDS));
+            assertSame(kept, library.get(made, "x"));
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(2, derivations.get(), "each made one, waiting for neither");
+    }
+
+    private static void await(CyclicBarrier barrier) {
+        try {
+            barrier.await(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException("the other thread never got here", e);
+        }
     }
 
     @Test
