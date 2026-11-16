@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -14,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptEnums;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -22,7 +24,9 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -128,6 +132,97 @@ public final class EsScriptNodes {
     // Get Owner, Get Host Entity and Get Level are the run's own queries: ScriptContext's script functions; Find
     // Object(s) and Get Component(s) / Get Component In Parent are ESObject's, Get Entity Prefabs and Find Component(s)
     // On Entity ESEntityRuntime's, and Is / Set Component Enabled and Get Component Owner ESComponent's (doc 47)
+
+    // ---- a value of an enum ----
+
+    /** The Enum Constant's two options: which enum, by its class name, and which of its values. */
+    public static final String ENUM_OPTION = "enum";
+
+    public static final String ENUM_VALUE_OPTION = "value";
+
+    /**
+     * One value of an enum, picked: what a member's enum answer is compared with ({@code Equals}), chosen between
+     * ({@code Select}) or handed on — Unreal's literal enum. The enum is one a script member uses
+     * ({@link ScriptEnums}); the pin takes its type, so it also wires into any input of that enum.
+     *
+     * <p>In both kinds of graph by registration rather than by being a script node shown in the other: an Animation
+     * Blueprint's update is kept on the game thread for a node that is only a script's, and this reads nothing.
+     */
+    @NodeAttribute(
+            name = "es_enum_constant",
+            group = GROUP,
+            graphTypes = {EsScriptGraph.class, EsEventGraph.class})
+    public static class EnumConstant extends AnnotatedNode {
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(ENUM_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        List<String> names = new ArrayList<>();
+                        for (Class<?> known : ScriptEnums.all()) {
+                            names.add(known.getName());
+                        }
+                        group.addConfigurator(new SelectorConfigurator<>(
+                                "es.node.option.enum_type",
+                                () -> value.getValue() instanceof String s ? s : "",
+                                value::setValue,
+                                "",
+                                false,
+                                names,
+                                EnumConstant::simpleName));
+                    }))
+                    .build();
+            ctx.addOption(ENUM_VALUE_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        Class<?> chosen = ScriptEnums.byName(optionValue(ENUM_OPTION, String.class, ""));
+                        if (chosen == null) {
+                            return;
+                        }
+                        List<String> names = new ArrayList<>();
+                        for (Object constant : chosen.getEnumConstants()) {
+                            names.add(((Enum<?>) constant).name());
+                        }
+                        group.addConfigurator(new SelectorConfigurator<>(
+                                "es.node.option.enum_value",
+                                () -> value.getValue() instanceof String s && !s.isEmpty() ? s : names.getFirst(),
+                                value::setValue,
+                                names.isEmpty() ? "" : names.getFirst(),
+                                false,
+                                names,
+                                name -> EnumAccessor.getEnumDisplayKey((Enum<?>) ScriptEnums.constant(chosen, name))));
+                    }))
+                    .build();
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            Class<?> chosen = ScriptEnums.byName(optionValue(ENUM_OPTION, String.class, ""));
+            ctx.addOutputPort("out", chosen == null ? TypeHandles.UNKNOWN : KGTypeHandles.handleFor(chosen))
+                    .withDisplayName(Component.translatable("kg.pin.value"))
+                    .build();
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Class<?> chosen = ScriptEnums.byName(ctx.getOption(ENUM_OPTION, String.class, ""));
+            String name = ctx.getOption(ENUM_VALUE_OPTION, String.class, "");
+            Object constant = ScriptEnums.constant(chosen, name);
+            if (constant == null && chosen != null && chosen.getEnumConstants().length > 0) {
+                // nothing picked yet: the first, as the selector shows it
+                constant = chosen.getEnumConstants()[0];
+            }
+            ctx.setOutput("out", constant);
+        }
+
+        private static String simpleName(String className) {
+            Class<?> type = ScriptEnums.byName(className);
+            return type == null ? className : type.getSimpleName();
+        }
+    }
 
     // ---- another script's exposed variables (doc 24 §12.3): Unreal's Target.Var ----
 

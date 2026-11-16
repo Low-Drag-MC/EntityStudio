@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
+import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
+import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
 import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
 import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
@@ -15,15 +17,19 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptEnums;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.EqualsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -35,6 +41,7 @@ import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.HumanoidArm;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -187,6 +194,62 @@ public final class AnimationBlueprintMembersGameTest {
                 "and it may leave the game thread",
                 ((EventGraphExecution) instance.eventGraph()).graph().unsafeNodeName() == null);
         helper.succeed();
+    }
+
+    /**
+     * An Enum Constant is what a member's enum answer is compared with: the enums the item members give back are on
+     * offer, its pin takes the enum's type, Equals tells two of its values apart, and the graph may still leave the
+     * game thread. Equal and unequal both, so neither an Equals that always answers yes nor one that always answers no
+     * passes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEnumConstantIsAValueEqualsCanCompare(GameTestHelper helper) {
+        assertTrue(
+                helper,
+                "the enums the item members give back are on offer",
+                ScriptEnums.all().containsAll(List.of(ItemUseAnimation.class, ItemArmPose.class, HumanoidArm.class)));
+        for (boolean same : new boolean[] {true, false}) {
+            NodeModel[] constant = new NodeModel[1];
+            EventGraphShapes.Shape shape = EventGraphShapes.shape("enum", 4, blueprint -> {
+                CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+                NodeModel left = enumConstant(event, HumanoidArm.LEFT, -600, 0);
+                NodeModel other = enumConstant(event, same ? HumanoidArm.LEFT : HumanoidArm.RIGHT, -600, 120);
+                NodeModel equals = addNode(event, EqualsNode.class, new Vector2f(-400, 60));
+                wire(event, left, "out", equals, "in1");
+                wire(event, other, "out", equals, "in2");
+                NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-200, 60));
+                setOption(set, "var", "Grounded");
+                wire(event, equals, "out", set, "value");
+                wire(event, blueprint.eventGraph().entryNode(), "next", set, "trigger");
+                constant[0] = left;
+            });
+            assertEq(
+                    helper,
+                    "its pin is the enum's type",
+                    KGTypeHandles.handleFor(HumanoidArm.class),
+                    constant[0].getOutputsById().get("out").getDataTypeHandle());
+            AnimGraphInstance instance = EventGraphShapes.crowd(shape, 1, true).getFirst();
+            instance.update(1f / 60f);
+            assertEq(
+                    helper,
+                    same ? "the same value is equal" : "another value is not",
+                    same ? 1f : 0f,
+                    instance.getParam(instance.paramIndex("Grounded")),
+                    0f);
+            assertTrue(
+                    helper,
+                    "and the graph may leave the game thread",
+                    ((EventGraphExecution) instance.eventGraph()).graph().unsafeNodeName() == null);
+        }
+        helper.succeed();
+    }
+
+    private static NodeModel enumConstant(CustomGraphModelImpl event, Enum<?> value, float x, float y) {
+        NodeModel node = addNode(event, EsScriptNodes.EnumConstant.class, new Vector2f(x, y));
+        setOption(node, EsScriptNodes.ENUM_OPTION, value.getDeclaringClass().getName());
+        setOption(node, EsScriptNodes.ENUM_VALUE_OPTION, value.name());
+        return node;
     }
 
     /**

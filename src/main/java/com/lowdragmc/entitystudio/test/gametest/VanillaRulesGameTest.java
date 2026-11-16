@@ -468,6 +468,28 @@ public class VanillaRulesGameTest {
                 1f,
                 CameraComponent.hurtTiltOf(f.body(), ViewPerspective.NONE),
                 0f);
+
+        // the first one, for any perspective, ahead of the first-person one in the tree: it covers what nothing else
+        // is for, and stands aside for the one made for first person
+        camera.perspective = PerspectiveFilter.ANY;
+        assertEq(
+                helper,
+                "⭐ a camera for any perspective does not hide one made for first person",
+                0.5f,
+                CameraComponent.hurtTiltOf(f.body(), inside),
+                0f);
+        assertEq(
+                helper,
+                "⭐ and is the one for the perspective nothing else is for",
+                2f,
+                CameraComponent.hurtTiltOf(f.body(), behind),
+                0f);
+        assertEq(
+                helper,
+                "with no camera on this side it is the one that answers",
+                2f,
+                CameraComponent.hurtTiltOf(f.body(), ViewPerspective.NONE),
+                0f);
         helper.succeed();
     }
 

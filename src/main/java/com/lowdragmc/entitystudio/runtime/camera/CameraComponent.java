@@ -62,8 +62,8 @@ public class CameraComponent extends ESComponent {
     /**
      * Which perspective this camera is looked through in. A body may wear one for each: a first-person camera on the
      * head, a third-person one on a spring arm. Of the running cameras on the body being looked through, the first
-     * whose perspective matches the player's is the one in charge. Any is both, and folds its arm away in first
-     * person.
+     * made for the player's perspective is the one in charge, else the first for any ({@link #inCharge}). Any is
+     * the one for whichever perspective has none of its own, and folds its arm away in first person.
      *
      * @implNote Unreal has no perspective: the view target's first active camera is the view
      *           ({@code AActor::CalcCamera}), and a game switches perspective by switching which camera is active.
@@ -216,17 +216,24 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * The camera {@code body} is looked through with in {@code perspective}: the first running one whose
-     * {@link #perspective} matches, mount by mount as {@code ESEntityRuntime.find} ranks them. Null when it wears
-     * none for that perspective, which leaves the view to Minecraft. With no camera on this side
+     * The camera {@code body} is looked through with in {@code perspective}: the first running one made for that
+     * perspective, else the first running one for any, mount by mount as {@code ESEntityRuntime.find} ranks them. A
+     * camera for any perspective is what a body has for the perspective it has nothing of its own for, wherever the
+     * two sit in the tree. Null when it wears neither, which leaves the view to Minecraft. With no camera on this side
      * ({@link ViewPerspective#NONE}) only a camera for any perspective answers.
      */
     @Nullable
     public static CameraComponent inCharge(@Nullable Entity body, ViewPerspective perspective) {
         ESEntityRuntime runtime = body == null ? null : ESEntityRuntime.of(body);
-        return runtime == null
-                ? null
-                : runtime.find(CameraComponent.class, camera -> camera.perspective.matches(perspective));
+        if (runtime == null) {
+            return null;
+        }
+        CameraComponent own = runtime.find(
+                CameraComponent.class,
+                camera -> camera.perspective != PerspectiveFilter.ANY && camera.perspective.matches(perspective));
+        return own != null
+                ? own
+                : runtime.find(CameraComponent.class, camera -> camera.perspective == PerspectiveFilter.ANY);
     }
 
     /**
