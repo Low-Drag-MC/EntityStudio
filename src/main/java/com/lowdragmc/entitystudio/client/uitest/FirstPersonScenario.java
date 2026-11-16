@@ -108,8 +108,7 @@ public class FirstPersonScenario implements UIScenario {
                 .timeoutMs(15_000)
                 .waitUntil("the body reaches this client", ctx -> body(ctx) != null)
                 .step("look out of it", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON))
-                // ⚠️ The harness hides the GUI, and with it Minecraft draws no hands — nor the first-person layer,
-                // which
+                // The harness hides the GUI, and with it Minecraft draws no hands — nor the first-person layer, which
                 // is drawn where the hands are and follows their rule (F1 takes both away)
                 .step("show the GUI, as a player has it", ctx -> ctx.mc().options.hideGui = false)
                 .settleMs(800);
@@ -126,7 +125,7 @@ public class FirstPersonScenario implements UIScenario {
             g.screenshot("fp_00_hidden_down");
         });
 
-        // ⭐ the same body seen from inside wants its head gone, or the camera is inside it: collapsed in first
+        // the same body seen from inside wants its head gone, or the camera is inside it: collapsed in first
         // person, and only there. Before the body is shown from inside, for that reason.
         s.group("a head hidden in first person is collapsed there and nowhere else", g -> {
             g.step("hide the head bone in first person", ctx -> {

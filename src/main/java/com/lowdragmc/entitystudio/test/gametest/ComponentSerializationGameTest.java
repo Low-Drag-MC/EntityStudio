@@ -253,7 +253,8 @@ public final class ComponentSerializationGameTest {
                     renderer.type() + " starts hidden from inside",
                     FirstPersonRender.HIDE,
                     fresh.firstPersonRender());
-            settings.get(i).set(ThirdPersonRender.HIDE, FirstPersonRender.LAYER);
+            settings.get(i).thirdPerson = ThirdPersonRender.HIDE;
+            settings.get(i).firstPerson = FirstPersonRender.LAYER;
             PerspectiveRenderer back = (PerspectiveRenderer) roundTrip(helper, renderer);
             assertEq(helper, renderer.type() + " third person", ThirdPersonRender.HIDE, back.thirdPersonRender());
             assertEq(helper, renderer.type() + " first person", FirstPersonRender.LAYER, back.firstPersonRender());

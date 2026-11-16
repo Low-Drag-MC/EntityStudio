@@ -23,14 +23,10 @@ public record OverlayContext(SceneEditor viewport, PrefabSceneAdapter content) {
     }
 
     /**
-     * Draws the document the way the viewport does: every mesh, and nothing the editor draws for the author (no
-     * gizmos, no overlays, no transform handles). What a camera would see of it.
+     * Draws the document as one perspective's pass sees it (doc 67): nothing the editor draws for the author (no
+     * gizmos, no overlays, no transform handles), and only what the game shows in that pass. What a camera would see of
+     * it.
      */
-    public void drawContent(PoseStack poseStack, MultiBufferSource buffers) {
-        content.drawContent(poseStack, buffers);
-    }
-
-    /** The same, as one perspective's pass sees it (doc 67): what the game shows, rather than every object. */
     public void drawContent(PoseStack poseStack, MultiBufferSource buffers, PerspectivePass pass) {
         content.drawContent(poseStack, buffers, pass);
     }

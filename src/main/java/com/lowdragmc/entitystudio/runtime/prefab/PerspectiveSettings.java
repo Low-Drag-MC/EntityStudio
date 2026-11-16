@@ -19,10 +19,4 @@ public final class PerspectiveSettings {
 
     @Configurable(name = "es.perspective.first_person", tips = "es.perspective.first_person.tips")
     public FirstPersonRender firstPerson = FirstPersonRender.HIDE;
-
-    public PerspectiveSettings set(ThirdPersonRender thirdPerson, FirstPersonRender firstPerson) {
-        this.thirdPerson = thirdPerson;
-        this.firstPerson = firstPerson;
-        return this;
-    }
 }

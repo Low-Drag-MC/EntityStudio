@@ -37,9 +37,10 @@ import org.jetbrains.annotations.Nullable;
  * that ({@link #NOT_LOOKED_THROUGH}, the spring arm's words too), and {@code F3 + E} nothing at all, or a card for
  * every player in sight would carry a line saying it has no view.
  *
- * <p>The camera in charge is the first one for the current perspective found on whatever this client looks through
- * ({@code ESCameraDriver}); a second one for the same perspective is ignored without a word anywhere else, so this is
- * where it is said. One for the other perspective is not a mistake (doc 67), and says only that it waits for F5.
+ * <p>The camera in charge is the first one made for the current perspective on whatever this client looks through, else
+ * the first for any ({@code CameraComponent.inCharge}); a second one for the same perspective is ignored without a word
+ * anywhere else, so this is where it is said. One for the other perspective, or one for any while this perspective has
+ * its own, is not a mistake (doc 67), and says only that.
  */
 public final class CameraDebugger implements ComponentDebugger<CameraComponent> {
 
@@ -73,6 +74,11 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
          * charge, and this one waits for F5 (doc 67). Not a mistake, unlike {@link #ANOTHER_CAMERA}.
          */
         OTHER_PERSPECTIVE,
+        /**
+         * A camera for any perspective, while the perspective the body is looked through in has a camera of its own,
+         * which comes first. Not a mistake either: this one serves the perspective with none.
+         */
+        HAS_ITS_OWN,
         /** The body is looked through, and no camera of ours placed the frame — switched off, or no frame yet. */
         NOT_PLACED,
         IN_CHARGE
@@ -158,7 +164,9 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
         }
         CameraComponent placed = ESCameraDriver.placedCamera();
         if (placed != null && placed != camera) {
-            return Seen.only(Standing.ANOTHER_CAMERA, DebugNames.path(placed));
+            boolean ownFirst =
+                    camera.perspective == PerspectiveFilter.ANY && placed.perspective != PerspectiveFilter.ANY;
+            return Seen.only(ownFirst ? Standing.HAS_ITS_OWN : Standing.ANOTHER_CAMERA, DebugNames.path(placed));
         }
         Camera main = minecraft.gameRenderer.getMainCamera();
         ViewPoint point = ESCameraDriver.viewPointFor(main);
@@ -195,7 +203,7 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
     public static void brief(Seen seen, List<DebugLine> into) {
         switch (seen.standing()) {
             case NOT_LOOKED_THROUGH -> {}
-            case ANOTHER_CAMERA, OTHER_PERSPECTIVE, NOT_PLACED -> into.add(standing(seen));
+            case ANOTHER_CAMERA, OTHER_PERSPECTIVE, HAS_ITS_OWN, NOT_PLACED -> into.add(standing(seen));
             case IN_CHARGE ->
                 into.add(new DebugLine(
                         "  in charge  " + perspective(seen)
@@ -209,10 +217,12 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
     private static DebugLine standing(Seen seen) {
         return switch (seen.standing()) {
             case NOT_LOOKED_THROUGH -> NOT_LOOKED_THROUGH;
-            // ESCameraDriver takes the first camera on the body and nothing else says the second is ignored
+            // ESCameraDriver takes the first one for the perspective, and nothing else says the second is ignored
             case ANOTHER_CAMERA ->
                 new DebugLine("  ignored: another camera on this body is in charge — " + seen.other(), BAD);
             case OTHER_PERSPECTIVE -> new DebugLine("  for " + seen.other() + ": not used in this perspective", DIM);
+            case HAS_ITS_OWN ->
+                new DebugLine("  for any perspective: this one has its own camera — " + seen.other(), DIM);
             case NOT_PLACED -> new DebugLine("  looked through, but no camera of ours placed this frame", DIM);
             case IN_CHARGE -> throw new IllegalStateException("the camera in charge says more than its standing");
         };

@@ -67,7 +67,7 @@ class PerspectiveRenderTest {
     @Test
     void eachChoiceIsInItsOwnPass() {
         Renderer body = new Renderer();
-        body.settings.set(ThirdPersonRender.DRAW, FirstPersonRender.WORLD);
+        body.settings.firstPerson = FirstPersonRender.WORLD;
         assertTrue(PerspectivePass.THIRD_PERSON.draws(body));
         assertTrue(PerspectivePass.FIRST_PERSON_WORLD.draws(body));
         assertFalse(PerspectivePass.FIRST_PERSON_LAYER.draws(body));
@@ -77,7 +77,8 @@ class PerspectiveRenderTest {
         assertTrue(PerspectivePass.FIRST_PERSON_LAYER.draws(body));
 
         Renderer arms = new Renderer();
-        arms.settings.set(ThirdPersonRender.HIDE, FirstPersonRender.LAYER);
+        arms.settings.thirdPerson = ThirdPersonRender.HIDE;
+        arms.settings.firstPerson = FirstPersonRender.LAYER;
         assertFalse(PerspectivePass.THIRD_PERSON.draws(arms), "the inside's alone");
         assertTrue(PerspectivePass.FIRST_PERSON_LAYER.draws(arms));
     }

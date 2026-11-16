@@ -136,6 +136,16 @@ class CameraDebuggersTest {
         CameraDebugger.lines(
                 CameraDebugger.Seen.only(CameraDebugger.Standing.OTHER_PERSPECTIVE, "first person"), lines);
         assertEquals(List.of(new DebugLine("  for first person: not used in this perspective", DebugLine.DIM)), lines);
+
+        // nor is one for any perspective while this perspective has a camera of its own, which comes first
+        lines.clear();
+        CameraDebugger.lines(
+                CameraDebugger.Seen.only(CameraDebugger.Standing.HAS_ITS_OWN, "body › Root › Head › Eyes"), lines);
+        assertEquals(
+                List.of(new DebugLine(
+                        "  for any perspective: this one has its own camera — body › Root › Head › Eyes",
+                        DebugLine.DIM)),
+                lines);
     }
 
     /**

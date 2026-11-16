@@ -223,8 +223,8 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     }
 
     /**
-     * Every joint at or below a hidden bone shrinks to {@link #COLLAPSED} at the highest hidden bone above it, so a hidden head
-     * takes its jaw and eyes to one point rather than each to its own.
+     * Every joint at or below a hidden bone shrinks to {@link #COLLAPSED} at the highest hidden bone above it, so a
+     * hidden head takes its jaw and eyes to one point rather than each to its own.
      */
     private void collapseHidden() {
         ESObject root = owner.root();
@@ -251,8 +251,8 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
                 float y = at.m31();
                 float z = at.m32();
                 // Not zero: a vertex carried only by collapsed joints would skin its normal to nothing, and the
-                // shader's
-                // normalize of that is NaN — black or flickering pixels on a smooth seam stretched to the point.
+                // shader's normalize of that is NaN — black or flickering pixels on a smooth seam stretched to the
+                // point.
                 boneWorld[i].scaling(COLLAPSED).setTranslation(x, y, z);
             }
         }

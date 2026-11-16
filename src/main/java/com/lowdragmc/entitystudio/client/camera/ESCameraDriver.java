@@ -304,7 +304,7 @@ public final class ESCameraDriver {
      * mistake with no sensible answer, and picking one quietly is better than blending two.
      */
     @Nullable
-    public static CameraComponent active() {
+    private static CameraComponent active() {
         return CameraComponent.inCharge(Minecraft.getInstance().getCameraEntity(), perspective());
     }
 }

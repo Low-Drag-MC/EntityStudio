@@ -438,7 +438,7 @@ public class CameraScenario implements UIScenario {
             g.screenshot("99a_camera_fov");
         });
 
-        // ⭐ doc 67: a body can wear a camera for each perspective, and F5 picks. The third-person one is the narrow
+        // doc 67: a body can wear a camera for each perspective, and F5 picks. The third-person one is the narrow
         // one already mounted, on its arm; a first-person one is added beside it, wide, with a field of view of its
         // own for the hands. Measured both ways round, by which camera placed the frame and by the angle the world
         // was drawn at — and the hands' pass, which starts from Minecraft's fixed 70 and only moves for the

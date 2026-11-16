@@ -96,7 +96,7 @@ public final class FirstPersonExample {
     }
 
     /** The hand bones' items drawn in first person, in the layer the body is, and none of Minecraft's hands. */
-    static ESObject withOwnHands(ESObject root) {
+    private static ESObject withOwnHands(ESObject root) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
         ESObject.collectByName(root, byName);
         joint(byName, CAMERA).getComponent(CameraComponent.class).vanillaHands = VanillaHands.NONE;
@@ -107,7 +107,7 @@ public final class FirstPersonExample {
         return root;
     }
 
-    static void dress(ESObject root) {
+    private static void dress(ESObject root) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
         ESObject.collectByName(root, byName);
         ESObject head = joint(byName, HEAD);

@@ -322,8 +322,9 @@ public final class CharacterExample {
      *
      * @param dress        handed the prefab before it is written: objects and settings of its own
      * @param tail         what goes between the locomotion pose and Output Pose, and what it reads ({@link PoseTail})
-     * @param itemUseSlows whether the controls walk at a fifth of the speed and do not sprint while an item is in use,
-     *                     as Minecraft's own do ({@link InputExample#build(String, String, String, float[], boolean)})
+     * @param itemUseSlows whether the controls walk at a fifth of the speed while an item is in use, as Minecraft's own
+     *                     do ({@link InputExample#build(String, String, String, float[], boolean)}); that no sprint
+     *                     starts then is the mover's own rule
      */
     public static Installed install(
             String sourceName,

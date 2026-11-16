@@ -53,7 +53,7 @@ public final class FirstPersonBody {
 
     /** The body looked out of: what the camera is on, in first person; null in third person. */
     @Nullable
-    public static Entity lookedOutOf() {
+    private static Entity lookedOutOf() {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.options.getCameraType().isFirstPerson() ? minecraft.getCameraEntity() : null;
     }
@@ -145,7 +145,7 @@ public final class FirstPersonBody {
         }
         // Minecraft's hands and items come next and go over the body, as they go over everything: they are placed on
         // the screen, not in the body's hands, and its chest is nearer the eyes than they are.
-        // ⚠️ Not under a shader pack: Iris draws the hands halfway through the level, into the level's own depth
+        // Not under a shader pack: Iris draws the hands halfway through the level, into the level's own depth
         // (squeezed toward the eye rather than cleared), so a clear there would take the depth of everything drawn
         if (vanillaHands() != VanillaHands.NONE && !IrisCompat.isUsingShaderPack()) {
             buffers.endBatch();

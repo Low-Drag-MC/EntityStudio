@@ -43,8 +43,8 @@ import org.joml.Vector3f;
  * so a camera added only for its field of view or roll leaves F5 as it was. One that must stay on the eyes hangs off
  * an arm of length 0.
  *
- * <p>The one in charge is the first for the player's current perspective ({@link #perspective}) on whatever
- * {@code Minecraft.getCameraEntity()} is wearing: usually the local player, or whoever they spectate or a cutscene
+ * <p>The one in charge is the first made for the player's current perspective ({@link #perspective}), else the first
+ * for any, on whatever {@code Minecraft.getCameraEntity()} is wearing: usually the local player, or whoever they spectate or a cutscene
  * hands the view to. One camera to an object, so a body with one for each perspective carries them on two objects.
  *
  * <p>Nothing here crosses the wire. The server rebuilds movement from the request's own yaw, and other clients draw
