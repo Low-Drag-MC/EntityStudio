@@ -56,6 +56,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -980,6 +981,17 @@ public final class EsFixtures {
             throw new IllegalStateException("could not write the prefab " + id);
         }
         return id;
+    }
+
+    /**
+     * Takes a prefab {@link #writePrefab} wrote back out of the library, for a scenario's teardown: left there, it is in
+     * the library of every scenario after it in the shard. Null or gone already: nothing.
+     */
+    public static void deletePrefab(TestContext ctx, @Nullable ResourceLocation id) {
+        File file = id == null ? null : PrefabLoader.fileFor(id);
+        if (file != null && file.isFile() && !file.delete()) {
+            ctx.log("could not delete " + file);
+        }
     }
 
     // ---- graph plumbing ----

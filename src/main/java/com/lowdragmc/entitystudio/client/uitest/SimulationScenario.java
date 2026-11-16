@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
+import com.lowdragmc.entitystudio.client.debug.DebugNames;
 import com.lowdragmc.entitystudio.client.input.ClientKeyEdges;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
@@ -72,6 +73,7 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -2758,7 +2760,24 @@ public class SimulationScenario implements UIScenario {
                                 && ctx.query()
                                         .select(".__menu_leaf-node__")
                                         .list()
-                                        .isEmpty());
+                                        .isEmpty())
+                // the search finds them by what they wear: their row is named for them
+                .step(who + ": search for the prefab they wear", ctx -> searchField(ctx)
+                        .setText(wornByThePlayer(ctx), true))
+                .waitUntil(who + ": their row shown, found by it and not by their name", ctx -> {
+                    String worn = wornByThePlayer(ctx).toLowerCase(Locale.ROOT);
+                    ctx.require(
+                            "the player's own name does not say it",
+                            !DebugNames.entity(ctx.mc().player)
+                                    .toLowerCase(Locale.ROOT)
+                                    .contains(worn));
+                    return runtimeRowShown(ctx, ctx.mc().player);
+                })
+                // set, not typed: typing leaves the field focused, and the next key pressed would go into it
+                .step(who + ": empty the search", ctx -> searchField(ctx).setText("", true))
+                .waitUntil(
+                        who + ": search emptied",
+                        ctx -> EsUiTest.editor(ctx).runtime.filter().isEmpty());
         pressBound(s, ESEditorActions.SIMULATION_FOCUS);
         s.waitUntil(
                         who + ": F glides the camera to them, the picture drawn from there",
@@ -3464,6 +3483,20 @@ public class SimulationScenario implements UIScenario {
                 ? null
                 : EsUiTest.editor(ctx).runtime.rowForTests(runtimeRoot().entity(body.getId()));
         return row != null && row.isDisplayed();
+    }
+
+    /** The name of a prefab the player wears, as the Runtime pane's mount row has it. */
+    private static String wornByThePlayer(TestContext ctx) {
+        ESEntityRuntime runtime = ESEntityRuntime.of(ctx.mc().player);
+        if (runtime != null) {
+            for (String mount : runtime.mountIds()) {
+                PrefabInstance tree = runtime.instance(mount);
+                if (tree != null && tree.prefabRef() != null) {
+                    return PrefabLoader.displayName(tree.prefabRef());
+                }
+            }
+        }
+        throw new IllegalStateException("the player wears nothing");
     }
 
     private static TextField searchField(TestContext ctx) {

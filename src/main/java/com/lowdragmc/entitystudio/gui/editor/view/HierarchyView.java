@@ -26,6 +26,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -39,6 +40,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -61,8 +63,14 @@ import org.jetbrains.annotations.Nullable;
  */
 public class HierarchyView extends View {
 
+    private final TextField search = new TextField();
     public final ScrollerView scroller = new ScrollerView();
     public final TreeList<ESObjectTreeNode> treeList = new TreeList<>();
+
+    /** What the rows are filtered by, lower case; empty for none — see {@link #applyFilter}. */
+    private String filter = "";
+    /** Whether a row may be hidden by the filter now, so clearing it has rows to show again. */
+    private boolean filtering;
 
     @Nullable
     private ESEditor editor;
@@ -77,11 +85,21 @@ public class HierarchyView extends View {
         super("es.view.hierarchy", Icons.MODEL);
         getLayout().widthPercent(100);
         getLayout().heightPercent(100);
+        // the Runtime pane's search, for the prefab's objects
+        search.setId("es_hierarchy_search");
+        search.setTextResponder(text -> setFilter(text == null ? "" : text));
+        search.textFieldStyle(style -> style.placeholder(Component.translatable("es.hierarchy.search")));
+        search.layout(l -> l.height(14).flexShrink(0));
+        search.style(style -> style.tooltips(Component.translatable("es.hierarchy.search.tips")))
+                .moveInlineAsDefault();
         scroller.layout(layout -> {
             layout.widthPercent(100);
-            layout.heightPercent(100);
+            layout.flex(1);
+            layout.minHeight(0);
         });
-        addChild(scroller);
+        addChildren(search, scroller);
+        // rows are made again whenever the tree changes, and come shown
+        addEventListener(UIEvents.TICK, e -> applyFilter());
         // right-click anywhere (row or empty space) opens the context menu; capture phase so we
         // see it before the TreeList's own row handling.
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
@@ -354,7 +372,75 @@ public class HierarchyView extends View {
         treeList.setRoot(rootNode);
         if (rootNode != null) {
             treeList.expandNode(rootNode);
+            unfoldFound(rootNode);
         }
+    }
+
+    // ------------------------------------------------------------------ search
+
+    /**
+     * Shows only the objects whose name contains {@code text}, ignoring case, with the objects above them; "" shows all.
+     * Unfolds the way to each one found.
+     */
+    public void setFilter(String text) {
+        filter = text.trim().toLowerCase(Locale.ROOT);
+        if (rootNode != null) {
+            unfoldFound(rootNode);
+        }
+        applyFilter();
+    }
+
+    public String filter() {
+        return filter;
+    }
+
+    /** Once per new text or tree, not every tick: a row folded while searching stays folded. */
+    private void unfoldFound(ESObjectTreeNode node) {
+        if (filter.isEmpty()) {
+            return;
+        }
+        for (ESObjectTreeNode child : node.getChildren()) {
+            if (found(child.getKey())) {
+                treeList.expandNodeAlongPath(child);
+            }
+            unfoldFound(child);
+        }
+    }
+
+    /**
+     * Hides the rows the filter leaves out: shown are the objects it finds, the objects above them — where they are —
+     * and the root. Hidden, not taken out of the tree, so selection and folds stay.
+     */
+    private void applyFilter() {
+        if (filter.isEmpty() && !filtering) {
+            return;
+        }
+        filtering = !filter.isEmpty();
+        Set<ESObject> shown = new HashSet<>();
+        if (filtering && root != null) {
+            collectShown(root, shown);
+        }
+        for (var row : treeList.getNodeUIs().entrySet()) {
+            ESObject object = row.getKey().getKey();
+            // set every time, as the Runtime pane does: isDisplayed answers from the last layout
+            row.getValue().setDisplay(!filtering || object == root || shown.contains(object));
+        }
+    }
+
+    /** Whether {@code object} or anything under it is found; adds those that are to {@code shown}. */
+    private boolean collectShown(ESObject object, Set<ESObject> shown) {
+        boolean any = found(object);
+        for (ESObject child : object.childObjects()) {
+            any |= collectShown(child, shown);
+        }
+        if (any) {
+            shown.add(object);
+        }
+        return any;
+    }
+
+    private boolean found(ESObject object) {
+        return object.name().toLowerCase(Locale.ROOT).contains(filter);
     }
 
     /** Ids of unfolded rows, so {@link #unfold} can restore folds after a subtree is placed again. */
@@ -513,7 +599,8 @@ public class HierarchyView extends View {
     /** The action for a duplicate/copy/paste command here, or null; used both to validate and to run. */
     @Nullable
     private Runnable commandFor(UIEvent event) {
-        if (editor == null || root == null) {
+        // the search field takes its own text commands but not Duplicate, which would copy the selected object
+        if (editor == null || root == null || search.isFocused()) {
             return null;
         }
         ESEditor owner = editor;

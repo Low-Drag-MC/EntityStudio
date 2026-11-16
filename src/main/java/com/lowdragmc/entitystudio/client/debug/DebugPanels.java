@@ -4,11 +4,13 @@ import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
@@ -32,6 +34,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -657,7 +660,9 @@ public final class DebugPanels {
         applyFilter();
     }
 
-    /** Shows only the bodies whose row says {@code text} (their name or {@code #id}), ignoring case; "" shows all. */
+    /**
+     * Shows only the bodies whose name, {@code #id} or mounted prefab says {@code text}, ignoring case; "" shows all.
+     */
     public void setFilter(String text) {
         filter = text.trim().toLowerCase(Locale.ROOT);
         applyFilter();
@@ -689,9 +694,32 @@ public final class DebugPanels {
         }
     }
 
+    /**
+     * Its row's name or {@code #id}, or the name of a prefab mounted on it: a player's row is named for the player, not
+     * for what they wear. The prefab's name only, not the mount point's, which nearly every body shares.
+     */
     private boolean passes(DebugHierarchyNode row) {
         Entity entity = row.resolveEntity();
-        String label = entity == null ? "#" + row.entityId() : DebugNames.entity(entity) + "  #" + row.entityId();
+        if (entity == null) {
+            return matches("#" + row.entityId());
+        }
+        if (matches(DebugNames.entity(entity) + "  #" + row.entityId())) {
+            return true;
+        }
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        if (runtime != null) {
+            for (String mount : runtime.mountIds()) {
+                PrefabInstance tree = runtime.instance(mount);
+                ResourceLocation prefab = tree == null ? null : tree.prefabRef();
+                if (prefab != null && matches(PrefabLoader.displayName(prefab))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean matches(String label) {
         return label.toLowerCase(Locale.ROOT).contains(filter);
     }
 
