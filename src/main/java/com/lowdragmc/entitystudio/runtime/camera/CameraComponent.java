@@ -153,7 +153,8 @@ public class CameraComponent extends ESComponent {
      * Minecraft's pitch, where negative is up: -90 is straight up.
      *
      * <p>Defaults are Minecraft's own ±90. Narrower works; wider does not, as Minecraft clamps the
-     * view to ±90 itself.
+     * view to ±90 itself. Only where the prefab turns the view itself (its controls bind the mouse to Look): with the
+     * mouse left to Minecraft, Minecraft turns the view and this is not asked.
      *
      * @implNote Unreal's {@code APlayerCameraManager.ViewPitchMin} / {@code ViewPitchMax}, in
      *           Minecraft's pitch. On the camera rather than a camera manager because this is the camera
@@ -234,6 +235,24 @@ public class CameraComponent extends ESComponent {
         return own != null
                 ? own
                 : runtime.find(CameraComponent.class, camera -> camera.perspective == PerspectiveFilter.ANY);
+    }
+
+    /**
+     * The camera {@code root}'s tree would be looked through with in {@code perspective}, by {@link #inCharge}'s rule
+     * within one tree: what the editor's camera preview asks of the prefab it shows. Running ones, as there.
+     */
+    @Nullable
+    public static CameraComponent inChargeIn(ESObject root, ViewPerspective perspective) {
+        CameraComponent own = root.getComponentInChildren(
+                CameraComponent.class,
+                camera -> camera.isActive()
+                        && camera.perspective != PerspectiveFilter.ANY
+                        && camera.perspective.matches(perspective));
+        return own != null
+                ? own
+                : root.getComponentInChildren(
+                        CameraComponent.class,
+                        camera -> camera.isActive() && camera.perspective == PerspectiveFilter.ANY);
     }
 
     /**

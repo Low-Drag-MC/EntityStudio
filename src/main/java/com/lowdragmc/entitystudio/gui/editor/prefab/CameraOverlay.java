@@ -4,10 +4,12 @@ import com.lowdragmc.entitystudio.gui.editor.view.ScenePreview;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -34,9 +36,12 @@ import org.joml.Vector2f;
  * bars where the frame is another shape, because that is the picture the camera fills. Two things beyond Unreal's:
  * <ul>
  *   <li>Third or first person: Minecraft plays in both, and an arm is a third-person thing (a spring arm folds away
- *       in first person, and a camera with no arm hangs off vanilla's own in third).</li>
+ *       in first person, and a camera with no arm hangs off vanilla's own in third). A switch for a camera used for
+ *       any perspective, the only kind that looks different in the two; one for a single perspective says which. When
+ *       another camera of the prefab is the one looked through in the perspective shown ({@link
+ *       CameraComponent#inChargeIn}), a line says so in the picture's place, as the game would never show it.</li>
  *   <li>The field of view says whether it is the camera's or the player's own: a camera with no opinion renders at
- *       the player's setting, in the game and here.</li>
+ *       the player's setting, in the game and here; in first person, the first-person layer's beside it.</li>
  * </ul>
  */
 public class CameraOverlay implements IComponentOverlay<CameraComponent> {
@@ -49,6 +54,13 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     public static final String PERSPECTIVE_ID = "es_camera_preview_perspective";
     /** The field-of-view caption, for a test. */
     public static final String FOV_ID = "es_camera_preview_fov";
+    /** The perspective a camera for one of them is for, said in place of the switch. */
+    public static final String FIXED_PERSPECTIVE_ID = "es_camera_preview_fixed_perspective";
+    /** What stands in for the picture when another camera is the one looked through. */
+    public static final String COVER_ID = "es_camera_preview_cover";
+
+    /** Minecraft's own field of view for its hands' pass, which the first-person layer is drawn in. */
+    private static final double VANILLA_HANDS_FOV = 70.0;
 
     /**
      * How tall the picture first comes up, as a share of the viewport's height: Unreal's default
@@ -83,7 +95,8 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         ScenePreview picture = new ScenePreview(context, () -> camera.restView(!firstPerson.getAsBoolean(), view))
                 // first person as the game draws it (doc 67): the body's first-person objects, its layer at the
                 // camera's first-person field of view, Minecraft's 70 when that says nothing
-                .lookingOutOfTheBody(firstPerson, () -> camera.firstPersonFov > 0f ? camera.firstPersonFov : 70.0);
+                .lookingOutOfTheBody(
+                        firstPerson, () -> camera.firstPersonFov > 0f ? camera.firstPersonFov : VANILLA_HANDS_FOV);
         picture.setId(PREVIEW_ID);
         // Opaque: the preview's level has no sky, and the scene only clears depth, so without a backdrop of its own
         // the picture is drawn over whatever the viewport has behind it
@@ -102,7 +115,26 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         stage.style(style ->
                 style.backgroundTexture(new ColorRectTexture(LETTERBOX)).overflowVisible(false));
         stage.addChild(picture);
+        // in the picture's place when another camera is the one looked through in this perspective: a picture of
+        // this one would be one the game never shows
+        Label coverLabel = new Label();
+        coverLabel.setId(COVER_ID);
+        // wrapped: a long camera name in a small frame would otherwise be cut off, and it is the point of the line
+        coverLabel.textStyle(style -> style.textColor(CAPTION)
+                .textShadow(true)
+                .textWrap(TextWrap.WRAP)
+                .textAlignHorizontal(Horizontal.CENTER)
+                .textAlignVertical(Vertical.CENTER));
+        coverLabel.layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+            l.minHeight(0);
+            l.paddingAll(4);
+        });
+        coverLabel.style(style -> style.backgroundTexture(new ColorRectTexture(LETTERBOX)));
+        coverLabel.setDisplay(false);
 
+        // a switch only for a camera that serves both perspectives; one for a single perspective just says which
         Button perspective = new Button();
         perspective.setText(perspectiveKey(firstPerson.getAsBoolean()), true);
         perspective.setOnClick(e -> {
@@ -114,15 +146,25 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         perspective.layout(l -> l.height(FOOTER));
         perspective.style(
                 style -> style.tooltips(Component.translatable("es.overlay.camera_preview.perspective.tips")));
+        Label fixedPerspective = new Label();
+        fixedPerspective.setId(FIXED_PERSPECTIVE_ID);
+        // as wide as its word, which the layout does not measure on its own
+        fixedPerspective.textStyle(style ->
+                style.textColor(CAPTION).textShadow(true).adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        fixedPerspective.layout(l -> l.height(10));
 
         Label fov = new Label();
         fov.setId(FOV_ID);
+        // the first-person caption can be wider than a small frame: it rolls under the mouse rather than running over
+        // the word beside it
         fov.textStyle(style -> style.textColor(CAPTION)
                 .textShadow(true)
+                .textWrap(TextWrap.HOVER_ROLL)
                 .textAlignHorizontal(Horizontal.RIGHT)
                 .textAlignVertical(Vertical.CENTER));
         fov.layout(l -> {
             l.flex(1);
+            l.minWidth(0);
             l.height(10);
         });
 
@@ -133,27 +175,39 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
             l.height(FOOTER);
             l.gapAll(2);
         });
-        footer.addChildren(perspective, fov);
+        footer.addChildren(perspective, fixedPerspective, fov);
 
         UIElement content = new UIElement();
         content.layout(l -> {
             l.flexDirection(FlexDirection.COLUMN);
             l.gapAll(GAP);
         });
-        content.addChildren(stage, footer);
+        // the cover in the whole picture area's place, not beside the picture in it
+        content.addChildren(stage, coverLabel, footer);
         // On the tick rather than once: the frame is sized by the author and the game window by the
         // player, and the picture has to be that window's shape inside this frame
         float[] fitted = {-1f, -1f};
         String[] said = {""};
-        boolean[] shown = {firstPerson.getAsBoolean()};
+        String[] covered = {""};
+        boolean[] shown = {!firstPerson.getAsBoolean()};
         Runnable follow = () -> {
             // the camera's perspective can be changed in the inspector while this is up
             boolean now = firstPerson.getAsBoolean();
             if (now != shown[0]) {
                 shown[0] = now;
                 perspective.setText(perspectiveKey(now), true);
+                fixedPerspective.setText(perspectiveKey(now), true);
             }
-            perspective.setActive(camera.perspective == PerspectiveFilter.ANY);
+            boolean both = camera.perspective == PerspectiveFilter.ANY;
+            perspective.setDisplay(both);
+            fixedPerspective.setDisplay(!both);
+            String cover = coverText(camera, owner, now);
+            if (!cover.equals(covered[0])) {
+                covered[0] = cover;
+                coverLabel.setText(cover, false);
+            }
+            stage.setDisplay(cover.isEmpty());
+            coverLabel.setDisplay(!cover.isEmpty());
             float aspect = ScenePreview.gameAspect();
             float roomWidth = stage.getSizeWidth();
             float roomHeight = stage.getSizeHeight();
@@ -169,7 +223,7 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
                     });
                 }
             }
-            String caption = caption(camera);
+            String caption = caption(camera, now);
             if (!caption.equals(said[0])) {
                 said[0] = caption;
                 fov.setText(caption, false);
@@ -201,11 +255,36 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     }
 
     /** "FOV 70°", and whose it is. */
-    private static String caption(CameraComponent camera) {
+    private static String caption(CameraComponent camera, boolean firstPerson) {
         String degrees = String.format(Locale.ROOT, "%.0f", ScenePreview.lensFov(camera.fov));
+        Component world = Component.translatable(
+                camera.fov > 0f ? "es.overlay.camera_preview.fov" : "es.overlay.camera_preview.fov_player", degrees);
+        if (!firstPerson) {
+            return world.getString();
+        }
+        // the first-person layer has a field of view of its own, Minecraft's hands' 70 unless the camera says another
+        String layer = String.format(
+                Locale.ROOT, "%.0f", camera.firstPersonFov > 0f ? camera.firstPersonFov : VANILLA_HANDS_FOV);
+        return Component.translatable("es.overlay.camera_preview.layer_fov", world, layer)
+                .getString();
+    }
+
+    /**
+     * What stands in for the picture when this camera is not the one looked through in the perspective shown — another
+     * of the prefab's is — or empty when it is.
+     */
+    private static String coverText(CameraComponent camera, ESObject owner, boolean firstPerson) {
+        CameraComponent inCharge = CameraComponent.inChargeIn(
+                owner.root(), firstPerson ? ViewPerspective.FIRST_PERSON : ViewPerspective.THIRD_PERSON_BACK);
+        // none at all only for the tick a camera is switched off, which closes this overlay: its picture is left up
+        ESObject other = inCharge == null || inCharge == camera ? null : inCharge.owner();
+        if (other == null) {
+            return "";
+        }
         return Component.translatable(
-                        camera.fov > 0f ? "es.overlay.camera_preview.fov" : "es.overlay.camera_preview.fov_player",
-                        degrees)
+                        "es.overlay.camera_preview.not_in_charge",
+                        Component.translatable(perspectiveKey(firstPerson)),
+                        other.name())
                 .getString();
     }
 }
