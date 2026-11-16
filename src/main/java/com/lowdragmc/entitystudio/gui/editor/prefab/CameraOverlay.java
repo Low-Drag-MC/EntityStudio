@@ -143,7 +143,10 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
             }
         });
         perspective.setId(PERSPECTIVE_ID);
-        perspective.layout(l -> l.height(FOOTER));
+        perspective.layout(l -> {
+            l.height(FOOTER);
+            l.flexShrink(0);
+        });
         perspective.style(
                 style -> style.tooltips(Component.translatable("es.overlay.camera_preview.perspective.tips")));
         Label fixedPerspective = new Label();
@@ -151,12 +154,16 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         // as wide as its word, which the layout does not measure on its own
         fixedPerspective.textStyle(style ->
                 style.textColor(CAPTION).textShadow(true).adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
-        fixedPerspective.layout(l -> l.height(10));
+        fixedPerspective.layout(l -> {
+            l.height(10);
+            l.flexShrink(0);
+        });
 
         Label fov = new Label();
         fov.setId(FOV_ID);
-        // the first-person caption can be wider than a small frame: it rolls under the mouse rather than running over
-        // the word beside it
+        // the caption can be wider than a small frame: cut at its box and rolled under the mouse. Aligned right, a line
+        // wider than its box starts left of it, over the word beside it — so one that does not fit is aligned left
+        // (on the tick, below)
         fov.textStyle(style -> style.textColor(CAPTION)
                 .textShadow(true)
                 .textWrap(TextWrap.HOVER_ROLL)
@@ -167,13 +174,15 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
             l.minWidth(0);
             l.height(10);
         });
+        fov.style(style -> style.overflowVisible(false));
 
         UIElement footer = new UIElement();
         footer.layout(l -> {
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);
             l.height(FOOTER);
-            l.gapAll(2);
+            // wide enough that the word and the caption beside it do not read as one phrase
+            l.gapAll(6);
         });
         footer.addChildren(perspective, fixedPerspective, fov);
 
@@ -228,6 +237,10 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
                 said[0] = caption;
                 fov.setText(caption, false);
             }
+            Horizontal align = captionFits(fov, caption) ? Horizontal.RIGHT : Horizontal.LEFT;
+            if (fov.getTextStyle().textAlignHorizontal() != align) {
+                fov.textStyle(style -> style.textAlignHorizontal(align));
+            }
         };
         content.addEventListener(UIEvents.TICK, e -> follow.run());
         follow.run();
@@ -252,6 +265,12 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
 
     private static String perspectiveKey(boolean firstPerson) {
         return firstPerson ? "es.overlay.camera_preview.first_person" : "es.overlay.camera_preview.third_person";
+    }
+
+    /** Whether the caption fits its box as it is now laid out. */
+    private static boolean captionFits(Label fov, String caption) {
+        float wide = fov.getFont().width(caption) * fov.getTextStyle().fontSize() / fov.getFont().lineHeight;
+        return wide <= fov.getContentWidth();
     }
 
     /** "FOV 70°", and whose it is. */

@@ -2,11 +2,13 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.prefab.CameraOverlay;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportOverlays;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -134,6 +136,77 @@ public class CameraPreviewScenario implements UIScenario {
             });
             g.screenshot("cp_03_first_person_camera");
         });
+
+        // narrowed by its left edge to about the least it can be, the way an author makes room in the viewport
+        EsUiTest.drag(
+                s,
+                "drag the frame's left edge right",
+                ctx -> {
+                    ElementBounds frame = ElementBounds.of(frame(ctx));
+                    return new float[] {frame.x() + 1f, frame.centerY()};
+                },
+                ctx -> {
+                    ElementBounds frame = ElementBounds.of(frame(ctx));
+                    return new float[] {frame.right() - 40f, frame.centerY()};
+                });
+        s.timeoutMs(3_000)
+                .waitUntil("the frame is narrow", ctx -> {
+                    float width = ElementBounds.of(frame(ctx)).width();
+                    ctx.log("frame width " + width);
+                    return width < 160f;
+                })
+                .check(
+                        "first person's long caption is cut inside its own box, not drawn over the word",
+                        ctx -> captionInside(ctx, CameraOverlay.FIXED_PERSPECTIVE_ID))
+                .screenshot("cp_04_narrow_first_person");
+        s.step(
+                "select the camera for any perspective",
+                ctx -> EsUiTest.editor(ctx).hierarchyView.select(object(ctx, ANY)));
+        s.timeoutMs(5_000)
+                .waitUntil("its preview is up, with the switch", ctx -> shown(ctx, CameraOverlay.PERSPECTIVE_ID))
+                .check("nor over the switch", ctx -> captionInside(ctx, CameraOverlay.PERSPECTIVE_ID))
+                .screenshot("cp_05_narrow_third_person");
+        s.click("#" + CameraOverlay.PERSPECTIVE_ID);
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "switched to first person: the line in the picture's place, wrapped in the narrow frame",
+                        ctx -> shown(ctx, CameraOverlay.COVER_ID))
+                .check("and the caption still inside its box", ctx -> captionInside(ctx, CameraOverlay.PERSPECTIVE_ID))
+                .screenshot("cp_06_narrow_first_person_covered");
+
+        s.teardown("forget the narrowed frame", ctx -> ViewportOverlays.forget(CameraOverlay.KIND));
+    }
+
+    /**
+     * The caption's line starts inside its box — aligned right, one wider than the box would start left of it, over
+     * the word beside it — and the word ends before the box begins.
+     */
+    private static boolean captionInside(TestContext ctx, String wordId) {
+        if (!(one(ctx, CameraOverlay.FOV_ID) instanceof Label fov) || one(ctx, wordId) == null) {
+            return false;
+        }
+        String caption = fov.getText().getString();
+        float line = fov.getFont().width(caption) * fov.getTextStyle().fontSize() / fov.getFont().lineHeight;
+        float box = fov.getContentWidth();
+        float start = fov.getTextStyle().textAlignHorizontal() == Horizontal.RIGHT ? box - line : 0f;
+        float wordRight = ElementBounds.of(one(ctx, wordId)).right();
+        float boxLeft = ElementBounds.of(fov).x();
+        ctx.log("caption '" + caption + "' " + line + " wide in " + box + ", starting at " + start + "; word ends at "
+                + wordRight + ", box begins at " + boxLeft);
+        // the case this is about: a caption that does not fit
+        return line > box && start >= 0f && wordRight <= boxLeft + 0.5f;
+    }
+
+    /** The frame the preview sits in. */
+    private static UIElement frame(TestContext ctx) {
+        UIElement element = one(ctx, CameraOverlay.FOV_ID);
+        while (element != null && !element.hasClass("es-viewport-overlay")) {
+            element = element.getParent();
+        }
+        if (element == null) {
+            throw new IllegalStateException("no frame around the preview");
+        }
+        return element;
     }
 
     private static ESObject object(TestContext ctx, String name) {
