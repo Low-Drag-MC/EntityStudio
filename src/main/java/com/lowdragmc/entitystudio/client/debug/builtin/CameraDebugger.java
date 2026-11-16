@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.runtime.camera.CameraAnchor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
@@ -117,12 +118,13 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
             float pitchMax,
             boolean followView,
             @Nullable String arm,
-            boolean armPlaced) {
+            boolean armPlaced,
+            boolean onItsObject) {
 
         /** Only where it stands — all a camera that is not in charge says. */
         public static Seen only(Standing standing, String other) {
             return new Seen(
-                    standing, other, "", false, false, false, null, 0f, 0, 0f, 0f, -90f, 90f, true, null, false);
+                    standing, other, "", false, false, false, null, 0f, 0, 0f, 0f, -90f, 90f, true, null, false, false);
         }
     }
 
@@ -182,7 +184,8 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
                 camera.pitchMax,
                 camera.followViewRotation,
                 arm == null ? null : DebugNames.path(arm),
-                point.armPlaced());
+                point.armPlaced(),
+                camera.anchor == CameraAnchor.OBJECT);
     }
 
     /**
@@ -235,7 +238,13 @@ public final class CameraDebugger implements ComponentDebugger<CameraComponent> 
         if (seen.armPlaced()) {
             rig = "on the arm " + (seen.arm() == null ? "?" : seen.arm()) + (seen.firstPerson() ? " (folded)" : "");
         } else {
-            rig = seen.firstPerson() ? "no arm — at the eyes" : "no arm — vanilla's own third person pulls it back";
+            if (seen.firstPerson()) {
+                rig = seen.onItsObject() ? "no arm — on its object" : "no arm — at the eyes";
+            } else {
+                rig = seen.onItsObject()
+                        ? "no arm — on its object, pulled back by vanilla's own third person"
+                        : "no arm — vanilla's own third person pulls it back";
+            }
         }
         into.add(new DebugLine("  " + perspective + "  " + rig, WHITE));
 

@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.client.runtime.ESMountRenderer;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.runtime.camera.CameraAnchor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.VanillaHands;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
@@ -29,6 +31,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -236,6 +239,26 @@ public class FirstPersonScenario implements UIScenario {
             look(g, 0f);
         });
 
+        // a camera with no arm under a bone: anchored to the eyes, the bone's whole height above the feet is added
+        // to Minecraft's eyes; anchored to its object, it is where the bone is
+        s.group("a first-person camera on the head bone sits in the head", g -> {
+            g.step("swap the camera for one on the head bone, for first person, anchored to its object", ctx -> {
+                camera(ctx).owner().removeComponent(camera(ctx));
+                ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
+                ESObject onHead = new ESObject("HeadCamera");
+                head(ctx).addChild(onHead);
+                CameraComponent camera = onHead.addComponent(new CameraComponent());
+                camera.perspective = PerspectiveFilter.FIRST_PERSON;
+                camera.anchor = CameraAnchor.OBJECT;
+                ctx.put(CAMERA, camera);
+            });
+            g.settleMs(300).check("that camera places the frame", ctx -> ESCameraDriver.placedCamera() == camera(ctx));
+            g.check("by Minecraft's eyes, inside the head", ctx -> fromEyes(ctx) < 0.4);
+            g.step("anchor it to the eyes instead", ctx -> camera(ctx).anchor = CameraAnchor.EYES);
+            g.settleMs(300).check("the head's height is added on top of them", ctx -> fromEyes(ctx) > 1.0);
+            g.step("take it off", ctx -> camera(ctx).owner().removeComponent(camera(ctx)));
+        });
+
         s.teardownServer("take the body off", sc -> {
             var source =
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
@@ -304,6 +327,14 @@ public class FirstPersonScenario implements UIScenario {
             }
         }
         return -1;
+    }
+
+    /** How far the frame's camera is from the player's eyes, standing still. */
+    private static double fromEyes(TestContext ctx) {
+        Vec3 camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
+        double distance = camera.distanceTo(ctx.mc().player.getEyePosition());
+        ctx.log(String.format(Locale.ROOT, "camera %s, %.3f from the eyes", camera, distance));
+        return distance;
     }
 
     private static int moved(TestContext ctx, String before) {

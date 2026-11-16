@@ -82,6 +82,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -300,6 +301,19 @@ public final class CharacterExample {
      *                               can try
      */
     public static Installed install(String sourceName, ClipSet clips, String name, boolean orientToMovement) {
+        return install(sourceName, clips, name, orientToMovement, null);
+    }
+
+    /**
+     * {@link #install(String, ClipSet, String, boolean)}, with the prefab handed to {@code dress} before it is
+     * written: an example that is this character plus a few objects and settings ({@link FirstPersonExample}).
+     */
+    public static Installed install(
+            String sourceName,
+            ClipSet clips,
+            String name,
+            boolean orientToMovement,
+            @Nullable Consumer<ESObject> dress) {
         SourceModel source = findSource(sourceName);
         String sourceRef = refOf(SourceModelResource.INSTANCE, sourceName);
         // the character's own clips first, then the ones its set borrows — mc_man's attack and
@@ -347,7 +361,11 @@ public final class CharacterExample {
         String dodgeMontageRef = writeDodgeMontage(name, resolved, dodgeStarts);
         InputExample.Built input = InputExample.build(name, attackMontageRef, dodgeMontageRef, dodgeStarts);
 
-        var prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, orientToMovement, input));
+        ESObject root = buildPrefab(name, source, blueprintRef, orientToMovement, input);
+        if (dress != null) {
+            dress.accept(root);
+        }
+        var prefabRef = writePrefab(name, root);
 
         if (!resolved.missing.isEmpty()) {
             EntityStudio.LOGGER.warn(

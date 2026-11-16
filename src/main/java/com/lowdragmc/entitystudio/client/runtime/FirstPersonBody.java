@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.mixin.client.EntityRenderDispatcherAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.VanillaHands;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -24,6 +25,7 @@ import net.neoforged.neoforge.client.event.RenderArmEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.lwjgl.opengl.GL11;
 
 /**
  * The body the player looks out of, in first person (doc 67 §6.3–§6.4). Minecraft draws none of it; this draws what
@@ -131,6 +133,14 @@ public final class FirstPersonBody {
         } finally {
             drawingLayer = false;
             handStack.popPose();
+        }
+        // Minecraft's hands and items come next and go over the body, as they go over everything: they are placed on
+        // the screen, not in the body's hands, and its chest is nearer the eyes than they are.
+        // ⚠️ Not under a shader pack: Iris draws the hands halfway through the level, into the level's own depth
+        // (squeezed toward the eye rather than cleared), so a clear there would take the depth of everything drawn
+        if (vanillaHands() != VanillaHands.NONE && !IrisCompat.isUsingShaderPack()) {
+            buffers.endBatch();
+            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         }
     }
 

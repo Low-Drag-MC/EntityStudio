@@ -20,6 +20,14 @@ public final class CameraViewer {
 
     public double eyeY;
     public double eyeZ;
+    /**
+     * Where the body stands, in the rig's space: what a camera anchored to its own object is placed from
+     * ({@link CameraAnchor#OBJECT}), as the renderer places a mesh from the body's feet.
+     */
+    public double feetX;
+
+    public double feetY;
+    public double feetZ;
     /** Where the view looks — the body's control rotation, measured against its up. */
     public float viewYaw;
 
@@ -70,6 +78,13 @@ public final class CameraViewer {
         eyeX = x;
         eyeY = y;
         eyeZ = z;
+        return this;
+    }
+
+    public CameraViewer feet(double x, double y, double z) {
+        feetX = x;
+        feetY = y;
+        feetZ = z;
         return this;
     }
 

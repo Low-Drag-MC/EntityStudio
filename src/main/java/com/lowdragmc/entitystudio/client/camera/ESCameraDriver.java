@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.camera;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
+import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
@@ -153,7 +154,8 @@ public final class ESCameraDriver {
     /**
      * The eyes vanilla is about to put the camera at (in {@code Camera.setup}): the body where the frame draws it,
      * lifted by the camera's own eased eye height — along the body's up when something has turned it over (doc 43),
-     * which is what {@code CameraMixin} does for a camera with no prefab in charge.
+     * which is what {@code CameraMixin} does for a camera with no prefab in charge. And the feet the body is drawn
+     * standing on.
      */
     private static void eyes(
             Camera vanilla, Entity entity, float partialTicks, @Nullable Quaternionf frame, CameraViewer dest) {
@@ -167,6 +169,19 @@ public final class ESCameraDriver {
             frame.transform(lift);
         }
         dest.eyes(x + lift.x, y + lift.y, z + lift.z);
+        // Where the body is drawn, as EntityRenderDispatcherMixin places it: the mover's visual offset, and the
+        // renderer's own inside the body's frame (a crouching player sinks 0.125). A camera anchored to an object in
+        // the body is placed from here, so it stays where that object is drawn.
+        Vec3 shown = MoverVisualOffset.of(entity, partialTicks);
+        Vec3 own = Minecraft.getInstance()
+                .getEntityRenderDispatcher()
+                .getRenderer(entity)
+                .getRenderOffset(entity, partialTicks);
+        Vector3f sink = new Vector3f((float) own.x, (float) own.y, (float) own.z);
+        if (frame != null) {
+            frame.transform(sink);
+        }
+        dest.feet(x + shown.x + sink.x, y + shown.y + sink.y, z + shown.z + sink.z);
     }
 
     /**

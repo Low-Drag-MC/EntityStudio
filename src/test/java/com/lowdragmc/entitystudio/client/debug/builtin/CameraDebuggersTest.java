@@ -42,7 +42,8 @@ class CameraDebuggersTest {
                 pitchMax,
                 followView,
                 arm,
-                arm != null);
+                arm != null,
+                false);
     }
 
     // ---------------------------------------------------------------------------------- camera
@@ -85,6 +86,33 @@ class CameraDebuggersTest {
         CameraDebugger.lines(camera(true, 0f, 90f, -90f, 90f, true, null, true), lines);
         assertEquals(DebugLine.WHITE, line(lines, "view pitch").colour());
         assertTrue(text(lines).contains("follows the view"), text(lines));
+    }
+
+    /** Anchored to its object (a head bone), it is not at the eyes, and "at the eyes" would send one looking there. */
+    @Test
+    void aCameraOnItsObjectSaysSo() {
+        CameraDebugger.Seen eyes = camera(true, 0f, 0f, -90f, 90f, true, null, true);
+        CameraDebugger.Seen onHead = new CameraDebugger.Seen(
+                eyes.standing(),
+                eyes.other(),
+                eyes.viewTarget(),
+                eyes.playersOwn(),
+                true,
+                false,
+                eyes.pov(),
+                eyes.fov(),
+                eyes.playerFov(),
+                eyes.roll(),
+                eyes.viewPitch(),
+                eyes.pitchMin(),
+                eyes.pitchMax(),
+                eyes.followView(),
+                null,
+                false,
+                true);
+        List<DebugLine> lines = new ArrayList<>();
+        CameraDebugger.lines(onHead, lines);
+        assertTrue(text(lines).contains("first person  no arm — on its object"), text(lines));
     }
 
     @Test

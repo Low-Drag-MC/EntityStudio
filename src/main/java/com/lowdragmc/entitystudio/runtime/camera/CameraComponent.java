@@ -23,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -37,7 +38,8 @@ import org.joml.Vector3f;
  *
  * <p>With no arm the lens is at the eyes Minecraft puts the camera at, moved by this object's translation: the
  * first-person template's camera, or a camera on a body something else looks through
- * ({@code ESCameraDriver.viewThrough}). In third person it hangs off vanilla's own arm ({@link #vanillaThirdPerson}),
+ * ({@code ESCameraDriver.viewThrough}). Or, {@link #anchor anchored} to this object, exactly where the object is in
+ * the drawn body, e.g. on a head bone. In third person it hangs off vanilla's own arm ({@link #vanillaThirdPerson}),
  * so a camera added only for its field of view or roll leaves F5 as it was. One that must stay on the eyes hangs off
  * an arm of length 0.
  *
@@ -71,6 +73,19 @@ public class CameraComponent extends ESComponent {
     @Configurable(name = "es.camera.perspective", tips = "es.camera.perspective.tip")
     @ScriptProperty(keywords = {"first person", "third person", "view mode"})
     public PerspectiveFilter perspective = PerspectiveFilter.ANY;
+
+    /**
+     * Where a camera with no spring arm sits: at Minecraft's eyes moved by this object's offset in the body (the
+     * default — left where it was made, it is Minecraft's own camera), or exactly where this object is, which on a
+     * head bone is wherever the animation puts the head. Not read on an arm, whose pivot is its own.
+     *
+     * @implNote Unreal's camera is always where its component is ({@link CameraAnchor#OBJECT}); the eyes are the
+     *           default here so that a camera added for its field of view leaves the player's view where it was, eye
+     *           height and crouch included. The first-person template's camera on its mesh's head is the other one.
+     */
+    @Configurable(name = "es.camera.anchor", tips = "es.camera.anchor.tip")
+    @ScriptProperty(keywords = {"head", "bone", "socket", "eyes"})
+    public CameraAnchor anchor = CameraAnchor.EYES;
 
     /**
      * The field of view this camera renders at, in degrees; 0 leaves the player's own
@@ -278,7 +293,13 @@ public class CameraComponent extends ESComponent {
             }
         } else {
             Vector3f offset = offsetFromEyes(owner(), tree(), viewer.partialTicks, new Vector3f());
-            dest.pivot.set(viewer.eyeX + offset.x, viewer.eyeY + offset.y, viewer.eyeZ + offset.z);
+            if (anchor == CameraAnchor.OBJECT) {
+                // the object's own place: the same offset from where the renderer stands the body, its feet
+                dest.pivot.set(viewer.feetX + offset.x, viewer.feetY + offset.y, viewer.feetZ + offset.z);
+                notThroughWalls(viewer, dest.pivot);
+            } else {
+                dest.pivot.set(viewer.eyeX + offset.x, viewer.eyeY + offset.y, viewer.eyeZ + offset.z);
+            }
             dest.position.set(dest.pivot);
             Quaternionf own = followViewRotation ? null : ownLens(owner(), tree(), viewer.partialTicks, dest.rotation);
             if (own == null) {
@@ -296,6 +317,34 @@ public class CameraComponent extends ESComponent {
         dest.fov = fov;
         return dest;
     }
+
+    /**
+     * Keeps a camera anchored to its object on the eyes' side of the level: a head leans out of the body's box in a
+     * swing or a lunge, and against a wall the view would go through it. Swept from the eyes as an arm is swept from
+     * its pivot, and kept {@link #WALL_STAND_OFF} short of what it meets.
+     */
+    private static void notThroughWalls(CameraViewer viewer, Vector3d at) {
+        if (viewer.sweep == null) {
+            return;
+        }
+        Vector3d eyes = new Vector3d(viewer.eyeX, viewer.eyeY, viewer.eyeZ);
+        Vector3d along = new Vector3d(at).sub(eyes);
+        double full = along.length();
+        if (full < 1e-6) {
+            return;
+        }
+        double reach = full + WALL_STAND_OFF;
+        double clear = viewer.sweep.reach(eyes, new Vector3d(eyes).fma(reach / full, along));
+        if (clear < reach) {
+            at.set(eyes).fma(Math.max(0.0, clear - WALL_STAND_OFF) / full, along);
+        }
+    }
+
+    /**
+     * How far short of a wall a camera on its object stops: past the near plane (0.05), and past what the sweep's
+     * probes, a tenth of a block off the line, measure a little long.
+     */
+    private static final double WALL_STAND_OFF = 0.1;
 
     /** How far back vanilla's own third person reaches, before the body's scale: the 4 in {@code Camera.setup}. */
     public static final float VANILLA_ARM_LENGTH = 4f;
@@ -383,6 +432,8 @@ public class CameraComponent extends ESComponent {
         Vec3 eyes = host.getEyePosition(partialTicks);
         CameraViewer viewer = new CameraViewer();
         viewer.eyes(eyes.x, eyes.y, eyes.z).view(host.getViewYRot(partialTicks), host.getViewXRot(partialTicks));
+        Vec3 feet = host.getPosition(partialTicks);
+        viewer.feet(feet.x, feet.y, feet.z);
         viewer.partialTicks = partialTicks;
         viewer.armScale = host instanceof LivingEntity living ? living.getScale() : 1f;
         IESEntity body = IESEntity.of(host);
@@ -464,8 +515,9 @@ public class CameraComponent extends ESComponent {
      * the half turn and the body's orientation, the same path the renderer puts a mesh on the object through, so a
      * camera and the mesh it is anchored to agree.
      *
-     * <p>From vanilla's eyes rather than the body's feet: an object left where it was made is vanilla's camera, so no
-     * switch is needed to decide whether the transform counts.
+     * <p>Measured from vanilla's eyes rather than the body's feet by default: an object left where it was made is
+     * vanilla's camera, so no switch is needed to decide whether the transform counts. A camera
+     * {@linkplain CameraAnchor#OBJECT anchored to its object} adds it to the feet instead.
      */
     static Vector3f offsetFromEyes(
             @Nullable ESObject object, @Nullable PrefabInstance tree, float partialTicks, Vector3f dest) {

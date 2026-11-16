@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.FirstPersonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
@@ -261,6 +262,8 @@ public class ClientCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> exampleCommand() {
         return createLiteral("example")
                 .then(createLiteral("character").executes(context -> install(context.getSource(), Which.CHARACTER)))
+                .then(createLiteral("first_person")
+                        .executes(context -> install(context.getSource(), Which.FIRST_PERSON)))
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
                 .then(createLiteral("ares_wither_queen")
                         .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN)))
@@ -283,6 +286,11 @@ public class ClientCommands {
     /** Which example to build. */
     private enum Which {
         CHARACTER,
+        /**
+         * The same character, looked out of in first person as well: a camera on its head, its body drawn over the
+         * view without the head, items on its hands — see {@link FirstPersonExample}.
+         */
+        FIRST_PERSON,
         SWORD,
         /**
          * The Wither Queen as a player transformation: every move an ability, the combo table their
@@ -611,6 +619,24 @@ public class ClientCommands {
                         "make a noise behind it — break or place a block, or just walk, within 16 blocks — and it goes "
                                 + "to look; hit it and it comes for you",
                         "{k:F3+E} on it draws its view cone, its hearing ring and what it perceives");
+            } else if (which == Which.FIRST_PERSON) {
+                prefab = FirstPersonExample.install("McManFirstPerson")
+                        .prefabRef()
+                        .toString();
+                next = List.of(
+                        "worn, in first person: you look out of its head, and looking down shows its body, legs and "
+                                + "arms, with the head left out. {k:WASD} walks, {k:left click} attacks — the swing plays "
+                                + "on the body you see",
+                        "hold a sword and a shield, or food or a bow: in first person the items are Minecraft's own, "
+                                + "so eating, drawing the bow and blocking move them as ever",
+                        "press {k:F5}: the same body from behind, with the items in its hands, the left-hand one "
+                                + "mirrored. Set your main hand to left in the options and they swap hands",
+                        "open the prefab: the camera on the {n:" + FirstPersonExample.HEAD + "} bone is for first "
+                                + "person only and anchored to its object; the root draws in the first-person layer; the "
+                                + "mesh hides the head in first person",
+                        "to see the hand bones' items in first person instead: the camera's {n:Minecraft's Hands} to "
+                                + "{n:None}, and the {n:" + FirstPersonExample.RIGHT_ITEM + "} / {n:"
+                                + FirstPersonExample.LEFT_ITEM + "} objects' {n:First Person} to {n:Inherit}");
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);
                 prefab = built.prefabRef().toString();
