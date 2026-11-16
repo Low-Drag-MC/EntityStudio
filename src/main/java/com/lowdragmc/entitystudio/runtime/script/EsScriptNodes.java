@@ -29,8 +29,10 @@ import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -42,6 +44,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -163,19 +166,23 @@ public final class EsScriptNodes {
             ctx.addOption(ENUM_OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue("")
+                    // a search, not a dropdown: every enum any function takes or gives back is in it, dozens and
+                    // growing with every mod's members
                     .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                        List<String> names = new ArrayList<>();
-                        for (Class<?> known : ScriptEnums.all()) {
-                            names.add(known.getName());
-                        }
-                        group.addConfigurator(new SelectorConfigurator<>(
+                        var search = new SearchComponentConfigurator<>(
                                 "es.node.option.enum_type",
                                 () -> value.getValue() instanceof String s ? s : "",
-                                value::setValue,
+                                chosen -> value.setValue(chosen == null ? "" : chosen),
                                 "",
-                                false,
-                                names,
-                                EnumConstant::simpleName));
+                                true,
+                                EnumConstant::search,
+                                EnumConstant::label,
+                                UIElementProvider.text(chosen ->
+                                        Component.literal(chosen == null || chosen.isEmpty() ? "---" : label(chosen))));
+                        // as wide as the node title alone leaves it, a chosen enum's name is cut after a dozen letters,
+                        // and the list that opens under it is no wider
+                        search.searchComponent.layout(l -> l.minWidth(SEARCH_WIDTH));
+                        group.addConfigurator(search);
                     }))
                     .build();
             ctx.addOption(ENUM_VALUE_OPTION, TypeHandles.STRING)
@@ -215,7 +222,11 @@ public final class EsScriptNodes {
                 removeAllConfigurators();
                 builtFor = enumName.get();
                 Class<?> chosen = ScriptEnums.byName(builtFor);
-                if (chosen == null || chosen.getEnumConstants().length == 0) {
+                boolean any = chosen != null && chosen.getEnumConstants().length > 0;
+                // empty, the group would still draw its frame: a blank bar under the enum search. The frame is hidden,
+                // not the group: a hidden element is not ticked, and the tick is what rebuilds this once one is chosen
+                configuratorContainer.setDisplay(any);
+                if (!any) {
                     return;
                 }
                 List<String> names = new ArrayList<>();
@@ -273,9 +284,56 @@ public final class EsScriptNodes {
             ctx.setOutput("out", constant);
         }
 
-        private static String simpleName(String className) {
+        private static final float SEARCH_WIDTH = 120f;
+
+        /** How many of an enum's values its row shows, so two enums of the same name can be told apart. */
+        private static final int HINTED_VALUES = 3;
+
+        /** An enum's row: its name, and what its first values are called. */
+        private static String label(String className) {
             Class<?> type = ScriptEnums.byName(className);
-            return type == null ? className : type.getSimpleName();
+            if (type == null) {
+                return className;
+            }
+            Object[] constants = type.getEnumConstants();
+            List<String> shown = new ArrayList<>();
+            for (int i = 0; i < Math.min(HINTED_VALUES, constants.length); i++) {
+                shown.add(valueName((Enum<?>) constants[i]));
+            }
+            String more = constants.length > HINTED_VALUES ? ", …" : "";
+            return type.getSimpleName() + "  (" + String.join(", ", shown) + more + ")";
+        }
+
+        /**
+         * The enums whose name, or any of whose values' names as the Inspector shows them, has {@code word} in it: so
+         * "bow" — or 拉弓 — finds the arm pose and the item use. Runs off the UI thread, so it checks for interruption:
+         * the query moves on while a worker is still walking the list.
+         */
+        private static void search(String word, Consumer<String> handler) {
+            String query = word.toLowerCase(Locale.ROOT);
+            for (Class<?> type : ScriptEnums.all()) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+                if (type.getSimpleName().toLowerCase(Locale.ROOT).contains(query) || anyValueNamed(type, query)) {
+                    handler.accept(type.getName());
+                }
+            }
+        }
+
+        private static boolean anyValueNamed(Class<?> type, String query) {
+            for (Object constant : type.getEnumConstants()) {
+                Enum<?> value = (Enum<?>) constant;
+                if (value.name().toLowerCase(Locale.ROOT).contains(query)
+                        || valueName(value).toLowerCase(Locale.ROOT).contains(query)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static String valueName(Enum<?> value) {
+            return Component.translatable(EnumAccessor.getEnumDisplayKey(value)).getString();
         }
     }
 
