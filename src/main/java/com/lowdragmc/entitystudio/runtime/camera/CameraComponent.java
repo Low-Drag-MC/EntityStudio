@@ -111,6 +111,16 @@ public class CameraComponent extends ESComponent {
     public float firstPersonFov = 0f;
 
     /**
+     * What Minecraft still draws of its own hands while this camera is looked through in first person: its arm and
+     * the held items, the items alone, or nothing. A body that draws its own arms there (objects set to draw in the
+     * first-person layer) turns Minecraft's off, or keeps the items, which then move as Minecraft moves them while
+     * eating, drawing a bow or blocking.
+     */
+    @Configurable(name = "es.camera.vanilla_hands", tips = "es.camera.vanilla_hands.tip")
+    @ScriptProperty(keywords = {"hands", "view model", "arms"})
+    public VanillaHands vanillaHands = VanillaHands.HANDS_AND_ITEMS;
+
+    /**
      * How far the view is rolled, in degrees, on top of wherever the lens points. Positive leans the
      * view the way a head leans to the right, so the horizon tips counterclockwise. A banking vehicle,
      * a hit reaction: a tilt of the shot rather than where it is aimed, and Minecraft never rolls its

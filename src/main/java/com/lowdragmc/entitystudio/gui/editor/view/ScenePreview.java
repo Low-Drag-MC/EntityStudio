@@ -1,17 +1,24 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.gui.editor.prefab.OverlayContext;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 /**
  * A viewport's scene, looked at through somebody else's camera — Unreal's picture in picture
@@ -69,10 +76,47 @@ public class ScenePreview extends Scene {
         }
     }
 
+    /** Whether the camera looks out of the body it is on (doc 67): first person, drawn as the game draws it. */
+    private BooleanSupplier firstPerson = () -> false;
+
+    /** The first-person layer's field of view, degrees. */
+    private DoubleSupplier layerFov = () -> 70.0;
+
+    /**
+     * Shows the picture as the game shows a body looked out of: in first person what the body draws in the level, then
+     * what it draws in the first-person layer, over a cleared depth buffer at {@code layerFov}; otherwise what it shows
+     * in third person.
+     */
+    public ScenePreview lookingOutOfTheBody(BooleanSupplier firstPerson, DoubleSupplier layerFov) {
+        this.firstPerson = firstPerson;
+        this.layerFov = layerFov;
+        return this;
+    }
+
     private void drawDocument() {
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        viewport.drawContent(new PoseStack(), buffers);
+        if (!firstPerson.getAsBoolean()) {
+            viewport.drawContent(new PoseStack(), buffers, PerspectivePass.THIRD_PERSON);
+            buffers.endBatch();
+            return;
+        }
+        viewport.drawContent(new PoseStack(), buffers, PerspectivePass.FIRST_PERSON_WORLD);
         buffers.endBatch();
+        // The layer as the game draws its hands: the depth cleared, a projection of its own (GameRenderer
+        // renderItemInHand, whose near plane is 0.05), the same view
+        Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        VertexSorting sorting = RenderSystem.getVertexSorting();
+        float aspect = projection.m11() / projection.m00();
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        RenderSystem.setProjectionMatrix(
+                new Matrix4f().setPerspective((float) Math.toRadians(layerFov.getAsDouble()), aspect, 0.05f, 1000f),
+                sorting);
+        try {
+            viewport.drawContent(new PoseStack(), buffers, PerspectivePass.FIRST_PERSON_LAYER);
+            buffers.endBatch();
+        } finally {
+            RenderSystem.setProjectionMatrix(projection, sorting);
+        }
     }
 
     @Override

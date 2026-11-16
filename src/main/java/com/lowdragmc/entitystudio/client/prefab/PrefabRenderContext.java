@@ -30,6 +30,9 @@ import org.jetbrains.annotations.Nullable;
  *                        ({@code ArchitectureGuardTest.prefabComponentsDoNotDependOnTheEditor}).
  * @param cull            how the world culled its entity ({@link RenderBounds#drawn}); null in an inventory doll and
  *                        in the editor, which culls by draw distance alone ({@link RenderBounds#drawnInEditor})
+ * @param pass            which way the tree is seen (doc 67): third person, or its own body looked out of, in the
+ *                        level or in the hands' pass; the objects' own settings say what each one draws. Null draws
+ *                        everything, as the editor's viewport does, where an author edits what both perspectives show
  */
 public record PrefabRenderContext(
         PoseStack poseStack,
@@ -37,22 +40,28 @@ public record PrefabRenderContext(
         int packedLight,
         boolean allowInstancing,
         @Nullable Predicate<ESObject> hiddenInEditor,
-        @Nullable RenderBounds.Cull cull) {
+        @Nullable RenderBounds.Cull cull,
+        @Nullable PerspectivePass pass) {
 
-    /** The world's context: no editor, so nothing is hidden by one, and nothing culled a renderer at a time. */
+    /** The world's context: no editor, so nothing is hidden by one, nothing culled a renderer at a time; third person. */
     public PrefabRenderContext(
             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, boolean allowInstancing) {
-        this(poseStack, bufferSource, packedLight, allowInstancing, null, null);
+        this(poseStack, bufferSource, packedLight, allowInstancing, null, null, PerspectivePass.THIRD_PERSON);
     }
 
-    /** The editor's: what it hides for the session is not drawn. */
+    /** The editor's: what it hides for the session is not drawn, and every perspective's objects are. */
     public PrefabRenderContext(
             PoseStack poseStack,
             MultiBufferSource bufferSource,
             int packedLight,
             boolean allowInstancing,
             @Nullable Predicate<ESObject> hiddenInEditor) {
-        this(poseStack, bufferSource, packedLight, allowInstancing, hiddenInEditor, null);
+        this(poseStack, bufferSource, packedLight, allowInstancing, hiddenInEditor, null, null);
+    }
+
+    /** Whether this is one of the passes seen from inside the body, where a mesh hides what it hides from there. */
+    public boolean firstPerson() {
+        return pass != null && pass.isFirstPerson();
     }
 
     public boolean isHiddenInEditor(ESObject object) {

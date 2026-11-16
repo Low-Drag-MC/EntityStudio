@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -150,13 +151,18 @@ public final class RuntimeObjectInspector implements IConfigurable {
                 new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
         enabledRow.setId("es_runtime_enabled");
         visibleRow.setId("es_runtime_visible");
-        father.addConfigurators(whereRow, enabledRow, visibleRow);
+        // what it draws in each perspective (doc 67): drawing only, so this copy's alone, like the two above
+        var thirdPersonRow = ESObjectInspector.thirdPersonRow(object);
+        var firstPersonRow = ESObjectInspector.firstPersonRow(object);
+        father.addConfigurators(whereRow, enabledRow, visibleRow, thirdPersonRow, firstPersonRow);
         int before = father.getConfigurators().size();
         object.transform().buildConfigurator(father);
         List<Configurator> ownRows = new ArrayList<>(father.getConfigurators()
                 .subList(before, father.getConfigurators().size()));
         ownRows.add(enabledRow);
         ownRows.add(visibleRow);
+        ownRows.add(thirdPersonRow);
+        ownRows.add(firstPersonRow);
         for (ESComponent component : built) {
             var group = new ConfiguratorGroup(component.type());
             // before its rows are built: building may already write (a component syncing what it shows)

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
@@ -60,6 +61,18 @@ public final class ESMountRenderer {
     public static void onRenderPre(RenderLivingEvent.Pre<?, ?> event) {
         Entity entity = event.getEntity();
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
+            return;
+        }
+        // The body looked out of (doc 67): only what it shows from inside, and never the vanilla model, which would be
+        // the inside of its own head
+        if (FirstPersonBody.passFor(entity).isFirstPerson()) {
+            event.setCanceled(true);
+            drawMounts(
+                    studio,
+                    event.getPoseStack(),
+                    event.getMultiBufferSource(),
+                    event.getPackedLight(),
+                    event.getPartialTick());
             return;
         }
         // past its distance only its never-distance-culled renderers are drawn, not its own model (bNeverDistanceCull)
@@ -165,9 +178,15 @@ public final class ESMountRenderer {
         float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
+        // third person, or the body looked out of, in the level or in the hands' pass (doc 67): the objects' own
+        // settings say which of them that draws
+        PerspectivePass pass = FirstPersonBody.passFor(entity);
         // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass
-        // one out of its draw distances — the same world, seen from the sun
-        RenderBounds.Cull cull = RenderBounds.cullFor(entity, IrisCompat.isShadowPass());
+        // one out of its draw distances — the same world, seen from the sun. Not in the hands' pass: it is drawn at a
+        // field of view of its own, which the level's frustum says nothing about, and it is only one body.
+        RenderBounds.Cull cull = pass == PerspectivePass.FIRST_PERSON_LAYER
+                ? null
+                : RenderBounds.cullFor(entity, IrisCompat.isShadowPass());
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
@@ -213,7 +232,15 @@ public final class ESMountRenderer {
             // allowInstancing: see the @param above
             PrefabRenderWalk.render(
                     instance.root(),
-                    new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing, null, cull));
+                    new PrefabRenderContext(
+                            poseStack,
+                            bufferSource,
+                            packedLight,
+                            // the hands' pass is past the batcher's flush, as the doll is (see the @param above)
+                            allowInstancing && pass != PerspectivePass.FIRST_PERSON_LAYER,
+                            null,
+                            cull,
+                            pass));
             handle.noteDrawn(screenRadiusSquared);
             poseStack.popPose();
         }
@@ -223,6 +250,25 @@ public final class ESMountRenderer {
     private static boolean drawsAnyMount(IESEntity studio, ESEntityRuntime handle) {
         for (ESMount mount : studio.esMounts()) {
             if (handle.instance(mount.id()) != null && !mount.hidesSelfRender()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether any mount the loop above would draw has something to draw in {@code pass}: what decides whether the
+     * body looked out of is drawn in first person at all ({@link FirstPersonBody}). Most bodies show nothing from
+     * inside, and they cost this walk and no more.
+     */
+    public static boolean drawsAnyIn(IESEntity studio, PerspectivePass pass) {
+        ESEntityRuntime handle = ESEntityRuntime.of(studio.esSelf());
+        if (handle == null || handle.isEmpty()) {
+            return false;
+        }
+        for (ESMount mount : studio.esMounts()) {
+            PrefabInstance instance = handle.instance(mount.id());
+            if (instance != null && !mount.hidesSelfRender() && PrefabRenderWalk.anyIn(instance.root(), pass)) {
                 return true;
             }
         }

@@ -34,7 +34,8 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
         if (mesh == null || owner == null) {
             return;
         }
-        Matrix4f[] bones = component.boneMatrices();
+        // from inside its own body (doc 67), with what it hides from there collapsed
+        Matrix4f[] bones = component.boneMatrices(context.firstPerson());
         if (bones == null) {
             // unbound, or not skinned at all: draw it where its object sits (the component logs the binding problem)
             MeshDrawing.draw(context, component, owner.transform().localToWorld(), null);

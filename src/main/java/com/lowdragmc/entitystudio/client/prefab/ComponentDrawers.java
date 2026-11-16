@@ -54,6 +54,13 @@ public final class ComponentDrawers {
         }
     }
 
+    /** Whether a component draws anything: its kind has a drawer, or draws some other way ({@link #drawnElsewhere}). */
+    public static boolean draws(ESComponent component) {
+        ESComponentType type = component.componentType();
+        int index = type.localIndex();
+        return (index >= 0 && index < byIndex.length && byIndex[index] != null) || DRAWN_ELSEWHERE.contains(type);
+    }
+
     /** The kinds drawn some other way than by a drawer — an effect Photon draws — whose bounds nothing here knows. */
     private static final Set<ESComponentType> DRAWN_ELSEWHERE = new HashSet<>();
 

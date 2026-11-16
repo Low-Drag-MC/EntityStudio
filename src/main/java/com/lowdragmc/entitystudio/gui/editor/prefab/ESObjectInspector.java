@@ -8,18 +8,22 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.ThirdPersonRender;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -120,6 +124,12 @@ public class ESObjectInspector implements IConfigurable {
         father.addConfigurators(enabledRow, visibleRow);
         ownRows.put(enabledRow, List.of("enabled"));
         ownRows.put(visibleRow, List.of("visible"));
+        // what it draws in each perspective (doc 67), under the switch it narrows
+        var thirdPersonRow = thirdPersonRow(object);
+        var firstPersonRow = firstPersonRow(object);
+        father.addConfigurators(thirdPersonRow, firstPersonRow);
+        ownRows.put(thirdPersonRow, List.of("thirdPerson"));
+        ownRows.put(firstPersonRow, List.of("firstPerson"));
         if (proxy != null) {
             int before = father.getConfigurators().size();
             proxy.data().transform().buildConfigurator(father); // the object's own local TRS
@@ -158,6 +168,36 @@ public class ESObjectInspector implements IConfigurable {
         // capture phase: before the row under the pointer changes anything
         father.addEventListener(UIEvents.MOUSE_DOWN, e -> remember(), true);
         remember();
+    }
+
+    /** The object's third-person row (doc 67 §6.3); the runtime inspector shows the same one. */
+    public static SelectorConfigurator<ThirdPersonRender> thirdPersonRow(ESObject object) {
+        var row = new SelectorConfigurator<>(
+                "es.object.third_person",
+                object::thirdPersonRender,
+                object::setThirdPersonRender,
+                ThirdPersonRender.INHERIT,
+                true,
+                List.of(ThirdPersonRender.values()),
+                EnumAccessor::getEnumDisplayKey);
+        row.setTips(Component.translatable("es.object.third_person.tips"));
+        row.setId("es_own_third_person");
+        return row;
+    }
+
+    /** The object's first-person row (doc 67 §6.3); the runtime inspector shows the same one. */
+    public static SelectorConfigurator<FirstPersonRender> firstPersonRow(ESObject object) {
+        var row = new SelectorConfigurator<>(
+                "es.object.first_person",
+                object::firstPersonRender,
+                object::setFirstPersonRender,
+                FirstPersonRender.INHERIT,
+                true,
+                List.of(FirstPersonRender.values()),
+                EnumAccessor::getEnumDisplayKey);
+        row.setTips(Component.translatable("es.object.first_person.tips"));
+        row.setId("es_own_first_person");
+        return row;
     }
 
     // ---- nested prefab overrides (doc 42 §6.2) ----

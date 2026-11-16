@@ -7,10 +7,12 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.TurnedShadow;
+import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.world.entity.Entity;
@@ -194,11 +196,63 @@ public class EntityRenderDispatcherMixin {
             float size,
             Operation<Void> original,
             @Share("frame") LocalRef<Quaternionf> turned) {
+        if (FirstPersonBody.passFor(entity).isFirstPerson()) {
+            return; // the body looked out of casts no round shadow under its own eyes, as vanilla never draws it there
+        }
         Quaternionf frame = turned.get();
         if (frame == null) {
             original.call(stack, buffers, entity, weight, partialTicks, level, size);
         } else {
             TurnedShadow.render(stack, buffers, entity, weight, partialTicks, level, size, frame);
+        }
+    }
+
+    /**
+     * The body looked out of (doc 67) burns without the flames drawn round the camera: Minecraft shows burning in first
+     * person with its own overlay on the screen, and draws the flames only on bodies it is outside of.
+     */
+    @WrapOperation(
+            method = "render",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;"
+                                    + "renderFlame(Lcom/mojang/blaze3d/vertex/PoseStack;"
+                                    + "Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/world/entity/Entity;"
+                                    + "Lorg/joml/Quaternionf;)V"))
+    private void entitystudio$noFlamesRoundTheEyes(
+            EntityRenderDispatcher self,
+            PoseStack stack,
+            MultiBufferSource buffers,
+            Entity entity,
+            Quaternionf rotation,
+            Operation<Void> original) {
+        if (!FirstPersonBody.passFor(entity).isFirstPerson()) {
+            original.call(self, stack, buffers, entity, rotation);
+        }
+    }
+
+    /** …nor its hit box drawn round the camera with F3 + B, as vanilla never draws one there either. */
+    @WrapOperation(
+            method = "render",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;"
+                                    + "renderHitbox(Lcom/mojang/blaze3d/vertex/PoseStack;"
+                                    + "Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/entity/Entity;"
+                                    + "FFFF)V"))
+    private void entitystudio$noHitBoxRoundTheEyes(
+            PoseStack stack,
+            VertexConsumer lines,
+            Entity entity,
+            float partialTicks,
+            float red,
+            float green,
+            float blue,
+            Operation<Void> original) {
+        if (!FirstPersonBody.passFor(entity).isFirstPerson()) {
+            original.call(stack, lines, entity, partialTicks, red, green, blue);
         }
     }
 

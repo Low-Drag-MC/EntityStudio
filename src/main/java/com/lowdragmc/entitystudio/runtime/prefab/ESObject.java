@@ -88,6 +88,14 @@ public class ESObject implements ESTarget, Destroyable {
      * it in the game too; the eye belongs to the editing session ({@code gui/editor/prefab/EditorVisibility}).
      */
     private boolean visible = true;
+    /**
+     * Whether this object is drawn in third person, and what it does while its body is looked out of in first person
+     * (doc 67 §6.3). Saved; passed down to the children, which inherit unless they say otherwise. Only drawing, as
+     * {@link #visible}: what is not drawn in a perspective still ticks and animates.
+     */
+    private ThirdPersonRender thirdPersonRender = ThirdPersonRender.INHERIT;
+
+    private FirstPersonRender firstPersonRender = FirstPersonRender.INHERIT;
     /** Set when a nested prefab placed this object (editor trees and templates only); neither saved nor copied. */
     @Nullable
     private PrefabLink prefabLink;
@@ -215,6 +223,44 @@ public class ESObject implements ESTarget, Destroyable {
 
     public void setVisible(boolean visible) {
         this.visible = visible;
+    }
+
+    /** This object's own third-person setting, {@link ThirdPersonRender#INHERIT} unless it says otherwise. */
+    public ThirdPersonRender thirdPersonRender() {
+        return thirdPersonRender;
+    }
+
+    public void setThirdPersonRender(ThirdPersonRender render) {
+        this.thirdPersonRender = render == null ? ThirdPersonRender.INHERIT : render;
+    }
+
+    /** This object's own first-person setting, {@link FirstPersonRender#INHERIT} unless it says otherwise. */
+    public FirstPersonRender firstPersonRender() {
+        return firstPersonRender;
+    }
+
+    public void setFirstPersonRender(FirstPersonRender render) {
+        this.firstPersonRender = render == null ? FirstPersonRender.INHERIT : render;
+    }
+
+    /** The third-person setting in force here: this object's, or the nearest ancestor's that says one. */
+    public ThirdPersonRender thirdPersonRenderInTree() {
+        for (ESObject object = this; object != null; object = object.parent) {
+            if (object.thirdPersonRender != ThirdPersonRender.INHERIT) {
+                return object.thirdPersonRender;
+            }
+        }
+        return ThirdPersonRender.ROOT;
+    }
+
+    /** The first-person setting in force here: this object's, or the nearest ancestor's that says one. */
+    public FirstPersonRender firstPersonRenderInTree() {
+        for (ESObject object = this; object != null; object = object.parent) {
+            if (object.firstPersonRender != FirstPersonRender.INHERIT) {
+                return object.firstPersonRender;
+            }
+        }
+        return FirstPersonRender.ROOT;
     }
 
     /**
@@ -1433,6 +1479,14 @@ public class ESObject implements ESTarget, Destroyable {
         tag.putString("name", name);
         tag.putBoolean("enabled", enabled);
         tag.putBoolean("visible", visible);
+        // only when set, as the height is, so a tree that never says either saves as it did; an override going back to
+        // inheriting diffs as the key removed (NbtPatch), which applies as absent, which is inheriting
+        if (thirdPersonRender != ThirdPersonRender.INHERIT) {
+            tag.putString("thirdPerson", thirdPersonRender.name());
+        }
+        if (firstPersonRender != FirstPersonRender.INHERIT) {
+            tag.putString("firstPerson", firstPersonRender.name());
+        }
         if (unitHeight > 0f) {
             tag.putFloat("unitHeight", unitHeight);
         }
@@ -1445,6 +1499,8 @@ public class ESObject implements ESTarget, Destroyable {
         setName(tag.getString("name"));
         setEnabled(!tag.contains("enabled") || tag.getBoolean("enabled"));
         setVisible(!tag.contains("visible") || tag.getBoolean("visible"));
+        setThirdPersonRender(readEnum(tag, "thirdPerson", ThirdPersonRender.class, ThirdPersonRender.INHERIT));
+        setFirstPersonRender(readEnum(tag, "firstPerson", FirstPersonRender.class, FirstPersonRender.INHERIT));
         setUnitHeight(tag.getFloat("unitHeight"));
         transform.readFrom(tag);
     }
@@ -1455,8 +1511,22 @@ public class ESObject implements ESTarget, Destroyable {
         // absent switches mean on
         enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
         visible = !tag.contains("visible") || tag.getBoolean("visible");
+        thirdPersonRender = readEnum(tag, "thirdPerson", ThirdPersonRender.class, ThirdPersonRender.INHERIT);
+        firstPersonRender = readEnum(tag, "firstPerson", FirstPersonRender.class, FirstPersonRender.INHERIT);
         unitHeight = tag.getFloat("unitHeight");
         transform.readFrom(tag);
+    }
+
+    /** An enum saved by name; absent or unknown is {@code fallback}, the way an absent switch is on. */
+    private static <E extends Enum<E>> E readEnum(CompoundTag tag, String key, Class<E> type, E fallback) {
+        if (!tag.contains(key)) {
+            return fallback;
+        }
+        try {
+            return Enum.valueOf(type, tag.getString(key));
+        } catch (IllegalArgumentException unknown) {
+            return fallback;
+        }
     }
 
     /** The component envelope {@code {id, type, data}}. */

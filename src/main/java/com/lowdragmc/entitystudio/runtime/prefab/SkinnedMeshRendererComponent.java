@@ -3,11 +3,17 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -88,6 +94,21 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      */
     @Configurable(name = "es.renderer.deform_cache", tips = "es.renderer.deform_cache.tips")
     private DeformCacheUsage deformCache = DeformCacheUsage.AUTO;
+
+    /**
+     * Bones collapsed while this mesh is drawn from inside its own body, in first person (doc 67 §6.4): the head of a
+     * body drawn again for first person, which would otherwise fill the camera. Each takes the bones below it along,
+     * and the vertices they carry shrink to the point the bone stands at. Nothing changes in third person.
+     *
+     * @implNote Unreal's {@code USkinnedMeshComponent::HideBoneByName}, which scales the bone to zero; there it is
+     *           called at run time, here it is a setting of the mesh, as the head of a body does not move.
+     */
+    @Configurable(name = "es.renderer.hidden_in_first_person", tips = "es.renderer.hidden_in_first_person.tips")
+    @ConfigList(canReorder = false)
+    private List<ESObjectRef> hiddenInFirstPerson = new ArrayList<>();
+
+    /** How small a collapsed joint is: far under a pixel, and still a direction for its normals. */
+    private static final float COLLAPSED = 1e-4f;
 
     private ESObject[] resolved = new ESObject[0];
 
@@ -181,6 +202,64 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      */
     @Nullable
     public Matrix4f[] boneMatrices() {
+        return boneMatrices(false);
+    }
+
+    /**
+     * As {@link #boneMatrices()}, and seen from inside the body when {@code firstPerson}: the bones in
+     * {@link #hiddenInFirstPerson}, and those below them, collapsed to a point.
+     */
+    @Nullable
+    public Matrix4f[] boneMatrices(boolean firstPerson) {
+        Matrix4f[] matrices = posedBoneMatrices();
+        if (matrices != null && firstPerson && !hiddenInFirstPerson.isEmpty()) {
+            collapseHidden();
+        }
+        return matrices;
+    }
+
+    public List<ESObjectRef> hiddenInFirstPerson() {
+        return hiddenInFirstPerson;
+    }
+
+    /**
+     * Every joint at or below a hidden bone shrinks to {@link #COLLAPSED} at the highest hidden bone above it, so a hidden head
+     * takes its jaw and eyes to one point rather than each to its own.
+     */
+    private void collapseHidden() {
+        ESObject root = owner.root();
+        Set<ESObject> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (ESObjectRef ref : hiddenInFirstPerson) {
+            ESObject bone = ref == null ? null : ref.resolve(root);
+            if (bone != null) {
+                hidden.add(bone);
+            }
+        }
+        if (hidden.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < resolved.length; i++) {
+            ESObject highest = null;
+            for (ESObject object = resolved[i]; object != null; object = object.parent()) {
+                if (hidden.contains(object)) {
+                    highest = object;
+                }
+            }
+            if (highest != null) {
+                Matrix4f at = highest.transform().localToWorld();
+                float x = at.m30();
+                float y = at.m31();
+                float z = at.m32();
+                // Not zero: a vertex carried only by collapsed joints would skin its normal to nothing, and the
+                // shader's
+                // normalize of that is NaN — black or flickering pixels on a smooth seam stretched to the point.
+                boneWorld[i].scaling(COLLAPSED).setTranslation(x, y, z);
+            }
+        }
+    }
+
+    @Nullable
+    private Matrix4f[] posedBoneMatrices() {
         Mesh mesh = mesh();
         if (mesh == null || owner == null || !mesh.isSkinned()) {
             return null;

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewStats;
@@ -299,12 +300,26 @@ public class PrefabSceneAdapter {
      * the Hierarchy is hidden in both.
      */
     public void drawContent(PoseStack poseStack, MultiBufferSource buffers) {
+        drawContent(poseStack, buffers, null);
+    }
+
+    /**
+     * The same, as one perspective's pass sees it (doc 67): what a camera's preview shows of a body seen from behind,
+     * or looked out of. Null is every object, as the viewport shows them for editing.
+     */
+    public void drawContent(PoseStack poseStack, MultiBufferSource buffers, @Nullable PerspectivePass pass) {
         ESObject root = root();
         if (root != null) {
             PrefabRenderWalk.render(
                     root,
                     new PrefabRenderContext(
-                            poseStack, buffers, LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
+                            poseStack,
+                            buffers,
+                            LightTexture.FULL_BRIGHT,
+                            false,
+                            EditorVisibility::isHidden,
+                            null,
+                            pass));
         }
     }
 

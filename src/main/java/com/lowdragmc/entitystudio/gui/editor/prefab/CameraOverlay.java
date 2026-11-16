@@ -80,7 +80,10 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
             case ANY -> chosen[0];
         };
         CameraView view = new CameraView();
-        ScenePreview picture = new ScenePreview(context, () -> camera.restView(!firstPerson.getAsBoolean(), view));
+        ScenePreview picture = new ScenePreview(context, () -> camera.restView(!firstPerson.getAsBoolean(), view))
+                // first person as the game draws it (doc 67): the body's first-person objects, its layer at the
+                // camera's first-person field of view, Minecraft's 70 when that says nothing
+                .lookingOutOfTheBody(firstPerson, () -> camera.firstPersonFov > 0f ? camera.firstPersonFov : 70.0);
         picture.setId(PREVIEW_ID);
         // Opaque: the preview's level has no sky, and the scene only clears depth, so without a backdrop of its own
         // the picture is drawn over whatever the viewport has behind it

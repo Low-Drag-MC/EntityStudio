@@ -114,7 +114,8 @@ public final class ESCameraDriver {
     /**
      * The camera the last setup of the world's camera was placed from, or null — kept for the debugger, which
      * asks "is it this one" of a camera a body wears: the first one for the perspective is in charge and a second is
-     * silently ignored ({@link #active}). One field store a frame.
+     * silently ignored ({@link #active}); and for what Minecraft still draws of its hands ({@code FirstPersonBody}).
+     * One field store a frame.
      */
     @Nullable
     private static CameraComponent lastCamera;

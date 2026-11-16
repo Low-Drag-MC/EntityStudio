@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -27,6 +28,11 @@ public record OverlayContext(SceneEditor viewport, PrefabSceneAdapter content) {
      */
     public void drawContent(PoseStack poseStack, MultiBufferSource buffers) {
         content.drawContent(poseStack, buffers);
+    }
+
+    /** The same, as one perspective's pass sees it (doc 67): what the game shows, rather than every object. */
+    public void drawContent(PoseStack poseStack, MultiBufferSource buffers, PerspectivePass pass) {
+        content.drawContent(poseStack, buffers, pass);
     }
 
     /** How tall the viewport is, in UI units — what an overlay sizes itself against the first time. */
