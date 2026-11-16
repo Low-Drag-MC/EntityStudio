@@ -266,6 +266,18 @@ public final class CharacterExample {
          *                  montages play through, so anything here is downstream of an attack as well as the walk
          */
         NodeModel append(AnimationBlueprint blueprint, CustomGraphModelImpl model, NodeModel pose);
+
+        /**
+         * Appends to the Event Graph what the nodes above read, before they are made: declare the variables here (and
+         * call {@code refreshVariableTypedNodes()}), then write them after {@code last}.
+         *
+         * @param last the last statement of the update, run only while there is a body to read; chain from its
+         *             {@code "next"}
+         * @return the new last statement
+         */
+        default NodeModel appendEvents(AnimationBlueprint blueprint, CustomGraphModelImpl event, NodeModel last) {
+            return last;
+        }
     }
 
     /** What {@link #install} produced, and what it could not. */
@@ -301,19 +313,26 @@ public final class CharacterExample {
      *                               can try
      */
     public static Installed install(String sourceName, ClipSet clips, String name, boolean orientToMovement) {
-        return install(sourceName, clips, name, orientToMovement, null);
+        return install(sourceName, clips, name, orientToMovement, null, null, false);
     }
 
     /**
-     * {@link #install(String, ClipSet, String, boolean)}, with the prefab handed to {@code dress} before it is
-     * written: an example that is this character plus a few objects and settings ({@link FirstPersonExample}).
+     * {@link #install(String, ClipSet, String, boolean)}, for an example that is this character and a little more
+     * ({@link FirstPersonExample}).
+     *
+     * @param dress        handed the prefab before it is written: objects and settings of its own
+     * @param tail         what goes between the locomotion pose and Output Pose, and what it reads ({@link PoseTail})
+     * @param itemUseSlows whether the controls walk at a fifth of the speed and do not sprint while an item is in use,
+     *                     as Minecraft's own do ({@link InputExample#build(String, String, String, float[], boolean)})
      */
     public static Installed install(
             String sourceName,
             ClipSet clips,
             String name,
             boolean orientToMovement,
-            @Nullable Consumer<ESObject> dress) {
+            @Nullable Consumer<ESObject> dress,
+            @Nullable PoseTail tail,
+            boolean itemUseSlows) {
         SourceModel source = findSource(sourceName);
         String sourceRef = refOf(SourceModelResource.INSTANCE, sourceName);
         // the character's own clips first, then the ones its set borrows — mc_man's attack and
@@ -349,7 +368,7 @@ public final class CharacterExample {
         boolean glideState = clips.hasGlide() && resolved.has(clips.glide());
 
         AnimationBlueprint blueprint =
-                buildBlueprint(sourceRef, resolved, locomotionRef, crouchRef, swimRef, flyRef, twoDimensional, null);
+                buildBlueprint(sourceRef, resolved, locomotionRef, crouchRef, swimRef, flyRef, twoDimensional, tail);
         String blueprintRef = writeAsset(
                 AnimationBlueprintResource.INSTANCE,
                 name + "Locomotion",
@@ -359,7 +378,8 @@ public final class CharacterExample {
         String attackMontageRef = writeAttackMontage(name, resolved);
         float[] dodgeStarts = new float[4];
         String dodgeMontageRef = writeDodgeMontage(name, resolved, dodgeStarts);
-        InputExample.Built input = InputExample.build(name, attackMontageRef, dodgeMontageRef, dodgeStarts);
+        InputExample.Built input =
+                InputExample.build(name, attackMontageRef, dodgeMontageRef, dodgeStarts, itemUseSlows);
 
         ESObject root = buildPrefab(name, source, blueprintRef, orientToMovement, input);
         if (dress != null) {
@@ -806,7 +826,10 @@ public final class CharacterExample {
         declare(blueprint, VarType.FLOAT, DIRECTION);
         blueprint.refreshVariableTypedNodes();
 
-        buildEventGraph(blueprint);
+        NodeModel last = buildEventGraph(blueprint);
+        if (tail != null) {
+            tail.appendEvents(blueprint, blueprint.eventGraph().graphModel, last);
+        }
         buildMainGraph(blueprint, main, clips, locomotionRef, crouchRef, swimRef, flyRef, twoDimensional, tail);
         return blueprint;
     }
@@ -817,7 +840,7 @@ public final class CharacterExample {
      * <p>Each reading is a member of the mover, its Target wired from one {@code Get Owning Movement} — Unreal's
      * {@code TryGetPawnOwner()->GetMovementComponent()} — which is also what the guard asks about.
      */
-    private static void buildEventGraph(AnimationBlueprint blueprint) {
+    private static NodeModel buildEventGraph(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
         NodeModel mover = owningMovement(event, -1800, 0);
@@ -872,7 +895,7 @@ public final class CharacterExample {
         // and its answer is read after it
         NodeModel up = call(event, last, mover, MovementComponent.class, "getUpDirection", -1020, 930);
         NodeModel wrapped = direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up, -620, 830);
-        set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 860);
+        return set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 860);
     }
 
     /**

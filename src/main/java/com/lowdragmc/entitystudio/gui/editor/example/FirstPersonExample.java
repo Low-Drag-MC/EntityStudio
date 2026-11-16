@@ -12,7 +12,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * The character of {@link CharacterExample}, made to be looked out of as well as at (doc 67).
@@ -28,13 +30,14 @@ import java.util.Map;
  *   └ LeftHandItem          Inventory Renderer, Left Hand, Held; First Person: Hide (as it comes)
  * </pre>
  *
- * <p>Nothing else: one mover, one set of controls and one blueprint serve both perspectives. Third person has no camera
- * of its own here, so it is Minecraft's.
+ * <p>One mover, one set of controls and one blueprint serve both perspectives. Third person has no camera of its own
+ * here, so it is Minecraft's. The blueprint poses the arms from the item in use ({@link ItemUsePoses}), and the controls
+ * walk at a fifth of the speed while one is, as Minecraft's do.
  *
  * <p>In first person the items are Minecraft's own ({@link VanillaHands#ITEMS_ONLY}), so eating, drawing a bow and
- * blocking move them as Minecraft does; the clips have none of those. The ones on the hand bones are the third-person
- * picture. Turning the camera's hands off and the two item renderers' first-person setting to Layer shows the hand
- * bones' items in first person instead.
+ * blocking move them as Minecraft does. The ones on the hand bones are the third-person picture. The second prefab
+ * ({@link #HANDS_SUFFIX}) is the other way round: the camera's hands off and the two item renderers in the
+ * first-person layer, so what is held is seen in the posed hands from inside.
  */
 public final class FirstPersonExample {
 
@@ -58,10 +61,50 @@ public final class FirstPersonExample {
      */
     public static final float EYES_FORWARD = 0.2f;
 
+    /** The second prefab's name, after the first's: the hand bones' items in first person, Minecraft's hands off. */
+    public static final String HANDS_SUFFIX = "Hands";
+
     private FirstPersonExample() {}
 
-    public static CharacterExample.Installed install(String name) {
-        return CharacterExample.install(SOURCE, ClipSet.MC_MAN, name, true, FirstPersonExample::dress);
+    /** The two prefabs and the character under them. */
+    public record Built(CharacterExample.Installed character, ResourceLocation handsRef) {
+        public ResourceLocation prefabRef() {
+            return character.prefabRef();
+        }
+    }
+
+    /**
+     * Writes the character twice: as {@code name}, Minecraft drawing what is held in first person, and as
+     * {@code name + "Hands"}, the hand bones' items drawn there instead. One blueprint and one set of controls under
+     * both, posing the arms from the item in use ({@link ItemUsePoses}) and walking slowly while one is, as Minecraft
+     * does.
+     */
+    public static Built install(String name) {
+        ResourceLocation[] hands = new ResourceLocation[1];
+        CharacterExample.Installed character = CharacterExample.install(
+                SOURCE,
+                ClipSet.MC_MAN,
+                name,
+                true,
+                root -> {
+                    dress(root);
+                    hands[0] = CharacterExample.writePrefab(name + HANDS_SUFFIX, withOwnHands(root.copy()));
+                },
+                new ItemUsePoses(),
+                true);
+        return new Built(character, hands[0]);
+    }
+
+    /** The hand bones' items drawn in first person, in the layer the body is, and none of Minecraft's hands. */
+    static ESObject withOwnHands(ESObject root) {
+        Map<String, ESObject> byName = new LinkedHashMap<>();
+        ESObject.collectByName(root, byName);
+        joint(byName, CAMERA).getComponent(CameraComponent.class).vanillaHands = VanillaHands.NONE;
+        for (String item : List.of(RIGHT_ITEM, LEFT_ITEM)) {
+            joint(byName, item).getComponent(InventoryRendererComponent.class).perspectiveSettings().firstPerson =
+                    FirstPersonRender.LAYER;
+        }
+        return root;
     }
 
     static void dress(ESObject root) {

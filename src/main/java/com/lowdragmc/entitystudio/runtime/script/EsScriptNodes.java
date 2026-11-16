@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -27,6 +28,7 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -40,6 +42,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
@@ -177,25 +181,67 @@ public final class EsScriptNodes {
             ctx.addOption(ENUM_VALUE_OPTION, TypeHandles.STRING)
                     .withDisplayName(Component.empty())
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                        Class<?> chosen = ScriptEnums.byName(optionValue(ENUM_OPTION, String.class, ""));
-                        if (chosen == null) {
-                            return;
-                        }
-                        List<String> names = new ArrayList<>();
-                        for (Object constant : chosen.getEnumConstants()) {
-                            names.add(((Enum<?>) constant).name());
-                        }
-                        group.addConfigurator(new SelectorConfigurator<>(
-                                "es.node.option.enum_value",
-                                () -> value.getValue() instanceof String s && !s.isEmpty() ? s : names.getFirst(),
-                                value::setValue,
-                                names.isEmpty() ? "" : names.getFirst(),
-                                false,
-                                names,
-                                name -> EnumAccessor.getEnumDisplayKey((Enum<?>) ScriptEnums.constant(chosen, name))));
-                    }))
+                    .withConfigurable(
+                            (value, type) -> IConfigurable.create(group -> group.addConfigurator(new EnumValuePicker(
+                                    () -> optionValue(ENUM_OPTION, String.class, ""),
+                                    () -> value.getValue() instanceof String s ? s : "",
+                                    value::setValue))))
                     .build();
+        }
+
+        /**
+         * The Value row: the chosen enum's values, built again whenever another enum is chosen. Picking one changes a
+         * value, not the set of options, so the Inspector would keep the old row ({@code MoveInputDocs.fieldChecklist}
+         * rebuilds itself for the same reason). A value the new enum does not have is let go, back to its first.
+         */
+        private static final class EnumValuePicker extends ConfiguratorGroup {
+            private final Supplier<String> enumName;
+            private final Supplier<String> value;
+            private final Consumer<String> setValue;
+
+            @Nullable
+            private String builtFor;
+
+            EnumValuePicker(Supplier<String> enumName, Supplier<String> value, Consumer<String> setValue) {
+                super("", false);
+                hideTitle();
+                this.enumName = enumName;
+                this.value = value;
+                this.setValue = setValue;
+                rebuild();
+            }
+
+            private void rebuild() {
+                removeAllConfigurators();
+                builtFor = enumName.get();
+                Class<?> chosen = ScriptEnums.byName(builtFor);
+                if (chosen == null || chosen.getEnumConstants().length == 0) {
+                    return;
+                }
+                List<String> names = new ArrayList<>();
+                for (Object constant : chosen.getEnumConstants()) {
+                    names.add(((Enum<?>) constant).name());
+                }
+                if (!value.get().isEmpty() && !names.contains(value.get())) {
+                    setValue.accept("");
+                }
+                addConfigurator(new SelectorConfigurator<>(
+                        "es.node.option.enum_value",
+                        () -> value.get().isEmpty() ? names.getFirst() : value.get(),
+                        setValue,
+                        names.getFirst(),
+                        false,
+                        names,
+                        name -> EnumAccessor.getEnumDisplayKey((Enum<?>) ScriptEnums.constant(chosen, name))));
+            }
+
+            @Override
+            public void screenTick() {
+                super.screenTick();
+                if (!Objects.equals(builtFor, enumName.get())) {
+                    rebuild();
+                }
+            }
         }
 
         @Override
@@ -208,12 +254,21 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            Class<?> chosen = ScriptEnums.byName(ctx.getOption(ENUM_OPTION, String.class, ""));
+            String enumName = ctx.getOption(ENUM_OPTION, String.class, "");
+            Class<?> chosen = ScriptEnums.byName(enumName);
             String name = ctx.getOption(ENUM_VALUE_OPTION, String.class, "");
             Object constant = ScriptEnums.constant(chosen, name);
-            if (constant == null && chosen != null && chosen.getEnumConstants().length > 0) {
+            if (constant == null && name.isEmpty() && chosen != null && chosen.getEnumConstants().length > 0) {
                 // nothing picked yet: the first, as the selector shows it
                 constant = chosen.getEnumConstants()[0];
+            } else if (constant == null && !name.isEmpty()) {
+                // a name the enum no longer has is nothing, not its first value — which is the "none" of most enums
+                // and would compare equal to an empty hand — as a member's own enum pin reads it (MemberCall)
+                WarnOnce.warn(
+                        "enum-constant:" + enumName + ":" + name,
+                        "Enum Constant: {} has no value '{}' — it gives nothing",
+                        enumName,
+                        name);
             }
             ctx.setOutput("out", constant);
         }

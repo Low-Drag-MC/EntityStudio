@@ -209,12 +209,16 @@ public final class AnimationBlueprintMembersGameTest {
                 helper,
                 "the enums the item members give back are on offer",
                 ScriptEnums.all().containsAll(List.of(ItemUseAnimation.class, ItemArmPose.class, HumanoidArm.class)));
-        for (boolean same : new boolean[] {true, false}) {
+        // the same value, another, and a name the enum does not have — which is nothing, not its first value (LEFT),
+        // or it would compare equal to LEFT
+        for (String against : new String[] {"LEFT", "RIGHT", "NOT_AN_ARM"}) {
+            boolean same = against.equals("LEFT");
             NodeModel[] constant = new NodeModel[1];
             EventGraphShapes.Shape shape = EventGraphShapes.shape("enum", 4, blueprint -> {
                 CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
                 NodeModel left = enumConstant(event, HumanoidArm.LEFT, -600, 0);
-                NodeModel other = enumConstant(event, same ? HumanoidArm.LEFT : HumanoidArm.RIGHT, -600, 120);
+                NodeModel other = enumConstant(event, HumanoidArm.LEFT, -600, 120);
+                setOption(other, EsScriptNodes.ENUM_VALUE_OPTION, against);
                 NodeModel equals = addNode(event, EqualsNode.class, new Vector2f(-400, 60));
                 wire(event, left, "out", equals, "in1");
                 wire(event, other, "out", equals, "in2");
@@ -233,7 +237,7 @@ public final class AnimationBlueprintMembersGameTest {
             instance.update(1f / 60f);
             assertEq(
                     helper,
-                    same ? "the same value is equal" : "another value is not",
+                    same ? "the same value is equal" : against + " is not",
                     same ? 1f : 0f,
                     instance.getParam(instance.paramIndex("Grounded")),
                     0f);

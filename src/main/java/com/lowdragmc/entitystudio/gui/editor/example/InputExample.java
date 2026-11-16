@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -34,7 +35,9 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -99,6 +102,9 @@ public final class InputExample {
     /** How long C is held before the body goes down. Long enough not to fire on a stray tap. */
     private static final float PRONE_HOLD_SECONDS = 0.3f;
 
+    /** How much of the move is kept while an item is in use: Minecraft's {@code 0.2F} ({@code LocalPlayer.aiStep}). */
+    static final float ITEM_USE_SPEED = 0.2f;
+
     /**
      * Writes the one action this example adds, the context, and the script.
      *
@@ -131,6 +137,22 @@ public final class InputExample {
      */
     public static Built build(
             String name, @Nullable String attackMontageRef, @Nullable String dodgeMontageRef, float[] dodgeStarts) {
+        return build(name, attackMontageRef, dodgeMontageRef, dodgeStarts, false);
+    }
+
+    /**
+     * And, with {@code itemUseSlows}, Minecraft's rule for a player using an item (eating, drawing a bow, blocking):
+     * walking at a fifth of the speed ({@code LocalPlayer.aiStep}). In the script, where Minecraft has it — the input
+     * end, before anything moves — from nodes any script has: Is Using Item, Select and Scale on the move. The mover
+     * does nothing to the speed for an item; that no sprint starts while one is in use is its own rule, as
+     * Minecraft's is.
+     */
+    public static Built build(
+            String name,
+            @Nullable String attackMontageRef,
+            @Nullable String dodgeMontageRef,
+            float[] dodgeStarts,
+            boolean itemUseSlows) {
         String prone = CharacterExample.writeAsset(
                 InputActionResource.INSTANCE, name + "Prone", new InputActionDef().valueType(InputValueType.BOOL));
         String attack = attackMontageRef == null
@@ -150,7 +172,7 @@ public final class InputExample {
         String script = CharacterExample.writeAsset(
                 ScriptResource.INSTANCE,
                 name + "Input",
-                buildScript(prone, attack, attackMontageRef, dodge, dodgeMontageRef, dodgeStarts));
+                buildScript(prone, attack, attackMontageRef, dodge, dodgeMontageRef, dodgeStarts, itemUseSlows));
         return new Built(context, script, attack);
     }
 
@@ -218,7 +240,8 @@ public final class InputExample {
             @Nullable String attackMontage,
             @Nullable String dodge,
             @Nullable String dodgeMontage,
-            float[] dodgeStarts) {
+            float[] dodgeStarts,
+            boolean itemUseSlows) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -227,9 +250,26 @@ public final class InputExample {
         GraphAuthoring.wire(model, move, "triggered", setMove, "trigger");
         // one wire, because the action is declared Axis2D and the event's value pin is typed from the asset; X is
         // forward and Y is strafe, the convention the swizzles set up
-        GraphAuthoring.wire(model, move, "value", setMove, pin(CharacterIntentBlock.MOVE));
+        if (itemUseSlows) {
+            // Minecraft's 0.2 on both impulses while an item is in use (LocalPlayer.aiStep), on the move as asked for
+            NodeModel using =
+                    GraphAuthoring.addFunction(model, ItemUseLibrary.class, "isUsingItem", new Vector2f(-60, -120));
+            NodeModel factor = GraphAuthoring.addNode(model, SelectNode.class, new Vector2f(100, -120));
+            GraphAuthoring.setOption(factor, "type", TypeHandles.FLOAT.getIdentification());
+            GraphAuthoring.wire(model, using, MemberNodes.RESULT, factor, "cond");
+            GraphAuthoring.setInputConstant(factor, "ifTrue", ITEM_USE_SPEED);
+            GraphAuthoring.setInputConstant(factor, "ifFalse", 1f);
+            NodeModel slowed = GraphAuthoring.addNode(model, VectorNodes.Scale.class, new Vector2f(220, -60));
+            GraphAuthoring.wire(model, move, "value", slowed, "in");
+            GraphAuthoring.wire(model, factor, "out", slowed, "scale");
+            GraphAuthoring.wire(model, slowed, "out", setMove, pin(CharacterIntentBlock.MOVE));
+        } else {
+            GraphAuthoring.wire(model, move, "value", setMove, pin(CharacterIntentBlock.MOVE));
+        }
 
         inputEvent(model, BuiltinInputs.JUMP, 180, CharacterIntentBlock.JUMP);
+        // no gate on the sprint for an item: the mover already starts none while one is in use, and lets one already
+        // running go on, both as Minecraft does (CharacterMoveBlock)
         inputEvent(model, BuiltinInputs.SPRINT, 360, CharacterIntentBlock.SPRINT);
 
         // Creative flight is here, in the character's own script, and nowhere else. Vanilla's double tap is switched
