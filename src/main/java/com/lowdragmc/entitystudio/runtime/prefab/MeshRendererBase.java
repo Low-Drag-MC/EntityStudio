@@ -53,7 +53,7 @@ import org.joml.Vector4f;
  * <p>Materials are the only source of truth for rendering (Unity's {@code sharedMaterials}): an unassigned slot
  * renders visibly unassigned rather than falling back to whatever the mesh file carried.
  */
-public abstract class MeshRendererBase extends ESComponent implements BoundedRenderer {
+public abstract class MeshRendererBase extends ESComponent implements BoundedRenderer, PerspectiveRenderer {
 
     @Configurable(name = "es.renderer.mesh")
     @ESAssetRef(ESAssetKinds.MESH_ID)
@@ -62,9 +62,26 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 
+    @Configurable(name = "es.perspective", tips = "es.perspective.tips", subConfigurable = true)
+    private final PerspectiveSettings perspective = new PerspectiveSettings();
+
     @Override
     public BoundsSettings boundsSettings() {
         return bounds;
+    }
+
+    public PerspectiveSettings perspectiveSettings() {
+        return perspective;
+    }
+
+    @Override
+    public ThirdPersonRender thirdPersonRender() {
+        return perspective.thirdPerson;
+    }
+
+    @Override
+    public FirstPersonRender firstPersonRender() {
+        return perspective.firstPerson;
     }
 
     /**

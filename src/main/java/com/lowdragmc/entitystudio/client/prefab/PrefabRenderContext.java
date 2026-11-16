@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
  * @param cull            how the world culled its entity ({@link RenderBounds#drawn}); null in an inventory doll and
  *                        in the editor, which culls by draw distance alone ({@link RenderBounds#drawnInEditor})
  * @param pass            which way the tree is seen (doc 67): third person, or its own body looked out of, in the
- *                        level or in the hands' pass; the objects' own settings say what each one draws. Null draws
+ *                        level or in the hands' pass; the renderers' own settings say what each one draws. Null draws
  *                        everything, as the editor's viewport does, where an author edits what both perspectives show
  */
 public record PrefabRenderContext(
@@ -49,7 +49,7 @@ public record PrefabRenderContext(
         this(poseStack, bufferSource, packedLight, allowInstancing, null, null, PerspectivePass.THIRD_PERSON);
     }
 
-    /** The editor's: what it hides for the session is not drawn, and every perspective's objects are. */
+    /** The editor's: what it hides for the session is not drawn, and every perspective's renderers are. */
     public PrefabRenderContext(
             PoseStack poseStack,
             MultiBufferSource bufferSource,

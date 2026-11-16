@@ -39,7 +39,7 @@ import org.lwjgl.opengl.GL11;
  *       over their cleared depth.
  * </ul>
  *
- * <p>Which objects each pass draws is the objects' own setting ({@link PerspectivePass}); everything here decides only
+ * <p>Which renderers each pass draws is the renderers' own setting ({@link PerspectivePass}); everything here decides only
  * which pass an entity is being drawn in ({@link #passFor}). And what Minecraft still draws of its own hands is the
  * camera's ({@link VanillaHands}).
  */
@@ -59,14 +59,23 @@ public final class FirstPersonBody {
     }
 
     /**
+     * Whether {@code entity} is seen from inside: it is what the camera is on, in first person, and awake. Asleep,
+     * Minecraft draws the body it looks out of as anybody's ({@code LevelRenderer}'s third clause), and so do we.
+     */
+    public static boolean isLookedOutOf(@Nullable Entity entity) {
+        return entity != null
+                && entity == lookedOutOf()
+                && !(entity instanceof LivingEntity living && living.isSleeping());
+    }
+
+    /**
      * The pass {@code entity} is being drawn in right now. First-person only for the body looked out of: in the hands'
      * pass while {@link #drawLayer} draws it, and in the level's own entity pass — not a shader pack's shadow pass,
      * which shows the body as everybody else sees it, nor a doll in a screen, which turns the dispatcher's shadows off
      * around its draw.
      */
     public static PerspectivePass passFor(Entity entity) {
-        // asleep, Minecraft draws the body it looks out of as anybody's (LevelRenderer's third clause), and so do we
-        if (entity != lookedOutOf() || entity instanceof LivingEntity living && living.isSleeping()) {
+        if (!isLookedOutOf(entity)) {
             return PerspectivePass.THIRD_PERSON;
         }
         if (drawingLayer) {

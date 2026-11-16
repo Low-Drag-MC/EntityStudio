@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
@@ -59,8 +60,17 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     @Nullable
     private BoundsSettings drawDistances;
-    /** Only a root these distances hid is ours to show again; anyone else's visibility is left alone. */
-    private boolean hiddenByDistance;
+
+    @Nullable
+    private EffectPerspectiveSettings perspective;
+    /** The body the effect is on, whose being looked out of decides which perspective it is in. */
+    @Nullable
+    private Entity body;
+    /**
+     * Only a root the draw distances or the perspective hid is ours to show again; anyone else's visibility is left
+     * alone.
+     */
+    private boolean hiddenHere;
 
     private final Vector3f boundsCenter = new Vector3f();
 
@@ -95,6 +105,15 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     }
 
     /**
+     * Shown or hidden by perspective (doc 67 §6.3): in first person while {@code body} is looked out of, in third
+     * person otherwise; read every frame. Null settings for always shown.
+     */
+    public void setPerspective(@Nullable EffectPerspectiveSettings settings, @Nullable Entity body) {
+        this.perspective = settings;
+        this.body = body;
+    }
+
+    /**
      * Starts this effect's randomness from {@code seed} instead of the level's. Photon seeds every object of the FX
      * from the executor's random source ({@code FXObject.setEffect}), so this is the whole of "the same effect twice":
      * what an editor needs to scrub a timeline and see one picture rather than a new draw each time. A world never
@@ -115,7 +134,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     public void start() {
         resetFinishedNotification();
         runtime = fx.createRuntime();
-        hiddenByDistance = false;
+        hiddenHere = false;
         if (anchor.world(anchorMatrix, ClientFrames.partialTicks())) {
             // At full weight, whatever follow says: the weight answers "do I keep up from now on", not "where do I
             // begin". Spawning through it lerped an unattached effect back to the runtime root's origin, losing the
@@ -158,11 +177,13 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      */
     @Override
     public void updateFXObjectFrame(IFXObject fxObject, float partialTicks) {
-        if (runtime != null && fxObject == runtime.root && (drawDistances != null || hiddenByDistance)) {
-            boolean within = withinDrawDistances(fxObject);
-            if (!within || hiddenByDistance) {
-                fxObject.setSelfVisible(within);
-                hiddenByDistance = !within;
+        if (runtime != null
+                && fxObject == runtime.root
+                && (drawDistances != null || perspective != null || hiddenHere)) {
+            boolean shown = withinDrawDistances(fxObject) && shownInThisPerspective();
+            if (!shown || hiddenHere) {
+                fxObject.setSelfVisible(shown);
+                hiddenHere = !shown;
             }
         }
         if (runtime == null || fxObject != runtime.root || follow <= 0f) {
@@ -174,6 +195,16 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
             return;
         }
         place(fxObject, follow);
+    }
+
+    /**
+     * By the perspective settings, against whether its body is looked out of. World only: an editor's preview shows
+     * every effect, as its viewport draws every renderer.
+     */
+    private boolean shownInThisPerspective() {
+        return perspective == null
+                || getLevel() != Minecraft.getInstance().level
+                || perspective.shown(FirstPersonBody.isLookedOutOf(body));
     }
 
     /**

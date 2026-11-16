@@ -632,11 +632,12 @@ public class ClientCommands {
                         "press {k:F5}: the same body from behind, with the items in its hands, the left-hand one "
                                 + "mirrored. Set your main hand to left in the options and they swap hands",
                         "open the prefab: the camera on the {n:" + FirstPersonExample.HEAD + "} bone is for first "
-                                + "person only and anchored to its object; the root draws in the first-person layer; the "
-                                + "mesh hides the head in first person",
+                                + "person only and anchored to its object; the skinned mesh draws in the first-person layer "
+                                + "({n:Perspective}) and hides the head there ({n:Hidden In First Person})",
                         "to see the hand bones' items in first person instead: the camera's {n:Minecraft's Hands} to "
-                                + "{n:None}, and the {n:" + FirstPersonExample.RIGHT_ITEM + "} / {n:"
-                                + FirstPersonExample.LEFT_ITEM + "} objects' {n:First Person} to {n:Inherit}");
+                                + "{n:None}, and the inventory renderers on {n:" + FirstPersonExample.RIGHT_ITEM
+                                + "} / {n:" + FirstPersonExample.LEFT_ITEM + "} to {n:First Person: First-Person "
+                                + "Layer}");
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);
                 prefab = built.prefabRef().toString();

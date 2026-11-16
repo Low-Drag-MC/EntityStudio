@@ -127,7 +127,7 @@ public class CameraComponent extends ESComponent {
 
     /**
      * What Minecraft still draws of its own hands while this camera is looked through in first person: its arm and
-     * the held items, the items alone, or nothing. A body that draws its own arms there (objects set to draw in the
+     * the held items, the items alone, or nothing. A body that draws its own arms there (renderers set to draw in the
      * first-person layer) turns Minecraft's off, or keeps the items, which then move as Minecraft moves them while
      * eating, drawing a bow or blocking.
      */

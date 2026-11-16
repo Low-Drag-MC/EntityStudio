@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -176,7 +177,9 @@ public class FirstPersonExampleScenario implements UIScenario {
         // much of themselves as with no body at all; behind it, the chest takes a bite out of them.
         s.group("looking down, Minecraft's items are over the body", g -> {
             itemPixels(g, ITEMS_OVER_BODY);
-            g.step("hide the body in first person", ctx -> root(ctx).setFirstPersonRender(FirstPersonRender.HIDE));
+            g.step(
+                    "hide the body in first person",
+                    ctx -> mesh(ctx).perspectiveSettings().firstPerson = FirstPersonRender.HIDE);
             g.settleMs(300);
             itemPixels(g, ITEMS_ALONE);
             g.check("as much of them is seen as with no body", ctx -> {
@@ -185,7 +188,7 @@ public class FirstPersonExampleScenario implements UIScenario {
                 ctx.log(over + " item pixels over the body, " + alone + " with none");
                 return alone > SEEN && over >= alone * 0.9;
             });
-            g.step("the body again", ctx -> root(ctx).setFirstPersonRender(FirstPersonRender.LAYER));
+            g.step("the body again", ctx -> mesh(ctx).perspectiveSettings().firstPerson = FirstPersonRender.LAYER);
             g.step("look ahead", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 player.setXRot(0f);
@@ -277,8 +280,9 @@ public class FirstPersonExampleScenario implements UIScenario {
         return forward;
     }
 
-    private static ESObject root(TestContext ctx) {
-        return runtime(ctx).instance(MOUNT).root();
+    private static SkinnedMeshRendererComponent mesh(TestContext ctx) {
+        ESObject root = runtime(ctx).instance(MOUNT).root();
+        return root.getComponentInChildren(SkinnedMeshRendererComponent.class);
     }
 
     private static void turn(TestContext ctx, float yaw) {

@@ -178,7 +178,7 @@ public final class ESMountRenderer {
         float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
-        // third person, or the body looked out of, in the level or in the hands' pass (doc 67): the objects' own
+        // third person, or the body looked out of, in the level or in the hands' pass (doc 67): the renderers' own
         // settings say which of them that draws
         PerspectivePass pass = FirstPersonBody.passFor(entity);
         // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass

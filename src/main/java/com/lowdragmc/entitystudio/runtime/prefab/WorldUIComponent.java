@@ -52,7 +52,7 @@ import org.jetbrains.annotations.Nullable;
  * instructions and only a client draws, so a server-side script that sets one changes a copy nothing looks at.
  */
 @ScriptClass(category = "es_world_ui")
-public class WorldUIComponent extends ESComponent implements BoundedRenderer {
+public class WorldUIComponent extends ESComponent implements BoundedRenderer, PerspectiveRenderer {
 
     public static final String TYPE = "world_ui";
 
@@ -267,9 +267,26 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer {
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings(32f);
 
+    @Configurable(name = "es.perspective", tips = "es.perspective.tips", subConfigurable = true)
+    private final PerspectiveSettings perspective = new PerspectiveSettings();
+
     @Override
     public BoundsSettings boundsSettings() {
         return bounds;
+    }
+
+    public PerspectiveSettings perspectiveSettings() {
+        return perspective;
+    }
+
+    @Override
+    public ThirdPersonRender thirdPersonRender() {
+        return perspective.thirdPerson;
+    }
+
+    @Override
+    public FirstPersonRender firstPersonRender() {
+        return perspective.firstPerson;
     }
 
     /**

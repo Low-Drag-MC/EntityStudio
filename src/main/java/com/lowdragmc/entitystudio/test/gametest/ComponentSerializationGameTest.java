@@ -216,6 +216,51 @@ public final class ComponentSerializationGameTest {
         helper.succeed();
     }
 
+    /**
+     * What each kind of renderer draws in each perspective (doc 67 §6.3): left alone, Minecraft's body (third person,
+     * not from inside), and set, as written — on every renderer the group is on, the mesh, item, inventory, block and
+     * world UI ones.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyRendererCarriesItsPerspectiveSettings(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = rigWithBone();
+        SkinnedMeshRendererComponent skinned = root.addComponent(new SkinnedMeshRendererComponent());
+        MeshRendererComponent mesh = new MeshRendererComponent();
+        ItemRendererComponent item = new ItemRendererComponent();
+        InventoryRendererComponent inventory = new InventoryRendererComponent();
+        BlockRendererComponent block = new BlockRendererComponent();
+        WorldUIComponent ui = new WorldUIComponent();
+        List<ESComponent> renderers = List.of(skinned, mesh, item, inventory, block, ui);
+        List<PerspectiveSettings> settings = List.of(
+                skinned.perspectiveSettings(),
+                mesh.perspectiveSettings(),
+                item.perspectiveSettings(),
+                inventory.perspectiveSettings(),
+                block.perspectiveSettings(),
+                ui.perspectiveSettings());
+        for (int i = 0; i < renderers.size(); i++) {
+            ESComponent renderer = renderers.get(i);
+            PerspectiveRenderer fresh = (PerspectiveRenderer) renderer;
+            assertEq(
+                    helper,
+                    renderer.type() + " starts drawn in third person",
+                    ThirdPersonRender.DRAW,
+                    fresh.thirdPersonRender());
+            assertEq(
+                    helper,
+                    renderer.type() + " starts hidden from inside",
+                    FirstPersonRender.HIDE,
+                    fresh.firstPersonRender());
+            settings.get(i).set(ThirdPersonRender.HIDE, FirstPersonRender.LAYER);
+            PerspectiveRenderer back = (PerspectiveRenderer) roundTrip(helper, renderer);
+            assertEq(helper, renderer.type() + " third person", ThirdPersonRender.HIDE, back.thirdPersonRender());
+            assertEq(helper, renderer.type() + " first person", FirstPersonRender.LAYER, back.firstPersonRender());
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void animationCarriesClipSkeletonAndSpeed(GameTestHelper helper) {

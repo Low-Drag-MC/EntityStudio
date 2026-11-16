@@ -18,14 +18,14 @@ import java.util.Map;
  * The character of {@link CharacterExample}, made to be looked out of as well as at (doc 67).
  *
  * <pre>
- * root                      First Person: Layer
- * ├ mesh                    Hidden In First Person: Head
+ * root
+ * ├ mesh                    Skinned Mesh Renderer; First Person: Layer, Hidden In First Person: Head
  * ├ Head
- * │ └ FirstPersonCamera     For: First Person, Anchor: Object, Vanilla Hands: Items Only
+ * │ └ FirstPersonCamera     For: First Person, Anchor: Object, Minecraft's Hands: Items Only
  * ├ Tool_R
- * │ └ RightHandItem         Inventory Renderer, Right Hand, Held; First Person: Hide
+ * │ └ RightHandItem         Inventory Renderer, Right Hand, Held; First Person: Hide (as it comes)
  * └ Tool_L
- *   └ LeftHandItem          Inventory Renderer, Left Hand, Held; First Person: Hide
+ *   └ LeftHandItem          Inventory Renderer, Left Hand, Held; First Person: Hide (as it comes)
  * </pre>
  *
  * <p>Nothing else: one mover, one set of controls and one blueprint serve both perspectives. Third person has no camera
@@ -33,8 +33,8 @@ import java.util.Map;
  *
  * <p>In first person the items are Minecraft's own ({@link VanillaHands#ITEMS_ONLY}), so eating, drawing a bow and
  * blocking move them as Minecraft does; the clips have none of those. The ones on the hand bones are the third-person
- * picture. Turning the camera's hands off and the two item objects' first-person setting back to Inherit shows the
- * hand bones' items in first person instead.
+ * picture. Turning the camera's hands off and the two item renderers' first-person setting to Layer shows the hand
+ * bones' items in first person instead.
  */
 public final class FirstPersonExample {
 
@@ -69,11 +69,11 @@ public final class FirstPersonExample {
         ESObject.collectByName(root, byName);
         ESObject head = joint(byName, HEAD);
 
-        root.setFirstPersonRender(FirstPersonRender.LAYER);
         SkinnedMeshRendererComponent mesh = root.getComponentInChildren(SkinnedMeshRendererComponent.class);
         if (mesh == null) {
             throw new IllegalStateException("the " + SOURCE + " prefab has no skinned mesh");
         }
+        mesh.perspectiveSettings().firstPerson = FirstPersonRender.LAYER;
         // looked out of from inside the head, so the head goes
         mesh.hiddenInFirstPerson().add(new ESObjectRef(head));
 
@@ -95,9 +95,8 @@ public final class FirstPersonExample {
         InventoryRendererComponent renderer = new InventoryRendererComponent();
         renderer.setSlot(slot);
         renderer.setDisplayContext(ItemDisplay.HELD);
+        // its first-person setting is left hidden: Minecraft draws what is held there itself (the camera's Items Only)
         item.addComponent(renderer);
-        // Minecraft draws what is held in first person itself (the camera's Items Only)
-        item.setFirstPersonRender(FirstPersonRender.HIDE);
         hand.addChild(item);
     }
 

@@ -38,7 +38,7 @@ import org.joml.Matrix4f;
 /**
  * The body the player looks out of (doc 67 §6.3–§6.4): what a prefab shows of itself in first person, and how.
  *
- * <p>The example character is worn as the player's body ({@code replace}), and its root's first-person setting is
+ * <p>The example character is worn as the player's body ({@code replace}), and its mesh's first-person setting is
  * walked through every choice. What is measured is what reaches the screen, by snapshots either side of a change — the
  * colours depend on the lighting, so whether pixels moved is the question — and, where a change cannot show on screen
  * reliably, the state the drawing reads: whether the body counts as drawn, which pass each draw was in, the bone
@@ -160,7 +160,7 @@ public class FirstPersonScenario implements UIScenario {
         });
 
         s.group("World: the body in the level, seen from inside", g -> {
-            g.step("set the root to World", ctx -> root(ctx).setFirstPersonRender(FirstPersonRender.WORLD));
+            g.step("set the mesh to World", ctx -> firstPerson(ctx, FirstPersonRender.WORLD));
             g.settleMs(400)
                     .check("Minecraft draws the body it is looking out of", ctx -> FirstPersonBody.drawsInLevel());
             g.check("it is drawn, so it animates", ctx -> runtime(ctx).drawnRecently());
@@ -169,7 +169,7 @@ public class FirstPersonScenario implements UIScenario {
         });
 
         s.group("First-person layer: the body over everything, at its own field of view", g -> {
-            g.step("set the root to the layer", ctx -> root(ctx).setFirstPersonRender(FirstPersonRender.LAYER));
+            g.step("set the mesh to the layer", ctx -> firstPerson(ctx, FirstPersonRender.LAYER));
             g.settleMs(400)
                     .check("not drawn in the level any more", ctx -> !FirstPersonBody.drawsInLevel())
                     .check(
@@ -196,7 +196,7 @@ public class FirstPersonScenario implements UIScenario {
         // Minecraft's own arm with an empty hand, which the camera keeps, thins to the items, or drops
         s.group("Minecraft's hands are the camera's to keep", g -> {
             g.step("hide the body again, and give it a camera for both perspectives", ctx -> {
-                root(ctx).setFirstPersonRender(FirstPersonRender.HIDE);
+                firstPerson(ctx, FirstPersonRender.HIDE);
                 ESObject eyes = new ESObject("Eyes");
                 root(ctx).addChild(eyes);
                 CameraComponent camera = eyes.addComponent(new CameraComponent());
@@ -221,8 +221,8 @@ public class FirstPersonScenario implements UIScenario {
         });
 
         s.group("behind the body it is the body as everybody sees it", g -> {
-            g.step("set the root to the layer, and step back", ctx -> {
-                root(ctx).setFirstPersonRender(FirstPersonRender.LAYER);
+            g.step("set the mesh to the layer, and step back", ctx -> {
+                firstPerson(ctx, FirstPersonRender.LAYER);
                 ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
             });
             g.settleMs(400)
@@ -232,10 +232,11 @@ public class FirstPersonScenario implements UIScenario {
                     .check("and drawn", ctx -> runtime(ctx).drawnRecently());
             g.step("remember it from behind", ctx -> ctx.put(BEHIND, EsUiTest.screenSnapshot()));
             g.screenshot("fp_05_behind");
-            g.step("hide it in third person: what only the inside shows", ctx -> root(ctx)
-                    .setThirdPersonRender(ThirdPersonRender.HIDE));
+            g.step(
+                    "hide it in third person: what only the inside shows",
+                    ctx -> mesh(ctx).perspectiveSettings().thirdPerson = ThirdPersonRender.HIDE);
             g.settleMs(400).check("is not in the picture behind it", ctx -> moved(ctx, BEHIND) > SEEN);
-            g.step("draw it again", ctx -> root(ctx).setThirdPersonRender(ThirdPersonRender.INHERIT));
+            g.step("draw it again", ctx -> mesh(ctx).perspectiveSettings().thirdPerson = ThirdPersonRender.DRAW);
             look(g, 0f);
         });
 
@@ -303,6 +304,13 @@ public class FirstPersonScenario implements UIScenario {
     @Nullable
     private static SkinnedMeshRendererComponent mesh(TestContext ctx) {
         return root(ctx).getComponentInChildren(SkinnedMeshRendererComponent.class);
+    }
+
+    /** The body's own first-person setting, on its mesh, the one renderer it has. */
+    private static void firstPerson(TestContext ctx, FirstPersonRender render) {
+        SkinnedMeshRendererComponent mesh = mesh(ctx);
+        ctx.require("the character has a skinned mesh", mesh != null);
+        mesh.perspectiveSettings().firstPerson = render;
     }
 
     /** The character's head bone: the object a joint is bound to, named head. */

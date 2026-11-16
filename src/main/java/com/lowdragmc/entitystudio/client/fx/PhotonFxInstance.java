@@ -14,6 +14,7 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -92,6 +93,16 @@ public final class PhotonFxInstance implements FxHandle {
     public void setDrawDistances(@Nullable BoundsSettings settings) {
         if (executor != null) {
             executor.setDrawDistances(settings);
+        }
+    }
+
+    /**
+     * Holds it to an FX player's perspective settings, for the body it is on ({@link PhotonFxExecutor#setPerspective}).
+     * Nothing on a test double.
+     */
+    public void setPerspective(@Nullable EffectPerspectiveSettings settings, @Nullable Entity body) {
+        if (executor != null) {
+            executor.setPerspective(settings, body);
         }
     }
 

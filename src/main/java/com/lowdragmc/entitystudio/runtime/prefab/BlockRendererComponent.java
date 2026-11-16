@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Drawn through {@code BlockRenderDispatcher}, so a chest, a sign and a bed draw too: NeoForge routes those to the
  * renderer that draws them as items.
  */
-public class BlockRendererComponent extends ESComponent implements BoundedRenderer {
+public class BlockRendererComponent extends ESComponent implements BoundedRenderer, PerspectiveRenderer {
 
     public static final String TYPE = "block_renderer";
 
@@ -32,9 +32,26 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 
+    @Configurable(name = "es.perspective", tips = "es.perspective.tips", subConfigurable = true)
+    private final PerspectiveSettings perspective = new PerspectiveSettings();
+
     @Override
     public BoundsSettings boundsSettings() {
         return bounds;
+    }
+
+    public PerspectiveSettings perspectiveSettings() {
+        return perspective;
+    }
+
+    @Override
+    public ThirdPersonRender thirdPersonRender() {
+        return perspective.thirdPerson;
+    }
+
+    @Override
+    public FirstPersonRender firstPersonRender() {
+        return perspective.firstPerson;
     }
 
     @Override

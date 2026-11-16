@@ -30,7 +30,8 @@ import org.jetbrains.annotations.Nullable;
  * it and the tree's end stops it. It plays where {@link FxSpawns#levelOf} says; a preview that bound no level
  * ({@link LivePhotonFx#bindLevel}) shows nothing, and says so once.
  */
-public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer, BoundedRenderer {
+public final class PhotonFxPlayerComponent extends ESComponent
+        implements FxPlayer, BoundedRenderer, PerspectiveRenderer {
 
     public static final String TYPE = "fx_player";
 
@@ -61,9 +62,30 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
     @Configurable(name = "es.bounds", tips = "es.fx_player.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 
+    @Configurable(name = "es.perspective", tips = "es.fx_player.perspective.tips", subConfigurable = true)
+    private final EffectPerspectiveSettings perspective = new EffectPerspectiveSettings();
+
     @Override
     public BoundsSettings boundsSettings() {
         return bounds;
+    }
+
+    public EffectPerspectiveSettings perspectiveSettings() {
+        return perspective;
+    }
+
+    @Override
+    public ThirdPersonRender thirdPersonRender() {
+        return perspective.thirdPerson;
+    }
+
+    /**
+     * What it asks of the body from inside: shown in the world wants the body drawn there, or it would not be
+     * animated and an effect on a bone would hang where the pose was last drawn.
+     */
+    @Override
+    public FirstPersonRender firstPersonRender() {
+        return perspective.firstPerson == FirstPersonEffect.WORLD ? FirstPersonRender.WORLD : FirstPersonRender.HIDE;
     }
 
     @Nullable
@@ -242,6 +264,7 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
             playing = false;
         } else {
             instance.setDrawDistances(bounds);
+            instance.setPerspective(perspective, hostEntity());
         }
     }
 

@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * do not unless told to, so a change every player should see is made on every copy (a multicast, or the state it
  * follows from).
  */
-public abstract class ItemRendererBase extends ESComponent implements BoundedRenderer {
+public abstract class ItemRendererBase extends ESComponent implements BoundedRenderer, PerspectiveRenderer {
 
     /**
      * Which of the item model's authored transforms to apply first.
@@ -34,9 +34,26 @@ public abstract class ItemRendererBase extends ESComponent implements BoundedRen
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings();
 
+    @Configurable(name = "es.perspective", tips = "es.perspective.tips", subConfigurable = true)
+    private final PerspectiveSettings perspective = new PerspectiveSettings();
+
     @Override
     public BoundsSettings boundsSettings() {
         return bounds;
+    }
+
+    public PerspectiveSettings perspectiveSettings() {
+        return perspective;
+    }
+
+    @Override
+    public ThirdPersonRender thirdPersonRender() {
+        return perspective.thirdPerson;
+    }
+
+    @Override
+    public FirstPersonRender firstPersonRender() {
+        return perspective.firstPerson;
     }
 
     public ItemDisplay displayContext() {
