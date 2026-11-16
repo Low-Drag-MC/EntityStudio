@@ -2773,6 +2773,16 @@ public class SimulationScenario implements UIScenario {
                                     .contains(worn));
                     return runtimeRowShown(ctx, ctx.mc().player);
                 })
+                // and a component inside it: a row any depth down, unfolded to
+                .step(who + ": search for the input component they wear", ctx -> searchField(ctx)
+                        .setText(DebugNames.component(wornInput(ctx)), true))
+                .timeoutMs(3_000)
+                .waitUntil(who + ": its row shown, with their row above it", ctx -> {
+                    UIElement row = EsUiTest.editor(ctx)
+                            .runtime
+                            .rowForTests(DebugHierarchyNode.of(wornInput(ctx), DebugHierarchyNode.Listing.EVERYTHING));
+                    return row != null && row.isDisplayed() && runtimeRowShown(ctx, ctx.mc().player);
+                })
                 // set, not typed: typing leaves the field focused, and the next key pressed would go into it
                 .step(who + ": empty the search", ctx -> searchField(ctx).setText("", true))
                 .waitUntil(
@@ -3483,6 +3493,15 @@ public class SimulationScenario implements UIScenario {
                 ? null
                 : EsUiTest.editor(ctx).runtime.rowForTests(runtimeRoot().entity(body.getId()));
         return row != null && row.isDisplayed();
+    }
+
+    /** The input component on what the player wears: both prefabs worn here have one. */
+    private static PlayerInputComponent wornInput(TestContext ctx) {
+        PlayerInputComponent input = ESEntityRuntime.find(ctx.mc().player, PlayerInputComponent.class);
+        if (input == null) {
+            throw new IllegalStateException("what the player wears has no input component");
+        }
+        return input;
     }
 
     /** The name of a prefab the player wears, as the Runtime pane's mount row has it. */

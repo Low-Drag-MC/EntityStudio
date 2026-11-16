@@ -379,8 +379,8 @@ public class HierarchyView extends View {
     // ------------------------------------------------------------------ search
 
     /**
-     * Shows only the objects whose name contains {@code text}, ignoring case, with the objects above them; "" shows all.
-     * Unfolds the way to each one found.
+     * Shows only the objects whose name contains {@code text}, ignoring case — with everything under them and the
+     * objects above them — and unfolds the way to each; "" shows all. As the Runtime pane's search does.
      */
     public void setFilter(String text) {
         filter = text.trim().toLowerCase(Locale.ROOT);
@@ -408,8 +408,8 @@ public class HierarchyView extends View {
     }
 
     /**
-     * Hides the rows the filter leaves out: shown are the objects it finds, the objects above them — where they are —
-     * and the root. Hidden, not taken out of the tree, so selection and folds stay.
+     * Hides the rows the filter leaves out: shown are the objects it finds, everything under them, the objects above
+     * them — where they are — and the root. Hidden, not taken out of the tree, so selection and folds stay.
      */
     private void applyFilter() {
         if (filter.isEmpty() && !filtering) {
@@ -418,7 +418,7 @@ public class HierarchyView extends View {
         filtering = !filter.isEmpty();
         Set<ESObject> shown = new HashSet<>();
         if (filtering && root != null) {
-            collectShown(root, shown);
+            collectShown(root, false, shown);
         }
         for (var row : treeList.getNodeUIs().entrySet()) {
             ESObject object = row.getKey().getKey();
@@ -427,13 +427,14 @@ public class HierarchyView extends View {
         }
     }
 
-    /** Whether {@code object} or anything under it is found; adds those that are to {@code shown}. */
-    private boolean collectShown(ESObject object, Set<ESObject> shown) {
-        boolean any = found(object);
+    /** Whether {@code object} or anything under it is found; adds those, everything under them and above them. */
+    private boolean collectShown(ESObject object, boolean underFound, Set<ESObject> shown) {
+        boolean found = found(object);
+        boolean any = found;
         for (ESObject child : object.childObjects()) {
-            any |= collectShown(child, shown);
+            any |= collectShown(child, underFound || found, shown);
         }
-        if (any) {
+        if (any || underFound) {
             shown.add(object);
         }
         return any;

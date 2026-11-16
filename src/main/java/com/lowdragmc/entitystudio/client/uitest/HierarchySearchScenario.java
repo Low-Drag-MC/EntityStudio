@@ -18,8 +18,8 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The Hierarchy's search: only the objects whose name has the text, with the objects they are under, unfolded to — the
- * one selected staying selected while hidden, and every row back when the text is cleared.
+ * The Hierarchy's search: only the objects whose name has the text, with what is under them and the objects they are
+ * under, unfolded to — the one selected staying selected while hidden, and every row back when the text is cleared.
  *
  * <p>The arms are under a folded Body, so finding them has to unfold it.
  */
@@ -44,10 +44,12 @@ public class HierarchySearchScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(800).step("a prefab: Body with two arms, and a Camera", ctx -> {
+        s.settleMs(800).step("a prefab: Body with two arms, a hand on one, and a Camera", ctx -> {
             ESObject root = new ESObject("SearchSubject");
             ESObject body = new ESObject("Body");
-            body.addChild(new ESObject("Arm_L"));
+            ESObject left = new ESObject("Arm_L");
+            left.addChild(new ESObject("Hand_L"));
+            body.addChild(left);
             body.addChild(new ESObject("Arm_R"));
             root.addChild(body);
             root.addChild(new ESObject("Camera"));
@@ -97,6 +99,16 @@ public class HierarchySearchScenario implements UIScenario {
                         "the hidden Camera still selected",
                         ctx -> EsUiTest.editor(ctx).hierarchyView.treeList.getSelected().stream()
                                 .anyMatch(node -> node.getKey() == object(ctx, "Camera")))
+                .step("unfold Arm_L", ctx -> {
+                    var tree = EsUiTest.editor(ctx).hierarchyView.treeList;
+                    tree.getNodeUIs().keySet().stream()
+                            .filter(node -> node.getKey().name().equals("Arm_L"))
+                            .findFirst()
+                            .ifPresent(tree::expandNode);
+                });
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "the hand under a found arm shown, though it is not found itself", ctx -> shown(ctx, "Hand_L"))
                 .screenshot("hs_01_arm");
         // the search field has the keys: Ctrl+D there is not the Hierarchy's Duplicate of the selected Camera
         s.key(GLFW.GLFW_KEY_D, Keys.MOD_CONTROL)
@@ -105,7 +117,7 @@ public class HierarchySearchScenario implements UIScenario {
                 .check("Ctrl+D in the search duplicated nothing", ctx -> {
                     int count = count(EsUiTest.editor(ctx).prefabRoot());
                     ctx.log("objects: " + count);
-                    return count == 5;
+                    return count == 6;
                 });
         s.typeInto("#es_hierarchy_search", "");
         s.timeoutMs(3_000)

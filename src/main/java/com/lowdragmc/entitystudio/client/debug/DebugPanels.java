@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -26,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -121,10 +121,16 @@ public final class DebugPanels {
 
     private static final long WEARS_WAIT_MILLIS = 1000;
 
-    /** What the bodies are filtered by, lower case; empty for none — see {@link #applyFilter}. */
+    /** What the rows are filtered by, lower case; empty for none — see {@link #applyFilter}. */
     private String filter = "";
     /** Whether a row may be hidden by the filter now, so clearing it has rows to show again. */
     private boolean filtering;
+    /** The rows the filter keeps, as last worked out. */
+    private Set<DebugHierarchyNode> kept = Set.of();
+
+    private int keptTicks;
+    /** How many ticks the rows kept stand before they are worked out again, for bodies and trees that come and go. */
+    private static final int KEPT_PERIOD = 10;
 
     public DebugPanels(Host host) {
         this.host = host;
@@ -661,10 +667,13 @@ public final class DebugPanels {
     }
 
     /**
-     * Shows only the bodies whose name, {@code #id} or mounted prefab says {@code text}, ignoring case; "" shows all.
+     * Shows only the rows that say {@code text}, ignoring case — with everything under them and the rows above them —
+     * and unfolds the way to each; "" shows all. As the Hierarchy's search does.
      */
     public void setFilter(String text) {
         filter = text.trim().toLowerCase(Locale.ROOT);
+        kept = Set.of();
+        keptTicks = KEPT_PERIOD;
         applyFilter();
     }
 
@@ -673,54 +682,84 @@ public final class DebugPanels {
     }
 
     /**
-     * Hides the rows of the bodies the filter leaves out, everything under them with them. Hidden, not taken out of
-     * the tree: a row taken out loses its selection and whether it was unfolded, and typing a letter would empty the
-     * Inspector. Every tick: rows are built afresh whenever a body comes or goes.
+     * Hides the rows the filter leaves out. Hidden, not taken out of the tree: a row taken out loses its selection and
+     * whether it was unfolded, and typing a letter would empty the Inspector. Every tick, as rows are built afresh
+     * whenever a body comes or goes; which rows are kept is worked out less often ({@link #KEPT_PERIOD}), as it walks
+     * every tree to its leaves, folded or not.
      */
     private void applyFilter() {
         if (filter.isEmpty() && !filtering) {
             return;
         }
         filtering = !filter.isEmpty();
-        Map<Integer, Boolean> shown = new HashMap<>();
+        if (filtering && ++keptTicks >= KEPT_PERIOD) {
+            boolean fresh = kept.isEmpty();
+            keptTicks = 0;
+            Set<DebugHierarchyNode> keep = new HashSet<>();
+            List<DebugHierarchyNode> found = new ArrayList<>();
+            DebugHierarchyNode root = hierarchy.getRoot();
+            if (root != null) {
+                keep(root, false, keep, found);
+            }
+            kept = keep;
+            if (fresh) {
+                // once for new text, not on every refresh: a row folded while searching stays folded
+                found.forEach(hierarchy::expandNodeAlongPath);
+            }
+        }
         for (var row : hierarchy.getNodeUIs().entrySet()) {
             DebugHierarchyNode node = row.getKey();
-            boolean show = !filtering
-                    || node.kind() == DebugHierarchyNode.Kind.ROOT
-                    || shown.computeIfAbsent(node.entityId(), id -> passes(node));
+            boolean show = !filtering || node.kind() == DebugHierarchyNode.Kind.ROOT || kept.contains(node);
             // set every time, not when isDisplayed differs: that answers from the last layout, and a filter typed
             // and cleared within one left its rows hidden. Setting a style to what it is costs nothing
             row.getValue().setDisplay(show);
         }
     }
 
-    /**
-     * Its row's name or {@code #id}, or the name of a prefab mounted on it: a player's row is named for the player, not
-     * for what they wear. The prefab's name only, not the mount point's, which nearly every body shares.
-     */
-    private boolean passes(DebugHierarchyNode row) {
-        Entity entity = row.resolveEntity();
-        if (entity == null) {
-            return matches("#" + row.entityId());
+    /** Whether {@code node} or a row under it says the filter; keeps those, everything under them and above them. */
+    private boolean keep(
+            DebugHierarchyNode node, boolean underFound, Set<DebugHierarchyNode> keep, List<DebugHierarchyNode> found) {
+        boolean says = says(node);
+        if (says) {
+            found.add(node);
         }
-        if (matches(DebugNames.entity(entity) + "  #" + row.entityId())) {
-            return true;
+        boolean any = says;
+        for (DebugHierarchyNode child : node.getChildren()) {
+            any |= keep(child, underFound || says, keep, found);
         }
-        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-        if (runtime != null) {
-            for (String mount : runtime.mountIds()) {
-                PrefabInstance tree = runtime.instance(mount);
-                ResourceLocation prefab = tree == null ? null : tree.prefabRef();
-                if (prefab != null && matches(PrefabLoader.displayName(prefab))) {
-                    return true;
-                }
-            }
+        if (any || underFound) {
+            keep.add(node);
         }
-        return false;
+        return any;
     }
 
-    private boolean matches(String label) {
-        return label.toLowerCase(Locale.ROOT).contains(filter);
+    /**
+     * What a row says, as drawn — except a mount's, which says only its prefab's name: the mount point's is one nearly
+     * every body shares.
+     */
+    private boolean says(DebugHierarchyNode node) {
+        String text =
+                switch (node.kind()) {
+                    case ROOT -> null;
+                    case ENTITY -> {
+                        Entity entity = node.resolveEntity();
+                        yield (entity == null ? "" : DebugNames.entity(entity)) + "  #" + node.entityId();
+                    }
+                    case MOUNT -> {
+                        PrefabInstance tree = node.resolveMount();
+                        ResourceLocation prefab = tree == null ? null : tree.prefabRef();
+                        yield prefab == null ? null : PrefabLoader.displayName(prefab);
+                    }
+                    case OBJECT -> {
+                        ESObject object = node.resolveObject();
+                        yield object == null ? null : DebugNames.object(object);
+                    }
+                    case COMPONENT -> {
+                        ESComponent component = node.resolveComponent();
+                        yield component == null ? null : DebugNames.component(component);
+                    }
+                };
+        return text != null && text.toLowerCase(Locale.ROOT).contains(filter);
     }
 
     /**
