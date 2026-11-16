@@ -637,7 +637,8 @@ public class ClientCommands {
                         "open the prefab: the camera on the {n:" + FirstPersonExample.HEAD + "} bone is for first "
                                 + "person only and anchored to its object; the skinned mesh draws in the first-person layer "
                                 + "({n:Perspective}) and hides the head there ({n:Hidden In First Person}); the blueprint's "
-                                + "Event Graph compares the item functions' answers with {n:Enum Constant}s");
+                                + "Event Graph compares the item functions' answers with {n:Equals}, its {n:type} set "
+                                + "to the enum");
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);
                 prefab = built.prefabRef().toString();

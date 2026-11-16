@@ -9,8 +9,10 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberGraphModel;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptEnums;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
+import com.lowdragmc.kilagraph.graph.type.EnumTypes;
 import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
@@ -61,7 +63,7 @@ import org.jetbrains.annotations.Nullable;
  * whose variables are the blueprint's parameter block, which KilaGraph's {@code SetVarNode} does not write — so there
  * it is ES's {@code Set Variable} instead.
  */
-public class EsScriptGraph extends BlueprintGraph {
+public class EsScriptGraph extends BlueprintGraph implements EnumTypes.Source {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "script_graph"), EsScriptGraph.class);
@@ -341,6 +343,17 @@ public class EsScriptGraph extends BlueprintGraph {
         return getSupportNodes().stream()
                 .filter(node -> node != EntryNode.class && !MemberNodes.CLASSES.contains(node))
                 .toList();
+    }
+
+    /**
+     * Every enum a script function takes or gives back, for KilaGraph's Enum and for the type Equals and Not Equals may
+     * be given. The probe of node classes that makes {@link #getSupportTypes} never sees them: a function call is one of
+     * the four member nodes, whose pins appear only once a member is named. Not added to {@link #getSupportTypes},
+     * which would offer them to variables and Select too.
+     */
+    @Override
+    public List<TypeHandle> enumTypes() {
+        return ScriptEnums.handles();
     }
 
     /** Subgraphs are functions — see {@link EsScriptEnv}, which is what carries the host into one. */

@@ -15,8 +15,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.ComparedType;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.EqualsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
@@ -30,8 +30,8 @@ import org.joml.Vector3f;
 
 /**
  * Arms posed from what Minecraft says the body is doing with its items (doc 67 §6.5), for a character with no clips for
- * any of it: the Event Graph reads the item functions and compares their answers with Enum Constants, and a Modify Bone
- * per pose turns an arm while its variable is on.
+ * any of it: the Event Graph reads the item functions and compares their answers with Equals set to the enum's type,
+ * and a Modify Bone per pose turns an arm while its variable is on.
  *
  * <pre>
  * Event Graph   Is Using Item, Get Item Use Animation == Eat | Drink, Get Item Use Arm == Right  → EatRight …
@@ -210,14 +210,12 @@ final class ItemUsePoses implements CharacterExample.PoseTail {
         return equal(event, pose, value, x, y);
     }
 
-    /** {@code node}'s answer {@code ==} an Enum Constant of {@code value}. */
+    /** {@code node}'s answer {@code ==} {@code value}: an Equals given the enum's type, the value picked on its pin. */
     private static Port equal(CustomGraphModelImpl event, NodeModel node, Enum<?> value, float x, float y) {
-        NodeModel constant = addNode(event, EsScriptNodes.EnumConstant.class, new Vector2f(x, y + 30));
-        setOption(constant, EsScriptNodes.ENUM_OPTION, value.getDeclaringClass().getName());
-        setOption(constant, EsScriptNodes.ENUM_VALUE_OPTION, value.name());
         NodeModel equals = addNode(event, EqualsNode.class, new Vector2f(x + 160, y));
+        setOption(equals, ComparedType.OPTION, value.getDeclaringClass().getName());
+        setInputConstant(equals, "in2", value);
         wire(event, node, MemberNodes.RESULT, equals, "in1");
-        wire(event, constant, "out", equals, "in2");
         return port(equals);
     }
 

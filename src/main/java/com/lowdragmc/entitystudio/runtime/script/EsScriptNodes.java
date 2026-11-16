@@ -6,8 +6,6 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -16,7 +14,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
-import com.lowdragmc.entitystudio.runtime.script.member.ScriptEnums;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -25,14 +22,9 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
-import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -44,9 +36,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
@@ -139,203 +128,6 @@ public final class EsScriptNodes {
     // Get Owner, Get Host Entity and Get Level are the run's own queries: ScriptContext's script functions; Find
     // Object(s) and Get Component(s) / Get Component In Parent are ESObject's, Get Entity Prefabs and Find Component(s)
     // On Entity ESEntityRuntime's, and Is / Set Component Enabled and Get Component Owner ESComponent's (doc 47)
-
-    // ---- a value of an enum ----
-
-    /** The Enum Constant's two options: which enum, by its class name, and which of its values. */
-    public static final String ENUM_OPTION = "enum";
-
-    public static final String ENUM_VALUE_OPTION = "value";
-
-    /**
-     * One value of an enum, picked: what a member's enum answer is compared with ({@code Equals}), chosen between
-     * ({@code Select}) or handed on — Unreal's literal enum. The enum is one a script member uses
-     * ({@link ScriptEnums}); the pin takes its type, so it also wires into any input of that enum.
-     *
-     * <p>In both kinds of graph by registration rather than by being a script node shown in the other: an Animation
-     * Blueprint's update is kept on the game thread for a node that is only a script's, and this reads nothing.
-     */
-    @NodeAttribute(
-            name = "es_enum_constant",
-            group = GROUP,
-            graphTypes = {EsScriptGraph.class, EsEventGraph.class})
-    public static class EnumConstant extends AnnotatedNode {
-
-        @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(ENUM_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
-                    .withDefaultValue("")
-                    // a search, not a dropdown: every enum any function takes or gives back is in it, dozens and
-                    // growing with every mod's members
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                        var search = new SearchComponentConfigurator<>(
-                                "es.node.option.enum_type",
-                                () -> value.getValue() instanceof String s ? s : "",
-                                chosen -> value.setValue(chosen == null ? "" : chosen),
-                                "",
-                                true,
-                                EnumConstant::search,
-                                EnumConstant::label,
-                                UIElementProvider.text(chosen ->
-                                        Component.literal(chosen == null || chosen.isEmpty() ? "---" : label(chosen))));
-                        // as wide as the node title alone leaves it, a chosen enum's name is cut after a dozen letters,
-                        // and the list that opens under it is no wider
-                        search.searchComponent.layout(l -> l.minWidth(SEARCH_WIDTH));
-                        group.addConfigurator(search);
-                    }))
-                    .build();
-            ctx.addOption(ENUM_VALUE_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
-                    .withDefaultValue("")
-                    .withConfigurable(
-                            (value, type) -> IConfigurable.create(group -> group.addConfigurator(new EnumValuePicker(
-                                    () -> optionValue(ENUM_OPTION, String.class, ""),
-                                    () -> value.getValue() instanceof String s ? s : "",
-                                    value::setValue))))
-                    .build();
-        }
-
-        /**
-         * The Value row: the chosen enum's values, built again whenever another enum is chosen. Picking one changes a
-         * value, not the set of options, so the Inspector would keep the old row ({@code MoveInputDocs.fieldChecklist}
-         * rebuilds itself for the same reason). A value the new enum does not have is let go, back to its first.
-         */
-        private static final class EnumValuePicker extends ConfiguratorGroup {
-            private final Supplier<String> enumName;
-            private final Supplier<String> value;
-            private final Consumer<String> setValue;
-
-            @Nullable
-            private String builtFor;
-
-            EnumValuePicker(Supplier<String> enumName, Supplier<String> value, Consumer<String> setValue) {
-                super("", false);
-                hideTitle();
-                this.enumName = enumName;
-                this.value = value;
-                this.setValue = setValue;
-                rebuild();
-            }
-
-            private void rebuild() {
-                removeAllConfigurators();
-                builtFor = enumName.get();
-                Class<?> chosen = ScriptEnums.byName(builtFor);
-                boolean any = chosen != null && chosen.getEnumConstants().length > 0;
-                // empty, the group would still draw its frame: a blank bar under the enum search. The frame is hidden,
-                // not the group: a hidden element is not ticked, and the tick is what rebuilds this once one is chosen
-                configuratorContainer.setDisplay(any);
-                if (!any) {
-                    return;
-                }
-                List<String> names = new ArrayList<>();
-                for (Object constant : chosen.getEnumConstants()) {
-                    names.add(((Enum<?>) constant).name());
-                }
-                if (!value.get().isEmpty() && !names.contains(value.get())) {
-                    setValue.accept("");
-                }
-                addConfigurator(new SelectorConfigurator<>(
-                        "es.node.option.enum_value",
-                        () -> value.get().isEmpty() ? names.getFirst() : value.get(),
-                        setValue,
-                        names.getFirst(),
-                        false,
-                        names,
-                        name -> EnumAccessor.getEnumDisplayKey((Enum<?>) ScriptEnums.constant(chosen, name))));
-            }
-
-            @Override
-            public void screenTick() {
-                super.screenTick();
-                if (!Objects.equals(builtFor, enumName.get())) {
-                    rebuild();
-                }
-            }
-        }
-
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            Class<?> chosen = ScriptEnums.byName(optionValue(ENUM_OPTION, String.class, ""));
-            ctx.addOutputPort("out", chosen == null ? TypeHandles.UNKNOWN : KGTypeHandles.handleFor(chosen))
-                    .withDisplayName(Component.translatable("kg.pin.value"))
-                    .build();
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            String enumName = ctx.getOption(ENUM_OPTION, String.class, "");
-            Class<?> chosen = ScriptEnums.byName(enumName);
-            String name = ctx.getOption(ENUM_VALUE_OPTION, String.class, "");
-            Object constant = ScriptEnums.constant(chosen, name);
-            if (constant == null && name.isEmpty() && chosen != null && chosen.getEnumConstants().length > 0) {
-                // nothing picked yet: the first, as the selector shows it
-                constant = chosen.getEnumConstants()[0];
-            } else if (constant == null && !name.isEmpty()) {
-                // a name the enum no longer has is nothing, not its first value — which is the "none" of most enums
-                // and would compare equal to an empty hand — as a member's own enum pin reads it (MemberCall)
-                WarnOnce.warn(
-                        "enum-constant:" + enumName + ":" + name,
-                        "Enum Constant: {} has no value '{}' — it gives nothing",
-                        enumName,
-                        name);
-            }
-            ctx.setOutput("out", constant);
-        }
-
-        private static final float SEARCH_WIDTH = 120f;
-
-        /** How many of an enum's values its row shows, so two enums of the same name can be told apart. */
-        private static final int HINTED_VALUES = 3;
-
-        /** An enum's row: its name, and what its first values are called. */
-        private static String label(String className) {
-            Class<?> type = ScriptEnums.byName(className);
-            if (type == null) {
-                return className;
-            }
-            Object[] constants = type.getEnumConstants();
-            List<String> shown = new ArrayList<>();
-            for (int i = 0; i < Math.min(HINTED_VALUES, constants.length); i++) {
-                shown.add(valueName((Enum<?>) constants[i]));
-            }
-            String more = constants.length > HINTED_VALUES ? ", …" : "";
-            return type.getSimpleName() + "  (" + String.join(", ", shown) + more + ")";
-        }
-
-        /**
-         * The enums whose name, or any of whose values' names as the Inspector shows them, has {@code word} in it: so
-         * "bow" — or 拉弓 — finds the arm pose and the item use. Runs off the UI thread, so it checks for interruption:
-         * the query moves on while a worker is still walking the list.
-         */
-        private static void search(String word, Consumer<String> handler) {
-            String query = word.toLowerCase(Locale.ROOT);
-            for (Class<?> type : ScriptEnums.all()) {
-                if (Thread.currentThread().isInterrupted()) {
-                    return;
-                }
-                if (type.getSimpleName().toLowerCase(Locale.ROOT).contains(query) || anyValueNamed(type, query)) {
-                    handler.accept(type.getName());
-                }
-            }
-        }
-
-        private static boolean anyValueNamed(Class<?> type, String query) {
-            for (Object constant : type.getEnumConstants()) {
-                Enum<?> value = (Enum<?>) constant;
-                if (value.name().toLowerCase(Locale.ROOT).contains(query)
-                        || valueName(value).toLowerCase(Locale.ROOT).contains(query)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private static String valueName(Enum<?> value) {
-            return Component.translatable(EnumAccessor.getEnumDisplayKey(value)).getString();
-        }
-    }
 
     // ---- another script's exposed variables (doc 24 §12.3): Unreal's Target.Var ----
 

@@ -17,16 +17,16 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
-import com.lowdragmc.entitystudio.runtime.script.member.ScriptEnums;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.ComparedType;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.EnumNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.EqualsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
@@ -197,47 +197,67 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * An Enum Constant is what a member's enum answer is compared with: the enums the item members give back are on
-     * offer, its pin takes the enum's type, Equals tells two of its values apart, and the graph may still leave the
-     * game thread. Equal and unequal both, so neither an Equals that always answers yes nor one that always answers no
+     * The enums the item functions give back are offered by the Event Graph and the script graph to KilaGraph's Enum and
+     * to a comparison's type ({@code EsScriptGraph#enumTypes}); and no enum's type is given a default, which would change
+     * what every unwired port of it hands on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theEnumsFunctionsUseAreOfferedToTheEnumPickers(GameTestHelper helper) {
+        var use = KGTypeHandles.handleFor(ItemUseAnimation.class);
+        var offered =
+                List.of(use, KGTypeHandles.handleFor(ItemArmPose.class), KGTypeHandles.handleFor(HumanoidArm.class));
+        for (EsScriptGraph graph : List.of(new EsEventGraph(), new EsScriptGraph())) {
+            String kind = graph.getClass().getSimpleName() + ": ";
+            assertTrue(
+                    helper,
+                    kind + "the item functions' enums offered",
+                    graph.enumTypes().containsAll(offered));
+            assertTrue(
+                    helper,
+                    kind + "KilaGraph's Enum offered",
+                    graph.getLibrarySupportNodes().contains(EnumNode.class));
+        }
+        assertEq(helper, "no default given to the enum's type", null, use.getDefaultValue());
+        helper.succeed();
+    }
+
+    /**
+     * KilaGraph's Enum, its pin the enum's type, into an Equals given the enum's type, whose unwired input starts at the
+     * enum's first value — as its dropdown shows — through the Event Graph as it runs, which may still leave the game
+     * thread. Equal and unequal both, so neither an Equals that always answers yes nor one that always answers no
      * passes.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anEnumConstantIsAValueEqualsCanCompare(GameTestHelper helper) {
-        assertTrue(
-                helper,
-                "the enums the item members give back are on offer",
-                ScriptEnums.all().containsAll(List.of(ItemUseAnimation.class, ItemArmPose.class, HumanoidArm.class)));
-        // the same value, another, and a name the enum does not have — which is nothing, not its first value (LEFT),
-        // or it would compare equal to LEFT
-        for (String against : new String[] {"LEFT", "RIGHT", "NOT_AN_ARM"}) {
-            boolean same = against.equals("LEFT");
-            NodeModel[] constant = new NodeModel[1];
-            EventGraphShapes.Shape shape = EventGraphShapes.shape("enum", 4, blueprint -> {
+    public static void anEnumComparesInTheEventGraph(GameTestHelper helper) {
+        for (HumanoidArm wired : HumanoidArm.values()) {
+            NodeModel[] enumNode = new NodeModel[1];
+            EventGraphShapes.Shape shape = EventGraphShapes.shape("typed_equals", 4, blueprint -> {
                 CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
-                NodeModel left = enumConstant(event, HumanoidArm.LEFT, -600, 0);
-                NodeModel other = enumConstant(event, HumanoidArm.LEFT, -600, 120);
-                setOption(other, EsScriptNodes.ENUM_VALUE_OPTION, against);
+                NodeModel value = addNode(event, EnumNode.class, new Vector2f(-600, 0));
+                setOption(value, EnumNode.TYPE, HumanoidArm.class.getName());
+                setOption(value, EnumNode.VALUE, wired);
                 NodeModel equals = addNode(event, EqualsNode.class, new Vector2f(-400, 60));
-                wire(event, left, "out", equals, "in1");
-                wire(event, other, "out", equals, "in2");
+                setOption(equals, ComparedType.OPTION, HumanoidArm.class.getName());
+                wire(event, value, "out", equals, "in1");
                 NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-200, 60));
                 setOption(set, "var", "Grounded");
                 wire(event, equals, "out", set, "value");
                 wire(event, blueprint.eventGraph().entryNode(), "next", set, "trigger");
-                constant[0] = left;
+                enumNode[0] = value;
             });
             assertEq(
                     helper,
-                    "its pin is the enum's type",
+                    "the Enum's pin is the enum's type",
                     KGTypeHandles.handleFor(HumanoidArm.class),
-                    constant[0].getOutputsById().get("out").getDataTypeHandle());
+                    enumNode[0].getOutputsById().get("out").getDataTypeHandle());
             AnimGraphInstance instance = EventGraphShapes.crowd(shape, 1, true).getFirst();
             instance.update(1f / 60f);
+            boolean same = wired == HumanoidArm.values()[0];
             assertEq(
                     helper,
-                    same ? "the same value is equal" : against + " is not",
+                    wired + (same ? " equals the first value" : " is not the first value"),
                     same ? 1f : 0f,
                     instance.getParam(instance.paramIndex("Grounded")),
                     0f);
@@ -247,13 +267,6 @@ public final class AnimationBlueprintMembersGameTest {
                     ((EventGraphExecution) instance.eventGraph()).graph().unsafeNodeName() == null);
         }
         helper.succeed();
-    }
-
-    private static NodeModel enumConstant(CustomGraphModelImpl event, Enum<?> value, float x, float y) {
-        NodeModel node = addNode(event, EsScriptNodes.EnumConstant.class, new Vector2f(x, y));
-        setOption(node, EsScriptNodes.ENUM_OPTION, value.getDeclaringClass().getName());
-        setOption(node, EsScriptNodes.ENUM_VALUE_OPTION, value.name());
-        return node;
     }
 
     /**
