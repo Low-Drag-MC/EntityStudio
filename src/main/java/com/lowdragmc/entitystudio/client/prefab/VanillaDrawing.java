@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -94,7 +95,8 @@ public final class VanillaDrawing {
                         host instanceof LivingEntity living ? living : null,
                         stack,
                         displayContext,
-                        false,
+                        // a left-hand context is drawn mirrored, as Minecraft draws whatever is in a left hand
+                        ItemDisplay.leftHanded(displayContext),
                         poseStack,
                         context.bufferSource(),
                         host == null ? minecraft.level : host.level(),

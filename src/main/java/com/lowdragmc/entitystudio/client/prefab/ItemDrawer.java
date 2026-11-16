@@ -28,7 +28,11 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
             return;
         }
         VanillaDrawing.drawItem(
-                context, stack, component.displayContext(), owner.transform().localToWorld(), host);
+                context,
+                stack,
+                component.displayContextOn(host),
+                owner.transform().localToWorld(),
+                host);
     }
 
     /**

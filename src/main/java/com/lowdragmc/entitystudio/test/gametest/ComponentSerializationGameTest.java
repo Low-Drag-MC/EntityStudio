@@ -16,7 +16,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -423,17 +422,13 @@ public final class ComponentSerializationGameTest {
                 helper,
                 "it draws nothing until something is chosen",
                 renderer.stackFor(null).isEmpty());
-        assertEq(
-                helper,
-                "the display context starts at the identity",
-                ItemDisplayContext.NONE,
-                renderer.displayContext());
+        assertEq(helper, "the display context starts at the identity", ItemDisplay.NONE, renderer.displayContext());
 
         var stack = new ItemStack(Items.DIAMOND_SWORD);
         stack.setDamageValue(42);
         stack.set(DataComponents.CUSTOM_NAME, Component.literal("Keeper"));
         renderer.setStack(stack);
-        renderer.setDisplayContext(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        renderer.setDisplayContext(ItemDisplay.THIRD_PERSON_RIGHT_HAND);
 
         CompoundTag tag = renderer.serialize();
         assertEq(
@@ -445,11 +440,19 @@ public final class ComponentSerializationGameTest {
         var reloaded = (ItemRendererComponent) roundTrip(helper, renderer);
         assertTrue(helper, "the stack came back whole", ItemStack.matches(stack, reloaded.stackFor(null)));
         assertEq(helper, "the damage with it", 42, reloaded.stackFor(null).getDamageValue());
+        assertEq(helper, "and the display context", ItemDisplay.THIRD_PERSON_RIGHT_HAND, reloaded.displayContext());
+        // the held choice saves under a name of its own beside Minecraft's
+        renderer.setDisplayContext(ItemDisplay.HELD);
         assertEq(
                 helper,
-                "and the display context",
-                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
-                reloaded.displayContext());
+                "held is written by name too",
+                "held",
+                renderer.serialize().getString("displayContext"));
+        assertEq(
+                helper,
+                "and reads back",
+                ItemDisplay.HELD,
+                ((ItemRendererComponent) roundTrip(helper, renderer)).displayContext());
         helper.succeed();
     }
 

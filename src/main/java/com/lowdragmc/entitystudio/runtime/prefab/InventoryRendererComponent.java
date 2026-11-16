@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -73,6 +74,13 @@ public class InventoryRendererComponent extends ItemRendererBase {
     @Override
     public ItemStack stackFor(@Nullable Entity host) {
         return slot.from(host, containerSlot);
+    }
+
+    /** The hand the slot is, on this body — what {@link ItemDisplay#HELD} draws the item as held in. */
+    @Override
+    @Nullable
+    protected HumanoidArm armOn(@Nullable Entity host) {
+        return slot.armOn(host);
     }
 
     @Override

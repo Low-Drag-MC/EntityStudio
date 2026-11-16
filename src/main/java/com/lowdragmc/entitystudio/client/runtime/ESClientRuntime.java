@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
@@ -184,6 +185,8 @@ public final class ESClientRuntime {
                 // and how far into the tick a frame is, for the components that move on the frame
                 // clock and are common code. A dedicated server installs nothing and gets 1.
                 FrameTime.install(ClientFrames::partialTicks);
+                // and how a modded item poses arms, which only its client extension says (doc 67)
+                ItemArmPose.install(ClientArmPoses.INSTANCE);
                 // and what steps a Rigid Body node's bodies: only where poses are drawn (doc 56 §18.4)
                 RigidBodySolver.Provider.install(RigidBodySimulation::new);
                 RigidBodySolver.Provider.installSwitch(ESClientConfig::rigidBodyNodes);

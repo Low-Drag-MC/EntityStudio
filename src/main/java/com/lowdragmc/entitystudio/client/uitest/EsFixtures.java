@@ -62,7 +62,6 @@ import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -855,7 +854,7 @@ public final class EsFixtures {
         held.transform().localPosition().set(0f, 0.4f, 0f);
         var posed = new ItemRendererComponent();
         posed.setStack(new ItemStack(FIXTURE_ITEM));
-        posed.setDisplayContext(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        posed.setDisplayContext(ItemDisplay.THIRD_PERSON_RIGHT_HAND);
         held.addComponent(posed);
         root.addChild(held);
 

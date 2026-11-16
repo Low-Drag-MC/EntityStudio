@@ -6,10 +6,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -206,5 +210,70 @@ public final class ItemRendererGameTest {
         assertEq(helper, "body", EquipmentSlot.BODY, EntityItemSlot.BODY.equipment());
         assertTrue(helper, "container maps to no vanilla slot", EntityItemSlot.CONTAINER.equipment() == null);
         helper.succeed();
+    }
+
+    /**
+     * A renderer on a model's hand draws what is in that hand, as Minecraft does (doc 67 §6.5): a left-handed body
+     * holds its main item in the left hand, so the right hand's renderer reads the off hand. And held, it is drawn as
+     * Minecraft draws an item in that hand — the left one through the left-hand transform, which Minecraft mirrors.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHandIsReadAndHeldAsTheBodysHandedness(GameTestHelper helper) {
+        var zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 2, 1);
+        zombie.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        zombie.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+
+        zombie.setLeftHanded(false);
+        assertEq(
+                helper,
+                "right-handed: the right hand holds the main item",
+                Items.IRON_SWORD,
+                held(zombie, EntityItemSlot.RIGHT_HAND));
+        assertEq(helper, "and the left the off-hand one", Items.SHIELD, held(zombie, EntityItemSlot.LEFT_HAND));
+        assertEq(
+                helper,
+                "the main hand is drawn as held on the right",
+                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                heldContext(zombie, EntityItemSlot.MAIN_HAND));
+
+        zombie.setLeftHanded(true);
+        assertEq(
+                helper,
+                "left-handed: the right hand holds the off-hand item",
+                Items.SHIELD,
+                held(zombie, EntityItemSlot.RIGHT_HAND));
+        assertEq(helper, "and the left the main one", Items.IRON_SWORD, held(zombie, EntityItemSlot.LEFT_HAND));
+        assertEq(
+                helper,
+                "the main hand is drawn as held on the left",
+                ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
+                heldContext(zombie, EntityItemSlot.MAIN_HAND));
+        assertEq(
+                helper,
+                "a hand by arm is drawn on that arm whoever holds what",
+                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                heldContext(zombie, EntityItemSlot.RIGHT_HAND));
+        assertTrue(
+                helper,
+                "a left-hand context is drawn mirrored",
+                ItemDisplay.leftHanded(ItemDisplayContext.THIRD_PERSON_LEFT_HAND)
+                        && !ItemDisplay.leftHanded(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND));
+        assertEq(
+                helper,
+                "a slot that is not a hand is drawn as in the right",
+                ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                heldContext(zombie, EntityItemSlot.HEAD));
+        helper.succeed();
+    }
+
+    private static Item held(Entity host, EntityItemSlot slot) {
+        return reading(slot, 0).stackFor(host).getItem();
+    }
+
+    private static ItemDisplayContext heldContext(Entity host, EntityItemSlot slot) {
+        InventoryRendererComponent renderer = reading(slot, 0);
+        renderer.setDisplayContext(ItemDisplay.HELD);
+        return renderer.displayContextOn(host);
     }
 }
