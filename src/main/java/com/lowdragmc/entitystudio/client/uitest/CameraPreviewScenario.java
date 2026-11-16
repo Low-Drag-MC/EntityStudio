@@ -175,6 +175,8 @@ public class CameraPreviewScenario implements UIScenario {
                 .screenshot("cp_06_narrow_first_person_covered");
 
         s.teardown("forget the narrowed frame", ctx -> ViewportOverlays.forget(CameraOverlay.KIND));
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("delete the prefab this wrote", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
     }
 
     /**
