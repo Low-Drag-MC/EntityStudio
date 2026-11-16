@@ -119,6 +119,14 @@ public class HierarchySearchScenario implements UIScenario {
                     ctx.log("objects: " + count);
                     return count == 6;
                 });
+        s.typeInto("#es_hierarchy_search", "body > hand");
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "a path: the hand under Body, with the arm it is on; the other arm and the Camera hidden",
+                        ctx -> shown(ctx, "Hand_L")
+                                && shown(ctx, "Arm_L")
+                                && !shown(ctx, "Arm_R")
+                                && !shown(ctx, "Camera"));
         s.typeInto("#es_hierarchy_search", "");
         s.timeoutMs(3_000)
                 .waitUntil(

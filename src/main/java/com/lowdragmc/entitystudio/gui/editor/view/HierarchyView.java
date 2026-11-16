@@ -40,7 +40,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -67,8 +66,8 @@ public class HierarchyView extends View {
     public final ScrollerView scroller = new ScrollerView();
     public final TreeList<ESObjectTreeNode> treeList = new TreeList<>();
 
-    /** What the rows are filtered by, lower case; empty for none — see {@link #applyFilter}. */
-    private String filter = "";
+    /** What the rows are filtered by; empty for none — see {@link #applyFilter}. */
+    private TreeSearch query = TreeSearch.of("");
     /** Whether a row may be hidden by the filter now, so clearing it has rows to show again. */
     private boolean filtering;
 
@@ -379,32 +378,22 @@ public class HierarchyView extends View {
     // ------------------------------------------------------------------ search
 
     /**
-     * Shows only the objects whose name contains {@code text}, ignoring case — with everything under them and the
+     * Shows only the objects {@code text} finds by name ({@link TreeSearch}) — with everything under them and the
      * objects above them — and unfolds the way to each; "" shows all. As the Runtime pane's search does.
      */
     public void setFilter(String text) {
-        filter = text.trim().toLowerCase(Locale.ROOT);
+        query = TreeSearch.of(text);
         if (rootNode != null) {
             unfoldFound(rootNode);
         }
         applyFilter();
     }
 
-    public String filter() {
-        return filter;
-    }
-
     /** Once per new text or tree, not every tick: a row folded while searching stays folded. */
     private void unfoldFound(ESObjectTreeNode node) {
-        if (filter.isEmpty()) {
-            return;
-        }
-        for (ESObjectTreeNode child : node.getChildren()) {
-            if (found(child.getKey())) {
-                treeList.expandNodeAlongPath(child);
-            }
-            unfoldFound(child);
-        }
+        query.run(node, ESObjectTreeNode::getChildren, row -> row.getKey().name())
+                .found()
+                .forEach(treeList::expandNodeAlongPath);
     }
 
     /**
@@ -412,36 +401,18 @@ public class HierarchyView extends View {
      * them — where they are — and the root. Hidden, not taken out of the tree, so selection and folds stay.
      */
     private void applyFilter() {
-        if (filter.isEmpty() && !filtering) {
+        if (query.isEmpty() && !filtering) {
             return;
         }
-        filtering = !filter.isEmpty();
-        Set<ESObject> shown = new HashSet<>();
-        if (filtering && root != null) {
-            collectShown(root, false, shown);
-        }
+        filtering = !query.isEmpty();
+        Set<ESObject> shown = filtering && root != null
+                ? query.run(root, ESObject::childObjects, ESObject::name).kept()
+                : Set.of();
         for (var row : treeList.getNodeUIs().entrySet()) {
             ESObject object = row.getKey().getKey();
             // set every time, as the Runtime pane does: isDisplayed answers from the last layout
             row.getValue().setDisplay(!filtering || object == root || shown.contains(object));
         }
-    }
-
-    /** Whether {@code object} or anything under it is found; adds those, everything under them and above them. */
-    private boolean collectShown(ESObject object, boolean underFound, Set<ESObject> shown) {
-        boolean found = found(object);
-        boolean any = found;
-        for (ESObject child : object.childObjects()) {
-            any |= collectShown(child, underFound || found, shown);
-        }
-        if (any || underFound) {
-            shown.add(object);
-        }
-        return any;
-    }
-
-    private boolean found(ESObject object) {
-        return object.name().toLowerCase(Locale.ROOT).contains(filter);
     }
 
     /** Ids of unfolded rows, so {@link #unfold} can restore folds after a subtree is placed again. */

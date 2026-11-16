@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.debug;
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.view.TreeSearch;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -25,10 +26,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -121,8 +120,10 @@ public final class DebugPanels {
 
     private static final long WEARS_WAIT_MILLIS = 1000;
 
-    /** What the rows are filtered by, lower case; empty for none — see {@link #applyFilter}. */
+    /** What the rows are filtered by, as typed; empty for none — see {@link #applyFilter}. */
     private String filter = "";
+    /** {@link #filter} read as a search. */
+    private TreeSearch query = TreeSearch.of("");
     /** Whether a row may be hidden by the filter now, so clearing it has rows to show again. */
     private boolean filtering;
     /** The rows the filter keeps, as last worked out. */
@@ -667,11 +668,12 @@ public final class DebugPanels {
     }
 
     /**
-     * Shows only the rows that say {@code text}, ignoring case — with everything under them and the rows above them —
+     * Shows only the rows {@code text} finds ({@link TreeSearch}) — with everything under them and the rows above them —
      * and unfolds the way to each; "" shows all. As the Hierarchy's search does.
      */
     public void setFilter(String text) {
-        filter = text.trim().toLowerCase(Locale.ROOT);
+        filter = text.trim();
+        query = TreeSearch.of(filter);
         kept = Set.of();
         keptTicks = KEPT_PERIOD;
         applyFilter();
@@ -688,23 +690,19 @@ public final class DebugPanels {
      * every tree to its leaves, folded or not.
      */
     private void applyFilter() {
-        if (filter.isEmpty() && !filtering) {
+        if (query.isEmpty() && !filtering) {
             return;
         }
-        filtering = !filter.isEmpty();
-        if (filtering && ++keptTicks >= KEPT_PERIOD) {
+        filtering = !query.isEmpty();
+        DebugHierarchyNode root = hierarchy.getRoot();
+        if (filtering && root != null && ++keptTicks >= KEPT_PERIOD) {
             boolean fresh = kept.isEmpty();
             keptTicks = 0;
-            Set<DebugHierarchyNode> keep = new HashSet<>();
-            List<DebugHierarchyNode> found = new ArrayList<>();
-            DebugHierarchyNode root = hierarchy.getRoot();
-            if (root != null) {
-                keep(root, false, keep, found);
-            }
-            kept = keep;
+            var result = query.run(root, DebugHierarchyNode::getChildren, DebugPanels::searchText);
+            kept = result.kept();
             if (fresh) {
                 // once for new text, not on every refresh: a row folded while searching stays folded
-                found.forEach(hierarchy::expandNodeAlongPath);
+                result.found().forEach(hierarchy::expandNodeAlongPath);
             }
         }
         for (var row : hierarchy.getNodeUIs().entrySet()) {
@@ -716,50 +714,32 @@ public final class DebugPanels {
         }
     }
 
-    /** Whether {@code node} or a row under it says the filter; keeps those, everything under them and above them. */
-    private boolean keep(
-            DebugHierarchyNode node, boolean underFound, Set<DebugHierarchyNode> keep, List<DebugHierarchyNode> found) {
-        boolean says = says(node);
-        if (says) {
-            found.add(node);
-        }
-        boolean any = says;
-        for (DebugHierarchyNode child : node.getChildren()) {
-            any |= keep(child, underFound || says, keep, found);
-        }
-        if (any || underFound) {
-            keep.add(node);
-        }
-        return any;
-    }
-
     /**
-     * What a row says, as drawn — except a mount's, which says only its prefab's name: the mount point's is one nearly
-     * every body shares.
+     * What a row says to the search, as drawn — except a mount's, which says only its prefab's name: the mount point's
+     * is one nearly every body shares. Null for the World and for what cannot be found this moment.
      */
-    private boolean says(DebugHierarchyNode node) {
-        String text =
-                switch (node.kind()) {
-                    case ROOT -> null;
-                    case ENTITY -> {
-                        Entity entity = node.resolveEntity();
-                        yield (entity == null ? "" : DebugNames.entity(entity)) + "  #" + node.entityId();
-                    }
-                    case MOUNT -> {
-                        PrefabInstance tree = node.resolveMount();
-                        ResourceLocation prefab = tree == null ? null : tree.prefabRef();
-                        yield prefab == null ? null : PrefabLoader.displayName(prefab);
-                    }
-                    case OBJECT -> {
-                        ESObject object = node.resolveObject();
-                        yield object == null ? null : DebugNames.object(object);
-                    }
-                    case COMPONENT -> {
-                        ESComponent component = node.resolveComponent();
-                        yield component == null ? null : DebugNames.component(component);
-                    }
-                };
-        return text != null && text.toLowerCase(Locale.ROOT).contains(filter);
+    @Nullable
+    private static String searchText(DebugHierarchyNode node) {
+        return switch (node.kind()) {
+            case ROOT -> null;
+            case ENTITY -> {
+                Entity entity = node.resolveEntity();
+                yield (entity == null ? "" : DebugNames.entity(entity)) + "  #" + node.entityId();
+            }
+            case MOUNT -> {
+                PrefabInstance tree = node.resolveMount();
+                ResourceLocation prefab = tree == null ? null : tree.prefabRef();
+                yield prefab == null ? null : PrefabLoader.displayName(prefab);
+            }
+            case OBJECT -> {
+                ESObject object = node.resolveObject();
+                yield object == null ? null : DebugNames.object(object);
+            }
+            case COMPONENT -> {
+                ESComponent component = node.resolveComponent();
+                yield component == null ? null : DebugNames.component(component);
+            }
+        };
     }
 
     /**
