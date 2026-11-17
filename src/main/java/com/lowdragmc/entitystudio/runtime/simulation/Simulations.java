@@ -29,10 +29,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.EventHooks;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -100,10 +105,12 @@ public final class Simulations {
     @Nullable
     public static SandboxLevel start(
             ServerPlayer player, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
-        if (!canRead(prefab)) {
+        // a scene's own objects are what runs in it: no prefab of its own to put in (doc 65 §8.1)
+        boolean scene = stage == SimulationStage.SCENE;
+        if (!scene && !canRead(prefab)) {
             throw new IllegalArgumentException("the server cannot read prefab " + prefab);
         }
-        if (SceneEditing.isEditing(player)) {
+        if (scene ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
             return null;
         }
         if (isSimulating(player)) {
@@ -149,10 +156,14 @@ public final class Simulations {
         }
         if (mode == SimulationMode.PLAY) {
             player.setGameMode(GameType.SURVIVAL);
-            IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, prefab, playFlags(prefab)));
+            if (!scene) {
+                IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, prefab, playFlags(prefab)));
+            }
         } else {
             player.setGameMode(GameType.SPECTATOR);
-            place(sandbox, prefab, mode == SimulationMode.PLACE_LIVING);
+            if (!scene && mode != SimulationMode.WATCH) {
+                place(sandbox, prefab, mode == SimulationMode.PLACE_LIVING);
+            }
         }
         SimulationNetwork.tell(player, snapshot);
         return sandbox;
@@ -296,13 +307,47 @@ public final class Simulations {
      */
     public static Entity placeAt(SandboxLevel sandbox, ESMount mount, Vec3 at, Vec3 viewer) {
         BlockPos floor = ground(sandbox, BlockPos.containing(at), PLACE_FALL);
-        float facing = (float) Math.toDegrees(Math.atan2(-(viewer.x - at.x), viewer.z - at.z));
         return put(
                 sandbox,
                 recommend(mount.prefab()) != SimulationMode.PLACE_PROP,
                 new Vec3(at.x, floor.getY(), at.z),
-                facing,
+                facing(at, viewer),
                 mount);
+    }
+
+    /** A type the editor may put down: any a command may summon — never a player. */
+    public static boolean canSpawn(EntityType<?> type) {
+        return type.canSummon();
+    }
+
+    /**
+     * An entity of {@code type} put down as {@link #placeAt} puts a body, made as a summoned one is — a mob dressed and
+     * varied as it would be. Null when none could be made, as a type disabled in this world.
+     */
+    @Nullable
+    public static Entity spawnAt(SandboxLevel sandbox, EntityType<?> type, Vec3 at, Vec3 viewer) {
+        Entity made = type.create(sandbox);
+        if (made == null) {
+            return null;
+        }
+        BlockPos floor = ground(sandbox, BlockPos.containing(at), PLACE_FALL);
+        float facing = facing(at, viewer);
+        made.moveTo(at.x, floor.getY(), at.z, facing, 0f);
+        if (made instanceof LivingEntity living) {
+            living.setYBodyRot(facing);
+            living.setYHeadRot(facing);
+        }
+        if (made instanceof Mob mob) {
+            // after it stands where it goes: a jockey's mount is made where its rider is
+            EventHooks.finalizeMobSpawn(
+                    mob, sandbox, sandbox.getCurrentDifficultyAt(floor), MobSpawnType.COMMAND, null);
+        }
+        return sandbox.tryAddFreshEntityWithPassengers(made) ? made : null;
+    }
+
+    /** Turned to look at {@code viewer} from {@code at}. */
+    private static float facing(Vec3 at, Vec3 viewer) {
+        return (float) Math.toDegrees(Math.atan2(-(viewer.x - at.x), viewer.z - at.z));
     }
 
     public static boolean isMountId(String id) {
@@ -311,11 +356,12 @@ public final class Simulations {
 
     /**
      * Whether {@code player}'s editor may change what {@code entity} wears (doc 63 §11.24): a body in their own
-     * sandbox, or themselves; never another player.
+     * sandbox or the scene's edit level they stand in, or themselves; never another player.
      */
     public static boolean mayChangeMounts(ServerPlayer player, Entity entity) {
+        Level level = entity.level();
         return entity.isAlive()
-                && entity.level() == ownSandbox(player)
+                && (level == ownSandbox(player) || level == SceneEditing.editLevel(player))
                 && (entity == player || !(entity instanceof Player));
     }
 
@@ -455,9 +501,13 @@ public final class Simulations {
         PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
     }
 
+    /** Where they came from — a scene's edit level too, which a simulation of the scene goes back into. */
     private static ServerLevel home(MinecraftServer server, SimulationSnapshot snapshot) {
         ServerLevel level = server.getLevel(snapshot.dimension());
-        return level != null && !(level instanceof SandboxLevel) ? level : server.overworld();
+        boolean welcome = level != null
+                && (!(level instanceof SandboxLevel sandbox)
+                        || sandbox.purpose() == SandboxPurpose.SCENE_EDIT && !sandbox.isClosing());
+        return welcome ? level : server.overworld();
     }
 
     private static void closeSandbox(MinecraftServer server, SimulationSnapshot snapshot) {

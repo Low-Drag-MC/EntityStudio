@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -88,13 +87,12 @@ public final class RuntimeMountInspector implements IConfigurable {
         ClientSimulation.requestMount(body.getId(), new ESMount(now.id(), now.prefab(), flags));
     }
 
-    /** While simulating, on a body of the sandbox or the player themselves — what the server takes. */
+    /** In a world the editor changes, on a body of it or the player themselves — what the server takes. */
     private boolean editable() {
         Entity body = row.resolveEntity();
         return body != null
                 && worn() != null
-                && SimulationState.active()
-                && ClientSimulation.canRequest()
+                && ClientSimulation.editsWorld()
                 && (!(body instanceof Player) || body == Minecraft.getInstance().player);
     }
 

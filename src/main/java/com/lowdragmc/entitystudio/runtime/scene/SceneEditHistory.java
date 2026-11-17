@@ -1,28 +1,37 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Clearable;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An edit level's block changes as the editor's history steps (doc 65 §10.4): every block about to change is noted as it
- * was, and what came of a tick's changes — one placement, one break, a command's whole fill — is one step. The
- * editor's Undo and Redo name a step; this puts its blocks back the one way or the other.
+ * An edit level's changes as the editor's history steps (doc 65 §10.4, §10.8): every block about to change, and every
+ * object put down, taken out or about to be changed, is noted as it was, and what came of a tick's changes — one
+ * placement, one break, a command's whole fill — is one step. The editor's Undo and Redo name a step; this puts it back
+ * the one way or the other. The scene's objects are kept up to date with it.
  *
  * <p>Only blocks that change, as a chunk's {@code setBlockState} sees them: a chest's contents changed in place are not a
- * block change, and neither is a tool writing a chunk's sections itself.
+ * block change, and neither is a tool writing a chunk's sections itself. Only objects the editor's tools change, or
+ * that come and go: a name tag put on one changes it unseen until a save reads it again.
  */
 public final class SceneEditHistory implements SandboxLevel.BlockChanges {
 
@@ -40,10 +49,26 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
             BlockState after,
             @Nullable CompoundTag afterEntity) {}
 
-    record Step(int id, List<Change> changes) {}
+    /**
+     * An object's save before and after; null for one not there.
+     *
+     * @param name what the History calls it ({@link SceneObjects#name})
+     */
+    record ObjectChange(UUID id, @Nullable CompoundTag before, @Nullable CompoundTag after, String name) {}
+
+    record Step(int id, List<Change> changes, List<ObjectChange> objects) {}
 
     private final SandboxLevel level;
+    private final SceneObjects objects;
     private final Map<BlockPos, Before> pending = new LinkedHashMap<>();
+    /** Each object as it was before this tick's changes; empty for one that was not there. */
+    private final Map<UUID, Optional<CompoundTag>> pendingObjects = new LinkedHashMap<>();
+    /**
+     * The entity of each object this history has changed or seen changed, held rather than looked up by id: one in a
+     * chunk not yet shown — the tick a level is opened — is in the level, but no lookup by id finds it.
+     */
+    private final Map<UUID, Entity> entities = new HashMap<>();
+
     private final LinkedHashMap<Integer, Step> steps = new LinkedHashMap<>() {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Integer, Step> eldest) {
@@ -51,19 +76,22 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     };
     private int nextId = 1;
-    /** Putting a step's blocks back: not a change of its own. */
+    /** Putting a step back: not a change of its own. */
     private boolean applying;
-    /** Counts every change to the level's blocks, so the editor knows its terrain was changed since a save. */
+    /** Counts every step and every undo and redo, so the editor knows its scene was changed since a save. */
     private int revision;
 
-    SceneEditHistory(SandboxLevel level) {
+    SceneEditHistory(SandboxLevel level, SceneObjects objects) {
         this.level = level;
+        this.objects = objects;
         level.listenToBlockChanges(this);
     }
 
     void stop() {
         level.listenToBlockChanges(null);
         pending.clear();
+        pendingObjects.clear();
+        entities.clear();
         steps.clear();
     }
 
@@ -78,26 +106,79 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     }
 
+    /**
+     * {@code entity} about to be changed: the object it is part of noted as it is — a rider is saved with what it
+     * rides.
+     */
+    void objectChanging(Entity entity) {
+        Entity object = entity.getRootVehicle();
+        CompoundTag save = applying ? null : SceneObjects.save(object);
+        if (save != null) {
+            entities.put(object.getUUID(), object);
+            pendingObjects.putIfAbsent(object.getUUID(), Optional.of(save));
+        }
+    }
+
+    /**
+     * {@code entity} just taken out for good: noted if it is one of the objects. A rider is not — it was part of what it
+     * rode, which whoever took it out noted, and has been let off it by now.
+     */
+    void objectRemoved(Entity entity) {
+        UUID id = entity.getUUID();
+        if (objects.get(id) != null || pendingObjects.containsKey(id)) {
+            objectChanging(entity);
+        }
+    }
+
+    /**
+     * {@code entity} about to come into the level, made there rather than loaded: it was not there before — unless the
+     * scene has it, made with its chunk as the level is generated.
+     */
+    void objectAdded(Entity entity) {
+        if (!applying && SceneObjects.isObject(entity) && objects.get(entity.getUUID()) == null) {
+            entities.put(entity.getUUID(), entity);
+            pendingObjects.putIfAbsent(entity.getUUID(), Optional.empty());
+        }
+    }
+
     /** What changed since the last call, as a step for {@code owner}'s editor; nothing for no net change. */
     void flush(@Nullable ServerPlayer owner) {
-        if (pending.isEmpty()) {
+        if (pending.isEmpty() && pendingObjects.isEmpty()) {
             return;
         }
         List<Change> changes = new ArrayList<>(pending.size());
         for (Map.Entry<BlockPos, Before> entry : pending.entrySet()) {
             BlockPos pos = entry.getKey();
             BlockState after = level.getBlockState(pos);
-            CompoundTag afterEntity = entitySave(pos);
+            CompoundTag afterEntity = blockEntitySave(pos);
             Before before = entry.getValue();
             if (after != before.state() || !Objects.equals(afterEntity, before.entity())) {
                 changes.add(new Change(pos, before.state(), before.entity(), after, afterEntity));
             }
         }
         pending.clear();
-        if (changes.isEmpty()) {
+        List<ObjectChange> objectChanges = new ArrayList<>(pendingObjects.size());
+        for (Map.Entry<UUID, Optional<CompoundTag>> entry : pendingObjects.entrySet()) {
+            UUID id = entry.getKey();
+            Entity now = find(id);
+            CompoundTag after = now == null ? null : SceneObjects.save(now);
+            CompoundTag before = entry.getValue().orElse(null);
+            if (!Objects.equals(before, after)) {
+                // one taken out is named as it was
+                Entity named = now != null ? now : entities.get(id);
+                String name = named != null
+                        ? SceneObjects.name(named)
+                        : SceneObjects.describe(after != null ? after : Objects.requireNonNull(before));
+                objectChanges.add(new ObjectChange(id, before, after, name));
+                keep(id, after);
+            }
+        }
+        pendingObjects.clear();
+        entities.values().removeIf(Entity::isRemoved);
+        if (changes.isEmpty() && objectChanges.isEmpty()) {
             return;
         }
-        Step step = new Step(nextId++, changes);
+        Step step = new Step(nextId++, changes, objectChanges);
         steps.put(step.id(), step);
         revision++;
         if (owner != null) {
@@ -130,6 +211,9 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
                         forward ? change.after() : change.before(),
                         forward ? change.afterEntity() : change.beforeEntity());
             }
+            for (ObjectChange change : step.objects()) {
+                putObject(change.id(), forward ? change.after() : change.before());
+            }
         } finally {
             applying = false;
         }
@@ -151,8 +235,60 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     }
 
+    /**
+     * The object made again as {@code save}: the one there now, if any, and what rides it taken out first — a player
+     * riding it only let off.
+     */
+    private void putObject(UUID id, @Nullable CompoundTag save) {
+        Entity there = find(id);
+        if (there != null) {
+            takeOut(there);
+        }
+        entities.remove(id);
+        if (save == null) {
+            keep(id, null);
+            return;
+        }
+        Entity made = EntityType.loadEntityRecursive(save.copy(), level, entity -> entity);
+        if (made != null && level.tryAddFreshEntityWithPassengers(made)) {
+            entities.put(id, made);
+            keep(id, save);
+        } else {
+            EntityStudio.LOGGER.warn("[es] the scene's object {} could not be put back", id);
+        }
+    }
+
+    /** {@code object} and what rides it taken out of the level; a player riding it let off, never taken out. */
+    static void takeOut(Entity object) {
+        for (Entity part : object.getSelfAndPassengers().toList()) {
+            if (part instanceof Player) {
+                part.stopRiding();
+            } else {
+                part.discard();
+            }
+        }
+    }
+
+    /** The object's entity in the level now, shown or not; null for one not there. */
     @Nullable
-    private CompoundTag entitySave(BlockPos pos) {
+    private Entity find(UUID id) {
+        Entity there = level.getEntity(id);
+        if (there == null) {
+            there = entities.get(id);
+        }
+        return there == null || there.isRemoved() ? null : there;
+    }
+
+    private void keep(UUID id, @Nullable CompoundTag save) {
+        if (save == null) {
+            objects.remove(id);
+        } else {
+            objects.put(id, save);
+        }
+    }
+
+    @Nullable
+    private CompoundTag blockEntitySave(BlockPos pos) {
         BlockEntity entity = level.getBlockEntity(pos);
         return entity == null ? null : entity.saveWithId(level.registryAccess());
     }

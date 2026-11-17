@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.util.List;
 import java.util.Optional;
@@ -22,7 +24,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -80,8 +81,8 @@ public final class ServerSide {
     }
 
     /**
-     * The server's copy of a body in the player's own sandbox — {@link Optional#empty()} when there is none; null when the
-     * server did not answer in time.
+     * The server's copy of a body in the sandbox the editor changes — the player's own simulation's, or the scene's edit
+     * level they stand in; {@link Optional#empty()} when there is none; null when the server did not answer in time.
      */
     @Nullable
     public static Optional<Entity> findEntity(int id) {
@@ -92,7 +93,11 @@ public final class ServerSide {
         }
         UUID self = player.getUUID();
         try {
-            return server.submit(() -> Optional.ofNullable(inOwnSandbox(server, self, id)))
+            return server.submit(() -> {
+                        ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                        SandboxLevel sandbox = owner == null ? null : SimulationNetwork.editedSandbox(owner);
+                        return Optional.ofNullable(sandbox == null ? null : sandbox.getEntity(id));
+                    })
                     .get(WAIT_MS, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             return null;
@@ -137,18 +142,10 @@ public final class ServerSide {
         }
     }
 
-    /** Server thread. */
-    @Nullable
-    private static Entity inOwnSandbox(MinecraftServer server, UUID self, int id) {
-        ServerPlayer owner = server.getPlayerList().getPlayer(self);
-        SandboxLevel sandbox = owner == null ? null : Simulations.ownSandbox(owner);
-        return sandbox == null ? null : sandbox.getEntity(id);
-    }
-
     /**
-     * A body of the player's own sandbox put somewhere, on the server's thread and waited for: the server's copy is there
-     * when this returns, as a row reading it back expects. The player themselves too, never another, as the server has
-     * the Game view's gizmo.
+     * A body put somewhere, on the server's thread and waited for: the server's copy is there when this returns, as a
+     * row reading it back expects. Taken as the Game view's gizmo is ({@link SimulationNetwork#apply}): in the sandbox
+     * the editor changes, the player themselves too but never another, and in a scene's edit level a step.
      */
     public static void moveBody(int id, Vec3 at, float yaw, float pitch) {
         var player = Minecraft.getInstance().player;
@@ -158,9 +155,9 @@ public final class ServerSide {
         }
         UUID self = player.getUUID();
         writes(null).execute(() -> {
-            Entity body = inOwnSandbox(server, self, id);
-            if (body != null && (!(body instanceof Player) || body.getUUID().equals(self))) {
-                Simulations.moveTo(body, at, yaw, pitch);
+            ServerPlayer owner = server.getPlayerList().getPlayer(self);
+            if (owner != null) {
+                SimulationNetwork.apply(owner, SimulationPayloads.Change.move(id, at, yaw, pitch));
             }
         });
     }

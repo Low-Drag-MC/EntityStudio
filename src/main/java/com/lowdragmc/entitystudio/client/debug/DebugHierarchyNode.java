@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -308,9 +310,12 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
             }
         }
         if (listing == Listing.EVERYTHING) {
-            // a studio body wearing nothing has no runtime to be tracked by
+            // a studio body wearing nothing has no runtime to be tracked by, nor has a scene's entity
             for (Entity body : minecraft.level.entitiesForRendering()) {
-                if (body instanceof StudioBodied && body.isAlive() && ESEntityRuntime.of(body) == null) {
+                if (body.isAlive()
+                        && body != minecraft.player
+                        && ESEntityRuntime.of(body) == null
+                        && lists(body, listing)) {
                     found.add(entity(body.getId()));
                 }
             }
@@ -364,14 +369,18 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
 
     /**
      * Listing everything: whatever wears something, and a studio body wearing nothing — it is a body all the same, one
-     * whose last mount was taken off in the editor, to put something on again or delete (doc 63 §11.24).
+     * whose last mount was taken off in the editor, to put something on again or delete (doc 63 §11.24). Editing a
+     * scene, in its edit level or a simulation of it: every entity but players and riders (doc 65 §10.8).
      */
     public static boolean lists(Entity entity, Listing listing) {
         if (listing == Listing.DEBUGGABLE) {
             return hasDebugger(entity);
         }
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-        return runtime != null && !runtime.isEmpty() || entity instanceof StudioBodied;
+        return runtime != null && !runtime.isEmpty()
+                || entity instanceof StudioBodied
+                // in a scene every entity is one of its objects, wearing anything or not
+                || SceneEditState.editing() && SceneObjects.isObject(entity);
     }
 
     /** Whether a body carries anything the debugger can show. */

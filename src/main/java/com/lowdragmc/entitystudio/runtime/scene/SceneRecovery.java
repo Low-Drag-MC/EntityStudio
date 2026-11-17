@@ -64,13 +64,13 @@ public final class SceneRecovery {
     }
 
     /** Kept, replacing what was kept before under the key. @return whether it was written */
-    public static boolean write(String key, SceneSettings settings, CompoundTag terrain) {
+    public static boolean write(String key, SceneSettings settings, CompoundTag terrain, ListTag objects) {
         File file = fileFor(key);
         if (!file.getParentFile().isDirectory() && !file.getParentFile().mkdirs()) {
-            EntityStudio.LOGGER.error("[es] could not make {} to keep a scene's unsaved blocks", file.getParentFile());
+            EntityStudio.LOGGER.error("[es] could not make {} to keep a scene's unsaved changes", file.getParentFile());
             return false;
         }
-        CompoundTag tag = SceneFile.compose(settings, terrain, new ListTag());
+        CompoundTag tag = SceneFile.compose(settings, terrain, objects);
         tag.putLong(KEPT_AT, System.currentTimeMillis());
         return SceneFile.write(file, tag);
     }

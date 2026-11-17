@@ -1,0 +1,391 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
+import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.simulation.GameFrame;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
+import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
+import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import java.io.File;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>A scene's objects</b> (doc 65 §10.8): a prefab dragged in from the Resources panel is put in the scene, a step of
+ * the History that undoes and redoes; deleted, undone, it comes back; saved, the scene opened again has it; and Play
+ * runs a copy of the scene with it, Stop going back to editing it, frozen as it was.
+ */
+@LDLRegisterClient(
+        name = "es_scene_objects",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class SceneObjectsScenario implements UIScenario {
+
+    private static final ResourceLocation SCENE = ResourceLocation.fromNamespaceAndPath("es", "uitest_scene_objects");
+    private static final String PREFAB = "es.scene_objects.prefab";
+    private static final String HOME = "es.scene_objects.home";
+    private static final String LEVEL = "es.scene_objects.level";
+    private static final String BODY = "es.scene_objects.body";
+    private static final String PIG = "es.scene_objects.pig";
+    private static final String PIG_X = "es.scene_objects.pig_x";
+    private static final String ENTRIES = "es.scene_objects.entries";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "scene")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.step(
+                "write a prefab to put in",
+                ctx -> ctx.put(PREFAB, EsFixtures.writePrefab("uitest_scene_lamp", new ESObject("Lamp"))));
+        s.teardown("delete what this wrote", ctx -> {
+            ResourceLocation prefab = ctx.get(PREFAB);
+            for (File file :
+                    new File[] {SceneLoader.fileFor(SCENE), prefab == null ? null : PrefabLoader.fileFor(prefab)}) {
+                if (file != null && file.isFile() && !file.delete()) {
+                    ctx.log("could not delete " + file);
+                }
+            }
+        });
+        s.teardownServer("out of any simulation and edit level", sc -> SceneEditing.close(sc.player()));
+        EsUiTest.openEditor(s);
+
+        s.step("remember where the player is", ctx -> ctx.put(HOME, level()))
+                .step("a new scene", ctx -> EsUiTest.editor(ctx).loadProject(new ESSceneProject(), null))
+                .waitUntil("in its edit level, the editor back", ctx -> inLevel(ctx) && !level().equals(ctx.get(HOME)))
+                .step("remember the edit level", ctx -> ctx.put(LEVEL, level()))
+                .settleMs(300);
+
+        s.group(
+                "a prefab dragged in from the Resources panel goes in the scene",
+                g -> g.step(
+                        "arm a drag of the prefab's file, as the Resources panel's own",
+                        ctx -> EsUiTest.armFileDrag(ctx, PrefabLoader.fileFor(ctx.get(PREFAB)), "prefab")));
+        EsUiTest.drag(
+                s,
+                "drag it onto the ground in the picture",
+                ctx -> {
+                    var source = ElementBounds.of(element(ctx, EsUiTest.DRAG_SOURCE));
+                    return new float[] {source.centerX(), source.centerY()};
+                },
+                ctx -> pictureXY(ctx, 0.5, 0.75));
+        s.timeoutMs(5_000)
+                .waitUntil("asked how it goes in", ctx -> !ctx.query()
+                        .select("#es_simulation_mount_confirm")
+                        .list()
+                        .isEmpty())
+                .step("put it in", ctx -> press(ctx, "#es_simulation_mount_confirm"))
+                .step("put the drag source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE)
+                        .removeSelf());
+        s.timeoutMs(10_000)
+                .waitUntil("a body wearing it in the edit level", ctx -> {
+                    Entity body = carrying(ctx);
+                    if (body != null) {
+                        ctx.put(BODY, body.getUUID());
+                    }
+                    return body != null;
+                })
+                .waitUntil(
+                        "putting it in a step of the History, named for the prefab",
+                        ctx -> historyIs(ctx, "es.scene.history.place", "uitest_scene_lamp"))
+                .settleMs(300)
+                .screenshot("01_placed")
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("it is gone", ctx -> carrying(ctx) == null)
+                .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .waitUntil("back, the same object", ctx -> sameBody(ctx));
+
+        s.group("deleted, and undone", g -> g.step(
+                        "delete it, as its Delete does",
+                        ctx -> ClientSimulation.requestRemove(carrying(ctx).getId()))
+                .waitUntil("it is gone", ctx -> carrying(ctx) == null)
+                .waitUntil(
+                        "taking it out a step", ctx -> historyIs(ctx, "es.scene.history.remove", "uitest_scene_lamp"))
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("back, the same object", ctx -> sameBody(ctx)));
+
+        s.group("Add Entity in Runtime puts down an entity of any type", g -> g.step(
+                        "the Runtime pane forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView))
+                .settleMs(300)
+                .step("press its +", ctx -> press(ctx, "#es_runtime_add_entity"))
+                .waitUntil("asked which type", ctx -> !ctx.query()
+                        .select("#es_add_entity_dialog")
+                        .list()
+                        .isEmpty())
+                .settleMs(300)
+                .screenshot("02_add_entity")
+                .step("add the pig it offers", ctx -> press(ctx, "#es_add_entity_confirm"))
+                .waitUntil("a pig in the edit level", ctx -> {
+                    Pig pig = pig();
+                    if (pig != null) {
+                        ctx.put(PIG, pig.getUUID());
+                    }
+                    return pig != null;
+                })
+                .waitUntil("listed in Runtime, and selected", ctx -> {
+                    Pig pig = pig();
+                    var runtime = EsUiTest.editor(ctx).runtime;
+                    return pig != null
+                            && runtime.showsRowForTests(DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING)
+                                    .entity(pig.getId()))
+                            && runtime.selectedEntity() == pig;
+                })
+                .waitUntil(
+                        "putting it down a step of the History",
+                        ctx -> historyIs(
+                                ctx,
+                                "es.scene.history.place",
+                                Component.translatable(EntityType.PIG.getDescriptionId())
+                                        .getString()))
+                .settleMs(300)
+                .screenshot("03_pig_added")
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("it is gone", ctx -> pig() == null)
+                .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .waitUntil("back, the same pig", ctx -> samePig(ctx)));
+
+        s.group("moved from the Inspector twice in a row: the server's, one History entry undone at once", g -> g.step(
+                        "remember where it stands, and the History", ctx -> {
+                            ctx.put(PIG_X, serverX());
+                            ctx.put(
+                                    ENTRIES,
+                                    EsUiTest.editor(ctx)
+                                            .historyView
+                                            .getUndoStack()
+                                            .size());
+                        })
+                .step("X one block on, as its row writes", ctx -> moveBy(ctx, 1))
+                .settleMs(200)
+                .step("and another", ctx -> moveBy(ctx, 2))
+                .waitUntil(
+                        "the server's pig two blocks on",
+                        ctx -> Math.abs(serverX() - ctx.<Double>get(PIG_X) - 2) < 1e-6)
+                .waitUntil(
+                        "one entry for both",
+                        ctx -> historyIs(
+                                        ctx,
+                                        "es.scene.history.change",
+                                        Component.translatable(EntityType.PIG.getDescriptionId())
+                                                .getString())
+                                && EsUiTest.editor(ctx)
+                                                .historyView
+                                                .getUndoStack()
+                                                .size()
+                                        == ctx.<Integer>get(ENTRIES) + 1)
+                .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("back where it stood", ctx -> Math.abs(serverX() - ctx.<Double>get(PIG_X)) < 1e-6));
+
+        s.group("saved, closed, opened again: still there", g -> g.step("save it as a scene file", ctx -> {
+                    try {
+                        ESSceneProject.TYPE.saveProjectToFile(
+                                EsUiTest.editor(ctx).getCurrentProject(), SceneLoader.fileFor(SCENE));
+                    } catch (Exception e) {
+                        ctx.require("saved: " + e, false);
+                    }
+                })
+                .check("the file has the body and the pig", ctx -> {
+                    CompoundTag file = SceneFile.read(SceneLoader.fileFor(SCENE));
+                    if (file == null) {
+                        return false;
+                    }
+                    ListTag objects = SceneFile.objects(file);
+                    Set<UUID> ids = new HashSet<>();
+                    for (int i = 0; i < objects.size(); i++) {
+                        ids.add(objects.getCompound(i).getUUID(Entity.UUID_TAG));
+                    }
+                    return ids.equals(Set.of(ctx.<UUID>get(BODY), ctx.<UUID>get(PIG)));
+                })
+                .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil(
+                        "home",
+                        ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME)) && ESEditor.current() != null)
+                .step("open it again", ctx -> {
+                    File file = SceneLoader.fileFor(SCENE);
+                    try {
+                        EsUiTest.editor(ctx).loadProject(ESSceneProject.TYPE.loadProjectFromFile(file), file);
+                    } catch (Exception e) {
+                        ctx.require("opened: " + e, false);
+                    }
+                })
+                .waitUntil("in its edit level", ctx -> inLevel(ctx) && !level().equals(ctx.get(HOME)))
+                .step("remember the edit level", ctx -> ctx.put(LEVEL, level()))
+                .waitUntil("the body and the pig there, the same objects", ctx -> sameBody(ctx) && samePig(ctx))
+                .check("and nothing unsaved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty()));
+
+        s.group("Play runs a copy of the scene, Stop goes back to editing it", g -> g.check(
+                        "Play is there for a scene", ctx -> {
+                            var play = ctx.query().select("#es_game_play").list();
+                            return !play.isEmpty() && play.getFirst().element().isDisplayed();
+                        })
+                .step("Play", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                .timeoutMs(15_000)
+                .waitUntil(
+                        "simulating the scene, in a copy of its edit level",
+                        ctx -> SimulationState.active()
+                                && SimulationState.last().stage() == SimulationStage.SCENE
+                                && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
+                .waitUntil("the body and the pig in the copy too", ctx -> sameBody(ctx) && samePig(ctx))
+                .check(
+                        "the copy runs",
+                        ctx -> !Minecraft.getInstance().level.tickRateManager().isFrozen())
+                .waitUntil("the editor back", ctx -> ESEditor.current() != null)
+                .settleMs(300)
+                .screenshot("02_simulating")
+                .step("Stop", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                .waitUntil(
+                        "back in the edit level, the editor back",
+                        ctx -> !SimulationState.active() && level().equals(ctx.get(LEVEL)) && inLevel(ctx))
+                .waitUntil(
+                        "frozen again",
+                        ctx -> Minecraft.getInstance().level.tickRateManager().isFrozen())
+                .waitUntil("the body there as it was", ctx -> sameBody(ctx))
+                .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+    }
+
+    private static ResourceKey<Level> level() {
+        return Minecraft.getInstance().level.dimension();
+    }
+
+    private static boolean inLevel(TestContext ctx) {
+        ESEditor editor = ESEditor.current();
+        SceneSession session = editor == null ? null : editor.sceneSession();
+        return SceneEditState.editing() && session != null && session.inLevel();
+    }
+
+    /** A body here wearing the prefab. */
+    @Nullable
+    private static Entity carrying(TestContext ctx) {
+        ResourceLocation prefab = ctx.get(PREFAB);
+        for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+            if (IESEntity.of(entity).esMounts().stream()
+                    .anyMatch(mount -> mount.prefab().equals(prefab))) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    private static boolean sameBody(TestContext ctx) {
+        Entity body = carrying(ctx);
+        UUID id = ctx.get(BODY);
+        return body != null && body.getUUID().equals(id);
+    }
+
+    @Nullable
+    private static Pig pig() {
+        for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+            if (entity instanceof Pig pig) {
+                return pig;
+            }
+        }
+        return null;
+    }
+
+    /** The server's pig's X; NaN when it has none, or did not answer. */
+    private static double serverX() {
+        Pig pig = pig();
+        var found = pig == null ? null : ServerSide.findEntity(pig.getId());
+        return found == null || found.isEmpty() ? Double.NaN : found.get().getX();
+    }
+
+    /** What the Inspector's X row writes: the server's pig put {@code blocks} on from where it was remembered. */
+    private static void moveBy(TestContext ctx, double blocks) {
+        Pig pig = pig();
+        var found = pig == null ? null : ServerSide.findEntity(pig.getId());
+        ctx.require("the server's pig", found != null && found.isPresent());
+        Entity there = found.get();
+        ServerSide.moveBody(
+                pig.getId(),
+                new Vec3(ctx.<Double>get(PIG_X) + blocks, there.getY(), there.getZ()),
+                there.getYRot(),
+                there.getXRot());
+    }
+
+    private static boolean samePig(TestContext ctx) {
+        Pig pig = pig();
+        UUID id = ctx.get(PIG);
+        return pig != null && pig.getUUID().equals(id);
+    }
+
+    /** The History's latest entry is {@code label} of {@code name}, as a person reads it. */
+    private static boolean historyIs(TestContext ctx, String label, String name) {
+        var current = EsUiTest.editor(ctx).historyView.getCurrentHistory();
+        return current != null
+                && current.name()
+                        .getString()
+                        .equals(Component.translatable(label, name).getString());
+    }
+
+    private static UIElement element(TestContext ctx, String selector) {
+        var found = ctx.query().select(selector).list();
+        ctx.require(selector + " is there", !found.isEmpty());
+        return found.getFirst().element();
+    }
+
+    private static void press(TestContext ctx, String selector) {
+        for (var button : ctx.query().select(selector).list()) {
+            var bounds = ElementBounds.of(button.element());
+            ctx.input().moveTo(bounds.centerX(), bounds.centerY());
+            ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+        }
+    }
+
+    /** The point at {@code u, v} of the Game view's picture, which keeps the game's aspect inside its frame. */
+    private static float[] pictureXY(TestContext ctx, double u, double v) {
+        UIElement frame = element(ctx, "#" + GameView.ID + "_frame");
+        float aspect = GameFrame.width() / (float) GameFrame.height();
+        float width = frame.getContentWidth();
+        float height = width / aspect;
+        if (height > frame.getContentHeight()) {
+            height = frame.getContentHeight();
+            width = height * aspect;
+        }
+        return new float[] {
+            frame.getContentX() + (frame.getContentWidth() - width) / 2 + (float) (width * u),
+            frame.getContentY() + (frame.getContentHeight() - height) / 2 + (float) (height * v)
+        };
+    }
+}

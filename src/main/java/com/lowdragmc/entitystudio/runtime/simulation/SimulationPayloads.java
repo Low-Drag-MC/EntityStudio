@@ -147,7 +147,25 @@ public final class SimulationPayloads {
         }
     }
 
-    /** What a {@link Change} placed, to its editor: selected once it has arrived, as Unreal selects what is dropped. */
+    /** An entity of a type, wearing nothing, put down at the position: one of any mod's, as a summon makes it. */
+    public record Spawn(ResourceLocation entityType, Vec3 position) implements CustomPacketPayload {
+
+        public static final Type<Spawn> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_spawn"));
+
+        public static final StreamCodec<ByteBuf, Spawn> STREAM_CODEC = StreamCodec.composite(
+                ResourceLocation.STREAM_CODEC, Spawn::entityType, VEC3, Spawn::position, Spawn::new);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * What a {@link Change} or a {@link Spawn} placed, to its editor: selected once it has arrived, as Unreal selects
+     * what is dropped.
+     */
     public record Placed(int entity) implements CustomPacketPayload {
 
         public static final Type<Placed> TYPE =

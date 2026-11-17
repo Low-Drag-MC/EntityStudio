@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.scene;
 import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -87,7 +88,7 @@ public final class SceneView extends View {
             keptWaiting = session.keptKey() != null;
         }
         String key = session.inLevel()
-                ? "es.scene.status.editing"
+                ? SimulationState.active() ? "es.scene.status.simulating" : "es.scene.status.editing"
                 : !ClientSceneEditing.canRequest()
                         ? "es.scene.status.singleplayer"
                         : session.busy()

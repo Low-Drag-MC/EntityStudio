@@ -24,7 +24,9 @@ public enum SimulationMode implements StringRepresentable {
     /** A {@code studio_living} in front of the start, watched in spectator. */
     PLACE_LIVING,
     /** A {@code studio_entity} in front of the start, watched in spectator. */
-    PLACE_PROP;
+    PLACE_PROP,
+    /** Watched in spectator, nothing put in: what a scene has is what runs (doc 65 §8.1). */
+    WATCH;
 
     public static final Codec<SimulationMode> CODEC = StringRepresentable.fromEnum(SimulationMode::values);
     public static final StreamCodec<ByteBuf, SimulationMode> STREAM_CODEC =

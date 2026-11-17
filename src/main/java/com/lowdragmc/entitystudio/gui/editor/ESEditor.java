@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.simulation.AddEntityDialog;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
@@ -51,6 +52,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
@@ -59,6 +61,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -133,7 +136,7 @@ public class ESEditor extends Editor {
         @Override
         public boolean openMenu(DebugHierarchyNode row, UIEvent event) {
             Entity body = row.resolveEntity();
-            if (body == null || !SimulationState.active() || !ClientSimulation.canRequest()) {
+            if (body == null || !ClientSimulation.editsWorld()) {
                 return false;
             }
             int id = body.getId();
@@ -158,7 +161,7 @@ public class ESEditor extends Editor {
         @Override
         public boolean dropped(@Nullable DebugHierarchyNode row, UIEvent event) {
             List<ResourceLocation> prefabs = GameView.prefabsIn(event.dragHandler.getDraggingObject());
-            if (prefabs.isEmpty() || !SimulationState.active() || !ClientSimulation.canRequest()) {
+            if (prefabs.isEmpty() || !ClientSimulation.editsWorld()) {
                 return false;
             }
             Entity onto = row == null ? null : row.resolveEntity();
@@ -726,11 +729,25 @@ public class ESEditor extends Editor {
         search.setId("es_runtime_search");
         search.setTextResponder(text -> runtime.setFilter(text == null ? "" : text));
         search.textFieldStyle(style -> style.placeholder(Component.translatable("es.runtime.search")));
-        search.layout(l -> l.height(14).flexShrink(0));
+        search.layout(l -> l.height(14).flexGrow(1).flexShrink(1).minWidth(0));
         search.style(style -> style.tooltips(Component.translatable("es.runtime.search.tips")))
                 .moveInlineAsDefault();
+        var add = new Button();
+        add.noText().addPreIcon(Icons.ADD).setOnClick(e -> AddEntityDialog.show(runtimeView));
+        add.addClass("__white_icon__");
+        add.setId("es_runtime_add_entity");
+        add.layout(l -> l.width(14).height(14).paddingAll(1).flexShrink(0));
+        add.style(style -> style.tooltips(Component.translatable("es.runtime.add_entity.tips")))
+                .moveInlineAsDefault();
+        var searchRow = new UIElement();
+        searchRow.layout(
+                l -> l.flexDirection(FlexDirection.ROW).height(14).flexShrink(0).gapAll(1));
+        searchRow.addChildren(add, search);
+        // only where the editor changes the world: a simulation's sandbox, or a scene's edit level. From the row's
+        // tick: LDLib2 does not tick an element that is not active
+        searchRow.addEventListener(UIEvents.TICK, e -> add.setActive(ClientSimulation.editsWorld()));
         runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
-        runtimeView.addChildren(copy, search, runtime.hierarchyContent());
+        runtimeView.addChildren(copy, searchRow, runtime.hierarchyContent());
         // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
         addEventListener(UIEvents.TICK, e -> {
             if (runtime.hasTabs() || runtimeView.isDisplayed()) {
@@ -1025,7 +1042,7 @@ public class ESEditor extends Editor {
                         .when(notTyping.and(KeyContext.of(this::inRunningWorld, KeyContext.SPECIFICITY_FOCUS)))
                         .onAction(context -> {
                             Entity selected = runtime.selectedEntity();
-                            if (!SimulationState.active() || selected == null || selected instanceof Player) {
+                            if (!ClientSimulation.editsWorld() || selected == null || selected instanceof Player) {
                                 return false;
                             }
                             ClientSimulation.requestRemove(selected.getId());

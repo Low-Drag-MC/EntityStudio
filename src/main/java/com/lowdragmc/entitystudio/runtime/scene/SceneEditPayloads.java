@@ -172,7 +172,11 @@ public final class SceneEditPayloads {
      * @param label    a translation key, with {@code labelArg} — a block's description id, or a count
      * @param revision the level's, with this step made
      */
-    public record Step(ResourceLocation level, int id, int revision, String label, String labelArg)
+    /**
+     * @param merge the object a step only changed, which the editor's History makes one entry of with the steps before it
+     *     that did the same — a drag is a step a tick; empty for any other step
+     */
+    public record Step(ResourceLocation level, int id, int revision, String label, String labelArg, String merge)
             implements CustomPacketPayload {
 
         public static final Type<Step> TYPE =
@@ -189,10 +193,36 @@ public final class SceneEditPayloads {
                 Step::label,
                 ByteBufCodecs.STRING_UTF8,
                 Step::labelArg,
+                ByteBufCodecs.STRING_UTF8,
+                Step::merge,
                 Step::new);
 
-        /** Named for what it did: one block placed or broken, or how many changed. */
+        Step(ResourceLocation level, int id, int revision, String label, String labelArg) {
+            this(level, id, revision, label, labelArg, "");
+        }
+
+        /** Named for what it did: one block or object placed, broken or changed, or how many changed. */
         static Step of(ResourceLocation level, SceneEditHistory.Step step, int revision) {
+            int blocks = step.changes().size();
+            int objects = step.objects().size();
+            if (blocks == 0 && objects == 1) {
+                var change = step.objects().getFirst();
+                if (change.before() != null && change.after() != null) {
+                    return new Step(
+                            level,
+                            step.id(),
+                            revision,
+                            "es.scene.history.change",
+                            change.name(),
+                            change.id().toString());
+                }
+                String label = change.before() == null ? "es.scene.history.place" : "es.scene.history.remove";
+                return new Step(level, step.id(), revision, label, change.name());
+            }
+            if (objects > 0) {
+                return new Step(
+                        level, step.id(), revision, "es.scene.history.many", Integer.toString(blocks + objects));
+            }
             if (step.changes().size() == 1) {
                 var change = step.changes().getFirst();
                 if (change.before().isAir()) {

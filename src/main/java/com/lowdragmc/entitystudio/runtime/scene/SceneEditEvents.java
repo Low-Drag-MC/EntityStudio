@@ -2,17 +2,32 @@ package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/** Keeps a scene's editor in its edit level, and the level's history going to the editor (doc 65 §10.3). */
+/**
+ * Keeps a scene's editor in its edit level, and the level's history going to the editor (doc 65 §10.3, §10.8).
+ *
+ * <p>Logging out and in after a simulation's: one run from the edit level first goes back into it, and only then does
+ * the edit level go back to the world.
+ */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class SceneEditEvents {
 
@@ -25,7 +40,9 @@ public final class SceneEditEvents {
             return;
         }
         SceneEditSnapshot snapshot = SceneEditing.snapshot(player);
+        // simulating the scene, they come back in the simulation's sandbox: its own handler says where
         if (snapshot != null
+                && !Simulations.isSimulating(player)
                 && player.server.getLevel(snapshot.level()) instanceof SandboxLevel level
                 && !level.isClosing()) {
             event.setDimensionTransition(new DimensionTransition(
@@ -38,23 +55,65 @@ public final class SceneEditEvents {
         }
     }
 
-    /** Respawned in its edit level: told again it is frozen, which the respawn's own packets undo, and flying again. */
     @SubscribeEvent
     public static void onRespawned(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            SceneEditing.respawned(player);
+            SceneEditing.cameBack(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SceneEditing.cameBack(player);
+        }
+    }
+
+    /** Made in an edit level — put down, hatched from an egg, summoned — not loaded with its chunk. */
+    @SubscribeEvent
+    public static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (!event.loadedFromDisk() && event.getLevel() instanceof ServerLevel level) {
+            SceneEditing.objectAdded(level, event.getEntity());
+        }
+    }
+
+    /** Taken out of an edit level, or killed: not unloaded, nor gone to another dimension. */
+    /**
+     * Nothing is hurt in an edit level: frozen, a mob killed would lie there dying for good, its loot new objects.
+     * {@code /kill} takes an object out, as the editor's Delete does — a step of the History.
+     */
+    @SubscribeEvent
+    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (!(entity instanceof Player)
+                && entity.level() instanceof ServerLevel level
+                && SceneEditing.isEditLevel(level)) {
+            event.setCanceled(true);
+            if (event.getSource().is(DamageTypes.GENERIC_KILL)) {
+                SceneEditing.takeOut(level, entity);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEntityLeave(EntityLeaveLevelEvent event) {
+        Entity entity = event.getEntity();
+        Entity.RemovalReason reason = entity.getRemovalReason();
+        if ((reason == Entity.RemovalReason.KILLED || reason == Entity.RemovalReason.DISCARDED)
+                && event.getLevel() instanceof ServerLevel level) {
+            SceneEditing.objectRemoved(level, entity);
         }
     }
 
     /** Fired before the player's save is written ({@code PlayerList.remove}), so what is saved is them put back. */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             SceneEditing.leave(player);
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             SceneEditing.recover(player);

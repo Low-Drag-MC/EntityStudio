@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
@@ -560,7 +561,7 @@ public final class GameView extends View {
     /** Unreal's F, into Edit Mode first: the camera is the player's till then. */
     public boolean frameSelected() {
         Entity selected = editor.runtime.selectedEntity();
-        if (!SimulationState.active() || selected == null || !selected.isAlive()) {
+        if (!ClientSimulation.inSandbox() || selected == null || !selected.isAlive()) {
             return false;
         }
         if (!editMode.isOn()) {
@@ -577,7 +578,7 @@ public final class GameView extends View {
     /** Unreal's End — the player themselves too, not another, whom the server will not move. */
     public boolean dropSelectedToFloor() {
         Entity selected = editor.runtime.selectedEntity();
-        if (!SimulationState.active()
+        if (!ClientSimulation.editsWorld()
                 || selected == null
                 || !selected.isAlive()
                 || selected instanceof Player && selected != Minecraft.getInstance().player) {
@@ -708,7 +709,7 @@ public final class GameView extends View {
     /** On what the Inspector shows: a body — the player themselves too, not another, whom the server will not move. */
     private void aimGizmo() {
         Object shown = editor.inspectorView.inspector.getInspectedConfigurable();
-        if (!editMode.isOn() || !SimulationState.active()) {
+        if (!editMode.isOn() || !ClientSimulation.editsWorld()) {
             gizmo.aim(null);
         } else if (shown instanceof RuntimeEntityInspector body) {
             Entity here = body.row().resolveEntity();
@@ -838,9 +839,9 @@ public final class GameView extends View {
         return target != null && target.isAlive() ? target : null;
     }
 
-    /** What a drop needs to do anything: a simulation running, and this client one who may change it. */
+    /** What a drop needs to do anything: a world the editor changes, and this client one who may change it. */
     private static boolean mayDrop() {
-        return SimulationState.active() && ClientSimulation.canRequest();
+        return ClientSimulation.editsWorld();
     }
 
     /** Selects a body in the Runtime pane once it is listed there — one a prefab was just put on may not be yet. */
@@ -896,11 +897,8 @@ public final class GameView extends View {
         toolBar.setDisplay(editing);
         mirrorTools();
         boolean running = SimulationState.active();
-        boolean scene = !running && SceneEditState.editing();
-        editMode.setActive(running || scene);
-        // Play and what it starts: not a thing while a scene is edited, which Play cannot leave yet (doc 65 §10.3)
-        controls.setDisplay(!running && !scene);
-        play.setDisplay(!scene);
+        editMode.setActive(running || SceneEditState.editing());
+        controls.setDisplay(!running);
         // the server's own, in this process: not a server elsewhere's
         quickTools.setDisplay(running && Minecraft.getInstance().hasSingleplayerServer());
         if (running) {
@@ -941,25 +939,29 @@ public final class GameView extends View {
                                 : inWorld && editing
                                         ? Component.translatable("es.simulation.game.selecting")
                                         : !state.active() && SceneEditState.editing()
-                                                ? Component.translatable(
-                                                        "es.scene.game.editing",
-                                                        SceneEditState.last()
-                                                                .scene()
-                                                                .map(ResourceLocation::toString)
-                                                                .orElseGet(
-                                                                        () -> Component.translatable("es.scene.unsaved")
-                                                                                .getString()))
+                                                ? Component.translatable("es.scene.game.editing", sceneName())
                                                 : paused
                                                         ? Component.translatable("es.simulation.game.paused")
                                                         : state.active()
-                                                                ? Component.translatable(
-                                                                        "es.simulation.game.running",
-                                                                        state.prefab()
-                                                                                .toString(),
-                                                                        Component.translatable(state.mode()
-                                                                                .translationKey()),
-                                                                        Component.translatable(state.stage()
-                                                                                .translationKey()))
+                                                                ? running(state)
                                                                 : Component.translatable("es.simulation.game.idle"));
+    }
+
+    private static Component running(SimulationPayloads.State state) {
+        Component mode = Component.translatable(state.mode().translationKey());
+        if (state.stage() == SimulationStage.SCENE) {
+            return Component.translatable("es.scene.game.simulating", sceneName(), mode);
+        }
+        return Component.translatable(
+                "es.simulation.game.running",
+                state.prefab().toString(),
+                mode,
+                Component.translatable(state.stage().translationKey()));
+    }
+
+    private static String sceneName() {
+        return SceneEditState.last().scene().map(ResourceLocation::toString).orElseGet(() -> Component.translatable(
+                        "es.scene.unsaved")
+                .getString());
     }
 }

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -287,13 +288,17 @@ public final class SceneSession {
             return;
         }
         revisionIs(step.revision());
-        Component what = step.label().equals("es.scene.history.blocks")
-                ? Component.literal(step.labelArg())
-                : Component.translatable(step.labelArg());
+        // a count, or a block's or an entity's name
+        Component what =
+                step.label().equals("es.scene.history.blocks") || step.label().equals("es.scene.history.many")
+                        ? Component.literal(step.labelArg())
+                        : Component.translatable(step.labelArg());
         int id = step.id();
+        // an object changed in a row — a drag, a step a tick — is one entry, undone back to before the first
         editor.historyView.pushHistory(
                 Component.translatable(step.label(), what),
                 EditAction.of(() -> ClientSceneEditing.redo(id), () -> ClientSceneEditing.undo(id)),
+                step.merge().isEmpty() ? null : "es_scene_object_" + step.merge(),
                 false);
     }
 
@@ -346,6 +351,12 @@ public final class SceneSession {
         }
         var ui = editor.getModularUI();
         if (ui == null) {
+            return;
+        }
+        if (SimulationState.active()) {
+            // the level made again would leave the simulation of it with no way back
+            Dialog.showNotification("es.scene.background.change", "es.scene.background.simulating", null)
+                    .show(ui);
             return;
         }
         Dialog.showCheckBox("es.scene.background.change", "es.scene.background.change.info", go -> {

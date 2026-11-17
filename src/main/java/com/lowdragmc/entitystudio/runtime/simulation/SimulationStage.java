@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
@@ -70,6 +71,31 @@ public enum SimulationStage implements StringRepresentable {
                     source.getChunkSource().getGenerator(),
                     source,
                     source.isFlat(),
+                    player.position(),
+                    player.getYRot(),
+                    player.getXRot(),
+                    source.getDayTime());
+        }
+    },
+
+    /**
+     * The scene being edited, copied as it is needed (doc 65 §8.1): its edit level is the source, as the world is for
+     * {@link #WORLD} — what is simulated changes the copy, and stopping goes back into the edit level as it was. Entered
+     * where the player stands in it, as Unreal's Play From Here.
+     */
+    SCENE {
+        @Override
+        SandboxSetup setUp(ServerPlayer player) {
+            SandboxLevel source = SceneEditing.editLevel(player);
+            if (source == null) {
+                throw new IllegalStateException("a scene is simulated from its edit level");
+            }
+            return new SandboxSetup(
+                    SandboxPurpose.SIMULATION,
+                    source.dimensionTypeRegistration(),
+                    source.getChunkSource().getGenerator(),
+                    source,
+                    true,
                     player.position(),
                     player.getYRot(),
                     player.getXRot(),

@@ -61,8 +61,8 @@ public final class SceneEditNetwork {
                 request.scene().ifPresent(SceneLoader::checkId);
                 SceneSettings settings = SceneSettings.read(request.settings());
                 String recoveryKey = SceneRecovery.checkKey(request.recoveryKey());
-                // the blocks kept when the world was left, taken back; the scene's file when nothing is kept there
-                SceneTerrain kept = request.restoreKey().isEmpty()
+                // what was kept when the world was left, taken back; the scene's file when nothing is kept there
+                SceneEditing.Contents kept = request.restoreKey().isEmpty()
                         ? null
                         : SceneEditing.readKept(player.server, SceneRecovery.checkKey(request.restoreKey()));
                 if (Simulations.isSimulating(player)) {
@@ -72,7 +72,7 @@ public final class SceneEditNetwork {
                                         player,
                                         request.scene(),
                                         settings,
-                                        kept != null ? kept : SceneEditing.readTerrain(player.server, request.scene()),
+                                        kept != null ? kept : SceneEditing.readContents(player.server, request.scene()),
                                         recoveryKey,
                                         kept != null)
                                 == null) {

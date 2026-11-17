@@ -28,9 +28,11 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -113,22 +115,30 @@ public final class ClientSimulation {
 
     /** A body wearing {@code mount} put down in the sandbox at {@code at}, from the editor (doc 63 §11.12, §11.24). */
     public static void requestPlace(ESMount mount, Vec3 at) {
-        if (SimulationState.active() && canRequest()) {
+        if (editsWorld()) {
             PacketDistributor.sendToServer(
                     SimulationPayloads.Change.place(mount.prefab(), at, mount.id(), mount.flags()));
         }
     }
 
+    /** An entity of {@code type}, wearing nothing, put down in the sandbox at {@code at}, from the editor's Add Entity. */
+    public static void requestSpawn(EntityType<?> type, Vec3 at) {
+        if (editsWorld()) {
+            PacketDistributor.sendToServer(
+                    new SimulationPayloads.Spawn(BuiltInRegistries.ENTITY_TYPE.getKey(type), at));
+        }
+    }
+
     /** {@code mount} put on a body, or one it wears worn otherwise (doc 63 §11.24). */
     public static void requestMount(int entity, ESMount mount) {
-        if (SimulationState.active() && canRequest()) {
+        if (editsWorld()) {
             PacketDistributor.sendToServer(
                     SimulationPayloads.Change.mount(entity, mount.prefab(), mount.id(), mount.flags()));
         }
     }
 
     public static void requestUnmount(int entity, String id) {
-        if (SimulationState.active() && canRequest()) {
+        if (editsWorld()) {
             PacketDistributor.sendToServer(SimulationPayloads.Change.unmount(entity, id));
         }
     }
@@ -141,7 +151,7 @@ public final class ClientSimulation {
      * before it, already on its way, still takes it back for a moment.
      */
     public static void requestMove(int entity, Vec3 at, float yaw, float pitch) {
-        if (SimulationState.active() && canRequest()) {
+        if (editsWorld()) {
             PacketDistributor.sendToServer(SimulationPayloads.Change.move(entity, at, yaw, pitch));
             var level = Minecraft.getInstance().level;
             Entity body = level == null ? null : level.getEntity(entity);
@@ -158,7 +168,7 @@ public final class ClientSimulation {
     }
 
     public static void requestRemove(int entity) {
-        if (SimulationState.active() && canRequest()) {
+        if (editsWorld()) {
             PacketDistributor.sendToServer(SimulationPayloads.Change.remove(entity));
         }
     }
@@ -214,6 +224,14 @@ public final class ClientSimulation {
      */
     public static boolean inSandbox() {
         return SimulationState.active() || SceneEditState.editing();
+    }
+
+    /**
+     * Where the Game view and the Runtime pane change the world — put a prefab down, move, mount, delete: a
+     * simulation's sandbox, or a scene's edit level, where what they change is the scene's (doc 65 §10.8).
+     */
+    public static boolean editsWorld() {
+        return inSandbox() && canRequest();
     }
 
     /** {@code editor} taking its player on a trip of its own: put away before the trip's screens can close it. */

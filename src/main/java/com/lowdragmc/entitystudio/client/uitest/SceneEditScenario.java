@@ -31,6 +31,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
@@ -106,10 +107,13 @@ public class SceneEditScenario implements UIScenario {
                         ctx -> count(EsUiTest.editor(ctx), SceneView.class) == 1
                                 && EsUiTest.editor(ctx).prefabSession() == null)
                 .check("unsaved: it has no file", ctx -> EsUiTest.editor(ctx).isCurrentProjectDirty())
-                .settleMs(300)
-                .check("Play put away: it cannot leave a scene yet", ctx -> {
+                .waitUntil("Play there, and no stage to pick: a scene is simulated on itself", ctx -> {
                     var play = ctx.query().select("#es_game_play").list();
-                    return !play.isEmpty() && !play.getFirst().element().isDisplayed();
+                    var stage = ctx.query().select("#es_simulation_stage").list();
+                    return !play.isEmpty()
+                            && play.getFirst().element().isDisplayed()
+                            && !stage.isEmpty()
+                            && !stage.getFirst().element().isDisplayed();
                 })
                 .screenshot("10_scene_editor")
                 .screenshotElement("11_scene_view", "#" + SceneView.ID);
@@ -274,14 +278,15 @@ public class SceneEditScenario implements UIScenario {
                         sc -> sc.put(
                                 KEPT,
                                 SceneEditing.captureTerrain(
-                                                sc.player(),
-                                                sc.<SceneSettings>get(SETTINGS).bounds())
-                                        .terrain()))
+                                        sc.player(),
+                                        sc.<SceneSettings>get(SETTINGS).bounds())))
                 .step("close it unsaved", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
                 .waitUntil("home", ctx -> !SceneEditState.editing() && ESEditor.current() != null)
-                .step(
-                        "keep it, as the server does when the world is left",
-                        ctx -> ctx.require("kept", SceneRecovery.write(keptKey(), ctx.get(SETTINGS), ctx.get(KEPT))))
+                .step("keep it, as the server does when the world is left", ctx -> {
+                    SceneEditing.Captured kept = ctx.get(KEPT);
+                    ctx.require(
+                            "kept", SceneRecovery.write(keptKey(), ctx.get(SETTINGS), kept.terrain(), kept.objects()));
+                })
                 .step("open the scene again", ctx -> openScene(ctx))
                 .waitUntil(
                         "asked whether to take them back",
@@ -307,7 +312,8 @@ public class SceneEditScenario implements UIScenario {
                 .step(
                         "keep nothing at all, as if the scene had been emptied",
                         ctx -> ctx.require(
-                                "kept", SceneRecovery.write(keptKey(), ctx.get(SETTINGS), new CompoundTag())))
+                                "kept",
+                                SceneRecovery.write(keptKey(), ctx.get(SETTINGS), new CompoundTag(), new ListTag())))
                 .step("open the scene again", ctx -> openScene(ctx))
                 .waitUntil(
                         "asked",
@@ -384,7 +390,8 @@ public class SceneEditScenario implements UIScenario {
                 .step(
                         "blocks kept for it from a world left",
                         ctx -> ctx.require(
-                                "kept", SceneRecovery.write(keptKey(), ctx.get(SETTINGS), new CompoundTag())))
+                                "kept",
+                                SceneRecovery.write(keptKey(), ctx.get(SETTINGS), new CompoundTag(), new ListTag())))
                 .step("save it away from its level", ctx -> secondEditor(ctx).saveProject(null, false))
                 .check("the file has the old blocks only: still kept", ctx -> SceneRecovery.exists(keptKey()))
                 .step("back to the first, and close its scene", ctx -> {

@@ -23,26 +23,26 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene as the editor's document (doc 65): its settings and objects held here, its terrain in its edit level while
- * open there and in its file otherwise. Saving takes the terrain from the edit level.
+ * A scene as the editor's document (doc 65): its settings held here, its blocks and objects in its edit level while open
+ * there and in its file otherwise. Saving takes them from the edit level.
  *
- * <p>What LDLib2 serializes of it — for the History's "Open" snapshot — is the document only, settings and objects: the
- * terrain's own history is the edit level's, one step a change, and a snapshot of it would mean capturing the level.
+ * <p>What LDLib2 serializes of it — for the History's "Open" snapshot — is the settings only: the blocks' and objects'
+ * own history is the edit level's, one step a change, and a snapshot of them would mean capturing the level.
  */
 public class ESSceneProject implements IProject {
 
     public static final ProjectType TYPE = new SceneProjectType();
 
     private static final String SETTINGS_KEY = "settings";
-    private static final String OBJECTS_KEY = "objects";
 
     @Nullable
     private Resources resources;
 
     private SceneSettings settings = SceneSettings.DEFAULT;
-    private ListTag objects = new ListTag();
-    /** The terrain as its file has it: what is saved while no edit level is open. Empty for a scene never saved. */
+    /** The blocks and objects as its file has them: what is saved while no edit level is open. */
     private CompoundTag terrain = new CompoundTag();
+
+    private ListTag objects = new ListTag();
     /** The document as it was last saved or read, to tell it was changed. */
     private CompoundTag savedDocument = documentTag();
 
@@ -77,10 +77,6 @@ public class ESSceneProject implements IProject {
         }
     }
 
-    public ListTag objects() {
-        return objects;
-    }
-
     @Nullable
     public SceneSession session() {
         return session;
@@ -94,11 +90,10 @@ public class ESSceneProject implements IProject {
     private CompoundTag documentTag() {
         CompoundTag tag = new CompoundTag();
         tag.put(SETTINGS_KEY, settings.write());
-        tag.put(OBJECTS_KEY, objects.copy());
         return tag;
     }
 
-    /** Changed since read or saved: its settings or objects, or its edit level's blocks. */
+    /** Changed since read or saved: its settings, or its edit level's blocks or objects. */
     public boolean isDirty() {
         return !documentTag().equals(savedDocument) || (session != null && session.terrainChanged());
     }
@@ -118,11 +113,10 @@ public class ESSceneProject implements IProject {
         return documentTag();
     }
 
-    /** The History restoring the "Open" snapshot: settings and objects back. */
+    /** The History restoring the "Open" snapshot: the settings back. */
     @Override
     public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
         settings = SceneSettings.read(nbt.getCompound(SETTINGS_KEY));
-        objects = nbt.getList(OBJECTS_KEY, ListTag.TAG_COMPOUND).copy();
         settingsChanged();
     }
 
@@ -153,10 +147,10 @@ public class ESSceneProject implements IProject {
     }
 
     /**
-     * What a save writes: the edit level's terrain while it is open — taken from it now, with the revision it is as of —
-     * or the file's.
+     * What a save writes: the edit level's blocks and objects while it is open — taken from it now, with the revision
+     * they are as of — or the file's.
      */
-    private SceneEditing.Captured terrainToSave() throws IOException {
+    private SceneEditing.Captured toSave() throws IOException {
         if (session != null && session.inLevel()) {
             SceneEditing.Captured captured = session.captureTerrain(settings.bounds());
             if (captured == null) {
@@ -164,7 +158,7 @@ public class ESSceneProject implements IProject {
             }
             return captured;
         }
-        return new SceneEditing.Captured(terrain, -1);
+        return new SceneEditing.Captured(terrain, objects, -1);
     }
 
     private void read(CompoundTag file) {
@@ -180,6 +174,7 @@ public class ESSceneProject implements IProject {
      */
     private void saved(SceneEditing.Captured written, boolean fromLevel, File file) {
         this.terrain = written.terrain();
+        this.objects = written.objects();
         savedDocument = documentTag();
         if (session != null) {
             session.terrainSaved(fromLevel, file, written.revision());
@@ -233,11 +228,11 @@ public class ESSceneProject implements IProject {
                 return;
             }
             boolean fromLevel = scene.session != null && scene.session.inLevel();
-            SceneEditing.Captured terrain = scene.terrainToSave();
-            if (!SceneFile.write(file, SceneFile.compose(scene.settings, terrain.terrain(), scene.objects))) {
+            SceneEditing.Captured written = scene.toSave();
+            if (!SceneFile.write(file, SceneFile.compose(scene.settings, written.terrain(), written.objects()))) {
                 throw new IOException("could not write " + file);
             }
-            scene.saved(terrain, fromLevel, file);
+            scene.saved(written, fromLevel, file);
         }
 
         /** Without reading the file or the level: what the document knows of its own changes. */

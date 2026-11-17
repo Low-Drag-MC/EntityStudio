@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -169,7 +168,7 @@ public final class MountDialog {
         dialog.addButton(confirm);
         dialog.addButton(cancel);
         body.addEventListener(UIEvents.TICK, e -> {
-            if (from.getModularUI() == null || !SimulationState.active() || onto != null && !onto.isAlive()) {
+            if (from.getModularUI() == null || !ClientSimulation.editsWorld() || onto != null && !onto.isAlive()) {
                 dialog.close();
             }
         });

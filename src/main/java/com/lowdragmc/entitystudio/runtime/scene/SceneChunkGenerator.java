@@ -48,15 +48,20 @@ public final class SceneChunkGenerator extends ChunkGenerator {
     /** The scene is not part of what is saved: a level made from this is the edit level, thrown away after. */
     public static final MapCodec<SceneChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                     ChunkGenerator.CODEC.fieldOf("background").forGetter(generator -> generator.background))
-            .apply(instance, background -> new SceneChunkGenerator(background, SceneTerrain.EMPTY)));
+            .apply(
+                    instance,
+                    background ->
+                            new SceneChunkGenerator(background, SceneTerrain.EMPTY, SceneObjects.Generation.NONE)));
 
     private final ChunkGenerator background;
     private final SceneTerrain terrain;
+    private final SceneObjects.Generation objects;
 
-    public SceneChunkGenerator(ChunkGenerator background, SceneTerrain terrain) {
+    public SceneChunkGenerator(ChunkGenerator background, SceneTerrain terrain, SceneObjects.Generation objects) {
         super(background.getBiomeSource());
         this.background = background;
         this.terrain = terrain;
+        this.objects = objects;
     }
 
     @Override
@@ -133,6 +138,7 @@ public final class SceneChunkGenerator extends ChunkGenerator {
     public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structureManager) {
         background.applyBiomeDecoration(level, chunk, structureManager);
         terrain.overlay(chunk);
+        objects.place(chunk);
     }
 
     @Override

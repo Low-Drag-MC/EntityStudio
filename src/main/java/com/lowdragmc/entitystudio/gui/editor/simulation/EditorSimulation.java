@@ -3,12 +3,15 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +28,13 @@ public final class EditorSimulation {
     private static final String MODE_PREF = "simulation.mode";
     /** {@link EditorPrefs} compound: {@code last} → stage. */
     private static final String STAGE_PREF = "simulation.stage";
+    /** {@link EditorPrefs} compound: {@code last} → a scene's mode, the same for every scene. */
+    private static final String SCENE_MODE_PREF = "simulation.scene_mode";
+
+    private static final List<SimulationMode> SCENE_MODES = List.of(SimulationMode.PLAY, SimulationMode.WATCH);
+
+    /** The stages a prefab is simulated on: a scene is simulated on itself. */
+    public static final List<SimulationStage> PREFAB_STAGES = List.of(SimulationStage.FLAT, SimulationStage.WORLD);
 
     private final ESEditor editor;
     /** The document {@link #picked} is for. */
@@ -38,28 +48,57 @@ public final class EditorSimulation {
         this.editor = editor;
     }
 
+    /** The open document is a scene: simulated on itself, its own objects running. */
+    public boolean forScene() {
+        return editor.sceneSession() != null;
+    }
+
+    /** What the open document can be played as: a scene has nothing of its own to put in. */
+    public List<SimulationMode> modes() {
+        return forScene()
+                ? SCENE_MODES
+                : List.of(SimulationMode.PLAY, SimulationMode.PLACE_LIVING, SimulationMode.PLACE_PROP);
+    }
+
     public SimulationMode recommendedMode() {
-        return SimulationMode.recommend(editor.prefabRoot());
+        return forScene() ? SimulationMode.PLAY : SimulationMode.recommend(editor.prefabRoot());
     }
 
     public SimulationMode mode() {
         Object project = editor.getCurrentProject();
         if (project != pickedFor) {
             pickedFor = project;
-            picked = remembered(editor.prefabId());
+            picked = forScene() ? rememberedForScenes() : remembered(editor.prefabId());
         }
-        return picked != null ? picked : recommendedMode();
+        return picked != null && modes().contains(picked) ? picked : recommendedMode();
     }
 
     public void pickMode(SimulationMode mode) {
         pickedFor = editor.getCurrentProject();
         picked = mode;
-        remember(mode);
+        if (forScene()) {
+            CompoundTag last = new CompoundTag();
+            last.putString("last", mode.getSerializedName());
+            EditorPrefs.setCompound(SCENE_MODE_PREF, last);
+        } else {
+            remember(mode);
+        }
+    }
+
+    @Nullable
+    private static SimulationMode rememberedForScenes() {
+        String name = EditorPrefs.compound(SCENE_MODE_PREF).getString("last");
+        for (SimulationMode candidate : SCENE_MODES) {
+            if (candidate.getSerializedName().equals(name)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     public SimulationStage stage() {
         String name = EditorPrefs.compound(STAGE_PREF).getString("last");
-        for (SimulationStage candidate : SimulationStage.values()) {
+        for (SimulationStage candidate : PREFAB_STAGES) {
             if (candidate.getSerializedName().equals(name)) {
                 return candidate;
             }
@@ -102,7 +141,18 @@ public final class EditorSimulation {
             ClientSimulation.requestStop(editor);
             return;
         }
-        // only a prefab simulates for now; a scene's Play is doc 65 §8.1
+        SceneSession scene = editor.sceneSession();
+        if (scene != null) {
+            // its edit level as it is, unsaved changes and all, is what is simulated (doc 65 §8.1)
+            if (!ClientSimulation.canRequest()) {
+                notify("es.simulation.unavailable");
+            } else if (!scene.inLevel()) {
+                notify("es.simulation.refused.no_scene");
+            } else {
+                ClientSimulation.requestStart(editor, SimulationPayloads.NO_PREFAB, mode(), SimulationStage.SCENE);
+            }
+            return;
+        }
         if (editor.prefabProject() == null) {
             return;
         }

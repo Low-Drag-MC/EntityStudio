@@ -28,6 +28,8 @@ public final class SimulationControls extends UIElement {
     @Nullable
     private SimulationMode recommended;
 
+    private List<SimulationMode> shownModes = List.of();
+
     public SimulationControls(ESEditor editor) {
         this.simulation = editor.simulation;
         // given less than they want — half the bar, beside Play in its middle — the selectors shrink rather than slide
@@ -41,7 +43,7 @@ public final class SimulationControls extends UIElement {
         });
 
         mode = new Selector<SimulationMode>()
-                .setCandidates(List.of(SimulationMode.values()))
+                .setCandidates(simulation.modes())
                 .setValue(SimulationMode.PLACE_PROP, false)
                 .setOnValueChanged(picked -> {
                     if (picked != null) {
@@ -64,7 +66,7 @@ public final class SimulationControls extends UIElement {
                 .moveInlineAsDefault();
 
         stage = new Selector<SimulationStage>()
-                .setCandidates(List.of(SimulationStage.values()))
+                .setCandidates(EditorSimulation.PREFAB_STAGES)
                 .setValue(simulation.stage(), false)
                 .setOnValueChanged(picked -> {
                     if (picked != null) {
@@ -105,11 +107,15 @@ public final class SimulationControls extends UIElement {
 
     private void refresh() {
         SimulationMode now = simulation.recommendedMode();
-        if (now != recommended) {
+        List<SimulationMode> modes = simulation.modes();
+        if (now != recommended || !modes.equals(shownModes)) {
             recommended = now;
+            shownModes = modes;
             // the candidates again, so their labels move the "recommended" mark
-            mode.setCandidates(List.of(SimulationMode.values()));
+            mode.setCandidates(modes);
         }
+        // a scene is simulated on itself
+        stage.setDisplay(!simulation.forScene());
         SimulationMode wanted = simulation.mode();
         if (mode.getValue() != wanted) {
             mode.setValue(wanted, false);

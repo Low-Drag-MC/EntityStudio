@@ -4,9 +4,13 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -32,6 +36,8 @@ public final class SimulationNetwork {
                 (state, context) -> SimulationState.receive(state));
         registrar.playToServer(
                 SimulationPayloads.Change.TYPE, SimulationPayloads.Change.STREAM_CODEC, SimulationNetwork::onChange);
+        registrar.playToServer(
+                SimulationPayloads.Spawn.TYPE, SimulationPayloads.Spawn.STREAM_CODEC, SimulationNetwork::onSpawn);
         registrar.playToClient(
                 SimulationPayloads.Placed.TYPE,
                 SimulationPayloads.Placed.STREAM_CODEC,
@@ -45,13 +51,18 @@ public final class SimulationNetwork {
     }
 
     /**
-     * What the editor changes in its player's sandbox, and nothing outside it (doc 63 §11.12, §11.24). Whatever a client
-     * sends: anything it should not ask is let go of, never thrown.
+     * What the editor changes in its player's sandbox — a simulation's, or the scene's edit level it stands in — and
+     * nothing outside it (doc 63 §11.12, §11.24; doc 65 §10.8). Whatever a client sends: anything it should not ask is
+     * let go of, never thrown.
      */
     public static void apply(ServerPlayer player, SimulationPayloads.Change change) {
-        SandboxLevel sandbox = Simulations.ownSandbox(player);
+        SandboxLevel sandbox = editedSandbox(player);
         if (sandbox == null) {
             return;
+        }
+        if (change.kind() != SimulationPayloads.Change.Kind.PLACE) {
+            // in a scene's edit level what a change does is a step of its History, the body as it was noted first
+            SceneEditing.entityChanging(sandbox, change.entity());
         }
         switch (change.kind()) {
             case PLACE -> {
@@ -82,7 +93,11 @@ public final class SimulationNetwork {
             case REMOVE -> {
                 Entity entity = sandbox.getEntity(change.entity());
                 if (entity != null && !(entity instanceof Player)) {
-                    entity.discard();
+                    if (SceneEditing.isEditLevel(sandbox)) {
+                        SceneEditing.takeOut(sandbox, entity);
+                    } else {
+                        entity.discard();
+                    }
                 }
             }
             case MOVE -> {
@@ -95,6 +110,38 @@ public final class SimulationNetwork {
                 }
             }
         }
+    }
+
+    private static void onSpawn(SimulationPayloads.Spawn spawn, IPayloadContext context) {
+        if (context.player() instanceof ServerPlayer player) {
+            spawn(player, spawn.entityType(), spawn.position());
+        }
+    }
+
+    /** An entity of the type, wearing nothing, put down in the sandbox the editor changes, as a prefab's body is. */
+    public static void spawn(ServerPlayer player, ResourceLocation entityType, Vec3 at) {
+        SandboxLevel sandbox = editedSandbox(player);
+        EntityType<?> type =
+                BuiltInRegistries.ENTITY_TYPE.getOptional(entityType).orElse(null);
+        if (sandbox != null
+                && type != null
+                && Simulations.canSpawn(type)
+                && at.distanceTo(player.position()) <= REACH) {
+            Entity made = Simulations.spawnAt(sandbox, type, at, player.getEyePosition());
+            if (made != null) {
+                ESPackets.sendTo(player, new SimulationPayloads.Placed(made.getId()));
+            }
+        }
+    }
+
+    /**
+     * Where the player's editor changes the world: their own simulation's sandbox, or the scene's edit level they stand
+     * in; null when neither.
+     */
+    @Nullable
+    public static SandboxLevel editedSandbox(ServerPlayer player) {
+        SandboxLevel sandbox = Simulations.ownSandbox(player);
+        return sandbox == null && mayUse(player) ? SceneEditing.editLevel(player) : sandbox;
     }
 
     /** A singleplayer host or an operator, as for {@code /es} and the debugger. */
@@ -113,12 +160,15 @@ public final class SimulationNetwork {
         }
         switch (request.action()) {
             case START -> {
-                if (!Simulations.canRead(request.prefab())) {
+                boolean scene = request.stage() == SimulationStage.SCENE;
+                if (scene && SceneEditing.editLevel(player) == null) {
+                    refuse(player, "es.simulation.refused.no_scene", "");
+                } else if (!scene && !Simulations.canRead(request.prefab())) {
                     refuse(
                             player,
                             "es.simulation.refused.prefab",
                             request.prefab().toString());
-                } else if (SceneEditing.isEditing(player)) {
+                } else if (!scene && SceneEditing.isEditing(player)) {
                     refuse(player, "es.simulation.refused.editing_scene", "");
                 } else if (Simulations.start(player, request.prefab(), request.mode(), request.stage()) == null) {
                     refuse(player, "es.simulation.refused.travel", "");
