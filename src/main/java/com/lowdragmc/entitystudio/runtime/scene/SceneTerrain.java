@@ -65,12 +65,11 @@ public final class SceneTerrain {
             PalettedContainer.Strategy.SECTION_STATES,
             Blocks.AIR.defaultBlockState());
 
-    /** One section: its blocks, and the biomes of its 4³ cells. */
+    /** Biomes by 4³ cell. */
     public record Section(PalettedContainer<BlockState> states, PalettedContainer<Holder<Biome>> biomes) {}
 
     private final Long2ObjectMap<Section> sections = new Long2ObjectOpenHashMap<>();
     private final Map<BlockPos, CompoundTag> blockEntities = new HashMap<>();
-    /** The block entities by chunk column, for a chunk's overlay. */
     private final Long2ObjectMap<List<BlockPos>> blockEntitiesByColumn = new Long2ObjectOpenHashMap<>();
 
     private SceneTerrain() {}
@@ -98,8 +97,7 @@ public final class SceneTerrain {
                                     masked(section.getStates(), SectionPos.of(sx, sy, sz), bounds),
                                     copyBiomes(section.getBiomes())));
                 }
-                // the positions of those still waiting as saves too — a chunk not yet ticking has not built them — each
-                // built by asking for it
+                // with those a chunk not yet ticking still keeps as saves, built by asking for them
                 for (BlockPos pos : chunk.getBlockEntitiesPos()) {
                     BlockEntity blockEntity = bounds.isInside(pos) ? chunk.getBlockEntity(pos) : null;
                     if (blockEntity != null) {
@@ -154,14 +152,6 @@ public final class SceneTerrain {
         blockEntitiesByColumn
                 .computeIfAbsent(ChunkPos.asLong(pos), column -> new ArrayList<>())
                 .add(pos);
-    }
-
-    public boolean isEmpty() {
-        return sections.isEmpty();
-    }
-
-    public int sectionCount() {
-        return sections.size();
     }
 
     /** The scene's block at {@code pos}; {@link #OUTSIDE} where it has none. */
@@ -247,6 +237,12 @@ public final class SceneTerrain {
                 // packed as ProtoChunk.packOffsetCoordinates: x, then y, then z, four bits each
                 marked.removeIf((ShortPredicate) packed ->
                         section.states().get(packed & 15, (packed >>> 4) & 15, (packed >>> 8) & 15) != OUTSIDE);
+            }
+        }
+        // a chest the background's structure left on a cell of the scene's would outlive the scene's block there
+        for (BlockPos at : chunk.getBlockEntitiesPos()) {
+            if (blockAt(at) != OUTSIDE) {
+                chunk.removeBlockEntity(at);
             }
         }
         List<BlockPos> inColumn = blockEntitiesByColumn.get(column.toLong());

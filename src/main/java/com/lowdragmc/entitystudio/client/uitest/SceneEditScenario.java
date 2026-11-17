@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
+import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -108,6 +110,12 @@ public class SceneEditScenario implements UIScenario {
                 .check("Play put away: it cannot leave a scene yet", ctx -> {
                     var play = ctx.query().select("#es_game_play").list();
                     return !play.isEmpty() && !play.getFirst().element().isDisplayed();
+                })
+                .check("no dimension to pick on a superflat background", ctx -> {
+                    var row = ctx.query()
+                            .select("#" + SceneView.ID + "_background_dimension")
+                            .list();
+                    return !row.isEmpty() && !row.getFirst().element().isDisplayed();
                 })
                 .screenshot("10_scene_editor")
                 .screenshotElement("11_scene_view", "#" + SceneView.ID);
@@ -228,6 +236,9 @@ public class SceneEditScenario implements UIScenario {
                         ctx.require("saved: " + e, false);
                     }
                 })
+                .waitUntil(
+                        "the server knows it by its id now, as the Game view names it",
+                        ctx -> SceneEditState.last().scene().equals(Optional.of(SCENE)))
                 .check("the file has the planks", ctx -> {
                     CompoundTag file = SceneFile.read(SceneLoader.fileFor(SCENE));
                     if (file == null) {
@@ -459,6 +470,27 @@ public class SceneEditScenario implements UIScenario {
                         ctx -> !SceneEditState.editing()
                                 && Minecraft.getInstance().level.dimension().equals(ctx.get(HOME))
                                 && ESEditor.current() == firstEditor(ctx)));
+
+        s.group("closed on its way in: straight back out", g -> g.step("open a new scene and close it at once", ctx -> {
+                    // put away for the trip as soon as it opens: no longer the editor on screen
+                    ESEditor editor = EsUiTest.editor(ctx);
+                    editor.loadProject(new ESSceneProject(), null);
+                    editor.closeCurrentProject(false, null);
+                })
+                .waitUntil(
+                        "it went in",
+                        ctx -> Sandboxes.is(Minecraft.getInstance().level.dimension(), SandboxPurpose.SCENE_EDIT))
+                .waitUntil(
+                        "and straight out: home, the editor back",
+                        ctx -> !SceneEditState.editing()
+                                && Minecraft.getInstance().level.dimension().equals(ctx.get(HOME))
+                                && ESEditor.current() == firstEditor(ctx))
+                .waitUntilServer(
+                        "no edit level left",
+                        sc -> !SceneEditing.isEditing(sc.player())
+                                && Sandboxes.all(sc.server()).stream()
+                                        .noneMatch(level ->
+                                                level.purpose() == SandboxPurpose.SCENE_EDIT && !level.isClosing())));
     }
 
     /** What the scene's blocks are kept under when the world is left with them unsaved. */

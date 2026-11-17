@@ -586,6 +586,7 @@
   "es.scene.history.blocks": "改动 %s 个方块",
   "es.scene.history.bounds": "场景范围",
   "es.scene.history.background": "更换背景",
+  "es.scene.history.entered": "重新进入编辑维度",
   "es.view.scene": "场景设置",
   "es.simulation.back_to_editor": "回到编辑器",
   "es.simulation.fullscreen.tips": "用整个窗口来玩。暂停菜单里的「回到编辑器」或在游戏里再按这个快捷键，都会回到这里；两种情况下游戏都在继续。",

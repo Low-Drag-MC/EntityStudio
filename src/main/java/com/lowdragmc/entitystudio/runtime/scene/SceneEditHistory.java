@@ -101,7 +101,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         steps.put(step.id(), step);
         revision++;
         if (owner != null) {
-            ESPackets.sendTo(owner, SceneEditPayloads.Step.of(step, revision));
+            ESPackets.sendTo(owner, SceneEditPayloads.Step.of(level.dimension().location(), step, revision));
         }
     }
 

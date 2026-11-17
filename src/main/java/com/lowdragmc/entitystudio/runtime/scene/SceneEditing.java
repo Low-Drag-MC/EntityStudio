@@ -73,7 +73,6 @@ public final class SceneEditing {
         static final Saved NEVER = new Saved(-1, null);
     }
 
-    /** Each open edit level's, by its dimension. */
     private static final Map<ResourceKey<Level>, Editing> LEVELS = new HashMap<>();
 
     private SceneEditing() {}
@@ -304,6 +303,13 @@ public final class SceneEditing {
         closeLevel(player.server, snapshot);
     }
 
+    static void respawned(ServerPlayer player) {
+        SandboxLevel level = editLevel(player);
+        if (level != null) {
+            arrived(player, level);
+        }
+    }
+
     /** Logging in with a snapshot: the server stopped without letting them out, or a move home was refused. */
     static void recover(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
@@ -334,19 +340,29 @@ public final class SceneEditing {
 
     /**
      * The scene's file written with what {@link #captureTerrain} read at {@code revision}, inside {@code settings}'
-     * bounds: nothing to keep should the world be left now — unless the blocks change again. Kept by {@code
-     * recoveryKey} from now on, the scene perhaps saved for the first time or as another.
+     * bounds: nothing to keep should the world be left now — unless the blocks change again. Saved for the first time or
+     * as another, it is {@code scene} and kept by {@code recoveryKey} from now on.
      */
-    public static void saved(ServerPlayer player, int revision, SceneSettings settings, String recoveryKey) {
+    public static void saved(
+            ServerPlayer player,
+            Optional<ResourceLocation> scene,
+            int revision,
+            SceneSettings settings,
+            String recoveryKey) {
+        SceneEditSnapshot snapshot = snapshot(player);
         SandboxLevel level = editLevel(player);
         Editing editing = level == null ? null : LEVELS.get(level.dimension());
-        if (editing == null || !SceneSettings.fitsWidth(settings.bounds())) {
+        if (snapshot == null || editing == null || !SceneSettings.fitsWidth(settings.bounds())) {
             return;
         }
         editing.savedRevision = revision;
         editing.savedBounds = settings.bounds();
         editing.settings = settings;
         editing.recoveryKey = recoveryKey;
+        if (!scene.equals(snapshot.scene())) {
+            player.setData(ESAttachments.SCENE_EDIT, snapshot.in(scene, snapshot.level()));
+            tell(player);
+        }
     }
 
     /**

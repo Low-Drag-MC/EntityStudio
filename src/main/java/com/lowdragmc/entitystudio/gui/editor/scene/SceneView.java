@@ -33,8 +33,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene's settings (doc 65 §5.4): its background and its bounds, and whether the bounds are drawn. Where the scene's
- * objects will be listed too (doc 65 §10.4, the second batch).
+ * A scene's settings (doc 65 §5.4): its background and its bounds, and whether the bounds are drawn.
  */
 public final class SceneView extends View {
 
@@ -54,6 +53,10 @@ public final class SceneView extends View {
 
     private int sinceKeptLooked = KEPT_LOOK_TICKS;
     private boolean keptWaiting;
+
+    /** Only a dimension's terrain has one to pick. */
+    @Nullable
+    private Configurator dimensionRow;
 
     SceneView(SceneSession session) {
         super("es.view.scene", Icons.MODEL);
@@ -106,6 +109,9 @@ public final class SceneView extends View {
         }
         // not while on its way in
         enter.setDisplay(away && ClientSceneEditing.holder() != session);
+        if (dimensionRow != null) {
+            dimensionRow.setDisplay(settings().background().kind() == SceneBackground.Kind.TERRAIN);
+        }
     }
 
     private IConfigurable rows() {
@@ -126,7 +132,7 @@ public final class SceneView extends View {
                                         List.of(SceneBackground.Kind.values()),
                                         kind -> "es.scene.background." + kind.getSerializedName()),
                                 "background"),
-                        id(
+                        dimensionRow = id(
                                 new SelectorConfigurator<>(
                                         "es.scene.background.dimension",
                                         () -> settings().background().dimension(),

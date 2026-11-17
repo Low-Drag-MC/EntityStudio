@@ -77,12 +77,12 @@ public final class SceneFile {
 
     /** Written beside the file and moved over it, so a crash or a concurrent read never sees half a scene. */
     public static boolean write(File file, CompoundTag tag) {
+        Path temp = file.toPath().resolveSibling(file.getName() + ".tmp");
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
                 throw new IOException("cannot create " + parent);
             }
-            Path temp = file.toPath().resolveSibling(file.getName() + ".tmp");
             NbtIo.writeCompressed(tag, temp);
             try {
                 Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -92,6 +92,11 @@ public final class SceneFile {
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("[es] could not write scene {}", file, e);
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException ignored) {
+                // the half-written copy is left; the scene itself is untouched
+            }
             return false;
         }
     }

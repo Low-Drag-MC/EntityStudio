@@ -48,7 +48,8 @@ public final class SceneRecovery {
      * @throws IllegalArgumentException for anything else
      */
     public static String checkKey(String key) {
-        if (!key.matches("[a-z0-9_.+-]+") || key.equals(".") || key.equals("..")) {
+        // the '+' keyOf always puts in also rules out a device name Windows reserves (con, nul, ...)
+        if (key.length() > 256 || !key.matches("[a-z0-9_.-]+\\+[a-z0-9_.+-]+")) {
             throw new IllegalArgumentException("not a scene recovery key: " + key);
         }
         return key;
@@ -86,7 +87,6 @@ public final class SceneRecovery {
         return kept.getLong(KEPT_AT);
     }
 
-    /** What was kept under {@code from} kept under {@code to} instead, replacing what was there. */
     public static void move(String from, String to) {
         try {
             Files.move(fileFor(from).toPath(), fileFor(to).toPath(), StandardCopyOption.REPLACE_EXISTING);

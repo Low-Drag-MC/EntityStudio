@@ -100,9 +100,14 @@ public final class ClientSceneEditing {
     }
 
     /** The scene's file written with what was read of its level at {@code revision}: nothing unsaved to keep. */
-    public static void saved(SceneSession session, int revision, SceneSettings settings, String recoveryKey) {
+    public static void saved(
+            SceneSession session,
+            Optional<ResourceLocation> scene,
+            int revision,
+            SceneSettings settings,
+            String recoveryKey) {
         if (canRequest() && editing() == session) {
-            PacketDistributor.sendToServer(SceneEditPayloads.Request.saved(revision, settings, recoveryKey));
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.saved(scene, revision, settings, recoveryKey));
         }
     }
 
@@ -164,7 +169,7 @@ public final class ClientSceneEditing {
         }
         SceneSession session = editing.get();
         for (SceneEditPayloads.Step step : SceneEditState.takeSteps()) {
-            if (session != null && level != null) {
+            if (session != null && step.level().equals(level)) {
                 session.stepMade(step);
             }
         }
@@ -188,16 +193,21 @@ public final class ClientSceneEditing {
         if (state.editing()) {
             ResourceLocation now = state.level().orElse(null);
             travelling = false;
-            if (!Objects.equals(now, level)) {
-                level = now;
-                ClientSimulation.arrived(session == null ? null : session.editor);
-                if (session != null) {
-                    session.arrived();
+            boolean arriving = !Objects.equals(now, level);
+            level = now;
+            if (session == null || session.isClosed()) {
+                // closed on the way in: straight back out, or the player stays in a level no document has
+                if (arriving) {
+                    ClientSimulation.parkForTrip(session == null ? ESEditor.current() : session.editor);
+                    PacketDistributor.sendToServer(SceneEditPayloads.Request.close());
                 }
+                return;
             }
-            if (session != null) {
-                session.revisionIs(state.revision());
+            if (arriving) {
+                ClientSimulation.arrived(session.editor);
+                session.arrived();
             }
+            session.revisionIs(state.revision());
         } else if (level != null) {
             level = null;
             if (!travelling) {

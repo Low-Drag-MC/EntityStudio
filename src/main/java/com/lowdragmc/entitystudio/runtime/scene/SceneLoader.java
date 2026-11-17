@@ -2,8 +2,6 @@ package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,16 +16,29 @@ public final class SceneLoader {
 
     public static final String FOLDER = "scenes";
 
-    /** The namespace a new scene lands in. */
     public static final String DEFAULT_NAMESPACE = PrefabLoader.DEFAULT_NAMESPACE;
 
     private SceneLoader() {}
+
+    /**
+     * {@code id} when its file is inside its namespace's scene folder: an id's path may hold {@code ..}, and one a client
+     * names must not reach past it.
+     *
+     * @throws IllegalArgumentException otherwise
+     */
+    public static ResourceLocation checkId(ResourceLocation id) {
+        for (String segment : id.getPath().split("/", -1)) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+                throw new IllegalArgumentException("not a scene id: " + id);
+            }
+        }
+        return id;
+    }
 
     public static File fileFor(ResourceLocation id) {
         return new File(folderFor(id.getNamespace()), id.getPath() + SceneFile.EXTENSION);
     }
 
-    /** Where a save dialog opens. */
     public static File folderFor(String namespace) {
         return new File(PrefabLoader.assetsRoot(), namespace + "/" + FOLDER);
     }
@@ -54,37 +65,4 @@ public final class SceneLoader {
 
     /** What a name has to look like, for the one place a human sees the refusal. */
     public static final String NAMING_RULE = PrefabLoader.NAMING_RULE.replace("a prefab name", "a scene name");
-
-    /** Every scene on this side, for a command's suggestions. Scans; called when a human is choosing. */
-    public static List<ResourceLocation> list() {
-        List<ResourceLocation> found = new ArrayList<>();
-        File[] namespaces = PrefabLoader.assetsRoot().listFiles(File::isDirectory);
-        if (namespaces == null) {
-            return found;
-        }
-        for (File namespace : namespaces) {
-            if (ResourceLocation.isValidNamespace(namespace.getName())) {
-                collect(new File(namespace, FOLDER), namespace.getName(), "", found);
-            }
-        }
-        return found;
-    }
-
-    private static void collect(File dir, String namespace, String prefix, List<ResourceLocation> out) {
-        File[] entries = dir.listFiles();
-        if (entries == null) {
-            return;
-        }
-        for (File entry : entries) {
-            if (entry.isDirectory()) {
-                collect(entry, namespace, prefix + entry.getName() + "/", out);
-            } else if (entry.getName().endsWith(SceneFile.EXTENSION)) {
-                String path =
-                        prefix + entry.getName().substring(0, entry.getName().length() - SceneFile.EXTENSION.length());
-                if (ResourceLocation.isValidPath(path)) {
-                    out.add(ResourceLocation.fromNamespaceAndPath(namespace, path));
-                }
-            }
-        }
-    }
 }

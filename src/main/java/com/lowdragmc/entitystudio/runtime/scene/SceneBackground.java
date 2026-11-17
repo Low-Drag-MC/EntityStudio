@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
@@ -77,9 +78,10 @@ public record SceneBackground(Kind kind, ResourceKey<Level> dimension) {
         return kind != Kind.TERRAIN;
     }
 
+    /** The overworld for one that is gone, or a sandbox — an edit level made of an edit level. */
     private ServerLevel terrainLevel(MinecraftServer server) {
         ServerLevel level = server.getLevel(dimension);
-        return level != null ? level : server.overworld();
+        return level != null && !(level instanceof SandboxLevel) ? level : server.overworld();
     }
 
     /** Superflat without structures or decoration: the floor, or none at all over the void. */

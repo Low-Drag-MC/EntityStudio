@@ -35,7 +35,6 @@ public record SceneSettings(SceneBackground background, BoundingBox bounds, long
                     Codec.LONG.optionalFieldOf("day_time", 6000L).forGetter(SceneSettings::dayTime))
             .apply(instance, SceneSettings::new));
 
-    /** Whether {@code bounds} are no wider than {@link #MAX_WIDTH} either way across. */
     public static boolean fitsWidth(BoundingBox bounds) {
         return bounds.getXSpan() <= MAX_WIDTH && bounds.getZSpan() <= MAX_WIDTH;
     }

@@ -62,10 +62,6 @@ public final class SceneChunkGenerator extends ChunkGenerator {
         this.terrain = terrain;
     }
 
-    public SceneTerrain terrain() {
-        return terrain;
-    }
-
     @Override
     protected MapCodec<? extends ChunkGenerator> codec() {
         return CODEC;
@@ -148,10 +144,9 @@ public final class SceneChunkGenerator extends ChunkGenerator {
         background.buildSurface(level, structureManager, random, chunk);
     }
 
+    /** None: the background's animals would stand in the scene as if they were its own. */
     @Override
-    public void spawnOriginalMobs(WorldGenRegion level) {
-        background.spawnOriginalMobs(level);
-    }
+    public void spawnOriginalMobs(WorldGenRegion level) {}
 
     @Override
     public int getSpawnHeight(LevelHeightAccessor level) {

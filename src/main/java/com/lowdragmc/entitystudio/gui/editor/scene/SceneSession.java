@@ -50,11 +50,13 @@ public final class SceneSession {
     private boolean showsBounds = true;
     /** The edit level's revision last heard; -1 before any is heard from the level arrived in. */
     private int revision = -1;
-    /** The level's blocks changed since the last save. */
+
     private boolean terrainChanged;
     /** The background a level is being made of, the document's once it is arrived in. */
     @Nullable
     private SceneBackground background;
+
+    private boolean arrivedBefore;
 
     SceneSession(ESEditor editor, ESSceneProject project) {
         this.editor = editor;
@@ -86,12 +88,15 @@ public final class SceneSession {
         }
         String keptUnder = keptKey();
         CompoundTag kept = keptUnder == null ? null : SceneRecovery.read(keptUnder);
-        var ui = editor.getModularUI();
-        if (kept == null || ui == null) {
+        if (kept == null) {
             requestOpen("");
             return;
         }
-        offerKept(keptUnder, kept, ui);
+        // not in without asking: the level saved or closed would throw away what was kept unseen
+        var ui = editor.getModularUI();
+        if (ui != null) {
+            offerKept(keptUnder, kept, ui);
+        }
     }
 
     /**
@@ -115,6 +120,7 @@ public final class SceneSession {
                         requestOpen(keptUnder);
                     } else {
                         recoveryKeys(editor.getCurrentProjectFile()).forEach(SceneRecovery::delete);
+                        terrainChanged = false;
                         requestOpen("");
                     }
                 },
@@ -211,19 +217,27 @@ public final class SceneSession {
     }
 
     /**
-     * A new edit level arrived in: its revisions count from its own start. One made for another background takes that
-     * background, and the History starts over from it — its steps named blocks of the level that went.
+     * A new edit level arrived in: its revisions count from its own start. The History starts over in any but the
+     * first: its steps named blocks of a level that went, by ids the new one counts again from 1. One made for another
+     * background takes that background.
      */
     public void arrived() {
         revision = -1;
+        boolean again = arrivedBefore;
+        arrivedBefore = true;
         if (background != null) {
             project.setSettings(project.settings().withBackground(background));
             background = null;
-            editor.historyView.clearHistory();
-            // the History never undoes its first entry: this one, so the first step after it can be
-            editor.historyView.pushHistory(
-                    Component.translatable("es.scene.history.background"), EditAction.of(() -> {}, () -> {}), false);
+            restartHistory("es.scene.history.background");
+        } else if (again) {
+            restartHistory("es.scene.history.entered");
         }
+    }
+
+    private void restartHistory(String label) {
+        editor.historyView.clearHistory();
+        // the History never undoes its first entry: this one, so the first step after it can be
+        editor.historyView.pushHistory(Component.translatable(label), EditAction.of(() -> {}, () -> {}), false);
     }
 
     /** The server said no to the last trip asked for: a background asked for stays the one it was. */
@@ -256,7 +270,7 @@ public final class SceneSession {
             terrainChanged = false;
             recoveryKeys(editor.getCurrentProjectFile()).forEach(SceneRecovery::delete);
             recoveryKeys(file).forEach(SceneRecovery::delete);
-            ClientSceneEditing.saved(this, revision, project.settings(), recoveryKey(file));
+            ClientSceneEditing.saved(this, ESSceneProject.idOf(file), revision, project.settings(), recoveryKey(file));
             return;
         }
         String keptUnder = keptKey();
@@ -269,6 +283,9 @@ public final class SceneSession {
 
     /** A step the level made — a block placed, broken, a fill — as an entry of the editor's History. */
     public void stepMade(SceneEditPayloads.Step step) {
+        if (closed) {
+            return;
+        }
         revisionIs(step.revision());
         Component what = step.label().equals("es.scene.history.blocks")
                 ? Component.literal(step.labelArg())

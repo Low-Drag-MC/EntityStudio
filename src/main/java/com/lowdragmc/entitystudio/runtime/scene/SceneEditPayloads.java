@@ -32,6 +32,11 @@ public final class SceneEditPayloads {
 
         public static final StreamCodec<ByteBuf, Action> STREAM_CODEC =
                 ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
+
+        /** Moves the player: its editor waits for the answer. */
+        public boolean isTrip() {
+            return this == OPEN || this == REOPEN || this == CLOSE;
+        }
     }
 
     /**
@@ -83,8 +88,9 @@ public final class SceneEditPayloads {
             return new Request(Action.SETTINGS, Optional.empty(), settings.write(), 0, recoveryKey, "");
         }
 
-        public static Request saved(int revision, SceneSettings settings, String recoveryKey) {
-            return new Request(Action.SAVED, Optional.empty(), settings.write(), revision, recoveryKey, "");
+        public static Request saved(
+                Optional<ResourceLocation> scene, int revision, SceneSettings settings, String recoveryKey) {
+            return new Request(Action.SAVED, scene, settings.write(), revision, recoveryKey, "");
         }
 
         public static Request close() {
@@ -161,15 +167,20 @@ public final class SceneEditPayloads {
     /**
      * A history step made in the edit level, for the editor's History.
      *
+     * @param level    the edit level it was made in: ids count from 1 in each, so one arriving after the next level's
+     *                 state is not that level's
      * @param label    a translation key, with {@code labelArg} — a block's description id, or a count
      * @param revision the level's, with this step made
      */
-    public record Step(int id, int revision, String label, String labelArg) implements CustomPacketPayload {
+    public record Step(ResourceLocation level, int id, int revision, String label, String labelArg)
+            implements CustomPacketPayload {
 
         public static final Type<Step> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "scene_edit_step"));
 
         public static final StreamCodec<ByteBuf, Step> STREAM_CODEC = StreamCodec.composite(
+                ResourceLocation.STREAM_CODEC,
+                Step::level,
                 ByteBufCodecs.VAR_INT,
                 Step::id,
                 ByteBufCodecs.VAR_INT,
@@ -181,11 +192,12 @@ public final class SceneEditPayloads {
                 Step::new);
 
         /** Named for what it did: one block placed or broken, or how many changed. */
-        static Step of(SceneEditHistory.Step step, int revision) {
+        static Step of(ResourceLocation level, SceneEditHistory.Step step, int revision) {
             if (step.changes().size() == 1) {
                 var change = step.changes().getFirst();
                 if (change.before().isAir()) {
                     return new Step(
+                            level,
                             step.id(),
                             revision,
                             "es.scene.history.place",
@@ -193,6 +205,7 @@ public final class SceneEditPayloads {
                 }
                 if (change.after().isAir()) {
                     return new Step(
+                            level,
                             step.id(),
                             revision,
                             "es.scene.history.break",
@@ -200,6 +213,7 @@ public final class SceneEditPayloads {
                 }
             }
             return new Step(
+                    level,
                     step.id(),
                     revision,
                     "es.scene.history.blocks",

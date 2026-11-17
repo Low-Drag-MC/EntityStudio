@@ -38,6 +38,14 @@ public final class SceneEditEvents {
         }
     }
 
+    /** Respawned in its edit level: told again it is frozen, which the respawn's own packets undo, and flying again. */
+    @SubscribeEvent
+    public static void onRespawned(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SceneEditing.respawned(player);
+        }
+    }
+
     /** Fired before the player's save is written ({@code PlayerList.remove}), so what is saved is them put back. */
     @SubscribeEvent
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {

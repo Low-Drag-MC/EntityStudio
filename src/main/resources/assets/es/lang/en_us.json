@@ -598,6 +598,7 @@
   "es.scene.history.blocks": "Change %s Blocks",
   "es.scene.history.bounds": "Scene Bounds",
   "es.scene.history.background": "Background Changed",
+  "es.scene.history.entered": "Edit Level Made Again",
   "es.view.scene": "Scene Settings",
   "es.simulation.back_to_editor": "Back to Editor",
   "es.simulation.fullscreen.tips": "Play in the whole window. The pause menu's Back to Editor, or this shortcut pressed in the game, returns here; the game goes on either way.",

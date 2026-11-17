@@ -30,27 +30,35 @@ public final class SceneEditNetwork {
                 (step, context) -> SceneEditState.step(step));
     }
 
-    /** Whatever a client sends: anything it should not ask is answered no, never thrown. */
+    /**
+     * Whatever a client sends: anything it should not ask is answered no, never thrown. Only a trip is answered — its
+     * editor is put away until it hears back; anything else refused is only logged.
+     */
     private static void onRequest(SceneEditPayloads.Request request, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
         }
+        boolean trip = request.action().isTrip();
         if (!SimulationNetwork.mayUse(player)) {
-            refuse(player, "es.scene.refused.permission", "");
+            if (trip) {
+                refuse(player, "es.scene.refused.permission", "");
+            }
             return;
         }
         try {
             handle(player, request);
         } catch (RuntimeException e) {
-            // answered all the same: the editor that asked is put away until it hears back
             EntityStudio.LOGGER.error("[es] a scene edit request ({}) failed", request.action(), e);
-            refuse(player, "es.scene.refused.failed", "");
+            if (trip) {
+                refuse(player, "es.scene.refused.failed", "");
+            }
         }
     }
 
     private static void handle(ServerPlayer player, SceneEditPayloads.Request request) {
         switch (request.action()) {
             case OPEN -> {
+                request.scene().ifPresent(SceneLoader::checkId);
                 SceneSettings settings = SceneSettings.read(request.settings());
                 String recoveryKey = SceneRecovery.checkKey(request.recoveryKey());
                 // the blocks kept when the world was left, taken back; the scene's file when nothing is kept there
@@ -86,6 +94,7 @@ public final class SceneEditNetwork {
             case SAVED ->
                 SceneEditing.saved(
                         player,
+                        request.scene().map(SceneLoader::checkId),
                         request.step(),
                         SceneSettings.read(request.settings()),
                         SceneRecovery.checkKey(request.recoveryKey()));

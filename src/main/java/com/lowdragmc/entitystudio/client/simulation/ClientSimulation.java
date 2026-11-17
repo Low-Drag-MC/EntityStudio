@@ -209,8 +209,8 @@ public final class ClientSimulation {
     }
 
     /**
-     * The editor of a world entered that is not a simulation — a scene's edit level (doc 65 §10.3), or the simulation's:
-     * where the editor shows the Game view, and a screen the game opens over it puts it away rather than closing it.
+     * In a simulation's sandbox or a scene's edit level (doc 65 §10.3): the editor shows the Game view, and a screen the
+     * game opens over it puts it away rather than closing it.
      */
     public static boolean inSandbox() {
         return SimulationState.active() || SceneEditState.editing();
