@@ -38,7 +38,6 @@ import org.slf4j.Logger;
 public final class Sandboxes {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final String FOLDER = "sim";
     /**
      * A closing sandbox whose chunk system is still busy after this long is closed anyway. Real time: the work runs on
      * worker threads by the clock, and a server ticking faster than 20 a second (a GameTest server) would otherwise
@@ -49,8 +48,11 @@ public final class Sandboxes {
     private Sandboxes() {}
 
     public static SandboxLevel create(MinecraftServer server, SimulationStage stage, ServerPlayer owner) {
+        return create(server, stage.setUp(owner), owner);
+    }
+
+    public static SandboxLevel create(MinecraftServer server, SandboxSetup setup, ServerPlayer owner) {
         var accessor = (MinecraftServerAccessor) server;
-        SandboxSetup setup = stage.setUp(owner);
         ServerLevel source = setup.source();
         if (source != null) {
             saveForCopy(source);
@@ -62,12 +64,14 @@ public final class Sandboxes {
                 accessor.entitystudio$executor(),
                 accessor.entitystudio$storageSource(),
                 data,
-                freeKey(server, owner),
+                freeKey(server, setup.purpose(), owner),
                 owner.getUUID());
         if (source != null) {
             level.getWorldBorder().applySettings(source.getWorldBorder().createSettings());
         }
-        SimulationPause.opening(server);
+        if (setup.purpose() == SandboxPurpose.SIMULATION) {
+            SimulationPause.opening(server);
+        }
         server.forgeGetWorldMap().put(level.dimension(), level);
         server.markWorldsDirty();
         NeoForge.EVENT_BUS.post(new LevelEvent.Load(level));
@@ -120,22 +124,32 @@ public final class Sandboxes {
      * for the server's life. A folder still on disk — a close that failed to delete it — is skipped, so a sandbox
      * never opens on an old one's chunks.
      */
-    private static ResourceKey<Level> freeKey(MinecraftServer server, ServerPlayer owner) {
+    private static ResourceKey<Level> freeKey(MinecraftServer server, SandboxPurpose purpose, ServerPlayer owner) {
         String who = owner.getStringUUID().substring(0, 8);
         for (int n = 0; ; n++) {
             var key = ResourceKey.create(
                     Registries.DIMENSION,
-                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, FOLDER + "/" + who + "_" + n));
+                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, purpose.folder() + "/" + who + "_" + n));
             if (server.getLevel(key) == null && !Files.exists(folder(server, key))) {
                 return key;
             }
         }
     }
 
-    /** By its key — what a client, which has no {@link SandboxLevel}, knows a sandbox by. */
+    /** By its key — what a client, which has no {@link SandboxLevel}, knows a sandbox by. Of any purpose. */
     public static boolean isSandbox(ResourceKey<Level> key) {
+        for (SandboxPurpose purpose : SandboxPurpose.values()) {
+            if (is(key, purpose)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** By its key, of one purpose. */
+    public static boolean is(ResourceKey<Level> key, SandboxPurpose purpose) {
         return key.location().getNamespace().equals(EntityStudio.MODID)
-                && key.location().getPath().startsWith(FOLDER + "/");
+                && key.location().getPath().startsWith(purpose.folder() + "/");
     }
 
     /** Closing ones included. */
@@ -155,7 +169,10 @@ public final class Sandboxes {
      */
     public static void close(SandboxLevel level) {
         level.markClosing(Util.getMillis());
-        if (all(level.getServer()).stream().allMatch(SandboxLevel::isClosing)) {
+        if (level.purpose() == SandboxPurpose.SIMULATION
+                && all(level.getServer()).stream()
+                        .filter(sandbox -> sandbox.purpose() == SandboxPurpose.SIMULATION)
+                        .allMatch(SandboxLevel::isClosing)) {
             SimulationPause.over(level.getServer());
         }
     }
@@ -194,10 +211,13 @@ public final class Sandboxes {
     }
 
     static void deleteFolders(MinecraftServer server) {
-        delete(folder(
-                server,
-                ResourceKey.create(
-                        Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, FOLDER))));
+        for (SandboxPurpose purpose : SandboxPurpose.values()) {
+            delete(folder(
+                    server,
+                    ResourceKey.create(
+                            Registries.DIMENSION,
+                            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, purpose.folder()))));
+        }
     }
 
     static Path folder(MinecraftServer server, ResourceKey<Level> key) {

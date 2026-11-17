@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
+import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
+import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
@@ -27,6 +29,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -36,6 +40,7 @@ import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeymapContext;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
+import com.lowdragmc.lowdraglib2.editor.project.ProjectType;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
@@ -58,6 +63,7 @@ import java.io.File;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.annotation.ParametersAreNonnullByDefault;
 import net.minecraft.MethodsReturnNonnullByDefault;
@@ -285,13 +291,15 @@ public class ESEditor extends Editor {
     private static boolean hooked;
 
     /**
-     * The Game view and the Runtime pane brought forward in their panes; or the open document's views and the
-     * Inspector back (doc 63 §11).
+     * The Game view and the Runtime pane brought forward in their panes — a scene's settings instead of the Runtime
+     * pane, its edit level being what the Game view shows; or the open document's views and the Inspector back (doc 63
+     * §11).
      */
     public void showGameView(boolean game) {
         if (game) {
             bringForward(gameView);
-            bringForward(runtimeView);
+            SceneSession scene = sceneSession();
+            bringForward(scene != null ? scene.view : runtimeView);
             return;
         }
         PrefabSession session = prefabSession();
@@ -638,6 +646,13 @@ public class ESEditor extends Editor {
         return session != null && session.editor == this ? session : null;
     }
 
+    /** The open scene's settings view and edit level in this editor; null when the open document is not a scene. */
+    @Nullable
+    public SceneSession sceneSession() {
+        SceneSession session = getCurrentProject() instanceof ESSceneProject scene ? scene.session() : null;
+        return session != null && session.editor == this ? session : null;
+    }
+
     /**
      * The gizmo tool and space the Game view uses and a gizmo key sets when no viewport has the focus: the open
      * prefab's Scene's (doc 63 §11.19, one toolbar for both), or the editor's own while none is open.
@@ -746,7 +761,7 @@ public class ESEditor extends Editor {
     }
 
     /** Shows the editor in {@code window} that already has {@code file} open; false when there is none. */
-    static boolean showIfOpen(@Nullable EditorWindow window, File file) {
+    public static boolean showIfOpen(@Nullable EditorWindow window, File file) {
         if (window == null) {
             return false;
         }
@@ -832,6 +847,7 @@ public class ESEditor extends Editor {
     protected void initMenus() {
         super.initMenus();
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
+        fileMenu.addProjectProvider(ESSceneProject.TYPE);
         // no Import menu: importing is resource management, from the Resources panel (a create menu, or a model file
         // dropped on a panel, opens the import dialog), which either keeps the file as a source (copied into sources/,
         // parsed into a read-only cache/<uuid>/) or writes that kind as separate editable assets where the panel looks
@@ -1191,7 +1207,7 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * The save dialog, with the one rule a prefab name has to obey.
+     * The save dialog, with the rule a prefab's or a scene's name has to obey: each is loaded by an id.
      *
      * <p>Overridden rather than left to {@code ProjectType.saveProjectToFile} because LDLib2's {@code saveAsProject}
      * swallows the exception, so a refusal there is a dialog that closes and a file that never appears. The author
@@ -1200,58 +1216,115 @@ public class ESEditor extends Editor {
     @Override
     public void saveAsProject(@Nullable File defaultSaveFile, @Nullable Runnable onFinish) {
         PrefabSession session = prefabSession();
-        if (session == null) {
+        if (session != null) {
+            saveAsNamed(
+                    ESPrefabProject.TYPE,
+                    PrefabFile.EXTENSION,
+                    PrefabLoader::idFor,
+                    new Refusal("es.prefab.bad_name", PrefabLoader.NAMING_RULE),
+                    id -> session.prefabs.wouldHoldItselfAs(id)
+                            ? new Refusal("es.prefab.nesting", "es.prefab.save_as.cyclic")
+                            : null,
+                    defaultSaveFile,
+                    onFinish);
+        } else if (getCurrentProject() instanceof ESSceneProject) {
+            saveAsNamed(
+                    ESSceneProject.TYPE,
+                    SceneFile.EXTENSION,
+                    SceneLoader::idFor,
+                    new Refusal("es.scene.bad_name", SceneLoader.NAMING_RULE),
+                    id -> null,
+                    defaultSaveFile,
+                    onFinish);
+        } else {
             super.saveAsProject(defaultSaveFile, onFinish);
-            return;
         }
-        var type = ESPrefabProject.TYPE;
+    }
+
+    private record Refusal(String title, String message) {}
+
+    private void saveAsNamed(
+            ProjectType type,
+            String extension,
+            Function<File, ResourceLocation> idFor,
+            Refusal badName,
+            Function<ResourceLocation, Refusal> otherwise,
+            @Nullable File defaultSaveFile,
+            @Nullable Runnable onFinish) {
         File root = type.getRootSavePath(getCurrentProject(), LDLib2.getAssetsDir());
         File initial = defaultSaveFile != null
                 ? defaultSaveFile
                 : type.getDefaultSaveFile(getCurrentProject(), LDLib2.getAssetsDir());
         Dialog.showFileDialog(
-                        "ldlib.gui.editor.tips.save_as",
-                        root,
-                        false,
-                        initial,
-                        Dialog.suffixFilter(PrefabFile.EXTENSION),
-                        file -> {
+                        "ldlib.gui.editor.tips.save_as", root, false, initial, Dialog.suffixFilter(extension), file -> {
                             if (file == null || file.isDirectory()) {
                                 if (onFinish != null) {
                                     onFinish.run();
                                 }
                                 return;
                             }
-                            File target = file.getName().endsWith(PrefabFile.EXTENSION)
+                            File target = file.getName().endsWith(extension)
                                     ? file
-                                    : new File(file.getParentFile(), file.getName() + PrefabFile.EXTENSION);
-                            ResourceLocation id = PrefabLoader.idFor(target);
-                            if (id == null) {
+                                    : new File(file.getParentFile(), file.getName() + extension);
+                            ResourceLocation id = idFor.apply(target);
+                            Refusal refusal = id == null ? badName : otherwise.apply(id);
+                            if (refusal != null) {
                                 Dialog.showNotification(
-                                                "es.prefab.bad_name",
-                                                PrefabLoader.NAMING_RULE,
+                                                refusal.title(),
+                                                refusal.message(),
                                                 () -> saveAsProject(initial, onFinish))
                                         .show(getModularUI());
                                 return;
                             }
-                            if (session.prefabs.wouldHoldItselfAs(id)) {
-                                Dialog.showNotification(
-                                                "es.prefab.nesting",
-                                                "es.prefab.save_as.cyclic",
-                                                () -> saveAsProject(initial, onFinish))
-                                        .show(getModularUI());
+                            if (!saveTo(type, target)) {
                                 return;
                             }
-                            try {
-                                type.saveProjectToFile(getCurrentProject(), target);
-                                currentProjectFile = target;
-                            } catch (Exception e) {
-                                EntityStudio.LOGGER.error("could not save the prefab {}", target, e);
-                            }
+                            currentProjectFile = target;
                             if (onFinish != null) {
                                 onFinish.run();
                             }
                         })
                 .show(getModularUI());
+    }
+
+    /**
+     * Saved to its file, or Save As for a document without one. Overridden for what LDLib2's does with a save that
+     * throws — swallows it and says it saved: a scene whose terrain the server did not hand over would be closed next,
+     * its blocks gone. A failed save says so, and what was waiting on it — a close — does not go on.
+     */
+    @Override
+    public void saveProject(@Nullable Runnable onFinish, boolean showNotification) {
+        IProject project = getCurrentProject();
+        File file = getCurrentProjectFile();
+        if (project == null || file == null) {
+            super.saveProject(onFinish, showNotification);
+            return;
+        }
+        if (!saveTo(project.getProjectType(), file)) {
+            return;
+        }
+        recordRecentProject();
+        if (!showNotification) {
+            return;
+        }
+        if (onFinish != null) {
+            Dialog.showNotification("ldlib.gui.editor.menu.save", "ldlib.gui.compass.save_success", onFinish)
+                    .show(getModularUI());
+        } else {
+            Dialog.showNotification("ldlib.gui.editor.menu.save_success", 2).show(getModularUI());
+        }
+    }
+
+    /** @return whether it was written; when not, said so */
+    private boolean saveTo(ProjectType type, File file) {
+        try {
+            type.saveProjectToFile(getCurrentProject(), file);
+            return true;
+        } catch (Exception e) {
+            EntityStudio.LOGGER.error("could not save {}", file, e);
+            Dialog.showNotification("es.editor.save_failed", String.valueOf(e.getMessage()), null)
+                    .show(getModularUI());
+            return false;
+        }
     }
 }

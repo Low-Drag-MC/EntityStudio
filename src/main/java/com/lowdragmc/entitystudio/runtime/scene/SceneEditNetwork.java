@@ -1,0 +1,96 @@
+package com.lowdragmc.entitystudio.runtime.scene;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+@EventBusSubscriber(modid = EntityStudio.MODID)
+public final class SceneEditNetwork {
+
+    private SceneEditNetwork() {}
+
+    @SubscribeEvent
+    public static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("1");
+        registrar.playToServer(
+                SceneEditPayloads.Request.TYPE, SceneEditPayloads.Request.STREAM_CODEC, SceneEditNetwork::onRequest);
+        registrar.playToClient(
+                SceneEditPayloads.State.TYPE,
+                SceneEditPayloads.State.STREAM_CODEC,
+                (state, context) -> SceneEditState.receive(state));
+        registrar.playToClient(
+                SceneEditPayloads.Step.TYPE,
+                SceneEditPayloads.Step.STREAM_CODEC,
+                (step, context) -> SceneEditState.step(step));
+    }
+
+    /** Whatever a client sends: anything it should not ask is answered no, never thrown. */
+    private static void onRequest(SceneEditPayloads.Request request, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (!SimulationNetwork.mayUse(player)) {
+            refuse(player, "es.scene.refused.permission", "");
+            return;
+        }
+        try {
+            handle(player, request);
+        } catch (RuntimeException e) {
+            // answered all the same: the editor that asked is put away until it hears back
+            EntityStudio.LOGGER.error("[es] a scene edit request ({}) failed", request.action(), e);
+            refuse(player, "es.scene.refused.failed", "");
+        }
+    }
+
+    private static void handle(ServerPlayer player, SceneEditPayloads.Request request) {
+        switch (request.action()) {
+            case OPEN -> {
+                SceneSettings settings = SceneSettings.read(request.settings());
+                if (Simulations.isSimulating(player)) {
+                    refuse(player, "es.scene.refused.simulating", "");
+                } else if (fits(player, settings)
+                        && SceneEditing.open(
+                                        player,
+                                        request.scene(),
+                                        settings,
+                                        SceneEditing.readTerrain(player.server, request.scene()))
+                                == null) {
+                    refuse(player, "es.scene.refused.travel", "");
+                }
+            }
+            case REOPEN -> {
+                SceneSettings settings = SceneSettings.read(request.settings());
+                if (fits(player, settings) && SceneEditing.reopen(player, settings) == null) {
+                    refuse(player, "es.scene.refused.travel", "");
+                }
+            }
+            case CLOSE -> SceneEditing.close(player);
+            case UNDO -> SceneEditing.undo(player, request.step());
+            case REDO -> SceneEditing.redo(player, request.step());
+        }
+    }
+
+    /** Bounds a level of the background can hold, and saving can read; refused, and false, when not. */
+    private static boolean fits(ServerPlayer player, SceneSettings settings) {
+        if (!SceneSettings.fitsWidth(settings.bounds())) {
+            refuse(player, "es.scene.refused.too_wide", Integer.toString(SceneSettings.MAX_WIDTH));
+            return false;
+        }
+        if (!SceneEditing.fitsHeight(player.server, settings)) {
+            var type = settings.background().type(player.server).value();
+            refuse(player, "es.scene.refused.height", type.minY() + " .. " + (type.minY() + type.height() - 1));
+            return false;
+        }
+        return true;
+    }
+
+    private static void refuse(ServerPlayer player, String key, String arg) {
+        ESPackets.sendTo(player, SceneEditing.state(player).refusing(key, arg));
+    }
+}

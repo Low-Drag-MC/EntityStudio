@@ -1,0 +1,232 @@
+package com.lowdragmc.entitystudio.client.scene;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditPayloads;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
+import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import java.lang.ref.WeakReference;
+import java.util.Objects;
+import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * This client's side of editing a scene in its edit level (doc 65 §10.3): asking for the level, the editor put away for
+ * the trip and brought back to its Game view, the level's history steps handed to the editor, and the scene's bounds
+ * drawn in the level.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+public final class ClientSceneEditing {
+
+    /** The scene whose edit level the player is in, or is going to: its editor hears the level's steps. */
+    private static WeakReference<SceneSession> editing = new WeakReference<>(null);
+    /** The edit level last arrived in, by its dimension; null at home. */
+    @Nullable
+    private static ResourceLocation level;
+
+    private static int seen;
+    /**
+     * Closing asked for this tick, sent at its end — unless a scene is opened before then, as replacing one scene with
+     * another in an editor does: the opening goes from one edit level to the next without a trip home in between.
+     */
+    @Nullable
+    private static WeakReference<SceneSession> closing;
+    /**
+     * Asked into an edit level, not yet answered. Being home on the way does not part the scene from the trip: a server
+     * that leaves one edit level before it makes the next says so in between.
+     */
+    private static boolean travelling;
+
+    private ClientSceneEditing() {}
+
+    /** The editor is single-player only: its scene's files are this machine's, the server reads them too. */
+    public static boolean canRequest() {
+        Minecraft minecraft = Minecraft.getInstance();
+        var connection = minecraft.getConnection();
+        return connection != null
+                && minecraft.player != null
+                && minecraft.hasSingleplayerServer()
+                && connection.hasChannel(SceneEditPayloads.Request.TYPE);
+    }
+
+    /**
+     * The scene in its edit level or on its way there: one at a time, the player being in one place. Not one closing,
+     * as replacing a scene in its editor closes it just before the next opens.
+     */
+    @Nullable
+    public static SceneSession holder() {
+        SceneSession session = editing.get();
+        return session == null || session.isClosed() ? null : session;
+    }
+
+    public static boolean requestOpen(SceneSession session, Optional<ResourceLocation> scene, SceneSettings settings) {
+        if (!canRequest()) {
+            return false;
+        }
+        closing = null;
+        editing = new WeakReference<>(session);
+        travelling = true;
+        ClientSimulation.parkForTrip(session.editor);
+        PacketDistributor.sendToServer(SceneEditPayloads.Request.open(scene, settings));
+        return true;
+    }
+
+    /** The edit level made again for new settings: a new background, the scene carried over. */
+    public static boolean requestReopen(SceneSession session, SceneSettings settings) {
+        if (!canRequest() || editing.get() != session) {
+            return false;
+        }
+        travelling = true;
+        ClientSimulation.parkForTrip(session.editor);
+        PacketDistributor.sendToServer(SceneEditPayloads.Request.reopen(settings));
+        return true;
+    }
+
+    public static void requestClose(SceneSession session) {
+        if (editing.get() == session) {
+            closing = new WeakReference<>(session);
+        }
+    }
+
+    public static void undo(int step) {
+        if (canRequest()) {
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.undo(step));
+        }
+    }
+
+    public static void redo(int step) {
+        if (canRequest()) {
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.redo(step));
+        }
+    }
+
+    /** The session whose edit level the player is in, or null. */
+    @Nullable
+    public static SceneSession editing() {
+        return level == null ? null : editing.get();
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        WeakReference<SceneSession> asked = closing;
+        closing = null;
+        if (asked != null && SceneEditState.editing() && canRequest()) {
+            SceneSession session = asked.get();
+            ClientSimulation.parkForTrip(session == null ? ESEditor.current() : session.editor);
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.close());
+        }
+        int now = SceneEditState.generation();
+        if (now != seen) {
+            seen = now;
+            onState(SceneEditState.last());
+        }
+        SceneSession session = editing.get();
+        for (SceneEditPayloads.Step step : SceneEditState.takeSteps()) {
+            if (session != null && level != null) {
+                session.stepMade(step);
+            }
+        }
+    }
+
+    private static void onState(SceneEditPayloads.State state) {
+        SceneSession session = editing.get();
+        if (state.refused()) {
+            // no trip made: the editor back where the player still is, the old edit level when a reopen was refused
+            travelling = false;
+            ClientSimulation.cameHome();
+            if (!state.editing()) {
+                editing = new WeakReference<>(null);
+            }
+            if (session != null) {
+                session.refused();
+            }
+            refused(session, state);
+            return;
+        }
+        if (state.editing()) {
+            ResourceLocation now = state.level().orElse(null);
+            travelling = false;
+            if (!Objects.equals(now, level)) {
+                level = now;
+                ClientSimulation.arrived(session == null ? null : session.editor);
+                if (session != null) {
+                    session.arrived();
+                }
+            }
+            if (session != null) {
+                session.revisionIs(state.revision());
+            }
+        } else if (level != null) {
+            level = null;
+            if (!travelling) {
+                ClientSimulation.cameHome();
+                editing = new WeakReference<>(null);
+            }
+        }
+    }
+
+    private static void refused(@Nullable SceneSession session, SceneEditPayloads.State state) {
+        Component why = Component.translatable(state.refusal(), state.refusalArg());
+        ESEditor editor = session == null ? null : session.editor;
+        if (editor != null && editor.isOnScreen() && editor.getModularUI() != null) {
+            Dialog.showNotification("es.scene.title", why.getString(), null).show(editor.getModularUI());
+        } else if (Minecraft.getInstance().player != null) {
+            Minecraft.getInstance().player.displayClientMessage(why, false);
+        }
+    }
+
+    /** The scene's bounds, drawn in its edit level: what is inside is the scene. */
+    @SubscribeEvent
+    public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES
+                || event.getCamera() != minecraft.gameRenderer.getMainCamera()
+                || minecraft.level == null
+                || level == null
+                || !minecraft.level.dimension().location().equals(level)) {
+            return;
+        }
+        SceneSession session = editing.get();
+        if (session == null || !session.showsBounds()) {
+            return;
+        }
+        BoundingBox bounds = session.project.settings().bounds();
+        Vec3 camera = event.getCamera().getPosition();
+        AABB box = AABB.of(bounds).move(camera.reverse());
+        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+        // vanilla's own pending lines go out first, as they would have without us
+        buffers.endBatch(RenderType.lines());
+        LevelRenderer.renderLineBox(
+                event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, 0.3f, 0.85f, 1f, 1f);
+        buffers.endBatch(RenderType.lines());
+    }
+
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        SceneEditState.forget();
+        seen = SceneEditState.generation();
+        editing = new WeakReference<>(null);
+        closing = null;
+        travelling = false;
+        level = null;
+    }
+}

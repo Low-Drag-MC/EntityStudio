@@ -29,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.preload.BuiltinPreloads;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.scene.SceneRegistries;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.member.BuiltInMemberTargets;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
@@ -59,6 +60,7 @@ public class EntityStudio {
         ESAccessors.registerAll();
         ESEntities.register(modEventBus);
         ESAttachments.register(modEventBus);
+        SceneRegistries.register(modEventBus);
         modEventBus.addListener(BodyProfiles::register);
         modEventBus.addListener(
                 FMLCommonSetupEvent.class,

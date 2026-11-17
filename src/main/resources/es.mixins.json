@@ -20,6 +20,7 @@
     "LivingEntityDamageContainerMixin",
     "LivingEntityInvoker",
     "LevelChunkNavMixin",
+    "LevelChunkSandboxMixin",
     "LivingEntityMixin",
     "MinecraftServerAccessor",
     "PersistentEntitySectionManagerAccessor",

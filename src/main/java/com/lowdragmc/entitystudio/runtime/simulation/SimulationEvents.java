@@ -43,7 +43,7 @@ public final class SimulationEvents {
     @SubscribeEvent
     public static void onTravel(EntityTravelToDimensionEvent event) {
         Entity entity = event.getEntity();
-        if (Simulations.isMoving(entity)) {
+        if (PlayerTrips.isMoving(entity)) {
             return;
         }
         var server = entity.getServer();

@@ -1,0 +1,179 @@
+package com.lowdragmc.entitystudio.runtime.scene;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import io.netty.buffer.ByteBuf;
+import java.util.Optional;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+
+/** The editor asking for a scene's edit level, and the server saying where it stands (doc 65 §10.3). */
+public final class SceneEditPayloads {
+
+    private SceneEditPayloads() {}
+
+    public enum Action {
+        /** Into an edit level made of the scene's file (or of nothing, for a scene never saved) and these settings. */
+        OPEN,
+        CLOSE,
+        /** A new edit level for new settings (a background), made of what the current one has inside the bounds. */
+        REOPEN,
+        UNDO,
+        REDO;
+
+        public static final StreamCodec<ByteBuf, Action> STREAM_CODEC =
+                ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
+    }
+
+    /**
+     * @param settings {@link SceneSettings#write}, for {@link Action#OPEN} and {@link Action#REOPEN}
+     * @param step     a history step's id, for {@link Action#UNDO} and {@link Action#REDO}
+     */
+    public record Request(Action action, Optional<ResourceLocation> scene, CompoundTag settings, int step)
+            implements CustomPacketPayload {
+
+        public static final Type<Request> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "scene_edit_request"));
+
+        public static final StreamCodec<ByteBuf, Request> STREAM_CODEC = StreamCodec.composite(
+                Action.STREAM_CODEC,
+                Request::action,
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+                Request::scene,
+                ByteBufCodecs.COMPOUND_TAG,
+                Request::settings,
+                ByteBufCodecs.VAR_INT,
+                Request::step,
+                Request::new);
+
+        public static Request open(Optional<ResourceLocation> scene, SceneSettings settings) {
+            return new Request(Action.OPEN, scene, settings.write(), 0);
+        }
+
+        public static Request reopen(SceneSettings settings) {
+            return new Request(Action.REOPEN, Optional.empty(), settings.write(), 0);
+        }
+
+        public static Request close() {
+            return new Request(Action.CLOSE, Optional.empty(), new CompoundTag(), 0);
+        }
+
+        public static Request undo(int step) {
+            return new Request(Action.UNDO, Optional.empty(), new CompoundTag(), step);
+        }
+
+        public static Request redo(int step) {
+            return new Request(Action.REDO, Optional.empty(), new CompoundTag(), step);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * @param level    the edit level's dimension, while editing
+     * @param revision how many times its blocks have changed: the editor's terrain is unsaved while this is not what it
+     *                 was at the last save
+     * @param refusal  a translation key, empty unless the last request was refused
+     */
+    public record State(
+            boolean editing,
+            Optional<ResourceLocation> scene,
+            Optional<ResourceLocation> level,
+            int revision,
+            String refusal,
+            String refusalArg)
+            implements CustomPacketPayload {
+
+        public static final State IDLE = new State(false, Optional.empty(), Optional.empty(), 0, "", "");
+
+        public static final Type<State> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "scene_edit_state"));
+
+        public static final StreamCodec<ByteBuf, State> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL,
+                State::editing,
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+                State::scene,
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+                State::level,
+                ByteBufCodecs.VAR_INT,
+                State::revision,
+                ByteBufCodecs.STRING_UTF8,
+                State::refusal,
+                ByteBufCodecs.STRING_UTF8,
+                State::refusalArg,
+                State::new);
+
+        public boolean refused() {
+            return !refusal.isEmpty();
+        }
+
+        public State refusing(String key, String arg) {
+            return new State(editing, scene, level, revision, key, arg);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * A history step made in the edit level, for the editor's History.
+     *
+     * @param label    a translation key, with {@code labelArg} — a block's description id, or a count
+     * @param revision the level's, with this step made
+     */
+    public record Step(int id, int revision, String label, String labelArg) implements CustomPacketPayload {
+
+        public static final Type<Step> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "scene_edit_step"));
+
+        public static final StreamCodec<ByteBuf, Step> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT,
+                Step::id,
+                ByteBufCodecs.VAR_INT,
+                Step::revision,
+                ByteBufCodecs.STRING_UTF8,
+                Step::label,
+                ByteBufCodecs.STRING_UTF8,
+                Step::labelArg,
+                Step::new);
+
+        /** Named for what it did: one block placed or broken, or how many changed. */
+        static Step of(SceneEditHistory.Step step, int revision) {
+            if (step.changes().size() == 1) {
+                var change = step.changes().getFirst();
+                if (change.before().isAir()) {
+                    return new Step(
+                            step.id(),
+                            revision,
+                            "es.scene.history.place",
+                            change.after().getBlock().getDescriptionId());
+                }
+                if (change.after().isAir()) {
+                    return new Step(
+                            step.id(),
+                            revision,
+                            "es.scene.history.break",
+                            change.before().getBlock().getDescriptionId());
+                }
+            }
+            return new Step(
+                    step.id(),
+                    revision,
+                    "es.scene.history.blocks",
+                    Integer.toString(step.changes().size()));
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+}

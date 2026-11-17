@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
 import com.lowdragmc.entitystudio.runtime.collision.BodyState;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditSnapshot;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationSnapshot;
 import com.mojang.serialization.Codec;
 import java.util.function.Supplier;
@@ -99,6 +100,13 @@ public final class ESAttachments {
     public static final Supplier<AttachmentType<SimulationSnapshot>> SIMULATION =
             TYPES.register("simulation", () -> AttachmentType.builder(() -> SimulationSnapshot.NONE)
                     .serialize(SimulationSnapshot.CODEC, snapshot -> !snapshot.isNone())
+                    .copyOnDeath()
+                    .build());
+
+    /** The same for a player editing a scene in its edit level (doc 65 §10.3). */
+    public static final Supplier<AttachmentType<SceneEditSnapshot>> SCENE_EDIT =
+            TYPES.register("scene_edit", () -> AttachmentType.builder(() -> SceneEditSnapshot.NONE)
+                    .serialize(SceneEditSnapshot.CODEC, snapshot -> !snapshot.isNone())
                     .copyOnDeath()
                     .build());
 

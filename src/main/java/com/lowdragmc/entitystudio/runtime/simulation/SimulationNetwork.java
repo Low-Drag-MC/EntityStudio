@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -117,6 +118,8 @@ public final class SimulationNetwork {
                             player,
                             "es.simulation.refused.prefab",
                             request.prefab().toString());
+                } else if (SceneEditing.isEditing(player)) {
+                    refuse(player, "es.simulation.refused.editing_scene", "");
                 } else if (Simulations.start(player, request.prefab(), request.mode(), request.stage()) == null) {
                     refuse(player, "es.simulation.refused.travel", "");
                 }

@@ -1,0 +1,59 @@
+package com.lowdragmc.entitystudio.runtime.scene;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+
+/**
+ * What a scene is besides its blocks and objects (doc 65 §5.4).
+ *
+ * @param bounds  the scene's extent in edit space: what is inside is the scene, what is outside is {@link #background}
+ * @param dayTime the time of day the frozen edit level shows
+ */
+public record SceneSettings(SceneBackground background, BoundingBox bounds, long dayTime) {
+
+    /** On the superflat floor, the grass included, at noon. */
+    public static final SceneSettings DEFAULT = new SceneSettings(
+            SceneBackground.FLAT,
+            new BoundingBox(-16, SceneBackground.FLAT_SURFACE_Y, -16, 15, SceneBackground.FLAT_SURFACE_Y + 31, 15),
+            6000);
+
+    /**
+     * The widest the bounds may be across, in blocks: saving reads — and so loads or generates — every chunk inside
+     * them, on the server's thread, so a mistyped corner thousands of blocks out would stall it for minutes. 32 chunks a
+     * side reads in a few seconds.
+     */
+    public static final int MAX_WIDTH = 512;
+
+    public static final Codec<SceneSettings> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                    SceneBackground.CODEC
+                            .optionalFieldOf("background", SceneBackground.FLAT)
+                            .forGetter(SceneSettings::background),
+                    BoundingBox.CODEC.fieldOf("bounds").forGetter(SceneSettings::bounds),
+                    Codec.LONG.optionalFieldOf("day_time", 6000L).forGetter(SceneSettings::dayTime))
+            .apply(instance, SceneSettings::new));
+
+    /** Whether {@code bounds} are no wider than {@link #MAX_WIDTH} either way across. */
+    public static boolean fitsWidth(BoundingBox bounds) {
+        return bounds.getXSpan() <= MAX_WIDTH && bounds.getZSpan() <= MAX_WIDTH;
+    }
+
+    public SceneSettings withBounds(BoundingBox bounds) {
+        return new SceneSettings(background, bounds, dayTime);
+    }
+
+    public SceneSettings withBackground(SceneBackground background) {
+        return new SceneSettings(background, bounds, dayTime);
+    }
+
+    public CompoundTag write() {
+        return (CompoundTag) CODEC.encodeStart(NbtOps.INSTANCE, this).getOrThrow();
+    }
+
+    /** What {@link #write} wrote; {@link #DEFAULT} for what cannot be read. */
+    public static SceneSettings read(CompoundTag tag) {
+        return CODEC.parse(NbtOps.INSTANCE, tag).result().orElse(DEFAULT);
+    }
+}

@@ -41,7 +41,7 @@ public enum SimulationStage implements StringRepresentable {
                     .getHolderOrThrow(BuiltinDimensionTypes.OVERWORLD);
             // the overworld type's floor is -64, and four layers stand on it
             return new SandboxSetup(
-                    this,
+                    SandboxPurpose.SIMULATION,
                     overworldType,
                     new FlatLevelSource(settings),
                     null,
@@ -65,7 +65,7 @@ public enum SimulationStage implements StringRepresentable {
                 throw new IllegalStateException("a copy of the world is made from outside the sandboxes");
             }
             return new SandboxSetup(
-                    this,
+                    SandboxPurpose.SIMULATION,
                     source.dimensionTypeRegistration(),
                     source.getChunkSource().getGenerator(),
                     source,

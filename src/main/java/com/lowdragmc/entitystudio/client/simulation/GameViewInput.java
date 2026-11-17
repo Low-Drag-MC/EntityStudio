@@ -241,7 +241,7 @@ public final class GameViewInput {
         UIElement view = capturedBy.get();
         if (view != null
                 && (!minecraft.isWindowActive()
-                        || !SimulationState.active()
+                        || !ClientSimulation.inSandbox()
                         || view.getModularUI() == null
                         || view.getModularUI().getScreen() != minecraft.screen)) {
             release();

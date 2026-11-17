@@ -8,13 +8,13 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a stage makes a sandbox of.
+ * What a sandbox is made of: a simulation's stage, or a scene's edit level.
  *
- * @param source the level a copy reads its chunks and entities from, or null for a stage of its own
- * @param flat   a superflat sky: its horizon is the world's floor, so a stage near the bottom does not look like a cave
+ * @param source the level a copy reads its chunks and entities from, or null for a sandbox of its own
+ * @param flat   a superflat sky: its horizon is the world's floor, so a floor near the bottom does not look like a cave
  */
-record SandboxSetup(
-        SimulationStage stage,
+public record SandboxSetup(
+        SandboxPurpose purpose,
         Holder<DimensionType> type,
         ChunkGenerator generator,
         @Nullable ServerLevel source,

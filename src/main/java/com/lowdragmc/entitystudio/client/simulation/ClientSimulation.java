@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -207,6 +208,37 @@ public final class ClientSimulation {
         }
     }
 
+    /**
+     * The editor of a world entered that is not a simulation — a scene's edit level (doc 65 §10.3), or the simulation's:
+     * where the editor shows the Game view, and a screen the game opens over it puts it away rather than closing it.
+     */
+    public static boolean inSandbox() {
+        return SimulationState.active() || SceneEditState.editing();
+    }
+
+    /** {@code editor} taking its player on a trip of its own: put away before the trip's screens can close it. */
+    public static void parkForTrip(@Nullable ESEditor editor) {
+        putAway(editor);
+    }
+
+    /** The trip made: the editor back once the game shows no screen, showing the Game view. */
+    public static void arrived(@Nullable ESEditor editor) {
+        EditorWindow window = editor == null ? null : editor.getWindow();
+        if (window != null && window.isInOsWindow()) {
+            editor.showGameView(true);
+        } else if (parked.get() != null) {
+            returnWhenClear = true;
+        }
+    }
+
+    /** The trip home made, or refused: the editor back now. @return it, or null when none was put away */
+    @Nullable
+    public static ESEditor cameHome() {
+        returnWhenClear = false;
+        deferred = null;
+        return bringBack();
+    }
+
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         int now = SimulationState.generation();
@@ -337,7 +369,7 @@ public final class ClientSimulation {
     @SubscribeEvent
     public static void onScreenOpening(ScreenEvent.Opening event) {
         Screen current = event.getCurrentScreen();
-        if (parking || current == null || !SimulationState.active()) {
+        if (parking || current == null || !inSandbox()) {
             return;
         }
         // the editor's own screen only: one in a window of its own has none
@@ -445,7 +477,7 @@ public final class ClientSimulation {
     /** The editor showing a simulation is put away, not closed by the screen the game leaves on. */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        if (SimulationState.active()) {
+        if (inSandbox()) {
             putAway(ESEditor.current());
         }
         FreeCamera.exit();

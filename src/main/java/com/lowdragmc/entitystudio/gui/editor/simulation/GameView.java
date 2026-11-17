@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
@@ -121,6 +122,7 @@ public final class GameView extends View {
     private final Button resume;
     private final Button step;
     private final SimulationControls controls;
+    private final Button play;
     private final QuickTools quickTools = new QuickTools();
     private final GameGizmo gizmo = new GameGizmo();
     /** {@code u, v} of the picture, from its top left. */
@@ -138,7 +140,7 @@ public final class GameView extends View {
         /** The view in front of its pane, and the editor on screen: a tab behind another hides the view, not the frame. */
         @Override
         public boolean takesInputBack() {
-            if (!SimulationState.active()
+            if (!ClientSimulation.inSandbox()
                     || editMode.isOn()
                     || !editor.isOnScreen()
                     || editor.getWindow() == null
@@ -160,6 +162,7 @@ public final class GameView extends View {
 
     private int placingTicks;
     private int shownFor = -1;
+    private int shownSceneFor = -1;
     private boolean shownCaptured;
     private boolean shownEditing;
     private boolean shownFlying;
@@ -230,10 +233,8 @@ public final class GameView extends View {
         quickTools.setDisplay(false);
         UIElement left = side(controls, quickTools);
         left.setId(ID + "_left");
-        UIElement bar = bar(
-                left,
-                PlayButton.create(editor, "es_game_play"),
-                side(pause, resume, step, space, editMode, fullscreen));
+        play = PlayButton.create(editor, "es_game_play");
+        UIElement bar = bar(left, play, side(pause, resume, step, space, editMode, fullscreen));
 
         frame = new UIElement() {
             @Override
@@ -287,7 +288,7 @@ public final class GameView extends View {
                     pick(e.x, e.y);
                 }
                 e.stopPropagation();
-            } else if (SimulationState.active()
+            } else if (ClientSimulation.inSandbox()
                     && editor.getWindow() != null
                     && !editor.getWindow().isInOsWindow()) {
                 GameViewInput.capture(frame, owner);
@@ -546,7 +547,7 @@ public final class GameView extends View {
     }
 
     public boolean toggleEditMode() {
-        if (!SimulationState.active()) {
+        if (!ClientSimulation.inSandbox()) {
             return false;
         }
         editMode.setOn(!editMode.isOn(), true);
@@ -601,7 +602,7 @@ public final class GameView extends View {
         if (on) {
             GameViewInput.release();
             // the game window given back its camera when the editor's own window is minimised: played there then
-            FreeCamera.enter(() -> editMode.isOn() && SimulationState.active() && editor.isShown());
+            FreeCamera.enter(() -> editMode.isOn() && ClientSimulation.inSandbox() && editor.isShown());
         } else {
             gizmo.release();
             sendMoves();
@@ -895,8 +896,11 @@ public final class GameView extends View {
         toolBar.setDisplay(editing);
         mirrorTools();
         boolean running = SimulationState.active();
-        editMode.setActive(running);
-        controls.setDisplay(!running);
+        boolean scene = !running && SceneEditState.editing();
+        editMode.setActive(running || scene);
+        // Play and what it starts: not a thing while a scene is edited, which Play cannot leave yet (doc 65 §10.3)
+        controls.setDisplay(!running && !scene);
+        play.setDisplay(!scene);
         // the server's own, in this process: not a server elsewhere's
         quickTools.setDisplay(running && Minecraft.getInstance().hasSingleplayerServer());
         if (running) {
@@ -905,6 +909,7 @@ public final class GameView extends View {
             quickTools.letGo();
         }
         if (shownFor == SimulationState.generation()
+                && shownSceneFor == SceneEditState.generation()
                 && shownCaptured == captured
                 && shownEditing == editing
                 && shownFlying == flying
@@ -914,6 +919,7 @@ public final class GameView extends View {
             return;
         }
         shownFor = SimulationState.generation();
+        shownSceneFor = SceneEditState.generation();
         shownCaptured = captured;
         shownEditing = editing;
         shownFlying = flying;
@@ -926,23 +932,34 @@ public final class GameView extends View {
         step.setDisplay(paused);
         // Esc gives the input back whatever the keymap says, so it is never lost
         String releaseKey = release.isBound() ? release.toDisplayString() : "Esc";
+        boolean inWorld = state.active() || SceneEditState.editing();
         status.setText(
                 captured
                         ? Component.translatable("es.simulation.game.captured", releaseKey)
-                        : state.active() && editing && flying
+                        : inWorld && editing && flying
                                 ? Component.translatable("es.simulation.game.flying", "%.1f".formatted(speed))
-                                : state.active() && editing
+                                : inWorld && editing
                                         ? Component.translatable("es.simulation.game.selecting")
-                                        : paused
-                                                ? Component.translatable("es.simulation.game.paused")
-                                                : state.active()
-                                                        ? Component.translatable(
-                                                                "es.simulation.game.running",
-                                                                state.prefab().toString(),
-                                                                Component.translatable(state.mode()
-                                                                        .translationKey()),
-                                                                Component.translatable(state.stage()
-                                                                        .translationKey()))
-                                                        : Component.translatable("es.simulation.game.idle"));
+                                        : !state.active() && SceneEditState.editing()
+                                                ? Component.translatable(
+                                                        "es.scene.game.editing",
+                                                        SceneEditState.last()
+                                                                .scene()
+                                                                .map(ResourceLocation::toString)
+                                                                .orElseGet(
+                                                                        () -> Component.translatable("es.scene.unsaved")
+                                                                                .getString()))
+                                                : paused
+                                                        ? Component.translatable("es.simulation.game.paused")
+                                                        : state.active()
+                                                                ? Component.translatable(
+                                                                        "es.simulation.game.running",
+                                                                        state.prefab()
+                                                                                .toString(),
+                                                                        Component.translatable(state.mode()
+                                                                                .translationKey()),
+                                                                        Component.translatable(state.stage()
+                                                                                .translationKey()))
+                                                                : Component.translatable("es.simulation.game.idle"));
     }
 }

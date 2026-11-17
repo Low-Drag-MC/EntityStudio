@@ -95,12 +95,16 @@ public class ESPrefabProject implements IProject {
         return resources;
     }
 
+    /** Asked on first use rather than in the constructor, so an override can read its own fields. */
+    protected Resources createResources() {
+        return standardResources();
+    }
+
     /**
      * The asset types the Resources panel lists and how it groups them, in the order a fresh strip shows them — a group's
-     * tab stands where its first type is. Asked on first use rather than in the constructor, so an override can read its
-     * own fields.
+     * tab stands where its first type is. Every EntityStudio document's: a scene's lists what a prefab's does.
      */
-    protected Resources createResources() {
+    public static Resources standardResources() {
         Resources.Builder shown = Resources.builder()
                 .add(
                         SourceModelResource.INSTANCE,
