@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import net.minecraft.server.level.ServerPlayer;
@@ -76,6 +77,18 @@ public final class SceneEditNetwork {
                                         recoveryKey,
                                         kept != null)
                                 == null) {
+                    refuse(player, "es.scene.refused.travel", "");
+                }
+            }
+            case OPEN_FROM_WORLD -> {
+                SceneSettings settings = SceneSettings.read(request.settings());
+                String recoveryKey = SceneRecovery.checkKey(request.recoveryKey());
+                if (Simulations.isSimulating(player)) {
+                    refuse(player, "es.scene.refused.simulating", "");
+                } else if (SceneEditing.isEditing(player) || player.level() instanceof SandboxLevel) {
+                    refuse(player, "es.scene.refused.from_world", "");
+                } else if (fits(player, settings)
+                        && SceneEditing.openFromWorld(player, settings, recoveryKey) == null) {
                     refuse(player, "es.scene.refused.travel", "");
                 }
             }

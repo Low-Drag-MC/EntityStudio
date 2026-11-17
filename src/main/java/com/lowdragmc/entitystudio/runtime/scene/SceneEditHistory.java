@@ -4,12 +4,16 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -21,6 +25,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -37,6 +42,12 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
 
     /** Steps kept; an older one asked for is gone, and its Undo does nothing. */
     static final int KEPT = 1000;
+
+    /**
+     * Block changes kept, all steps together: a large paste is one step of a million changes, and a few pasted and
+     * undone again would fill the memory. Past it the oldest steps go, as past {@link #KEPT}.
+     */
+    static final int KEPT_CHANGES = 2_000_000;
 
     private static final int APPLY = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 
@@ -56,7 +67,10 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
      */
     record ObjectChange(UUID id, @Nullable CompoundTag before, @Nullable CompoundTag after, String name) {}
 
-    record Step(int id, List<Change> changes, List<ObjectChange> objects) {}
+    /** What a step is called when what made it says so: a paste is one, whatever it changed. */
+    record Label(String key, String arg) {}
+
+    record Step(int id, List<Change> changes, List<ObjectChange> objects, @Nullable Label label) {}
 
     private final SandboxLevel level;
     private final SceneObjects objects;
@@ -69,15 +83,16 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
      */
     private final Map<UUID, Entity> entities = new HashMap<>();
 
-    private final LinkedHashMap<Integer, Step> steps = new LinkedHashMap<>() {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Integer, Step> eldest) {
-            return size() > KEPT;
-        }
-    };
+    private final LinkedHashMap<Integer, Step> steps = new LinkedHashMap<>();
+    /** The block changes {@link #steps} hold. */
+    private long keptChanges;
+
     private int nextId = 1;
     /** Putting a step back: not a change of its own. */
     private boolean applying;
+    /** What this tick's step is called, when what made it said. */
+    @Nullable
+    private Label label;
     /** Counts every step and every undo and redo, so the editor knows its scene was changed since a save. */
     private int revision;
 
@@ -93,6 +108,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         pendingObjects.clear();
         entities.clear();
         steps.clear();
+        keptChanges = 0;
     }
 
     int revision() {
@@ -120,6 +136,19 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     }
 
     /**
+     * {@code entity} come into the level with its chunk, which the scene does not have: there all along — in a copy of a
+     * world, the world's — and one of the objects from now on, as it is. Not a step.
+     */
+    void objectLoaded(Entity entity) {
+        if (!applying && SceneObjects.isObject(entity) && objects.get(entity.getUUID()) == null) {
+            CompoundTag save = SceneObjects.save(entity);
+            if (save != null) {
+                objects.put(entity.getUUID(), save);
+            }
+        }
+    }
+
+    /**
      * {@code entity} just taken out for good: noted if it is one of the objects. A rider is not — it was part of what it
      * rode, which whoever took it out noted, and has been let off it by now.
      */
@@ -141,8 +170,15 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     }
 
+    /** This tick's step called {@code key} of {@code arg} in the History, whatever it changes. */
+    void label(String key, String arg) {
+        label = new Label(key, arg);
+    }
+
     /** What changed since the last call, as a step for {@code owner}'s editor; nothing for no net change. */
     void flush(@Nullable ServerPlayer owner) {
+        Label called = label;
+        label = null;
         if (pending.isEmpty() && pendingObjects.isEmpty()) {
             return;
         }
@@ -178,11 +214,47 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         if (changes.isEmpty() && objectChanges.isEmpty()) {
             return;
         }
-        Step step = new Step(nextId++, changes, objectChanges);
+        Step step = new Step(nextId++, changes, objectChanges, called);
         steps.put(step.id(), step);
+        keptChanges += changes.size();
+        forgetOldest();
         revision++;
         if (owner != null) {
             ESPackets.sendTo(owner, SceneEditPayloads.Step.of(level.dimension().location(), step, revision));
+        }
+    }
+
+    /** The oldest steps let go of while more are kept than {@link #KEPT}, or more block changes than {@link #KEPT_CHANGES}. */
+    private void forgetOldest() {
+        Iterator<Step> oldest = steps.values().iterator();
+        while ((steps.size() > KEPT || keptChanges > KEPT_CHANGES) && steps.size() > 1 && oldest.hasNext()) {
+            keptChanges -= oldest.next().changes().size();
+            oldest.remove();
+        }
+    }
+
+    /** The block entities inside {@code box}, those still to be built too. Loads the chunks it reaches. */
+    Set<BlockPos> blockEntitiesIn(BoundingBox box) {
+        Set<BlockPos> found = new HashSet<>();
+        SceneClips.columns(box).forEach(column -> {
+            for (BlockPos pos : level.getChunk(column.x, column.z).getBlockEntitiesPos()) {
+                if (box.isInside(pos)) {
+                    found.add(pos.immutable());
+                }
+            }
+        });
+        return found;
+    }
+
+    /**
+     * The blocks at {@code positions} noted as they are, block entities and all, and their containers emptied: about to
+     * be built over — placing a structure empties a container before this sees it, and a block put over one spills it.
+     */
+    void keepAndEmpty(Collection<BlockPos> positions) {
+        for (BlockPos pos : positions) {
+            BlockEntity entity = level.getBlockEntity(pos);
+            changing(pos, level.getBlockState(pos), entity == null ? null : entity.saveWithId(level.registryAccess()));
+            Clearable.tryClear(entity);
         }
     }
 

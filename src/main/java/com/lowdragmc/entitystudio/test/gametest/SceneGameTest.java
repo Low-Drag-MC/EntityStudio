@@ -5,6 +5,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
+import com.lowdragmc.entitystudio.runtime.scene.SceneClips;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
@@ -24,12 +26,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -43,15 +52,23 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
@@ -1067,5 +1084,552 @@ public final class SceneGameTest {
         return riding != null
                 && riding.getVehicle() != null
                 && riding.getVehicle().getUUID().equals(pig);
+    }
+
+    // ---- imports (doc 65 §10.10)
+
+    private static ListTag ints(int x, int y, int z) {
+        ListTag list = new ListTag();
+        list.add(IntTag.valueOf(x));
+        list.add(IntTag.valueOf(y));
+        list.add(IntTag.valueOf(z));
+        return list;
+    }
+
+    /**
+     * Two by one by two, in vanilla's structure NBT: stone at (0, 0, 0), stairs facing north at (1, 0, 0), a chest
+     * facing north with two diamonds at (0, 0, 1), air at (1, 0, 1) — and a pig standing in the air.
+     */
+    private static CompoundTag twoByTwo() {
+        CompoundTag structure = new CompoundTag();
+        NbtUtils.addCurrentDataVersion(structure);
+        structure.put("size", ints(2, 1, 2));
+        ListTag palette = new ListTag();
+        palette.add(NbtUtils.writeBlockState(Blocks.STONE.defaultBlockState()));
+        palette.add(NbtUtils.writeBlockState(Blocks.OAK_STAIRS.defaultBlockState()));
+        palette.add(NbtUtils.writeBlockState(Blocks.CHEST.defaultBlockState()));
+        palette.add(NbtUtils.writeBlockState(Blocks.AIR.defaultBlockState()));
+        structure.put("palette", palette);
+        ListTag blocks = new ListTag();
+        int[][] cells = {{0, 0, 0, 0}, {1, 0, 0, 1}, {0, 0, 1, 2}, {1, 0, 1, 3}};
+        for (int[] cell : cells) {
+            CompoundTag block = new CompoundTag();
+            block.put("pos", ints(cell[0], cell[1], cell[2]));
+            block.putInt("state", cell[3]);
+            if (cell[3] == 2) {
+                CompoundTag chest = new CompoundTag();
+                chest.putString("id", "minecraft:chest");
+                ListTag items = new ListTag();
+                CompoundTag diamonds = new CompoundTag();
+                diamonds.putByte("Slot", (byte) 0);
+                diamonds.putString("id", "minecraft:diamond");
+                diamonds.putInt("count", 2);
+                items.add(diamonds);
+                chest.put("Items", items);
+                block.put("nbt", chest);
+            }
+            blocks.add(block);
+        }
+        structure.put("blocks", blocks);
+        CompoundTag pig = new CompoundTag();
+        ListTag pos = new ListTag();
+        pos.add(DoubleTag.valueOf(1.5));
+        pos.add(DoubleTag.valueOf(0));
+        pos.add(DoubleTag.valueOf(1.5));
+        pig.put("pos", pos);
+        pig.put("blockPos", ints(1, 0, 1));
+        CompoundTag pigSave = new CompoundTag();
+        pigSave.putString("id", "minecraft:pig");
+        pig.put("nbt", pigSave);
+        ListTag entities = new ListTag();
+        entities.add(pig);
+        structure.put("entities", entities);
+        return structure;
+    }
+
+    private static SceneClip twoByTwoClip(GameTestHelper helper) {
+        return new SceneClip(
+                "two_by_two",
+                helper.getLevel().getServer().getStructureManager().readStructure(twoByTwo()),
+                false);
+    }
+
+    @Nullable
+    private static Pig pigNear(ServerLevel level, Vec3 at) {
+        List<Pig> pigs = level.getEntitiesOfClass(Pig.class, AABB.ofSize(at, 0.5, 2, 0.5));
+        return pigs.isEmpty() ? null : pigs.getFirst();
+    }
+
+    /**
+     * A clip pasted turned a quarter clockwise, the box it fills starting where asked: each block where the turn takes
+     * it and turned with it, the chest's contents with it, its pig a new object — all one step that undoes and redoes.
+     * Pasted again without its air, the blocks where it has air stay.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aClipIsPastedTurnedAsOneStep(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        int y = SceneBackground.FLAT_SURFACE_Y + 1;
+        SceneClip clip = twoByTwoClip(helper);
+        // a quarter clockwise takes (x, z) to (-z, x): the box from (-1, 0) to (0, 1), its smallest corner put at (2,
+        // 2)
+        BlockPos stone = new BlockPos(3, y, 2);
+        BlockPos stairs = new BlockPos(3, y, 3);
+        BlockPos chest = new BlockPos(2, y, 2);
+        BlockPos air = new BlockPos(2, y, 3);
+        Vec3 pigAt = new Vec3(2.5, y, 3.5);
+        // pasted again at (-6, -6), without its air: glass where the clip has air
+        BlockPos glass = new BlockPos(-6, y, -5);
+        // the glass is step 1, the paste step 2
+        int pasteStep = 2;
+        int[] revision = new int[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    level.setBlockAndUpdate(air, Blocks.GLASS.defaultBlockState());
+                    level.setBlockAndUpdate(glass, Blocks.GLASS.defaultBlockState());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    revision[0] = SceneEditing.revision(player);
+                    assertTrue(
+                            helper,
+                            "pasted",
+                            SceneEditing.paste(
+                                            player,
+                                            clip,
+                                            new BlockPos(2, y, 2),
+                                            Rotation.CLOCKWISE_90,
+                                            Mirror.NONE,
+                                            true,
+                                            true)
+                                    == null);
+                    assertEq(
+                            helper,
+                            "stone",
+                            Blocks.STONE,
+                            level.getBlockState(stone).getBlock());
+                    assertEq(
+                            helper,
+                            "the stairs turned with it",
+                            Direction.EAST,
+                            level.getBlockState(stairs).getValue(StairBlock.FACING));
+                    assertEq(
+                            helper,
+                            "the chest turned with it",
+                            Direction.EAST,
+                            level.getBlockState(chest).getValue(ChestBlock.FACING));
+                    assertTrue(
+                            helper,
+                            "its diamonds in it",
+                            level.getBlockEntity(chest) instanceof ChestBlockEntity box
+                                    && box.getItem(0).is(Items.DIAMOND)
+                                    && box.getItem(0).getCount() == 2);
+                    assertTrue(helper, "its air too", level.getBlockState(air).isAir());
+                })
+                .thenIdle(1)
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "its pig where the turn takes it", pigNear(level, pigAt) != null))
+                .thenExecute(() -> {
+                    assertEq(helper, "one step", revision[0] + 1, SceneEditing.revision(player));
+                    assertTrue(helper, "undone", SceneEditing.undo(player, pasteStep));
+                    assertTrue(
+                            helper, "the stone gone", level.getBlockState(stone).isAir());
+                    assertEq(
+                            helper,
+                            "the glass back",
+                            Blocks.GLASS,
+                            level.getBlockState(air).getBlock());
+                    assertTrue(helper, "the pig gone", pigNear(level, pigAt) == null);
+                    assertTrue(helper, "redone", SceneEditing.redo(player, pasteStep));
+                    assertEq(
+                            helper,
+                            "the stone back",
+                            Blocks.STONE,
+                            level.getBlockState(stone).getBlock());
+                    assertTrue(
+                            helper,
+                            "without its air",
+                            SceneEditing.paste(
+                                            player,
+                                            clip,
+                                            new BlockPos(-6, y, -6),
+                                            Rotation.CLOCKWISE_90,
+                                            Mirror.NONE,
+                                            false,
+                                            false)
+                                    == null);
+                    assertEq(
+                            helper,
+                            "the glass stays",
+                            Blocks.GLASS,
+                            level.getBlockState(glass).getBlock());
+                    assertEq(
+                            helper,
+                            "the stone there",
+                            Blocks.STONE,
+                            level.getBlockState(new BlockPos(-5, y, -6)).getBlock());
+                })
+                .thenIdle(1)
+                .thenExecute(() ->
+                        assertTrue(helper, "no pig asked for, none", pigNear(level, new Vec3(-5.5, y, -4.5)) == null))
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * A scene written out as {@code .nbt} and as {@code .schem}, read back as clips: its blocks where they were in the
+     * bounds, its object with them. Files a clip cannot be read from, or too big for one, are turned down.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aSceneIsExportedAndReadBack(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        MinecraftServer server = helper.getLevel().getServer();
+        int y = SceneBackground.FLAT_SURFACE_Y + 1;
+        Pig pig = EntityType.PIG.create(level);
+        pig.moveTo(1.5, y, 1.5, 0f, 0f);
+        helper.startSequence()
+                .thenExecute(() -> {
+                    level.setBlockAndUpdate(new BlockPos(0, y, 0), Blocks.STONE.defaultBlockState());
+                    level.addFreshEntity(pig);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk shown", level.getEntity(pig.getUUID()) != null))
+                .thenExecute(() -> {
+                    try {
+                        Path dir = Files.createTempDirectory("es_scene_export");
+                        // the bounds start at (-8, -61, -8): the stone is (8, 1, 8) of them
+                        BlockPos inBounds = new BlockPos(8, 1, 8);
+                        for (String name : List.of("arena.nbt", "arena.schem")) {
+                            Path file = dir.resolve(name);
+                            assertTrue(helper, "written: " + name, SceneEditing.export(player, file) == null);
+                            SceneClip clip = SceneClips.read(server, file);
+                            assertEq(
+                                    helper,
+                                    name + ": as big as the bounds",
+                                    16,
+                                    clip.size().getX());
+                            assertTrue(
+                                    helper,
+                                    name + ": the stone where it was",
+                                    clip.blocks().stream()
+                                            .anyMatch(block -> block.pos().equals(inBounds)
+                                                    && block.state().is(Blocks.STONE)));
+                            assertEq(helper, name + ": the pig with it", 1, clip.entityCount());
+                        }
+                        Path text = Files.writeString(dir.resolve("notes.txt"), "not a structure");
+                        assertTrue(helper, "a file it cannot read turned down", refused(server, text));
+                        CompoundTag huge = new CompoundTag();
+                        huge.put("size", ints(2000, 1, 2000));
+                        Path big = dir.resolve("huge.nbt");
+                        NbtIo.writeCompressed(huge, big);
+                        assertTrue(helper, "too big turned down", refused(server, big));
+                    } catch (Exception e) {
+                        helper.fail("exporting and reading back: " + e);
+                    }
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    private static boolean refused(MinecraftServer server, Path file) {
+        try {
+            SceneClips.read(server, file);
+            return false;
+        } catch (SceneClips.Refused refused) {
+            return true;
+        }
+    }
+
+    private static ChestBlockEntity chestWith(SandboxLevel level, BlockPos at, ItemStack item) {
+        level.setBlockAndUpdate(at, Blocks.CHEST.defaultBlockState());
+        ChestBlockEntity chest = (ChestBlockEntity) level.getBlockEntity(at);
+        chest.setItem(0, item);
+        return chest;
+    }
+
+    private static boolean holds(SandboxLevel level, BlockPos at, ItemStack item) {
+        return level.getBlockEntity(at) instanceof ChestBlockEntity chest
+                && ItemStack.isSameItemSameComponents(chest.getItem(0), item)
+                && chest.getItem(0).getCount() == item.getCount();
+    }
+
+    /**
+     * A paste over chests: what is there kept for the undo whole — not emptied — and nothing spilled into the scene.
+     * Without its air, a chest where it has air is left alone, its things in it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPasteOverChestsKeepsWhatWasInThem(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        int y = SceneBackground.FLAT_SURFACE_Y + 1;
+        SceneClip clip = twoByTwoClip(helper);
+        // unturned at (2, 2): its chest at (2, 3), its air at (3, 3)
+        BlockPos underChest = new BlockPos(2, y, 3);
+        BlockPos underAir = new BlockPos(3, y, 3);
+        ItemStack gold = new ItemStack(Items.GOLD_INGOT, 1);
+        ItemStack emeralds = new ItemStack(Items.EMERALD, 3);
+        int[] pasteStep = new int[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    chestWith(level, underChest, gold);
+                    chestWith(level, underAir, emeralds);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    pasteStep[0] = SceneEditing.revision(player) + 1;
+                    assertTrue(
+                            helper,
+                            "pasted",
+                            SceneEditing.paste(
+                                            player,
+                                            clip,
+                                            new BlockPos(2, y, 2),
+                                            Rotation.NONE,
+                                            Mirror.NONE,
+                                            false,
+                                            true)
+                                    == null);
+                    assertTrue(
+                            helper,
+                            "its chest, its diamonds",
+                            holds(level, underChest, new ItemStack(Items.DIAMOND, 2)));
+                    assertTrue(helper, "its air", level.getBlockState(underAir).isAir());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "nothing spilled",
+                            level.getEntitiesOfClass(ItemEntity.class, new AABB(underChest).inflate(4))
+                                    .isEmpty());
+                    assertTrue(helper, "undone", SceneEditing.undo(player, pasteStep[0]));
+                    assertTrue(helper, "the gold back in its chest", holds(level, underChest, gold));
+                    assertTrue(helper, "the emeralds back in theirs", holds(level, underAir, emeralds));
+                    assertTrue(
+                            helper,
+                            "without its air",
+                            SceneEditing.paste(
+                                            player,
+                                            clip,
+                                            new BlockPos(2, y, 2),
+                                            Rotation.NONE,
+                                            Mirror.NONE,
+                                            false,
+                                            false)
+                                    == null);
+                    assertTrue(helper, "the chest where it has air left alone", holds(level, underAir, emeralds));
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * A world's region read with its entities waits for its chunks to bring them in: a world left behind has unloaded
+     * them, and an entity unloaded is in no lookup. A region wider than a scene is turned down.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aRegionsEntitiesAreLoadedBeforeItIsRead(GameTestHelper helper) {
+        ServerLevel world = helper.getLevel();
+        BlockPos near = helper.absolutePos(BlockPos.ZERO);
+        ChunkPos far = new ChunkPos(
+                SectionPos.blockToSectionCoord(near.getX()) + 60, SectionPos.blockToSectionCoord(near.getZ()));
+        BlockPos column = far.getMiddleBlockPosition(0);
+        UUID[] stand = new UUID[1];
+        BlockPos[] at = new BlockPos[1];
+        @SuppressWarnings("unchecked")
+        CompletableFuture<SceneClip>[] reading = new CompletableFuture[1];
+        helper.startSequence()
+                .thenExecute(() -> world.setChunkForced(far.x, far.z, true))
+                .thenWaitUntil(() -> assertTrue(helper, "its entities in", world.areEntitiesLoaded(far.toLong())))
+                .thenExecute(() -> {
+                    int y = world.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ());
+                    at[0] = new BlockPos(column.getX(), y, column.getZ());
+                    ArmorStand put = EntityType.ARMOR_STAND.create(world);
+                    put.moveTo(at[0].getX() + 0.5, y, at[0].getZ() + 0.5, 0f, 0f);
+                    world.addFreshEntity(put);
+                    stand[0] = put.getUUID();
+                    world.setChunkForced(far.x, far.z, false);
+                })
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "unloaded, its entities saved", !world.areEntitiesLoaded(far.toLong())))
+                .thenExecute(() -> {
+                    reading[0] = SceneClips.regionWhenLoaded(
+                            world,
+                            new BoundingBox(
+                                    at[0].getX() - 2,
+                                    at[0].getY(),
+                                    at[0].getZ() - 2,
+                                    at[0].getX() + 2,
+                                    at[0].getY() + 2,
+                                    at[0].getZ() + 2),
+                            true);
+                    assertTrue(helper, "waiting, not read as it is", !reading[0].isDone());
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "read", reading[0].isDone()))
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "its armor stand in it",
+                            1,
+                            reading[0].join().entityCount());
+                    CompletableFuture<SceneClip> wide = SceneClips.regionWhenLoaded(
+                            world,
+                            new BoundingBox(
+                                    near.getX(), near.getY(), near.getZ(), near.getX() + 600, near.getY(), near.getZ()),
+                            false);
+                    assertTrue(helper, "too wide: turned down", wide.isCompletedExceptionally());
+                })
+                .thenExecute(() -> {
+                    Entity left = world.getEntity(stand[0]);
+                    if (left != null) {
+                        left.discard();
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /** A world's region read as it is, blocks and entities; an edit level's is no world's, and is turned down. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aRegionOfAWorldIsAClip(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        BlockPos gold = helper.absolutePos(new BlockPos(1, 1, 1));
+        helper.getLevel().setBlockAndUpdate(gold, Blocks.GOLD_BLOCK.defaultBlockState());
+        ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 1, 1));
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            stand.discard();
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        try {
+            SceneClip clip = SceneClips.region(
+                    helper.getLevel(),
+                    new BoundingBox(gold.getX(), gold.getY(), gold.getZ(), gold.getX() + 1, gold.getY(), gold.getZ()),
+                    true);
+            assertEq(helper, "two blocks", 2, clip.blocks().size());
+            assertTrue(
+                    helper,
+                    "the gold first",
+                    clip.blocks().stream()
+                            .anyMatch(block -> block.pos().equals(BlockPos.ZERO)
+                                    && block.state().is(Blocks.GOLD_BLOCK)));
+            assertEq(helper, "the armor stand with them", 1, clip.entityCount());
+            boolean turnedDown;
+            try {
+                SceneClips.region(level, SMALL, false);
+                turnedDown = false;
+            } catch (SceneClips.Refused refused) {
+                turnedDown = true;
+            }
+            assertTrue(helper, "an edit level is no world to read", turnedDown);
+        } catch (SceneClips.Refused refused) {
+            helper.fail("read: " + refused.getMessage());
+        } finally {
+            stand.discard();
+            leave(helper, player);
+            SceneRecovery.delete(keptFor(player));
+        }
+        ResourceKey<Level> key = level.dimension();
+        helper.succeedWhen(() -> assertGone(helper, key));
+    }
+
+    /**
+     * A new scene started from the world: an edit level that is a copy of it, the player where they stood — its blocks
+     * read from the world, its entities the scene's objects, what is done there the copy's alone. Unsaved from the
+     * start: leaving keeps it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aSceneStartedFromTheWorldIsACopyOfIt(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        ServerLevel world = helper.getLevel();
+        BlockPos gold = helper.absolutePos(new BlockPos(2, 1, 2));
+        world.setBlockAndUpdate(gold, Blocks.GOLD_BLOCK.defaultBlockState());
+        ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(3, 1, 3));
+        BlockPos at = player.blockPosition();
+        BoundingBox bounds = new BoundingBox(
+                at.getX() - 8, at.getY() - 4, at.getZ() - 8, at.getX() + 8, at.getY() + 8, at.getZ() + 8);
+        SandboxLevel copy = SceneEditing.openFromWorld(
+                player, new SceneSettings(SceneBackground.FLAT, bounds, 6000), keptFor(player));
+        if (copy == null) {
+            stand.discard();
+            leave(helper, player);
+            helper.fail("an edit level was made of the world");
+            return;
+        }
+        ResourceKey<Level> key = copy.dimension();
+        helper.startSequence()
+                .thenExecute(() -> {
+                    assertTrue(helper, "a copy of the world", copy.source() == world);
+                    assertTrue(
+                            helper,
+                            "the player in it, where they stood",
+                            player.level() == copy && player.blockPosition().equals(at));
+                    assertEq(
+                            helper,
+                            "the world's gold in it",
+                            Blocks.GOLD_BLOCK,
+                            copy.getBlockState(gold).getBlock());
+                })
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "the world's armor stand in it", copy.getEntity(stand.getUUID()) != null))
+                .thenExecute(() -> {
+                    assertEq(helper, "nothing done yet", 0, SceneEditing.revision(player));
+                    // the batch's other tests stand nearby: theirs may be in the bounds too
+                    ListTag objects =
+                            SceneEditing.captureTerrain(player, bounds).objects();
+                    boolean has = false;
+                    for (int i = 0; i < objects.size(); i++) {
+                        has |= objects.getCompound(i).getUUID(Entity.UUID_TAG).equals(stand.getUUID());
+                    }
+                    assertTrue(helper, "the armor stand one of its objects", has);
+                    copy.setBlockAndUpdate(gold, Blocks.STONE.defaultBlockState());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(helper, "a step", 1, SceneEditing.revision(player));
+                    assertEq(
+                            helper,
+                            "the world's gold as it was",
+                            Blocks.GOLD_BLOCK,
+                            world.getBlockState(gold).getBlock());
+                    leave(helper, player);
+                    CompoundTag kept = SceneRecovery.read(keptFor(player));
+                    assertTrue(helper, "unsaved from the start: kept when left", kept != null);
+                    SceneRecovery.delete(keptFor(player));
+                    stand.discard();
+                })
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
     }
 }

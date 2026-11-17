@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.scene;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.scene.ScenePaste;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditPayloads;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
@@ -96,6 +97,19 @@ public final class ClientSceneEditing {
         travelling = true;
         ClientSimulation.parkForTrip(session.editor);
         PacketDistributor.sendToServer(SceneEditPayloads.Request.open(scene, settings, recoveryKey, restoreKey));
+        return true;
+    }
+
+    /** Into an edit level that is a copy of the world the player stands in: a new scene started from it. */
+    public static boolean requestOpenFromWorld(SceneSession session, SceneSettings settings, String recoveryKey) {
+        if (!canRequest()) {
+            return false;
+        }
+        closing = null;
+        editing = new WeakReference<>(session);
+        travelling = true;
+        ClientSimulation.parkForTrip(session.editor);
+        PacketDistributor.sendToServer(SceneEditPayloads.Request.openFromWorld(settings, recoveryKey));
         return true;
     }
 
@@ -227,11 +241,16 @@ public final class ClientSceneEditing {
         }
     }
 
-    /** The scene's bounds, drawn in its edit level: what is inside is the scene. */
+    /**
+     * The scene's bounds, drawn in its edit level: what is inside is the scene. A clip on its way in drawn faint where
+     * it would go, its box round it.
+     */
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES
+        boolean lines = event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES;
+        boolean ghost = event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS;
+        if (!(lines || ghost)
                 || event.getCamera() != minecraft.gameRenderer.getMainCamera()
                 || minecraft.level == null
                 || level == null
@@ -239,17 +258,40 @@ public final class ClientSceneEditing {
             return;
         }
         SceneSession session = editing.get();
-        if (session == null || !session.showsBounds()) {
+        if (session == null) {
             return;
         }
-        BoundingBox bounds = session.project.settings().bounds();
+        ScenePaste paste = session.paste();
         Vec3 camera = event.getCamera().getPosition();
-        AABB box = AABB.of(bounds).move(camera.reverse());
+        if (ghost) {
+            if (paste != null) {
+                BoundingBox box = paste.box();
+                paste.ghost()
+                        .draw(
+                                event.getModelViewMatrix(),
+                                event.getProjectionMatrix(),
+                                (float) (box.minX() - camera.x),
+                                (float) (box.minY() - camera.y),
+                                (float) (box.minZ() - camera.z));
+            }
+            return;
+        }
+        if (!session.showsBounds() && paste == null) {
+            return;
+        }
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         // vanilla's own pending lines go out first, as they would have without us
         buffers.endBatch(RenderType.lines());
-        LevelRenderer.renderLineBox(
-                event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, 0.3f, 0.85f, 1f, 1f);
+        if (session.showsBounds()) {
+            AABB box = AABB.of(session.project.settings().bounds()).move(camera.reverse());
+            LevelRenderer.renderLineBox(
+                    event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, 0.3f, 0.85f, 1f, 1f);
+        }
+        if (paste != null) {
+            AABB box = AABB.of(paste.box()).move(camera.reverse());
+            LevelRenderer.renderLineBox(
+                    event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, 1f, 0.8f, 0.2f, 1f);
+        }
         buffers.endBatch(RenderType.lines());
     }
 

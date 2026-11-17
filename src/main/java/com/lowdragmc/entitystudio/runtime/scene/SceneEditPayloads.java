@@ -28,14 +28,16 @@ public final class SceneEditPayloads {
          * The scene's file written with the blocks read at {@link Request#step} as a revision, inside {@link
          * Request#settings}' bounds: nothing unsaved to keep.
          */
-        SAVED;
+        SAVED,
+        /** Into an edit level that is a copy of the world the player stands in: a new scene started from it. */
+        OPEN_FROM_WORLD;
 
         public static final StreamCodec<ByteBuf, Action> STREAM_CODEC =
                 ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
 
         /** Moves the player: its editor waits for the answer. */
         public boolean isTrip() {
-            return this == OPEN || this == REOPEN || this == CLOSE;
+            return this == OPEN || this == REOPEN || this == CLOSE || this == OPEN_FROM_WORLD;
         }
     }
 
@@ -78,6 +80,10 @@ public final class SceneEditPayloads {
         public static Request open(
                 Optional<ResourceLocation> scene, SceneSettings settings, String recoveryKey, String restoreKey) {
             return new Request(Action.OPEN, scene, settings.write(), 0, recoveryKey, restoreKey);
+        }
+
+        public static Request openFromWorld(SceneSettings settings, String recoveryKey) {
+            return new Request(Action.OPEN_FROM_WORLD, Optional.empty(), settings.write(), 0, recoveryKey, "");
         }
 
         public static Request reopen(SceneSettings settings) {
@@ -203,6 +209,14 @@ public final class SceneEditPayloads {
 
         /** Named for what it did: one block or object placed, broken or changed, or how many changed. */
         static Step of(ResourceLocation level, SceneEditHistory.Step step, int revision) {
+            if (step.label() != null) {
+                return new Step(
+                        level,
+                        step.id(),
+                        revision,
+                        step.label().key(),
+                        step.label().arg());
+            }
             int blocks = step.changes().size();
             int objects = step.objects().size();
             if (blocks == 0 && objects == 1) {

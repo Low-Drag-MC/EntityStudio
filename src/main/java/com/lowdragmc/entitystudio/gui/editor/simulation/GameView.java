@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.scene.ScenePaste;
+import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
@@ -709,8 +711,13 @@ public final class GameView extends View {
     /** On what the Inspector shows: a body — the player themselves too, not another, whom the server will not move. */
     private void aimGizmo() {
         Object shown = editor.inspectorView.inspector.getInspectedConfigurable();
+        SceneSession scene = editor.sceneSession();
+        ScenePaste paste = scene == null ? null : scene.paste();
         if (!editMode.isOn() || !ClientSimulation.editsWorld()) {
             gizmo.aim(null);
+        } else if (paste != null) {
+            // a clip on its way in is what is being placed
+            gizmo.aimAt(paste);
         } else if (shown instanceof RuntimeEntityInspector body) {
             Entity here = body.row().resolveEntity();
             gizmo.aim(

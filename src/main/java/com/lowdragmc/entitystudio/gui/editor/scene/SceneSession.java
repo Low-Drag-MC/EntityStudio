@@ -1,11 +1,15 @@
 package com.lowdragmc.entitystudio.gui.editor.scene;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
+import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditPayloads;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
@@ -25,12 +29,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -42,6 +50,12 @@ public final class SceneSession {
 
     /** How long a save waits for the server to hand over the terrain: a large scene takes a while to read. */
     private static final long CAPTURE_WAIT_MS = 10_000;
+
+    /** A scene started from the world: its bounds round where the player stands, these far out, below and above. */
+    private static final int FROM_WORLD_REACH = 16;
+
+    private static final int FROM_WORLD_BELOW = 8;
+    private static final int FROM_WORLD_ABOVE = 23;
 
     public final ESEditor editor;
     public final ESSceneProject project;
@@ -58,6 +72,15 @@ public final class SceneSession {
     private SceneBackground background;
 
     private boolean arrivedBefore;
+
+    /** The edit level it is in is a copy of the world, as a scene started from it has. */
+    private boolean worldCopy;
+
+    /** A clip on its way in, or null. */
+    @Nullable
+    private ScenePaste paste;
+    /** Asked of the server and not yet answered: another paste waits. */
+    private boolean pasting;
 
     SceneSession(ESEditor editor, ESSceneProject project) {
         this.editor = editor;
@@ -85,6 +108,10 @@ public final class SceneSession {
                 Dialog.showNotification("es.scene.title", "es.scene.status.busy", null)
                         .show(ui);
             }
+            return;
+        }
+        if (project.startFromWorld) {
+            requestOpenFromWorld();
             return;
         }
         String keptUnder = keptKey();
@@ -145,6 +172,35 @@ public final class SceneSession {
                 restoreKey);
     }
 
+    /**
+     * Into a copy of the world the player stands in, the bounds round where they stand: from a world, not from a
+     * sandbox — a scene's edit level, a simulation — which is no world of theirs.
+     */
+    private void requestOpenFromWorld() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null || minecraft.level == null) {
+            return;
+        }
+        if (SceneEditState.editing() || SimulationState.active()) {
+            var ui = editor.getModularUI();
+            if (ui != null) {
+                Dialog.showNotification("es.scene.title", "es.scene.refused.from_world", null)
+                        .show(ui);
+            }
+            return;
+        }
+        BlockPos at = minecraft.player.blockPosition();
+        BoundingBox bounds = new BoundingBox(
+                at.getX() - FROM_WORLD_REACH,
+                Math.max(minecraft.level.getMinBuildHeight(), at.getY() - FROM_WORLD_BELOW),
+                at.getZ() - FROM_WORLD_REACH,
+                at.getX() + FROM_WORLD_REACH - 1,
+                Math.min(minecraft.level.getMaxBuildHeight() - 1, at.getY() + FROM_WORLD_ABOVE),
+                at.getZ() + FROM_WORLD_REACH - 1);
+        project.setSettings(project.settings().withBounds(bounds));
+        ClientSceneEditing.requestOpenFromWorld(this, project.settings(), recoveryKey(editor.getCurrentProjectFile()));
+    }
+
     /** What this scene's unsaved blocks are kept under, saved to {@code file}: by its id, or by its document. */
     private String recoveryKey(@Nullable File file) {
         return SceneRecovery.keyOf(ESSceneProject.idOf(file), project.document);
@@ -192,6 +248,7 @@ public final class SceneSession {
         if (closed) {
             return;
         }
+        cancelPaste();
         if (inLevel()) {
             recoveryKeys(editor.getCurrentProjectFile()).forEach(SceneRecovery::delete);
         }
@@ -213,6 +270,10 @@ public final class SceneSession {
         return showsBounds;
     }
 
+    boolean inWorldCopy() {
+        return worldCopy && inLevel();
+    }
+
     public void setShowsBounds(boolean shown) {
         this.showsBounds = shown;
     }
@@ -226,6 +287,12 @@ public final class SceneSession {
         revision = -1;
         boolean again = arrivedBefore;
         arrivedBefore = true;
+        worldCopy = project.startFromWorld;
+        if (project.startFromWorld) {
+            // what the copy of the world has is in no file yet
+            project.startFromWorld = false;
+            terrainChanged = true;
+        }
         if (background != null) {
             project.setSettings(project.settings().withBackground(background));
             background = null;
@@ -369,6 +436,94 @@ public final class SceneSession {
                     }
                 })
                 .show(ui);
+    }
+
+    @Nullable
+    public ScenePaste paste() {
+        return paste;
+    }
+
+    /**
+     * {@code clip} on its way in, drawn where it would go: its box's bottom on what the camera looks at, or at the
+     * bounds' corner. Given up when the scene is not in its level to take it.
+     */
+    public void startPaste(SceneClip clip) {
+        if (closed || !inLevel()) {
+            return;
+        }
+        cancelPaste();
+        Vec3 look = GameSelection.dropAt(0.5, 0.5);
+        BoundingBox bounds = project.settings().bounds();
+        BlockPos anchor = look == null
+                ? new BlockPos(bounds.minX(), bounds.minY(), bounds.minZ())
+                : new BlockPos((int) Math.round(look.x - clip.size().getX() / 2.0), (int) Math.floor(look.y), (int)
+                        Math.round(look.z - clip.size().getZ() / 2.0));
+        paste = new ScenePaste(clip, anchor);
+        view.rebuild();
+        ESEditor.bringForward(view);
+    }
+
+    void cancelPaste() {
+        if (paste != null) {
+            paste.close();
+            paste = null;
+            view.rebuild();
+        }
+    }
+
+    /** The paste's box moved to stand on what the camera looks at. */
+    void pasteHere() {
+        Vec3 look = GameSelection.dropAt(0.5, 0.5);
+        if (paste != null && look != null) {
+            BoundingBox box = paste.box();
+            paste.anchor = new BlockPos((int) Math.round(look.x - box.getXSpan() / 2.0), (int) Math.floor(look.y), (int)
+                    Math.round(look.z - box.getZSpan() / 2.0));
+        }
+    }
+
+    /** The clip put into the edit level as it is shown: one step of the History once the server has done it. */
+    void confirmPaste() {
+        ScenePaste pending = paste;
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        var player = Minecraft.getInstance().player;
+        if (pending == null || pasting || server == null || player == null) {
+            return;
+        }
+        pasting = true;
+        UUID self = player.getUUID();
+        SceneClip clip = pending.clip;
+        BlockPos anchor = pending.anchor;
+        Rotation rotation = pending.rotation;
+        Mirror mirror = pending.mirror;
+        boolean entities = pending.entities;
+        boolean air = pending.air;
+        server.submit(() -> {
+                    ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                    return owner == null
+                            ? Component.translatable("es.scene.paste.away")
+                            : SceneEditing.paste(owner, clip, anchor, rotation, mirror, entities, air);
+                })
+                .whenCompleteAsync(
+                        (refused, failed) -> {
+                            pasting = false;
+                            if (failed != null) {
+                                EntityStudio.LOGGER.error("[es] pasting into the scene failed", failed);
+                                tell(Component.translatable("es.scene.refused.failed"));
+                            } else if (refused != null) {
+                                tell(refused);
+                            } else if (paste == pending) {
+                                cancelPaste();
+                            }
+                        },
+                        Minecraft.getInstance());
+    }
+
+    /** {@code message} where the person working on the scene sees it. */
+    void tell(Component message) {
+        var ui = editor.getModularUI();
+        if (ui != null) {
+            Dialog.showNotification("es.scene.title", message.getString(), null).show(ui);
+        }
     }
 
     /** The Game view's free camera onto the bounds, Edit Mode turned on for it. */

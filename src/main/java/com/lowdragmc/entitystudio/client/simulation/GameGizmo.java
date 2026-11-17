@@ -99,10 +99,29 @@ public final class GameGizmo {
         }
     }
 
+    /** A point the gizmo only moves: a paste's box by its middle, say. */
+    public interface Anchor {
+
+        Vec3 at();
+
+        void moveTo(Vec3 at);
+    }
+
+    public void aimAt(Anchor anchor) {
+        if (!(target instanceof Point on && on.anchor == anchor)) {
+            retarget(new Point(anchor));
+        }
+    }
+
     private void retarget(@Nullable ITransform next) {
         target = next;
         gizmo.setTargetTransform(next);
-        gizmo.setHandleFilter(next instanceof Body ? this::bodyOffers : handle -> true);
+        gizmo.setHandleFilter(
+                next instanceof Body
+                        ? this::bodyOffers
+                        : next instanceof Point
+                                ? handle -> gizmo.getMode() == TransformGizmo.Mode.TRANSLATE
+                                : handle -> true);
     }
 
     /** No scale and no roll: about up, and about its own right, alone. */
@@ -415,6 +434,56 @@ public final class GameGizmo {
         public void localRotation(Quaternionf localRotation) {
             rotation(localRotation);
         }
+
+        @Override
+        public void localScale(Vector3f localScale) {}
+    }
+
+    /** An {@link Anchor} as a transform: a position, no turn, no scale. */
+    private record Point(Anchor anchor) implements ITransform {
+
+        @Override
+        public Vector3f position() {
+            return floats(anchor.at());
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            return new Quaternionf();
+        }
+
+        @Override
+        public void position(Vector3f position) {
+            if (position.isFinite()) {
+                anchor.moveTo(new Vec3(position.x, position.y, position.z));
+            }
+        }
+
+        @Override
+        public void rotation(Quaternionf rotation) {}
+
+        @Override
+        public Vector3f localPosition() {
+            return position();
+        }
+
+        @Override
+        public Quaternionf localRotation() {
+            return rotation();
+        }
+
+        @Override
+        public Vector3f localScale() {
+            return new Vector3f(1, 1, 1);
+        }
+
+        @Override
+        public void localPosition(Vector3f localPosition) {
+            position(localPosition);
+        }
+
+        @Override
+        public void localRotation(Quaternionf localRotation) {}
 
         @Override
         public void localScale(Vector3f localScale) {}

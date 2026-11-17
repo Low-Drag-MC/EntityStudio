@@ -885,6 +885,11 @@ public class ESEditor extends Editor {
         super.initMenus();
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
         fileMenu.addProjectProvider(ESSceneProject.TYPE);
+        // a scene too that starts as a copy of the world the player stands in (doc 65 §10.10)
+        fileMenu.registerNewMenuCreator((tab, menu) -> menu.leaf(
+                ESSceneProject.TYPE.getIcon(),
+                "es.scene.new_from_world",
+                () -> loadProject(ESSceneProject.fromWorld(), null)));
         // no Import menu: importing is resource management, from the Resources panel (a create menu, or a model file
         // dropped on a panel, opens the import dialog), which either keeps the file as a source (copied into sources/,
         // parsed into a read-only cache/<uuid>/) or writes that kind as separate editable assets where the panel looks

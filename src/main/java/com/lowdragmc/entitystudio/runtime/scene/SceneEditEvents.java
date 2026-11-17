@@ -72,8 +72,12 @@ public final class SceneEditEvents {
     /** Made in an edit level — put down, hatched from an egg, summoned — not loaded with its chunk. */
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
-        if (!event.loadedFromDisk() && event.getLevel() instanceof ServerLevel level) {
-            SceneEditing.objectAdded(level, event.getEntity());
+        if (event.getLevel() instanceof ServerLevel level) {
+            if (event.loadedFromDisk()) {
+                SceneEditing.objectLoaded(level, event.getEntity());
+            } else {
+                SceneEditing.objectAdded(level, event.getEntity());
+            }
         }
     }
 
@@ -123,10 +127,12 @@ public final class SceneEditEvents {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         SceneEditing.flushHistories(event.getServer());
+        SceneClips.tick(event.getServer());
     }
 
     @SubscribeEvent
     public static void onStopped(ServerStoppedEvent event) {
         SceneEditing.clearHistories();
+        SceneClips.clear();
     }
 }

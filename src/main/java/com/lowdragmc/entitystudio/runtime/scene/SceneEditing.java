@@ -9,15 +9,17 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxSetup;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -30,8 +32,17 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
+import net.minecraft.world.level.levelgen.structure.templatesystem.JigsawReplacementProcessor;
+import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -87,20 +98,10 @@ public final class SceneEditing {
             }
             ServerChunkCache chunks = level.getChunkSource();
             if (held != null) {
-                columns(held).forEach(pos -> chunks.removeRegionTicket(SCENE_AREA, pos, 0, pos));
+                SceneClips.columns(held).forEach(pos -> chunks.removeRegionTicket(SCENE_AREA, pos, 0, pos));
             }
-            columns(bounds).forEach(pos -> chunks.addRegionTicket(SCENE_AREA, pos, 0, pos));
+            SceneClips.columns(bounds).forEach(pos -> chunks.addRegionTicket(SCENE_AREA, pos, 0, pos));
             held = bounds;
-        }
-
-        private static Stream<ChunkPos> columns(BoundingBox bounds) {
-            return ChunkPos.rangeClosed(
-                    new ChunkPos(
-                            SectionPos.blockToSectionCoord(bounds.minX()),
-                            SectionPos.blockToSectionCoord(bounds.minZ())),
-                    new ChunkPos(
-                            SectionPos.blockToSectionCoord(bounds.maxX()),
-                            SectionPos.blockToSectionCoord(bounds.maxZ())));
         }
 
         /** Changed since the file was written, or bounds moved over what it does not have. */
@@ -230,6 +231,62 @@ public final class SceneEditing {
             player.stopSleepInBed(true, true);
         }
         SandboxLevel level = create(player, settings, contents, recoveryKey, saved);
+        return enter(player, scene, level, entry(level), level.startYaw(), level.startPitch());
+    }
+
+    /**
+     * Into a new edit level that is a copy of the world the player stands in, read from it as it is needed — the "This
+     * World" simulation's copy: a new scene started from the current world, entered where they stand. What the bounds
+     * hold when it is saved is the scene; opened again, it stands on its background. Unsaved from the start.
+     *
+     * @return the edit level, or null when the player is in a sandbox, editing, simulating, or could not be moved
+     */
+    @Nullable
+    public static SandboxLevel openFromWorld(ServerPlayer player, SceneSettings settings, String recoveryKey) {
+        if (Simulations.isSimulating(player) || isEditing(player) || player.level() instanceof SandboxLevel) {
+            return null;
+        }
+        if (!player.isAlive()) {
+            player = PlayerTrips.respawn(player);
+        }
+        player.stopRiding();
+        if (player.isSleeping()) {
+            player.stopSleepInBed(true, true);
+        }
+        ServerLevel source = player.serverLevel();
+        SandboxLevel level = Sandboxes.create(
+                player.server,
+                new SandboxSetup(
+                        SandboxPurpose.SCENE_EDIT,
+                        source.dimensionTypeRegistration(),
+                        // the wrapper for its quiet generation: what a chunk the world never had brings is no object
+                        new SceneChunkGenerator(
+                                source.getChunkSource().getGenerator(),
+                                SceneTerrain.EMPTY,
+                                SceneObjects.Generation.NONE),
+                        source,
+                        source.isFlat(),
+                        player.position(),
+                        player.getYRot(),
+                        player.getXRot(),
+                        source.getDayTime()),
+                player);
+        LEVELS.put(
+                level.dimension(),
+                new Editing(level, SceneObjects.read(new ListTag()), recoveryKey, settings, Saved.NEVER));
+        level.getChunkAt(player.blockPosition());
+        return enter(player, Optional.empty(), level, player.position(), player.getYRot(), player.getXRot());
+    }
+
+    /** The player's snapshot taken and the player moved into {@code level}; null, and nothing changed, when refused. */
+    @Nullable
+    private static SandboxLevel enter(
+            ServerPlayer player,
+            Optional<ResourceLocation> scene,
+            SandboxLevel level,
+            Vec3 at,
+            float yRot,
+            float xRot) {
         PlayerTrips.closeMenus(player);
         var snapshot = new SceneEditSnapshot(
                 player.saveWithoutId(new CompoundTag()),
@@ -242,7 +299,7 @@ public final class SceneEditing {
                 level.dimension());
         player.setData(ESAttachments.SCENE_EDIT, snapshot);
         PlayerTrips.unmountNow(player);
-        if (!PlayerTrips.move(player, level, entry(level), level.startYaw(), level.startPitch())) {
+        if (!PlayerTrips.move(player, level, at, yRot, xRot)) {
             PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
             player.removeData(ESAttachments.SCENE_EDIT);
             closeLevel(level);
@@ -539,8 +596,101 @@ public final class SceneEditing {
         }
     }
 
+    /**
+     * {@code entity} come into an edit level with its chunk: one the scene does not have was there all along — in a copy
+     * of a world, the world's own — and is one of its objects from now on.
+     */
+    static void objectLoaded(ServerLevel level, Entity entity) {
+        Editing editing = LEVELS.get(level.dimension());
+        if (editing != null) {
+            editing.history.objectLoaded(entity);
+        }
+    }
+
     public static boolean isEditLevel(Level level) {
         return LEVELS.containsKey(level.dimension());
+    }
+
+    /**
+     * {@code clip} put into the player's edit level, turned and mirrored, the box it fills starting at {@code anchor}:
+     * one step of the History, called a paste of it, its entities new objects. Its air too unless {@code air} is false,
+     * the blocks there kept where it has air; its entities when {@code entities}.
+     *
+     * @return null when it was put in, else why not
+     */
+    @Nullable
+    public static Component paste(
+            ServerPlayer player,
+            SceneClip clip,
+            BlockPos anchor,
+            Rotation rotation,
+            Mirror mirror,
+            boolean entities,
+            boolean air) {
+        SandboxLevel level = editLevel(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        if (editing == null || Simulations.isSimulating(player)) {
+            return Component.translatable("es.scene.paste.away");
+        }
+        BoundingBox box = clip.boxAt(anchor, rotation, mirror);
+        if (box.minY() < level.getMinBuildHeight() || box.maxY() >= level.getMaxBuildHeight()) {
+            return Component.translatable(
+                    "es.scene.paste.height",
+                    Integer.toString(level.getMinBuildHeight()),
+                    Integer.toString(level.getMaxBuildHeight() - 1));
+        }
+        // as it is in the clip: the water there now does not soak what is put in it
+        StructurePlaceSettings settings = SceneClip.settings(rotation, mirror)
+                .setIgnoreEntities(!entities)
+                .setLiquidSettings(LiquidSettings.IGNORE_WATERLOGGING);
+        if (!air) {
+            settings.addProcessor(BlockIgnoreProcessor.AIR);
+        }
+        if (clip.jigsaws()) {
+            settings.addProcessor(JigsawReplacementProcessor.INSTANCE);
+        }
+        BlockPos origin = clip.origin(anchor, rotation, mirror);
+        editing.history.label("es.scene.history.paste", clip.name());
+        // the block entities it puts a block on kept whole and emptied: no undo of an emptied chest, no spilled items
+        Set<BlockPos> blockEntities = editing.history.blockEntitiesIn(box);
+        if (!blockEntities.isEmpty()) {
+            Set<BlockPos> covered = new HashSet<>();
+            for (StructureTemplate.StructureBlockInfo info : clip.blocks()) {
+                if (air || !info.state().is(Blocks.AIR)) {
+                    BlockPos target = StructureTemplate.transform(info.pos(), mirror, rotation, BlockPos.ZERO)
+                            .offset(origin);
+                    if (blockEntities.contains(target)) {
+                        covered.add(target);
+                    }
+                }
+            }
+            editing.history.keepAndEmpty(covered);
+        }
+        clip.template().placeInWorld(level, origin, origin, settings, level.getRandom(), Block.UPDATE_CLIENTS);
+        return null;
+    }
+
+    /**
+     * The player's scene as its edit level has it now — everything inside its bounds, its objects among them — written
+     * out as {@code file}, a {@code .nbt} or a {@code .schem} by its name.
+     *
+     * @return null when it was written, else why not
+     */
+    @Nullable
+    public static Component export(ServerPlayer player, Path file) {
+        SandboxLevel level = levelOf(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        if (editing == null) {
+            return Component.translatable("es.scene.paste.away");
+        }
+        editing.history.flush(player);
+        editing.objects.refresh(level);
+        try {
+            SceneClips.export(level, editing.settings.bounds(), file);
+            return null;
+        } catch (SceneClips.Refused refused) {
+            return refused.reason();
+        }
     }
 
     /**

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.scene;
 
 import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -19,11 +20,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,6 +52,8 @@ public final class SceneView extends View {
 
     private int sinceKeptLooked = KEPT_LOOK_TICKS;
     private boolean keptWaiting;
+    /** Import and export: what needs the scene in its level. */
+    private final List<Button> levelButtons = new ArrayList<>();
 
     SceneView(SceneSession session) {
         super("es.view.scene", Icons.MODEL);
@@ -88,7 +94,9 @@ public final class SceneView extends View {
             keptWaiting = session.keptKey() != null;
         }
         String key = session.inLevel()
-                ? SimulationState.active() ? "es.scene.status.simulating" : "es.scene.status.editing"
+                ? SimulationState.active()
+                        ? "es.scene.status.simulating"
+                        : session.inWorldCopy() ? "es.scene.status.world_copy" : "es.scene.status.editing"
                 : !ClientSceneEditing.canRequest()
                         ? "es.scene.status.singleplayer"
                         : session.busy()
@@ -100,12 +108,34 @@ public final class SceneView extends View {
         }
         // not while on its way in
         enter.setDisplay(away && ClientSceneEditing.holder() != session);
+        boolean touch = canTouchLevel();
+        // from the view's tick: LDLib2 does not tick an element that is not active
+        levelButtons.forEach(button -> button.setActive(touch));
+        if (!touch) {
+            session.cancelPaste();
+        }
+    }
+
+    /** Its rows again: a paste begun or done changes what they are. */
+    void rebuild() {
+        inspector.inspect(rows());
+    }
+
+    /** What reads the scene or writes into it: only in its edit level, and not while it is simulated. */
+    private boolean canTouchLevel() {
+        return session.inLevel() && !SimulationState.active();
     }
 
     private IConfigurable rows() {
         return new IConfigurable() {
             @Override
             public void buildConfigurator(ConfiguratorGroup father) {
+                ScenePaste paste = session.paste();
+                if (paste != null) {
+                    father.addConfigurators(pasteRows(paste));
+                } else {
+                    father.addConfigurators(importRows());
+                }
                 var background = new ConfiguratorGroup("es.scene.background").setCollapse(false);
                 father.addConfigurators(background);
                 background.addConfigurators(id(
@@ -145,6 +175,152 @@ public final class SceneView extends View {
                 return null;
             }
         };
+    }
+
+    /** Import from a file, a structure of the game's, a world; export the scene. */
+    private ConfiguratorGroup importRows() {
+        levelButtons.clear();
+        levelButtons.add(button("es.scene.import.file", "import_file", () -> SceneImport.file(session)));
+        levelButtons.add(button("es.scene.import.structure", "import_structure", () -> SceneImport.structure(session)));
+        levelButtons.add(button("es.scene.import.world", "import_world", () -> SceneImport.world(session)));
+        levelButtons.add(button("es.scene.export", "export", () -> SceneImport.export(session, exportName())));
+        var group = new ConfiguratorGroup("es.scene.import").setCollapse(false);
+        // one a row: a narrow view does not run their words into each other
+        group.addConfigurators(
+                buttons("import_file_row", levelButtons.get(0)),
+                buttons("import_structure_row", levelButtons.get(1)),
+                buttons("import_world_row", levelButtons.get(2)),
+                buttons("export_row", levelButtons.get(3)));
+        return group;
+    }
+
+    /** What an export is called at first: the scene's name, or one for a scene never saved. */
+    private String exportName() {
+        var file = session.editor.getCurrentProjectFile();
+        String name = file == null ? "scene" : file.getName();
+        return name.endsWith(SceneFile.EXTENSION)
+                ? name.substring(0, name.length() - SceneFile.EXTENSION.length())
+                : name;
+    }
+
+    /** The clip on its way in: what it is, where its box starts, turned and mirrored how, with what; paste or not. */
+    private ConfiguratorGroup pasteRows(ScenePaste paste) {
+        var group = new ConfiguratorGroup("es.scene.paste").setCollapse(false);
+        // wrapped: a structure of the game's is named by its whole path
+        var what = new Configurator();
+        var text = new Label();
+        text.textStyle(
+                style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).adaptiveWidth(false));
+        text.layout(l -> l.widthPercent(100));
+        text.setText(Component.translatable(
+                "es.scene.paste.what",
+                paste.clip().name(),
+                paste.clip().size().getX() + "×" + paste.clip().size().getY() + "×"
+                        + paste.clip().size().getZ(),
+                paste.clip().entityCount()));
+        what.inlineContainer.addChild(text);
+        what.setId(ID + "_paste_what");
+        group.addConfigurators(what);
+        String[] axes = {"x", "y", "z"};
+        String[] keys = {"es.scene.paste.x", "es.scene.paste.y", "es.scene.paste.z"};
+        for (int i = 0; i < 3; i++) {
+            String axis = axes[i];
+            group.addConfigurators(id(
+                    new NumberConfigurator(
+                                    keys[i],
+                                    () -> switch (axis) {
+                                        case "x" -> paste.anchor.getX();
+                                        case "y" -> paste.anchor.getY();
+                                        default -> paste.anchor.getZ();
+                                    },
+                                    value -> {
+                                        int v = value.intValue();
+                                        BlockPos at = paste.anchor;
+                                        paste.anchor = switch (axis) {
+                                            case "x" -> new BlockPos(v, at.getY(), at.getZ());
+                                            case "y" -> new BlockPos(at.getX(), v, at.getZ());
+                                            default -> new BlockPos(at.getX(), at.getY(), v);
+                                        };
+                                    },
+                                    0,
+                                    true)
+                            .setRange(-WORLD_LIMIT, WORLD_LIMIT),
+                    "paste_" + axis));
+        }
+        group.addConfigurators(
+                id(
+                        new SelectorConfigurator<>(
+                                "es.scene.paste.rotation",
+                                () -> paste.rotation,
+                                value -> {
+                                    if (value != null) {
+                                        paste.turn(value);
+                                    }
+                                },
+                                Rotation.NONE,
+                                true,
+                                List.of(
+                                        Rotation.NONE,
+                                        Rotation.CLOCKWISE_90,
+                                        Rotation.CLOCKWISE_180,
+                                        Rotation.COUNTERCLOCKWISE_90),
+                                value -> "es.scene.paste.rotation." + value.getSerializedName()),
+                        "paste_rotation"),
+                id(
+                        new SelectorConfigurator<>(
+                                "es.scene.paste.mirror",
+                                () -> paste.mirror,
+                                value -> {
+                                    if (value != null) {
+                                        paste.mirror(value);
+                                    }
+                                },
+                                Mirror.NONE,
+                                true,
+                                List.of(Mirror.values()),
+                                value -> "es.scene.paste.mirror." + value.getSerializedName()),
+                        "paste_mirror"),
+                id(
+                        new BooleanConfigurator(
+                                "es.scene.paste.entities", () -> paste.entities, v -> paste.entities = v, true, true),
+                        "paste_entities"),
+                id(
+                        tips(
+                                new BooleanConfigurator(
+                                        "es.scene.paste.air", () -> paste.air, v -> paste.air = v, true, true),
+                                "es.scene.paste.air.tips"),
+                        "paste_air"),
+                buttons("paste_here_row", button("es.scene.paste.here", "paste_here", session::pasteHere)),
+                buttons(
+                        "paste",
+                        button("es.scene.paste.confirm", "paste_confirm", session::confirmPaste),
+                        button("es.scene.paste.cancel", "paste_cancel", session::cancelPaste)));
+        return group;
+    }
+
+    private static <T extends Configurator> T tips(T row, String tips) {
+        row.setTips(tips);
+        return row;
+    }
+
+    /** A row of buttons, as wide as the view, each its share. */
+    private Configurator buttons(String name, Button... buttons) {
+        var row = new Configurator();
+        row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        for (Button button : buttons) {
+            button.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
+            row.inlineContainer.addChild(button);
+        }
+        row.setId(ID + "_" + name);
+        return row;
+    }
+
+    private Button button(String text, String name, Runnable click) {
+        var button = new Button();
+        button.setText(Component.translatable(text));
+        button.setId(ID + "_" + name);
+        button.setOnClick(e -> click.run());
+        return button;
     }
 
     private Configurator coordinate(

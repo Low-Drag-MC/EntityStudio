@@ -52,6 +52,16 @@ public class ESSceneProject implements IProject {
     /** This document, for what its unsaved blocks are kept under while it has never been saved. */
     final UUID document = UUID.randomUUID();
 
+    /** A new scene started from the world the player stands in, until its edit level, a copy of that world, is reached. */
+    boolean startFromWorld;
+
+    /** File → New → Scene from the Current World. */
+    public static ESSceneProject fromWorld() {
+        ESSceneProject project = new ESSceneProject();
+        project.startFromWorld = true;
+        return project;
+    }
+
     @Override
     public Resources getResources() {
         if (resources == null) {
