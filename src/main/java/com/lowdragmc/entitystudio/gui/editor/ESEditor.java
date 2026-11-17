@@ -731,8 +731,6 @@ public class ESEditor extends Editor {
                 .moveInlineAsDefault();
         runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
         runtimeView.addChildren(copy, search, runtime.hierarchyContent());
-        this.leftWindow.getLeftTop().addView(runtimeView);
-        this.leftWindow.getLeftTop().addView(runtimeSettingsView);
         // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
         addEventListener(UIEvents.TICK, e -> {
             if (runtime.hasTabs() || runtimeView.isDisplayed()) {
@@ -740,9 +738,31 @@ public class ESEditor extends Editor {
             }
             followRunning();
         });
-        this.centerWindow.getLeftTop().addView(gameView);
         // the library current with its files the moment a person is about to work in it
         SourceCache.checkAll();
+    }
+
+    /**
+     * The Game view and the Runtime panes are a document's to play or edit in: docked before it loads, so a layout saved
+     * for its type finds them by name; taken down with it, an editor with nothing open showing none of them.
+     */
+    @Override
+    protected void loadNewProject(IProject project, @Nullable File projectFile) {
+        if (gameView.getViewContainer() == null) {
+            this.leftWindow.getLeftTop().addView(runtimeView);
+            this.leftWindow.getLeftTop().addView(runtimeSettingsView);
+            this.centerWindow.getLeftTop().addView(gameView);
+        }
+        super.loadNewProject(project, projectFile);
+    }
+
+    @Override
+    protected void closeCurrentProject() {
+        super.closeCurrentProject();
+        letGoOfRunning();
+        runtimeView.removeSelf();
+        runtimeSettingsView.removeSelf();
+        gameView.removeSelf();
     }
 
     @Override

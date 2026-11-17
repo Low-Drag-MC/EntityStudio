@@ -4,8 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.mojang.serialization.Codec;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.shorts.ShortList;
-import it.unimi.dsi.fastutil.shorts.ShortPredicate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -229,20 +227,6 @@ public final class SceneTerrain {
                         }
                     }
                 }
-            }
-            // what the background's generation marked to settle when the chunk starts ticking — its fluids flowing,
-            // its shapes joining up — is not done to the scene's own cells: they are as the scene was saved
-            ShortList marked = chunk.getPostProcessing()[chunk.getSectionIndexFromSectionY(sy)];
-            if (marked != null) {
-                // packed as ProtoChunk.packOffsetCoordinates: x, then y, then z, four bits each
-                marked.removeIf((ShortPredicate) packed ->
-                        section.states().get(packed & 15, (packed >>> 4) & 15, (packed >>> 8) & 15) != OUTSIDE);
-            }
-        }
-        // a chest the background's structure left on a cell of the scene's would outlive the scene's block there
-        for (BlockPos at : chunk.getBlockEntitiesPos()) {
-            if (blockAt(at) != OUTSIDE) {
-                chunk.removeBlockEntity(at);
             }
         }
         List<BlockPos> inColumn = blockEntitiesByColumn.get(column.toLong());

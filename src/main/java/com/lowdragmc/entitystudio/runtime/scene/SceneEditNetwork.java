@@ -107,9 +107,8 @@ public final class SceneEditNetwork {
             refuse(player, "es.scene.refused.too_wide", Integer.toString(SceneSettings.MAX_WIDTH));
             return false;
         }
-        if (!SceneEditing.fitsHeight(player.server, settings)) {
-            var type = settings.background().type(player.server).value();
-            refuse(player, "es.scene.refused.height", type.minY() + " .. " + (type.minY() + type.height() - 1));
+        if (!SceneBackground.fitsHeight(player.server.registryAccess(), settings.bounds())) {
+            refuse(player, "es.scene.refused.height", SceneBackground.heightRange(player.server.registryAccess()));
             return false;
         }
         return true;

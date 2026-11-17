@@ -42,9 +42,6 @@ import org.jetbrains.annotations.Nullable;
  * A scene's background with the scene on it (doc 65 §10.3): the background generator makes each chunk as it would, and
  * the scene's blocks and biomes are written over its bounds as the chunk is made. Lighting and heightmaps come after, in
  * the game's own steps, so a scene of any size opens at the speed its chunks generate.
- *
- * <p>Over the decoration step rather than at the end: a neighbour's tree or structure decorated later may still reach a
- * block or two into the bounds at a chunk's edge, on a background that decorates at all (a dimension's terrain).
  */
 public final class SceneChunkGenerator extends ChunkGenerator {
 

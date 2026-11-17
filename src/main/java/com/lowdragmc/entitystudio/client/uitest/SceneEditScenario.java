@@ -111,12 +111,6 @@ public class SceneEditScenario implements UIScenario {
                     var play = ctx.query().select("#es_game_play").list();
                     return !play.isEmpty() && !play.getFirst().element().isDisplayed();
                 })
-                .check("no dimension to pick on a superflat background", ctx -> {
-                    var row = ctx.query()
-                            .select("#" + SceneView.ID + "_background_dimension")
-                            .list();
-                    return !row.isEmpty() && !row.getFirst().element().isDisplayed();
-                })
                 .screenshot("10_scene_editor")
                 .screenshotElement("11_scene_view", "#" + SceneView.ID);
 
@@ -171,13 +165,23 @@ public class SceneEditScenario implements UIScenario {
                 })
                 .check("refused", ctx -> session(ctx).project.settings().equals(SceneSettings.DEFAULT))
                 .waitUntil("and said why", ctx -> ctx.query().type(Dialog.class).count() > 0)
+                .click("ok", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT)
+                .step("bounds above the build height", ctx -> {
+                    BoundingBox was = session(ctx).project.settings().bounds();
+                    session(ctx)
+                            .changeBounds(
+                                    new BoundingBox(was.minX(), was.minY(), was.minZ(), was.maxX(), 400, was.maxZ()),
+                                    "max_y");
+                })
+                .check("refused too", ctx -> session(ctx).project.settings().equals(SceneSettings.DEFAULT))
+                .waitUntil("and said why", ctx -> ctx.query().type(Dialog.class).count() > 0)
                 .click("ok", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT));
 
         s.group("another background: the level made again, the scene carried over", g -> g.step(
                         "remember the level",
                         ctx -> ctx.put(LEVEL, Minecraft.getInstance().level.dimension()))
                 .step("the void instead", ctx -> session(ctx)
-                        .changeBackground(new SceneBackground(SceneBackground.Kind.VOID, Level.OVERWORLD)))
+                        .changeBackground(new SceneBackground(SceneBackground.Kind.VOID)))
                 .waitUntil("asked first", ctx -> ctx.query().type(Dialog.class).count() > 0)
                 .click("yes", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT)
                 .waitUntil("in a new edit level, the editor back", ctx -> backInLevel(ctx, ctx.get(LEVEL)))
@@ -209,24 +213,6 @@ public class SceneEditScenario implements UIScenario {
                         .level()
                         .getBlockState(sc.<BlockPos>get(PLACED_AT).above())
                         .isAir()));
-
-        s.group("a background the bounds do not fit in: refused, nothing changed", g -> g.step(
-                        "remember the level",
-                        ctx -> ctx.put(LEVEL, Minecraft.getInstance().level.dimension()))
-                .step("the Nether's terrain, whose floor is above the bounds", ctx -> session(ctx)
-                        .changeBackground(new SceneBackground(SceneBackground.Kind.TERRAIN, Level.NETHER)))
-                .waitUntil("asked first", ctx -> ctx.query().type(Dialog.class).count() > 0)
-                .click("yes", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT)
-                .waitUntil(
-                        "the editor back, saying why",
-                        ctx -> session(ctx) != null
-                                && ctx.query().type(Dialog.class).count() > 0)
-                .check(
-                        "in the same level, on the same background",
-                        ctx -> session(ctx).inLevel()
-                                && Minecraft.getInstance().level.dimension().equals(ctx.get(LEVEL))
-                                && session(ctx).project.settings().background().kind() == SceneBackground.Kind.VOID)
-                .click("ok", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT));
 
         s.group("saved, closed, opened again", g -> g.step("save it as a scene file", ctx -> {
                     var editor = EsUiTest.editor(ctx);

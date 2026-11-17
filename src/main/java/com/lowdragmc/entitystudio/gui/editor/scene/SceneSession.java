@@ -308,15 +308,13 @@ public final class SceneSession {
             return;
         }
         if (!SceneSettings.fitsWidth(bounds)) {
-            var ui = editor.getModularUI();
-            if (ui != null) {
-                Dialog.showNotification(
-                                "es.scene.bounds",
-                                Component.translatable("es.scene.bounds.too_wide", SceneSettings.MAX_WIDTH)
-                                        .getString(),
-                                null)
-                        .show(ui);
-            }
+            refuseBounds(Component.translatable("es.scene.bounds.too_wide", SceneSettings.MAX_WIDTH));
+            return;
+        }
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null && !SceneBackground.fitsHeight(connection.registryAccess(), bounds)) {
+            refuseBounds(Component.translatable(
+                    "es.scene.refused.height", SceneBackground.heightRange(connection.registryAccess())));
             return;
         }
         editor.historyView.pushHistory(
@@ -324,6 +322,13 @@ public final class SceneSession {
                 EditAction.of(() -> project.setSettings(after), () -> project.setSettings(before)),
                 "es_scene_bounds_" + field,
                 true);
+    }
+
+    private void refuseBounds(Component why) {
+        var ui = editor.getModularUI();
+        if (ui != null) {
+            Dialog.showNotification("es.scene.bounds", why.getString(), null).show(ui);
+        }
     }
 
     /**

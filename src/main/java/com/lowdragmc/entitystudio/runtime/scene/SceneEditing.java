@@ -22,7 +22,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
@@ -112,16 +111,6 @@ public final class SceneEditing {
     public static SceneTerrain readKept(MinecraftServer server, String key) {
         CompoundTag kept = SceneRecovery.read(key);
         return kept == null ? null : SceneTerrain.read(SceneFile.terrain(kept), server.registryAccess());
-    }
-
-    /**
-     * Whether the bounds are inside the build height of the level {@code settings}' background makes: what is outside it
-     * the level cannot hold, so going there would lose it.
-     */
-    public static boolean fitsHeight(MinecraftServer server, SceneSettings settings) {
-        DimensionType type = settings.background().type(server).value();
-        BoundingBox bounds = settings.bounds();
-        return bounds.minY() >= type.minY() && bounds.maxY() < type.minY() + type.height();
     }
 
     /**
@@ -444,7 +433,6 @@ public final class SceneEditing {
     private static SandboxLevel create(
             ServerPlayer player, SceneSettings settings, SceneTerrain terrain, String recoveryKey, Saved saved) {
         MinecraftServer server = player.server;
-        SceneBackground background = settings.background();
         BoundingBox bounds = settings.bounds();
         Vec3 above = new Vec3(
                 bounds.getCenter().getX() + 0.5,
@@ -454,10 +442,10 @@ public final class SceneEditing {
                 server,
                 new SandboxSetup(
                         SandboxPurpose.SCENE_EDIT,
-                        background.type(server),
-                        new SceneChunkGenerator(background.generator(server), terrain),
+                        SceneBackground.type(server.registryAccess()),
+                        new SceneChunkGenerator(settings.background().generator(server.registryAccess()), terrain),
                         null,
-                        background.flatSky(),
+                        true,
                         above,
                         0f,
                         20f,

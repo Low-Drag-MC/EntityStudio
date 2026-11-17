@@ -5,7 +5,6 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
-import com.lowdragmc.entitystudio.runtime.scene.SceneChunkGenerator;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
@@ -18,7 +17,6 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -33,13 +31,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.chunk.ProtoChunk;
-import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.storage.LevelResource;
@@ -174,49 +170,6 @@ public final class SceneGameTest {
     }
 
     /**
-     * Laid over a chunk being made, a block entity the background left on one of the scene's cells goes with the
-     * background's block there; the scene's own are left to be built with the chunk.
-     */
-    @GameTest(template = "empty", batch = BATCH)
-    @PrefixGameTestTemplate(false)
-    public static void theBackgroundsBlockEntitiesGiveWayToTheScenes(GameTestHelper helper) {
-        BoundingBox bounds = build(helper);
-        ServerLevel level = helper.getLevel();
-        SceneTerrain terrain = SceneTerrain.capture(level, bounds);
-        BlockPos stone = helper.absolutePos(new BlockPos(0, 1, 0));
-        BlockPos chest = helper.absolutePos(new BlockPos(1, 2, 1));
-        ProtoChunk generating = new ProtoChunk(
-                new ChunkPos(stone),
-                UpgradeData.EMPTY,
-                level,
-                level.registryAccess().registryOrThrow(Registries.BIOME),
-                null);
-        generating.setBlockState(stone, Blocks.CHEST.defaultBlockState(), false);
-        generating.setBlockEntity(new ChestBlockEntity(stone, Blocks.CHEST.defaultBlockState()));
-        assertTrue(helper, "the background's chest is there to begin with", generating.getBlockEntity(stone) != null);
-
-        terrain.overlay(generating);
-
-        assertEq(
-                helper,
-                "the scene's block",
-                Blocks.STONE,
-                generating.getBlockState(stone).getBlock());
-        assertTrue(
-                helper,
-                "the background's chest gone with its block",
-                generating.getBlockEntity(stone) == null && generating.getBlockEntityNbt(stone) == null);
-        if (new ChunkPos(chest).equals(generating.getPos())) {
-            CompoundTag kept = generating.getBlockEntityNbt(chest);
-            assertTrue(
-                    helper,
-                    "the scene's chest left to be built, full",
-                    kept != null && kept.toString().contains("minecraft:diamond"));
-        }
-        helper.succeed();
-    }
-
-    /**
      * The scene is on its background where it was captured, its chest still full; the background around it; the level
      * frozen; the player in creative, flying — and back as they were when it closes, the level gone.
      */
@@ -283,10 +236,7 @@ public final class SceneGameTest {
         helper.succeedWhen(() -> assertGone(helper, key));
     }
 
-    /**
-     * Respawned in an edit level as it was gone into: creative and flying. A background naming an edit level for its
-     * terrain makes the overworld's instead — never an edit level made of an edit level.
-     */
+    /** Respawned in an edit level as it was gone into: creative and flying. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void respawnedInItAsItWasGoneInto(GameTestHelper helper) {
@@ -302,11 +252,6 @@ public final class SceneGameTest {
         ResourceKey<Level> key = level.dimension();
         ServerPlayer reborn = player;
         try {
-            assertTrue(
-                    helper,
-                    "a background of an edit level's terrain is the overworld's",
-                    !(new SceneBackground(SceneBackground.Kind.TERRAIN, key).generator(player.server)
-                            instanceof SceneChunkGenerator));
             player.setGameMode(GameType.SURVIVAL);
             reborn = PlayerTrips.respawn(player);
             assertTrue(helper, "respawned in the edit level", reborn.level() == level);

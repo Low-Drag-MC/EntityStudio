@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.scene;
 import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
-import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -19,16 +18,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.ToIntFunction;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,10 +47,6 @@ public final class SceneView extends View {
 
     private int sinceKeptLooked = KEPT_LOOK_TICKS;
     private boolean keptWaiting;
-
-    /** Only a dimension's terrain has one to pick. */
-    @Nullable
-    private Configurator dimensionRow;
 
     SceneView(SceneSession session) {
         super("es.view.scene", Icons.MODEL);
@@ -109,9 +99,6 @@ public final class SceneView extends View {
         }
         // not while on its way in
         enter.setDisplay(away && ClientSceneEditing.holder() != session);
-        if (dimensionRow != null) {
-            dimensionRow.setDisplay(settings().background().kind() == SceneBackground.Kind.TERRAIN);
-        }
     }
 
     private IConfigurable rows() {
@@ -120,29 +107,16 @@ public final class SceneView extends View {
             public void buildConfigurator(ConfiguratorGroup father) {
                 var background = new ConfiguratorGroup("es.scene.background").setCollapse(false);
                 father.addConfigurators(background);
-                background.addConfigurators(
-                        id(
-                                new SelectorConfigurator<>(
-                                        "es.scene.background.kind",
-                                        () -> settings().background().kind(),
-                                        kind -> session.changeBackground(new SceneBackground(
-                                                kind, settings().background().dimension())),
-                                        SceneBackground.Kind.FLAT,
-                                        true,
-                                        List.of(SceneBackground.Kind.values()),
-                                        kind -> "es.scene.background." + kind.getSerializedName()),
-                                "background"),
-                        dimensionRow = id(
-                                new SelectorConfigurator<>(
-                                        "es.scene.background.dimension",
-                                        () -> settings().background().dimension(),
-                                        dimension -> session.changeBackground(
-                                                new SceneBackground(SceneBackground.Kind.TERRAIN, dimension)),
-                                        Level.OVERWORLD,
-                                        true,
-                                        dimensions(),
-                                        dimension -> dimension.location().toString()),
-                                "background_dimension"));
+                background.addConfigurators(id(
+                        new SelectorConfigurator<>(
+                                "es.scene.background.kind",
+                                () -> settings().background().kind(),
+                                kind -> session.changeBackground(new SceneBackground(kind)),
+                                SceneBackground.Kind.FLAT,
+                                true,
+                                List.of(SceneBackground.Kind.values()),
+                                kind -> "es.scene.background." + kind.getSerializedName()),
+                        "background"));
                 var bounds = new ConfiguratorGroup("es.scene.bounds").setCollapse(false);
                 father.addConfigurators(bounds);
                 bounds.addConfigurators(
@@ -204,24 +178,6 @@ public final class SceneView extends View {
         button.layout(l -> l.flexGrow(1));
         row.inlineContainer.addChild(button);
         return row;
-    }
-
-    /** The world's dimensions a background can be the terrain of: not the sandboxes. */
-    private static List<ResourceKey<Level>> dimensions() {
-        var connection = Minecraft.getInstance().getConnection();
-        List<ResourceKey<Level>> out = new ArrayList<>();
-        if (connection != null) {
-            for (ResourceKey<Level> key : connection.levels()) {
-                if (!Sandboxes.isSandbox(key)) {
-                    out.add(key);
-                }
-            }
-        }
-        if (out.isEmpty()) {
-            out.add(Level.OVERWORLD);
-        }
-        out.sort(Comparator.comparing(key -> key.location().toString()));
-        return out;
     }
 
     private static <T extends Configurator> T id(T row, String name) {

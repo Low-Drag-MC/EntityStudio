@@ -86,9 +86,7 @@ public class EditorDocumentsScenario implements UIScenario {
                         "no Hierarchy and no Scene in it",
                         ctx -> count(editor(ctx), HierarchyView.class) == 0
                                 && count(editor(ctx), PreviewSceneView.class) == 0)
-                .check(
-                        "the Game view and the Runtime pane are",
-                        ctx -> has(editor(ctx), editor(ctx).gameView) && has(editor(ctx), editor(ctx).runtimeView)));
+                .check("no Game view and no Runtime panes either", ctx -> noRunningViews(editor(ctx))));
         EsUiTest.pressBound(s, ESEditorActions.GIZMO_ROTATE);
         EsUiTest.pressBound(s, ESEditorActions.GIZMO_SPACE);
         s.check(
@@ -117,6 +115,7 @@ public class EditorDocumentsScenario implements UIScenario {
                                 && has(editor(ctx), session(ctx).hierarchyView)
                                 && has(editor(ctx), session(ctx).sceneView))
                 .check("both in front", ctx -> inFront(session(ctx).hierarchyView) && inFront(session(ctx).sceneView))
+                .check("the Game view and the Runtime panes with it", ctx -> hasRunningViews(editor(ctx)))
                 // the space as before: the editor's one Scene kept it from document to document. The tool is none,
                 // nothing being selected yet
                 .check(
@@ -238,6 +237,7 @@ public class EditorDocumentsScenario implements UIScenario {
                         "no Hierarchy and no Scene left",
                         ctx -> count(editor(ctx), HierarchyView.class) == 0
                                 && count(editor(ctx), PreviewSceneView.class) == 0)
+                .check("nor the Game view and the Runtime panes", ctx -> noRunningViews(editor(ctx)))
                 .check(
                         "the Game view's tools the editor's own again: the space kept, no tool",
                         ctx -> editor(ctx).gizmoTools() != tools(session(ctx))
@@ -330,6 +330,19 @@ public class EditorDocumentsScenario implements UIScenario {
 
     private static boolean has(ESEditor editor, View view) {
         return editor.getAllViews().contains(view);
+    }
+
+    /** The Game view and both Runtime panes: a document's, with it or not at all. */
+    private static boolean hasRunningViews(ESEditor editor) {
+        return has(editor, editor.gameView)
+                && has(editor, editor.runtimeView)
+                && has(editor, editor.runtimeSettingsView);
+    }
+
+    private static boolean noRunningViews(ESEditor editor) {
+        return !has(editor, editor.gameView)
+                && !has(editor, editor.runtimeView)
+                && !has(editor, editor.runtimeSettingsView);
     }
 
     private static boolean inFront(View view) {
