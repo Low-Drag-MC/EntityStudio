@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.simulation.PlayerTrips;
@@ -33,8 +34,47 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class SceneEditing {
 
-    /** Each open edit level's history, by its dimension. */
-    private static final Map<ResourceKey<Level>, SceneEditHistory> HISTORIES = new HashMap<>();
+    /**
+     * An open edit level's: its history; what its unsaved blocks are kept under should its player leave the world, and
+     * the document's settings as its editor last said, for the bounds to keep; and what its file was last written
+     * with — the history's revision and the bounds — as the editor says once the write succeeded.
+     */
+    private static final class Editing {
+
+        final SceneEditHistory history;
+        String recoveryKey;
+        SceneSettings settings;
+        /** -1 for a level unsaved from the start: made of kept blocks, or carried over from one with unsaved blocks. */
+        int savedRevision;
+        /** Null with a level unsaved from the start. */
+        @Nullable
+        BoundingBox savedBounds;
+
+        Editing(SceneEditHistory history, String recoveryKey, SceneSettings settings, Saved saved) {
+            this.history = history;
+            this.recoveryKey = recoveryKey;
+            this.settings = settings;
+            this.savedRevision = saved.revision();
+            this.savedBounds = saved.bounds();
+        }
+
+        /** Blocks changed since the file was written, or bounds moved over blocks it does not have. */
+        boolean unsaved() {
+            return history.revision() != savedRevision || !settings.bounds().equals(savedBounds);
+        }
+    }
+
+    /** What a save reads: the level's blocks inside the bounds, and the history's revision they are as of. */
+    public record Captured(CompoundTag terrain, int revision) {}
+
+    /** What a new level's file holds of it: as made, a level of the file is saved, one of kept blocks never was. */
+    private record Saved(int revision, @Nullable BoundingBox bounds) {
+
+        static final Saved NEVER = new Saved(-1, null);
+    }
+
+    /** Each open edit level's, by its dimension. */
+    private static final Map<ResourceKey<Level>, Editing> LEVELS = new HashMap<>();
 
     private SceneEditing() {}
 
@@ -68,6 +108,13 @@ public final class SceneEditing {
         return file == null ? SceneTerrain.EMPTY : SceneTerrain.read(SceneFile.terrain(file), server.registryAccess());
     }
 
+    /** The blocks kept under {@code key} ({@link SceneRecovery}); null when nothing is kept there, or it cannot be read. */
+    @Nullable
+    public static SceneTerrain readKept(MinecraftServer server, String key) {
+        CompoundTag kept = SceneRecovery.read(key);
+        return kept == null ? null : SceneTerrain.read(SceneFile.terrain(kept), server.registryAccess());
+    }
+
     /**
      * Whether the bounds are inside the build height of the level {@code settings}' background makes: what is outside it
      * the level cannot hold, so going there would lose it.
@@ -82,18 +129,26 @@ public final class SceneEditing {
      * Into a new edit level made of {@code settings}' background with {@code terrain} on it. From an edit level already
      * open, straight from the one to the other — the trip home skipped, the way home kept.
      *
+     * @param recoveryKey what the level's unsaved blocks are kept under should the player leave the world
+     * @param restored    {@code terrain} is kept blocks, not the scene's file: unsaved from the start
      * @return the edit level, or null when the player could not be moved or is simulating — nothing has changed then
      */
     @Nullable
     public static SandboxLevel open(
-            ServerPlayer player, Optional<ResourceLocation> scene, SceneSettings settings, SceneTerrain terrain) {
+            ServerPlayer player,
+            Optional<ResourceLocation> scene,
+            SceneSettings settings,
+            SceneTerrain terrain,
+            String recoveryKey,
+            boolean restored) {
         if (Simulations.isSimulating(player)) {
             return null;
         }
+        Saved saved = restored ? Saved.NEVER : new Saved(0, settings.bounds());
         SceneEditSnapshot editing = snapshot(player);
         SandboxLevel old = editLevel(player);
         if (editing != null && old != null) {
-            return switchLevel(player, editing, old, scene, settings, terrain, false);
+            return switchLevel(player, editing, old, scene, settings, terrain, recoveryKey, saved, false);
         }
         if (editing != null) {
             player = close(player);
@@ -107,7 +162,7 @@ public final class SceneEditing {
         if (player.isSleeping()) {
             player.stopSleepInBed(true, true);
         }
-        SandboxLevel level = create(player, settings, terrain);
+        SandboxLevel level = create(player, settings, terrain, recoveryKey, saved);
         PlayerTrips.closeMenus(player);
         var snapshot = new SceneEditSnapshot(
                 player.saveWithoutId(new CompoundTag()),
@@ -142,11 +197,21 @@ public final class SceneEditing {
     public static SandboxLevel reopen(ServerPlayer player, SceneSettings settings) {
         SceneEditSnapshot snapshot = snapshot(player);
         SandboxLevel old = editLevel(player);
-        if (snapshot == null || old == null) {
+        Editing editing = old == null ? null : LEVELS.get(old.dimension());
+        if (snapshot == null || editing == null) {
             return null;
         }
+        // unsaved blocks carried over stay unsaved: the new level's history starts at nothing done
         return switchLevel(
-                player, snapshot, old, snapshot.scene(), settings, SceneTerrain.capture(old, settings.bounds()), true);
+                player,
+                snapshot,
+                old,
+                snapshot.scene(),
+                settings,
+                SceneTerrain.capture(old, settings.bounds()),
+                editing.recoveryKey,
+                editing.unsaved() ? Saved.NEVER : new Saved(0, editing.savedBounds),
+                true);
     }
 
     /**
@@ -164,8 +229,10 @@ public final class SceneEditing {
             Optional<ResourceLocation> scene,
             SceneSettings settings,
             SceneTerrain terrain,
+            String recoveryKey,
+            Saved saved,
             boolean stay) {
-        SandboxLevel level = create(player, settings, terrain);
+        SandboxLevel level = create(player, settings, terrain, recoveryKey, saved);
         player.setData(ESAttachments.SCENE_EDIT, snapshot.in(scene, level.dimension()));
         boolean moved = stay
                 ? PlayerTrips.move(player, level, player.position(), player.getYRot(), player.getXRot())
@@ -210,12 +277,15 @@ public final class SceneEditing {
 
     /**
      * Logging out: put back before the save is written. One whose move is refused keeps the snapshot for the next
-     * login.
+     * login. The level's unsaved blocks kept first: it goes, and its editor, which could not ask, still has the scene.
      */
     static void leave(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
         if (snapshot == null) {
             return;
+        }
+        if (player.server.getLevel(snapshot.level()) instanceof SandboxLevel level) {
+            keepUnsaved(level);
         }
         PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
         ServerLevel home = home(player.server, snapshot);
@@ -248,18 +318,71 @@ public final class SceneEditing {
         }
     }
 
-    /** What the player's edit level has inside {@code bounds}, as a scene file keeps it; null when not editing. */
+    /**
+     * What the player's edit level has inside {@code bounds}, as a scene file keeps it, for a save. Not saved by being
+     * read: the file may yet fail to be written — {@link #saved} once it was. Null when not editing.
+     */
     @Nullable
-    public static CompoundTag captureTerrain(ServerPlayer player, BoundingBox bounds) {
+    public static Captured captureTerrain(ServerPlayer player, BoundingBox bounds) {
         SandboxLevel level = editLevel(player);
-        return level == null ? null : SceneTerrain.capture(level, bounds).write(level.registryAccess());
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        return editing == null
+                ? null
+                : new Captured(
+                        SceneTerrain.capture(level, bounds).write(level.registryAccess()), editing.history.revision());
+    }
+
+    /**
+     * The scene's file written with what {@link #captureTerrain} read at {@code revision}, inside {@code settings}'
+     * bounds: nothing to keep should the world be left now — unless the blocks change again. Kept by {@code
+     * recoveryKey} from now on, the scene perhaps saved for the first time or as another.
+     */
+    public static void saved(ServerPlayer player, int revision, SceneSettings settings, String recoveryKey) {
+        SandboxLevel level = editLevel(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        if (editing == null || !SceneSettings.fitsWidth(settings.bounds())) {
+            return;
+        }
+        editing.savedRevision = revision;
+        editing.savedBounds = settings.bounds();
+        editing.settings = settings;
+        editing.recoveryKey = recoveryKey;
+    }
+
+    /**
+     * The document's settings and recovery key as they now are: the bounds its unsaved blocks would be kept by, and
+     * under what — a scene saved for the first time, or as another, is kept by its id.
+     */
+    public static void settingsChanged(ServerPlayer player, SceneSettings settings, String recoveryKey) {
+        SandboxLevel level = editLevel(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        if (editing == null) {
+            return;
+        }
+        editing.recoveryKey = recoveryKey;
+        if (SceneSettings.fitsWidth(settings.bounds())) {
+            editing.settings = settings;
+        }
+    }
+
+    /** Its unsaved blocks inside the bounds kept under its recovery key, before it goes. */
+    private static void keepUnsaved(SandboxLevel level) {
+        Editing editing = LEVELS.get(level.dimension());
+        if (editing == null || !editing.unsaved()) {
+            return;
+        }
+        CompoundTag terrain =
+                SceneTerrain.capture(level, editing.settings.bounds()).write(level.registryAccess());
+        if (!SceneRecovery.write(editing.recoveryKey, editing.settings, terrain)) {
+            EntityStudio.LOGGER.error("[es] the scene's unsaved blocks could not be kept: {}", editing.recoveryKey);
+        }
     }
 
     /** How many times the player's edit level's blocks have changed; 0 when not editing. */
     public static int revision(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
-        SceneEditHistory history = snapshot == null ? null : HISTORIES.get(snapshot.level());
-        return history == null ? 0 : history.revision();
+        Editing editing = snapshot == null ? null : LEVELS.get(snapshot.level());
+        return editing == null ? 0 : editing.history.revision();
     }
 
     /** Puts back what a history step changed. @return whether the player has that step */
@@ -283,25 +406,27 @@ public final class SceneEditing {
 
     /** Each edit level's changes made since the last, sent to its owner as steps. */
     static void flushHistories(MinecraftServer server) {
-        for (var entry : HISTORIES.entrySet()) {
+        for (var entry : LEVELS.entrySet()) {
             if (server.getLevel(entry.getKey()) instanceof SandboxLevel level) {
-                entry.getValue().flush(server.getPlayerList().getPlayer(level.owner()));
+                entry.getValue().history.flush(server.getPlayerList().getPlayer(level.owner()));
             }
         }
     }
 
     static void clearHistories() {
-        HISTORIES.values().forEach(SceneEditHistory::stop);
-        HISTORIES.clear();
+        LEVELS.values().forEach(editing -> editing.history.stop());
+        LEVELS.clear();
     }
 
     @Nullable
     private static SceneEditHistory history(ServerPlayer player) {
         SandboxLevel level = editLevel(player);
-        return level == null ? null : HISTORIES.get(level.dimension());
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        return editing == null ? null : editing.history;
     }
 
-    private static SandboxLevel create(ServerPlayer player, SceneSettings settings, SceneTerrain terrain) {
+    private static SandboxLevel create(
+            ServerPlayer player, SceneSettings settings, SceneTerrain terrain, String recoveryKey, Saved saved) {
         MinecraftServer server = player.server;
         SceneBackground background = settings.background();
         BoundingBox bounds = settings.bounds();
@@ -324,7 +449,7 @@ public final class SceneEditing {
                 player);
         // made before anyone is sent, as vanilla prepares the spawn: the trip then takes a teleport, not a generation
         level.getChunkAt(BlockPos.containing(above));
-        HISTORIES.put(level.dimension(), new SceneEditHistory(level));
+        LEVELS.put(level.dimension(), new Editing(new SceneEditHistory(level), recoveryKey, settings, saved));
         return level;
     }
 
@@ -359,9 +484,9 @@ public final class SceneEditing {
     }
 
     private static void closeLevel(SandboxLevel level) {
-        SceneEditHistory history = HISTORIES.remove(level.dimension());
-        if (history != null) {
-            history.stop();
+        Editing editing = LEVELS.remove(level.dimension());
+        if (editing != null) {
+            editing.history.stop();
         }
         Sandboxes.close(level);
     }

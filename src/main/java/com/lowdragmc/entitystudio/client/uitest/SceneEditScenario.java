@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
@@ -23,6 +24,8 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
+import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -53,6 +56,8 @@ public class SceneEditScenario implements UIScenario {
     private static final String FIRST_EDITOR = "es.scene_edit.first_editor";
     private static final String SECOND_EDITOR = "es.scene_edit.second_editor";
     private static final String FINISHED = "es.scene_edit.finished";
+    private static final String SETTINGS = "es.scene_edit.settings";
+    private static final String KEPT = "es.scene_edit.kept";
     /** The default bounds' top, which the bounds group moves and puts back. */
     private static final int DEFAULT_TOP = SceneSettings.DEFAULT.bounds().maxY();
 
@@ -67,7 +72,7 @@ public class SceneEditScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         s.teardown("delete the scene this wrote", ctx -> {
-            for (File file : new File[] {SceneLoader.fileFor(SCENE), badFile()}) {
+            for (File file : new File[] {SceneLoader.fileFor(SCENE), badFile(), SceneRecovery.fileFor(keptKey())}) {
                 if (file.isFile() && !file.delete()) {
                     ctx.log("could not delete " + file);
                 }
@@ -256,6 +261,79 @@ public class SceneEditScenario implements UIScenario {
                         .is(Blocks.OAK_PLANKS))
                 .check("and nothing is unsaved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty()));
 
+        s.group("blocks kept from a world left: offered back, restored", g -> g.server(
+                        "glass on the planks, unsaved", sc -> sc.player()
+                                .level()
+                                .setBlockAndUpdate(
+                                        sc.<BlockPos>get(PLACED_AT).above(), Blocks.GLASS.defaultBlockState()))
+                .waitUntil(
+                        "the History has it",
+                        ctx -> historyNamed(ctx, Blocks.GLASS.getName().getString()))
+                .step(
+                        "remember the settings",
+                        ctx -> ctx.put(SETTINGS, session(ctx).project.settings()))
+                .server(
+                        "read the level as leaving the world keeps it",
+                        sc -> sc.put(
+                                KEPT,
+                                SceneEditing.captureTerrain(
+                                                sc.player(),
+                                                sc.<SceneSettings>get(SETTINGS).bounds())
+                                        .terrain()))
+                .step("close it unsaved", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil("home", ctx -> !SceneEditState.editing() && ESEditor.current() != null)
+                .step(
+                        "keep it, as the server does when the world is left",
+                        ctx -> ctx.require("kept", SceneRecovery.write(keptKey(), ctx.get(SETTINGS), ctx.get(KEPT))))
+                .step("open the scene again", ctx -> openScene(ctx))
+                .waitUntil(
+                        "asked whether to take them back",
+                        ctx -> session(ctx) != null
+                                && ctx.query().type(Dialog.class).count() > 0)
+                .click("restore", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT)
+                .waitUntil("in its edit level", ctx -> backInLevel(ctx, ctx.get(HOME)))
+                .waitUntilServer("the glass is back", sc -> sc.player()
+                        .level()
+                        .getBlockState(sc.<BlockPos>get(PLACED_AT).above())
+                        .is(Blocks.GLASS))
+                .check("and it is unsaved, as it was", ctx -> EsUiTest.editor(ctx)
+                        .isCurrentProjectDirty())
+                .check("still kept until it is saved", ctx -> SceneRecovery.exists(keptKey()))
+                .step("save", ctx -> EsUiTest.editor(ctx).saveProject(null, false))
+                .check(
+                        "saved: nothing kept any more",
+                        ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty() && !SceneRecovery.exists(keptKey())));
+
+        s.group("blocks kept from a world left: discarded", g -> g.step(
+                        "close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil("home", ctx -> !SceneEditState.editing() && ESEditor.current() != null)
+                .step(
+                        "keep nothing at all, as if the scene had been emptied",
+                        ctx -> ctx.require(
+                                "kept", SceneRecovery.write(keptKey(), ctx.get(SETTINGS), new CompoundTag())))
+                .step("open the scene again", ctx -> openScene(ctx))
+                .waitUntil(
+                        "asked",
+                        ctx -> session(ctx) != null
+                                && ctx.query().type(Dialog.class).count() > 0)
+                .click("discard", ctx -> dialogButton(ctx, 1), Keys.MOUSE_LEFT)
+                .waitUntil("in its edit level", ctx -> backInLevel(ctx, ctx.get(HOME)))
+                .waitUntilServer(
+                        "made of its file: the planks and glass there",
+                        sc -> sc.player()
+                                        .level()
+                                        .getBlockState(sc.get(PLACED_AT))
+                                        .is(Blocks.OAK_PLANKS)
+                                && sc.player()
+                                        .level()
+                                        .getBlockState(
+                                                sc.<BlockPos>get(PLACED_AT).above())
+                                        .is(Blocks.GLASS))
+                .check(
+                        "nothing kept, nothing unsaved",
+                        ctx -> !SceneRecovery.exists(keptKey())
+                                && !EsUiTest.editor(ctx).isCurrentProjectDirty()));
+
         s.group("another scene in its place: straight from one edit level to the next", g -> g.step(
                         "remember the level and the editor", ctx -> {
                             ctx.put(LEVEL, Minecraft.getInstance().level.dimension());
@@ -306,6 +384,12 @@ public class SceneEditScenario implements UIScenario {
                                 && Minecraft.getInstance().level.dimension().equals(ctx.get(LEVEL)))
                 .click("ok", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT)
                 .step("remember the second", ctx -> ctx.put(SECOND_EDITOR, ESEditor.current()))
+                .step(
+                        "blocks kept for it from a world left",
+                        ctx -> ctx.require(
+                                "kept", SceneRecovery.write(keptKey(), ctx.get(SETTINGS), new CompoundTag())))
+                .step("save it away from its level", ctx -> secondEditor(ctx).saveProject(null, false))
+                .check("the file has the old blocks only: still kept", ctx -> SceneRecovery.exists(keptKey()))
                 .step("back to the first, and close its scene", ctx -> {
                     firstEditor(ctx).getWindow().showEditor(firstEditor(ctx));
                     firstEditor(ctx).closeCurrentProject(false, null);
@@ -339,11 +423,16 @@ public class SceneEditScenario implements UIScenario {
                                 .getFirst()
                                 .element(),
                         Keys.MOUSE_LEFT)
+                .waitUntil(
+                        "asked about the kept blocks first",
+                        ctx -> ctx.query().type(Dialog.class).count() > 0)
+                .click("discard", ctx -> dialogButton(ctx, 1), Keys.MOUSE_LEFT)
                 .waitUntil("in its level", ctx -> backInLevel(ctx, ctx.get(HOME)))
                 .waitUntilServer("the planks are there", sc -> sc.player()
                         .level()
                         .getBlockState(sc.get(PLACED_AT))
-                        .is(Blocks.OAK_PLANKS)));
+                        .is(Blocks.OAK_PLANKS))
+                .check("nothing kept any more", ctx -> !SceneRecovery.exists(keptKey())));
 
         s.group("a save that fails says so, and what waited on it does not go on", g -> g.step(
                         "save it to a file no scene can be, with something waiting", ctx -> {
@@ -370,6 +459,25 @@ public class SceneEditScenario implements UIScenario {
                         ctx -> !SceneEditState.editing()
                                 && Minecraft.getInstance().level.dimension().equals(ctx.get(HOME))
                                 && ESEditor.current() == firstEditor(ctx)));
+    }
+
+    /** What the scene's blocks are kept under when the world is left with them unsaved. */
+    private static String keptKey() {
+        return SceneRecovery.keyOf(Optional.of(SCENE), UUID.randomUUID());
+    }
+
+    private static void openScene(TestContext ctx) {
+        File file = SceneLoader.fileFor(SCENE);
+        try {
+            EsUiTest.editor(ctx).loadProject(ESSceneProject.TYPE.loadProjectFromFile(file), file);
+        } catch (Exception e) {
+            ctx.require("opened: " + e, false);
+        }
+    }
+
+    private static boolean historyNamed(TestContext ctx, String name) {
+        var current = EsUiTest.editor(ctx).historyView.getCurrentHistory();
+        return current != null && current.name().getString().contains(name);
     }
 
     /** Beside the scenes' folder, not in it: a file no scene id names. */

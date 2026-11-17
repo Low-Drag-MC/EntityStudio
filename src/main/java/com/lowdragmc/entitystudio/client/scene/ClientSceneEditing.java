@@ -78,7 +78,16 @@ public final class ClientSceneEditing {
         return session == null || session.isClosed() ? null : session;
     }
 
-    public static boolean requestOpen(SceneSession session, Optional<ResourceLocation> scene, SceneSettings settings) {
+    /**
+     * @param recoveryKey what the level's unsaved blocks are kept under should the world be left
+     * @param restoreKey  the kept blocks to make the level of instead of the scene's file; empty for none
+     */
+    public static boolean requestOpen(
+            SceneSession session,
+            Optional<ResourceLocation> scene,
+            SceneSettings settings,
+            String recoveryKey,
+            String restoreKey) {
         if (!canRequest()) {
             return false;
         }
@@ -86,8 +95,22 @@ public final class ClientSceneEditing {
         editing = new WeakReference<>(session);
         travelling = true;
         ClientSimulation.parkForTrip(session.editor);
-        PacketDistributor.sendToServer(SceneEditPayloads.Request.open(scene, settings));
+        PacketDistributor.sendToServer(SceneEditPayloads.Request.open(scene, settings, recoveryKey, restoreKey));
         return true;
+    }
+
+    /** The scene's file written with what was read of its level at {@code revision}: nothing unsaved to keep. */
+    public static void saved(SceneSession session, int revision, SceneSettings settings, String recoveryKey) {
+        if (canRequest() && editing() == session) {
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.saved(revision, settings, recoveryKey));
+        }
+    }
+
+    /** The scene's settings and recovery key as they now are, for the level to keep its unsaved blocks by. */
+    public static void tellSettings(SceneSession session, SceneSettings settings, String recoveryKey) {
+        if (canRequest() && editing() == session) {
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.settings(settings, recoveryKey));
+        }
     }
 
     /** The edit level made again for new settings: a new background, the scene carried over. */

@@ -7,9 +7,21 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditPayloads;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import java.io.File;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.LinkedHashSet;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
@@ -72,7 +84,91 @@ public final class SceneSession {
             }
             return;
         }
-        ClientSceneEditing.requestOpen(this, ESSceneProject.idOf(editor.getCurrentProjectFile()), project.settings());
+        String keptUnder = keptKey();
+        CompoundTag kept = keptUnder == null ? null : SceneRecovery.read(keptUnder);
+        var ui = editor.getModularUI();
+        if (kept == null || ui == null) {
+            requestOpen("");
+            return;
+        }
+        offerKept(keptUnder, kept, ui);
+    }
+
+    /**
+     * Blocks kept from when the world was left with them unsaved: taken back into the level — the scene unsaved, as it
+     * was — or thrown away. Asked again next time when neither is chosen.
+     */
+    private void offerKept(String keptUnder, CompoundTag kept, ModularUI ui) {
+        String when = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                .format(Instant.ofEpochMilli(SceneRecovery.keptAt(kept)).atZone(ZoneId.systemDefault()));
+        var dialog = Dialog.showCancelableCheck(
+                "es.scene.recovery",
+                Component.translatable("es.scene.recovery.info", when).getString(),
+                restore -> {
+                    // another scene may have gone into its level while this was asked: its blocks are not this one's
+                    if (closed || busy()) {
+                        return;
+                    }
+                    if (restore) {
+                        project.setSettings(SceneFile.settings(kept));
+                        terrainChanged = true;
+                        requestOpen(keptUnder);
+                    } else {
+                        recoveryKeys(editor.getCurrentProjectFile()).forEach(SceneRecovery::delete);
+                        requestOpen("");
+                    }
+                },
+                () -> {});
+        dialog.show(ui);
+        var buttons = dialog.buttonContainer.getChildren();
+        if (buttons.size() >= 2
+                && buttons.get(0) instanceof Button restore
+                && buttons.get(1) instanceof Button discard) {
+            restore.setText("es.scene.recovery.restore");
+            discard.setText("es.scene.recovery.discard");
+        }
+    }
+
+    private void requestOpen(String restoreKey) {
+        ClientSceneEditing.requestOpen(
+                this,
+                ESSceneProject.idOf(editor.getCurrentProjectFile()),
+                project.settings(),
+                recoveryKey(editor.getCurrentProjectFile()),
+                restoreKey);
+    }
+
+    /** What this scene's unsaved blocks are kept under, saved to {@code file}: by its id, or by its document. */
+    private String recoveryKey(@Nullable File file) {
+        return SceneRecovery.keyOf(ESSceneProject.idOf(file), project.document);
+    }
+
+    /** Where blocks kept for it may be: by its id, and by its document from before it was first saved. */
+    private Set<String> recoveryKeys(@Nullable File file) {
+        Set<String> keys = new LinkedHashSet<>();
+        keys.add(recoveryKey(file));
+        keys.add(SceneRecovery.keyOf(Optional.empty(), project.document));
+        return keys;
+    }
+
+    /** Where blocks are kept for it, or null. Reads the folder: asked at most once a second by its view. */
+    @Nullable
+    String keptKey() {
+        for (String key : recoveryKeys(editor.getCurrentProjectFile())) {
+            if (SceneRecovery.exists(key)) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    /** The edit level told the document's settings and recovery key, should the world be left with blocks unsaved. */
+    void tellSettings() {
+        tellSettings(editor.getCurrentProjectFile());
+    }
+
+    private void tellSettings(@Nullable File file) {
+        ClientSceneEditing.tellSettings(this, project.settings(), recoveryKey(file));
     }
 
     /** Another scene is in its edit level, or on its way there. */
@@ -81,10 +177,16 @@ public final class SceneSession {
         return holder != null && holder != this;
     }
 
-    /** Out of the edit level, its view taken out. Safe to call twice. */
+    /**
+     * Out of the edit level, its view taken out. Safe to call twice. Closed in its level, it was asked whether to save:
+     * blocks kept from an earlier world left are what it just chose about, and go.
+     */
     void close() {
         if (closed) {
             return;
+        }
+        if (inLevel()) {
+            recoveryKeys(editor.getCurrentProjectFile()).forEach(SceneRecovery::delete);
         }
         closed = true;
         view.removeSelf();
@@ -141,8 +243,28 @@ public final class SceneSession {
         return terrainChanged;
     }
 
-    void terrainSaved() {
-        terrainChanged = false;
+    /**
+     * Saved to {@code file}. Its edit level's blocks saved, as read at {@code revision}: any kept from a world left are
+     * in the file now, and the level told so — and the id it is kept by from now on, a first save or Save As having given
+     * it one.
+     *
+     * <p>Saved away from its level, the file has the terrain the document was read with. Blocks kept from a world left
+     * are still only there: they follow the scene to its file's name, and the document stays unsaved while they wait.
+     */
+    void terrainSaved(boolean fromLevel, File file, int revision) {
+        if (fromLevel) {
+            terrainChanged = false;
+            recoveryKeys(editor.getCurrentProjectFile()).forEach(SceneRecovery::delete);
+            recoveryKeys(file).forEach(SceneRecovery::delete);
+            ClientSceneEditing.saved(this, revision, project.settings(), recoveryKey(file));
+            return;
+        }
+        String keptUnder = keptKey();
+        if (keptUnder == null) {
+            terrainChanged = false;
+        } else if (!keptUnder.equals(recoveryKey(file))) {
+            SceneRecovery.move(keptUnder, recoveryKey(file));
+        }
     }
 
     /** A step the level made — a block placed, broken, a fill — as an entry of the editor's History. */
@@ -232,7 +354,7 @@ public final class SceneSession {
 
     /** What the edit level has inside {@code bounds}, taken on the server's thread; null when it did not answer. */
     @Nullable
-    CompoundTag captureTerrain(BoundingBox bounds) {
+    SceneEditing.Captured captureTerrain(BoundingBox bounds) {
         Minecraft minecraft = Minecraft.getInstance();
         MinecraftServer server = minecraft.getSingleplayerServer();
         if (server == null || minecraft.player == null) {

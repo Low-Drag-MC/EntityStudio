@@ -52,6 +52,11 @@ public final class SceneEditNetwork {
         switch (request.action()) {
             case OPEN -> {
                 SceneSettings settings = SceneSettings.read(request.settings());
+                String recoveryKey = SceneRecovery.checkKey(request.recoveryKey());
+                // the blocks kept when the world was left, taken back; the scene's file when nothing is kept there
+                SceneTerrain kept = request.restoreKey().isEmpty()
+                        ? null
+                        : SceneEditing.readKept(player.server, SceneRecovery.checkKey(request.restoreKey()));
                 if (Simulations.isSimulating(player)) {
                     refuse(player, "es.scene.refused.simulating", "");
                 } else if (fits(player, settings)
@@ -59,7 +64,9 @@ public final class SceneEditNetwork {
                                         player,
                                         request.scene(),
                                         settings,
-                                        SceneEditing.readTerrain(player.server, request.scene()))
+                                        kept != null ? kept : SceneEditing.readTerrain(player.server, request.scene()),
+                                        recoveryKey,
+                                        kept != null)
                                 == null) {
                     refuse(player, "es.scene.refused.travel", "");
                 }
@@ -73,6 +80,15 @@ public final class SceneEditNetwork {
             case CLOSE -> SceneEditing.close(player);
             case UNDO -> SceneEditing.undo(player, request.step());
             case REDO -> SceneEditing.redo(player, request.step());
+            case SETTINGS ->
+                SceneEditing.settingsChanged(
+                        player, SceneSettings.read(request.settings()), SceneRecovery.checkKey(request.recoveryKey()));
+            case SAVED ->
+                SceneEditing.saved(
+                        player,
+                        request.step(),
+                        SceneSettings.read(request.settings()),
+                        SceneRecovery.checkKey(request.recoveryKey()));
         }
     }
 

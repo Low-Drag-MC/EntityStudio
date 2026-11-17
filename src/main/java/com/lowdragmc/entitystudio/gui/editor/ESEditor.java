@@ -1276,55 +1276,16 @@ public class ESEditor extends Editor {
                                         .show(getModularUI());
                                 return;
                             }
-                            if (!saveTo(type, target)) {
+                            // a failed save says so, and what waits on it — a close — does not go on
+                            if (!writeProject(target)) {
                                 return;
                             }
                             currentProjectFile = target;
+                            recordRecentProject();
                             if (onFinish != null) {
                                 onFinish.run();
                             }
                         })
                 .show(getModularUI());
-    }
-
-    /**
-     * Saved to its file, or Save As for a document without one. Overridden for what LDLib2's does with a save that
-     * throws — swallows it and says it saved: a scene whose terrain the server did not hand over would be closed next,
-     * its blocks gone. A failed save says so, and what was waiting on it — a close — does not go on.
-     */
-    @Override
-    public void saveProject(@Nullable Runnable onFinish, boolean showNotification) {
-        IProject project = getCurrentProject();
-        File file = getCurrentProjectFile();
-        if (project == null || file == null) {
-            super.saveProject(onFinish, showNotification);
-            return;
-        }
-        if (!saveTo(project.getProjectType(), file)) {
-            return;
-        }
-        recordRecentProject();
-        if (!showNotification) {
-            return;
-        }
-        if (onFinish != null) {
-            Dialog.showNotification("ldlib.gui.editor.menu.save", "ldlib.gui.compass.save_success", onFinish)
-                    .show(getModularUI());
-        } else {
-            Dialog.showNotification("ldlib.gui.editor.menu.save_success", 2).show(getModularUI());
-        }
-    }
-
-    /** @return whether it was written; when not, said so */
-    private boolean saveTo(ProjectType type, File file) {
-        try {
-            type.saveProjectToFile(getCurrentProject(), file);
-            return true;
-        } catch (Exception e) {
-            EntityStudio.LOGGER.error("could not save {}", file, e);
-            Dialog.showNotification("es.editor.save_failed", String.valueOf(e.getMessage()), null)
-                    .show(getModularUI());
-            return false;
-        }
     }
 }

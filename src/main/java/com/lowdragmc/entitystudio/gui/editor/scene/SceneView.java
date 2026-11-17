@@ -49,6 +49,12 @@ public final class SceneView extends View {
     @Nullable
     private String statusKey;
 
+    /** How often, away from its level, whether blocks are kept for it is looked for: it reads a folder. */
+    private static final int KEPT_LOOK_TICKS = 20;
+
+    private int sinceKeptLooked = KEPT_LOOK_TICKS;
+    private boolean keptWaiting;
+
     SceneView(SceneSession session) {
         super("es.view.scene", Icons.MODEL);
         this.session = session;
@@ -80,17 +86,26 @@ public final class SceneView extends View {
     }
 
     private void showStatus() {
+        boolean away = !session.inLevel() && ClientSceneEditing.canRequest() && !session.busy();
+        if (!away) {
+            sinceKeptLooked = KEPT_LOOK_TICKS;
+        } else if (++sinceKeptLooked >= KEPT_LOOK_TICKS) {
+            sinceKeptLooked = 0;
+            keptWaiting = session.keptKey() != null;
+        }
         String key = session.inLevel()
                 ? "es.scene.status.editing"
                 : !ClientSceneEditing.canRequest()
                         ? "es.scene.status.singleplayer"
-                        : session.busy() ? "es.scene.status.busy" : "es.scene.status.away";
+                        : session.busy()
+                                ? "es.scene.status.busy"
+                                : keptWaiting ? "es.scene.status.kept" : "es.scene.status.away";
         if (!key.equals(statusKey)) {
             statusKey = key;
             status.setText(Component.translatable(key));
         }
         // not while on its way in
-        enter.setDisplay(key.equals("es.scene.status.away") && ClientSceneEditing.holder() != session);
+        enter.setDisplay(away && ClientSceneEditing.holder() != session);
     }
 
     private IConfigurable rows() {

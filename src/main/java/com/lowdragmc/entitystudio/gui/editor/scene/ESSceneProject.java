@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.scene;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
@@ -13,6 +14,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.io.File;
 import java.io.IOException;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -47,6 +49,9 @@ public class ESSceneProject implements IProject {
     @Nullable
     private SceneSession session;
 
+    /** This document, for what its unsaved blocks are kept under while it has never been saved. */
+    final UUID document = UUID.randomUUID();
+
     @Override
     public Resources getResources() {
         if (resources == null) {
@@ -59,9 +64,17 @@ public class ESSceneProject implements IProject {
         return settings;
     }
 
-    /** As it is: no history, no edit level told — {@link SceneSession#changeSettings} does those. */
+    /** As it is, no history: {@link SceneSession#changeBounds} and the like put a change on it. */
     void setSettings(SceneSettings settings) {
         this.settings = settings;
+        settingsChanged();
+    }
+
+    /** The edit level told: the bounds its unsaved blocks would be kept by. */
+    private void settingsChanged() {
+        if (session != null) {
+            session.tellSettings();
+        }
     }
 
     public ListTag objects() {
@@ -110,6 +123,7 @@ public class ESSceneProject implements IProject {
     public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
         settings = SceneSettings.read(nbt.getCompound(SETTINGS_KEY));
         objects = nbt.getList(OBJECTS_KEY, ListTag.TAG_COMPOUND).copy();
+        settingsChanged();
     }
 
     @Override
@@ -138,16 +152,19 @@ public class ESSceneProject implements IProject {
         }
     }
 
-    /** What a save writes: the edit level's terrain while it is open — taken from it now — or the file's. */
-    private CompoundTag terrainToSave() throws IOException {
+    /**
+     * What a save writes: the edit level's terrain while it is open — taken from it now, with the revision it is as of —
+     * or the file's.
+     */
+    private SceneEditing.Captured terrainToSave() throws IOException {
         if (session != null && session.inLevel()) {
-            CompoundTag captured = session.captureTerrain(settings.bounds());
+            SceneEditing.Captured captured = session.captureTerrain(settings.bounds());
             if (captured == null) {
                 throw new IOException("the server did not hand over the scene's terrain in time");
             }
             return captured;
         }
-        return terrain;
+        return new SceneEditing.Captured(terrain, -1);
     }
 
     private void read(CompoundTag file) {
@@ -157,11 +174,15 @@ public class ESSceneProject implements IProject {
         savedDocument = documentTag();
     }
 
-    private void saved(CompoundTag terrain) {
-        this.terrain = terrain;
+    /**
+     * @param fromLevel the terrain was its edit level's: blocks kept from a world left are in the file now
+     * @param file      where it was saved: the document's file only once this returns, for Save As
+     */
+    private void saved(SceneEditing.Captured written, boolean fromLevel, File file) {
+        this.terrain = written.terrain();
         savedDocument = documentTag();
         if (session != null) {
-            session.terrainSaved();
+            session.terrainSaved(fromLevel, file, written.revision());
         }
     }
 
@@ -211,11 +232,12 @@ public class ESSceneProject implements IProject {
                 super.saveProjectToFile(project, file);
                 return;
             }
-            CompoundTag terrain = scene.terrainToSave();
-            if (!SceneFile.write(file, SceneFile.compose(scene.settings, terrain, scene.objects))) {
+            boolean fromLevel = scene.session != null && scene.session.inLevel();
+            SceneEditing.Captured terrain = scene.terrainToSave();
+            if (!SceneFile.write(file, SceneFile.compose(scene.settings, terrain.terrain(), scene.objects))) {
                 throw new IOException("could not write " + file);
             }
-            scene.saved(terrain);
+            scene.saved(terrain, fromLevel, file);
         }
 
         /** Without reading the file or the level: what the document knows of its own changes. */

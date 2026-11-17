@@ -21,17 +21,35 @@ public final class SceneEditPayloads {
         /** A new edit level for new settings (a background), made of what the current one has inside the bounds. */
         REOPEN,
         UNDO,
-        REDO;
+        REDO,
+        /** The document's settings changed: what its unsaved blocks are kept by, should the player leave the world. */
+        SETTINGS,
+        /**
+         * The scene's file written with the blocks read at {@link Request#step} as a revision, inside {@link
+         * Request#settings}' bounds: nothing unsaved to keep.
+         */
+        SAVED;
 
         public static final StreamCodec<ByteBuf, Action> STREAM_CODEC =
                 ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
     }
 
     /**
-     * @param settings {@link SceneSettings#write}, for {@link Action#OPEN} and {@link Action#REOPEN}
-     * @param step     a history step's id, for {@link Action#UNDO} and {@link Action#REDO}
+     * @param settings    {@link SceneSettings#write}, for {@link Action#OPEN}, {@link Action#REOPEN} and {@link
+     *                    Action#SETTINGS}
+     * @param step        a history step's id, for {@link Action#UNDO} and {@link Action#REDO}
+     * @param recoveryKey for {@link Action#OPEN} and {@link Action#SETTINGS}: what the level's unsaved blocks are kept
+     *                    under ({@link SceneRecovery}) — a scene first saved, or saved as another, is kept by its id
+     * @param restoreKey  for {@link Action#OPEN}: the kept blocks to make the level of instead of the scene's file; empty
+     *                    for none
      */
-    public record Request(Action action, Optional<ResourceLocation> scene, CompoundTag settings, int step)
+    public record Request(
+            Action action,
+            Optional<ResourceLocation> scene,
+            CompoundTag settings,
+            int step,
+            String recoveryKey,
+            String restoreKey)
             implements CustomPacketPayload {
 
         public static final Type<Request> TYPE =
@@ -46,26 +64,43 @@ public final class SceneEditPayloads {
                 Request::settings,
                 ByteBufCodecs.VAR_INT,
                 Request::step,
+                ByteBufCodecs.STRING_UTF8,
+                Request::recoveryKey,
+                ByteBufCodecs.STRING_UTF8,
+                Request::restoreKey,
                 Request::new);
 
-        public static Request open(Optional<ResourceLocation> scene, SceneSettings settings) {
-            return new Request(Action.OPEN, scene, settings.write(), 0);
+        public static Request open(
+                Optional<ResourceLocation> scene, SceneSettings settings, String recoveryKey, String restoreKey) {
+            return new Request(Action.OPEN, scene, settings.write(), 0, recoveryKey, restoreKey);
         }
 
         public static Request reopen(SceneSettings settings) {
-            return new Request(Action.REOPEN, Optional.empty(), settings.write(), 0);
+            return of(Action.REOPEN, settings.write(), 0);
+        }
+
+        public static Request settings(SceneSettings settings, String recoveryKey) {
+            return new Request(Action.SETTINGS, Optional.empty(), settings.write(), 0, recoveryKey, "");
+        }
+
+        public static Request saved(int revision, SceneSettings settings, String recoveryKey) {
+            return new Request(Action.SAVED, Optional.empty(), settings.write(), revision, recoveryKey, "");
         }
 
         public static Request close() {
-            return new Request(Action.CLOSE, Optional.empty(), new CompoundTag(), 0);
+            return of(Action.CLOSE, new CompoundTag(), 0);
         }
 
         public static Request undo(int step) {
-            return new Request(Action.UNDO, Optional.empty(), new CompoundTag(), step);
+            return of(Action.UNDO, new CompoundTag(), step);
         }
 
         public static Request redo(int step) {
-            return new Request(Action.REDO, Optional.empty(), new CompoundTag(), step);
+            return of(Action.REDO, new CompoundTag(), step);
+        }
+
+        private static Request of(Action action, CompoundTag settings, int step) {
+            return new Request(action, Optional.empty(), settings, step, "", "");
         }
 
         @Override

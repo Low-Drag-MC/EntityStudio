@@ -6,6 +6,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
@@ -41,6 +43,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
+import org.jetbrains.annotations.Nullable;
 
 /** A scene's terrain, and its edit level: made of it, frozen, entered and left as the player was (doc 65 §10.3). */
 @GameTestHolder(EntityStudio.MODID)
@@ -63,6 +66,17 @@ public final class SceneGameTest {
 
     private static void leave(GameTestHelper helper, ServerPlayer player) {
         helper.getLevel().getServer().getPlayerList().remove(player);
+    }
+
+    /** A scene never saved, made of {@code terrain}; its unsaved blocks kept under {@link #keptFor} the player. */
+    @Nullable
+    private static SandboxLevel open(ServerPlayer player, SceneSettings settings, SceneTerrain terrain) {
+        return SceneEditing.open(player, Optional.empty(), settings, terrain, keptFor(player), false);
+    }
+
+    /** Each test's own: a test that leaves with blocks unsaved deletes what was kept. */
+    private static String keptFor(ServerPlayer player) {
+        return "gametest+" + player.getUUID();
     }
 
     private static Path folder(MinecraftServer server, ResourceKey<Level> key) {
@@ -170,7 +184,7 @@ public final class SceneGameTest {
         player.getInventory().setItem(0, new ItemStack(Items.EMERALD, 2));
 
         SceneSettings settings = new SceneSettings(SceneBackground.FLAT, bounds, 6000);
-        SandboxLevel level = SceneEditing.open(player, Optional.empty(), settings, terrain);
+        SandboxLevel level = open(player, settings, terrain);
         ResourceKey<Level> key;
         try {
             assertTrue(helper, "an edit level was made", level != null);
@@ -228,8 +242,7 @@ public final class SceneGameTest {
         ServerPlayer player = player(helper);
         BoundingBox bounds =
                 new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
-        SandboxLevel level = SceneEditing.open(
-                player, Optional.empty(), new SceneSettings(SceneBackground.FLAT, bounds, 6000), SceneTerrain.EMPTY);
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, bounds, 6000), SceneTerrain.EMPTY);
         if (level == null) {
             leave(helper, player);
             helper.fail("an edit level was made");
@@ -266,6 +279,7 @@ public final class SceneGameTest {
                 .thenExecute(() -> assertTrue(helper, "a step never made is not there", !SceneEditing.undo(player, 99)))
                 .thenExecute(() -> leave(helper, player))
                 .thenWaitUntil(() -> assertTrue(helper, "logging out took them out", !SceneEditing.isEditing(player)))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
                 .thenWaitUntil(() -> assertGone(helper, key))
                 .thenSucceed();
     }
@@ -280,8 +294,7 @@ public final class SceneGameTest {
         ServerPlayer player = player(helper);
         BoundingBox bounds =
                 new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
-        SandboxLevel level = SceneEditing.open(
-                player, Optional.empty(), new SceneSettings(SceneBackground.FLAT, bounds, 6000), SceneTerrain.EMPTY);
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, bounds, 6000), SceneTerrain.EMPTY);
         if (level == null) {
             leave(helper, player);
             helper.fail("an edit level was made");
@@ -324,7 +337,114 @@ public final class SceneGameTest {
                 .thenIdle(1)
                 .thenExecute(() -> assertEq(helper, "and that was no step", revision[0], SceneEditing.revision(player)))
                 .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
                 .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * Leaving the world with blocks unsaved keeps them; a level made of what was kept is unsaved from the start, so
+     * leaving it keeps them again. A save leaves nothing kept once its file is written — not when only read — and
+     * bounds grown after it, over blocks the file lacks, are unsaved again.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void leavingWithBlocksUnsavedKeepsThem(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        BoundingBox bounds =
+                new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
+        SceneSettings settings = new SceneSettings(SceneBackground.FLAT, bounds, 6000);
+        String kept = keptFor(player);
+        BlockPos at = new BlockPos(0, SceneBackground.FLAT_SURFACE_Y + 1, 0);
+        // the bounds grown after opening, as the editor says: what is built there is kept too
+        BlockPos beyond = new BlockPos(0, SceneBackground.FLAT_SURFACE_Y + 12, 0);
+        BoundingBox grown = new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, beyond.getY(), 7);
+        ServerPlayer[] others = new ServerPlayer[3];
+        SandboxLevel level = open(player, settings, SceneTerrain.EMPTY);
+        if (level == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        helper.startSequence()
+                .thenExecute(() -> {
+                    SceneEditing.settingsChanged(player, settings.withBounds(grown), kept);
+                    level.setBlockAndUpdate(at, Blocks.OAK_PLANKS.defaultBlockState());
+                    level.setBlockAndUpdate(beyond, Blocks.GLASS.defaultBlockState());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> {
+                    CompoundTag file = SceneRecovery.read(kept);
+                    assertTrue(helper, "kept when the world was left", file != null);
+                    SceneTerrain terrain = SceneTerrain.read(
+                            SceneFile.terrain(file), helper.getLevel().registryAccess());
+                    assertEq(
+                            helper,
+                            "the planks in it",
+                            Blocks.OAK_PLANKS,
+                            terrain.blockAt(at).getBlock());
+                    assertEq(
+                            helper,
+                            "and the glass in the grown bounds",
+                            Blocks.GLASS,
+                            terrain.blockAt(beyond).getBlock());
+                    assertEq(
+                            helper,
+                            "with the bounds the editor last said",
+                            grown,
+                            SceneFile.settings(file).bounds());
+                })
+                .thenExecute(() -> {
+                    ServerPlayer back = player(helper);
+                    SceneTerrain restored = SceneEditing.readKept(back.server, kept);
+                    SceneRecovery.delete(kept);
+                    SandboxLevel again = SceneEditing.open(
+                            back, Optional.empty(), settings.withBounds(grown), restored, keptFor(back), true);
+                    assertTrue(helper, "made of what was kept", again != null);
+                    assertEq(
+                            helper,
+                            "the planks back",
+                            Blocks.OAK_PLANKS,
+                            again.getBlockState(at).getBlock());
+                    leave(helper, back);
+                    assertTrue(
+                            helper,
+                            "untouched, still unsaved: kept again on leaving",
+                            SceneRecovery.exists(keptFor(back)));
+                    SceneRecovery.delete(keptFor(back));
+                })
+                .thenExecute(() -> {
+                    for (int i = 0; i < 3; i++) {
+                        others[i] = player(helper);
+                        SandboxLevel built = open(others[i], settings, SceneTerrain.EMPTY);
+                        assertTrue(helper, "another level was made", built != null);
+                        built.setBlockAndUpdate(at, Blocks.STONE.defaultBlockState());
+                    }
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    // read for a save whose file was never written: still unsaved
+                    assertTrue(helper, "read", SceneEditing.captureTerrain(others[0], bounds) != null);
+                    leave(helper, others[0]);
+                    assertTrue(helper, "a save that failed: kept", SceneRecovery.exists(keptFor(others[0])));
+                    SceneRecovery.delete(keptFor(others[0]));
+
+                    SceneEditing.Captured read = SceneEditing.captureTerrain(others[1], bounds);
+                    SceneEditing.saved(others[1], read.revision(), settings, keptFor(others[1]));
+                    leave(helper, others[1]);
+                    assertTrue(helper, "saved: nothing kept", !SceneRecovery.exists(keptFor(others[1])));
+
+                    read = SceneEditing.captureTerrain(others[2], bounds);
+                    SceneEditing.saved(others[2], read.revision(), settings, keptFor(others[2]));
+                    SceneEditing.settingsChanged(others[2], settings.withBounds(grown), keptFor(others[2]));
+                    leave(helper, others[2]);
+                    assertTrue(
+                            helper,
+                            "the bounds grown after saving, over blocks the file lacks: kept",
+                            SceneRecovery.exists(keptFor(others[2])));
+                    SceneRecovery.delete(keptFor(others[2]));
+                })
                 .thenSucceed();
     }
 
@@ -338,8 +458,7 @@ public final class SceneGameTest {
         BoundingBox bounds = build(helper);
         SceneTerrain terrain = SceneTerrain.capture(helper.getLevel(), bounds);
         ServerPlayer player = player(helper);
-        SandboxLevel level = SceneEditing.open(
-                player, Optional.empty(), new SceneSettings(SceneBackground.FLAT, bounds, 6000), terrain);
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, bounds, 6000), terrain);
         if (level == null) {
             leave(helper, player);
             helper.fail("an edit level was made");
