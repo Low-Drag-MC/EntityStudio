@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest.mp;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.client.prefab.HUDs;
+import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs;
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
@@ -15,16 +17,24 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -404,6 +414,61 @@ public final class EsMpClient {
     /** The world-UI scenarios' own bar-red counter, on this client's last frame. */
     public static int barRedOnScreen(TestContext ctx) {
         return WorldUIPixels.countBarRed(ctx);
+    }
+
+    /** The HUD on one of {@code username}'s mounts, on this client's copy of it — null until the mount arrives. */
+    @Nullable
+    public static HUDComponent hudOf(TestContext ctx, String username, String mountId) {
+        Player player = playerNamed(ctx, username);
+        var tree = player == null ? null : ESEntityRuntime.instance(player, mountId);
+        return tree == null ? null : tree.root().getComponentInChildren(HUDComponent.class);
+    }
+
+    /** How many HUD interfaces this client has built. */
+    public static int hudInterfaces() {
+        return HUDs.liveCount();
+    }
+
+    /** Builds the HUD panel {@code es_mp_hud} shows under {@code id}: a flat magenta block at the screen's top left. */
+    public static void registerHudPanel(ResourceLocation id) {
+        UIProviders.register(id, component -> {
+            UIElement root = new UIElement();
+            UIElement panel = new UIElement();
+            panel.layout(layout -> {
+                layout.positionType(TaffyPosition.ABSOLUTE);
+                layout.left(10);
+                layout.top(10);
+                layout.width(60);
+                layout.height(40);
+            });
+            panel.style(style -> style.backgroundTexture(new ColorRectTexture(0xFFFF00FF)));
+            root.addChild(panel);
+            return UI.of(root);
+        });
+    }
+
+    /**
+     * Pixels of that panel on this client's last frame — a magenta no grass, sky or skin comes near, so any count is
+     * the panel. Exact, give or take rounding: a missing texture's magenta is 0xF800F8, and it must not count.
+     */
+    public static int hudPanelOnScreen(TestContext ctx) {
+        try (NativeImage frame = FrameCapture.grab()) {
+            int count = 0;
+            for (int y = 0; y < frame.getHeight(); y++) {
+                for (int x = 0; x < frame.getWidth(); x++) {
+                    int abgr = frame.getPixelRGBA(x, y);
+                    if ((abgr & 0xFF) >= 0xFD && ((abgr >> 8) & 0xFF) <= 2 && ((abgr >> 16) & 0xFF) >= 0xFD) {
+                        count++;
+                    }
+                }
+            }
+            return count;
+        }
+    }
+
+    /** Shows or hides the GUI: the harness runs with it hidden, and a HUD is part of it. */
+    public static void showGui(TestContext ctx, boolean shown) {
+        ctx.mc().options.hideGui = !shown;
     }
 
     /** Whether this client actually built a tree for one of {@code username}'s mounts. */

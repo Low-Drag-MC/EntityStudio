@@ -282,6 +282,8 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | English | 中文 |
 |---|---|
 | world UI | 世界 UI |
+| HUD | HUD |
+| GUI layer（屏幕上原版的快捷栏、准星这类一层；NeoForge 的叫法） | GUI 层 |
 | widget | 控件 |
 | billboard | 广告牌 |
 | VFX / particle / effect (visual) | 视觉特效 / 粒子 / 特效 |

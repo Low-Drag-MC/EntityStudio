@@ -64,7 +64,7 @@ public final class ESClientComponents {
         ESCommonComponents.register();
         // the interfaces this mod ships in code; client-only like every world UI: the server has the prefab that
         // names one and no screen to put it on
-        BuiltInWorldUIs.register();
+        BuiltInUIs.register();
         // The client-only types: presentation, nothing a server could use. Several per object, as Unreal hangs
         // several Niagara components off one actor: one per effect, each with its own switch; the registry of live
         // effects is keyed by the component instance, so nothing merges them.
@@ -124,6 +124,7 @@ public final class ESClientComponents {
         icon(PerceptionStimuliSourceComponent.TYPE, "component_stimuli_source");
         icon(AbilitySystemComponent.TYPE, "component_ability_system");
         icon(BossBarComponent.TYPE, "component_boss_bar");
+        icon(HUDComponent.TYPE, "component_hud");
         icon(WorldReticleComponent.TYPE, "component_world_reticle");
         icon(SingleLineTraceTargetActor.TYPE, "component_line_trace");
         icon(GroundTraceTargetActor.TYPE, "component_ground_trace");

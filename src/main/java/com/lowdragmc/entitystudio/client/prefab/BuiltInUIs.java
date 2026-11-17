@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
@@ -22,11 +23,11 @@ import net.neoforged.api.distmarker.OnlyIn;
  * The interfaces EntityStudio ships in code — a health bar and a target circle.
  *
  * <p>They make the world-UI path usable before anyone has authored an asset, and are the worked example of
- * {@link WorldUIProviders}: a bar over a mob's head reads that mob's health, so it cannot be a serialised template and
+ * {@link UIProviders}: a bar over a mob's head reads that mob's health, so it cannot be a serialised template and
  * has to be built with the component in scope.
  */
 @OnlyIn(Dist.CLIENT)
-public final class BuiltInWorldUIs {
+public final class BuiltInUIs {
 
     /** A health bar reading the host entity's health — shown by {@code HealthBarPrefab}. */
     public static final ResourceLocation HEALTH_BAR =
@@ -40,25 +41,30 @@ public final class BuiltInWorldUIs {
 
     private static boolean registered;
 
-    private BuiltInWorldUIs() {}
+    private BuiltInUIs() {}
 
     public static synchronized void register() {
         if (registered) {
             return;
         }
         registered = true;
-        WorldUIProviders.register(HEALTH_BAR, BuiltInWorldUIs::healthBar);
-        WorldUIProviders.register(TARGET_CIRCLE, BuiltInWorldUIs::targetCircle);
+        UIProviders.register(HEALTH_BAR, BuiltInUIs::healthBar);
+        UIProviders.register(TARGET_CIRCLE, BuiltInUIs::targetCircle);
     }
 
-    /** The whole canvas as a disc: faint inside, a bright rim. White, so the component's tint is its colour. */
-    private static UI targetCircle(WorldUIComponent component) {
+    /**
+     * The whole canvas as a disc: faint inside, a bright rim. White, so the component's tint is its colour. Only a
+     * World UI knows its canvas when the interface is built; anywhere else it is a rimmed panel.
+     */
+    private static UI targetCircle(ESComponent component) {
         UIElement root = new UIElement();
         root.layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
         });
-        float radius = Math.min(component.drawWidth(), component.drawHeight()) * 0.5f;
+        float radius = component instanceof WorldUIComponent world
+                ? Math.min(world.drawWidth(), world.drawHeight()) * 0.5f
+                : 0f;
         root.style(style -> style.backgroundTexture(SDFRectTexture.of(0x50FFFFFF)
                 .setBorderColor(0xFFFFFFFF)
                 .setStroke(3f)
@@ -75,7 +81,7 @@ public final class BuiltInWorldUIs {
      * means on the hits. Unreal settled on the same shape: its per-frame property binding is discouraged for this
      * cost, and the MVVM plugin's {@code UE_MVVM_SET_PROPERTY_VALUE} broadcasts only when the value differs.
      */
-    private static UI healthBar(WorldUIComponent component) {
+    private static UI healthBar(ESComponent component) {
         UIElement root = new UIElement();
         root.layout(layout -> {
             layout.widthPercent(100);
@@ -136,7 +142,7 @@ public final class BuiltInWorldUIs {
      * the item and inventory renderers' rule). Without it the preview has no entity and the bar is an empty track,
      * which reads as broken.
      */
-    private static LivingEntity livingHost(WorldUIComponent component) {
+    private static LivingEntity livingHost(ESComponent component) {
         Entity host = VanillaDrawing.hostFor(component);
         return host instanceof LivingEntity living ? living : null;
     }

@@ -14,7 +14,7 @@ import org.joml.Vector3f;
  * rendering and movement carry on untouched.
  *
  * <p>The interface is built in code rather than loaded, because it reads the host's health and a serialised template
- * cannot hold a closure: {@code BuiltInWorldUIs} registers it under the same name on the client.
+ * cannot hold a closure: {@code BuiltInUIs} registers it under the same name on the client.
  */
 public final class HealthBarPrefab {
 

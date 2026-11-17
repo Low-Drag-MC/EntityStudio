@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshThumbnails;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -31,19 +32,22 @@ public class EntityStudioClientListeners {
         MeshThumbnails.onFrame();
         if (Minecraft.getInstance().level == null) {
             WorldUIs.releaseAll();
+            HUDs.releaseAll();
             return;
         }
         WorldUIs.renderFrame(event.getPartialTick().getGameTimeDeltaPartialTick(false));
     }
 
     /**
-     * Advances every running world UI once — on the tick, not the frame, so an interface's own
-     * logic keeps time however often its picture is redrawn. See {@code WorldUIs.tick}.
+     * Advances every running world UI and every HUD worn by the body looked through once — on the
+     * tick, not the frame, so an interface's own logic keeps time however often it is drawn. See
+     * {@code WorldUIs.tick}.
      */
     @SubscribeEvent
     public static void onClientTickPost(ClientTickEvent.Post event) {
         if (Minecraft.getInstance().level != null) {
             WorldUIs.tick();
+            HUDs.tick();
         }
     }
 

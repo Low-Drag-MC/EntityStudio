@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
@@ -11,7 +9,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
 import com.lowdragmc.lowdraglib2.client.RenderTargetScope;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
-import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.OffscreenSurface;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -23,6 +20,7 @@ import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -78,11 +76,9 @@ import org.lwjgl.opengl.GL30C;
  * needed: the drawer discovers the component, and the redraw happens at the top of the next frame. One blank frame is
  * not worth a framebuffer switch in the middle of the world.
  *
- * <p>An interface is author code (a template's elements, a {@link WorldUIProviders.Factory}, from a resource pack or
- * another mod) running on the render thread; uncaught, one that throws would crash the client from a frame event,
- * every frame. So each interface is driven inside its own try/catch, and one that fails twice in a row is put aside
- * until what it is built from changes — {@code OsWindowManager}'s rule for a {@code ModularUI} rendered outside the
- * screen flow.
+ * <p>Where an interface comes from, and how one that throws is put aside, is {@link ComponentUI}'s, shared with
+ * {@link HUDs}: this class is the picture half. Each interface is driven inside its own try/catch, which reports to
+ * it.
  */
 @OnlyIn(Dist.CLIENT)
 public final class WorldUIs {
@@ -105,16 +101,6 @@ public final class WorldUIs {
      * its component stops. Any other is redrawn at its next sighting regardless, so its picture is a cache.
      */
     private static final long UNSEEN_NANOS_BEFORE_RELEASE = 3_000_000_000L;
-
-    /**
-     * Frames between checks that the template behind an interface is still the same object (has the author re-saved
-     * it) — {@code AnimationBlueprintComponent}'s cooldown, for the same reason: it is a library lookup, and asking for
-     * every interface on screen every frame buys nothing. A changed reference is looked up at once.
-     */
-    private static final int SOURCE_CHECK_FRAMES = 60;
-
-    /** Failures in a row before an interface is put aside — {@code OsWindowManager.FAILURE_LIMIT}. */
-    private static final int FAILURE_LIMIT = 2;
 
     /**
      * Texture names no live UI holds, handed out again before a new one is minted. The render types that sample one
@@ -152,7 +138,7 @@ public final class WorldUIs {
         @Override
         public int @Nullable [] currentDrawSize(WorldUIComponent component) {
             Live live = drawsHere(component) ? LIVE.get(component) : null;
-            return live == null || live.modularUI == null ? null : new int[] {live.canvasWidth, live.canvasHeight};
+            return live == null || live.ui.modularUI() == null ? null : new int[] {live.canvasWidth, live.canvasHeight};
         }
 
         @Override
@@ -160,7 +146,7 @@ public final class WorldUIs {
             if (!drawsHere(component) || !component.isActive()) {
                 return false;
             }
-            LIVE.computeIfAbsent(component, Live::new).assigned = widget;
+            LIVE.computeIfAbsent(component, Live::new).ui.assign(widget);
             return true;
         }
 
@@ -204,7 +190,7 @@ public final class WorldUIs {
             return true;
         }
         Live live = LIVE.get(component);
-        return live != null && live.assigned != null;
+        return live != null && live.ui.assigned() != null;
     }
 
     /**
@@ -321,43 +307,10 @@ public final class WorldUIs {
 
         private final WorldUIComponent component;
 
-        /**
-         * What the interface was built from — a {@link UITemplate}, a {@link WorldUIProviders.Factory} or an
-         * {@link #assigned} {@link UI}. Compared by identity to decide on a rebuild, so {@code Object} rather than
-         * fields that could all be set.
-         */
-        @Nullable
-        private Object builtFrom;
-        /**
-         * An interface handed in by {@link WorldUIComponent#setWidget} (Unreal's {@code SetWidget}), shown in place of
-         * whatever the reference names until another is set or this is cleared. Lives and dies with this entry, as
-         * Unreal's widget does with its component.
-         */
-        @Nullable
-        private UI assigned;
-        /** The reference last looked up, and what it resolved to — see {@link #SOURCE_CHECK_FRAMES}. */
-        @Nullable
-        private String resolvedRef;
+        /** The interface: where it comes from, building it, putting it aside. Letting go of it lets go of the picture. */
+        final ComponentUI ui;
 
-        @Nullable
-        private Object resolvedSource;
-
-        private int sourceCheckCountdown;
-        /** A source that failed {@link #FAILURE_LIMIT} times; not tried again until it is replaced. */
-        @Nullable
-        private Object failedSource;
-        /**
-         * Failures in a row, drawing and ticking counted apart: {@link #redrawIfDue} succeeds on nearly every frame by
-         * drawing nothing, so a shared count would be reset between every two failing ticks, and a UI that throws on
-         * each tick would log an error twenty times a second, for ever.
-         */
-        private int drawFailures;
-
-        private int tickFailures;
-
-        // ---- the interface
-        @Nullable
-        private ModularUI modularUI;
+        // ---- how the interface is laid out
         /**
          * The draw size and the desired-size switch the interface was laid out for — a re-layout when either moves.
          */
@@ -424,6 +377,9 @@ public final class WorldUIs {
 
         Live(WorldUIComponent component) {
             this.component = component;
+            // laid out at the draw size as built: nothing to make of the UI first
+            this.ui = new ComponentUI(
+                    component, component::template, "world-ui", UnaryOperator.identity(), this::releasePicture);
         }
 
         /** The name the quad samples. Only valid once {@link #ready}. */
@@ -492,15 +448,8 @@ public final class WorldUIs {
         }
 
         private void tick() {
-            ModularUI ui = modularUI;
-            if (ui == null || !awake()) {
-                return;
-            }
-            try {
+            if (ui.modularUI() != null && awake()) {
                 ui.tick();
-                tickFailures = 0;
-            } catch (Throwable throwable) {
-                tickFailures = fail("tick", tickFailures, throwable);
             }
         }
 
@@ -510,7 +459,7 @@ public final class WorldUIs {
             try {
                 return interfaceNow();
             } catch (Throwable throwable) {
-                drawFailures = fail("build", drawFailures, throwable);
+                ui.failDraw("build", throwable);
                 return null;
             }
         }
@@ -518,63 +467,16 @@ public final class WorldUIs {
         private void redrawIfDue(float partialTick) {
             try {
                 redrawIfDueUnguarded(partialTick);
-                drawFailures = 0;
+                ui.drawSucceeded();
             } catch (Throwable throwable) {
-                drawFailures = fail("draw", drawFailures, throwable);
+                ui.failDraw("draw", throwable);
             }
         }
 
         /**
-         * Counts a failure; at the limit, releases the interface and remembers what it was built from, so it is not
-         * rebuilt and failed again every frame. Re-saving the asset or pointing the component elsewhere gives it
-         * another go.
-         *
-         * @return the new count for this kind of failure
-         */
-        private int fail(String what, int soFar, Throwable throwable) {
-            int failures = soFar + 1;
-            EntityStudio.LOGGER.error(
-                    "[world-ui] '{}' failed to {} ({}/{})",
-                    component.template().ref(),
-                    what,
-                    failures,
-                    FAILURE_LIMIT,
-                    throwable);
-            if (failures < FAILURE_LIMIT) {
-                return failures;
-            }
-            EntityStudio.LOGGER.error(
-                    "[world-ui] putting '{}' aside until it changes",
-                    component.template().ref());
-            // what actually failed: a handed-in interface when there is one; putting aside the reference's instead
-            // would rebuild the handed-in one, and fail, every frame
-            failedSource = assigned != null ? assigned : resolvedSource;
-            release();
-            drawFailures = 0;
-            tickFailures = 0;
-            return 0;
-        }
-
-        /**
-         * What the component's reference names now — looked up when it changes, and otherwise every
-         * {@link #SOURCE_CHECK_FRAMES}, to notice a re-save. Code first, library second ({@link WorldUIProviders}'
-         * rule, and {@code BuiltInPrefabs}'): a file should not be able to take over an id the code relies on.
-         */
-        @Nullable
-        private Object source() {
-            String ref = component.template().ref();
-            if (!ref.equals(resolvedRef) || --sourceCheckCountdown <= 0) {
-                sourceCheckCountdown = SOURCE_CHECK_FRAMES;
-                resolvedRef = ref;
-                WorldUIProviders.Factory factory = WorldUIProviders.find(ref);
-                resolvedSource = factory != null ? factory : ESAssets.client().get(ESAssetKinds.UI, ref);
-            }
-            return resolvedSource;
-        }
-
-        /**
-         * The interface as the component describes it right now: built if there is none, built again if what it comes
-         * from changed, laid out again if only its size did.
+         * The interface as the component describes it right now ({@link ComponentUI#current()}), laid out at the
+         * component's draw size when it is new or that size changed. Null when there is nothing to show, and then the
+         * picture went with it.
          *
          * <p>A new size is a new layout, not a new interface: Unreal's {@code SetDrawSize} keeps the widget, and
          * rebuilding would throw away everything a script put in it whenever anything resized it — a player's gui
@@ -582,60 +484,33 @@ public final class WorldUIs {
          */
         @Nullable
         private ModularUI interfaceNow() {
-            Object source = assigned != null ? assigned : source();
-            if (source == null || source == failedSource) {
-                // gone, not on this machine, or put aside after failing: drop what we had rather than keep drawing a
-                // stale picture of it
-                release();
+            ModularUI current = ui.current();
+            if (current == null) {
                 return null;
             }
-            failedSource = null;
-            // Identity, not equality (see AssetSource): a source that handed back a fresh copy each call would rebuild
-            // the whole interface every check, losing every bit of state an element holds.
-            if (modularUI == null || builtFrom != source) {
-                build(source);
-            } else if (laidOutWidth != component.drawWidth()
+            if (ui.takeFresh()
+                    || laidOutWidth != component.drawWidth()
                     || laidOutHeight != component.drawHeight()
                     || laidOutAtDesiredSize != component.drawAtDesiredSize()) {
-                layOut(modularUI);
+                layOut(current);
             }
-            return modularUI;
-        }
-
-        private void build(Object source) {
-            release();
-            // where the tree comes from is the one thing that differs between a library asset, an interface built in
-            // code and one handed in
-            UI ui = source instanceof UI given
-                    ? given
-                    : source instanceof WorldUIProviders.Factory factory
-                            ? factory.create(component)
-                            : ((UITemplate) source).createUI();
-            if (ui == null) {
-                return;
-            }
-            this.builtFrom = source;
-            ModularUI built = ModularUI.of(ui, Minecraft.getInstance().player);
-            // Ticked by WorldUIs.tick() on the client tick instead — see there.
-            built.setTickWhileRending(false);
-            this.modularUI = built;
-            layOut(built);
+            return current;
         }
 
         /** Lays the interface out at the component's draw size — the picture follows at its next draw. */
-        private void layOut(ModularUI ui) {
+        private void layOut(ModularUI modularUI) {
             this.laidOutWidth = component.drawWidth();
             this.laidOutHeight = component.drawHeight();
             this.laidOutAtDesiredSize = component.drawAtDesiredSize();
-            ui.init(laidOutWidth, laidOutHeight);
+            modularUI.init(laidOutWidth, laidOutHeight);
             this.canvasWidth = laidOutWidth;
             this.canvasHeight = laidOutHeight;
             this.ready = false;
         }
 
         private void redrawIfDueUnguarded(float partialTick) {
-            ModularUI ui = interfaceNow();
-            if (ui == null) {
+            ModularUI modularUI = interfaceNow();
+            if (modularUI == null) {
                 return;
             }
             // A picture is only drawn for something drawn on the last frame, whatever the tick mode. Letting ENABLED
@@ -659,7 +534,7 @@ public final class WorldUIs {
             // not been ticked since its last picture and its bindings hold old values, so it is ticked first, as
             // Unreal ticks the widget inside every draw (DrawWidgetToRenderTarget). A running one is not ticked twice.
             if (!awake()) {
-                ui.tick();
+                modularUI.tick();
             }
             draw(minecraft, partialTick, guiScale);
             // measured after every draw, and drawn again at once if it changed, so the quad never samples a target the
@@ -728,13 +603,13 @@ public final class WorldUIs {
          * @return whether the canvas changed, in which case the picture has to be drawn again
          */
         private boolean fitToDesiredSize(double guiScale) {
-            ModularUI ui = modularUI;
+            ModularUI modularUI = ui.modularUI();
             OffscreenSurface currentSurface = surface;
-            if (!component.drawAtDesiredSize() || ui == null || currentSurface == null) {
+            if (!component.drawAtDesiredSize() || modularUI == null || currentSurface == null) {
                 return false;
             }
-            int measuredWidth = Math.max(1, Mth.ceil(ui.ui.rootElement.getSizeWidth()));
-            int measuredHeight = Math.max(1, Mth.ceil(ui.ui.rootElement.getSizeHeight()));
+            int measuredWidth = Math.max(1, Mth.ceil(modularUI.ui.rootElement.getSizeWidth()));
+            int measuredHeight = Math.max(1, Mth.ceil(modularUI.ui.rootElement.getSizeHeight()));
             int texelWidth = toTexels(measuredWidth, guiScale);
             int texelHeight = toTexels(measuredHeight, guiScale);
             var target = currentSurface.target();
@@ -747,7 +622,7 @@ public final class WorldUIs {
                     texelHeight,
                     minecraft.getWindow().getScreenWidth(),
                     minecraft.getWindow().getScreenHeight());
-            ui.init(currentSurface.guiScaledWidth(), currentSurface.guiScaledHeight());
+            modularUI.init(currentSurface.guiScaledWidth(), currentSurface.guiScaledHeight());
             this.canvasWidth = currentSurface.guiScaledWidth();
             this.canvasHeight = currentSurface.guiScaledHeight();
             return true;
@@ -760,8 +635,8 @@ public final class WorldUIs {
          */
         private void draw(Minecraft minecraft, float partialTick, double guiScale) {
             OffscreenSurface currentSurface = surface;
-            ModularUI ui = modularUI;
-            if (currentSurface == null || ui == null) {
+            ModularUI modularUI = ui.modularUI();
+            if (currentSurface == null || modularUI == null) {
                 return;
             }
             var target = currentSurface.target();
@@ -770,7 +645,7 @@ public final class WorldUIs {
             // restore whatever was bound, never the main target: the two are the same only while the game window is
             // the only place a frame can land, and an editor in its own OS window breaks that (RenderTargetScope)
             try (var ignoredTarget = RenderTargetScope.capture();
-                    var ignoredActive = ModularUI.scopedActive(ui)) {
+                    var ignoredActive = ModularUI.scopedActive(modularUI)) {
                 target.bindWrite(true);
                 WorldUIBlendMode blendMode = component.blendMode();
                 HDRColor background = new HDRColor(component.backgroundColor());
@@ -802,7 +677,9 @@ public final class WorldUIs {
                             new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
                     // no mouse: a world UI is not hit-tested yet, and Integer.MAX_VALUE is how ModularHudLayer says
                     // "the pointer is nowhere near this"
-                    ui.getWidget().render(graphics, Integer.MAX_VALUE, Integer.MAX_VALUE, partialTick, currentSurface);
+                    modularUI
+                            .getWidget()
+                            .render(graphics, Integer.MAX_VALUE, Integer.MAX_VALUE, partialTick, currentSurface);
                     graphics.flush();
                 } finally {
                     modelView.popMatrix();
@@ -980,12 +857,7 @@ public final class WorldUIs {
 
         /** Lets go of everything: the picture, and the interface with whatever was put in it. */
         void release() {
-            releasePicture();
-            if (modularUI != null) {
-                modularUI.onRemoved();
-                modularUI = null;
-            }
-            builtFrom = null;
+            ui.release();
         }
     }
 

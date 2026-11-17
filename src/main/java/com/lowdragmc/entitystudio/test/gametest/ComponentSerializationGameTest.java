@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -746,6 +747,66 @@ public final class ComponentSerializationGameTest {
         ui.requestRenderUpdate();
         assertEq(helper, "the counter did move", 2, ui.redrawRequests());
         assertEq(helper, "but nothing was written", before, ui.serialize());
+        helper.succeed();
+    }
+
+    /**
+     * Every authored field of a HUD survives a save and a load — each set to something that is not its default, the
+     * world UI's rule. The hidden layers keep their order and take another mod's id as readily as vanilla's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void hudCarriesEveryAuthoredField(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = new ESObject("Screen");
+        HUDComponent hud = root.addComponent(new HUDComponent());
+        hud.setTemplate(AssetRef.of("file(Status.ui)"));
+        hud.setZOrder(-7);
+        hud.setLayer(HUDLayer.BELOW_VANILLA);
+        hud.setPerspective(PerspectiveFilter.FIRST_PERSON);
+        hud.setShowUnderScreens(false);
+        hud.setHiddenGuiLayers(List.of("minecraft:hotbar", "othermod:minimap"));
+
+        HUDComponent reloaded = (HUDComponent) roundTrip(helper, hud);
+        assertEq(helper, "template", "file(Status.ui)", reloaded.template().ref());
+        assertEq(helper, "z order", -7, reloaded.zOrder());
+        assertEq(helper, "layer", HUDLayer.BELOW_VANILLA, reloaded.layer());
+        assertEq(helper, "perspective", PerspectiveFilter.FIRST_PERSON, reloaded.perspective());
+        assertEq(helper, "show under screens", false, reloaded.showUnderScreens());
+        assertEq(
+                helper,
+                "hidden layers, in order",
+                List.of("minecraft:hotbar", "othermod:minimap"),
+                reloaded.hiddenGuiLayers());
+        helper.succeed();
+    }
+
+    /**
+     * Hiding a layer from a script is a set, not a list: the same layer twice is kept once, and showing one that was
+     * never hidden changes nothing. And the same layer is the same however it is written — {@code player_health} and
+     * {@code minecraft:player_health} — as the client reads it when it hides layers.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void hudHidesALayerOnce(GameTestHelper helper) {
+        HUDComponent hud = new HUDComponent();
+        hud.setGuiLayerHidden("minecraft:crosshair", true);
+        hud.setGuiLayerHidden("minecraft:crosshair", true);
+        hud.setGuiLayerHidden("minecraft:hotbar", false);
+        assertEq(helper, "hidden once", List.of("minecraft:crosshair"), hud.hiddenGuiLayers());
+        assertTrue(helper, "and said so", hud.isGuiLayerHidden("minecraft:crosshair"));
+        hud.setGuiLayerHidden("minecraft:crosshair", false);
+        assertTrue(helper, "shown again", hud.hiddenGuiLayers().isEmpty());
+
+        // one layer however it is written: hidden by its path alone, asked about and shown again by its full id
+        hud.setGuiLayerHidden("player_health", true);
+        assertEq(helper, "kept as the full id", List.of("minecraft:player_health"), hud.hiddenGuiLayers());
+        assertTrue(helper, "asked about by its full id", hud.isGuiLayerHidden("minecraft:player_health"));
+        hud.setGuiLayerHidden("minecraft:player_health", false);
+        assertTrue(helper, "and shown again by it", hud.hiddenGuiLayers().isEmpty());
+        // a list handed in whole is read the same way: one entry per layer, nothing that is not an id
+        hud.setHiddenGuiLayers(List.of("hotbar", "minecraft:hotbar", "Not An Id"));
+        assertEq(helper, "a written list, read as layers", List.of("minecraft:hotbar"), hud.hiddenGuiLayers());
         helper.succeed();
     }
 }

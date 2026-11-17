@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
 import com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes;
 import com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback;
 import com.lowdragmc.entitystudio.client.prefab.ESClientComponents;
+import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.client.preload.ClientPreloads;
@@ -43,6 +44,7 @@ import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDWidgets;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import net.minecraft.client.Minecraft;
@@ -54,6 +56,8 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
@@ -182,6 +186,8 @@ public final class ESClientRuntime {
                 // and the live interfaces a World UI's userWidget() and its script nodes reach — the
                 // same arrangement: a dedicated server installs nothing and gets null
                 WorldUIWidgets.install(WorldUIs.ACCESS);
+                // and a HUD's, the same way (doc 68)
+                HUDWidgets.install(HUDs.ACCESS);
                 // and how far into the tick a frame is, for the components that move on the frame
                 // clock and are common code. A dedicated server installs nothing and gets 1.
                 FrameTime.install(ClientFrames::partialTicks);
@@ -191,6 +197,18 @@ public final class ESClientRuntime {
                 RigidBodySolver.Provider.install(RigidBodySimulation::new);
                 RigidBodySolver.Provider.installSwitch(ESClientConfig::rigidBodyNodes);
             });
+        }
+
+        /** The two GUI layers HUDs are drawn in, one under vanilla's HUD and one over it (doc 68). */
+        @SubscribeEvent
+        public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
+            HUDs.registerLayers(event);
+        }
+
+        /** The key that shows and hides every HUD (doc 68). */
+        @SubscribeEvent
+        public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
+            HUDs.registerKeys(event);
         }
 
         /**

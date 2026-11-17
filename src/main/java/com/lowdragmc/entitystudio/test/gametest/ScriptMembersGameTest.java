@@ -44,6 +44,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
@@ -611,6 +612,7 @@ public final class ScriptMembersGameTest {
             Body.class,
             CollisionLease.class,
             WorldUIComponent.class,
+            HUDComponent.class,
             MeshRendererBase.class,
             FxPlayer.class,
             FxHandle.class,

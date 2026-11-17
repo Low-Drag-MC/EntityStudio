@@ -237,7 +237,7 @@ public final class EditorAssetBridge {
         AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH, MoveGraphRefConfigurator::new);
         // LDLib2's own resource, browsed from our Inspector like any other (ESAssetKinds.UI)
         AssetPickers.register(ESAssetKinds.UI, UIResource.INSTANCE, ref -> Icons.WIDGET_BASIC);
-        // and its own row on top, as for blueprints: a UI may be one built in Java (WorldUIProviders), with no file
+        // and its own row on top, as for blueprints: a UI may be one built in Java (UIProviders), with no file
         // in the library to browse to (UIRefConfigurator)
         AssetPickers.registerRow(ESAssetKinds.UI, UIRefConfigurator::new);
         // Effects, abilities and attribute sets arrive by two routes (registered from Java, or authored as an asset)

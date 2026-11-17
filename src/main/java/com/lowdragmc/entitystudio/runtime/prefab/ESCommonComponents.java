@@ -101,6 +101,10 @@ public final class ESCommonComponents {
         // hit query against an interactive one will need) and holds no drawing code, as Unreal keeps UWidgetComponent
         // on the server. Several to an object: a health bar and a name plate are two interfaces at two offsets.
         shipped(ESComponentType.of(WorldUIComponent.TYPE, WorldUIComponent::new).category(ESComponentType.RENDERING));
+        // A user interface on the screen of whoever looks through the body (doc 68). Two-sided for the World UI's
+        // reason: the server knows who wears which HUD. Several to an object: a status panel and a crosshair are two
+        // interfaces with two z orders.
+        shipped(ESComponentType.of(HUDComponent.TYPE, HUDComponent::new).category(ESComponentType.RENDERING));
         // a clip's playhead moves on the display's clock, so it overrides updateFrame and not updateTick
         shipped(ESComponentType.of("animation", AnimationComponent::new).category(ESComponentType.ANIMATION));
         // One to an object, as Unreal's one AnimInstance to a skeletal mesh: a prefab animates several objects with

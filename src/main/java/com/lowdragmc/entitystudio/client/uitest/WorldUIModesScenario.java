@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.prefab.BuiltInWorldUIs;
-import com.lowdragmc.entitystudio.client.prefab.WorldUIProviders;
+import com.lowdragmc.entitystudio.client.prefab.BuiltInUIs;
+import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
@@ -278,7 +278,7 @@ public class WorldUIModesScenario implements UIScenario {
         // The pixel is off-centre so the crosshair, drawn when the view rests on the villager, is
         // not what gets read.
         s.step("swap in a half-transparent white panel at eye level", ctx -> {
-                    WorldUIProviders.register(HALF_WHITE, component -> halfWhitePanel());
+                    UIProviders.register(HALF_WHITE, component -> halfWhitePanel());
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
                         ctx.put(
@@ -318,7 +318,7 @@ public class WorldUIModesScenario implements UIScenario {
                 .step("put the health bar back", ctx -> {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
-                        ui.setTemplate(AssetRef.of(BuiltInWorldUIs.HEALTH_BAR.toString()));
+                        ui.setTemplate(AssetRef.of(BuiltInUIs.HEALTH_BAR.toString()));
                         ui.setTintColorAndOpacity(HDRColor.white());
                         ui.setPivot(0.5f, 1f);
                         ui.owner().transform().position(ctx.<Vector3f>get(ORIGINAL_POSITION));

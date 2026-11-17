@@ -20,7 +20,7 @@ import os
 
 from PIL import Image
 
-OUT = os.path.join("src", "main", "resources", "assets", "entitystudio", "textures", "gui", "icon")
+OUT = os.path.join("src", "main", "resources", "assets", "es", "textures", "gui", "icon")
 S = 32
 
 CLEAR = (0, 0, 0, 0)
@@ -719,6 +719,18 @@ def c_boss_bar():
     return img
 
 
+def c_hud():
+    """A screen with what a HUD lays over the game: a health bar, a crosshair, a minimap in the corner."""
+    img = canvas()
+    draw(img, Part(rect(2, 5, 29, 25), DARK))
+    fill(img, rect(5, 21, 14, 22), RED)
+    fill(img, rect(17, 21, 23, 22), CYAN)
+    # four arms round a gap, so it reads as a crosshair rather than a plus
+    put(img, rect(15, 9, 16, 11) | rect(15, 16, 16, 18) | rect(10, 13, 12, 14) | rect(19, 13, 21, 14), WHITE)
+    draw(img, Part(rect(23, 8, 27, 12), GREEN))
+    return img
+
+
 def c_world_reticle():
     img = canvas()
     draw(img, Part(ellipse(16, 23.5, 14, 6.5) - ellipse(16, 23.5, 10, 3.5), CYAN))
@@ -822,6 +834,7 @@ COMPONENTS = {
     "stimuli_source": c_stimuli_source,
     "ability_system": c_ability_system,
     "boss_bar": c_boss_bar,
+    "hud": c_hud,
     "world_reticle": c_world_reticle,
     "line_trace": c_line_trace,
     "ground_trace": c_ground_trace,

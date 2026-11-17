@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client;
 import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
 
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.render.ESTextureCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
@@ -12,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.FirstPersonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
+import com.lowdragmc.entitystudio.gui.editor.example.HUDExample;
 import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample;
@@ -280,6 +282,7 @@ public class ClientCommands {
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
                 .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
+                .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)));
     }
 
@@ -360,7 +363,12 @@ public class ClientCommands {
          * Two physics assets to open and simulate — yunling's skirt, sleeves, hair and charms, and mc_man as a ragdoll —
          * her character to walk about as, and props to spawn: see {@link PhysicsAssetExample}.
          */
-        PHYSICS
+        PHYSICS,
+        /**
+         * Two HUDs on one prefab worn beside the body: a first-person crosshair and a frame under vanilla's HUD — see
+         * {@link HUDExample}. Worn on a mount of its own, not the body.
+         */
+        HUD
     }
 
     private static final Component TAG = Component.literal("[es] ").withStyle(ChatFormatting.GRAY);
@@ -413,6 +421,11 @@ public class ClientCommands {
             }
             if (which == Which.PHYSICS) {
                 physics(source);
+                return 1;
+            }
+            // early too: worn on a mount of its own beside the body, which the "wear it" below would replace
+            if (which == Which.HUD) {
+                hud(source);
                 return 1;
             }
             // the file on disk first — an example is built from the model as it is now, not as it
@@ -660,6 +673,31 @@ public class ClientCommands {
             source.sendFailure(Component.literal("[es] could not build the example: " + e.getMessage()));
             return 0;
         }
+    }
+
+    /** Builds {@link HUDExample} and says how to wear it and what each of its two HUDs shows. */
+    private static void hud(CommandSourceStack source) {
+        var built = HUDExample.install("ExampleHud");
+        say(source, "built {n:" + built.prefab() + "}");
+        point(source, "wear it: {c:/es mount @s " + HUDExample.MOUNT + " " + built.prefab() + "}");
+        say(source, "then:");
+        point(
+                source,
+                "the crosshair is the HUD's own and vanilla's is hidden — its {n:Hidden GUI Layers}; press {k:F5} and it"
+                        + " is gone — its {n:Perspective} is first person");
+        point(
+                source,
+                "the dark frame round the screen is drawn under vanilla's HUD: the hotbar sits on top of it — its {n:Layer}");
+        point(
+                source,
+                "{k:F1} hides both, as it hides vanilla's HUD; bind {n:"
+                        + Component.translatable(HUDs.TOGGLE_KEY.getName()).getString()
+                        + "} to a key of its own in Controls to hide just the HUDs");
+        point(
+                source,
+                "the crosshair and the frame are UI templates: open {n:" + built.crosshair() + "} or {n:"
+                        + built.frame() + "} from the {n:Resources} panel, change them, save, and the screen follows");
+        point(source, "take it off: {c:/es unmount @s " + HUDExample.MOUNT + "}");
     }
 
     private static void physics(CommandSourceStack source) {

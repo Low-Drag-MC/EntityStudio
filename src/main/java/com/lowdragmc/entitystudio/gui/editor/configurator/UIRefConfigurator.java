@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
-import com.lowdragmc.entitystudio.client.prefab.WorldUIProviders;
+import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * The UI row: LDLib2's UI library plus the interfaces registered in Java ({@link BlueprintRefConfigurator}'s answer,
- * for the same reason). A {@link WorldUIProviders} entry is a factory, not a {@link UITemplate}: it has no file and no
+ * for the same reason). A {@link UIProviders} entry is a factory, not a {@link UITemplate}: it has no file and no
  * value the library dialog could map back to a path, and exists because what it builds cannot be a serialised
  * template. Without this row the built-in health bar showed as a reference the picker could neither offer nor resolve.
  */
@@ -25,7 +25,7 @@ public class UIRefConfigurator extends AssetRefConfigurator<UITemplate> {
 
     @Override
     protected List<ResourceLocation> builtIns() {
-        return WorldUIProviders.ids();
+        return UIProviders.ids();
     }
 
     @Override
