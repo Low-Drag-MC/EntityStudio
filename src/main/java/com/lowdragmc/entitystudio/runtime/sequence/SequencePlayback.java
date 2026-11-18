@@ -34,6 +34,8 @@ public final class SequencePlayback {
     SequenceOrigin origin = SequenceOrigin.LEVEL;
     float rate = 1f;
     boolean paused;
+    float approach;
+    final List<String> protect = new ArrayList<>();
 
     SequencePlayback(ServerLevel level, @Nullable Sequence sequence, String ref) {
         this.level = level;
@@ -76,6 +78,21 @@ public final class SequencePlayback {
     /** How fast it plays: 1 as authored. */
     public SequencePlayback rate(float rate) {
         this.rate = Math.max(0f, rate);
+        return this;
+    }
+
+    /**
+     * Brings each body from where it stands to where the sequence has it over the first {@code seconds}, instead of
+     * putting it there at once: two fighters stepping onto their marks as a finisher begins.
+     */
+    public SequencePlayback approach(float seconds) {
+        this.approach = Math.max(0f, seconds);
+        return this;
+    }
+
+    /** The bodies in these slots cannot be hurt while the sequence plays; what kills outright still does. */
+    public SequencePlayback protect(String... bindings) {
+        protect.addAll(List.of(bindings));
         return this;
     }
 

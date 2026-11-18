@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.runtime.camera.CameraAnchor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 
 /**
@@ -29,6 +30,19 @@ public final class SequenceCamera {
         camera.followViewRotation = false;
         lens.addComponent(camera);
         root.addChild(lens);
+        return root;
+    }
+
+    /**
+     * The light a sequence brings with it ({@link SequenceBinding.Kind#LIGHT}): one object with a {@code light}
+     * component, off until a property track gives it an intensity. A spot shines the way its transform track faces
+     * it, as the camera looks the way its own does.
+     */
+    public static ESObject light() {
+        ESObject root = new ESObject("Light");
+        LightComponent light = new LightComponent();
+        light.intensity = 0f;
+        root.addComponent(light);
         return root;
     }
 }

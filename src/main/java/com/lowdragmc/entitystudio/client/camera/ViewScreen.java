@@ -31,7 +31,11 @@ public final class ViewScreen {
 
     private ViewScreen() {}
 
+    /** The fades' layer, above every other. */
     public static final ResourceLocation LAYER = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "view");
+
+    /** The bars' layer, below every other. */
+    public static final ResourceLocation BARS = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "view_bars");
 
     private static float pictureWidth = 1f;
     private static float pictureHeight = 1f;
@@ -113,12 +117,13 @@ public final class ViewScreen {
     /** With the HUD hidden every layer but ours goes, another mod's too: a cutscene shows the picture and nothing else. */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderGuiLayer(RenderGuiLayerEvent.Pre event) {
-        if (isHudHidden() && !event.getName().equals(LAYER)) {
+        if (isHudHidden() && !event.getName().equals(LAYER) && !event.getName().equals(BARS)) {
             event.setCanceled(true);
         }
     }
 
-    private static void render(GuiGraphics graphics, DeltaTracker delta) {
+    /** The bars: part of the picture, so under the HUD — a hotbar kept through a shot is drawn over them. */
+    private static void renderBars(GuiGraphics graphics, DeltaTracker delta) {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
         if (pictureHeight < 1f) {
@@ -131,6 +136,12 @@ public final class ViewScreen {
             graphics.fill(0, 0, bar, height, 0xFF000000);
             graphics.fill(width - bar, 0, width, height, 0xFF000000);
         }
+    }
+
+    /** The fades: over everything, the HUD too. */
+    private static void render(GuiGraphics graphics, DeltaTracker delta) {
+        int width = graphics.guiWidth();
+        int height = graphics.guiHeight();
         for (Fade fade : FADES.values()) {
             int alpha = Math.round(fade.amount * 255f);
             if (alpha > 0) {
@@ -147,6 +158,7 @@ public final class ViewScreen {
 
         @SubscribeEvent
         public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
+            event.registerBelowAll(BARS, ViewScreen::renderBars);
             event.registerAboveAll(LAYER, ViewScreen::render);
         }
     }

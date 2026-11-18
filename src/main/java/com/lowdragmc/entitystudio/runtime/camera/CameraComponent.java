@@ -157,6 +157,34 @@ public class CameraComponent extends ESComponent {
     @ScriptProperty(keywords = {"letterbox", "black bars", "widescreen"})
     public boolean constrainAspectRatio = false;
 
+    /**
+     * The lens's f-number; 0 leaves the whole picture sharp. Set, what is nearer or further than Focus Distance blurs,
+     * and the smaller the number the more: 1.4 isolates a face, 8 keeps most of a room sharp. A longer Focal Length
+     * (or a narrower Field Of View) blurs more at the same number, as a real lens does.
+     *
+     * <p>Drawn by a pass over the finished picture, which a shader pack replaces: under one the picture stays sharp.
+     *
+     * @implNote Unreal's {@code UCineCameraComponent.CurrentAperture}.
+     */
+    @Configurable(name = "es.camera.aperture", tips = "es.camera.aperture.tip")
+    @ConfigNumber(
+            range = {0f, 32f},
+            wheel = 0.2f)
+    @ScriptProperty(keywords = {"f-stop", "depth of field", "dof", "bokeh", "blur"})
+    public float aperture = 0f;
+
+    /**
+     * How far in front of the lens the picture is sharp, in blocks. Read while Aperture is above 0.
+     *
+     * @implNote Unreal's {@code FCameraFocusSettings.ManualFocusDistance}.
+     */
+    @Configurable(name = "es.camera.focus_distance", tips = "es.camera.focus_distance.tip")
+    @ConfigNumber(
+            range = {0.05f, 512f},
+            wheel = 0.5f)
+    @ScriptProperty(keywords = {"focus", "depth of field", "dof"})
+    public float focusDistance = 5f;
+
     /** The angle the lens sees up the picture, in degrees: from the focal length when there is one; 0 for the player's own. */
     public float lensFov() {
         if (focalLength > 0f && sensorHeight > 0f) {
@@ -404,9 +432,44 @@ public class CameraComponent extends ESComponent {
         if (arm == null && viewer.detached && !viewer.vanillaPullsBack) {
             vanillaThirdPerson(viewer, dest);
         }
+        lens(dest);
+        return dest;
+    }
+
+    /**
+     * The view of the camera on {@code tree}, a prefab standing in the level by itself (a sequence's camera): where
+     * its object is and the way its −Z looks, with nobody's eyes or view under it. False when the tree is gone or
+     * carries no camera.
+     */
+    public static boolean standingView(@Nullable PrefabInstance tree, float partialTicks, CameraView dest) {
+        if (tree == null || tree.isDestroyed()) {
+            return false;
+        }
+        CameraComponent camera = tree.root().getComponentInChildren(CameraComponent.class);
+        if (camera == null || camera.owner() == null) {
+            return false;
+        }
+        Vec3 origin = tree.levelOrigin(partialTicks);
+        Matrix4f matrix = camera.owner().levelMatrix(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z);
+        Vector3f offset = matrix.getTranslation(new Vector3f());
+        dest.position.set(origin.x + offset.x, origin.y + offset.y, origin.z + offset.z);
+        dest.pivot.set(dest.position);
+        Rotations.of(matrix, dest.rotation);
+        if (camera.roll != 0f) {
+            // about the lens's own forward, as view() turns it
+            dest.rotation.rotateZ((float) Math.toRadians(-camera.roll));
+        }
+        camera.lens(dest);
+        return true;
+    }
+
+    /** What the lens itself gives a view, wherever it stands: its angle, its film's shape, its focus. */
+    private void lens(CameraView dest) {
         dest.fov = lensFov();
         dest.aspect = filmAspect();
-        return dest;
+        dest.aperture = Math.max(0f, aperture);
+        dest.focusDistance = focusDistance;
+        dest.sensorHeight = sensorHeight;
     }
 
     /** A camera as it is made, on no object: Minecraft's own view of a body, for one that wears no camera. */

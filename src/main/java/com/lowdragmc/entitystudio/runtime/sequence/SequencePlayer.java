@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -66,6 +67,8 @@ public final class SequencePlayer {
     private float time;
     private float rate = 1f;
     private float evaluated = NOT_YET;
+    private float approach;
+    private final java.util.Set<UUID> protect = new java.util.HashSet<>();
 
     /** In the middle of evaluating its tracks, and where a listener asked to go from inside one; below 0 for nowhere. */
     private boolean evaluating;
@@ -120,6 +123,42 @@ public final class SequencePlayer {
     /** On a client: whether this playback's camera is this player's to look through. */
     public boolean isViewer() {
         return viewer;
+    }
+
+    /**
+     * Seconds over which a body is brought from where it stood to where its transform track has it, at the start:
+     * 0 puts it there at once.
+     */
+    public float approach() {
+        return approach;
+    }
+
+    void approach(float seconds) {
+        this.approach = Math.max(0f, seconds);
+    }
+
+    void protect(UUID binding) {
+        protect.add(binding);
+    }
+
+    /**
+     * Whether the sequence has {@code entity}'s body for the while: it fills a slot the sequence moves or animates.
+     * Such a body does not move itself; on its own player's client it is not predicted either.
+     */
+    public boolean holds(Entity entity) {
+        if (status == Status.FINISHED) {
+            return false;
+        }
+        for (SequenceBinding binding : sequence.bindings()) {
+            SequenceTarget target = targets.get(binding.id());
+            if (target != null
+                    && target.local() == null
+                    && target.entity() == entity
+                    && SequenceHold.controls(binding)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Who a slot stands for; null for one nobody filled, or filled on the other side only. */
@@ -306,6 +345,13 @@ public final class SequencePlayer {
         this.rate = startRate;
         this.status = paused ? Status.PAUSED : Status.PLAYING;
         spawnOwn();
+        // first, so last to finish: a body is the sequence's until every track has put back what it put
+        for (SequenceBinding binding : sequence.bindings()) {
+            SequenceHold hold = SequenceHold.start(new TrackContext(this, binding), protect.contains(binding.id()));
+            if (hold != null) {
+                runtimes.add(hold);
+            }
+        }
         for (SequenceBinding binding : sequence.bindings()) {
             TrackContext context = new TrackContext(this, binding);
             for (SequenceTrack track : binding.tracks()) {
@@ -355,11 +401,12 @@ public final class SequencePlayer {
                 continue;
             }
             Quaternionf rotation = new Quaternionf(origin.rotation());
-            if (binding.kind() == SequenceBinding.Kind.CAMERA) {
-                PrefabInstance camera =
-                        LocalPrefabs.spawn(level, SequenceCamera.tree(), origin.position(), rotation, null);
-                localSpawns.add(camera);
-                targets.put(binding.id(), SequenceTarget.ofLocal(camera));
+            if (binding.kind().isBuiltIn()) {
+                ESObject tree =
+                        binding.kind() == SequenceBinding.Kind.LIGHT ? SequenceCamera.light() : SequenceCamera.tree();
+                PrefabInstance made = LocalPrefabs.spawn(level, tree, origin.position(), rotation, null);
+                localSpawns.add(made);
+                targets.put(binding.id(), SequenceTarget.ofLocal(made));
                 continue;
             }
             ResourceLocation prefab = ResourceLocation.tryParse(binding.prefab());

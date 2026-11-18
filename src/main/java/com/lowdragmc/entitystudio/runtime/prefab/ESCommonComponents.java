@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent;
@@ -238,6 +239,8 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(SpringArmComponent.TYPE, SpringArmComponent::new)
                 .category(ESComponentType.RENDERING)
                 .disallowMultiple());
+        // A point or spot light where its object is: data here, drawn on a client through runtime/light/Lights
+        shipped(ESComponentType.of(LightComponent.TYPE, LightComponent::new).category(ESComponentType.RENDERING));
         // Declares an input context and nothing else; the client reconciles what is declared (InputContextComponent).
         // Several to an object, because contexts are additive and picking one would be a silent loss.
         shipped(ESComponentType.of(InputContextComponent.TYPE, InputContextComponent::new)

@@ -2,9 +2,13 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
@@ -123,6 +127,15 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return binding(name, SequenceBinding.Kind.CAMERA, "", true, false, tracks);
         }
 
+        /**
+         * A light of the sequence's own, on each client: where it is and which way a spot shines are its transform
+         * track, the rest the {@code light} component's properties ({@code intensity}, {@code range}, {@code color}).
+         * Off until a track gives it an intensity.
+         */
+        public Builder light(String name, Consumer<BindingBuilder> tracks) {
+            return binding(name, SequenceBinding.Kind.LIGHT, "", true, false, tracks);
+        }
+
         private Builder binding(
                 String name,
                 SequenceBinding.Kind kind,
@@ -158,6 +171,24 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             FadeTrack.Builder builder = new FadeTrack.Builder();
             keys.accept(builder);
             tracks.add(builder.build());
+            return this;
+        }
+
+        /**
+         * A post-processing effect over the viewers' picture, its weight and its numbers keyed.
+         *
+         * @param effect one of Photon's: a built-in by its bare name ({@code vignette}), or a post effect by its path
+         */
+        public Builder postEffect(String effect, Consumer<PostEffectTrack.Builder> keys) {
+            PostEffectTrack.Builder builder = new PostEffectTrack.Builder(effect);
+            keys.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /** A sound the viewers hear at a moment, from no direction: music, a sting. */
+        public Builder sound(float time, String sound) {
+            tracks.cue(CueTrack.Cue.sound(time, sound));
             return this;
         }
 
@@ -246,6 +277,52 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
+        /**
+         * A camera kept focused on the binding named {@code target}: with an aperture on it, that one stays sharp
+         * while what is nearer and further blurs.
+         */
+        public BindingBuilder focusOn(String target) {
+            tracks.add(FocusTrack.on(target));
+            return this;
+        }
+
+        /** The same, measured to one object of it, {@code offset} blocks further. */
+        public BindingBuilder focusOn(String target, String object, float offset) {
+            tracks.add(FocusTrack.on(target, object, offset));
+            return this;
+        }
+
+        /**
+         * A colour on one of its components, keyed.
+         *
+         * @param component the kind of component ({@code light})
+         * @param property  the property, as a script names it ({@code color})
+         */
+        public BindingBuilder color(String component, String property, Consumer<ColorTrack.Builder> keys) {
+            ColorTrack.Builder builder = new ColorTrack.Builder(component, property);
+            keys.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /** A Photon effect begun on it at a moment, following it. */
+        public BindingBuilder fx(float time, String fx) {
+            tracks.cue(CueTrack.Cue.fx(time, fx));
+            return this;
+        }
+
+        /** A sound from where it is, at a moment. */
+        public BindingBuilder sound(float time, String sound) {
+            tracks.cue(CueTrack.Cue.sound(time, sound));
+            return this;
+        }
+
+        /** An effect or a sound with everything about it said ({@code CueTrack.Cue.fx(…).at("hand").scale(2)}). */
+        public BindingBuilder cue(CueTrack.Cue cue) {
+            tracks.cue(cue);
+            return this;
+        }
+
         /** Something said about it at a moment: to the playback's listeners, and to its own scripts. */
         public BindingBuilder event(float time, String name) {
             tracks.event(time, name, null);
@@ -269,6 +346,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
 
         private final List<SequenceTrack> tracks = new ArrayList<>();
         private final List<EventTrack.Key> events = new ArrayList<>();
+        private final List<CueTrack.Cue> cues = new ArrayList<>();
 
         void add(SequenceTrack track) {
             tracks.add(track);
@@ -278,10 +356,17 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             events.add(new EventTrack.Key(time, name, payload == null ? new CompoundTag() : payload));
         }
 
+        void cue(CueTrack.Cue cue) {
+            cues.add(cue);
+        }
+
         List<SequenceTrack> build() {
             List<SequenceTrack> all = new ArrayList<>(tracks);
             if (!events.isEmpty()) {
                 all.add(new EventTrack(events, false));
+            }
+            if (!cues.isEmpty()) {
+                all.add(new CueTrack(cues));
             }
             return all;
         }

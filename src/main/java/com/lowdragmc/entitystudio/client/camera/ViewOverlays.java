@@ -154,7 +154,8 @@ public final class ViewOverlays {
         }
         double fov = event.getFOV();
         if (TOTAL.fovWeight > 0f) {
-            fov = Mth.lerp(TOTAL.fovWeight, fov, TOTAL.fovTarget);
+            // the angle asked for is the film's: between bars the window is drawn wider, as the camera's own is
+            fov = Mth.lerp(TOTAL.fovWeight, fov, CameraView.windowFov(TOTAL.fovTarget, ViewScreen.pictureHeight()));
         }
         fov += TOTAL.fov;
         if (fov != event.getFOV()) {

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.fx.ClientFrames;
 import com.lowdragmc.entitystudio.client.fx.ClientFxPlayback;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.input.ESClientInput;
+import com.lowdragmc.entitystudio.client.light.PhotonLightBackend;
 import com.lowdragmc.entitystudio.client.material.ArmorPasses;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
@@ -41,6 +42,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
+import com.lowdragmc.entitystudio.runtime.light.Lights;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
@@ -187,6 +189,8 @@ public final class ESClientRuntime {
                 SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
                 // and a sequence's client half: the clock its playbacks run on, and its camera cuts (doc 69)
                 ClientSequences.install();
+                // and what draws a light component: Photon's dynamic lights
+                Lights.install(PhotonLightBackend.INSTANCE);
                 // and the live interfaces a World UI's userWidget() and its script nodes reach — the
                 // same arrangement: a dedicated server installs nothing and gets null
                 WorldUIWidgets.install(WorldUIs.ACCESS);

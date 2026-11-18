@@ -767,6 +767,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ai.perception.Teams.class,
             com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.class,
             com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class,
+            com.lowdragmc.entitystudio.runtime.light.LightComponent.class,
             com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class,
             com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase.class,
             com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.class,

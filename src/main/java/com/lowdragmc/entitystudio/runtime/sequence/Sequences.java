@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
@@ -151,6 +152,13 @@ public final class Sequences {
         for (ServerPlayer viewer : playback.viewers) {
             player.addViewer(viewer.getUUID());
         }
+        player.approach(playback.approach);
+        for (String name : playback.protect) {
+            SequenceBinding binding = sequence.binding(name);
+            if (binding != null) {
+                player.protect(binding.id());
+            }
+        }
         playback.events.forEach((name, listeners) -> listeners.forEach(each -> player.onEvent(name, each)));
         playback.everyEvent.forEach(player::onEvent);
         playback.finished.forEach(player::onFinished);
@@ -160,6 +168,73 @@ public final class Sequences {
             tell(player);
         }
         return player;
+    }
+
+    /**
+     * A sequence for two, laid out between them: from where {@code attacker} stands, facing {@code victim}, with
+     * each in its slot. What every finisher needs worked out before it can be played; the rest is said on what comes
+     * back — who watches, what the kill does, {@link SequencePlayback#approach} to have the two step onto their marks
+     * rather than be put on them, {@link SequencePlayback#protect} for whoever is not to be hurt meanwhile.
+     *
+     * <p>Whether the two may be played on at all — near enough, the right way round, room to stand — is the caller's
+     * to say, before calling.
+     *
+     * @implNote The thin half of Unreal's Contextual Animation (doc 69 §7): no asset of roles and variants, and no
+     *     selection of one by distance and angle.
+     */
+    public static SequencePlayback playPaired(
+            ServerLevel level,
+            Sequence sequence,
+            String attackerSlot,
+            Entity attacker,
+            String victimSlot,
+            Entity victim) {
+        return pair(play(level, sequence), attackerSlot, attacker, victimSlot, victim);
+    }
+
+    /** The same, for a sequence by the name it is registered or filed under. */
+    public static SequencePlayback playPaired(
+            ServerLevel level, String ref, String attackerSlot, Entity attacker, String victimSlot, Entity victim) {
+        return pair(play(level, ref), attackerSlot, attacker, victimSlot, victim);
+    }
+
+    private static SequencePlayback pair(
+            SequencePlayback playback, String attackerSlot, Entity attacker, String victimSlot, Entity victim) {
+        Vec3 between = victim.position().subtract(attacker.position());
+        // the way the attacker faces already, for two standing on the same spot
+        float yaw = between.horizontalDistanceSqr() < 1e-6
+                ? attacker.getYRot()
+                : (float) Math.toDegrees(Math.atan2(-between.x, between.z));
+        return playback.bind(attackerSlot, attacker).bind(victimSlot, victim).origin(attacker.position(), yaw);
+    }
+
+    /**
+     * Whether a sequence playing here has {@code entity}'s body: it moves or animates it, and the body does not move
+     * itself meanwhile ({@link SequencePlayer#holds}).
+     */
+    public static boolean holds(Entity entity) {
+        for (SequencePlayer player : playing(entity.level())) {
+            if (player.holds(entity)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@code player}'s client no longer has any playback it was told of (it left the server, or the level): forgotten
+     * as told, so that one who comes back is told again of what is still playing.
+     */
+    static void forget(ServerPlayer player) {
+        List<SequencePlayer> all = new ArrayList<>();
+        synchronized (PLAYING) {
+            PLAYING.values().forEach(all::addAll);
+        }
+        for (SequencePlayer each : all) {
+            if (!each.isClient()) {
+                each.told().remove(player.getUUID());
+            }
+        }
     }
 
     /** Once a level tick, on a server: {@code ESEntityTicker}. */
@@ -175,6 +250,11 @@ public final class Sequences {
             player.tick(runs);
             if (say && player.isPlaying()) {
                 changed(player);
+            }
+            if (say && !player.isFinished()) {
+                // and whoever has come near since it began is told of it as it is now: a client told part of the
+                // way through goes to where it is without playing what it missed
+                tell(player);
             }
         }
     }
@@ -218,6 +298,9 @@ public final class Sequences {
             }
         });
         for (ServerPlayer each : audience(player)) {
+            if (player.told().contains(each.getUUID())) {
+                continue;
+            }
             player.told().add(each.getUUID());
             ESPackets.sendTo(
                     each,
@@ -231,6 +314,7 @@ public final class Sequences {
                             player.rate(),
                             player.status() == SequencePlayer.Status.PAUSED,
                             player.viewers().contains(each.getUUID()),
+                            player.approach(),
                             bound));
         }
     }
@@ -310,6 +394,7 @@ public final class Sequences {
         for (SequencePayloads.Bound bound : start.bindings()) {
             player.bind(bound.binding(), SequenceTarget.ofNetworkId(level, bound.entity()));
         }
+        player.approach(start.approach());
         add(player);
         player.begin(start.time(), start.rate(), start.paused(), clientClock.getAsDouble());
     }

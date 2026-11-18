@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.client.sequence;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.ViewOffset;
+import com.lowdragmc.entitystudio.runtime.movement.MovementHolds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
@@ -45,6 +47,9 @@ public final class ClientSequences {
         CameraCutTrack.TYPE.playedOnClientBy(CameraCut::start);
         ShakeTrack.TYPE.playedOnClientBy(Shake::start);
         FadeTrack.TYPE.playedOnClientBy(Fade::start);
+        ClientSequenceTracks.install();
+        // a body this client predicts that a sequence has taken is not predicted: where it is, is the server's to say
+        MovementHolds.register(Sequences::holds);
         CameraShakes.installClient(ViewOverlays::shake);
     }
 
@@ -106,11 +111,16 @@ public final class ClientSequences {
             }
             SequenceEye.Source from = source(view.from());
             SequenceEye.Source to = source(view.to());
-            if (view.from() != null && from == null || view.to() != null && to == null) {
-                // a camera not arrived yet: whatever is looked through stays until it has
+            boolean fromGone = view.from() != null && from == null;
+            boolean toGone = view.to() != null && to == null;
+            if (toGone && (fromGone || view.from() == null && view.weight() >= 1f)) {
+                // nothing of it is here yet: whatever is looked through stays until it is
                 return;
             }
-            SequenceEye.show(this, from, to, view.weight(), track.hideHud());
+            // one end of a blend not here (not arrived, or taken away since): the other, wholly, rather than a view
+            // left hanging where the last frame had it
+            float weight = toGone ? 0f : fromGone ? 1f : view.weight();
+            SequenceEye.show(this, fromGone ? null : from, toGone ? null : to, weight, track.hideHud());
         }
 
         /** What a shot looks through, here and now; null for the game's camera, and for one that is not here. */
@@ -141,7 +151,7 @@ public final class ClientSequences {
             for (CameraCutTrack.Shot shot : track.shots()) {
                 float weight = shot.additive() ? CameraCutTrack.weightAt(shot, time) : 0f;
                 SequenceTarget target = weight > 0f ? context.target(shot.camera()) : null;
-                if (target == null || !SequenceEye.lens(target.local(), partialTicks, lens)) {
+                if (target == null || !CameraComponent.standingView(target.local(), partialTicks, lens)) {
                     continue;
                 }
                 Vector3f offset = fromOrigin.transform(new Vector3f(

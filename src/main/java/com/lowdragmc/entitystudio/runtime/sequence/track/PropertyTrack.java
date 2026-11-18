@@ -109,9 +109,37 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
         }
     }
 
+    /** The number a keyed property has at a moment. */
+    @FunctionalInterface
+    interface Sampler {
+        double at(float time);
+    }
+
+    /**
+     * What plays a property for the tracks of this package: {@code sampler} gives the number, which is written through
+     * the property's generated setter.
+     *
+     * @param whole only a whole-number property will do (a colour packed in one)
+     */
+    @Nullable
+    static TrackRuntime runtime(
+            String component,
+            String property,
+            WhenFinished whenFinished,
+            boolean whole,
+            Sampler sampler,
+            TrackContext context) {
+        return context.target() == null
+                ? null
+                : new Runtime(new Keyed(component, property, whenFinished, whole, sampler), context);
+    }
+
+    private record Keyed(
+            String component, String property, WhenFinished whenFinished, boolean whole, Sampler sampler) {}
+
     private static final class Runtime implements TrackRuntime {
 
-        private final PropertyTrack track;
+        private final Keyed track;
         private final TrackContext context;
         private final Value value = new Value();
 
@@ -125,14 +153,22 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
         private boolean captured;
         private double before;
 
-        private Runtime(PropertyTrack track, TrackContext context) {
+        private Runtime(Keyed track, TrackContext context) {
             this.track = track;
             this.context = context;
         }
 
         @Nullable
         static TrackRuntime start(PropertyTrack track, TrackContext context) {
-            return context.target() == null || track.curve.isEmpty() ? null : new Runtime(track, context);
+            return track.curve.isEmpty()
+                    ? null
+                    : runtime(
+                            track.component,
+                            track.property,
+                            track.whenFinished,
+                            false,
+                            time -> track.curve.eval(time),
+                            context);
         }
 
         @Override
@@ -146,7 +182,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
                 member.getter().get(component, value);
                 before = value.number;
             }
-            set(component, track.curve.eval(time));
+            set(component, track.sampler.at(time));
         }
 
         @Override
@@ -190,7 +226,10 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
             for (Class<?> each = owner; each != null && each != Object.class; each = each.getSuperclass()) {
                 MemberProperty found = ScriptMembers.of(each).property(track.property);
                 if (found != null) {
-                    return found.readOnly() || !canKey(found.type()) ? null : found;
+                    boolean fits = track.whole
+                            ? found.type() == int.class || found.type() == Integer.class
+                            : canKey(found.type());
+                    return found.readOnly() || !fits ? null : found;
                 }
             }
             return null;

@@ -34,7 +34,17 @@ public record SequenceBinding(
          * A camera of the sequence's own ({@link SequenceCamera}): made by each client playing it, for itself, and
          * evaluated on that client's frames. Needs no prefab.
          */
-        CAMERA;
+        CAMERA,
+        /**
+         * A light of the sequence's own: an object with a {@code light} component and nothing else, made by each
+         * client playing it, as its cameras are. Needs no prefab.
+         */
+        LIGHT;
+
+        /** Made in code by each client, for itself: no prefab, no entity. */
+        public boolean isBuiltIn() {
+            return this == CAMERA || this == LIGHT;
+        }
 
         static Kind parse(String name) {
             for (Kind kind : values()) {
@@ -50,7 +60,7 @@ public record SequenceBinding(
         name = name == null ? "" : name;
         prefab = prefab == null ? "" : prefab;
         tracks = List.copyOf(tracks);
-        if (kind == Kind.CAMERA) {
+        if (kind.isBuiltIn()) {
             clientOnly = true;
             keep = false;
         } else if (kind != Kind.SPAWN) {

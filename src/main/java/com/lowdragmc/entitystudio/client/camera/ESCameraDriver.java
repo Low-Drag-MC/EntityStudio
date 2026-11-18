@@ -276,6 +276,16 @@ public final class ESCameraDriver {
             return;
         }
         double fov = pose.fov() > 0f ? pose.fov() : event.getFOV();
+        CameraView lens = pose.view();
+        if (lens.aperture > 0f) {
+            DepthOfField.lens(
+                    lens.focusDistance,
+                    lens.aperture,
+                    1f,
+                    lens.sensorHeight,
+                    (float) fov,
+                    CameraView.pictureHeight(pose.aspect(), ViewScreen.windowAspect()));
+        }
         if (pose.aspect() > 0f) {
             // a picture held to its film's shape: the window sees more than the film, above and below its bars
             fov = CameraView.windowFov((float) fov, CameraView.pictureHeight(pose.aspect(), ViewScreen.windowAspect()));

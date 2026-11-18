@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.camera.DepthOfField;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
@@ -7,6 +8,7 @@ import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
@@ -189,6 +191,30 @@ public class SequenceScenario implements UIScenario {
                             ctx.log("drawn at " + drawn + " for a lens of " + lens.fov + ": wanted " + wanted);
                             return Math.abs(drawn - wanted) < 0.05 && drawn > lens.fov + 1.0;
                         })
+                .check("⭐ its lens open, and focused on the victim wherever the camera has got to", ctx -> {
+                    CameraComponent lens = cameraTree(ctx).root().getComponentInChildren(CameraComponent.class);
+                    Villager victim = villager(ctx);
+                    double away = victim == null
+                            ? -1
+                            : victim.getEyePosition().distanceTo(cameraTree(ctx).placedPosition());
+                    ctx.log("aperture " + lens.aperture + ", focused at " + lens.focusDistance + ", the victim " + away
+                            + " away; the blur drawn at " + DepthOfField.drawnScale());
+                    return lens.aperture == SequenceDemo.APERTURE
+                            && Math.abs(lens.focusDistance - away) < 0.05
+                            && DepthOfField.drawnScale() > 0f;
+                })
+                .check("⭐ the sequence's own light is lit, and drawn", ctx -> {
+                    SequenceTarget target = playing(ctx).target(SequenceDemo.LIGHT);
+                    LightComponent light = target == null || target.local() == null
+                            ? null
+                            : target.local().root().getComponentInChildren(LightComponent.class);
+                    if (light == null) {
+                        return false;
+                    }
+                    ctx.log("intensity " + light.intensity + ", colour " + Integer.toHexString(light.color));
+                    return light.isDrawn() && Math.abs(light.intensity - 6f) < 0.01f && light.color == 0xFFFFD9A0;
+                })
+                .check("the viewer's own body does not walk off meanwhile", ctx -> SequenceEye.isHeld())
                 .check("with the HUD taken away", ctx -> ViewScreen.isHudHidden())
                 .check("and nothing laid over it yet", ctx -> ViewOverlays.last()
                         .isNothing())
@@ -251,6 +277,7 @@ public class SequenceScenario implements UIScenario {
                 .settleMs(300);
         s.group("and the view is the player's again", g -> g.check("nothing holds it", ctx -> !SequenceEye.isHeld())
                 .check("the bars are gone", ctx -> ViewScreen.pictureHeight() >= 1f)
+                .check("the picture is sharp again", ctx -> DepthOfField.drawnScale() == 0f)
                 .check("the HUD is back", ctx -> !ViewScreen.isHudHidden())
                 .check("looked through the player", ctx -> ctx.mc().getCameraEntity() == ctx.mc().player)
                 .check(

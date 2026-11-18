@@ -38,6 +38,36 @@ public final class CameraView {
     /** The shape the picture is held to, width over height; 0 for the window's own ({@code CameraComponent.filmAspect}). */
     public float aspect;
 
+    /** How far in front of the lens the picture is sharp, in blocks; read while {@link #aperture} is above 0. */
+    public float focusDistance;
+
+    /** The lens's f-number: smaller blurs more of what is off the focus; 0 for a picture sharp at every distance. */
+    public float aperture;
+
+    /** The film's height in millimetres: with the angle, how long the lens is, which is how much it blurs. */
+    public float sensorHeight = 14f;
+
+    /**
+     * How blurred a lens draws what is infinitely far off its focus: the radius of the circle a point there is thrown
+     * onto, as a fraction of the picture's height. A thin lens's: a focal length {@code f} open at {@code N} and
+     * focused at {@code S} throws a point at {@code d} onto a circle {@code f² / (N (S − f)) · |d − S| / d} across, and
+     * this is that at its largest. A block is a metre.
+     *
+     * @param focus        blocks in front of the lens that are sharp
+     * @param aperture     the f-number; 0 or less blurs nothing
+     * @param sensorHeight the film's height in millimetres
+     * @param filmFov      the angle the film sees up it, in degrees: with the film, how long the lens is
+     */
+    public static float blurAtInfinity(float focus, float aperture, float sensorHeight, float filmFov) {
+        if (aperture <= 0f || sensorHeight <= 0f || filmFov <= 0f || filmFov >= 179f) {
+            return 0f;
+        }
+        double film = sensorHeight / 1000.0;
+        double focal = film / (2.0 * Math.tan(Math.toRadians(filmFov) / 2.0));
+        double across = focal * focal / (aperture * Math.max(focus - focal, 1e-3));
+        return (float) (across / film / 2.0);
+    }
+
     /** How much of a window's height a picture of shape {@code aspect} keeps: the rest is bars above and below. */
     public static float pictureHeight(float aspect, float windowAspect) {
         return aspect <= 0f || windowAspect <= 0f ? 1f : Math.min(1f, windowAspect / aspect);

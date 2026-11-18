@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +31,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -55,7 +58,7 @@ public final class SequenceGameTest {
         Sequence written = SequenceDemo.build("estest:lunge", "estest:fall");
         Sequence read = SequenceCodec.read(SequenceCodec.write(written));
         assertEq(helper, "the sequence a file gives back", written, read);
-        assertEq(helper, "its bindings", 3, read.bindings().size());
+        assertEq(helper, "its bindings", 4, read.bindings().size());
         assertTrue(
                 helper,
                 "the camera cut names the camera by the id its binding kept",
@@ -84,7 +87,23 @@ public final class SequenceGameTest {
                                         .withRate(1.5f)
                                         .withBlend(0f, 0.4f))))
                 .track(new EventTrack(List.of(new EventTrack.Key(2f, "spark", new CompoundTag())), true))
-                .camera("wide", tracks -> tracks.lookAt("actor", "body/head", 0.25f))
+                .camera("wide", tracks -> tracks.lookAt("actor", "body/head", 0.25f)
+                        .focusOn("actor", "body/head", -0.5f)
+                        .cue(CueTrack.Cue.fx(0.5f, "estest:sparks")
+                                .at("lens")
+                                .detached()
+                                .scale(2f))
+                        .cue(CueTrack.Cue.sound(1f, "estest:thud").pitch(0.8f)))
+                .light(
+                        "key",
+                        tracks -> tracks.color("light", "color", keys -> keys.key(0f, 0x102030)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP)))
+                .postEffect("hue_saturation", keys -> keys.weight(0f, 0f)
+                        .weight(1f, 1f)
+                        .param("Saturation", 0f, 0f)
+                        .param("Saturation", 2f, -1f)
+                        .param("Hue", 0.1f))
+                .sound(0f, "estest:sting")
                 .cameraCut(shots -> shots.shot("wide", 0f, 2f)
                         .blendIn(0.5f)
                         .blend(AlphaBlendOption.EXP_OUT)
@@ -146,7 +165,8 @@ public final class SequenceGameTest {
                     time > 0f && watcher.position().distanceTo(from.add(0, 0, 3 + 0.5 * time)) < NEAR);
             assertTrue(
                     helper,
-                    "and the watched, listed after it, where it is keyed for this same tick: " + watched.position(),
+                    "and the watched, listed after it, where it is keyed for this same tick: "
+                            + watched.position().subtract(from) + " at " + time + " s",
                     watched.position().distanceTo(from.add(3, 0, -time)) < NEAR);
             Vec3 to = watched.getEyePosition().subtract(watcher.getEyePosition());
             float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
@@ -156,6 +176,171 @@ public final class SequenceGameTest {
             playing.stop();
             helper.succeed();
         });
+    }
+
+    /**
+     * A body the sequence moves is the sequence's for the while: a mob's own AI is off until the playback ends, and a
+     * slot it protects cannot be hurt until then. One it neither moves nor animates is left as it was.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyTheSequenceMovesStandsAsideAndIsGivenBack(GameTestHelper helper) {
+        Pig moved = pig(helper, new BlockPos(2, 2, 2));
+        Pig told = pig(helper, new BlockPos(3, 2, 2));
+        moved.setNoAi(false);
+        told.setNoAi(false);
+        Sequence sequence = Sequence.builder()
+                .duration(1f)
+                .role("moved", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f)))
+                .role("told", tracks -> tracks.event(0.5f, "now"))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("moved", moved)
+                .bind("told", told)
+                .origin(moved)
+                .protect("moved")
+                .start();
+        assertTrue(helper, "⭐ its AI is off while the sequence has it", moved.isNoAi());
+        assertTrue(helper, "the sequence has it", playing.holds(moved) && Sequences.holds(moved));
+        assertTrue(helper, "⭐ a slot only told things keeps its own AI", !told.isNoAi() && !playing.holds(told));
+        float health = moved.getHealth();
+        moved.hurt(helper.getLevel().damageSources().generic(), 3f);
+        assertEq(helper, "⭐ a blow does nothing to a protected body", health, moved.getHealth(), 1e-4f);
+        assertTrue(
+                helper,
+                "⭐ and not by a flag that is saved with it: a server stopped now would save it as it should be",
+                !moved.isInvulnerable());
+        float other = told.getHealth();
+        told.hurt(helper.getLevel().damageSources().generic(), 3f);
+        assertTrue(helper, "one not protected is hurt as ever", told.getHealth() < other);
+        // a second sequence takes the same body: it is theirs until both are over
+        SequencePlayer second = Sequences.play(helper.getLevel(), sequence)
+                .bind("moved", moved)
+                .origin(moved)
+                .start();
+        playing.stop();
+        assertTrue(helper, "⭐ the first to end does not free a body the second still has", moved.isNoAi());
+        moved.hurt(helper.getLevel().damageSources().generic(), 3f);
+        assertTrue(helper, "the first one's protection ended with it", moved.getHealth() < health);
+        second.stop();
+        assertTrue(helper, "⭐ given back when the last playback ends: AI on", !moved.isNoAi());
+        assertTrue(helper, "and nothing has it", !Sequences.holds(moved));
+        helper.succeed();
+    }
+
+    /**
+     * A mob saved with its AI off by a sequence that never got to give it back — the server stopped, its chunk
+     * unloaded under the playback — has it back when it is next loaded; one somebody else switched off is left off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMobSavedWhileASequenceHadItIsPutRightWhenItIsLoaded(GameTestHelper helper) {
+        Pig held = pig(helper, new BlockPos(2, 2, 2));
+        held.setNoAi(false);
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role("held", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("held", held)
+                .origin(held)
+                .start();
+        // as it is written to disk mid-playback, and read back into a body the playback never knew
+        CompoundTag saved = held.saveWithoutId(new CompoundTag());
+        assertTrue(helper, "it is saved with its AI off", saved.getBoolean("NoAI"));
+        Pig loaded = EntityType.PIG.create(helper.getLevel());
+        loaded.load(saved);
+        loaded.setUUID(java.util.UUID.randomUUID());
+        loaded.setPos(helper.absoluteVec(new Vec3(4.5, 2, 2.5)));
+        assertTrue(helper, "and loaded that way", loaded.isNoAi());
+        helper.getLevel().addFreshEntity(loaded);
+        assertTrue(helper, "⭐ put right as it joins the level", !loaded.isNoAi());
+        assertTrue(helper, "the one the playback still has is left to it", held.isNoAi());
+        // and a mob whose AI someone else switched off is nobody's to switch back on
+        Pig still = pig(helper, new BlockPos(2, 2, 4));
+        still.setNoAi(true);
+        SequencePlayer other = Sequences.play(helper.getLevel(), sequence)
+                .bind("held", still)
+                .origin(still)
+                .start();
+        other.stop();
+        assertTrue(helper, "⭐ off before, off after", still.isNoAi());
+        playing.stop();
+        loaded.discard();
+        helper.succeed();
+    }
+
+    /**
+     * With an approach, a body is brought to its mark over the first moments instead of being put on it: part of the
+     * way at half the approach, there by its end.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anApproachBringsABodyToItsMarkOverItsLength(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(2, 2, 2));
+        Vec3 from = body.position();
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .role("body", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 2f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("body", body)
+                .origin(from, 0f)
+                .approach(0.5f)
+                .start();
+        assertTrue(
+                helper,
+                "⭐ not put on its mark at the start: " + body.position(),
+                body.position().distanceTo(from) < NEAR);
+        helper.runAfterDelay(5, () -> {
+            double gone = body.position().z - from.z;
+            assertTrue(helper, "⭐ part of the way at " + playing.time() + " s: " + gone, gone > 0.3 && gone < 1.7);
+        });
+        helper.runAfterDelay(14, () -> {
+            assertTrue(
+                    helper,
+                    "on its mark once the approach is over: " + body.position(),
+                    body.position().distanceTo(from.add(0, 0, 2)) < NEAR);
+            playing.stop();
+            helper.succeed();
+        });
+    }
+
+    /** A sequence for two is laid out from the attacker, facing the victim, with each in its slot. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPairedSequenceIsLaidOutFromTheAttackerTowardsTheVictim(GameTestHelper helper) {
+        Pig attacker = pig(helper, new BlockPos(2, 2, 2));
+        Pig victim = pig(helper, new BlockPos(2, 2, 2));
+        Vec3 from = attacker.position();
+        // the victim off to the level's −X: the sequence's "ahead" is that way
+        victim.moveTo(from.x - 3, from.y, from.z, 0f, 0f);
+        Sequence sequence = Sequence.builder()
+                .duration(1f)
+                .role(
+                        "attacker",
+                        tracks ->
+                                tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f).facing(0f, 0f, 0f)))
+                .role(
+                        "victim",
+                        tracks ->
+                                tracks.transform(keys -> keys.at(0f, 0f, 0f, 2f).facing(0f, 180f, 0f)))
+                .build();
+        SequencePlayer playing = Sequences.playPaired(
+                        helper.getLevel(), sequence, "attacker", attacker, "victim", victim)
+                .start();
+        assertTrue(
+                helper,
+                "both are in their slots",
+                playing.entity("attacker") == attacker && playing.entity("victim") == victim);
+        assertTrue(
+                helper,
+                "⭐ the victim is put two blocks from the attacker, the way it was from it: " + victim.position(),
+                victim.position().distanceTo(from.add(-2, 0, 0)) < NEAR);
+        assertEq(helper, "the attacker faces it", 90f, attacker.getYRot(), 0.01f);
+        assertEq(helper, "and it faces back", -90f, Mth.wrapDegrees(victim.getYRot()), 0.01f);
+        playing.stop();
+        helper.succeed();
     }
 
     /** A listener may stop the playback from inside an event: nothing after it in that step is played or said. */

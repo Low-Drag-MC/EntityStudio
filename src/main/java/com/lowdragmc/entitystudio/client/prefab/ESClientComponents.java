@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.*;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
@@ -100,6 +101,10 @@ public final class ESClientComponents {
         // the glyph LDLib2's own UIResource uses, so a world UI looks the same here as in the library it points into
         ComponentIcons.register(ESComponents.of(WorldUIComponent.TYPE), Icons.WIDGET_BASIC);
         ComponentIcons.register(ESComponents.of(CameraComponent.TYPE), Icons.CAMERA);
+        // no glyph in Icons says "a light" either
+        ComponentIcons.register(ESComponents.of(LightComponent.TYPE), new ItemStackTexture(Items.LANTERN));
+        // Photon draws it, over the finished picture: nothing of it is a mesh with bounds
+        ComponentDrawers.drawnElsewhere(ESComponents.of(LightComponent.TYPE));
         ComponentIcons.register(ESComponents.of(WalkForwardComponent.TYPE), Icons.RIGHT);
         // a component that runs an asset looks like that asset
         icon("animation", "animation_clip");

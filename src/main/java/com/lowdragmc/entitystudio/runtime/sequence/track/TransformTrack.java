@@ -265,6 +265,15 @@ public record TransformTrack(
                 yaw = angles.x;
                 pitch = angles.y;
             }
+            float approach = context.player().approach();
+            if (approach > 0f && time < approach) {
+                // brought there from where it stood, eased: stepping onto its mark rather than put on it
+                float w = time / approach;
+                w = w * w * (3f - 2f * w);
+                position = beforePosition.lerp(position, w);
+                yaw = beforeYaw + Mth.wrapDegrees(yaw - beforeYaw) * w;
+                pitch = Mth.lerp(w, beforePitch, pitch);
+            }
             put(entity, position, yaw, pitch);
         }
 
@@ -354,6 +363,10 @@ public record TransformTrack(
                 beforePosition = entity.position();
                 beforeYaw = entity.getYRot();
                 beforePitch = entity.getXRot();
+            }
+            if (time < context.player().approach()) {
+                // being brought to its mark over these moments, by the server: followed as any move is
+                return;
             }
             SequenceOrigin origin = context.origin();
             Vec3 position = entity.position();

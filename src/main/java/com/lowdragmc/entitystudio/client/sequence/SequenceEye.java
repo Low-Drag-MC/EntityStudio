@@ -1,34 +1,38 @@
 package com.lowdragmc.entitystudio.client.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.camera.DepthOfField;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
-import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
+import com.lowdragmc.entitystudio.runtime.camera.ViewBlend;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import java.lang.ref.WeakReference;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.Mth;
+import net.minecraft.client.player.Input;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -96,8 +100,7 @@ public final class SequenceEye {
     /** Looked through since a cut, and not yet seen by a camera setup: see {@link #eyesAt}. */
     private static WeakReference<Entity> settling = new WeakReference<>(null);
 
-    private static final CameraView FROM_VIEW = new CameraView();
-    private static final CameraView TO_VIEW = new CameraView();
+    private static final ViewBlend BLEND = new ViewBlend();
     private static final Vector3f ANGLES = new Vector3f();
 
     /** Whether a sequence has this client's view. */
@@ -185,8 +188,28 @@ public final class SequenceEye {
             Minecraft minecraft = Minecraft.getInstance();
             before = minecraft.getCameraEntity();
             beforeType = minecraft.options.getCameraType();
+            // and a body of ours the player steers reads its keys by a path of its own, through its controller: its
+            // walking and its looking are locked there, one count taken here and given back in release
+            locked = minecraft.player == null ? null : ESEntityRuntime.drivingController(minecraft.player);
+            if (locked != null) {
+                locked.setIgnoreMoveInput(true);
+                locked.setIgnoreLookInput(true);
+            }
         }
         holder = by;
+    }
+
+    /** The controller whose input this took while a shot has the view. */
+    @Nullable
+    private static ControllerComponent locked;
+
+    /** Whether this client's player is not to play just now: a shot has their view, or a sequence has their body. */
+    private static boolean playerHeld() {
+        if (isHeld()) {
+            return true;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.player != null && Sequences.holds(minecraft.player);
     }
 
     /** Gives the view back, if it is {@code by}'s: to what was looked through before, as it was looked through. */
@@ -206,6 +229,11 @@ public final class SequenceEye {
         before = null;
         beforeType = null;
         ViewScreen.hideHud(SequenceEye.class, false);
+        if (locked != null) {
+            locked.setIgnoreMoveInput(false);
+            locked.setIgnoreLookInput(false);
+            locked = null;
+        }
         if (minecraft.level == null) {
             return;
         }
@@ -250,73 +278,32 @@ public final class SequenceEye {
                     source.entity, beforeType != null ? beforeType : CameraType.FIRST_PERSON, partialTicks, dest);
             return true;
         }
-        return lens(source.tree, partialTicks, dest);
-    }
-
-    /** The view of a camera on a tree standing in the level by itself; false when there is none to read. */
-    public static boolean lens(@Nullable PrefabInstance tree, float partialTicks, CameraView dest) {
-        if (tree == null || tree.isDestroyed()) {
-            return false;
-        }
-        CameraComponent camera = tree.root().getComponentInChildren(CameraComponent.class);
-        if (camera == null) {
-            return false;
-        }
-        Vec3 origin = tree.levelOrigin(partialTicks);
-        Matrix4f matrix = camera.owner().levelMatrix(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z);
-        Vector3f offset = matrix.getTranslation(new Vector3f());
-        dest.position.set(origin.x + offset.x, origin.y + offset.y, origin.z + offset.z);
-        dest.pivot.set(dest.position);
-        Rotations.of(matrix, dest.rotation);
-        if (camera.roll != 0f) {
-            // about the lens's own forward, as CameraComponent.view turns it
-            dest.rotation.rotateZ((float) Math.toRadians(-camera.roll));
-        }
-        dest.fov = camera.lensFov();
-        dest.aspect = camera.filmAspect();
-        return true;
+        return CameraComponent.standingView(source.tree, partialTicks, dest);
     }
 
     /** Puts the marker where the view is, and takes its angles; false with nothing to read. */
     private static boolean place(float partialTicks) {
         Marker marker = eye;
-        if (marker == null || !view(to, partialTicks, TO_VIEW)) {
+        if (marker == null || !view(to, partialTicks, BLEND.to)) {
             return false;
         }
-        boolean blended = weight < 1f && view(from, partialTicks, FROM_VIEW);
-        if (blended) {
-            TO_VIEW.position.set(
-                    Mth.lerp(weight, FROM_VIEW.position.x, TO_VIEW.position.x),
-                    Mth.lerp(weight, FROM_VIEW.position.y, TO_VIEW.position.y),
-                    Mth.lerp(weight, FROM_VIEW.position.z, TO_VIEW.position.z));
-            TO_VIEW.rotation.set(new Quaternionf(FROM_VIEW.rotation).slerp(TO_VIEW.rotation, weight));
-        }
-        blendedNow = blended;
-        marker.setPos(TO_VIEW.position.x, TO_VIEW.position.y, TO_VIEW.position.z);
+        BLEND.blend(weight < 1f && view(from, partialTicks, BLEND.from), weight, ViewScreen.windowAspect());
+        marker.setPos(BLEND.position.x, BLEND.position.y, BLEND.position.z);
         marker.xo = marker.getX();
         marker.yo = marker.getY();
         marker.zo = marker.getZ();
-        CameraView.lensAngles(TO_VIEW.rotation, ANGLES);
-        float window = ViewScreen.windowAspect();
-        float width = CameraView.pictureWidth(TO_VIEW.aspect, window);
-        float height = CameraView.pictureHeight(TO_VIEW.aspect, window);
-        toHeight = height;
-        if (blended) {
-            fromHeight = CameraView.pictureHeight(FROM_VIEW.aspect, window);
-            width = Mth.lerp(weight, CameraView.pictureWidth(FROM_VIEW.aspect, window), width);
-            height = Mth.lerp(weight, fromHeight, height);
-        }
-        ViewScreen.picture(width, height);
+        CameraView.lensAngles(BLEND.rotation, ANGLES);
+        ViewScreen.picture(BLEND.pictureWidth, BLEND.pictureHeight);
         return true;
     }
 
-    /** Whether the last placement was between two views, and how much of the window's height each one's picture keeps. */
-    private static boolean blendedNow;
+    /** The view the marker was last put at: for what draws by it (its focus), and for a test. */
+    public static ViewBlend view() {
+        return BLEND;
+    }
 
-    private static float fromHeight = 1f;
-    private static float toHeight = 1f;
-
-    private static boolean throughEye() {
+    /** Whether the frame is being drawn through the marker. */
+    public static boolean throughEye() {
         return eye != null && Minecraft.getInstance().getCameraEntity() == eye;
     }
 
@@ -359,12 +346,63 @@ public final class SequenceEye {
             return;
         }
         float own = (float) event.getFOV();
-        float fov = CameraView.windowFov(TO_VIEW.fov > 0f ? TO_VIEW.fov : own, toHeight);
-        if (blendedNow) {
-            fov = Mth.lerp(weight, CameraView.windowFov(FROM_VIEW.fov > 0f ? FROM_VIEW.fov : own, fromHeight), fov);
+        if (BLEND.blur() > 0f) {
+            DepthOfField.lens(
+                    BLEND.focusDistance,
+                    BLEND.aperture,
+                    BLEND.blur(),
+                    BLEND.sensorHeight(),
+                    BLEND.filmFov(own),
+                    BLEND.pictureHeight);
         }
+        float fov = BLEND.windowFov(own);
         if (fov != own) {
             event.setFOV(fov);
+        }
+    }
+
+    // ---- a viewer does not play while a shot has their view ----
+    //
+    // Whoever looks through one of a sequence's shots cannot see where their own body is going, and a cutscene is not
+    // to be walked out of. So for as long as a shot holds the view this client's player neither walks, nor turns, nor
+    // strikes. Here and not through the body's controller, which a player with no prefab on them has not got; a body
+    // the sequence itself moves is held on the server besides (SequenceHold). A camera move laid over the player's own
+    // camera holds nothing, and locks nothing.
+
+    @SubscribeEvent
+    public static void onMovementInput(MovementInputUpdateEvent event) {
+        if (!playerHeld()) {
+            return;
+        }
+        Input input = event.getInput();
+        input.forwardImpulse = 0f;
+        input.leftImpulse = 0f;
+        input.up = false;
+        input.down = false;
+        input.left = false;
+        input.right = false;
+        input.jumping = false;
+        input.shiftKeyDown = false;
+    }
+
+    /**
+     * Minecraft turns the player by the mouse times {@code (sensitivity * 0.6 + 0.2)³ * 8}: at a third below nothing
+     * that is nothing, and the event offers no plainer way to say "not at all".
+     */
+    private static final double NO_TURN = -1.0 / 3.0;
+
+    @SubscribeEvent
+    public static void onPlayerTurn(CalculatePlayerTurnEvent event) {
+        if (playerHeld()) {
+            event.setMouseSensitivity(NO_TURN);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
+        if (playerHeld()) {
+            event.setSwingHand(false);
+            event.setCanceled(true);
         }
     }
 

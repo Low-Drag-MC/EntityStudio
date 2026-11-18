@@ -47,6 +47,10 @@ public final class SequenceTrackTypes {
                 CameraCutTrack.TYPE,
                 LookAtTrack.TYPE,
                 ShakeTrack.TYPE,
-                FadeTrack.TYPE);
+                FadeTrack.TYPE,
+                com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack.TYPE,
+                com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack.TYPE,
+                com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack.TYPE,
+                com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack.TYPE);
     }
 }

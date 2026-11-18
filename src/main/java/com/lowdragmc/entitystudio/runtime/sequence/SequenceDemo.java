@@ -82,7 +82,30 @@ public final class SequenceDemo {
                                 .key(DURATION, 70f))
                         // a 2.39:1 film on the default 14 mm of height: bars above and below on most windows
                         .property("camera", "sensorWidth", keys -> keys.key(0f, FILM_WIDTH))
-                        .property("camera", "constrainAspectRatio", keys -> keys.key(0f, 1f)))
+                        .property("camera", "constrainAspectRatio", keys -> keys.key(0f, 1f))
+                        // a wide-open lens kept on the victim: the attacker and the ground behind go soft
+                        .property("camera", "aperture", keys -> keys.key(0f, APERTURE))
+                        .focusOn(VICTIM))
+                // a warm light over the pair that flares red at the blow
+                .light(LIGHT, light -> light.transform(keys -> keys.at(0f, 1.2f, 2.6f, 1f))
+                        .property("light", "range", keys -> keys.key(0f, 9f))
+                        .property("light", "intensity", keys -> keys.key(0f, 0f)
+                                .key(0.6f, 6f)
+                                .key(KILL_TIME, 6f)
+                                .key(KILL_TIME + 0.1f, 22f)
+                                .key(2.4f, 6f)
+                                .key(DURATION, 0f))
+                        .color("light", "color", keys -> keys.key(0f, 0xFFD9A0)
+                                .key(KILL_TIME, 0xFFD9A0)
+                                .key(KILL_TIME + 0.1f, 0xFF3020)
+                                .key(2.4f, 0xFFD9A0)))
+                // the edges of the picture closing in for as long as the shot has it
+                .postEffect("vignette", keys -> keys.weight(0f, 0f)
+                        .weight(BLEND_IN, 1f)
+                        .weight(DURATION - BLEND_OUT, 1f)
+                        .weight(DURATION, 0f)
+                        .param("Darkness", 1.3f))
+                .sound(KILL_TIME, "minecraft:entity.player.attack.crit")
                 // in from the player's own camera, and back out to it
                 .cameraCut(shots ->
                         shots.shot(CAMERA, 0f, DURATION).blendIn(BLEND_IN).blendOut(BLEND_OUT))
@@ -92,6 +115,14 @@ public final class SequenceDemo {
 
     /** The film's width, in millimetres, for a picture 2.39 times as wide as the default film is high. */
     public static final float FILM_WIDTH = 33.46f;
+
+    public static final String LIGHT = "light";
+
+    /** The camera's f-number. */
+    public static final float APERTURE = 1.4f;
+
+    /** Seconds two bodies handed in take to step onto their marks. */
+    public static final float APPROACH = 0.35f;
 
     public static final float BLEND_IN = 0.6f;
     public static final float BLEND_OUT = 0.7f;
@@ -155,10 +186,11 @@ public final class SequenceDemo {
             attacker = bodies.get(0);
             victim = bodies.get(1);
         }
-        return Sequences.play(level, build(attackerAnimation, victimAnimation))
-                .bind(ATTACKER, attacker)
-                .bind(VICTIM, victim)
-                .origin(attacker)
+        // laid out from the attacker towards the victim; bodies handed in walk onto their marks, the stand-ins are
+        // put on theirs
+        return Sequences.playPaired(
+                        level, build(attackerAnimation, victimAnimation), ATTACKER, attacker, VICTIM, victim)
+                .approach(ours ? 0f : APPROACH)
                 .viewers(viewer)
                 .onEvent(KILL, event -> {
                     if (event.entity() instanceof LivingEntity living) {

@@ -1,0 +1,23 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "one",
+        "dstrgb": "zero"
+    },
+    "vertex": "blit",
+    "fragment": "es:depth_of_field",
+    "attributes": [ "Position" ],
+    "samplers": [
+        { "name": "DiffuseSampler" },
+        { "name": "DepthSampler" }
+    ],
+    "uniforms": [
+        { "name": "ProjMat",       "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "OutSize",       "type": "float",     "count": 2,  "values": [ 1.0, 1.0 ] },
+        { "name": "Near",          "type": "float",     "count": 1,  "values": [ 0.05 ] },
+        { "name": "Far",           "type": "float",     "count": 1,  "values": [ 1024.0 ] },
+        { "name": "FocusDistance", "type": "float",     "count": 1,  "values": [ 5.0 ] },
+        { "name": "CocScale",      "type": "float",     "count": 1,  "values": [ 0.0 ] },
+        { "name": "MaxCoc",        "type": "float",     "count": 1,  "values": [ 0.02 ] }
+    ]
+}
