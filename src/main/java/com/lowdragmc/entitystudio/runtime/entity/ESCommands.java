@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavDebugCommands;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.scene.SceneCommands;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceCommands;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationCommands;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -332,6 +333,7 @@ public final class ESCommands {
         return Commands.literal("es")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("reload").executes(ESCommands::reload))
+                .then(SequenceCommands.create())
                 .then(Commands.literal("spawn")
                         // `alive` as a leading branch, not a trailing flag: brigadier cannot make a middle argument
                         // optional, so "spawn <prefab> true" would swap blueprint and aliveness by word count

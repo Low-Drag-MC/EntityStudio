@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.client.scene.SceneAnchorRenderer;
+import com.lowdragmc.entitystudio.client.sequence.ClientSequences;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
@@ -184,6 +185,8 @@ public final class ESClientRuntime {
                 ClientPreloads.register();
                 // and the sounds common code plays — a cue's (doc 33 §29)
                 SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
+                // and a sequence's client half: the clock its playbacks run on, and its camera cuts (doc 69)
+                ClientSequences.install();
                 // and the live interfaces a World UI's userWidget() and its script nodes reach — the
                 // same arrangement: a dedicated server installs nothing and gets null
                 WorldUIWidgets.install(WorldUIs.ACCESS);

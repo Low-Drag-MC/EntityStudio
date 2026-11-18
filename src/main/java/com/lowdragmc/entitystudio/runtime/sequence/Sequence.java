@@ -1,0 +1,250 @@
+package com.lowdragmc.entitystudio.runtime.sequence;
+
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A stretch of time in which several things are moved, animated, looked through and told things, together: a cutscene,
+ * a finisher, a camera move. It names nobody — its {@link SequenceBinding bindings} are slots, filled when it is
+ * played ({@link Sequences#play}) — and it is laid out from an origin given then, so the same sequence plays wherever
+ * and on whoever it is asked to.
+ *
+ * <p>Plain data, built the same way by code ({@link #builder}) and by a file ({@link SequenceCodec}).
+ *
+ * @param duration  seconds
+ * @param frameRate what an editor snaps and counts by; nothing is evaluated by it
+ * @param bindings  the slots, each with its tracks
+ * @param tracks    the tracks that belong to no slot: camera cuts, events of the sequence itself
+ * @implNote Unreal's {@code UMovieSceneSequence} and Unity's {@code TimelineAsset}. Time is seconds, as every other
+ *     timeline here, where Unreal counts integer ticks of a 24000th.
+ */
+public record Sequence(float duration, float frameRate, List<SequenceBinding> bindings, List<SequenceTrack> tracks) {
+
+    public static final float DEFAULT_FRAME_RATE = 30f;
+
+    public Sequence {
+        duration = Math.max(0f, duration);
+        frameRate = frameRate > 0f ? frameRate : DEFAULT_FRAME_RATE;
+        bindings = List.copyOf(bindings);
+        tracks = List.copyOf(tracks);
+    }
+
+    @Nullable
+    public SequenceBinding binding(String name) {
+        for (SequenceBinding binding : bindings) {
+            if (binding.name().equals(name)) {
+                return binding;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    public SequenceBinding binding(UUID id) {
+        for (SequenceBinding binding : bindings) {
+            if (binding.id().equals(id)) {
+                return binding;
+            }
+        }
+        return null;
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** A sequence written out in code, a slot and a track at a time. */
+    public static final class Builder {
+
+        private float duration = 1f;
+        private float frameRate = DEFAULT_FRAME_RATE;
+        private final List<SequenceBinding> bindings = new ArrayList<>();
+        private final TrackList tracks = new TrackList();
+
+        private Builder() {}
+
+        public Builder duration(float seconds) {
+            this.duration = seconds;
+            return this;
+        }
+
+        public Builder frameRate(float frameRate) {
+            this.frameRate = frameRate;
+            return this;
+        }
+
+        /** A slot whoever plays the sequence fills ({@code SequencePlayback.bind}). */
+        public Builder role(String name, Consumer<BindingBuilder> tracks) {
+            return binding(name, SequenceBinding.Kind.ROLE, "", false, false, tracks);
+        }
+
+        /** The same, with a prefab an editor stands in the slot to preview with. */
+        public Builder role(String name, String previewPrefab, Consumer<BindingBuilder> tracks) {
+            return binding(name, SequenceBinding.Kind.ROLE, previewPrefab, false, false, tracks);
+        }
+
+        /** A prefab the server spawns for the playback, seen by everyone near, and taken away when it ends. */
+        public Builder spawn(String name, String prefab, Consumer<BindingBuilder> tracks) {
+            return binding(name, SequenceBinding.Kind.SPAWN, prefab, false, false, tracks);
+        }
+
+        /** The same, left standing when the sequence ends. */
+        public Builder spawnAndKeep(String name, String prefab, Consumer<BindingBuilder> tracks) {
+            return binding(name, SequenceBinding.Kind.SPAWN, prefab, false, true, tracks);
+        }
+
+        /**
+         * A prefab each client playing the sequence spawns for itself, with no entity under it: evaluated on that
+         * client's frames rather than the server's ticks, which is what a camera wants.
+         */
+        public Builder spawnOnClient(String name, String prefab, Consumer<BindingBuilder> tracks) {
+            return binding(name, SequenceBinding.Kind.SPAWN, prefab, true, false, tracks);
+        }
+
+        /**
+         * A camera of the sequence's own, on each client: where it is and where it looks are its transform track, its
+         * lens the {@code camera} component's properties ({@code fieldOfView}).
+         */
+        public Builder camera(String name, Consumer<BindingBuilder> tracks) {
+            return binding(name, SequenceBinding.Kind.CAMERA, "", true, false, tracks);
+        }
+
+        private Builder binding(
+                String name,
+                SequenceBinding.Kind kind,
+                String prefab,
+                boolean clientOnly,
+                boolean keep,
+                Consumer<BindingBuilder> tracks) {
+            BindingBuilder builder = new BindingBuilder();
+            tracks.accept(builder);
+            bindings.add(new SequenceBinding(
+                    SequenceBinding.idOf(name), name, kind, prefab, clientOnly, keep, builder.tracks.build()));
+            return this;
+        }
+
+        /** Which camera the viewers look through, and when. */
+        public Builder cameraCut(Consumer<CameraCutTrack.Builder> shots) {
+            CameraCutTrack.Builder builder = new CameraCutTrack.Builder();
+            shots.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /** Something said at a moment, to whoever listens to the playback ({@code SequencePlayback.onEvent}). */
+        public Builder event(float time, String name) {
+            tracks.event(time, name, null);
+            return this;
+        }
+
+        public Builder event(float time, String name, @Nullable CompoundTag payload) {
+            tracks.event(time, name, payload);
+            return this;
+        }
+
+        /** A track of any kind, an add-on's included. */
+        public Builder track(SequenceTrack track) {
+            tracks.add(track);
+            return this;
+        }
+
+        public Sequence build() {
+            Set<String> names = new HashSet<>();
+            for (SequenceBinding binding : bindings) {
+                if (binding.name().isEmpty() || !names.add(binding.name())) {
+                    throw new IllegalStateException(
+                            "a sequence's bindings need names of their own: '" + binding.name() + "'");
+                }
+            }
+            return new Sequence(duration, frameRate, bindings, tracks.build());
+        }
+    }
+
+    /** The tracks of one slot. */
+    public static final class BindingBuilder {
+
+        private final TrackList tracks = new TrackList();
+
+        private BindingBuilder() {}
+
+        /** Where it is and which way it faces, from the sequence's origin. */
+        public BindingBuilder transform(Consumer<TransformTrack.Builder> keys) {
+            TransformTrack.Builder builder = new TransformTrack.Builder();
+            keys.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /** Clips or montages played on one of its animation blueprint's slots. */
+        public BindingBuilder animation(String slot, Consumer<AnimationTrack.Builder> sections) {
+            AnimationTrack.Builder builder = new AnimationTrack.Builder(slot);
+            sections.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /**
+         * A number on one of its components, keyed.
+         *
+         * @param component the kind of component, as the Add Component menu lists it ({@code camera})
+         * @param property  the property, as a script names it ({@code fieldOfView})
+         */
+        public BindingBuilder property(String component, String property, Consumer<PropertyTrack.Builder> keys) {
+            PropertyTrack.Builder builder = new PropertyTrack.Builder(component, property);
+            keys.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /** Something said about it at a moment: to the playback's listeners, and to its own scripts. */
+        public BindingBuilder event(float time, String name) {
+            tracks.event(time, name, null);
+            return this;
+        }
+
+        public BindingBuilder event(float time, String name, @Nullable CompoundTag payload) {
+            tracks.event(time, name, payload);
+            return this;
+        }
+
+        /** A track of any kind, an add-on's included. */
+        public BindingBuilder track(SequenceTrack track) {
+            tracks.add(track);
+            return this;
+        }
+    }
+
+    /** Tracks in the order they were added, with the events said one at a time gathered into one track. */
+    private static final class TrackList {
+
+        private final List<SequenceTrack> tracks = new ArrayList<>();
+        private final List<EventTrack.Key> events = new ArrayList<>();
+
+        void add(SequenceTrack track) {
+            tracks.add(track);
+        }
+
+        void event(float time, String name, @Nullable CompoundTag payload) {
+            events.add(new EventTrack.Key(time, name, payload == null ? new CompoundTag() : payload));
+        }
+
+        List<SequenceTrack> build() {
+            List<SequenceTrack> all = new ArrayList<>(tracks);
+            if (!events.isEmpty()) {
+                all.add(new EventTrack(events, false));
+            }
+            return all;
+        }
+    }
+}

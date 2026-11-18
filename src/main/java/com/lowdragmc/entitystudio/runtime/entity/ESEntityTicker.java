@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -128,6 +129,8 @@ public final class ESEntityTicker {
         PlainBodyEffects.tick(event.getLevel());
         // the prefabs standing in the level by themselves (a target actor, its reticle), on either side
         ESLevelRuntime.tickPlaced(event.getLevel());
+        // a server's sequences, on by a tick (doc 69): a client's go by its frames
+        Sequences.tick(event.getLevel());
         // the other half of onEntityLeaveLevel, not a fallback: ends the entities of an unloading chunk, which reach
         // that event still alive. See ESLevelRuntime.prune
         ESLevelRuntime.prune(event.getLevel());
@@ -137,6 +140,8 @@ public final class ESEntityTicker {
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof Level level) {
+            // before the trees go: what a sequence put up or looked through is taken down by the sequence
+            Sequences.unload(level);
             ESLevelRuntime.unload(level);
             // in this handler so the two cannot get out of step. It owns native memory: an unreleased collision world
             // leaks off-heap, where no heap dump names this mod

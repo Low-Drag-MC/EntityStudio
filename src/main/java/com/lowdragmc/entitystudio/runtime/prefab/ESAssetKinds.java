@@ -25,6 +25,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
@@ -83,6 +85,7 @@ public final class ESAssetKinds {
     public static final String COMBO_GRAPH_ID = "combo_graph";
     public static final String PHYSICS_ASSET_ID = "physics_asset";
     public static final String PHYSICAL_MATERIAL_ID = "physical_material";
+    public static final String SEQUENCE_ID = "sequence";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
     /** A scene, by its id — {@link #SCENE}, which no library lists either. */
@@ -244,6 +247,10 @@ public final class ESAssetKinds {
             register(ESAssetKind.builder(PHYSICAL_MATERIAL_ID, PhysicalMaterial.class)
                     .file(PhysicalMaterialCodec.TYPE, PhysicalMaterialCodec::read)
                     .build());
+    /** A cutscene, a finisher, a camera move (doc 69). Both sides: a server keeps its time, a client plays its cameras. */
+    public static final ESAssetKind<Sequence> SEQUENCE = register(ESAssetKind.builder(SEQUENCE_ID, Sequence.class)
+            .file(SequenceCodec.TYPE, SequenceCodec::read)
+            .build());
 
     // ---- loadable, but named by nothing an author picks ----
 
