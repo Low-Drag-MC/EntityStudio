@@ -199,10 +199,25 @@ public final class Sandboxes {
             long until = Util.getNanos() + DRAIN_NANOS;
             sandbox.getChunkSource().tick(() -> Util.getNanos() < until, false);
             boolean idle = !sandbox.getChunkSource().chunkMap.hasWork();
-            if (idle || Util.getMillis() - sandbox.closingSince() > CLOSE_TIMEOUT_MS) {
+            if ((idle || Util.getMillis() - sandbox.closingSince() > CLOSE_TIMEOUT_MS)
+                    && !readThrough(server, sandbox)) {
                 finish(server, sandbox);
             }
         }
+    }
+
+    /**
+     * Whether another sandbox is a copy of this one — a scene's simulation, of its edit level — and still there: its
+     * chunks read through to this one's save, a chunk saved as it unloads too ({@code isExistingChunkFull}), and a read
+     * from a closed save never comes back, the server thread joined on it for good. This one goes after it.
+     */
+    private static boolean readThrough(MinecraftServer server, SandboxLevel sandbox) {
+        for (SandboxLevel other : all(server)) {
+            if (other != sandbox && other.source() == sandbox) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void finish(MinecraftServer server, SandboxLevel sandbox) {
