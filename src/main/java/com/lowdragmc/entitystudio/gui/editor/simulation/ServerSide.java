@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.simulation.EntityData;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
@@ -19,11 +20,15 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -108,6 +113,67 @@ public final class ServerSide {
             Thread.currentThread().interrupt();
             return null;
         }
+    }
+
+    /**
+     * A body's data as the server has it ({@link EntityData#read}), handed to {@code then} on this thread once the server
+     * got to it: empty for none in the sandbox the editor changes, or a player's. Not waited for: read over and over
+     * while it is shown, and a busy server would stall the editor each time.
+     */
+    public static void readData(int id, Consumer<Optional<CompoundTag>> then) {
+        var player = Minecraft.getInstance().player;
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (player == null || server == null) {
+            then.accept(Optional.empty());
+            return;
+        }
+        UUID self = player.getUUID();
+        server.submit(() -> {
+                    ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                    SandboxLevel sandbox = owner == null ? null : SimulationNetwork.editedSandbox(owner);
+                    Entity entity = sandbox == null ? null : sandbox.getEntity(id);
+                    return entity == null || entity instanceof Player
+                            ? Optional.<CompoundTag>empty()
+                            : Optional.of(EntityData.read(entity));
+                })
+                .whenCompleteAsync(
+                        (data, failed) -> {
+                            if (failed != null) {
+                                EntityStudio.LOGGER.warn("[es] reading a body's data on the server failed", failed);
+                            }
+                            then.accept(failed == null ? data : Optional.empty());
+                        },
+                        Minecraft.getInstance());
+    }
+
+    /**
+     * {@code edits} made to a body's data on the server's thread ({@link EntityData#edit}), its answer handed to
+     * {@code then} on this one: empty when made, why not otherwise.
+     */
+    public static void editData(int id, List<EntityData.Edit> edits, Consumer<Optional<Component>> then) {
+        var player = Minecraft.getInstance().player;
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (player == null || server == null) {
+            return;
+        }
+        UUID self = player.getUUID();
+        server.submit(() -> {
+                    ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                    return owner == null
+                            ? Optional.of((Component) Component.translatable("es.simulation.data.gone"))
+                            : EntityData.edit(owner, id, edits);
+                })
+                .whenCompleteAsync(
+                        (refused, failed) -> {
+                            if (failed != null) {
+                                EntityStudio.LOGGER.warn("[es] changing a body's data on the server failed", failed);
+                            }
+                            then.accept(
+                                    failed == null
+                                            ? refused
+                                            : Optional.of(Component.translatable("es.scene.refused.failed")));
+                        },
+                        Minecraft.getInstance());
     }
 
     /**

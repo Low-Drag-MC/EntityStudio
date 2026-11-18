@@ -192,6 +192,10 @@ public class ESEditor extends Editor {
     private boolean inspectorOnRunning;
 
     private RuntimeCopy runtimeCopy = RuntimeCopy.CLIENT;
+    /** Ticks the body shown has been gone: one made again under its UUID soon after is shown in its place. */
+    private int bodyGoneTicks;
+
+    private static final int BODY_AGAIN_TICKS = 10;
     /** Ticks till the server's object shown, or missing, is looked for again — a reload rebuilds its tree there. */
     private int serverCheck;
 
@@ -341,9 +345,13 @@ public class ESEditor extends Editor {
         ESObject object = row == null ? null : runningObject(row);
         DebugHierarchyNode objectRow = object == null ? null : DebugHierarchyNode.of(object, row.listing());
         if (objectRow == null) {
-            // a rebuilt tree takes its rows and the selection away for a tick: keep showing it
+            // a rebuilt tree takes its rows and the selection away for a tick: keep showing it; and a body taken out,
+            // whose row went, may be made again under its UUID — a scene's undo — which followBody waits a moment for,
+            // or has been already, its new row still being unfolded to: the selection lost is then the old row's
             DebugHierarchyNode was = runningRow(shown);
-            if (was != null && !was.awaitsItsTree()) {
+            boolean bodyGone = shown instanceof RuntimeEntityInspector body
+                    && (body.entity().isRemoved() || runtime.reveals(body.row()));
+            if (was != null && !was.awaitsItsTree() && !bodyGone) {
                 inspectorView.clear();
             }
             return;
@@ -562,15 +570,46 @@ public class ESEditor extends Editor {
     private void followBody(RuntimeEntityInspector shown) {
         takeBackRow(shown.row(), null);
         if (shown.isCurrent()) {
+            bodyGoneTicks = 0;
             return;
         }
         if (shown.copy() == RuntimeCopy.SERVER && shown.row().resolveEntity() != null) {
             if (--serverCheck <= 0) {
                 showServerBody(shown.row(), ServerSide.findEntity(shown.row().entityId()));
             }
-        } else if (!shown.row().awaitsItsTree()) {
+            return;
+        }
+        if (shown.row().awaitsItsTree()) {
+            return;
+        }
+        // a scene's undo and redo make an object again from its save: the same UUID, a body of another id — shown
+        // straight away, its row quietly selected once the Runtime pane has drawn it
+        Entity again = bodyAgain(shown.entity().getUUID());
+        if (again != null) {
+            bodyGoneTicks = 0;
+            DebugHierarchyNode row = DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING)
+                    .entity(again.getId());
+            inspectorView.inspect(new RuntimeEntityInspector(row, RuntimeCopy.CLIENT, again));
+            runtime.reselect(row);
+        } else if (++bodyGoneTicks > BODY_AGAIN_TICKS) {
+            bodyGoneTicks = 0;
             inspectorView.clear();
         }
+    }
+
+    /** A live body here with {@code id}; null for none. */
+    @Nullable
+    private static Entity bodyAgain(UUID id) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) {
+            return null;
+        }
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity.isAlive() && entity.getUUID().equals(id)) {
+                return entity;
+            }
+        }
+        return null;
     }
 
     /** Quietly selects the shown row again if a tree rebuilt on this client took the selection away. */

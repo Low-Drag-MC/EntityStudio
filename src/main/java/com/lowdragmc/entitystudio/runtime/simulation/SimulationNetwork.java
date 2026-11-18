@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 public final class SimulationNetwork {
 
     /** How far from the player a body may be put down: what the Game view shows of the sandbox, and more. */
-    private static final double REACH = 128;
+    static final double REACH = 128;
 
     private SimulationNetwork() {}
 

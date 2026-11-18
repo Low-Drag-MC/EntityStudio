@@ -13,8 +13,10 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
+import com.lowdragmc.entitystudio.runtime.simulation.EntityData;
 import com.lowdragmc.entitystudio.runtime.simulation.PlayerTrips;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
@@ -35,11 +37,13 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -695,7 +699,10 @@ public final class SceneGameTest {
                                                     .getModifier(
                                                             ResourceLocation.withDefaultNamespace("random_spawn_bonus"))
                                             != null);
-                    assertEq(helper, "putting it down a step", 1, SceneEditing.revision(player));
+                })
+                // a step is made at the tick's end: the cow can be found in the very tick it was put down
+                .thenWaitUntil(() -> assertEq(helper, "putting it down a step", 1, SceneEditing.revision(player)))
+                .thenExecute(() -> {
                     ListTag saved = SceneEditing.captureTerrain(player, SMALL).objects();
                     assertEq(helper, "the scene has it", 1, saved.size());
                     assertEq(
@@ -864,6 +871,47 @@ public final class SceneGameTest {
         });
     }
 
+    /**
+     * An edit level closed while a simulation of it is still there stays till that is gone: the copy reads its chunks
+     * through to the edit level's save, a chunk it saves as it unloads too, and a read from a closed save never comes
+     * back — the server thread waiting on it for good.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void anEditLevelOutlivesItsSimulation(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel edit = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> editKey = edit.dimension();
+        SandboxLevel copy =
+                Simulations.start(player, SimulationPayloads.NO_PREFAB, SimulationMode.WATCH, SimulationStage.SCENE);
+        if (copy == null) {
+            leave(helper, player);
+            helper.fail("a simulation of the scene was made");
+            return;
+        }
+        ResourceKey<Level> copyKey = copy.dimension();
+        MinecraftServer server = helper.getLevel().getServer();
+        helper.startSequence()
+                .thenExecute(() -> Sandboxes.close(edit))
+                // long past what an idle level takes to go
+                .thenIdle(40)
+                .thenExecute(() -> {
+                    assertTrue(helper, "the copy still there", server.getLevel(copyKey) == copy);
+                    assertTrue(helper, "the edit level waits for it", server.getLevel(editKey) == edit);
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenWaitUntil(() -> {
+                    assertGone(helper, copyKey);
+                    assertGone(helper, editKey);
+                })
+                .thenSucceed();
+    }
+
     /** Dying in a simulation of a scene comes back in the simulation, not in the frozen edit level behind it. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1007,6 +1055,106 @@ public final class SceneGameTest {
     }
 
     /**
+     * A body's data changed from the Inspector (doc 65 §10.12): read without its UUID; the parts changed alone, what it
+     * moved on to since it was read kept, its UUID kept whatever is asked; a step that undoes. A player's refused, as
+     * {@code /data} refuses it, and one not there.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void anEntitysDataIsChangedAPartAtATime(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel edit = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = edit.dimension();
+        Pig made = EntityType.PIG.create(edit);
+        made.moveTo(1.5, SceneBackground.FLAT_SURFACE_Y + 1, 1.5, 0f, 0f);
+        UUID id = made.getUUID();
+        helper.startSequence()
+                .thenExecute(() -> edit.addFreshEntity(made))
+                .thenIdle(1)
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk shown", edit.getEntity(id) != null))
+                .thenExecute(() -> {
+                    assertEq(helper, "putting it down a step", 1, SceneEditing.revision(player));
+                    CompoundTag read = EntityData.read(made);
+                    assertTrue(
+                            helper,
+                            "read without its UUID",
+                            !read.contains(Entity.UUID_TAG) && read.contains("Health"));
+                    CompoundTag changed = read.copy();
+                    changed.putFloat("Health", 4f);
+                    changed.putByte("NoAI", (byte) 1);
+                    changed.putIntArray(Entity.UUID_TAG, new int[] {1, 2, 3, 4});
+                    List<EntityData.Edit> edits = EntityData.diff(read, changed);
+                    assertTrue(
+                            helper,
+                            "refused to one the editor is not for",
+                            EntityData.edit(player, made.getId(), edits).isPresent());
+                    // moved on since it was read
+                    made.setAirSupply(100);
+                    op(player);
+                    Optional<Component> refused = EntityData.edit(player, made.getId(), edits);
+                    deop(player);
+                    assertTrue(helper, "made", refused.isEmpty());
+                    assertEq(helper, "its health the one asked", 4f, made.getHealth(), 1e-6f);
+                    assertTrue(helper, "no AI, as asked", made.isNoAi());
+                    assertTrue(helper, "its UUID kept", made.getUUID().equals(id));
+                    assertEq(helper, "its air as it moved on to", 100, made.getAirSupply());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(helper, "a step", 2, SceneEditing.revision(player));
+                    List<EntityData.Edit> heal = List.of(new EntityData.Edit(List.of("Health"), FloatTag.valueOf(1f)));
+                    op(player);
+                    boolean playersRefused =
+                            EntityData.edit(player, player.getId(), heal).isPresent();
+                    boolean goneRefused = EntityData.edit(player, -1, heal).isPresent();
+                    deop(player);
+                    assertTrue(helper, "a player's refused", playersRefused);
+                    assertTrue(helper, "one not there refused", goneRefused);
+                    assertTrue(helper, "undone", SceneEditing.undo(player, 2));
+                    assertTrue(
+                            helper,
+                            "back as it was",
+                            edit.getEntity(id) instanceof Pig pig
+                                    && pig.getHealth() == pig.getMaxHealth()
+                                    && !pig.isNoAi());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    // made again by the undo; where it is moved as the gizmo moves it
+                    Entity pig = edit.getEntity(id);
+                    CompoundTag now = EntityData.read(pig);
+                    CompoundTag far = now.copy();
+                    far.put("Pos", doubles(pig.getX() + 500, pig.getY(), pig.getZ()));
+                    CompoundTag gone = now.copy();
+                    gone.remove("Pos");
+                    CompoundTag near = now.copy();
+                    near.put("Pos", doubles(pig.getX() + 2, pig.getY(), pig.getZ()));
+                    double x = pig.getX();
+                    op(player);
+                    boolean farRefused = EntityData.edit(player, pig.getId(), EntityData.diff(now, far))
+                            .isPresent();
+                    boolean goneRefused = EntityData.edit(player, pig.getId(), EntityData.diff(now, gone))
+                            .isPresent();
+                    boolean nearMade = EntityData.edit(player, pig.getId(), EntityData.diff(now, near))
+                            .isEmpty();
+                    deop(player);
+                    assertTrue(helper, "moved out of reach: refused", farRefused);
+                    assertTrue(helper, "where it is taken out: refused", goneRefused);
+                    assertTrue(helper, "moved within reach: made", nearMade);
+                    assertEq(helper, "two blocks on", x + 2, pig.getX(), 1e-6);
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
      * What rides an object is part of it: the editor's Delete on the object takes the rider with it, and on the rider
      * changes the object — each a step that puts the rider back on.
      */
@@ -1093,6 +1241,14 @@ public final class SceneGameTest {
         list.add(IntTag.valueOf(x));
         list.add(IntTag.valueOf(y));
         list.add(IntTag.valueOf(z));
+        return list;
+    }
+
+    private static ListTag doubles(double x, double y, double z) {
+        ListTag list = new ListTag();
+        list.add(DoubleTag.valueOf(x));
+        list.add(DoubleTag.valueOf(y));
+        list.add(DoubleTag.valueOf(z));
         return list;
     }
 

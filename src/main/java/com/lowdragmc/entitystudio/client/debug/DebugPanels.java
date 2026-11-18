@@ -252,6 +252,11 @@ public final class DebugPanels {
         }
     }
 
+    /** Whether {@code row} is being unfolded to and selected, not yet drawn: what took its place on screen goes. */
+    public boolean reveals(DebugHierarchyNode row) {
+        return row.equals(revealing);
+    }
+
     @Nullable
     public DebugHierarchyNode selectedRow() {
         var selected = hierarchy.getSelected();

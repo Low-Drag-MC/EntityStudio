@@ -190,20 +190,18 @@ public final class SceneView extends View {
         };
     }
 
-    /** Import from a file, a structure of the game's, a world; export the scene. */
+    /** Import from a file or a structure of the game's; export the scene. */
     private ConfiguratorGroup importRows() {
         levelButtons.clear();
         levelButtons.add(button("es.scene.import.file", "import_file", () -> SceneImport.file(session)));
         levelButtons.add(button("es.scene.import.structure", "import_structure", () -> SceneImport.structure(session)));
-        levelButtons.add(button("es.scene.import.world", "import_world", () -> SceneImport.world(session)));
         levelButtons.add(button("es.scene.export", "export", () -> SceneImport.export(session, exportName())));
         var group = new ConfiguratorGroup("es.scene.import").setCollapse(false);
         // one a row: a narrow view does not run their words into each other
         group.addConfigurators(
                 buttons("import_file_row", levelButtons.get(0)),
                 buttons("import_structure_row", levelButtons.get(1)),
-                buttons("import_world_row", levelButtons.get(2)),
-                buttons("export_row", levelButtons.get(3)));
+                buttons("export_row", levelButtons.get(2)));
         return group;
     }
 

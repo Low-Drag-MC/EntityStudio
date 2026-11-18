@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -22,6 +23,9 @@ import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.StructuredTagEditor;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -46,6 +50,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>A scene's objects</b> (doc 65 §10.8): a prefab dragged in from the Resources panel is put in the scene, a step of
@@ -188,6 +193,67 @@ public class SceneObjectsScenario implements UIScenario {
                 .waitUntil("it is gone", ctx -> pig() == null)
                 .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
                 .waitUntil("back, the same pig", ctx -> samePig(ctx)));
+
+        s.group("its NBT in the Inspector: a part changed is a step; undone, shown again as it is", g -> g.step(
+                        "select it in Runtime",
+                        ctx -> EsUiTest.editor(ctx).runtime.select(pig()))
+                .timeoutMs(5_000)
+                .waitUntil("the Inspector on it, its data read from the server: Health there, no UUID", ctx -> {
+                    CompoundTag data = shownData(ctx);
+                    return data != null && data.contains("Health") && !data.contains(Entity.UUID_TAG);
+                })
+                .settleMs(300)
+                .screenshot("03_pig_data")
+                .step("note the History", ctx -> ctx.put(ENTRIES, undoCount(ctx)))
+                .step("Health 3 in its editor, as typing it does", ctx -> {
+                    var editor = dataEditor(ctx);
+                    CompoundTag changed = ((CompoundTag) editor.getValue()).copy();
+                    changed.putFloat("Health", 3f);
+                    editor.setValue(changed, true);
+                })
+                .waitUntil("the server's pig at 3", ctx -> serverHealth() == 3f)
+                .waitUntil(
+                        "one step for it",
+                        ctx -> historyIs(
+                                        ctx,
+                                        "es.scene.history.change",
+                                        Component.translatable(EntityType.PIG.getDescriptionId())
+                                                .getString())
+                                && undoCount(ctx) == ctx.<Integer>get(ENTRIES) + 1)
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("the server's pig whole again", ctx -> serverHealth() == 10f)
+                .waitUntil(
+                        "the Inspector on the pig made again, its data read again: whole",
+                        ctx -> shownData(ctx) != null
+                                && shownData(ctx).getFloat("Health") == 10f
+                                && inspected(ctx).entity() == pig())
+                .step("Paste SNBT of {NoAI:1b}", ctx -> inspected(ctx).pasteSnbt("{NoAI:1b}"))
+                .waitUntil(
+                        "the server's pig without AI",
+                        ctx -> serverPig() != null && serverPig().isNoAi())
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil(
+                        "with it again",
+                        ctx -> serverPig() != null && !serverPig().isNoAi())
+                // typed into a field: sent once Enter is pressed, not a key at a time
+                .step("unfold the data's root", ctx -> {
+                    var arrow = ElementBounds.of(rootArrow(ctx));
+                    ctx.input().moveTo(arrow.centerX(), arrow.centerY());
+                    ctx.input().mouseDown(arrow.centerX(), arrow.centerY(), Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(arrow.centerX(), arrow.centerY(), Keys.MOUSE_LEFT);
+                })
+                .waitUntil("its Health row drawn", ctx -> dataField(ctx, "Health") != null)
+                .step("2 typed into its field", ctx -> {
+                    TextField field = dataField(ctx, "Health");
+                    field.focus();
+                    field.setText("2.0", true);
+                })
+                .frames(20)
+                .check("not sent while it is typed: the server's pig whole", ctx -> serverHealth() == 10f)
+                .key(GLFW.GLFW_KEY_ENTER)
+                .waitUntil("Enter: sent, the server's pig at 2", ctx -> serverHealth() == 2f)
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("whole again", ctx -> serverHealth() == 10f));
 
         s.group("moved from the Inspector twice in a row: the server's, one History entry undone at once", g -> g.step(
                         "remember where it stands, and the History", ctx -> {
@@ -376,6 +442,78 @@ public class SceneObjectsScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The body the Inspector shows; null for none. */
+    @Nullable
+    private static RuntimeEntityInspector inspected(TestContext ctx) {
+        return EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable()
+                        instanceof RuntimeEntityInspector body
+                ? body
+                : null;
+    }
+
+    @Nullable
+    private static StructuredTagEditor dataEditor(TestContext ctx) {
+        RuntimeEntityInspector body = inspected(ctx);
+        return body == null ? null : body.dataEditorForTests();
+    }
+
+    /** The arrow that unfolds the NBT editor's top row. */
+    private static UIElement rootArrow(TestContext ctx) {
+        StructuredTagEditor editor = dataEditor(ctx);
+        ctx.require("the NBT editor is shown", editor != null);
+        UIElement rows = editor.scrollerView.viewContainer.getChildren().getFirst();
+        return rows.getChildren().getFirst().getChildren().getFirst();
+    }
+
+    /** The field of the NBT editor's row named {@code key}; null while none is drawn. */
+    @Nullable
+    private static TextField dataField(TestContext ctx, String key) {
+        StructuredTagEditor editor = dataEditor(ctx);
+        if (editor == null) {
+            return null;
+        }
+        for (var ref : ctx.query().type(TextField.class).list()) {
+            UIElement field = ref.element();
+            UIElement row = field.getParent();
+            if (row == null || !editor.isAncestorOf(field)) {
+                continue;
+            }
+            for (UIElement part : row.getChildren()) {
+                for (UIElement inner : part.getChildren()) {
+                    if (inner instanceof Label label
+                            && key.equals(label.getText().getString())) {
+                        return (TextField) field;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The data the Inspector's NBT shows; null with none shown, or none read yet. */
+    @Nullable
+    private static CompoundTag shownData(TestContext ctx) {
+        StructuredTagEditor editor = dataEditor(ctx);
+        return editor != null && editor.getValue() instanceof CompoundTag data && !data.isEmpty() ? data : null;
+    }
+
+    private static int undoCount(TestContext ctx) {
+        return EsUiTest.editor(ctx).historyView.getUndoStack().size();
+    }
+
+    /** The server's pig; null when there is none, or it did not answer. */
+    @Nullable
+    private static Pig serverPig() {
+        Pig pig = pig();
+        var found = pig == null ? null : ServerSide.findEntity(pig.getId());
+        return found != null && found.isPresent() && found.get() instanceof Pig there ? there : null;
+    }
+
+    private static float serverHealth() {
+        Pig there = serverPig();
+        return there == null ? Float.NaN : there.getHealth();
     }
 
     /** The server's pig's X; NaN when it has none, or did not answer. */

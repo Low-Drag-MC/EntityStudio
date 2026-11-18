@@ -491,6 +491,9 @@ public class SceneEditScenario implements UIScenario {
                         "the new one in a level of its own",
                         ctx -> backInLevel(ctx, ctx.get(LEVEL))
                                 && EsUiTest.editor(ctx).getCurrentProjectFile() == null)
+                // a level closes once its chunks are drained, a few milliseconds a tick, or after ten seconds anyway
+                // (Sandboxes): a chunk still being made when it closes keeps it till then
+                .timeoutMs(15_000)
                 .waitUntilServer(
                         "the way home still the one taken going in, the first level gone",
                         sc -> SceneEditing.snapshot(sc.player()) != null
