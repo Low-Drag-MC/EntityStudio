@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditPayloads;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import java.lang.ref.WeakReference;
 import java.util.Objects;
@@ -56,6 +57,17 @@ public final class ClientSceneEditing {
      * that leaves one edit level before it makes the next says so in between.
      */
     private static boolean travelling;
+    /**
+     * A scene started from the world, which has to wait for the player to be back in it: it replaced the scene whose
+     * edit level they are in, and are leaving.
+     */
+    private static WeakReference<SceneSession> onceHome = new WeakReference<>(null);
+    /** That scene home now, its editor put in front: it goes in once the editor is on screen. */
+    private static WeakReference<SceneSession> onceShown = new WeakReference<>(null);
+
+    private static int shownWait;
+    /** Ticks a scene waits for its editor to be on screen: one not shown by then goes in without it. */
+    private static final int SHOWN_WAIT_TICKS = 20;
 
     private ClientSceneEditing() {}
 
@@ -92,6 +104,8 @@ public final class ClientSceneEditing {
         if (!canRequest()) {
             return false;
         }
+        onceHome = new WeakReference<>(null);
+        onceShown = new WeakReference<>(null);
         closing = null;
         editing = new WeakReference<>(session);
         travelling = true;
@@ -100,11 +114,25 @@ public final class ClientSceneEditing {
         return true;
     }
 
+    /**
+     * {@code session} goes in once the player is back from the edit level they are leaving — the one of the scene it
+     * replaced in its editor — rather than from it: a scene starts from a world, and that level is none.
+     */
+    public static void enterOnceHome(SceneSession session) {
+        onceHome = new WeakReference<>(session);
+    }
+
+    public static boolean waitsForHome(SceneSession session) {
+        return onceHome.get() == session || onceShown.get() == session;
+    }
+
     /** Into an edit level that is a copy of the world the player stands in: a new scene started from it. */
     public static boolean requestOpenFromWorld(SceneSession session, SceneSettings settings, String recoveryKey) {
         if (!canRequest()) {
             return false;
         }
+        onceHome = new WeakReference<>(null);
+        onceShown = new WeakReference<>(null);
         closing = null;
         editing = new WeakReference<>(session);
         travelling = true;
@@ -176,6 +204,13 @@ public final class ClientSceneEditing {
             ClientSimulation.parkForTrip(session == null ? ESEditor.current() : session.editor);
             PacketDistributor.sendToServer(SceneEditPayloads.Request.close());
         }
+        SceneSession shown = onceShown.get();
+        if (shown != null && (shown.isClosed() || shown.editor.isOnScreen() || ++shownWait > SHOWN_WAIT_TICKS)) {
+            onceShown = new WeakReference<>(null);
+            if (!shown.isClosed()) {
+                shown.enter();
+            }
+        }
         int now = SceneEditState.generation();
         if (now != seen) {
             seen = now;
@@ -227,6 +262,18 @@ public final class ClientSceneEditing {
             if (!travelling) {
                 ClientSimulation.cameHome();
                 editing = new WeakReference<>(null);
+                SceneSession next = onceHome.get();
+                onceHome = new WeakReference<>(null);
+                if (next != null && !next.isClosed()) {
+                    // its editor in front first, and laid out so: a trip puts away the editor on screen, and one
+                    // behind it in the same window would go with the window when the level changes
+                    EditorWindow window = next.editor.getWindow();
+                    if (window != null) {
+                        window.showEditor(next.editor);
+                    }
+                    onceShown = new WeakReference<>(next);
+                    shownWait = 0;
+                }
             }
         }
     }
@@ -283,7 +330,7 @@ public final class ClientSceneEditing {
         // vanilla's own pending lines go out first, as they would have without us
         buffers.endBatch(RenderType.lines());
         if (session.showsBounds()) {
-            AABB box = AABB.of(session.project.settings().bounds()).move(camera.reverse());
+            AABB box = AABB.of(session.shownBounds()).move(camera.reverse());
             LevelRenderer.renderLineBox(
                     event.getPoseStack(), buffers.getBuffer(RenderType.lines()), box, 0.3f, 0.85f, 1f, 1f);
         }
@@ -300,6 +347,8 @@ public final class ClientSceneEditing {
         SceneEditState.forget();
         seen = SceneEditState.generation();
         editing = new WeakReference<>(null);
+        onceHome = new WeakReference<>(null);
+        onceShown = new WeakReference<>(null);
         closing = null;
         travelling = false;
         level = null;

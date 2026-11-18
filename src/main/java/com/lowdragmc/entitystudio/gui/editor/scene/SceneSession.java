@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
+import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
 import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
@@ -82,6 +84,41 @@ public final class SceneSession {
     /** Asked of the server and not yet answered: another paste waits. */
     private boolean pasting;
 
+    /** Where a drag of the Game view's gizmo has the bounds, shown and not yet kept; null between drags. */
+    @Nullable
+    private BoundingBox draggedBounds;
+
+    /** The bounds as the Game view's gizmo has them: one step on the History a drag, once it is let go of. */
+    private final GameGizmo.Box boundsBox = new GameGizmo.Box() {
+        @Override
+        public BoundingBox box() {
+            return project.settings().bounds();
+        }
+
+        @Override
+        public void dragging(@Nullable BoundingBox box) {
+            draggedBounds = box;
+        }
+
+        @Override
+        public void dropped(BoundingBox from, BoundingBox to) {
+            SceneSettings before = project.settings().withBounds(from);
+            SceneSettings after = before.withBounds(to);
+            editor.historyView.pushHistory(
+                    Component.translatable("es.scene.history.bounds"),
+                    EditAction.of(() -> project.setSettings(after), () -> project.setSettings(before)),
+                    null,
+                    true);
+        }
+
+        @Override
+        public boolean fits(BoundingBox box) {
+            var connection = Minecraft.getInstance().getConnection();
+            return SceneSettings.fitsWidth(box)
+                    && (connection == null || SceneBackground.fitsHeight(connection.registryAccess(), box));
+        }
+    };
+
     SceneSession(ESEditor editor, ESSceneProject project) {
         this.editor = editor;
         this.project = project;
@@ -96,13 +133,17 @@ public final class SceneSession {
 
     /**
      * Into the scene's edit level — not while another scene, open in another editor, is being edited: the player is in
-     * one place, and that one's unsaved blocks are in its level. That one closed, this one can go in.
+     * one place, and that one's unsaved blocks are in its level. That one closed, this one can go in; one started from
+     * the world goes by itself, having nothing to show till it has.
      */
     public void enter() {
         if (closed || ClientSceneEditing.holder() == this) {
             return;
         }
         if (busy()) {
+            if (project.startFromWorld) {
+                ClientSceneEditing.enterOnceHome(this);
+            }
             var ui = editor.getModularUI();
             if (ui != null) {
                 Dialog.showNotification("es.scene.title", "es.scene.status.busy", null)
@@ -174,19 +215,24 @@ public final class SceneSession {
 
     /**
      * Into a copy of the world the player stands in, the bounds round where they stand: from a world, not from a
-     * sandbox — a scene's edit level, a simulation — which is no world of theirs.
+     * sandbox — a scene's edit level, a simulation — which is no world of theirs. In the edit level of the scene this one
+     * replaced, which is being left, from where that puts them back: once they are there.
      */
     private void requestOpenFromWorld() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.level == null) {
             return;
         }
-        if (SceneEditState.editing() || SimulationState.active()) {
+        if (SimulationState.active()) {
             var ui = editor.getModularUI();
             if (ui != null) {
                 Dialog.showNotification("es.scene.title", "es.scene.refused.from_world", null)
                         .show(ui);
             }
+            return;
+        }
+        if (SceneEditState.editing()) {
+            ClientSceneEditing.enterOnceHome(this);
             return;
         }
         BlockPos at = minecraft.player.blockPosition();
@@ -276,6 +322,30 @@ public final class SceneSession {
 
     public void setShowsBounds(boolean shown) {
         this.showsBounds = shown;
+    }
+
+    /** The bounds as drawn: where a drag of the gizmo has them while it goes on. */
+    public BoundingBox shownBounds() {
+        return draggedBounds != null ? draggedBounds : project.settings().bounds();
+    }
+
+    /**
+     * Whether the Game view's gizmo goes on the bounds when nothing else wants it: drawn, their rows unfolded, and the
+     * level theirs to change.
+     */
+    public boolean handlesBounds() {
+        return showsBounds && view.boundsUnfolded() && inLevel() && !SimulationState.active();
+    }
+
+    public GameGizmo.Box boundsBox() {
+        return boundsBox;
+    }
+
+    /** The bounds' rows turned to: the gizmo onto the bounds, what of the level was picked let go of. */
+    void focusBounds() {
+        if (editor.runtime.selectedRow() != null) {
+            editor.runtime.select((DebugHierarchyNode) null);
+        }
     }
 
     /**

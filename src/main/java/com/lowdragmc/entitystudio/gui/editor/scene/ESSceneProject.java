@@ -55,7 +55,7 @@ public class ESSceneProject implements IProject {
     /** A new scene started from the world the player stands in, until its edit level, a copy of that world, is reached. */
     boolean startFromWorld;
 
-    /** File → New → Scene from the Current World. */
+    /** File → New → Scene → From the Current World. */
     public static ESSceneProject fromWorld() {
         ESSceneProject project = new ESSceneProject();
         project.startFromWorld = true;

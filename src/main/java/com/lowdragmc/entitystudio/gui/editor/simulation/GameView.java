@@ -560,10 +560,15 @@ public final class GameView extends View {
         return true;
     }
 
-    /** Unreal's F, into Edit Mode first: the camera is the player's till then. */
+    /** Unreal's F. */
     public boolean frameSelected() {
         Entity selected = editor.runtime.selectedEntity();
-        if (!ClientSimulation.inSandbox() || selected == null || !selected.isAlive()) {
+        return selected != null && frame(selected);
+    }
+
+    /** The free camera onto {@code body}, into Edit Mode first: the camera is the player's till then. */
+    public boolean frame(Entity body) {
+        if (!ClientSimulation.inSandbox() || !body.isAlive()) {
             return false;
         }
         if (!editMode.isOn()) {
@@ -573,7 +578,7 @@ public final class GameView extends View {
             return false;
         }
         ESEditor.bringForward(this);
-        FreeCamera.frame(selected.getBoundingBox());
+        FreeCamera.frame(body.getBoundingBox());
         return true;
     }
 
@@ -708,7 +713,11 @@ public final class GameView extends View {
         spaceTool.setActive(!onBody || tools().getMode() != TransformGizmo.Mode.ROTATE);
     }
 
-    /** On what the Inspector shows: a body — the player themselves too, not another, whom the server will not move. */
+    /**
+     * On what the Inspector shows: a body — the player themselves too, not another, whom the server will not move. In a
+     * scene, a clip on its way in before anything; with nothing of the level picked, its bounds while their rows are
+     * unfolded.
+     */
     private void aimGizmo() {
         Object shown = editor.inspectorView.inspector.getInspectedConfigurable();
         SceneSession scene = editor.sceneSession();
@@ -716,8 +725,9 @@ public final class GameView extends View {
         if (!editMode.isOn() || !ClientSimulation.editsWorld()) {
             gizmo.aim(null);
         } else if (paste != null) {
-            // a clip on its way in is what is being placed
             gizmo.aimAt(paste);
+        } else if (scene != null && scene.handlesBounds() && editor.runtime.selectedRow() == null) {
+            gizmo.aimAt(scene.boundsBox());
         } else if (shown instanceof RuntimeEntityInspector body) {
             Entity here = body.row().resolveEntity();
             gizmo.aim(
@@ -776,6 +786,18 @@ public final class GameView extends View {
         float dy = (float) ((further[1] - at[1]) * picture[3]);
         float length = (float) Math.hypot(dx, dy);
         return length < 1e-3f ? null : new float[] {x, y, dx / length, dy / length};
+    }
+
+    /** Screen {@code x, y} of a box's dot on its face along {@code axis}, the far one or the near; null for none. */
+    @Nullable
+    public float[] dotForTests(int axis, boolean outward) {
+        return onScreen(gizmo.dotForTests(axis, outward));
+    }
+
+    /** Screen {@code x, y} of a point of the level; null off screen. */
+    @Nullable
+    public float[] toScreenForTests(Vec3 point) {
+        return onScreen(GameSelection.toPicture(point));
     }
 
     /** Screen {@code x, y} of a point in the gizmo's own units; null off screen. */

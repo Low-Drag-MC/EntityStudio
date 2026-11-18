@@ -6,20 +6,25 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes;
+import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.GizmoView;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -31,7 +36,8 @@ import org.joml.Vector3f;
  * The Game view's transform gizmo (doc 63 §11.16, §11.19): the Scene's {@link TransformGizmo} seen through the game's
  * camera, its tool and its space the Scene's own, on what the Inspector shows — Unreal's widget in its ejected viewport.
  * A body only moves, turns about up and tips about its own right: it has a position, a yaw and a pitch, and the server
- * places it. An object is moved, turned and scaled as the Scene does its own, on the side the Inspector shows.
+ * places it. An object is moved, turned and scaled as the Scene does its own, on the side the Inspector shows. A box — a
+ * scene's bounds — is moved by its middle and sized by its faces (doc 65 §10.11).
  */
 public final class GameGizmo {
 
@@ -113,13 +119,40 @@ public final class GameGizmo {
         }
     }
 
+    /**
+     * A box the gizmo moves by its middle — the move tool's arrows — and sizes by a dot on each face, on whole blocks: a
+     * scene's bounds. A drag is shown as it goes and handed over once let go of.
+     */
+    public interface Box {
+
+        BoundingBox box();
+
+        /** Where a drag has it now, shown and not kept; null once the drag is over. */
+        void dragging(@Nullable BoundingBox box);
+
+        /** A drag let go of with the box moved or sized: from where it was grabbed to where it was left. */
+        void dropped(BoundingBox from, BoundingBox to);
+
+        /** A box it may become: no wider, nor higher, than it can be. */
+        boolean fits(BoundingBox box);
+    }
+
+    public void aimAt(Box box) {
+        if (!(target instanceof Bounds on && on.box == box)) {
+            retarget(new Bounds(box));
+        }
+    }
+
     private void retarget(@Nullable ITransform next) {
+        if (target instanceof Bounds bounds) {
+            bounds.abandon();
+        }
         target = next;
         gizmo.setTargetTransform(next);
         gizmo.setHandleFilter(
                 next instanceof Body
                         ? this::bodyOffers
-                        : next instanceof Point
+                        : next instanceof Point || next instanceof Bounds
                                 ? handle -> gizmo.getMode() == TransformGizmo.Mode.TRANSLATE
                                 : handle -> true);
     }
@@ -142,13 +175,13 @@ public final class GameGizmo {
     }
 
     public boolean isDragging() {
-        return gizmo.getDragHandle() != null;
+        return gizmo.getDragHandle() != null || target instanceof Bounds bounds && bounds.face != null;
     }
 
     /** Where the drag has got to, for beside the pointer; null between drags. */
     @Nullable
     public String readout() {
-        return gizmo.getReadoutText();
+        return target instanceof Bounds bounds && bounds.grabbed != null ? bounds.readout() : gizmo.getReadoutText();
     }
 
     /** What an object's handles are drawn from, read again: once a frame, before {@link #frame}. */
@@ -173,7 +206,14 @@ public final class GameGizmo {
         gizmo.updateFrame(partialTicks);
         if (target instanceof Body body && !isDragging()) {
             body.letGo();
+        } else if (target instanceof Bounds bounds) {
+            bounds.follow(GameSelection.ray(u, v), overArrow());
         }
+    }
+
+    /** The pointer on one of the move tool's arrows, which a face's dot behind it does not take the press from. */
+    private boolean overArrow() {
+        return gizmo.isActive() && camera.mouseRay().map(gizmo::pickHandle).orElse(null) != null;
     }
 
     /** @return whether a handle was pressed, its drag begun */
@@ -187,12 +227,18 @@ public final class GameGizmo {
             body.grab();
         } else if (target instanceof Piece piece) {
             piece.grab();
+        } else if (target instanceof Bounds bounds) {
+            bounds.grab();
         }
         if (camera.mouseRay().map(gizmo::onMouseClick).orElse(false)) {
             return true;
         }
         if (target instanceof Body body) {
             body.letGo();
+        } else if (target instanceof Bounds bounds) {
+            bounds.letGo();
+            // the tool picked first: a dot under an arrow is had with another tool, or from another side
+            return bounds.grabFace(GameSelection.ray(u, v));
         }
         return false;
     }
@@ -201,11 +247,16 @@ public final class GameGizmo {
         gizmo.onMouseRelease(null);
         if (target instanceof Body body) {
             body.letGo();
+        } else if (target instanceof Bounds bounds) {
+            bounds.letGo();
         }
     }
 
     /** The drag undone, as the Scene's right button does: what it moved put back where it was grabbed. */
     public void cancel() {
+        if (target instanceof Bounds bounds) {
+            bounds.putBack();
+        }
         gizmo.cancelDrag();
         release();
     }
@@ -231,7 +282,9 @@ public final class GameGizmo {
      * render types do not turn off.
      */
     public void draw(Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers, float partialTicks) {
-        if (!gizmo.isActive()) {
+        // a box's dots whatever the tool: they are how it is sized
+        Bounds bounds = target instanceof Bounds on ? on : null;
+        if (!gizmo.isActive() && bounds == null) {
             return;
         }
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
@@ -240,15 +293,28 @@ public final class GameGizmo {
             gizmo.preDraw(partialTicks);
             modelView.mul(cameraTurn);
             RenderSystem.applyModelViewMatrix();
-            PoseStack pose = new PoseStack();
-            pose.translate(-cameraAt.x, -cameraAt.y, -cameraAt.z);
-            gizmo.draw(pose, buffers, partialTicks);
+            if (gizmo.isActive()) {
+                PoseStack pose = new PoseStack();
+                pose.translate(-cameraAt.x, -cameraAt.y, -cameraAt.z);
+                gizmo.draw(pose, buffers, partialTicks);
+            }
+            if (bounds != null) {
+                bounds.draw(buffers, cameraAt);
+            }
             buffers.endBatch();
         } finally {
             gizmo.postDraw(partialTicks);
             modelView.popMatrix();
             RenderSystem.applyModelViewMatrix();
         }
+    }
+
+    /** Picture {@code u, v} of a box's dot on its face along {@code axis}, the far one or the near; null for none. */
+    @Nullable
+    public double[] dotForTests(int axis, boolean outward) {
+        return target instanceof Bounds bounds
+                ? GameSelection.toPicture(Bounds.point(bounds.current(), new Face(axis, outward)))
+                : null;
     }
 
     /** Picture {@code u, v} of the point {@code along} the arrow on {@code axis}; null with nothing or off screen. */
@@ -456,6 +522,294 @@ public final class GameGizmo {
         public void position(Vector3f position) {
             if (position.isFinite()) {
                 anchor.moveTo(new Vec3(position.x, position.y, position.z));
+            }
+        }
+
+        @Override
+        public void rotation(Quaternionf rotation) {}
+
+        @Override
+        public Vector3f localPosition() {
+            return position();
+        }
+
+        @Override
+        public Quaternionf localRotation() {
+            return rotation();
+        }
+
+        @Override
+        public Vector3f localScale() {
+            return new Vector3f(1, 1, 1);
+        }
+
+        @Override
+        public void localPosition(Vector3f localPosition) {
+            position(localPosition);
+        }
+
+        @Override
+        public void localRotation(Quaternionf localRotation) {}
+
+        @Override
+        public void localScale(Vector3f localScale) {}
+    }
+
+    /** A face of a box: across which axis ({@code 0..2}), and whether the far one, at its largest. */
+    private record Face(int axis, boolean outward) {}
+
+    private static final List<Face> FACES = List.of(
+            new Face(0, false),
+            new Face(0, true),
+            new Face(1, false),
+            new Face(1, true),
+            new Face(2, false),
+            new Face(2, true));
+
+    /**
+     * A {@link Box} as a transform — its middle, which the move tool's arrows move by whole blocks — with a dot on each face
+     * that pushes that face out or pulls it in by whole blocks, the opposite one staying (Unity's box handles). What a
+     * drag does goes from the box as it was grabbed.
+     */
+    private static final class Bounds implements ITransform {
+
+        /** A dot's half size on screen, as a share of the view's half height where it is: the physics editor's. */
+        private static final float DOT = 0.024f;
+
+        private static final float[][] AXIS_COLORS = {{1f, 0f, 0f, 1f}, {0f, 1f, 0f, 1f}, {0f, 0f, 1f, 1f}};
+        /** The yellow of the gizmo's own handles under the pointer. */
+        private static final float[] HOT = {1f, 1f, 0f, 1f};
+
+        private final Box box;
+        /** The box when the drag began; null between drags. */
+        @Nullable
+        private BoundingBox grabbed;
+        /** Where the drag has it; null till it moves it. */
+        @Nullable
+        private BoundingBox now;
+        /** Its middle when the drag began, as the gizmo was given it: what a move is measured from. */
+        private Vector3f grabbedAt = new Vector3f();
+        /** The face being dragged; null for none, or while it is moved. */
+        @Nullable
+        private Face face;
+        /** How far along its axis the pointer's ray passed the face's dot when it was grabbed. */
+        private double faceGrabbedAlong;
+        /** The face under the pointer, between drags. */
+        @Nullable
+        private Face hovered;
+
+        Bounds(Box box) {
+            this.box = box;
+        }
+
+        BoundingBox current() {
+            return now != null ? now : box.box();
+        }
+
+        /** Where a face's dot is: the middle of the face, which is a block's side, not its middle. */
+        static Vec3 point(BoundingBox at, Face face) {
+            double x = (at.minX() + at.maxX() + 1) / 2.0;
+            double y = (at.minY() + at.maxY() + 1) / 2.0;
+            double z = (at.minZ() + at.maxZ() + 1) / 2.0;
+            int[] min = {at.minX(), at.minY(), at.minZ()};
+            int[] max = {at.maxX(), at.maxY(), at.maxZ()};
+            double side = face.outward() ? max[face.axis()] + 1 : min[face.axis()];
+            return switch (face.axis()) {
+                case 0 -> new Vec3(side, y, z);
+                case 1 -> new Vec3(x, side, z);
+                default -> new Vec3(x, y, side);
+            };
+        }
+
+        /** A dot's half size at {@code at}, in blocks: the same on screen however far it is. */
+        private static double size(Vec3 at) {
+            return DOT * GameSelection.viewHalfHeight((float) GameSelection.distance(at));
+        }
+
+        /** The face whose dot the ray passes within its size, nearest the eye first; null for none. */
+        @Nullable
+        private Face hit(@Nullable Vec3[] ray) {
+            if (ray == null) {
+                return null;
+            }
+            Vec3 direction = ray[1].subtract(ray[0]).normalize();
+            Face best = null;
+            double nearest = Double.POSITIVE_INFINITY;
+            for (Face each : FACES) {
+                Vec3 at = point(current(), each);
+                Vec3 toward = at.subtract(ray[0]);
+                double along = toward.dot(direction);
+                double off = toward.subtract(direction.scale(along)).length();
+                if (along > 0 && off < 1.6 * size(at) && along < nearest) {
+                    nearest = along;
+                    best = each;
+                }
+            }
+            return best;
+        }
+
+        /**
+         * How far along {@code axis} from {@code from} the ray passes nearest — the two lines' closest points. NaN when the
+         * ray runs along the axis and says nothing about it.
+         */
+        private static double along(Vec3 from, int axis, Vec3[] ray) {
+            Vec3 a = axis == 0 ? new Vec3(1, 0, 0) : axis == 1 ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1);
+            Vec3 d = ray[1].subtract(ray[0]);
+            Vec3 w = from.subtract(ray[0]);
+            double b = a.dot(d), c = d.dot(d), e = a.dot(w), f = d.dot(w);
+            double denominator = c - b * b;
+            return Math.abs(denominator) < 1e-9 * Math.max(1, c) ? Double.NaN : (b * f - c * e) / denominator;
+        }
+
+        /** {@code from} with {@code face} pushed out by {@code by} blocks, or pulled in — never past the opposite face. */
+        private static BoundingBox sized(BoundingBox from, Face face, int by) {
+            int[] min = {from.minX(), from.minY(), from.minZ()};
+            int[] max = {from.maxX(), from.maxY(), from.maxZ()};
+            int axis = face.axis();
+            if (face.outward()) {
+                max[axis] = Math.max(min[axis], max[axis] + by);
+            } else {
+                min[axis] = Math.min(max[axis], min[axis] + by);
+            }
+            return new BoundingBox(min[0], min[1], min[2], max[0], max[1], max[2]);
+        }
+
+        /** @return whether a face's dot was under the pointer, its drag begun */
+        boolean grabFace(@Nullable Vec3[] ray) {
+            Face hit = hit(ray);
+            if (hit == null) {
+                return false;
+            }
+            grabbed = box.box();
+            now = null;
+            face = hit;
+            double at = along(point(grabbed, hit), hit.axis(), ray);
+            faceGrabbedAlong = Double.isNaN(at) ? 0 : at;
+            return true;
+        }
+
+        /** The face dragged where the pointer has got to; between drags, the one under it noted, if not an arrow. */
+        void follow(@Nullable Vec3[] ray, boolean overArrow) {
+            if (face == null || grabbed == null) {
+                hovered = grabbed == null && !overArrow ? hit(ray) : null;
+                return;
+            }
+            double at = ray == null ? Double.NaN : along(point(grabbed, face), face.axis(), ray);
+            if (Double.isNaN(at)) {
+                return;
+            }
+            // as far as it may go: past what it can be, it stops there
+            for (int by = (int) Math.round(at - faceGrabbedAlong); ; by -= Integer.signum(by)) {
+                BoundingBox sized = sized(grabbed, face, by);
+                if (by == 0 || box.fits(sized)) {
+                    show(sized);
+                    return;
+                }
+            }
+        }
+
+        private void show(BoundingBox at) {
+            if (!at.equals(current())) {
+                now = at;
+                box.dragging(at);
+            }
+        }
+
+        /** A move by the arrows begins. */
+        void grab() {
+            grabbed = box.box();
+            now = null;
+            face = null;
+            grabbedAt = floats(middle(grabbed));
+        }
+
+        /** The drag over: what it did handed over, if it did anything. */
+        void letGo() {
+            BoundingBox from = grabbed;
+            BoundingBox to = now;
+            if (from == null) {
+                return;
+            }
+            grabbed = null;
+            now = null;
+            face = null;
+            box.dragging(null);
+            if (to != null && !to.equals(from)) {
+                box.dropped(from, to);
+            }
+        }
+
+        /** The drag undone: the box where it was grabbed. */
+        void putBack() {
+            if (grabbed != null) {
+                show(grabbed);
+            }
+        }
+
+        /** Aimed elsewhere mid-drag: nothing it did is kept. */
+        void abandon() {
+            putBack();
+            letGo();
+        }
+
+        String readout() {
+            BoundingBox at = current();
+            return String.format(
+                    Locale.ROOT,
+                    "%d, %d, %d   %d × %d × %d",
+                    at.minX(),
+                    at.minY(),
+                    at.minZ(),
+                    at.getXSpan(),
+                    at.getYSpan(),
+                    at.getZSpan());
+        }
+
+        /** The dots, over everything, around the eye rather than the world's origin. */
+        void draw(MultiBufferSource buffers, Vec3 cameraAt) {
+            VertexConsumer buffer = buffers.getBuffer(LDLibRenderTypes.positionColorNoDepth());
+            PoseStack pose = new PoseStack();
+            for (Face each : FACES) {
+                Vec3 at = point(current(), each);
+                boolean hot = each.equals(face) || face == null && grabbed == null && each.equals(hovered);
+                float half = (float) (size(at) * (hot ? 1.3 : 1));
+                float[] c = hot ? HOT : AXIS_COLORS[each.axis()];
+                float x = (float) (at.x - cameraAt.x), y = (float) (at.y - cameraAt.y), z = (float) (at.z - cameraAt.z);
+                RenderBufferUtils.shapeCube(
+                        pose, buffer, x - half, y - half, z - half, x + half, y + half, z + half, c[0], c[1], c[2],
+                        c[3]);
+            }
+        }
+
+        private static Vec3 middle(BoundingBox at) {
+            return new Vec3(
+                    (at.minX() + at.maxX() + 1) / 2.0,
+                    (at.minY() + at.maxY() + 1) / 2.0,
+                    (at.minZ() + at.maxZ() + 1) / 2.0);
+        }
+
+        @Override
+        public Vector3f position() {
+            return floats(middle(current()));
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            return new Quaternionf();
+        }
+
+        /** Moved by whole blocks from where it was grabbed. */
+        @Override
+        public void position(Vector3f position) {
+            if (grabbed == null || face != null || !position.isFinite()) {
+                return;
+            }
+            BoundingBox moved = grabbed.moved(
+                    Math.round(position.x - grabbedAt.x),
+                    Math.round(position.y - grabbedAt.y),
+                    Math.round(position.z - grabbedAt.z));
+            if (box.fits(moved)) {
+                show(moved);
             }
         }
 

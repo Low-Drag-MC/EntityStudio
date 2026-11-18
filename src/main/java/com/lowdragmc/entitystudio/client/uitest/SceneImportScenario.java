@@ -48,8 +48,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * <b>Importing into a scene</b> (doc 65 §10.10): Import File… and Export… open their file dialogs; a {@code .schem} read
  * is on its way in — drawn faint, its Paste rows in the scene's view — and Paste puts it in as one step of the History,
- * its armor stand with it, that undoes. File → New → Scene from the Current World goes into a copy of the world, the
- * bounds round where the player stood.
+ * its armor stand with it, that undoes. File → New → Scene → From the Current World goes into a copy of the world, the
+ * bounds round where the player stood — from a scene being edited too, by itself once they are back from it.
  */
 @LDLRegisterClient(
         name = "es_scene_import",
@@ -62,6 +62,8 @@ public class SceneImportScenario implements UIScenario {
     private static final String HOME = "es.scene_import.home";
     private static final String ANCHOR = "es.scene_import.anchor";
     private static final String AT = "es.scene_import.at";
+    private static final String FIRST = "es.scene_import.first";
+    private static final String SECOND = "es.scene_import.second";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -181,7 +183,7 @@ public class SceneImportScenario implements UIScenario {
         s.group("a scene from the current world: a copy of it, the bounds round where the player stands", g -> g.step(
                         "remember where",
                         ctx -> ctx.put(AT, Minecraft.getInstance().player.blockPosition()))
-                .step("File → New → Scene from the Current World", ctx -> {
+                .step("File → New → Scene → From the Current World", ctx -> {
                     ESEditor editor = EsUiTest.editor(ctx);
                     editor.loadProject(ESSceneProject.fromWorld(), null);
                 })
@@ -210,6 +212,161 @@ public class SceneImportScenario implements UIScenario {
                 .screenshot("04_from_the_world")
                 .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
                 .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+
+        s.group(
+                "from the current world in place of a scene being edited: from where they came from, by itself",
+                g -> g.step(
+                                "remember where",
+                                ctx -> ctx.put(
+                                        AT, Minecraft.getInstance().player.blockPosition()))
+                        .step("a new scene", ctx -> EsUiTest.editor(ctx).loadProject(new ESSceneProject(), null))
+                        .waitUntil("in its edit level", ctx -> inLevel() && !level().equals(ctx.get(HOME)))
+                        .step("From the Current World", ctx -> EsUiTest.editor(ctx)
+                                .loadProject(ESSceneProject.fromWorld(), null))
+                        .waitUntil(
+                                "asked where to open it",
+                                ctx -> ctx.query().type(Dialog.class).count() > 0)
+                        .step("in this editor", ctx -> press(ctx, dialogButton(ctx, 1)))
+                        .waitUntil(
+                                "asked whether to save the one being edited: Save, Don't Save, Cancel",
+                                ctx -> ctx.query().type(Dialog.class).count() > 0 && dialogButtons(ctx) == 3)
+                        .step("don't save", ctx -> press(ctx, dialogButton(ctx, 1)))
+                        .timeoutMs(15_000)
+                        .waitUntil(
+                                "in a copy of the world, nothing pressed",
+                                ctx -> inLevel()
+                                        && Sandboxes.is(level(), SandboxPurpose.SCENE_EDIT)
+                                        && statusIs(ctx, "es.scene.status.world_copy"))
+                        .check(
+                                "standing where they came from, the bounds round it",
+                                ctx -> Minecraft.getInstance()
+                                                .player
+                                                .blockPosition()
+                                                .equals(ctx.get(AT))
+                                        && session().project.settings().bounds().isInside(ctx.get(AT)))
+                        .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                        .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+
+        s.group(
+                "from the current world in a new editor: waits for the one being edited, then goes by itself",
+                g -> g.step("remember where, and a new scene", ctx -> {
+                            ctx.put(AT, Minecraft.getInstance().player.blockPosition());
+                            ctx.put(FIRST, EsUiTest.editor(ctx));
+                            EsUiTest.editor(ctx).loadProject(new ESSceneProject(), null);
+                        })
+                        .waitUntil("in its edit level", ctx -> inLevel() && !level().equals(ctx.get(HOME)))
+                        .step("From the Current World", ctx -> EsUiTest.editor(ctx)
+                                .loadProject(ESSceneProject.fromWorld(), null))
+                        .waitUntil(
+                                "asked where to open it",
+                                ctx -> ctx.query().type(Dialog.class).count() > 0)
+                        .step("in a new editor", ctx -> press(ctx, dialogButton(ctx, 0)))
+                        .waitUntil(
+                                "a second editor shows it, waiting: told another scene is being edited",
+                                ctx -> ESEditor.current() != ctx.get(FIRST)
+                                        && session() != null
+                                        && session().busy()
+                                        && ctx.query().type(Dialog.class).count() > 0)
+                        .step("ok", ctx -> press(ctx, dialogButton(ctx, 0)))
+                        .waitUntil(
+                                "its status says it starts by itself, and offers nothing to press",
+                                ctx -> statusIs(ctx, "es.scene.status.from_world_waits") && !enterShown(ctx))
+                        .settleMs(200)
+                        .screenshot("05_from_the_world_waits")
+                        .step("remember the second, back to the first and close its scene", ctx -> {
+                            ctx.put(SECOND, ESEditor.current());
+                            ESEditor first = ctx.get(FIRST);
+                            first.getWindow().showEditor(first);
+                            first.closeCurrentProject(false, null);
+                        })
+                        .timeoutMs(15_000)
+                        .waitUntil("the second in a copy of the world, nothing pressed", ctx -> {
+                            ESEditor second = ctx.get(SECOND);
+                            SceneSession waited =
+                                    second.getCurrentProject() instanceof ESSceneProject scene ? scene.session() : null;
+                            return waited != null
+                                    && waited.inLevel()
+                                    && SceneEditState.editing()
+                                    && Sandboxes.is(level(), SandboxPurpose.SCENE_EDIT);
+                        })
+                        .waitUntil(
+                                "the second editor still there, on screen, showing it",
+                                ctx -> ESEditor.current() == ctx.get(SECOND)
+                                        && ctx.<ESEditor>get(SECOND).isOnScreen())
+                        .check(
+                                "standing where they came from, the bounds round it",
+                                ctx -> Minecraft.getInstance()
+                                                .player
+                                                .blockPosition()
+                                                .equals(ctx.get(AT))
+                                        && ((ESSceneProject) ctx.<ESEditor>get(SECOND)
+                                                        .getCurrentProject())
+                                                .settings()
+                                                .bounds()
+                                                .isInside(ctx.get(AT)))
+                        .step("close it", ctx -> {
+                            ESEditor second = ctx.get(SECOND);
+                            second.getWindow().showEditor(second);
+                            second.closeCurrentProject(false, null);
+                        })
+                        .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+    }
+
+    private static boolean statusIs(TestContext ctx, String key) {
+        return inView(ctx, "es_scene_view_status") instanceof Label label
+                && label.getText()
+                        .getString()
+                        .equals(Component.translatable(key).getString());
+    }
+
+    private static boolean enterShown(TestContext ctx) {
+        UIElement enter = inView(ctx, "es_scene_view_enter");
+        return enter != null && enter.isDisplayed();
+    }
+
+    /** The element {@code id} of the scene view of the editor on screen: every editor's has its own. */
+    @Nullable
+    private static UIElement inView(TestContext ctx, String id) {
+        SceneSession session = session();
+        if (session == null) {
+            return null;
+        }
+        var found = ctx.query()
+                .withId(id)
+                .where(element -> {
+                    for (UIElement at = element; at != null; at = at.getParent()) {
+                        if (at == session.view) {
+                            return true;
+                        }
+                    }
+                    return false;
+                })
+                .list();
+        return found.isEmpty() ? null : found.getFirst().element();
+    }
+
+    private static int dialogButtons(TestContext ctx) {
+        var dialogs = ctx.query().type(Dialog.class).list();
+        return dialogs.isEmpty()
+                ? 0
+                : ((Dialog) dialogs.getLast().element())
+                        .buttonContainer
+                        .getChildren()
+                        .size();
+    }
+
+    private static UIElement dialogButton(TestContext ctx, int index) {
+        var dialogs = ctx.query().type(Dialog.class).list();
+        ctx.require("a dialog is up", !dialogs.isEmpty());
+        Dialog dialog = (Dialog) dialogs.getLast().element();
+        return dialog.buttonContainer.getChildren().get(index);
+    }
+
+    private static void press(TestContext ctx, UIElement element) {
+        var bounds = ElementBounds.of(element);
+        ctx.input().moveTo(bounds.centerX(), bounds.centerY());
+        ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
     }
 
     /** Two by one by two: stone, stairs, a chest with two diamonds, air — and an armor stand in the air. */
@@ -272,8 +429,11 @@ public class SceneImportScenario implements UIScenario {
         return found.isEmpty() ? null : found.getFirst();
     }
 
+    /** The scene open in the editor on screen; null while the editor is put away for a trip. */
+    @Nullable
     private static SceneSession session() {
-        return ESEditor.current().sceneSession();
+        ESEditor editor = ESEditor.current();
+        return editor == null ? null : editor.sceneSession();
     }
 
     private static UIElement sceneView(TestContext ctx) {

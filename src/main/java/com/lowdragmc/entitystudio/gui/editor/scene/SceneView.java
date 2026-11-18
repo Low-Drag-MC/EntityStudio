@@ -54,6 +54,9 @@ public final class SceneView extends View {
     private boolean keptWaiting;
     /** Import and export: what needs the scene in its level. */
     private final List<Button> levelButtons = new ArrayList<>();
+    /** The bounds' rows as last built. */
+    @Nullable
+    private ConfiguratorGroup boundsGroup;
 
     SceneView(SceneSession session) {
         super("es.view.scene", Icons.MODEL);
@@ -99,15 +102,17 @@ public final class SceneView extends View {
                         : session.inWorldCopy() ? "es.scene.status.world_copy" : "es.scene.status.editing"
                 : !ClientSceneEditing.canRequest()
                         ? "es.scene.status.singleplayer"
-                        : session.busy()
-                                ? "es.scene.status.busy"
-                                : keptWaiting ? "es.scene.status.kept" : "es.scene.status.away";
+                        : ClientSceneEditing.waitsForHome(session)
+                                ? "es.scene.status.from_world_waits"
+                                : session.busy()
+                                        ? "es.scene.status.busy"
+                                        : keptWaiting ? "es.scene.status.kept" : "es.scene.status.away";
         if (!key.equals(statusKey)) {
             statusKey = key;
             status.setText(Component.translatable(key));
         }
-        // not while on its way in
-        enter.setDisplay(away && ClientSceneEditing.holder() != session);
+        // not while on its way in, nor while it waits to be home to go in
+        enter.setDisplay(away && ClientSceneEditing.holder() != session && !ClientSceneEditing.waitsForHome(session));
         boolean touch = canTouchLevel();
         // from the view's tick: LDLib2 does not tick an element that is not active
         levelButtons.forEach(button -> button.setActive(touch));
@@ -119,6 +124,10 @@ public final class SceneView extends View {
     /** Its rows again: a paste begun or done changes what they are. */
     void rebuild() {
         inspector.inspect(rows());
+    }
+
+    boolean boundsUnfolded() {
+        return boundsGroup != null && !boundsGroup.isCollapse();
     }
 
     /** What reads the scene or writes into it: only in its edit level, and not while it is simulated. */
@@ -149,6 +158,10 @@ public final class SceneView extends View {
                                 kind -> "es.scene.background." + kind.getSerializedName()),
                         "background"));
                 var bounds = new ConfiguratorGroup("es.scene.bounds").setCollapse(false);
+                bounds.setTips("es.scene.bounds.tips");
+                // turned to — unfolded, typed into — the Game view's gizmo goes onto them
+                bounds.addEventListener(UIEvents.MOUSE_DOWN, e -> session.focusBounds(), true);
+                boundsGroup = bounds;
                 father.addConfigurators(bounds);
                 bounds.addConfigurators(
                         coordinate("min_x", BoundingBox::minX, (box, v) -> corners(v, box.minY(), box.minZ(), box)),

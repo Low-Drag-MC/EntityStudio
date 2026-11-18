@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
@@ -16,10 +18,12 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -28,15 +32,23 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -61,6 +73,8 @@ public class SceneEditScenario implements UIScenario {
     private static final String FINISHED = "es.scene_edit.finished";
     private static final String SETTINGS = "es.scene_edit.settings";
     private static final String KEPT = "es.scene_edit.kept";
+    private static final String AXIS = "es.scene_edit.axis";
+    private static final String ENTRIES = "es.scene_edit.entries";
     /** The default bounds' top, which the bounds group moves and puts back. */
     private static final int DEFAULT_TOP = SceneSettings.DEFAULT.bounds().maxY();
 
@@ -180,6 +194,132 @@ public class SceneEditScenario implements UIScenario {
                 .check("refused too", ctx -> session(ctx).project.settings().equals(SceneSettings.DEFAULT))
                 .waitUntil("and said why", ctx -> ctx.query().type(Dialog.class).count() > 0)
                 .click("ok", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT));
+
+        s.group("the bounds' handles: a face's dot sizes them, the move tool's arrows move them", g -> g.step(
+                        "no tool, and the bounds framed in Edit Mode", ctx -> {
+                            EsUiTest.editor(ctx).gizmoTools().setMode(TransformGizmo.Mode.NONE);
+                            session(ctx).frameBounds();
+                        })
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "framed, a dot on each face",
+                        ctx -> EsUiTest.editor(ctx).gameView.isEditing()
+                                && !FreeCamera.gliding()
+                                && EsUiTest.editor(ctx).gameView.dotForTests(0, true) != null)
+                .step("note the side most across the picture, and the History", ctx -> {
+                    ctx.put(AXIS, across(ctx));
+                    ctx.put(ENTRIES, undoCount(ctx));
+                })
+                .settleMs(200)
+                .screenshot("12_bounds_handles"));
+        gizmoDrag(
+                s,
+                "drag that side's far dot six blocks out",
+                ctx -> dotTo(ctx, 6),
+                "only drawn so far: the scene's bounds as they were",
+                ctx -> bounds(ctx).equals(SceneSettings.DEFAULT.bounds())
+                        && session(ctx).shownBounds().equals(grown(ctx.get(AXIS), 6)),
+                false);
+        s.waitUntil("let go: that face six blocks out, the rest of the box where it was", ctx -> bounds(ctx)
+                        .equals(grown(ctx.get(AXIS), 6)))
+                .check(
+                        "one step of the History",
+                        ctx -> undoCount(ctx) == ctx.<Integer>get(ENTRIES) + 1
+                                && historyNamed(
+                                        ctx,
+                                        Component.translatable("es.scene.history.bounds")
+                                                .getString()))
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .check("back", ctx -> bounds(ctx).equals(SceneSettings.DEFAULT.bounds()));
+        gizmoDrag(
+                s,
+                "drag it out again, and press the right button before letting go",
+                ctx -> dotTo(ctx, 6),
+                null,
+                null,
+                true);
+        s.waitUntil(
+                "put back: the bounds as they were, drawn so, and no step",
+                ctx -> bounds(ctx).equals(SceneSettings.DEFAULT.bounds())
+                        && session(ctx).shownBounds().equals(SceneSettings.DEFAULT.bounds())
+                        && undoCount(ctx) == ctx.<Integer>get(ENTRIES));
+        gizmoDrag(s, "drag it in past the near face", ctx -> dotTo(ctx, -36), null, null, false);
+        s.waitUntil("a block thick at the near face, no less", ctx -> bounds(ctx)
+                        .equals(thin(ctx.get(AXIS))))
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .check("back", ctx -> bounds(ctx).equals(SceneSettings.DEFAULT.bounds()))
+                .step("the move tool", ctx -> EsUiTest.editor(ctx).gizmoTools().setMode(TransformGizmo.Mode.TRANSLATE))
+                .waitUntil(
+                        "its arrows on the bounds",
+                        ctx -> EsUiTest.editor(ctx).gameView.arrowForTests(ctx.get(AXIS), 0.7) != null);
+        gizmoDrag(
+                s,
+                "drag that side's arrow six blocks on, as the box's middle goes on screen",
+                ctx -> {
+                    int axis = ctx.get(AXIS);
+                    float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(axis, 0.7);
+                    BoundingBox was = SceneSettings.DEFAULT.bounds();
+                    Vec3 middle = was.getCenter().getCenter();
+                    float[] from = EsUiTest.editor(ctx).gameView.toScreenForTests(middle);
+                    float[] to =
+                            EsUiTest.editor(ctx).gameView.toScreenForTests(middle.relative(axisDirection(axis), 6));
+                    ctx.require(
+                            "the arrow and the box's middle on screen", arrow != null && from != null && to != null);
+                    return new float[] {arrow[0], arrow[1], arrow[0] + to[0] - from[0], arrow[1] + to[1] - from[1]};
+                },
+                null,
+                null,
+                false);
+        // the arrow is grabbed off the middle, nearer the eye: six blocks there is a little more or less on screen
+        s.waitUntil("the whole box moved along it by about six whole blocks, its size kept", ctx -> {
+                    BoundingBox at = bounds(ctx);
+                    BoundingBox was = SceneSettings.DEFAULT.bounds();
+                    int axis = ctx.get(AXIS);
+                    int by = axis == 0 ? at.minX() - was.minX() : at.minZ() - was.minZ();
+                    return by >= 5 && by <= 7 && at.equals(was.moved(axis == 0 ? by : 0, 0, axis == 2 ? by : 0));
+                })
+                .check("one step of the History", ctx -> undoCount(ctx) == ctx.<Integer>get(ENTRIES) + 1)
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .check("back", ctx -> bounds(ctx).equals(SceneSettings.DEFAULT.bounds()))
+                .server("an armor stand in the bounds, off their middle", sc -> sc.player()
+                        .level()
+                        .addFreshEntity(
+                                new ArmorStand(sc.player().level(), 8.5, SceneBackground.FLAT_SURFACE_Y + 1, 8.5)))
+                .waitUntil("here too", ctx -> stand() != null)
+                .step(
+                        "click it in the picture",
+                        ctx -> clickAt(ctx, stand().getBoundingBox().getCenter()))
+                .waitUntil("picked: no dots, the gizmo on it", SceneEditScenario::standPicked)
+                .step(
+                        "click the sky beside the bounds",
+                        ctx -> clickAt(
+                                ctx,
+                                new Vec3(
+                                        SceneSettings.DEFAULT.bounds().minX() - 12,
+                                        SceneSettings.DEFAULT.bounds().maxY() + 6,
+                                        0)))
+                .waitUntil("nothing picked: the handles back on the bounds", SceneEditScenario::boundsHandled)
+                .step(
+                        "pick it again",
+                        ctx -> clickAt(ctx, stand().getBoundingBox().getCenter()))
+                .waitUntil("picked again", SceneEditScenario::standPicked)
+                .step(
+                        "the scene's settings forward, as their tab does",
+                        ctx -> ESEditor.bringForward(session(ctx).view))
+                .waitUntil("Frame the Bounds shown", ctx -> frameButton(ctx) != null)
+                .step("press it, in the bounds' rows", ctx -> {
+                    var at = ElementBounds.of(frameButton(ctx));
+                    ctx.input().moveTo(at.centerX(), at.centerY());
+                    ctx.input().mouseDown(at.centerX(), at.centerY(), Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(at.centerX(), at.centerY(), Keys.MOUSE_LEFT);
+                })
+                .waitUntil("the handles back on the bounds again", SceneEditScenario::boundsHandled)
+                .step(
+                        "undo the armor stand",
+                        ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("gone", ctx -> stand() == null)
+                .step("Edit Mode off", ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
+                .check("off", ctx -> !EsUiTest.editor(ctx).gameView.isEditing());
 
         s.group("another background: the level made again, the scene carried over", g -> g.step(
                         "remember the level",
@@ -503,6 +643,153 @@ public class SceneEditScenario implements UIScenario {
     private static boolean historyNamed(TestContext ctx, String name) {
         var current = EsUiTest.editor(ctx).historyView.getCurrentHistory();
         return current != null && current.name().getString().contains(name);
+    }
+
+    /** A click where {@code point} of the level is in the Game view's picture. */
+    private static void clickAt(TestContext ctx, Vec3 point) {
+        float[] at = EsUiTest.editor(ctx).gameView.toScreenForTests(point);
+        ctx.require(point + " is on screen", at != null);
+        ctx.input().moveTo(at[0], at[1]);
+        ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+    }
+
+    private static boolean standPicked(TestContext ctx) {
+        return EsUiTest.editor(ctx).runtime.selectedEntity() == stand()
+                && EsUiTest.editor(ctx).gameView.dotForTests(0, true) == null
+                && EsUiTest.editor(ctx).gameView.gizmo().onBody();
+    }
+
+    private static boolean boundsHandled(TestContext ctx) {
+        return EsUiTest.editor(ctx).runtime.selectedRow() == null
+                && EsUiTest.editor(ctx).gameView.dotForTests(0, true) != null;
+    }
+
+    /** Frame the Bounds as drawn; null while it is not. */
+    @Nullable
+    private static UIElement frameButton(TestContext ctx) {
+        var found = ctx.query().select("#" + SceneView.ID + "_frame").list();
+        UIElement button = found.isEmpty() ? null : found.getFirst().element();
+        return button != null
+                        && button.isDisplayed()
+                        && ElementBounds.of(button).width() > 0
+                ? button
+                : null;
+    }
+
+    @Nullable
+    private static ArmorStand stand() {
+        for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+            if (entity instanceof ArmorStand stand && stand.isAlive()) {
+                return stand;
+            }
+        }
+        return null;
+    }
+
+    private static int undoCount(TestContext ctx) {
+        return EsUiTest.editor(ctx).historyView.getUndoStack().size();
+    }
+
+    private static BoundingBox bounds(TestContext ctx) {
+        return session(ctx).project.settings().bounds();
+    }
+
+    private static Direction axisDirection(int axis) {
+        return axis == 0 ? Direction.EAST : Direction.SOUTH;
+    }
+
+    /** The middle of the default bounds' far face across {@code axis}, X or Z, {@code blocks} further out. */
+    private static Vec3 farDot(int axis, int blocks) {
+        BoundingBox was = SceneSettings.DEFAULT.bounds();
+        Vec3 dot = axis == 0
+                ? new Vec3(was.maxX() + 1, (was.minY() + was.maxY() + 1) / 2.0, (was.minZ() + was.maxZ() + 1) / 2.0)
+                : new Vec3((was.minX() + was.maxX() + 1) / 2.0, (was.minY() + was.maxY() + 1) / 2.0, was.maxZ() + 1);
+        return dot.relative(axisDirection(axis), blocks);
+    }
+
+    /** The default bounds with their far face across {@code axis}, X or Z, {@code blocks} further out. */
+    private static BoundingBox grown(int axis, int blocks) {
+        BoundingBox was = SceneSettings.DEFAULT.bounds();
+        return new BoundingBox(
+                was.minX(),
+                was.minY(),
+                was.minZ(),
+                was.maxX() + (axis == 0 ? blocks : 0),
+                was.maxY(),
+                was.maxZ() + (axis == 2 ? blocks : 0));
+    }
+
+    /** X or Z, whichever's far dot moves further across the picture for six blocks: the camera looks along the other. */
+    private static int across(TestContext ctx) {
+        GameView view = EsUiTest.editor(ctx).gameView;
+        int pick = 0;
+        double longest = -1;
+        for (int axis : new int[] {0, 2}) {
+            float[] dot = view.dotForTests(axis, true);
+            float[] out = view.toScreenForTests(farDot(axis, 6));
+            double length = dot == null || out == null ? -1 : Math.hypot(out[0] - dot[0], out[1] - dot[1]);
+            if (length > longest) {
+                longest = length;
+                pick = axis;
+            }
+        }
+        return pick;
+    }
+
+    /**
+     * A drag in the Game view from {@code x0, y0} to {@code x1, y1} as {@code line} gives them, let go of there:
+     * {@code midway} asked before letting go, and with {@code cancel} the right button pressed first, as undoing a drag is.
+     */
+    private static void gizmoDrag(
+            ScenarioBuilder s,
+            String label,
+            Function<TestContext, float[]> line,
+            @Nullable String midwayLabel,
+            @Nullable Predicate<TestContext> midway,
+            boolean cancel) {
+        float[] at = new float[4];
+        s.step(label + " :aim", ctx -> {
+            System.arraycopy(line.apply(ctx), 0, at, 0, 4);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label + " :press", ctx -> ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT));
+        s.step(label + " :nudge", ctx -> ctx.input().dragTo(at[0] + 1, at[1] + 1, Keys.MOUSE_LEFT));
+        for (float t : new float[] {0.35f, 0.75f, 1f}) {
+            s.step(label + " :move " + t, ctx -> ctx.input()
+                    .dragTo(Mth.lerp(t, at[0], at[2]), Mth.lerp(t, at[1], at[3]), Keys.MOUSE_LEFT));
+        }
+        if (midway != null) {
+            s.check(label + " :" + midwayLabel, midway);
+        }
+        if (cancel) {
+            s.step(label + " :right button", ctx -> {
+                ctx.input().mouseDown(at[2], at[3], Keys.MOUSE_RIGHT);
+                ctx.input().mouseUp(at[2], at[3], Keys.MOUSE_RIGHT);
+            });
+        }
+        s.step(label + " :drop", ctx -> ctx.input().mouseUp(at[2], at[3], Keys.MOUSE_LEFT));
+    }
+
+    /** From the noted side's far dot to where it would be {@code blocks} further out. */
+    private static float[] dotTo(TestContext ctx, int blocks) {
+        int axis = ctx.get(AXIS);
+        float[] dot = EsUiTest.editor(ctx).gameView.dotForTests(axis, true);
+        float[] to = EsUiTest.editor(ctx).gameView.toScreenForTests(farDot(axis, blocks));
+        ctx.require("the dot, and " + blocks + " blocks from it, on screen", dot != null && to != null);
+        return new float[] {dot[0], dot[1], to[0], to[1]};
+    }
+
+    /** The default bounds a block thick across {@code axis}, X or Z, at their near face. */
+    private static BoundingBox thin(int axis) {
+        BoundingBox was = SceneSettings.DEFAULT.bounds();
+        return new BoundingBox(
+                was.minX(),
+                was.minY(),
+                was.minZ(),
+                axis == 0 ? was.minX() : was.maxX(),
+                was.maxY(),
+                axis == 2 ? was.minZ() : was.maxZ());
     }
 
     /** Beside the scenes' folder, not in it: a file no scene id names. */

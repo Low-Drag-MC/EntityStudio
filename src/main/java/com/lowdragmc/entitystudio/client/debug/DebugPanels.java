@@ -86,6 +86,11 @@ public final class DebugPanels {
         default boolean dropped(@Nullable DebugHierarchyNode row, UIEvent event) {
             return false;
         }
+
+        /** A body's row double-clicked: whether a camera was put on the body. */
+        default boolean frame(DebugHierarchyNode row) {
+            return false;
+        }
     }
 
     /**
@@ -142,8 +147,16 @@ public final class DebugPanels {
         hierarchy.setFlattenRoot(false);
         hierarchy.setNodeUISupplier(TreeList.iconTextTemplate(DebugPanels::iconOf, DebugPanels::labelOf));
         hierarchy.setClickToExpand(false);
+        // a body's row framed where the host can, as Unity's Hierarchy does, its fold left to the arrow;
         // other rows keep the tree's own double-click: fold or unfold
+        hierarchy.setDoubleClickToExpand(false);
         hierarchy.setOnDoubleClickNode(node -> {
+            if (node.kind() == DebugHierarchyNode.Kind.ENTITY && host.frame(node)) {
+                return;
+            }
+            if (node.isBranch()) {
+                hierarchy.toggleNodeExpanded(node);
+            }
             ESComponent component = node.kind() == DebugHierarchyNode.Kind.COMPONENT ? node.resolveComponent() : null;
             if (component != null && ComponentDebuggers.has(component)) {
                 open(node);
@@ -993,6 +1006,10 @@ public final class DebugPanels {
     /** Whether a row is on screen in the Hierarchy — drawn, not merely in the model. */
     public boolean showsRowForTests(DebugHierarchyNode node) {
         return hierarchy.getNodeUIs().containsKey(node);
+    }
+
+    public boolean isUnfoldedForTests(DebugHierarchyNode node) {
+        return hierarchy.isNodeExpanded(node);
     }
 
     /** A drawn row of the Hierarchy — what a test double-clicks; null when it is not drawn. */

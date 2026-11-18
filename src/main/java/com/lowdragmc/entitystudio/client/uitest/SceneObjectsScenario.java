@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.client.simulation.GameFrame;
+import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
@@ -65,6 +67,8 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String PIG = "es.scene_objects.pig";
     private static final String PIG_X = "es.scene_objects.pig_x";
     private static final String ENTRIES = "es.scene_objects.entries";
+    private static final String UNFOLDED = "es.scene_objects.unfolded";
+    private static final String CAMERA = "es.scene_objects.camera";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -216,6 +220,57 @@ public class SceneObjectsScenario implements UIScenario {
                 .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .waitUntil("back where it stood", ctx -> Math.abs(serverX() - ctx.<Double>get(PIG_X)) < 1e-6));
 
+        s.group("a body's row double-clicked in Runtime: the Game view's camera onto it, its fold left", g -> g.step(
+                        "Edit Mode off, the Runtime pane forward", ctx -> {
+                            GameView view = EsUiTest.editor(ctx).gameView;
+                            if (view.isEditing()) {
+                                view.toggleEditMode();
+                            }
+                            ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView);
+                        })
+                .waitUntil(
+                        "the row of the body wearing the lamp drawn: a row that folds, the lamp under it",
+                        ctx -> bodyRow(ctx) != null
+                                && bodyRow(ctx).isDisplayed()
+                                && bodyNode(ctx).isBranch())
+                .step("note its fold, and where the camera is", ctx -> {
+                    ctx.put(UNFOLDED, EsUiTest.editor(ctx).runtime.isUnfoldedForTests(bodyNode(ctx)));
+                    ctx.put(CAMERA, ctx.mc().gameRenderer.getMainCamera().getPosition());
+                })
+                .step("double-click it", ctx -> {
+                    var row = ElementBounds.of(bodyRow(ctx));
+                    for (int i = 0; i < 2; i++) {
+                        ctx.input().moveTo(row.centerX(), row.centerY());
+                        ctx.input().mouseDown(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
+                        ctx.input().mouseUp(row.centerX(), row.centerY(), Keys.MOUSE_LEFT);
+                    }
+                })
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "Edit Mode on, the camera come to rest on it",
+                        ctx -> EsUiTest.editor(ctx).gameView.isEditing()
+                                && FreeCamera.active()
+                                && !FreeCamera.gliding())
+                .check("moved from where it was", ctx -> FreeCamera.position().distanceTo(ctx.get(CAMERA)) > 1)
+                .check("three blocks from it, as F puts it", ctx -> {
+                    double from = FreeCamera.position()
+                            .distanceTo(carrying(ctx).getBoundingBox().getCenter());
+                    return from > 2.5 && from < 3.5;
+                })
+                .check("and it in the middle of the picture", ctx -> {
+                    double[] at = GameSelection.toPicture(
+                            carrying(ctx).getBoundingBox().getCenter());
+                    return at != null && Math.abs(at[0] - 0.5) < 0.05 && Math.abs(at[1] - 0.5) < 0.05;
+                })
+                .check(
+                        "its fold as it was",
+                        ctx -> EsUiTest.editor(ctx).runtime.isUnfoldedForTests(bodyNode(ctx))
+                                == ctx.<Boolean>get(UNFOLDED))
+                .settleMs(200)
+                .screenshot("04_framed")
+                .step("Edit Mode off", ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
+                .check("off", ctx -> !EsUiTest.editor(ctx).gameView.isEditing()));
+
         s.group("saved, closed, opened again: still there", g -> g.step("save it as a scene file", ctx -> {
                     try {
                         ESSceneProject.TYPE.saveProjectToFile(
@@ -341,6 +396,17 @@ public class SceneObjectsScenario implements UIScenario {
                 new Vec3(ctx.<Double>get(PIG_X) + blocks, there.getY(), there.getZ()),
                 there.getYRot(),
                 there.getXRot());
+    }
+
+    /** The Runtime row of the body wearing the lamp. */
+    private static DebugHierarchyNode bodyNode(TestContext ctx) {
+        Entity body = carrying(ctx);
+        return DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING).entity(body == null ? -1 : body.getId());
+    }
+
+    @Nullable
+    private static UIElement bodyRow(TestContext ctx) {
+        return EsUiTest.editor(ctx).runtime.rowForTests(bodyNode(ctx));
     }
 
     private static boolean samePig(TestContext ctx) {

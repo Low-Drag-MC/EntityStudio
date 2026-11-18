@@ -180,6 +180,13 @@ public class ESEditor extends Editor {
                             .toList());
             return true;
         }
+
+        /** The Game view's camera onto it, as F does. */
+        @Override
+        public boolean frame(DebugHierarchyNode row) {
+            Entity body = row.resolveEntity();
+            return body != null && gameView.frame(body);
+        }
     });
     /** The Runtime pane has the Inspector: given back to the document's selection when the simulation ends. */
     private boolean inspectorOnRunning;
@@ -885,11 +892,21 @@ public class ESEditor extends Editor {
         super.initMenus();
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
         fileMenu.addProjectProvider(ESSceneProject.TYPE);
-        // a scene too that starts as a copy of the world the player stands in (doc 65 §10.10)
-        fileMenu.registerNewMenuCreator((tab, menu) -> menu.leaf(
-                ESSceneProject.TYPE.getIcon(),
-                "es.scene.new_from_world",
-                () -> loadProject(ESSceneProject.fromWorld(), null)));
+        // a scene starts empty or as a copy of the world the player stands in (doc 65 §10.10): its entry a
+        // branch, in its place beside the prefab's — the separator before what creators add goes, nothing else
+        // being added
+        fileMenu.registerNewMenuCreator((tab, menu) -> {
+            menu.remove(ESSceneProject.TYPE.name);
+            menu.remove(TreeBuilder.Menu.CROSS_LINE);
+            menu.branch(ESSceneProject.TYPE.getIcon(), ESSceneProject.TYPE.name, scene -> scene.leaf(
+                            ESSceneProject.TYPE.getIcon(),
+                            "es.scene.new.empty",
+                            () -> loadProject(ESSceneProject.TYPE.newEmptyProject(), null))
+                    .leaf(
+                            ESSceneProject.TYPE.getIcon(),
+                            "es.scene.new.from_world",
+                            () -> loadProject(ESSceneProject.fromWorld(), null)));
+        });
         // no Import menu: importing is resource management, from the Resources panel (a create menu, or a model file
         // dropped on a panel, opens the import dialog), which either keeps the file as a source (copied into sources/,
         // parsed into a read-only cache/<uuid>/) or writes that kind as separate editable assets where the panel looks
