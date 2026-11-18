@@ -43,7 +43,6 @@ public final class SequenceRowTypes {
 
     private SequenceRowTypes() {}
 
-    private static final String SMOOTH = "smooth";
     private static final String WHEN_FINISHED = "whenFinished";
     private static final String VALUE = "value";
     private static final List<String> KEEP_OR_RESTORE = List.of(WhenFinished.KEEP.name(), WhenFinished.RESTORE.name());
@@ -61,30 +60,60 @@ public final class SequenceRowTypes {
         return new ArrayList<>(times);
     }
 
-    /** Whether a curve is eased through its keys: the one choice of shape the editor offers, for the whole row. */
-    private static boolean isSmooth(RichCurve... curves) {
+    /** How a key goes on to the next: each key's own. */
+    static final String SHAPE = "shape";
+
+    static final String LINEAR = RichCurveInterpMode.LINEAR.name();
+    static final String STEP = RichCurveInterpMode.CONSTANT.name();
+    static final String SMOOTH = RichCurveInterpMode.CUBIC.name();
+
+    private static final Field SHAPE_FIELD = Field.choice(SHAPE, LINEAR, List.of(LINEAR, STEP, SMOOTH));
+
+    /** How {@code key} goes on to the next, as a point says it: straight, held, or eased. */
+    private static String shapeOf(RichCurveKey key) {
+        return switch (key.interpMode) {
+            case LINEAR -> LINEAR;
+            case CONSTANT -> STEP;
+            default -> SMOOTH;
+        };
+    }
+
+    /** The shape of whichever of {@code curves} has a key at {@code time}; straight when none has. */
+    private static String shapeAt(float time, RichCurve... curves) {
         for (RichCurve curve : curves) {
             for (RichCurveKey key : curve.keys()) {
-                if (key.interpMode == RichCurveInterpMode.CUBIC) {
-                    return true;
+                if (key.time == time) {
+                    return shapeOf(key);
                 }
             }
         }
-        return false;
+        return LINEAR;
     }
 
-    /** A curve through one number of every point of a row. */
-    private static RichCurve curve(Row row, String key, boolean smooth) {
+    /**
+     * A curve through one number of every point of a row, each key shaped as its point says. The eased keys' tangents
+     * are worked out from their neighbours, as a curve keyed in code and told to be smooth has them.
+     */
+    private static RichCurve curve(Row row, String key) {
         RichCurve curve = new RichCurve();
         // Each point a key of its own, in the row's order: two at one moment are a jump, which merging would lose
         // and adding one at a time would turn round (a key added at a moment goes before the one already there).
         List<RichCurveKey> keys = new ArrayList<>();
+        boolean eased = false;
         for (Point point : row.points) {
-            keys.add(new RichCurveKey(point.time, point.number(key)));
+            RichCurveKey made = new RichCurveKey(point.time, point.number(key));
+            String shape = point.text(SHAPE);
+            if (STEP.equals(shape)) {
+                made.interpMode = RichCurveInterpMode.CONSTANT;
+            } else if (SMOOTH.equals(shape)) {
+                made.interpMode = RichCurveInterpMode.CUBIC;
+                eased = true;
+            }
+            keys.add(made);
         }
         curve.loadKeys(keys);
-        if (smooth) {
-            TransformTrack.smooth(curve);
+        if (eased) {
+            curve.autoSetTangents();
         }
         return curve;
     }
@@ -115,7 +144,12 @@ public final class SequenceRowTypes {
 
         @Override
         public List<Field> values() {
-            return List.of(Field.number(VALUE, initial));
+            return List.of(Field.number(VALUE, initial), SHAPE_FIELD);
+        }
+
+        @Override
+        public String labelOf(Row row, Point point) {
+            return trim(point.number(VALUE));
         }
 
         @Override
@@ -134,6 +168,7 @@ public final class SequenceRowTypes {
             for (RichCurveKey key : curve.keys()) {
                 Point point = new Point(key.time);
                 point.values.put(VALUE, key.value);
+                point.values.put(SHAPE, shapeOf(key));
                 row.points.add(point);
             }
             return row;
@@ -146,7 +181,7 @@ public final class SequenceRowTypes {
     public static final SequenceRowType POSITION = new SequenceRowType("position", Where.CHANNEL) {
         @Override
         public List<Field> values() {
-            return List.of(Field.number("x", 0f), Field.number("y", 0f), Field.number("z", 0f));
+            return List.of(Field.number("x", 0f), Field.number("y", 0f), Field.number("z", 0f), SHAPE_FIELD);
         }
 
         @Override
@@ -164,7 +199,7 @@ public final class SequenceRowTypes {
     public static final SequenceRowType FACING = new SequenceRowType("facing", Where.CHANNEL) {
         @Override
         public List<Field> values() {
-            return List.of(Field.number("yaw", 0f), Field.number("pitch", 0f, -90f, 90f));
+            return List.of(Field.number("yaw", 0f), Field.number("pitch", 0f, -90f, 90f), SHAPE_FIELD);
         }
 
         @Override
@@ -183,8 +218,7 @@ public final class SequenceRowTypes {
     public static final SequenceRowType TRANSFORM = new SequenceRowType("transform", Where.SLOT) {
         @Override
         public List<Field> settings() {
-            return List.of(
-                    Field.flag(SMOOTH, true), Field.choice(WHEN_FINISHED, WhenFinished.KEEP.name(), KEEP_OR_RESTORE));
+            return List.of(Field.choice(WHEN_FINISHED, WhenFinished.KEEP.name(), KEEP_OR_RESTORE));
         }
 
         @Override
@@ -199,22 +233,20 @@ public final class SequenceRowTypes {
             }
             Row row = blank();
             VectorCurve at = transform.position();
-            row.settings.put(
-                    SMOOTH,
-                    isSmooth(at.x, at.y, at.z, transform.yaw(), transform.pitch(), transform.roll())
-                            || !transform.hasPosition() && !transform.hasRotation());
             row.settings.put(WHEN_FINISHED, transform.whenFinished().name());
             for (float time : times(at.x, at.y, at.z)) {
                 Point point = new Point(time);
                 point.values.put("x", at.x.eval(time, 0f));
                 point.values.put("y", at.y.eval(time, 0f));
                 point.values.put("z", at.z.eval(time, 0f));
+                point.values.put(SHAPE, shapeAt(time, at.x, at.y, at.z));
                 row.children.get(0).points.add(point);
             }
             for (float time : times(transform.yaw(), transform.pitch())) {
                 Point point = new Point(time);
                 point.values.put("yaw", transform.yaw().eval(time, 0f));
                 point.values.put("pitch", transform.pitch().eval(time, 0f));
+                point.values.put(SHAPE, shapeAt(time, transform.yaw(), transform.pitch()));
                 row.children.get(1).points.add(point);
             }
             row.children.set(2, ROLL.of(transform.roll(), ""));
@@ -223,18 +255,17 @@ public final class SequenceRowTypes {
 
         @Override
         public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
-            boolean smooth = row.flag(SMOOTH);
             Row at = row.children.get(0);
             Row facing = row.children.get(1);
             VectorCurve position = new VectorCurve();
-            position.x.set(curve(at, "x", smooth));
-            position.y.set(curve(at, "y", smooth));
-            position.z.set(curve(at, "z", smooth));
+            position.x.set(curve(at, "x"));
+            position.y.set(curve(at, "y"));
+            position.z.set(curve(at, "z"));
             return new TransformTrack(
                     position,
-                    curve(facing, "yaw", smooth),
-                    curve(facing, "pitch", smooth),
-                    curve(row.children.get(2), VALUE, smooth),
+                    curve(facing, "yaw"),
+                    curve(facing, "pitch"),
+                    curve(row.children.get(2), VALUE),
                     whenFinished(row));
         }
     };
@@ -256,13 +287,12 @@ public final class SequenceRowTypes {
             return List.of(
                     Field.text("component", "camera"),
                     Field.text("property", "fieldOfView"),
-                    Field.flag(SMOOTH, false),
                     Field.choice(WHEN_FINISHED, WhenFinished.RESTORE.name(), KEEP_OR_RESTORE));
         }
 
         @Override
         public List<Field> values() {
-            return List.of(Field.number(VALUE, 0f));
+            return List.of(Field.number(VALUE, 0f), SHAPE_FIELD);
         }
 
         @Override
@@ -278,11 +308,11 @@ public final class SequenceRowTypes {
             Row row = new Row(this);
             row.settings.put("component", property.component());
             row.settings.put("property", property.property());
-            row.settings.put(SMOOTH, isSmooth(property.curve()));
             row.settings.put(WHEN_FINISHED, property.whenFinished().name());
             for (RichCurveKey key : property.curve().keys()) {
                 Point point = new Point(key.time);
                 point.values.put(VALUE, key.value);
+                point.values.put(SHAPE, shapeOf(key));
                 row.points.add(point);
             }
             return row;
@@ -290,11 +320,7 @@ public final class SequenceRowTypes {
 
         @Override
         public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
-            return new PropertyTrack(
-                    row.text("component"),
-                    row.text("property"),
-                    curve(row, VALUE, row.flag(SMOOTH)),
-                    whenFinished(row));
+            return new PropertyTrack(row.text("component"), row.text("property"), curve(row, VALUE), whenFinished(row));
         }
     };
 
@@ -727,7 +753,7 @@ public final class SequenceRowTypes {
 
         @Override
         public List<Field> values() {
-            return List.of(Field.number("amount", 0f, 0f, 1f));
+            return List.of(Field.number("amount", 0f, 0f, 1f), SHAPE_FIELD);
         }
 
         @Override
@@ -745,6 +771,7 @@ public final class SequenceRowTypes {
             for (RichCurveKey key : fade.amount().keys()) {
                 Point point = new Point(key.time);
                 point.values.put("amount", key.value);
+                point.values.put(SHAPE, shapeOf(key));
                 row.points.add(point);
             }
             return row;
@@ -752,7 +779,7 @@ public final class SequenceRowTypes {
 
         @Override
         public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
-            return new FadeTrack(curve(row, "amount", false), (int) row.number("color") & 0xFFFFFF);
+            return new FadeTrack(curve(row, "amount"), (int) row.number("color") & 0xFFFFFF);
         }
     };
 
@@ -841,9 +868,9 @@ public final class SequenceRowTypes {
             Map<String, RichCurve> params = new TreeMap<>();
             for (Row child : row.children) {
                 if (child.type == WEIGHT) {
-                    weight = curve(child, VALUE, false);
+                    weight = curve(child, VALUE);
                 } else if (!child.label.isBlank()) {
-                    params.put(child.label, curve(child, VALUE, false));
+                    params.put(child.label, curve(child, VALUE));
                 }
             }
             return new PostEffectTrack(row.text("effect"), weight, params);

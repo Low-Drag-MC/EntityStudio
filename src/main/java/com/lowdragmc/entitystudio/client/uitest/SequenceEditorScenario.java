@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceHeaderEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowTypes;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceTracks;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
@@ -262,6 +263,59 @@ public class SequenceEditorScenario implements UIScenario {
                             "⭐ and stops at the end when the game does",
                             ctx -> !view(ctx).state().isPlaying()
                                     && view(ctx).state().playhead() >= SequenceDemo.DURATION + 2f - 1e-3f);
+        });
+
+        s.group("a camera is keyed from where the author stands", g -> {
+            g.step("back to a moment inside the shot", ctx -> view(ctx).state().setPlayhead(1.0f));
+            g.timeoutMs(20_000).waitUntil("shown again, held there, through the sequence's camera", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && Math.abs(shown.time() - 1.0f) < 1e-3f && SequenceEye.isHeld();
+            });
+            g.step("take the view back", ctx -> view(ctx).preview().setFreeView(true));
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ the sequence still shows, and the view is the player's own",
+                            ctx -> shown(ctx) != null
+                                    && !SequenceEye.isHeld()
+                                    && ctx.mc().getCameraEntity() == ctx.mc().player);
+            g.step("key the camera's slot here, with the button its header has", ctx -> {
+                SequenceDocument.Slot camera = view(ctx).state().document.slot(SequenceDemo.CAMERA);
+                SequenceHeaderEditor.keyFromView(view(ctx).timeline(), camera);
+            });
+            g.check("⭐ its position has a key at the playhead that is where the player's eyes are", ctx -> {
+                SequenceDocument.Row position = view(ctx).state().document.slot(SequenceDemo.CAMERA).rows.stream()
+                        .filter(row -> row.type == SequenceRowTypes.TRANSFORM)
+                        .findFirst()
+                        .orElseThrow()
+                        .children
+                        .get(0);
+                SequencePlayer shown = shown(ctx);
+                for (SequenceDocument.Point point : position.points) {
+                    if (Math.abs(point.time - 1.0f) < 1e-3f && shown != null) {
+                        var keyed = shown.origin().toLevel(point.number("x"), point.number("y"), point.number("z"));
+                        double off = keyed.distanceTo(ctx.mc().player.getEyePosition());
+                        ctx.log("keyed " + off + " from the player's eyes");
+                        return off < 0.01;
+                    }
+                }
+                return false;
+            });
+            g.step("and back to the shots", ctx -> view(ctx).preview().setFreeView(false));
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ the sequence is shown again as keyed, through its camera — which is now at the player's eyes",
+                            ctx -> {
+                                SequencePlayer shown = shown(ctx);
+                                return shown != null
+                                        && SequenceEye.isHeld()
+                                        && ctx.mc()
+                                                        .gameRenderer
+                                                        .getMainCamera()
+                                                        .getPosition()
+                                                        .distanceTo(
+                                                                ctx.mc().player.getEyePosition())
+                                                < 0.05;
+                            });
             g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
             g.timeoutMs(20_000)
                     .waitUntil("nothing is shown any more", ctx -> shown(ctx) == null && !SequenceEye.isHeld());

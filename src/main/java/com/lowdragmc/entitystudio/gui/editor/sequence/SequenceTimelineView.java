@@ -16,10 +16,17 @@ import org.jetbrains.annotations.Nullable;
 public class SequenceTimelineView extends TimelineView {
 
     private final SequenceEditorState sequenceState;
+    private final SequenceEditorView view;
 
     public SequenceTimelineView(SequenceEditorState state, SequenceEditorView view) {
         super(state, view, "es_sequence");
         this.sequenceState = state;
+        this.view = view;
+    }
+
+    /** What shows the sequence in the level: a row that keys from where the author stands asks it where that is. */
+    public SequenceEditorPreview preview() {
+        return view.preview();
     }
 
     @Override

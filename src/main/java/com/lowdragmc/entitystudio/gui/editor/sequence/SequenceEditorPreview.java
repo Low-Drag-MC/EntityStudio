@@ -1,12 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The sequence editor's preview: the game itself. Switched on, the sequence being edited is played by the server in
@@ -89,7 +93,49 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         sentVersion = -1;
         if (active == this) {
             active = null;
+            SequenceEye.setSuspended(false);
         }
+    }
+
+    /**
+     * Whether the preview's shots leave the player their own view: the sequence still plays in front of them, and
+     * they walk about it and look at it from wherever a camera might go.
+     */
+    public boolean isFreeView() {
+        return on && SequenceEye.isSuspended();
+    }
+
+    public void setFreeView(boolean free) {
+        if (on) {
+            SequenceEye.setSuspended(free);
+        }
+    }
+
+    /**
+     * Keys {@code slot} where this client's player is and looks, at the playhead: a camera or a light at their eyes,
+     * a body at their feet, measured from where the preview is laid out. Nothing with no preview showing — there is
+     * then nowhere to measure from.
+     *
+     * @return whether anything was keyed
+     */
+    public boolean keyFromView(SequenceDocument.Slot slot) {
+        SequencePlayer playback = playback();
+        var player = Minecraft.getInstance().player;
+        if (playback == null || player == null) {
+            return false;
+        }
+        SequenceOrigin origin = playback.origin();
+        boolean eyes = slot.kind.isBuiltIn();
+        Vector3f at = origin.fromLevel(eyes ? player.getEyePosition() : player.position());
+        state.document.keyTransform(
+                slot,
+                state.playhead(),
+                at.x,
+                at.y,
+                at.z,
+                Mth.wrapDegrees(player.getYRot() - origin.yaw()),
+                eyes ? player.getXRot() : 0f);
+        return true;
     }
 
     private void show(boolean playing) {

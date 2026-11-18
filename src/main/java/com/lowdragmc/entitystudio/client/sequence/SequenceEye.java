@@ -132,7 +132,7 @@ public final class SequenceEye {
         }
         Source all = weight >= 1f ? to : weight <= 0f ? from : null;
         boolean blended = weight > 0f && weight < 1f && (from != null || to != null);
-        if (!blended && all == null) {
+        if (suspended || !blended && all == null) {
             // the game's camera, wholly
             release(by);
             return;
@@ -204,7 +204,25 @@ public final class SequenceEye {
     private static ControllerComponent locked;
 
     /** Whether this client's player is not to play just now: a shot has their view, or a sequence has their body. */
+    /**
+     * The shots are not to take this client's view for now: its player looks through their own eyes and walks about
+     * the sequence as it plays, held or going. For whoever is making the sequence — the editor's preview, to find where
+     * a camera should stand — and for nothing a game does.
+     */
+    private static boolean suspended;
+
+    public static void setSuspended(boolean value) {
+        suspended = value;
+    }
+
+    public static boolean isSuspended() {
+        return suspended;
+    }
+
     private static boolean playerHeld() {
+        if (suspended) {
+            return false;
+        }
         if (isHeld()) {
             return true;
         }

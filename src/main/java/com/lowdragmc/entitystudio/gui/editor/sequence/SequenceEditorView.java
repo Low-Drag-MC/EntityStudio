@@ -156,6 +156,16 @@ public class SequenceEditorView extends View implements TimelineHost {
                 e -> show.setText(preview.isOn() ? "es.sequence.preview.on" : "es.sequence.preview.off"));
         show.setText("es.sequence.preview.off");
 
+        // only while the preview shows: the author's own view of the sequence, to walk about it and key from
+        Button free = new Button();
+        free.setOnClick(e -> preview.setFreeView(!preview.isFreeView())).setId("es_sequence_free_view");
+        free.style(style -> style.tooltips(Component.translatable("es.sequence.free_view.tips")));
+        free.setText("es.sequence.free_view.off");
+        row.addEventListener(UIEvents.TICK, e -> {
+            free.setActive(preview.isOn());
+            free.setText(preview.isFreeView() ? "es.sequence.free_view.on" : "es.sequence.free_view.off");
+        });
+
         Label status = new Label();
         status.setId("es_sequence_status");
         status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
@@ -168,7 +178,7 @@ public class SequenceEditorView extends View implements TimelineHost {
                 style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                         .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
-        row.addChildren(save, addSlot, show, status);
+        row.addChildren(save, addSlot, show, free, status);
         return row;
     }
 

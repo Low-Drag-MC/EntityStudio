@@ -37,6 +37,21 @@ public record SequenceOrigin(Vec3 position, Quaternionfc rotation) {
         return position.add(turned.x, turned.y, turned.z);
     }
 
+    /**
+     * A point of the level, as the sequence measures it: the other way of {@link #toLevel(float, float, float)}. What
+     * an editor keys something at from where it stands in the level.
+     */
+    public Vector3f fromLevel(Vec3 point) {
+        Vec3 from = point.subtract(position);
+        return new Quaternionf(rotation).conjugate().transform(new Vector3f((float) from.x, (float) from.y, (float)
+                from.z));
+    }
+
+    /** The way the origin faces, in degrees as an entity's: what a yaw of the sequence is measured from. */
+    public float yaw() {
+        return Orientation.yawPitchRollOf(new Quaternionf(rotation), new Vector3f()).x;
+    }
+
     /** A facing of the sequence, in the level. */
     public Quaternionf toLevel(Quaternionfc local, Quaternionf dest) {
         return rotation.mul(local, dest);

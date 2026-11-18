@@ -363,6 +363,45 @@ public final class SequenceDocument implements TimelineDocument {
         return true;
     }
 
+    /**
+     * Keys where a slot stands and which way it faces at {@code time}: on its transform track, which it is given
+     * when it has none; over the key already at that moment, when there is one. What "put it here" writes — the
+     * numbers are the sequence's own, measured from its origin.
+     */
+    public void keyTransform(Slot slot, float time, float x, float y, float z, float yaw, float pitch) {
+        Row transform = null;
+        for (Row row : slot.rows) {
+            if (row.type == SequenceRowTypes.TRANSFORM) {
+                transform = row;
+            }
+        }
+        if (transform == null) {
+            transform = SequenceRowTypes.create(SequenceRowTypes.TRANSFORM);
+            slot.rows.add(0, transform);
+            adopt(transform);
+        }
+        Point at = keyAt(transform.children.get(0), time);
+        at.values.put("x", x);
+        at.values.put("y", y);
+        at.values.put("z", z);
+        Point facing = keyAt(transform.children.get(1), time);
+        facing.values.put("yaw", yaw);
+        facing.values.put("pitch", Math.max(-90f, Math.min(90f, pitch)));
+        version++;
+    }
+
+    /** The key of {@code row} at {@code time}, made when there is none within a thousandth of a second. */
+    private static Point keyAt(Row row, float time) {
+        for (Point point : row.points) {
+            if (Math.abs(point.time - time) < 1e-3f) {
+                return point;
+            }
+        }
+        Point point = new Point(time);
+        row.add(point);
+        return point;
+    }
+
     /** The rows a row is one of: its slot's, or the sequence's own. Null for a channel, which is its track's. */
     @Nullable
     public List<Row> siblingsOf(Row row) {

@@ -74,6 +74,19 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         l.height(11);
                     });
             add.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.add_track")));
+            if (slot != null) {
+                // "put it here": where the author stands in the level, keyed at the playhead
+                Button key = new Button();
+                key.setText("K")
+                        .setOnClick(e -> keyFromView(ctx, slot))
+                        .setId(ctx.idPrefix() + "_key_" + ClipTimelineContext.safeKey(track))
+                        .layout(l -> {
+                            l.width(11);
+                            l.height(11);
+                        });
+                key.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.key_from_view")));
+                row.addChild(key);
+            }
             row.addChild(add);
         }
         return row;
@@ -91,6 +104,18 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         lane.setOverflowVisible(false);
         lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
         return lane;
+    }
+
+    /**
+     * Keys the slot where the author is and looks in the level, at the playhead, as one step of History. Needs the
+     * preview showing: where it is laid out is what the place is measured from.
+     */
+    public static void keyFromView(ClipTimelineContext ctx, Slot slot) {
+        if (!(ctx instanceof SequenceTimelineView timeline)) {
+            return;
+        }
+        SequenceEditorPreview preview = timeline.preview();
+        SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.key_from_view", () -> preview.keyFromView(slot));
     }
 
     /** The kinds of track that may be added under this header. */

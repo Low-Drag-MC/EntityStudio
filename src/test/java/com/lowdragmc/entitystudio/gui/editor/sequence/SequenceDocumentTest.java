@@ -179,7 +179,66 @@ class SequenceDocumentTest {
         assertEquals(SequenceRowTypes.TRANSFORM, transform.type);
         assertEquals(3, transform.children.size(), "position, facing, roll");
         assertEquals(2, transform.children.get(0).points.size());
-        assertTrue(transform.flag("smooth"));
+        assertEquals(
+                SequenceRowTypes.SMOOTH,
+                transform.children.get(0).points.get(0).text(SequenceRowTypes.SHAPE),
+                "a curve keyed smooth in code is smooth keys here");
+    }
+
+    @Test
+    void eachKeySaysHowItGoesOnToTheNext() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Row property = null;
+        for (Row row : document.slot("wide").rows) {
+            if (row.type == SequenceRowTypes.PROPERTY) {
+                property = row;
+            }
+        }
+        assertNotNull(property);
+        // 70 at 0 s, 40 at 2 s: held at 70 until the second key, where it steps
+        property.points.get(0).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.STEP);
+        property.points.get(1).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.LINEAR);
+        Point third = property.type.newPoint(property, 3f);
+        third.values.put("value", 50f);
+        property.add(third);
+        document.touch();
+        PropertyTrack track = null;
+        for (SequenceTrack each : document.toSequence().binding("wide").tracks()) {
+            if (each instanceof PropertyTrack found) {
+                track = found;
+            }
+        }
+        assertNotNull(track);
+        assertEquals(70f, track.curve().eval(1.9f), 1e-5f, "⭐ a step holds its value up to the next key");
+        assertEquals(40f, track.curve().eval(2f), 1e-5f);
+        assertEquals(45f, track.curve().eval(2.5f), 1e-5f, "and a straight key goes straight on");
+        // taken apart again, each key is the shape it was given
+        Row again = (Row) SequenceRowTypes.PROPERTY.fromTrack(track);
+        assertEquals(SequenceRowTypes.STEP, again.points.get(0).text(SequenceRowTypes.SHAPE));
+        assertEquals(SequenceRowTypes.LINEAR, again.points.get(1).text(SequenceRowTypes.SHAPE));
+    }
+
+    @Test
+    void aSlotKeyedWhereItIsPutHasATransformWithThatKey() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Slot light = document.slot("key");
+        assertTrue(light.rows.stream().noneMatch(row -> row.type == SequenceRowTypes.TRANSFORM));
+        document.keyTransform(light, 1f, 2f, 3f, 4f, 45f, 120f);
+        Row transform = light.rows.get(0);
+        assertEquals(SequenceRowTypes.TRANSFORM, transform.type, "given a transform track, first of its tracks");
+        Point at = transform.children.get(0).points.get(0);
+        assertEquals(1f, at.time);
+        assertEquals(3f, at.number("y"));
+        assertEquals(
+                90f, transform.children.get(1).points.get(0).number("pitch"), "a pitch is kept within straight up");
+        // and again at the same moment: the key is moved, not doubled
+        document.keyTransform(light, 1f, 5f, 3f, 4f, 45f, 0f);
+        assertEquals(1, transform.children.get(0).points.size());
+        assertEquals(5f, transform.children.get(0).points.get(0).number("x"));
+        TransformTrack made =
+                (TransformTrack) document.toSequence().binding("key").tracks().get(0);
+        assertEquals(5f, made.position().x.eval(1f), 1e-5f);
+        assertEquals(45f, made.yaw().eval(1f), 1e-5f);
     }
 
     @Test
