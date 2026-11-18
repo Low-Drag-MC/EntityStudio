@@ -24,6 +24,7 @@ import net.minecraft.world.entity.Entity;
  *   <li>{@code play <sequence> [targets]} — the targets fill its roles in the order the sequence lists them; laid out
  *       from the first target, or from whoever ran the command; watched by the player who ran it</li>
  *   <li>{@code demo [targets] [attackerAnimation] [victimAnimation]} — {@link SequenceDemo}</li>
+ *   <li>{@code clip} — {@link SequenceDemo#clip}: a camera move laid over the player's own camera</li>
  *   <li>{@code pause}, {@code resume}, {@code seek <seconds>}, {@code rate <rate>}, {@code stop} — everything playing
  *       in the level</li>
  * </ul>
@@ -58,6 +59,14 @@ public final class SequenceCommands {
                                                         ordered(EntityArgument.getEntities(context, "targets")),
                                                         StringArgumentType.getString(context, "attackerAnimation"),
                                                         StringArgumentType.getString(context, "victimAnimation")))))))
+                .then(Commands.literal("clip").executes(context -> {
+                    ServerPlayer player = context.getSource().getPlayerOrException();
+                    if (SequenceDemo.playClip(player) == null) {
+                        context.getSource().sendFailure(Component.literal("the clip could not be played here"));
+                        return 0;
+                    }
+                    return 1;
+                }))
                 .then(Commands.literal("pause").executes(context -> each(context, "paused", SequencePlayer::pause)))
                 .then(Commands.literal("resume").executes(context -> each(context, "resumed", SequencePlayer::resume)))
                 .then(Commands.literal("stop").executes(context -> each(context, "stopped", SequencePlayer::stop)))

@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -142,6 +145,22 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
+        /** Camera shakes at moments of the sequence, for its viewers. */
+        public Builder shake(Consumer<ShakeTrack.Builder> shakes) {
+            ShakeTrack.Builder builder = new ShakeTrack.Builder();
+            shakes.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /** The viewers' screen covered by a colour, keyed from 0 (not at all) to 1 (wholly). */
+        public Builder fade(Consumer<FadeTrack.Builder> keys) {
+            FadeTrack.Builder builder = new FadeTrack.Builder();
+            keys.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
         /** Something said at a moment, to whoever listens to the playback ({@code SequencePlayback.onEvent}). */
         public Builder event(float time, String name) {
             tracks.event(time, name, null);
@@ -204,6 +223,26 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             PropertyTrack.Builder builder = new PropertyTrack.Builder(component, property);
             keys.accept(builder);
             tracks.add(builder.build());
+            return this;
+        }
+
+        /**
+         * Kept turned towards the binding named {@code target}, wherever its transform track takes it: a camera
+         * holding a body in its picture.
+         */
+        public BindingBuilder lookAt(String target) {
+            tracks.add(LookAtTrack.at(target));
+            return this;
+        }
+
+        /**
+         * The same, at one object of it.
+         *
+         * @param object a name or a path of names in the target's prefab; empty for its eyes
+         * @param height blocks above that point
+         */
+        public BindingBuilder lookAt(String target, String object, float height) {
+            tracks.add(LookAtTrack.at(target, object, height));
             return this;
         }
 

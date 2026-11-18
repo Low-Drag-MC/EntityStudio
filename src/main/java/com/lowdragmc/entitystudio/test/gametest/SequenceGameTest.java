@@ -9,9 +9,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montage
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
@@ -82,6 +84,22 @@ public final class SequenceGameTest {
                                         .withRate(1.5f)
                                         .withBlend(0f, 0.4f))))
                 .track(new EventTrack(List.of(new EventTrack.Key(2f, "spark", new CompoundTag())), true))
+                .camera("wide", tracks -> tracks.lookAt("actor", "body/head", 0.25f))
+                .cameraCut(shots -> shots.shot("wide", 0f, 2f)
+                        .blendIn(0.5f)
+                        .blend(AlphaBlendOption.EXP_OUT)
+                        .additive("ghost", 2f, 3f)
+                        .blendOut(0.25f)
+                        .keepHud())
+                .shake(shakes -> shakes.shake(
+                        1f,
+                        2f,
+                        CameraShake.builder()
+                                .pattern(CameraShake.Pattern.WAVE)
+                                .fov(3f)
+                                .build(),
+                        0.5f))
+                .fade(keys -> keys.key(0f, 1f).key(1f, 0f).color(0xFFEEDD))
                 .build();
         assertEq(
                 helper,
@@ -89,6 +107,55 @@ public final class SequenceGameTest {
                 other,
                 SequenceCodec.read(SequenceCodec.write(other)));
         helper.succeed();
+    }
+
+    /**
+     * A body with a look-at is kept turned towards another slot's body, from wherever its own transform track has just
+     * put it — though the look-at was added before the transform track.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLookAtKeepsABodyTurnedTowardsAnotherFromWhereItsTransformPutIt(GameTestHelper helper) {
+        Pig watcher = pig(helper, new BlockPos(2, 2, 2));
+        Pig watched = pig(helper, new BlockPos(2, 2, 2));
+        Vec3 from = watcher.position();
+        Sequence sequence = Sequence.builder()
+                .duration(1f)
+                // the watcher 3 along the origin's facing, the watched 3 to its left: the watched is to the watcher's
+                // back left, and the facing the transform track keys (straight on) is not where it is
+                // both still moving when looked at: a transform track that has nothing new to write leaves its body
+                // alone, and a look-at played before it would then be left standing by accident
+                .role("watcher", tracks -> tracks.lookAt("watched")
+                        .transform(keys ->
+                                keys.at(0f, 0f, 0f, 3f).at(1f, 0f, 0f, 3.5f).facing(0f, 0f, 0f)))
+                .role(
+                        "watched",
+                        tracks ->
+                                tracks.transform(keys -> keys.at(0f, 3f, 0f, 0f).at(1f, 3f, 0f, -1f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("watcher", watcher)
+                .bind("watched", watched)
+                .origin(from, 0f)
+                .start();
+        helper.runAfterDelay(3, () -> {
+            float time = playing.time();
+            assertTrue(
+                    helper,
+                    "the transform track has it where it is keyed, on its way: " + watcher.position(),
+                    time > 0f && watcher.position().distanceTo(from.add(0, 0, 3 + 0.5 * time)) < NEAR);
+            assertTrue(
+                    helper,
+                    "and the watched, listed after it, where it is keyed for this same tick: " + watched.position(),
+                    watched.position().distanceTo(from.add(3, 0, -time)) < NEAR);
+            Vec3 to = watched.getEyePosition().subtract(watcher.getEyePosition());
+            float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
+            assertTrue(helper, "the watched is off to one side, or this says nothing", Math.abs(yaw) > 100f);
+            // to where the watched is this tick: a tick behind, it would be a third of a degree out
+            assertEq(helper, "⭐ turned to it, not as the transform track keyed", yaw, watcher.getYRot(), 0.05f);
+            playing.stop();
+            helper.succeed();
+        });
     }
 
     /** A listener may stop the playback from inside an event: nothing after it in that step is played or said. */

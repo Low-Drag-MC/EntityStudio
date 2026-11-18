@@ -32,6 +32,8 @@ public final class SequenceTrackType<T extends SequenceTrack> {
     @Nullable
     private volatile Factory<T> client;
 
+    private volatile boolean late;
+
     public SequenceTrackType(
             String id, Class<T> trackClass, Function<T, CompoundTag> writer, Function<CompoundTag, T> reader) {
         this.id = id;
@@ -55,6 +57,19 @@ public final class SequenceTrackType<T extends SequenceTrack> {
     public SequenceTrackType<T> playedOnClientBy(Factory<T> factory) {
         this.client = factory;
         return this;
+    }
+
+    /**
+     * Played after every binding's tracks that are not: for one that reads what the others have just written (a
+     * look-at turns its target from where the transform track put it, towards where another binding's put that one).
+     */
+    public SequenceTrackType<T> playedLate() {
+        this.late = true;
+        return this;
+    }
+
+    public boolean isLate() {
+        return late;
     }
 
     public CompoundTag write(SequenceTrack track) {

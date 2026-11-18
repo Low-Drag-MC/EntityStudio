@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
@@ -50,6 +51,14 @@ public final class TrackContext {
 
     public SequenceOrigin origin() {
         return player.origin();
+    }
+
+    /**
+     * How far into its tick the frame being evaluated is, on a client; 1 on a server. For a track that reads where
+     * something is drawn (a look-at), so that what it writes agrees with the frame.
+     */
+    public float partialTicks() {
+        return player.isClient() ? FrameTime.partialTicks() : 1f;
     }
 
     /** On a client: whether the camera of this playback is this player's to look through. */

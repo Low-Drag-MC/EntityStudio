@@ -95,6 +95,11 @@ public final class ViewPoint {
         return view.fov;
     }
 
+    /** The shape the picture is held to, width over height, or 0 for the window's own. */
+    public float aspect() {
+        return view.aspect;
+    }
+
     /** The hands' pass: degrees, or 0 to leave Minecraft's 70 alone. */
     public float firstPersonFov() {
         return firstPersonFov;

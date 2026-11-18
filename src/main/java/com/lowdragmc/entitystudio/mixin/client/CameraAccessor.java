@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.mixin.client;
 import net.minecraft.client.Camera;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
  * Where vanilla's camera keeps its eyes: the eye height it eases toward the body's each tick ({@code Camera.tick}),
@@ -27,4 +28,11 @@ public interface CameraAccessor {
 
     @Accessor("eyeHeightOld")
     void entitystudio$setEyeHeightOld(float eyeHeightOld);
+
+    /** For what is laid over the view once {@code Camera.setup} has placed it ({@code ViewOverlays}). */
+    @Invoker("setPosition")
+    void entitystudio$setPosition(double x, double y, double z);
+
+    @Invoker("setRotation")
+    void entitystudio$setRotation(float yRot, float xRot, float roll);
 }

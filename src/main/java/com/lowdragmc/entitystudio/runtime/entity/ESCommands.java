@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.warp.MotionWarping;
 import com.lowdragmc.entitystudio.core.warp.WarpListing;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
@@ -329,11 +331,21 @@ public final class ESCommands {
         return 1;
     }
 
+    private static int shake(CommandContext<CommandSourceStack> context, float scale) throws CommandSyntaxException {
+        CameraShakes.play(context.getSource().getPlayerOrException(), CameraShake.IMPACT, scale);
+        return 1;
+    }
+
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("es")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("reload").executes(ESCommands::reload))
                 .then(SequenceCommands.create())
+                // a camera shake on whoever asks: `/es shake`, `/es shake 2.5`
+                .then(Commands.literal("shake")
+                        .executes(context -> shake(context, 1f))
+                        .then(Commands.argument("scale", FloatArgumentType.floatArg(0f))
+                                .executes(context -> shake(context, FloatArgumentType.getFloat(context, "scale")))))
                 .then(Commands.literal("spawn")
                         // `alive` as a leading branch, not a trailing flag: brigadier cannot make a middle argument
                         // optional, so "spawn <prefab> true" would swap blueprint and aliveness by word count

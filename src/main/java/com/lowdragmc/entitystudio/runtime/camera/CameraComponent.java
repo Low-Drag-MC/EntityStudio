@@ -107,6 +107,70 @@ public class CameraComponent extends ESComponent {
     public float fov = 0f;
 
     /**
+     * The lens's focal length, in millimetres; 0 leaves the angle to Field Of View. Set, the angle is worked out from
+     * it and the film's height, as a real lens's is: longer is narrower. 35 on the default film is about 23°, 12 about
+     * 60°.
+     *
+     * @implNote Unreal's {@code UCineCameraComponent.CurrentFocalLength}. Unreal's angle is across the film and
+     *           Minecraft's is up it, so the height is what is read here and the same lens on the same film frames
+     *           the same picture.
+     */
+    @Configurable(name = "es.camera.focal_length", tips = "es.camera.focal_length.tip")
+    @ConfigNumber(
+            range = {0f, 1000f},
+            wheel = 1f)
+    @ScriptProperty(keywords = {"lens", "zoom", "mm", "cine"})
+    public float focalLength = 0f;
+
+    /**
+     * The film (or sensor) the lens throws its picture on, in millimetres: with Focal Length, the angle; with Constrain
+     * Aspect Ratio, the picture's shape.
+     *
+     * @implNote Unreal's {@code FCameraFilmbackSettings}; the default is its 16:9 Digital Film.
+     */
+    @Configurable(name = "es.camera.sensor_width", tips = "es.camera.sensor.tip")
+    @ConfigNumber(
+            range = {1f, 100f},
+            wheel = 1f)
+    @ScriptProperty(keywords = {"filmback", "film", "aspect"})
+    public float sensorWidth = 24.89f;
+
+    /**
+     * The film's height, in millimetres: what Focal Length is measured against for the angle, and with Film Width the
+     * picture's shape.
+     */
+    @Configurable(name = "es.camera.sensor_height", tips = "es.camera.sensor.tip")
+    @ConfigNumber(
+            range = {1f, 100f},
+            wheel = 1f)
+    @ScriptProperty(keywords = {"filmback", "film", "aspect"})
+    public float sensorHeight = 14f;
+
+    /**
+     * Whether the picture keeps the film's shape whatever the window's is: black bars above and below a window that is
+     * not as wide as the film, at the sides of one that is wider. The angle is then the film's, so what is framed
+     * between the bars is the same in every window.
+     *
+     * @implNote Unreal's {@code UCameraComponent.bConstrainAspectRatio}.
+     */
+    @Configurable(name = "es.camera.constrain_aspect", tips = "es.camera.constrain_aspect.tip")
+    @ScriptProperty(keywords = {"letterbox", "black bars", "widescreen"})
+    public boolean constrainAspectRatio = false;
+
+    /** The angle the lens sees up the picture, in degrees: from the focal length when there is one; 0 for the player's own. */
+    public float lensFov() {
+        if (focalLength > 0f && sensorHeight > 0f) {
+            return (float) Math.toDegrees(2.0 * Math.atan(sensorHeight / (2.0 * focalLength)));
+        }
+        return fov;
+    }
+
+    /** The shape the picture is held to, width over height; 0 for whatever the window's is. */
+    public float filmAspect() {
+        return constrainAspectRatio && sensorHeight > 0f && sensorWidth > 0f ? sensorWidth / sensorHeight : 0f;
+    }
+
+    /**
      * The field of view of what is drawn in front of everything in first person — Minecraft's hands and held items,
      * and whatever a prefab draws there — in degrees; 0 is Minecraft's own 70. Separate from Field Of View, as
      * Minecraft keeps it separate: the hands do not widen with the player's slider or with sprinting.
@@ -340,8 +404,37 @@ public class CameraComponent extends ESComponent {
         if (arm == null && viewer.detached && !viewer.vanillaPullsBack) {
             vanillaThirdPerson(viewer, dest);
         }
-        dest.fov = fov;
+        dest.fov = lensFov();
+        dest.aspect = filmAspect();
         return dest;
+    }
+
+    /** A camera as it is made, on no object: Minecraft's own view of a body, for one that wears no camera. */
+    private static final CameraComponent PLAIN = new CameraComponent();
+
+    /**
+     * Where {@code body} would be looked from in {@code perspective}, were it the one looked through: by its camera
+     * for that perspective, by Minecraft's own view with none. Asked of a body that is not being looked through — what
+     * a shot blends to and from — so nothing of the rig is moved along by asking.
+     *
+     * @param firstPerson whether the perspective is first person: arms fold away
+     * @param reversed    third person from the front
+     * @param sweep       what an arm may not reach through, or null
+     */
+    public static CameraView viewOf(
+            Entity body,
+            ViewPerspective perspective,
+            boolean firstPerson,
+            boolean reversed,
+            float partialTicks,
+            @Nullable CameraViewer.Sweep sweep,
+            CameraView dest) {
+        CameraComponent camera = inCharge(body, perspective);
+        CameraViewer viewer = bodyViewer(body, partialTicks);
+        viewer.detached = !firstPerson;
+        viewer.reversed = reversed;
+        viewer.sweep = sweep;
+        return (camera != null ? camera : PLAIN).view(viewer, dest);
     }
 
     /**

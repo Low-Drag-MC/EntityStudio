@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
@@ -13,7 +14,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A finisher written entirely in Java, for {@code /es sequence demo}: two bodies put face to face, one lunging at
- * the other, a camera of the sequence's own swinging round them and pushing in, and a {@code kill} said at the blow —
+ * the other, a camera of the sequence's own — blended to from the player's, held on the victim, swinging round the
+ * pair and pushing in between black bars, shaken at the blow, and blended back — and a {@code kill} said at the blow,
  * which whoever plays it hears, and here kills the victim.
  *
  * <p>Nothing of it is on disk. It is what "can a sequence be made and played from Java alone" looks like, and the
@@ -66,18 +68,66 @@ public final class SequenceDemo {
                                         sections.section(AnimationTrack.Section.of(victimAnimation, KILL_TIME, 1.2f)));
                     }
                 })
-                .camera(CAMERA, camera -> camera.transform(keys -> keys.key(0f, 3.5f, 1.8f, -1.5f, 60f, 12f)
-                                .key(1.2f, 2.6f, 1.6f, 1f, 90f, 8f)
-                                .key(KILL_TIME, 1.6f, 1.5f, 1.4f, 96f, 4f)
-                                .key(DURATION, -2.4f, 2.2f, 3.2f, 232f, 18f)
+                // only where it is: the look-at keeps the victim in the middle of the picture
+                .camera(CAMERA, camera -> camera.transform(keys -> keys.at(0f, 3.5f, 1.8f, -1.5f)
+                                .at(1.2f, 2.6f, 1.6f, 1f)
+                                .at(KILL_TIME, 1.6f, 1.5f, 1.4f)
+                                .at(DURATION, -2.4f, 2.2f, 3.2f)
                                 .smooth())
+                        .lookAt(VICTIM, "", -0.3f)
                         .property("camera", "fieldOfView", keys -> keys.key(0f, 70f)
                                 .key(1.2f, 60f)
                                 .key(KILL_TIME, 38f)
                                 .key(2.2f, 55f)
-                                .key(DURATION, 70f)))
-                .cameraCut(shots -> shots.shot(CAMERA, 0f, DURATION))
+                                .key(DURATION, 70f))
+                        // a 2.39:1 film on the default 14 mm of height: bars above and below on most windows
+                        .property("camera", "sensorWidth", keys -> keys.key(0f, FILM_WIDTH))
+                        .property("camera", "constrainAspectRatio", keys -> keys.key(0f, 1f)))
+                // in from the player's own camera, and back out to it
+                .cameraCut(shots ->
+                        shots.shot(CAMERA, 0f, DURATION).blendIn(BLEND_IN).blendOut(BLEND_OUT))
+                .shake(shakes -> shakes.shake(KILL_TIME, CameraShake.IMPACT))
                 .build();
+    }
+
+    /** The film's width, in millimetres, for a picture 2.39 times as wide as the default film is high. */
+    public static final float FILM_WIDTH = 33.46f;
+
+    public static final float BLEND_IN = 0.6f;
+    public static final float BLEND_OUT = 0.7f;
+
+    public static final float CLIP_DURATION = 0.9f;
+
+    /**
+     * A camera move with no shot of its own: a lurch forward and down with a lean and a wider lens, laid over whatever
+     * the viewer is looking through and gone again. What a dash or a heavy landing plays on the player's own camera.
+     */
+    public static Sequence clip() {
+        return Sequence.builder()
+                .duration(CLIP_DURATION)
+                .camera(CAMERA, camera -> camera.transform(keys -> keys.at(0f, 0f, 0f, 0f)
+                                .at(0.15f, 0f, -0.18f, 0.4f)
+                                .at(CLIP_DURATION, 0f, 0f, 0f)
+                                .facing(0f, 0f, 0f)
+                                .facing(0.15f, 0f, 5f)
+                                .facing(CLIP_DURATION, 0f, 0f)
+                                .roll(0f, 0f)
+                                .roll(0.15f, 7f)
+                                .roll(CLIP_DURATION, 0f)
+                                .smooth())
+                        .property("camera", "fieldOfView", keys -> keys.key(0f, 88f)))
+                .cameraCut(shots ->
+                        shots.additive(CAMERA, 0f, CLIP_DURATION).blendIn(0.1f).blendOut(0.5f))
+                .build();
+    }
+
+    /** Plays {@link #clip} over {@code viewer}'s own camera. */
+    @Nullable
+    public static SequencePlayer playClip(ServerPlayer viewer) {
+        return Sequences.play(viewer.serverLevel(), clip())
+                .origin(viewer)
+                .viewers(viewer)
+                .start();
     }
 
     /**

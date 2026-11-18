@@ -35,6 +35,30 @@ public final class CameraView {
     /** Vertical, in degrees; 0 means the player's own, as {@link CameraComponent#fov} does. */
     public float fov;
 
+    /** The shape the picture is held to, width over height; 0 for the window's own ({@code CameraComponent.filmAspect}). */
+    public float aspect;
+
+    /** How much of a window's height a picture of shape {@code aspect} keeps: the rest is bars above and below. */
+    public static float pictureHeight(float aspect, float windowAspect) {
+        return aspect <= 0f || windowAspect <= 0f ? 1f : Math.min(1f, windowAspect / aspect);
+    }
+
+    /** How much of a window's width it keeps: the rest is bars at the sides. */
+    public static float pictureWidth(float aspect, float windowAspect) {
+        return aspect <= 0f || windowAspect <= 0f ? 1f : Math.min(1f, aspect / windowAspect);
+    }
+
+    /**
+     * The angle the whole window is drawn at so that the part of its height the picture keeps sees {@code fov}: the
+     * level is drawn over the whole window and the bars laid over it, so the window sees more than the film.
+     */
+    public static float windowFov(float fov, float pictureHeight) {
+        if (pictureHeight >= 1f || pictureHeight <= 0f) {
+            return fov;
+        }
+        return (float) Math.toDegrees(2.0 * Math.atan(Math.tan(Math.toRadians(fov) / 2.0) / pictureHeight));
+    }
+
     /** Which way the lens looks. */
     public Vector3f forward(Vector3f dest) {
         return rotation.transform(dest.set(0f, 0f, -1f));

@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -79,6 +81,7 @@ public final class ESCameraDriver {
             // Load-bearing: the main camera is one long-lived instance, so a view point left stamped
             // with it would keep being applied after the prefab that authored it was gone.
             viewPoint.invalidate();
+            ViewScreen.picture(1f, 1f);
             return;
         }
         // The rig reads the tree's transforms, and an arm or a lens on a bone reads a pose, which
@@ -103,6 +106,10 @@ public final class ESCameraDriver {
         viewer.lagSeconds = sinceLastSetup();
         viewer.sweep = sweep(vanilla.getEntity().level(), entity);
         viewPoint.computeFrom(camera, arm, vanilla, viewer);
+        float window = ViewScreen.windowAspect();
+        ViewScreen.picture(
+                CameraView.pictureWidth(viewPoint.aspect(), window),
+                CameraView.pictureHeight(viewPoint.aspect(), window));
         event.setYaw(viewPoint.yaw());
         event.setPitch(viewPoint.pitch());
         event.setRoll(viewPoint.roll());
@@ -262,10 +269,37 @@ public final class ESCameraDriver {
         if (pose == null) {
             return;
         }
-        float fov = event.usedConfiguredFov() ? pose.fov() : pose.firstPersonFov();
-        if (fov > 0f) {
+        if (!event.usedConfiguredFov()) {
+            if (pose.firstPersonFov() > 0f) {
+                event.setFOV(pose.firstPersonFov());
+            }
+            return;
+        }
+        double fov = pose.fov() > 0f ? pose.fov() : event.getFOV();
+        if (pose.aspect() > 0f) {
+            // a picture held to its film's shape: the window sees more than the film, above and below its bars
+            fov = CameraView.windowFov((float) fov, CameraView.pictureHeight(pose.aspect(), ViewScreen.windowAspect()));
+        }
+        if (fov != event.getFOV()) {
             event.setFOV(fov);
         }
+    }
+
+    /**
+     * Where this client's camera would be, were it looking through {@code entity} the way {@code type} looks: by the
+     * camera the body wears for that perspective, or as Minecraft itself would with none. For a view being blended to
+     * or from while something else is looked through; a lagging arm is asked where it would be and not moved along.
+     */
+    public static CameraView viewOf(Entity entity, CameraType type, float partialTicks, CameraView dest) {
+        ESAnimParallel.await();
+        return CameraComponent.viewOf(
+                entity,
+                ESClientInput.perspectiveOf(type),
+                type.isFirstPerson(),
+                type.isMirrored(),
+                partialTicks,
+                sweep(entity.level(), entity),
+                dest);
     }
 
     /** The perspective this client is looking through: the player's F5, which a prefab's camera follows. */

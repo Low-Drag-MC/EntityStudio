@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
@@ -18,6 +20,8 @@ import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -191,10 +195,10 @@ public record TransformTrack(
         @Nullable
         static TrackRuntime start(TransformTrack track, TrackContext context) {
             SequenceTarget target = context.target();
-            if (target == null || !target.isAuthority(context.isClient())) {
+            if (target == null) {
                 return null;
             }
-            return new Runtime(track, context);
+            return target.isAuthority(context.isClient()) ? new Runtime(track, context) : new Copy(track, context);
         }
 
         @Override
@@ -297,6 +301,118 @@ public record TransformTrack(
             Entity entity = target.entity();
             if (entity != null) {
                 Simulations.moveTo(entity, beforePosition, beforeYaw, beforePitch);
+            }
+        }
+    }
+
+    /**
+     * A client's copy of an entity its server moves. While the sequence plays the copy follows the server as any
+     * entity does; where the sequence jumps (its start, a seek, being put back in step) the copy is put there at once.
+     * Left to the server's word alone it would ease across over three ticks, as Minecraft eases every move it is told
+     * of: a body brought to its mark at the start would be seen sliding there.
+     *
+     * <p>Not a body its mover drives (told of a placement by the mover's own correction), nor a player.
+     */
+    private static final class Copy implements TrackRuntime {
+
+        private final TransformTrack track;
+        private final TrackContext context;
+        private boolean placed;
+        private float last = Float.NaN;
+
+        /** Where the copy was before the sequence first put it anywhere. */
+        @Nullable
+        private Vec3 beforePosition;
+
+        private float beforeYaw;
+        private float beforePitch;
+
+        private Copy(TransformTrack track, TrackContext context) {
+            this.track = track;
+            this.context = context;
+        }
+
+        @Override
+        public void evaluate(float time, float previous, boolean played) {
+            boolean jumped = !played && time != last;
+            last = time;
+            if (placed && !jumped) {
+                return;
+            }
+            SequenceTarget target = context.target();
+            Entity entity = target == null ? null : target.entity();
+            if (entity == null) {
+                // not arrived yet: put when it has
+                return;
+            }
+            if (!ours(entity)) {
+                placed = true;
+                return;
+            }
+            if (!placed) {
+                placed = true;
+                beforePosition = entity.position();
+                beforeYaw = entity.getYRot();
+                beforePitch = entity.getXRot();
+            }
+            SequenceOrigin origin = context.origin();
+            Vec3 position = entity.position();
+            if (track.hasPosition()) {
+                Vector3f at = track.position.eval(time, new Vector3f());
+                position = origin.toLevel(at.x, at.y, at.z);
+            }
+            float yaw = entity.getYRot();
+            float pitch = entity.getXRot();
+            boolean turned = track.hasRotation() && !lookedElsewhere();
+            if (turned) {
+                Quaternionf keyed = Orientation.toQuaternion(
+                        track.yaw.eval(time, 0f), track.pitch.eval(time, 0f), 0f, new Quaternionf());
+                Vector3f angles = Orientation.yawPitchRollOf(origin.toLevel(keyed, keyed), new Vector3f());
+                yaw = angles.x;
+                pitch = Mth.clamp(angles.y, -90f, 90f);
+            }
+            put(entity, position, yaw, pitch, turned);
+        }
+
+        /** Put back at once too, where the server's track puts its body back. */
+        @Override
+        public void finish() {
+            SequenceTarget target = context.target();
+            Entity entity = target == null ? null : target.entity();
+            if (track.whenFinished == WhenFinished.RESTORE && beforePosition != null && entity != null) {
+                put(entity, beforePosition, beforeYaw, beforePitch, true);
+            }
+        }
+
+        private static boolean ours(Entity entity) {
+            return !(entity instanceof Player) && ESEntityRuntime.drivingMover(entity) == null;
+        }
+
+        /**
+         * Whether a look-at turns this binding: what the transform track keys of its facing is then overridden on the
+         * server, and putting the copy to the keyed facing would have it seen turning from there to where it looks.
+         */
+        private boolean lookedElsewhere() {
+            SequenceBinding binding = context.binding();
+            if (binding != null) {
+                for (SequenceTrack other : binding.tracks()) {
+                    if (other instanceof LookAtTrack) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static void put(Entity entity, Vec3 position, float yaw, float pitch, boolean turned) {
+            entity.moveTo(position.x, position.y, position.z, yaw, pitch);
+            // and where it is easing to, or the next tick takes it back towards where the server last said
+            entity.lerpTo(position.x, position.y, position.z, yaw, pitch, 1);
+            if (turned && entity instanceof LivingEntity living) {
+                living.yBodyRot = yaw;
+                living.yBodyRotO = yaw;
+                living.yHeadRot = yaw;
+                living.yHeadRotO = yaw;
             }
         }
     }

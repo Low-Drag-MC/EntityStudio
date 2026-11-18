@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.camera.GravityView;
+import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewPoint;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -125,6 +126,21 @@ public abstract class CameraMixin {
     private static boolean entitystudio$armPlaced(Camera self) {
         ViewPoint pose = ESCameraDriver.viewPointFor(self);
         return pose != null && pose.armPlaced();
+    }
+
+    /**
+     * The camera is placed: what is laid over it (a shake, a camera move on top of the game's camera) moves and turns
+     * it from there.
+     */
+    @Inject(method = "setup", at = @At("TAIL"))
+    private void entitystudio$overlays(
+            BlockGetter level,
+            Entity entity,
+            boolean detached,
+            boolean thirdPersonReverse,
+            float partialTick,
+            CallbackInfo callback) {
+        ViewOverlays.apply((Camera) (Object) this, partialTick);
     }
 
     @Shadow

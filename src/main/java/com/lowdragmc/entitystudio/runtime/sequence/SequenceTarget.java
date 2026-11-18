@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -84,6 +86,36 @@ public final class SequenceTarget {
      */
     public boolean isAuthority(boolean clientSide) {
         return local != null || !clientSide;
+    }
+
+    /**
+     * Where it is in the level, for something that looks at it: the object of its called {@code object} (a name, or a
+     * path of names), or with none named — or none found — an entity's eyes, a prefab's own place. Null when it is not
+     * here.
+     */
+    @Nullable
+    public Vec3 point(String object, float partialTicks) {
+        if (local != null) {
+            if (local.isDestroyed()) {
+                return null;
+            }
+            ESObject named = object.isEmpty() ? null : local.root().findByPath(object);
+            return (named != null ? named : local.root()).levelPosition(partialTicks);
+        }
+        Entity body = entity();
+        if (body == null) {
+            return null;
+        }
+        ESEntityRuntime runtime = object.isEmpty() ? null : ESEntityRuntime.of(body);
+        if (runtime != null) {
+            for (PrefabInstance instance : runtime.all()) {
+                ESObject named = instance.root().findByPath(object);
+                if (named != null) {
+                    return named.levelPosition(partialTicks);
+                }
+            }
+        }
+        return body.getEyePosition(partialTicks);
     }
 
     /** Its first component of a class: across an entity's mounts, the driving one first. */

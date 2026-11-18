@@ -309,7 +309,19 @@ public final class SequencePlayer {
         for (SequenceBinding binding : sequence.bindings()) {
             TrackContext context = new TrackContext(this, binding);
             for (SequenceTrack track : binding.tracks()) {
-                start(track, context);
+                if (!track.type().isLate()) {
+                    start(track, context);
+                }
+            }
+        }
+        // then the ones that read what those write, after every binding's: a look-at reads where another binding
+        // has just been put, whichever of the two the sequence lists first
+        for (SequenceBinding binding : sequence.bindings()) {
+            TrackContext context = new TrackContext(this, binding);
+            for (SequenceTrack track : binding.tracks()) {
+                if (track.type().isLate()) {
+                    start(track, context);
+                }
             }
         }
         TrackContext own = new TrackContext(this, null);

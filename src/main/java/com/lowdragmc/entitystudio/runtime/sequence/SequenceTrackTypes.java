@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,13 @@ public final class SequenceTrackTypes {
     /** Ours: named here so that reading a file finds them whether or not anything has played one yet. */
     public static List<SequenceTrackType<?>> builtins() {
         return List.of(
-                TransformTrack.TYPE, AnimationTrack.TYPE, PropertyTrack.TYPE, EventTrack.TYPE, CameraCutTrack.TYPE);
+                TransformTrack.TYPE,
+                AnimationTrack.TYPE,
+                PropertyTrack.TYPE,
+                EventTrack.TYPE,
+                CameraCutTrack.TYPE,
+                LookAtTrack.TYPE,
+                ShakeTrack.TYPE,
+                FadeTrack.TYPE);
     }
 }
