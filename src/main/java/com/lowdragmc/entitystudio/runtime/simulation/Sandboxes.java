@@ -45,6 +45,13 @@ public final class Sandboxes {
      */
     private static final long CLOSE_TIMEOUT_MS = 10_000;
 
+    /**
+     * How long a tick a closing sandbox's chunk system drains for. Not without end, as {@code stopServer} drains: the
+     * vanilla unload of a chunk a generation task still holds puts itself straight back on the queue, and that task needs
+     * this very thread to finish — given all the time there is, the drain spins for good, and the game with it.
+     */
+    private static final long DRAIN_NANOS = 5_000_000L;
+
     private Sandboxes() {}
 
     public static SandboxLevel create(MinecraftServer server, SimulationStage stage, ServerPlayer owner) {
@@ -189,7 +196,8 @@ public final class Sandboxes {
             sandbox.getChunkSource().removeTicketsOnClosing();
             // as stopServer does: the level's own tick leaves stale tickets while the world is frozen (/tick freeze, a
             // state tree breakpoint), and the sandbox would wait out the timeout
-            sandbox.getChunkSource().tick(() -> true, false);
+            long until = Util.getNanos() + DRAIN_NANOS;
+            sandbox.getChunkSource().tick(() -> Util.getNanos() < until, false);
             boolean idle = !sandbox.getChunkSource().chunkMap.hasWork();
             if (idle || Util.getMillis() - sandbox.closingSince() > CLOSE_TIMEOUT_MS) {
                 finish(server, sandbox);
