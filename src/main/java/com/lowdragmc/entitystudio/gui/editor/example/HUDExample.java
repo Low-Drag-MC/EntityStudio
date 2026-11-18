@@ -17,24 +17,14 @@ import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * {@code /es example hud}: one prefab worn on the player and two HUDs on it, each showing some of the HUD component's
- * settings (doc 68) —
- *
- * <ul>
- *   <li>a crosshair of its own, a template in the library, first person only, with vanilla's crosshair hidden;
- *   <li>a dark frame round the screen, a template, under vanilla's HUD — the hotbar is drawn over it.
- * </ul>
- *
- * <p>The two templates are written into the library so they can be opened in the UI designer, which shows them as HUDs
- * (at the screen's size, over the game), and changed; the prefab
- * is mounted {@code additive} under the name {@code hud}, so it sits beside whatever else the player wears.
+ * {@code /es example hud}: a prefab with two HUDs — a first-person crosshair hiding vanilla's, and a dark frame under
+ * vanilla's HUD. Both templates go into the library, opened in the UI designer as HUDs.
  */
 public final class HUDExample {
 
-    /** The mount the instructions put it on: its own name, so it neither replaces the body nor is replaced by one. */
+    /** A mount of its own, so it neither replaces the body nor is replaced by one. */
     public static final String MOUNT = "hud";
 
-    /** What was built: the prefab, and the two templates by reference. */
     public record Built(ResourceLocation prefab, String crosshair, String frame) {}
 
     private HUDExample() {}
@@ -67,10 +57,7 @@ public final class HUDExample {
         return object;
     }
 
-    /**
-     * A small cross in the middle of the screen: two bars over a dark outline, so it reads on snow and on stone. The
-     * root centres it; a HUD's root is the whole screen.
-     */
+    /** Bars over a dark outline, so it reads on snow and on stone. */
     private static UITemplate crosshair() {
         UIElement root = new UIElement();
         root.layout(layout -> {
@@ -107,7 +94,6 @@ public final class HUDExample {
         return bar;
     }
 
-    /** A dark band round the edge of the screen. Under vanilla's HUD, so the hotbar is drawn over its bottom edge. */
     private static UITemplate frame() {
         UIElement root = new UIElement();
         root.setId("frame");
@@ -120,7 +106,6 @@ public final class HUDExample {
         return asHud(UITemplate.of(root));
     }
 
-    /** Opened in the UI designer as a HUD: at the screen's size, over the game. */
     private static UITemplate asHud(UITemplate template) {
         template.setHud(true);
         return template;

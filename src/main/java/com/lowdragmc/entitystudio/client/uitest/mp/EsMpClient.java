@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs;
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
+import com.lowdragmc.entitystudio.client.uitest.HUDScenario;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
 import com.lowdragmc.entitystudio.client.uitest.WorldUIPixels;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -21,15 +22,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.UI;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
-import com.mojang.blaze3d.platform.NativeImage;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.CameraType;
@@ -429,41 +424,17 @@ public final class EsMpClient {
         return HUDs.liveCount();
     }
 
-    /** Builds the HUD panel {@code es_mp_hud} shows under {@code id}: a flat magenta block at the screen's top left. */
+    /** The HUD panel {@code es_mp_hud} shows under {@code id}: flat magenta at the screen's top left. */
     public static void registerHudPanel(ResourceLocation id) {
-        UIProviders.register(id, component -> {
-            UIElement root = new UIElement();
-            UIElement panel = new UIElement();
-            panel.layout(layout -> {
-                layout.positionType(TaffyPosition.ABSOLUTE);
-                layout.left(10);
-                layout.top(10);
-                layout.width(60);
-                layout.height(40);
-            });
-            panel.style(style -> style.backgroundTexture(new ColorRectTexture(0xFFFF00FF)));
-            root.addChild(panel);
-            return UI.of(root);
-        });
+        UIProviders.register(id, component -> HUDScenario.panel(10, 10, 60, 40, 0xFFFF00FF));
     }
 
     /**
-     * Pixels of that panel on this client's last frame — a magenta no grass, sky or skin comes near, so any count is
-     * the panel. Exact, give or take rounding: a missing texture's magenta is 0xF800F8, and it must not count.
+     * Pixels of that panel on this client's last frame. Exact magenta, give or take rounding: a missing texture's is
+     * 0xF800F8 and must not count.
      */
     public static int hudPanelOnScreen(TestContext ctx) {
-        try (NativeImage frame = FrameCapture.grab()) {
-            int count = 0;
-            for (int y = 0; y < frame.getHeight(); y++) {
-                for (int x = 0; x < frame.getWidth(); x++) {
-                    int abgr = frame.getPixelRGBA(x, y);
-                    if ((abgr & 0xFF) >= 0xFD && ((abgr >> 8) & 0xFF) <= 2 && ((abgr >> 16) & 0xFF) >= 0xFD) {
-                        count++;
-                    }
-                }
-            }
-            return count;
-        }
+        return EsUiTest.countPixelsOnScreen(0xFF00FF, 2);
     }
 
     /** Shows or hides the GUI: the harness runs with it hidden, and a HUD is part of it. */

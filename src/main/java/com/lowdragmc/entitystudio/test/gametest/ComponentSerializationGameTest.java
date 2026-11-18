@@ -805,8 +805,12 @@ public final class ComponentSerializationGameTest {
         hud.setGuiLayerHidden("minecraft:player_health", false);
         assertTrue(helper, "and shown again by it", hud.hiddenGuiLayers().isEmpty());
         // a list handed in whole is read the same way: one entry per layer, nothing that is not an id
-        hud.setHiddenGuiLayers(List.of("hotbar", "minecraft:hotbar", "Not An Id"));
+        hud.setHiddenGuiLayers(List.of("hotbar", "minecraft:hotbar", "Not An Id", "", "  "));
         assertEq(helper, "a written list, read as layers", List.of("minecraft:hotbar"), hud.hiddenGuiLayers());
+        // blank parses as minecraft: with no path, which is no layer
+        hud.setGuiLayerHidden(" ", true);
+        assertEq(helper, "a blank id hides nothing", List.of("minecraft:hotbar"), hud.hiddenGuiLayers());
+        assertTrue(helper, "and is not hidden", !hud.isGuiLayerHidden(""));
         helper.succeed();
     }
 }

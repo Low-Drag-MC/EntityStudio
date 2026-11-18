@@ -498,8 +498,10 @@ public final class WorldUIs {
             if (current == null) {
                 return null;
             }
-            if (ui.takeFresh()
-                    || laidOutWidth != component.drawWidth()
+            if (ui.takeFresh()) {
+                laidOutWidth = -1;
+            }
+            if (laidOutWidth != component.drawWidth()
                     || laidOutHeight != component.drawHeight()
                     || laidOutAtDesiredSize != component.drawAtDesiredSize()) {
                 layOut(current);
@@ -507,14 +509,19 @@ public final class WorldUIs {
             return current;
         }
 
-        /** Lays the interface out at the component's draw size — the picture follows at its next draw. */
+        /**
+         * Lays the interface out at the component's draw size — the picture follows at its next draw. The size is noted
+         * only once the layout went through, so one that threw is tried again.
+         */
         private void layOut(ModularUI modularUI) {
-            this.laidOutWidth = component.drawWidth();
-            this.laidOutHeight = component.drawHeight();
+            int width = component.drawWidth();
+            int height = component.drawHeight();
+            modularUI.init(width, height);
+            this.laidOutWidth = width;
+            this.laidOutHeight = height;
             this.laidOutAtDesiredSize = component.drawAtDesiredSize();
-            modularUI.init(laidOutWidth, laidOutHeight);
-            this.canvasWidth = laidOutWidth;
-            this.canvasHeight = laidOutHeight;
+            this.canvasWidth = width;
+            this.canvasHeight = height;
             this.ready = false;
         }
 

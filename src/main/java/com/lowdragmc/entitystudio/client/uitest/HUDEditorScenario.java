@@ -18,20 +18,9 @@ import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The UI editor's HUD preview, over the game as it is seen</b> — doc 68 §4.2, the half of it that is ours.
- *
- * <p>LDLib2 draws a copy of the game's frame behind a UI previewed as a HUD; we take that copy in our GUI layer over
- * vanilla's HUD, before drawing the HUDs that go there. Otherwise a HUD worn while it is edited would be in the picture
- * as saved, under the preview of it as being changed. es_hud's three test HUDs are worn: magenta and cyan over
- * vanilla's HUD, the yellow strip under it.
- *
- * <ul>
- *   <li>The picture has neither magenta nor cyan, and has the strip, with vanilla's hotbar over it.</li>
- *   <li>The game itself still draws them: only the picture leaves them out.</li>
- *   <li>The picture is live: taking the HUDs off takes the strip out of it.</li>
- * </ul>
- *
- * <p>The template opened is a new HUD, as the resource panel's menu makes one.
+ * The game's frame behind the UI editor's HUD preview, taken before the HUDs over vanilla's (doc 68 §4.2). Wearing
+ * es_hud's test HUDs, a new HUD is opened: the picture leaves out magenta and cyan (over vanilla's HUD) and has the
+ * strip under the hotbar, while the game still draws all three, and it follows the game live.
  */
 @LDLRegisterClient(
         name = "es_hud_editor",
@@ -40,7 +29,6 @@ import org.jetbrains.annotations.Nullable;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class HUDEditorScenario implements UIScenario {
 
-    /** The template's name in the library, taken back out by the teardown. */
     private static final String NAME = "UitestHudPreview";
 
     private static final String CAMERA_TYPE = "es.hud_editor.camera_type";

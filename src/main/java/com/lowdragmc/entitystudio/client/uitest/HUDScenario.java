@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -43,34 +44,10 @@ import net.minecraft.world.level.GameType;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>HUDs on the screen of whoever looks through the body</b> — doc 68, end to end.
- *
- * <p>Three HUDs on one prefab, each a flat colour at a known place so a pixel says which one is on top: a magenta
- * panel and a cyan one overlapping it, over vanilla's HUD, and a yellow strip along the bottom of the screen under
- * vanilla's HUD. Looking straight up, so the sky is all that is behind them.
- *
- * <h2>What it has to catch</h2>
- *
- * <ul>
- *   <li><b>The order is Z Order's</b>, not the tree's: cyan is above magenta because its Z Order is higher, and
- *       raising magenta's puts magenta on top in the very same overlap.</li>
- *   <li><b>Below Vanilla HUD is below it</b>: the hotbar covers the strip in the middle of the bottom edge and only
- *       there; hiding the hotbar from a HUD shows the strip through — and only while that HUD is on the screen.</li>
- *   <li><b>The root is the screen</b>: the strip is pinned to the root's bottom edge and spans its width, so it reaching
- *       both bottom corners says the root was stretched over the whole screen. Again at another gui scale.</li>
- *   <li><b>Perspective, a screen and the HUDs' key</b> take a HUD off the screen and put it back. Under a screen only
- *       a HUD drawn under screens is drawn, and one that is not lets go of the layer it hides. A hidden GUI hides
- *       them all. Their key is a key mapping, in game only: on F1, its default, it is vanilla's F1; bound elsewhere
- *       it takes the HUDs alone off, and back on F1 it drops that switch.</li>
- *   <li><b>A template from the library</b> is a HUD as readily as a factory: {@code /es example hud}'s crosshair and
- *       frame, written into the library and taken back out by the teardown.</li>
- *   <li><b>Whose screen</b>: a HUD worn by a villager is not on yours, and is not even built — until you spectate the
- *       villager, and then it is.</li>
- *   <li><b>Let go of</b> with its mount.</li>
- * </ul>
- *
- * <p>⚠️ The harness runs with the GUI hidden; this turns it on and back off. In creative, so there is a hotbar and no
- * hearts.
+ * HUDs end to end (doc 68). Three HUDs on one prefab, each a flat colour at a known place so a pixel says which is on
+ * top: a magenta panel and a cyan one overlapping it over vanilla's HUD, and a yellow strip along the bottom under it.
+ * Looking straight up, so only sky is behind them; in creative, so there is a hotbar and no hearts. The harness runs
+ * with the GUI hidden, so this shows it and hides it again.
  */
 @LDLRegisterClient(
         name = "es_hud",
@@ -102,6 +79,7 @@ public class HUDScenario implements UIScenario {
     private static final String CAMERA_TYPE = "es.hud.camera_type";
     private static final String GUI_SCALE = "es.hud.gui_scale";
     private static final String TOGGLE_BINDING = "es.hud.toggle_binding";
+    private static final String MAGENTA_UI = "es.hud.magenta_ui";
     private static final String EXAMPLE = "es.hud.example";
     private static final String EDGE_BARE = "es.hud.edge_bare";
 
@@ -155,7 +133,6 @@ public class HUDScenario implements UIScenario {
                         ctx -> is(ctx, MAGENTA_ONLY, MAGENTA_RGB)
                                 && is(ctx, CYAN_ONLY, CYAN_RGB)
                                 && is(ctx, bottomLeft(ctx), YELLOW_RGB))
-                .screenshot("hud_three")
                 .check("the client built exactly the three", ctx -> HUDs.liveCount() == 3)
                 .check("the higher Z Order is on top where they overlap", ctx -> is(ctx, OVERLAP, CYAN_RGB))
                 .check(
@@ -178,7 +155,6 @@ public class HUDScenario implements UIScenario {
         s.step("magenta hides the hotbar", ctx -> hud(ctx, MAGENTA).setGuiLayerHidden("minecraft:hotbar", true))
                 .timeoutMs(5_000)
                 .waitUntil("the strip shows where the hotbar was", ctx -> is(ctx, hotbarMiddle(ctx), YELLOW_RGB))
-                .screenshot("hud_hotbar_hidden")
                 .step("show magenta only in third person — it is off the screen in first", ctx -> hud(ctx, MAGENTA)
                         .setPerspective(PerspectiveFilter.THIRD_PERSON))
                 .timeoutMs(5_000)
@@ -201,7 +177,49 @@ public class HUDScenario implements UIScenario {
                 .timeoutMs(5_000)
                 .waitUntil(
                         "back where it started",
-                        ctx -> is(ctx, MAGENTA_ONLY, MAGENTA_RGB) && !is(ctx, hotbarMiddle(ctx), YELLOW_RGB));
+                        ctx -> is(ctx, MAGENTA_ONLY, MAGENTA_RGB) && !is(ctx, hotbarMiddle(ctx), YELLOW_RGB))
+                .step("magenta lists the layer it is drawn in among those it hides", ctx -> hud(ctx, MAGENTA)
+                        .setGuiLayerHidden(HUDs.ABOVE_LAYER.toString(), true))
+                .frames(5)
+                .check(
+                        "that layer is never hidden: magenta and cyan are still drawn",
+                        ctx -> is(ctx, MAGENTA_ONLY, MAGENTA_RGB) && is(ctx, CYAN_ONLY, CYAN_RGB))
+                .step("and off the list again", ctx -> hud(ctx, MAGENTA)
+                        .setGuiLayerHidden(HUDs.ABOVE_LAYER.toString(), false));
+
+        // ---- switched off, a HUD lets go of its interface; switched on, it is built again
+        s.step("switch magenta off", ctx -> hud(ctx, MAGENTA).setEnabled(false))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "its interface is let go of, and it is off the screen",
+                        ctx -> HUDs.liveCount() == 2 && !is(ctx, MAGENTA_ONLY, MAGENTA_RGB))
+                .step("switch it on", ctx -> hud(ctx, MAGENTA).setEnabled(true))
+                .timeoutMs(5_000)
+                .waitUntil("built again and drawn", ctx -> HUDs.liveCount() == 3 && is(ctx, MAGENTA_ONLY, MAGENTA_RGB));
+
+        // ---- Set Widget on this side: shown in place of what the reference names until unwired
+        s.step("hand cyan a yellow panel of its size", ctx -> hud(ctx, CYAN)
+                        .setWidget(panel(40, 30, 60, 40, 0xFF000000 | YELLOW_RGB)))
+                .timeoutMs(5_000)
+                .waitUntil("the handed-in panel is drawn", ctx -> is(ctx, CYAN_ONLY, YELLOW_RGB))
+                .check("Get User Widget Object answers", ctx -> hud(ctx, CYAN).userWidget() != null)
+                .step("unwire it", ctx -> hud(ctx, CYAN).setWidget(null))
+                .timeoutMs(5_000)
+                .waitUntil("cyan's own is back", ctx -> is(ctx, CYAN_ONLY, CYAN_RGB));
+
+        // ---- an interface that throws while drawn: put aside, and the HUDs drawn after it are untouched (its pose,
+        // scissor and depth do not leak into them)
+        s.step("hand magenta an interface that throws", ctx -> hud(ctx, MAGENTA).setWidget(throwing()))
+                .timeoutMs(5_000)
+                .waitUntil("it is put aside", ctx -> hud(ctx, MAGENTA).userWidget() == null)
+                .check(
+                        "cyan, drawn after it in the same layer, and the strip are drawn as ever",
+                        ctx -> is(ctx, CYAN_ONLY, CYAN_RGB) && is(ctx, bottomLeft(ctx), YELLOW_RGB))
+                .check("and magenta is not on the screen", ctx -> !hud(ctx, MAGENTA)
+                        .isWidgetVisible())
+                .step("unwire it", ctx -> hud(ctx, MAGENTA).setWidget(null))
+                .timeoutMs(5_000)
+                .waitUntil("magenta's own is built and drawn again", ctx -> is(ctx, MAGENTA_ONLY, MAGENTA_RGB));
 
         // ---- a screen over the game: drawn under it as the hotbar is, unless the HUD says not to be
         s.step("open a screen that leaves the game in view", ctx -> ctx.mc().setScreen(new ClearScreen()))
@@ -305,16 +323,43 @@ public class HUDScenario implements UIScenario {
                 .timeoutMs(5_000)
                 .waitUntil(
                         "back on F1 it is vanilla's F1 again, and the HUDs are back",
-                        ctx -> !HUDs.hidden() && is(ctx, MAGENTA_ONLY, MAGENTA_RGB));
+                        ctx -> !HUDs.hidden() && is(ctx, MAGENTA_ONLY, MAGENTA_RGB))
+                .step("bind it to keypad 0 and take the HUDs off", ctx -> {
+                    bindToggle(GLFW.GLFW_KEY_KP_0);
+                    click(GLFW.GLFW_KEY_KP_0);
+                })
+                .timeoutMs(5_000)
+                .waitUntil("off", ctx -> HUDs.hidden() && !is(ctx, MAGENTA_ONLY, MAGENTA_RGB))
+                .step("unbind it", ctx -> {
+                    HUDs.TOGGLE_KEY.setKey(InputConstants.UNKNOWN);
+                    KeyMapping.resetMapping();
+                })
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "unbound, nothing could switch them back on: they are on",
+                        ctx -> !HUDs.hidden() && is(ctx, MAGENTA_ONLY, MAGENTA_RGB))
+                .step("the key back on F1", ctx -> bindToggle(GLFW.GLFW_KEY_F1));
 
-        // ---- another gui scale: the same interfaces laid out again over the new screen
-        s.step("gui scale 3", ctx -> setGuiScale(ctx, 3))
+        // ---- the root is the screen whatever a template gives it, min and max sizes too
+        s.step("hand the strip a root at most 50 by 50", ctx -> hud(ctx, STRIP).setWidget(clampedStrip()))
                 .timeoutMs(5_000)
                 .waitUntil(
                         "the strip still reaches both bottom corners",
                         ctx -> is(ctx, bottomLeft(ctx), YELLOW_RGB) && is(ctx, bottomRight(ctx), YELLOW_RGB))
-                .screenshot("hud_gui_scale_3")
-                .check("laid out again, not built again", ctx -> HUDs.liveCount() == 3)
+                .step("unwire it", ctx -> hud(ctx, STRIP).setWidget(null));
+
+        // ---- another gui scale: the same interfaces laid out again over the new screen
+        s.step("note magenta's interface, then gui scale 3", ctx -> {
+                    ctx.put(MAGENTA_UI, hud(ctx, MAGENTA).userWidget());
+                    setGuiScale(ctx, 3);
+                })
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "the strip still reaches both bottom corners",
+                        ctx -> is(ctx, bottomLeft(ctx), YELLOW_RGB) && is(ctx, bottomRight(ctx), YELLOW_RGB))
+                .check(
+                        "laid out again, not built again: the same interface",
+                        ctx -> ctx.get(MAGENTA_UI) != null && hud(ctx, MAGENTA).userWidget() == ctx.get(MAGENTA_UI))
                 .step("gui scale 2", ctx -> setGuiScale(ctx, 2));
 
         // ---- let go of with the mount
@@ -344,7 +389,6 @@ public class HUDScenario implements UIScenario {
                 .waitUntil(
                         "the crosshair template is drawn on the middle of the screen",
                         ctx -> isAt(ctx, guiWidth(ctx) / 2.0, guiHeight(ctx) / 2.0, WHITE_RGB))
-                .screenshot("hud_example")
                 .check("and the frame template darkens the edge of the screen", ctx -> {
                     int bare = brightness(ctx.get(EDGE_BARE));
                     int framed = brightness(edge(ctx));
@@ -383,7 +427,6 @@ public class HUDScenario implements UIScenario {
                         ctx -> ctx.mc().getCameraEntity() instanceof Villager
                                 && is(ctx, MAGENTA_ONLY, MAGENTA_RGB)
                                 && is(ctx, bottomLeft(ctx), YELLOW_RGB))
-                .screenshot("hud_spectating")
                 .server("stop spectating", sc -> run(sc, "spectate"))
                 .timeoutMs(10_000)
                 .waitUntil(
@@ -470,7 +513,7 @@ public class HUDScenario implements UIScenario {
     }
 
     /** A flat panel at a gui-pixel rectangle on a root with no size of its own — the HUD gives it the screen. */
-    private static UI panel(int left, int top, int width, int height, int argb) {
+    public static UI panel(int left, int top, int width, int height, int argb) {
         UIElement root = new UIElement();
         UIElement panel = new UIElement();
         panel.layout(layout -> {
@@ -483,6 +526,32 @@ public class HUDScenario implements UIScenario {
         panel.style(style -> style.backgroundTexture(new ColorRectTexture(argb)));
         root.addChild(panel);
         return UI.of(root);
+    }
+
+    private static UI throwing() {
+        UIElement root = new UIElement();
+        UIElement element = new UIElement() {
+            @Override
+            public void drawBackgroundAdditional(GUIContext guiContext) {
+                throw new IllegalStateException("es_hud: an interface that fails to draw, on purpose");
+            }
+        };
+        element.layout(layout -> {
+            layout.width(20);
+            layout.height(20);
+        });
+        root.addChild(element);
+        return UI.of(root);
+    }
+
+    /** {@link #strip} on a root that may be no bigger than 50 by 50. */
+    private static UI clampedStrip() {
+        UI ui = strip(STRIP_HEIGHT, 0xFF000000 | YELLOW_RGB);
+        ui.rootElement.layout(layout -> {
+            layout.maxWidth(50);
+            layout.maxHeight(50);
+        });
+        return ui;
     }
 
     /** A strip pinned to the root's bottom edge, the root's width — on screen only if the root is the screen. */

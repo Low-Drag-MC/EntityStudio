@@ -19,9 +19,6 @@ import org.jetbrains.annotations.Nullable;
  * in Java, with that instance in scope. So a component needs a {@link UI}, and where it came from is an implementation
  * detail.
  *
- * <p>One table for both components, as the library is one: an interface is an interface wherever it is shown, so the
- * health bar over a head can be a HUD as it is.
- *
  * <p>The lookup {@code BuiltInPrefabs} puts in front of the prefab library, with the same rule: a registered id
  * shadows a file sharing it, because an id in here is one the code relies on.
  *

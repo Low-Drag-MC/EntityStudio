@@ -55,8 +55,8 @@ public final class HUDNodesGameTest {
 
     /**
      * Begin Play: widget = whether Get User Widget Object answered; visible = Is Widget Visible; setWidget = Set
-     * Widget's answer; then Z Order, Layer and Perspective set to something that is not their default, and the hotbar
-     * hidden; zOrder = Get Z Order read back.
+     * Widget's answer; then Z Order, Layer, Perspective and Show Under Screens set to something that is not their
+     * default, and the hotbar hidden; zOrder = Get Z Order read back.
      */
     private static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -90,11 +90,15 @@ public final class HUDNodesGameTest {
                 GraphAuthoring.addSetter(model, HUDComponent.class, "perspective", new Vector2f(2100, 0));
         GraphAuthoring.setInputConstant(perspective, "value", PerspectiveFilter.FIRST_PERSON);
         GraphAuthoring.wire(model, layer, "next", perspective, "trigger");
+        NodeModel underScreens =
+                GraphAuthoring.addSetter(model, HUDComponent.class, "showUnderScreens", new Vector2f(2250, 0));
+        GraphAuthoring.setInputConstant(underScreens, "value", false);
+        GraphAuthoring.wire(model, perspective, "next", underScreens, "trigger");
         NodeModel hide =
                 GraphAuthoring.addFunction(model, HUDComponent.class, "setGuiLayerHidden", new Vector2f(2400, 0));
         GraphAuthoring.setInputConstant(hide, "layer", "minecraft:hotbar");
         GraphAuthoring.setInputConstant(hide, "hidden", true);
-        GraphAuthoring.wire(model, perspective, "next", hide, "trigger");
+        GraphAuthoring.wire(model, underScreens, "next", hide, "trigger");
 
         NodeModel getZOrder = GraphAuthoring.addGetter(model, HUDComponent.class, "zOrder", new Vector2f(2700, 200));
         NodeModel readZOrder = setFrom(model, "zOrder", getZOrder, "value", 2700, 0);
@@ -161,6 +165,7 @@ public final class HUDNodesGameTest {
             assertEq(helper, "and Get Z Order read it back", 5, runner.variable("zOrder"));
             assertEq(helper, "Set Layer", HUDLayer.BELOW_VANILLA, hud.layer());
             assertEq(helper, "Set Perspective", PerspectiveFilter.FIRST_PERSON, hud.perspective());
+            assertEq(helper, "Set Show Under Screens", false, hud.showUnderScreens());
             assertEq(helper, "Set Gui Layer Hidden", List.of("minecraft:hotbar"), hud.hiddenGuiLayers());
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());
         } finally {

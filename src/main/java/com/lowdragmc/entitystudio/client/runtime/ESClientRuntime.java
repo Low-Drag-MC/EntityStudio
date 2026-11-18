@@ -199,13 +199,11 @@ public final class ESClientRuntime {
             });
         }
 
-        /** The two GUI layers HUDs are drawn in, one under vanilla's HUD and one over it (doc 68). */
         @SubscribeEvent
         public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
             HUDs.registerLayers(event);
         }
 
-        /** The key that shows and hides every HUD (doc 68). */
         @SubscribeEvent
         public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
             HUDs.registerKeys(event);

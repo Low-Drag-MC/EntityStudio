@@ -26,40 +26,25 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Shows a user interface over the game, on the screen of whoever looks through the body it is on — a HUD, drawn like
- * vanilla's health bar and hotbar.
+ * A user interface over the game on the screen of whoever looks through the body it is on — the camera entity, as
+ * vanilla's own HUD ({@code Gui.getCameraPlayer}) — with its root stretched over the whole screen. A HUD on another
+ * player is not drawn on your machine, nor built unless a script asks for its interface.
  *
- * <p>Whose screen: the body the camera is on ({@code Minecraft.getCameraEntity()}) — your own, or whoever you spectate
- * — the rule vanilla's own HUD keeps ({@code Gui.getCameraPlayer}) and {@code CameraComponent} keeps. So a HUD on
- * another player is never on your screen, and is not even built on your machine.
- * Mounted on a player it stays through death and a reconnect, as the mount does.
+ * <p>The live interface is client state in {@code client/prefab/HUDs}, reached through {@link HUDWidgets}:
+ * {@link WorldUIComponent}'s arrangement. Two-sided rather than client-only, since a server knows who wears which HUD,
+ * which sending one its data will need (doc 68 §6). Nothing replicates.
  *
- * <p>The interface fills the screen: its root is laid out at the screen's size and stretched over all of it whatever
- * the template says. Placing things on the screen is the template's own layout.
- *
- * <p>This class holds the reference and how it is shown; the live interface is client state held against this
- * instance in {@code client/prefab/HUDs}, reached through {@link HUDWidgets} — {@link WorldUIComponent}'s
- * arrangement, for its reason ({@code ArchitectureGuardTest}). Two-sided like it, rather than {@code clientOnly()}: a
- * server knows who wears which HUD, which is what sending one its data will need (doc 68 §6).
- *
- * <p>Nothing here replicates: a HUD reads state its client already has — vanilla's, the attribute sets', replicated
- * component fields. From a script its settings are script properties and its calls script functions (doc 47); none
- * replicates either, so a server-side script that sets one changes a copy nothing draws.
- *
- * @implNote Unity's {@code Canvas} in {@code RenderMode.ScreenSpaceOverlay} on a player's prefab — any object's canvas
- *     is drawn on the screen, and the canvas drives its root's rect to the screen's. Unreal has no component for it:
- *     {@code UUserWidget::AddToViewport} ({@code UserWidget.h:336-342}, "fills the entire screen"), called by a pawn
- *     or a player controller once it is locally controlled.
+ * @implNote Unity's screen-space overlay {@code Canvas}; Unreal's {@code UUserWidget::AddToViewport}
+ *     ({@code UserWidget.h:336-342}).
  */
 @ScriptClass(category = "es_hud")
 public class HUDComponent extends ESComponent {
 
     public static final String TYPE = "hud";
 
-    /** What a new row of Hidden GUI Layers starts on: the hearts, what a HUD of one's own replaces first. */
+    /** The hearts: what a HUD of one's own replaces first. */
     private static final String FIRST_HIDDEN_LAYER = "minecraft:player_health";
 
-    /** What to show. A {@code UITemplate} from the library — see {@code UIResource} — or one built in code. */
     @Configurable(name = "es.hud.template", tips = "es.hud.template.tips")
     @ESAssetRef(ESAssetKinds.UI_ID)
     private AssetRef template = AssetRef.EMPTY;
@@ -103,13 +88,7 @@ public class HUDComponent extends ESComponent {
     @ScriptProperty(getter = "showUnderScreens", setter = "setShowUnderScreens")
     private boolean showUnderScreens = true;
 
-    /**
-     * The GUI layers not drawn while this HUD is — vanilla's hearts under a health bar of one's own, its crosshair under
-     * a crosshair of one's own. By layer id, so another mod's layer can be hidden as well as vanilla's.
-     *
-     * <p>Only while this HUD is actually on the screen: in a perspective it does not show in, under a screen it is not
-     * drawn under, on a body nobody looks through, or with no interface to show, vanilla's are left alone.
-     */
+    /** By id, so another mod's layers can be hidden too. Hidden only while this HUD is on the screen. */
     @Configurable(name = "es.hud.hidden_layers", tips = "es.hud.hidden_layers.tips")
     @ConfigList(configuratorMethod = "guiLayerRow", addDefaultMethod = "firstHiddenLayer")
     private List<String> hiddenGuiLayers = new ArrayList<>();
@@ -159,12 +138,11 @@ public class HUDComponent extends ESComponent {
         this.showUnderScreens = showUnderScreens;
     }
 
-    /** The ids of the GUI layers hidden while this HUD shows — a read-only view. */
     public List<String> hiddenGuiLayers() {
         return Collections.unmodifiableList(hiddenGuiLayers);
     }
 
-    /** Replaces the GUI layers hidden while this HUD shows. Ids are kept as {@link #guiLayer} reads them. */
+    /** Ids are kept as {@link #guiLayer} reads them, once each; what is no id is dropped. */
     public void setHiddenGuiLayers(Collection<String> layers) {
         List<String> ids = new ArrayList<>(layers.size());
         for (String layer : layers) {
@@ -217,13 +195,14 @@ public class HUDComponent extends ESComponent {
     }
 
     /**
-     * The GUI layer an id names — {@code player_health} is {@code minecraft:player_health} — or null for what is not an
-     * id at all, which no layer could have. The one reading of an id: the client hides layers by it too, so asking and
-     * hiding cannot disagree about which layer was meant.
+     * {@code player_health} is {@code minecraft:player_health}; null for what is no id. The client hides layers through
+     * this too, so asking and hiding cannot disagree about which layer was meant.
      */
     @Nullable
     public static ResourceLocation guiLayer(@Nullable String layer) {
-        return layer == null ? null : ResourceLocation.tryParse(layer.trim());
+        ResourceLocation id = layer == null ? null : ResourceLocation.tryParse(layer.trim());
+        // a blank string parses as minecraft: with no path
+        return id == null || id.getPath().isEmpty() ? null : id;
     }
 
     @Nullable
@@ -231,8 +210,6 @@ public class HUDComponent extends ESComponent {
         ResourceLocation id = guiLayer(layer);
         return id == null ? null : id.toString();
     }
-
-    // ---- the live interface
 
     /**
      * The live interface this component shows.
@@ -243,8 +220,8 @@ public class HUDComponent extends ESComponent {
      *
      * <p>It lives as long as this component runs: not being shown (a perspective it is hidden in, a screen it is not
      * drawn under, the GUI hidden with F1, the HUDs switched off with their own key, a spectator looking through someone
-     * else) never costs it its state. It is built the first time it is
-     * asked for or shown, and built again only when the reference is repointed or the asset re-saved.
+     * else) never costs it its state. It is built the first time it is asked for or shown, and built again only when
+     * the reference is repointed or the asset re-saved.
      *
      * @return nothing on a server, where nothing draws; on a component that is not running; on one in an editor's
      *     document; and when the reference names nothing this side can build
@@ -291,8 +268,6 @@ public class HUDComponent extends ESComponent {
         return access != null && access.isWidgetVisible(this);
     }
 
-    // ---- the Inspector's row for a hidden layer: a search over the layers this side draws
-
     private Configurator guiLayerRow(Supplier<String> getter, Consumer<String> setter) {
         return new SearchComponentConfigurator<>("", getter, setter, new GuiLayerSearch(), true);
     }
@@ -301,10 +276,7 @@ public class HUDComponent extends ESComponent {
         return FIRST_HIDDEN_LAYER;
     }
 
-    /**
-     * Lists the GUI layers by name — vanilla's with their own, any other by its id — over their ids, which are what is
-     * saved and what a search matches.
-     */
+    /** The layers this side has drawn, vanilla's by name; the id is what is saved and matched. */
     private static final class GuiLayerSearch implements SearchComponentConfigurator.ISearchConfigurator<String> {
 
         @Override
@@ -319,7 +291,8 @@ public class HUDComponent extends ESComponent {
 
         @Override
         public Component mapping(@NotNull String value) {
-            return name(value).copy().append(Component.literal("  " + value));
+            Component name = name(value);
+            return name.getString().equals(value) ? name : name.copy().append(Component.literal("  " + value));
         }
 
         @Override
@@ -341,7 +314,6 @@ public class HUDComponent extends ESComponent {
             }
         }
 
-        /** {@code es.hud.gui_layer.<namespace>.<path>}, which vanilla's layers have; any other layer is its id. */
         private static Component name(String id) {
             return Component.translatableWithFallback("es.hud.gui_layer." + id.replace(':', '.'), id);
         }

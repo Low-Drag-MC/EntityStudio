@@ -20,20 +20,9 @@ import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A HUD worn by one player, on two machines: the wearer's screen shows it, the other player's does not — until the
- * other player spectates the wearer.
- *
- * <p>The single-player {@code es_hud} has the same rule against a villager it spectates; this is the shape a server
- * gives it, where the second screen belongs to another person and the HUD's tree reaches that machine with the mount:
- *
- * <ul>
- *   <li>The dedicated server loads {@code HUDComponent}, builds the driver's tree with it, and answers
- *       {@code userWidget()} with null: no client code reached, nothing thrown.</li>
- *   <li>The driver's own screen shows the HUD's panel; the watcher has the driver's HUD in its copy of the tree and
- *       neither draws it nor builds an interface for it.</li>
- *   <li>The watcher, spectating the driver, looks through the driver's body — and then it is the watcher's HUD too, as
- *       vanilla shows a spectated player's own hearts and hotbar.</li>
- * </ul>
+ * A HUD worn by one player, on a dedicated server and two clients: the server builds the component and hands out no
+ * interface; the wearer's screen shows it; the other player has it in its copy of the tree but neither draws nor builds
+ * it — until it spectates the wearer, as vanilla shows a spectated player's own hotbar.
  */
 @LDLRegister(
         name = "es_mp_hud",
@@ -45,14 +34,10 @@ public class MpHUDScenario implements MPScenario {
     private static final String MOUNT = "hud";
     private static final String SERVER_HAS_NO_WIDGET = "es.mp.hud.server_has_no_widget";
 
-    /**
-     * One HUD on one object, registered in every process: a mount names its prefab and each side builds it from its
-     * own copy, and a dedicated server has no library to read one from.
-     */
+    /** Registered in every process: each side builds a mount's prefab itself, and the server has no library. */
     private static final ResourceLocation PREFAB =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_mp_hud");
 
-    /** What the HUD shows, built in code on each client: {@link EsMpClient#registerHudPanel}. */
     private static final ResourceLocation PANEL =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_mp_hud_panel");
 
@@ -94,7 +79,6 @@ public class MpHUDScenario implements MPScenario {
                         "the panel is on this screen",
                         ctx -> EsMpClient.hudOf(ctx, EsMpStage.DRIVER_NAME, MOUNT) != null
                                 && EsMpClient.hudPanelOnScreen(ctx) > 50)
-                .screenshot("mp_hud_driver")
                 .check("built here, once", ctx -> EsMpClient.hudInterfaces() == 1));
 
         s.client(EsMpStage.WATCHER, "the watcher does not", b -> b.step(
@@ -105,7 +89,6 @@ public class MpHUDScenario implements MPScenario {
                         ctx -> EsMpClient.hudOf(ctx, EsMpStage.DRIVER_NAME, MOUNT) != null)
                 // frames enough for anything that was going to draw it to have done so
                 .waitMs(1000)
-                .screenshot("mp_hud_watcher")
                 .check("the driver's panel is not on this screen", ctx -> {
                     int pixels = EsMpClient.hudPanelOnScreen(ctx);
                     ctx.log("panel pixels on the watcher's screen: " + pixels);
@@ -124,7 +107,6 @@ public class MpHUDScenario implements MPScenario {
                 .waitUntil(
                         "the panel is on this screen now",
                         ctx -> ctx.mc().getCameraEntity() != ctx.mc().player && EsMpClient.hudPanelOnScreen(ctx) > 50)
-                .screenshot("mp_hud_watcher_spectating")
                 .check("built here now", ctx -> EsMpClient.hudInterfaces() == 1));
 
         s.teardownServer("stop spectating, take the HUD off and hand the players back", sc -> {
