@@ -13,7 +13,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.StructuredTagEditor;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -28,7 +27,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * The Inspector on a body of the running world (doc 63 §11.19): where it is, its yaw and its pitch, read off the side the
@@ -45,16 +43,19 @@ public final class RuntimeEntityInspector implements IConfigurable {
     private final RuntimeCopy copy;
     private final Entity entity;
 
-    /** The data as last read or changed here: what the editor shows, and what a change in it is told from. */
+    /** The data as the server last had it: what the draft in the editor is told from. */
     private CompoundTag data = new CompoundTag();
 
     @Nullable
     private StructuredTagEditor dataEditor;
-    /** What was typed into one of its fields and not yet sent; null for nothing. */
+
     @Nullable
-    private CompoundTag typed;
-    /** Changes sent so far: a read sent before the last of them shows the body as it was before it. */
-    private int changesSent;
+    private Button apply;
+
+    @Nullable
+    private Button revert;
+    /** Applies sent so far: a read sent before the last of them shows the body as it was before it. */
+    private int appliesSent;
 
     private boolean reading;
     private int sinceRead;
@@ -118,64 +119,53 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     /**
-     * The body's data in LDLib2's tag editor, read again every second unless it is being typed into; what is changed in
-     * it sent as the parts changed, and in a scene a step of its History.
+     * The body's data in LDLib2's tag editor, changed there as a draft: an entry is added, named and given its value a
+     * step at a time, and no body would take one of those steps alone — an entry it does not know yet is dropped, and
+     * reading it back would take the entry out of the editor before it is named. Apply gives it the draft as the parts
+     * changed (in a scene one step of its History), then reads it back; Revert throws the draft away. Read again every
+     * second while there is no draft and the editor is not being typed in.
      */
     private ConfiguratorGroup dataRows() {
         var group = new ConfiguratorGroup("es.simulation.inspector.data", false);
         group.setTips("es.simulation.inspector.data.tips");
         group.setId("es_runtime_entity_data");
-        var buttons = new Configurator();
-        buttons.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        apply = button("es.simulation.inspector.data.apply", "apply", this::applyDraft);
+        revert = button("es.simulation.inspector.data.revert", "revert", this::revertDraft);
         Button paste = button(
                 "es.simulation.inspector.data.paste",
                 "paste",
                 () -> pasteSnbt(Minecraft.getInstance().keyboardHandler.getClipboard()));
         paste.style(style -> style.tooltips("es.simulation.inspector.data.paste.tips"));
-        buttons.inlineContainer.addChildren(
-                button("es.simulation.inspector.data.refresh", "refresh", this::readData),
-                button("es.simulation.inspector.data.copy", "copy", () -> Minecraft.getInstance()
-                        .keyboardHandler
-                        .setClipboard(data.toString())),
-                paste);
+        Button copySnbt = button("es.simulation.inspector.data.copy", "copy", () -> Minecraft.getInstance()
+                .keyboardHandler
+                .setClipboard(draft().toString()));
         var editor = new StructuredTagEditor().setCompoundTagOnly();
         editor.setId("es_runtime_entity_data_editor");
         editor.layout(l -> l.height(220));
-        // a field reports every key typed: each value on the way — an item id's first letter, a health passing through
-        // nothing — would be the body's, so what is typed waits for Enter, or for the field to be left
-        editor.setTagResponder(tag -> {
-            if (tag instanceof CompoundTag changed) {
-                if (typing(editor)) {
-                    typed = changed;
-                } else {
-                    typed = null;
-                    send(changed);
-                }
-            }
-        });
-        editor.addEventListener(
-                UIEvents.KEY_DOWN,
-                e -> {
-                    if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-                        sendTyped();
-                    }
-                },
-                true);
-        editor.addEventListener(UIEvents.BLUR, e -> sendTyped(), true);
+        // an entity's keys run long: PersistenceRequired, HurtByTimestamp
+        editor.setKeyWidth(110);
+        editor.setExpanded(StructuredTagEditor.ROOT_PATH, true);
         editor.addEventListener(UIEvents.TICK, e -> {
-            if (typed != null && !typing(editor)) {
-                sendTyped();
-            }
-            if (++sinceRead >= READ_TICKS && !editor.isFocused() && !editor.isChildFocused()) {
+            boolean drafted = drafted();
+            apply.setActive(drafted);
+            revert.setActive(drafted);
+            if (++sinceRead >= READ_TICKS && !drafted && !editor.isFocused() && !editor.isChildFocused()) {
                 readData();
             }
         });
         dataEditor = editor;
         var holder = new Configurator();
         holder.inlineContainer.addChild(editor);
-        group.addConfigurators(buttons, holder);
+        group.addConfigurators(buttons(apply, revert), buttons(copySnbt, paste), holder);
         readData();
         return group;
+    }
+
+    private static Configurator buttons(Button... buttons) {
+        var row = new Configurator();
+        row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        row.inlineContainer.addChildren(buttons);
+        return row;
     }
 
     private static Button button(String text, String name, Runnable click) {
@@ -187,16 +177,26 @@ public final class RuntimeEntityInspector implements IConfigurable {
         return button;
     }
 
+    /** What the editor shows: the data, or a draft of it. */
+    private CompoundTag draft() {
+        return dataEditor != null && dataEditor.getValue() instanceof CompoundTag shown ? shown : data;
+    }
+
+    private boolean drafted() {
+        return !draft().equals(data);
+    }
+
     private void readData() {
         sinceRead = 0;
         if (reading) {
             return;
         }
         reading = true;
-        int sent = changesSent;
+        int sent = appliesSent;
         ServerSide.readData(entity.getId(), read -> {
             reading = false;
-            if (sent == changesSent && dataEditor != null) {
+            // nothing applied since it was asked, and no draft it would throw away
+            if (sent == appliesSent && dataEditor != null && !drafted()) {
                 read.ifPresent(now -> {
                     data = now;
                     dataEditor.setValue(now, false);
@@ -205,37 +205,36 @@ public final class RuntimeEntityInspector implements IConfigurable {
         });
     }
 
-    /** One of the editor's fields being typed into. */
-    private static boolean typing(StructuredTagEditor editor) {
-        var ui = editor.getModularUI();
-        return ui != null && ui.getFocusedElement() instanceof TextField field && editor.isAncestorOf(field);
-    }
-
-    private void sendTyped() {
-        CompoundTag changed = typed;
-        typed = null;
-        if (changed != null) {
-            send(changed);
-        }
-    }
-
-    private void send(CompoundTag changed) {
-        List<EntityData.Edit> edits = EntityData.diff(data, changed);
-        data = changed.copy();
+    /** The draft given to the body; read back once it is, what the body did not take gone from the editor. */
+    private void applyDraft() {
+        CompoundTag sent = draft().copy();
+        List<EntityData.Edit> edits = EntityData.diff(data, sent);
         if (edits.isEmpty()) {
             return;
         }
-        changesSent++;
-        ServerSide.editData(
-                entity.getId(),
-                edits,
-                refused -> refused.ifPresent(why -> {
-                    tell(why);
-                    readData();
-                }));
+        appliesSent++;
+        ServerSide.editData(entity.getId(), edits, refused -> {
+            if (refused.isPresent()) {
+                // the draft kept, to be put right
+                tell(refused.get());
+                return;
+            }
+            data = sent;
+            readData();
+        });
     }
 
-    /** The SNBT compound {@code text} merged into the body's data, as {@code /data merge} does; why not told otherwise. */
+    private void revertDraft() {
+        if (dataEditor != null) {
+            dataEditor.setValue(data, false);
+        }
+        readData();
+    }
+
+    /**
+     * The SNBT compound {@code text} merged into the draft, as {@code /data merge} merges it into a body's data; Apply
+     * gives it to the body. Why not told when it is no compound.
+     */
     public void pasteSnbt(String text) {
         CompoundTag pasted;
         try {
@@ -245,12 +244,8 @@ public final class RuntimeEntityInspector implements IConfigurable {
             return;
         }
         pasted.remove(Entity.UUID_TAG);
-        CompoundTag merged = data.copy().merge(pasted);
         if (dataEditor != null) {
-            // as a change made in the editor: told to send it
-            dataEditor.setValue(merged, true);
-        } else {
-            send(merged);
+            dataEditor.setValue(draft().copy().merge(pasted), true);
         }
     }
 

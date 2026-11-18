@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.StructuredTagEditor;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -36,6 +37,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -194,7 +196,7 @@ public class SceneObjectsScenario implements UIScenario {
                 .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
                 .waitUntil("back, the same pig", ctx -> samePig(ctx)));
 
-        s.group("its NBT in the Inspector: a part changed is a step; undone, shown again as it is", g -> g.step(
+        s.group("its NBT in the Inspector: changed as a draft, given by Apply, a step that undoes", g -> g.step(
                         "select it in Runtime",
                         ctx -> EsUiTest.editor(ctx).runtime.select(pig()))
                 .timeoutMs(5_000)
@@ -202,15 +204,20 @@ public class SceneObjectsScenario implements UIScenario {
                     CompoundTag data = shownData(ctx);
                     return data != null && data.contains("Health") && !data.contains(Entity.UUID_TAG);
                 })
+                .waitUntil("unfolded from the start: its Health row drawn", ctx -> dataField(ctx, "Health") != null)
                 .settleMs(300)
                 .screenshot("03_pig_data")
                 .step("note the History", ctx -> ctx.put(ENTRIES, undoCount(ctx)))
-                .step("Health 3 in its editor, as typing it does", ctx -> {
-                    var editor = dataEditor(ctx);
-                    CompoundTag changed = ((CompoundTag) editor.getValue()).copy();
-                    changed.putFloat("Health", 3f);
-                    editor.setValue(changed, true);
+                .step("3 typed into its Health field", ctx -> {
+                    TextField field = dataField(ctx, "Health");
+                    field.focus();
+                    field.setText("3.0", true);
                 })
+                .frames(20)
+                .check(
+                        "only a draft: the server's pig whole, Apply there to press",
+                        ctx -> serverHealth() == 10f && applyButton(ctx).isActive())
+                .step("Apply", ctx -> press(ctx, "#es_runtime_entity_data_apply"))
                 .waitUntil("the server's pig at 3", ctx -> serverHealth() == 3f)
                 .waitUntil(
                         "one step for it",
@@ -226,34 +233,86 @@ public class SceneObjectsScenario implements UIScenario {
                         "the Inspector on the pig made again, its data read again: whole",
                         ctx -> shownData(ctx) != null
                                 && shownData(ctx).getFloat("Health") == 10f
-                                && inspected(ctx).entity() == pig())
-                .step("Paste SNBT of {NoAI:1b}", ctx -> inspected(ctx).pasteSnbt("{NoAI:1b}"))
-                .waitUntil(
-                        "the server's pig without AI",
-                        ctx -> serverPig() != null && serverPig().isNoAi())
-                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
-                .waitUntil(
-                        "with it again",
-                        ctx -> serverPig() != null && !serverPig().isNoAi())
-                // typed into a field: sent once Enter is pressed, not a key at a time
-                .step("unfold the data's root", ctx -> {
-                    var arrow = ElementBounds.of(rootArrow(ctx));
-                    ctx.input().moveTo(arrow.centerX(), arrow.centerY());
-                    ctx.input().mouseDown(arrow.centerX(), arrow.centerY(), Keys.MOUSE_LEFT);
-                    ctx.input().mouseUp(arrow.centerX(), arrow.centerY(), Keys.MOUSE_LEFT);
-                })
-                .waitUntil("its Health row drawn", ctx -> dataField(ctx, "Health") != null)
-                .step("2 typed into its field", ctx -> {
-                    TextField field = dataField(ctx, "Health");
-                    field.focus();
-                    field.setText("2.0", true);
-                })
-                .frames(20)
-                .check("not sent while it is typed: the server's pig whole", ctx -> serverHealth() == 10f)
-                .key(GLFW.GLFW_KEY_ENTER)
-                .waitUntil("Enter: sent, the server's pig at 2", ctx -> serverHealth() == 2f)
-                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
-                .waitUntil("whole again", ctx -> serverHealth() == 10f));
+                                && inspected(ctx).entity() == pig()));
+
+        s.group("an entry added to its data: named, given its value, applied", g -> {
+            g.step("right-click the data's top row", ctx -> clickOn(ctx, rootSummary(ctx), Keys.MOUSE_RIGHT));
+            EsUiTest.hoverMenuBranch(g, "open Add", "Add");
+            EsUiTest.clickMenuLeaf(g, "Add a Boolean", "Boolean");
+            g.waitUntil(
+                            "a new entry shown, its name being typed, scrolled to",
+                            ctx -> renaming(ctx) != null && inView(ctx, renaming(ctx)))
+                    .settleMs(200)
+                    .screenshot("03b_naming_an_entry")
+                    .step("named NoAI", ctx -> renaming(ctx).setText("NoAI", false))
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil(
+                            "in the draft as NoAI, off, its row drawn",
+                            ctx -> draft(ctx).contains("NoAI")
+                                    && draft(ctx).getByte("NoAI") == 0
+                                    && dataRow(ctx, "NoAI") != null)
+                    .step(
+                            "switched on",
+                            ctx -> clickOn(ctx, rowPart(dataRow(ctx, "NoAI"), Switch.class), Keys.MOUSE_LEFT))
+                    .waitUntil(
+                            "on in the draft, its switch drawn on",
+                            ctx -> draft(ctx).getByte("NoAI") == 1
+                                    && rowPart(dataRow(ctx, "NoAI"), Switch.class) instanceof Switch on
+                                    && on.getValue())
+                    .step("Apply", ctx -> press(ctx, "#es_runtime_entity_data_apply"))
+                    .waitUntil(
+                            "the server's pig without AI",
+                            ctx -> serverPig() != null && serverPig().isNoAi())
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "with it again",
+                            ctx -> serverPig() != null && !serverPig().isNoAi());
+        });
+
+        s.group("an element added to a list in its data, applied", g -> {
+            g.waitUntil(
+                            "the Inspector read again, on the pig",
+                            ctx -> shownData(ctx) != null
+                                    && inspected(ctx).entity() == pig()
+                                    && !applyButton(ctx).isActive())
+                    .step("Paste SNBT of {Tags:[\"a\"],es_unknown:1b}, an entry no pig keeps", ctx -> inspected(ctx)
+                            .pasteSnbt("{Tags:[\"a\"],es_unknown:1b}"))
+                    .waitUntil("a draft to apply", ctx -> applyButton(ctx).isActive())
+                    .step("Apply", ctx -> press(ctx, "#es_runtime_entity_data_apply"))
+                    .waitUntil(
+                            "the server's pig tagged a",
+                            ctx -> serverPig() != null && serverPig().getTags().equals(Set.of("a")))
+                    .waitUntil(
+                            "read back: the entry it did not keep gone from the editor, its Tags row drawn",
+                            ctx -> shownData(ctx) != null
+                                    && !shownData(ctx).contains("es_unknown")
+                                    && dataRow(ctx, "Tags") != null
+                                    && !applyButton(ctx).isActive())
+                    .step(
+                            "its Tags row scrolled into view",
+                            ctx -> dataEditor(ctx).scrollerView.scrollToChild(dataRow(ctx, "Tags")))
+                    .frames(2)
+                    .step(
+                            "right-click it",
+                            ctx -> clickOn(ctx, rowPart(dataRow(ctx, "Tags"), Label.class), Keys.MOUSE_RIGHT));
+            EsUiTest.clickMenuLeaf(g, "Add a String", "Add String");
+            g.waitUntil(
+                            "a second element shown, scrolled to",
+                            ctx -> dataField(ctx, "[1]") != null && inView(ctx, dataField(ctx, "[1]")))
+                    .step("b typed into it", ctx -> {
+                        TextField field = dataField(ctx, "[1]");
+                        field.focus();
+                        field.setText("b", true);
+                    })
+                    .step("Apply", ctx -> press(ctx, "#es_runtime_entity_data_apply"))
+                    .waitUntil(
+                            "the server's pig tagged a and b",
+                            ctx -> serverPig() != null && serverPig().getTags().equals(Set.of("a", "b")))
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "untagged again: both applies one step, as changes to one object in a row are",
+                            ctx -> serverPig() != null && serverPig().getTags().isEmpty());
+        });
 
         s.group("moved from the Inspector twice in a row: the server's, one History entry undone at once", g -> g.step(
                         "remember where it stands, and the History", ctx -> {
@@ -459,12 +518,87 @@ public class SceneObjectsScenario implements UIScenario {
         return body == null ? null : body.dataEditorForTests();
     }
 
-    /** The arrow that unfolds the NBT editor's top row. */
-    private static UIElement rootArrow(TestContext ctx) {
+    /** The rows of the NBT editor: its top row first. */
+    private static List<UIElement> dataRows(TestContext ctx) {
         StructuredTagEditor editor = dataEditor(ctx);
         ctx.require("the NBT editor is shown", editor != null);
-        UIElement rows = editor.scrollerView.viewContainer.getChildren().getFirst();
-        return rows.getChildren().getFirst().getChildren().getFirst();
+        return editor.scrollerView.viewContainer.getChildren().getFirst().getChildren();
+    }
+
+    /** What the NBT editor's top row says of it: right-clicked for its menu. */
+    private static UIElement rootSummary(TestContext ctx) {
+        return dataRows(ctx).getFirst().getChildren().getLast();
+    }
+
+    /** The NBT editor's row named {@code key}; null while none is drawn. */
+    @Nullable
+    private static UIElement dataRow(TestContext ctx, String key) {
+        for (UIElement row : dataRows(ctx)) {
+            if (row.getChildren().size() > 1
+                    && rowPart(row.getChildren().get(1), Label.class) instanceof Label label
+                    && key.equals(label.getText().getString())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** The first element of {@code type} in {@code root}, itself included; null for none. */
+    @Nullable
+    private static <T extends UIElement> T rowPart(@Nullable UIElement root, Class<T> type) {
+        if (root == null) {
+            return null;
+        }
+        if (type.isInstance(root)) {
+            return type.cast(root);
+        }
+        for (UIElement child : root.getChildren()) {
+            T found = rowPart(child, type);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** Whether {@code element} is inside the NBT editor's view as it is scrolled. */
+    private static boolean inView(TestContext ctx, @Nullable UIElement element) {
+        StructuredTagEditor editor = dataEditor(ctx);
+        if (element == null || editor == null) {
+            return false;
+        }
+        var port = ElementBounds.of(editor.scrollerView.viewPort);
+        var at = ElementBounds.of(element);
+        return at.y() >= port.y() - 0.5f && at.bottom() <= port.bottom() + 0.5f;
+    }
+
+    /** The field a key of the NBT editor is being renamed in; null while none is. */
+    @Nullable
+    private static TextField renaming(TestContext ctx) {
+        StructuredTagEditor editor = dataEditor(ctx);
+        var ui = editor == null ? null : editor.getModularUI();
+        return ui != null && ui.getFocusedElement() instanceof TextField field && editor.isAncestorOf(field)
+                ? field
+                : null;
+    }
+
+    /** What the NBT editor shows: the data, or a draft of it. */
+    private static CompoundTag draft(TestContext ctx) {
+        return dataEditor(ctx) != null && dataEditor(ctx).getValue() instanceof CompoundTag shown
+                ? shown
+                : new CompoundTag();
+    }
+
+    private static UIElement applyButton(TestContext ctx) {
+        return element(ctx, "#es_runtime_entity_data_apply");
+    }
+
+    private static void clickOn(TestContext ctx, @Nullable UIElement element, int button) {
+        ctx.require("something to click", element != null);
+        var at = ElementBounds.of(element);
+        ctx.input().moveTo(at.centerX(), at.centerY());
+        ctx.input().mouseDown(at.centerX(), at.centerY(), button);
+        ctx.input().mouseUp(at.centerX(), at.centerY(), button);
     }
 
     /** The field of the NBT editor's row named {@code key}; null while none is drawn. */
