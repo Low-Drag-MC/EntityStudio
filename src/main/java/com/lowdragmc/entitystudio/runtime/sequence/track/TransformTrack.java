@@ -97,7 +97,7 @@ public record TransformTrack(
     }
 
     /** Turns every key of {@code curve} into a smooth one: cubic, its tangents set from its neighbours. */
-    static void smooth(RichCurve curve) {
+    public static void smooth(RichCurve curve) {
         for (RichCurveKey key : curve.keys()) {
             curve.setKeyInterpMode(key, RichCurveInterpMode.CUBIC, false);
         }

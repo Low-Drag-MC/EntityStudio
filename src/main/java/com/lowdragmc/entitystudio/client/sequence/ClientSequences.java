@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.camera.ViewOffset;
 import com.lowdragmc.entitystudio.runtime.movement.MovementHolds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackContext;
@@ -23,6 +24,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.jetbrains.annotations.Nullable;
@@ -69,6 +71,12 @@ public final class ClientSequences {
                 && minecraft.level.tickRateManager().runsNormally()) {
             ticks++;
         }
+    }
+
+    /** Off the server: what its editor was being shown there is nobody's on the next one. */
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        SequencePreviews.forgetShown();
     }
 
     /** Before anything of the frame is posed or drawn: what a sequence moves is where it is for the whole frame. */

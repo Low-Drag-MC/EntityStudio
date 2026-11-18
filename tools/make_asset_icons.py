@@ -371,6 +371,23 @@ def montage():
     return img
 
 
+def sequence():
+    """A timeline: three tracks with a stretch on each, a clapper's stripes along the top, and the playhead."""
+    img = canvas()
+    put(img, rect(1, 3, 30, 7), FILM)
+    put(img, rect(1, 3, 30, 3) | rect(1, 7, 30, 7), FILM_EDGE)
+    for x in range(3, 30, 6):
+        put(img, line(x, 6, x + 2, 4, 2), WHITE)
+    put(img, rect(1, 10, 30, 28), FILM_INSIDE)
+    for y in (15, 21):
+        put(img, rect(1, y, 30, y), TICK)
+    for (x0, x1), y0, colors in (((3, 14), 11, CYAN), ((10, 26), 17, ORANGE), ((6, 18), 23, GREEN)):
+        draw(img, node(x0, y0, x1, y0 + 3, colors, shadow=False))
+    put(img, rect(20, 9, 20, 29), WHITE)
+    put(img, {(19, 9), (21, 9), (19, 8), (20, 8), (21, 8)}, WHITE)
+    return img
+
+
 def move_graph():
     img = canvas()
     put(img, rect(12, 6, 20, 7), LINE)
@@ -562,6 +579,7 @@ ICONS = {
     "chain_preset": chain_preset,
     "physical_material": physical_material,
     "montage": montage,
+    "sequence": sequence,
     "move_graph": move_graph,
     "ability": ability,
     "ability_set": ability_set,

@@ -251,6 +251,8 @@ public final class EditorAssetBridge {
         AssetPickers.register(
                 ESAssetKinds.MONTAGE, MontageResource.INSTANCE, ref -> MontageResource.INSTANCE.getIcon());
         AssetPickers.register(
+                ESAssetKinds.SEQUENCE, SequenceResource.INSTANCE, ref -> SequenceResource.INSTANCE.getIcon());
+        AssetPickers.register(
                 ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> MoveGraphResource.INSTANCE.getIcon());
         // and its own row on top: Unreal's shipped moves are Java, with no file to browse to
         // (MoveGraphRefConfigurator)

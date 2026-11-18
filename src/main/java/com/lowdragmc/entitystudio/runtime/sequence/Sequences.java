@@ -115,8 +115,9 @@ public final class Sequences {
         return players.size();
     }
 
+    /** The playback of {@code level} that both sides name {@code id}, or null once it is over. */
     @Nullable
-    private static SequencePlayer byId(Level level, int id) {
+    public static SequencePlayer byId(Level level, int id) {
         for (SequencePlayer player : playing(level)) {
             if (player.id() == id) {
                 return player;

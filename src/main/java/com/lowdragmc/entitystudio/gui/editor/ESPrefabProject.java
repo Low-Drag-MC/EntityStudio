@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.PhysicalMaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SenseResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
@@ -120,7 +121,8 @@ public class ESPrefabProject implements IProject {
                         ClipResource.INSTANCE,
                         BlendSpaceResource.INSTANCE,
                         MontageResource.INSTANCE,
-                        AnimationBlueprintResource.INSTANCE)
+                        AnimationBlueprintResource.INSTANCE,
+                        SequenceResource.INSTANCE)
                 .group(
                         ESResourceGroups.PHYSICS,
                         PhysicsAssetResource.INSTANCE,

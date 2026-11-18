@@ -1,0 +1,310 @@
+package com.lowdragmc.entitystudio.gui.editor.sequence;
+
+import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
+import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The sequence editor's window (doc 69 §6): a toolbar over the timeline, with Details on the right. The slots and
+ * their tracks are the timeline's rows; a key, a shot or a track picked there is edited in Details. There is no
+ * preview pane: the preview is the game ({@link SequenceEditorPreview}), switched on from the toolbar.
+ *
+ * <p>The same frame as the montage editor's, with the same undo bracket, because an author moving between the two
+ * should find nothing moved.
+ */
+public class SequenceEditorView extends View implements TimelineHost {
+
+    private static final String VIEW_NAME = "es.sequence.view";
+
+    private final SequenceEditorState state;
+
+    /** @return true when the sequence reached disk — a failed save must not clear the dirty flag. */
+    private final Predicate<SequenceDocument> onSave;
+
+    private final SequenceEditorPreview preview;
+    private final SequenceTimelineView timeline;
+    private final SequenceDetailsPanel details;
+    private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    @Nullable
+    private IResourcePath assetPath;
+
+    private int savedVersion;
+
+    public SequenceEditorView(SequenceEditorState state, Predicate<SequenceDocument> onSave) {
+        super(VIEW_NAME, Icons.FILE);
+        this.state = state;
+        this.onSave = onSave;
+        this.savedVersion = state.document.version();
+        this.preview = new SequenceEditorPreview(state);
+        this.timeline = new SequenceTimelineView(state, this);
+        this.details = new SequenceDetailsPanel(state, this);
+        setId("es_sequence_view");
+
+        addChild(buildToolbar());
+        SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
+        // flex(1), not the 100% height a SplittableWindow gives itself: the toolbar is above it
+        rootWindow.layout(l -> l.heightAuto().flex(1));
+        rootWindow.setViewFilter(panes::contains);
+        var columns = rootWindow
+                .splitStyle(style -> style.percentage(76).minPercentage(35).maxPercentage(95))
+                .splitNew(YogaEdge.LEFT);
+        SplittableWindow timelineWindow = columns.getFirst().setImmortal(true);
+        SplittableWindow detailsWindow = columns.getSecond().setImmortal(true);
+        dock(timelineWindow, pane("es.sequence.pane.timeline", Icons.NODE, timeline));
+        dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
+        addChild(rootWindow);
+        addEventListener(UIEvents.DRAG_PERFORM, e -> {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view && panes.contains(view)) {
+                e.stopPropagation();
+            }
+        });
+        addEventListener(UIEvents.TICK, e -> preview.tick());
+        // however the tab goes — its own close button, or the whole editor closing over it — what it was showing in
+        // the level goes with it: a preview left running holds the player's view
+        addEventListener(UIEvents.REMOVED, e -> preview.detach());
+        // So the editor's transport shortcuts can tell this tab is the one being worked in.
+        DocumentFocus.claimFor(this);
+        setDynamicName(this::tabName);
+    }
+
+    private static View pane(String name, IGuiTexture icon, UIElement content) {
+        View view = new View(name, icon);
+        view.addChild(content);
+        return view;
+    }
+
+    private void dock(SplittableWindow window, View view) {
+        ViewContainer container = window.getViewContainer();
+        if (container != null) {
+            container.addView(view);
+            panes.add(view);
+            DocumentPanes.confine(view);
+        }
+    }
+
+    private UIElement buildToolbar() {
+        UIElement row = new UIElement();
+        row.addClass("es-clip-toolbar");
+        row.layout(l -> {
+            l.widthPercent(100);
+            l.height(18);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
+            l.gapAll(3);
+            l.paddingHorizontal(3);
+        });
+        Button save = new Button();
+        save.setText("es.sequence.save").setOnClick(e -> saveDocument()).setId("es_sequence_save");
+        save.style(style -> style.tooltips(Component.translatable("es.sequence.save.tips")));
+        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
+
+        Button addSlot = new Button();
+        addSlot.setText("es.sequence.add_slot")
+                .setOnClick(e -> {
+                    TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+                    for (SequenceBinding.Kind kind : SequenceBinding.Kind.values()) {
+                        menu.leaf(
+                                Component.translatable("es.sequence.choice." + kind.name()),
+                                () -> edit(
+                                        "es.sequence.edit.add_slot",
+                                        () -> state.document.addSlot(kind, nameFor(kind))));
+                    }
+                    Editor editor = getEditor();
+                    if (editor != null) {
+                        editor.openMenu(this, e.x, e.y, menu);
+                    }
+                })
+                .setId("es_sequence_add_slot");
+        addSlot.style(style -> style.tooltips(Component.translatable("es.sequence.add_slot.tips")));
+        addSlot.setActive(state.writable);
+
+        Button show = new Button();
+        show.setOnClick(e -> preview.setOn(!preview.isOn())).setId("es_sequence_preview");
+        show.style(style -> style.tooltips(Component.translatable("es.sequence.preview.tips")));
+        row.addEventListener(
+                UIEvents.TICK,
+                e -> show.setText(preview.isOn() ? "es.sequence.preview.on" : "es.sequence.preview.off"));
+        show.setText("es.sequence.preview.off");
+
+        Label status = new Label();
+        status.setId("es_sequence_status");
+        status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
+                preview.wasRefused()
+                        ? "es.sequence.status.preview_refused"
+                        : state.writable
+                                ? (isDirty() ? "es.sequence.status.unsaved" : "es.sequence.status.saved")
+                                : "es.sequence.status.read_only")));
+        status.textStyle(
+                style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+                        .textAlignVertical(Vertical.CENTER));
+        status.layout(l -> l.flex(1).heightPercent(100));
+        row.addChildren(save, addSlot, show, status);
+        return row;
+    }
+
+    private static String nameFor(SequenceBinding.Kind kind) {
+        return switch (kind) {
+            case ROLE -> "Role";
+            case SPAWN -> "Prop";
+            case CAMERA -> "Camera";
+            case LIGHT -> "Light";
+        };
+    }
+
+    // ------------------------------------------------------------------ document lifecycle
+
+    public SequenceEditorState state() {
+        return state;
+    }
+
+    public boolean isDirty() {
+        return state.document.version() != savedVersion;
+    }
+
+    public void setAssetPath(@Nullable IResourcePath assetPath) {
+        this.assetPath = assetPath;
+    }
+
+    @Nullable
+    public IResourcePath assetPath() {
+        return assetPath;
+    }
+
+    private Component tabName() {
+        String name =
+                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
+        if (!state.writable) {
+            return Component.literal(name);
+        }
+        return Component.literal(isDirty() ? name + " *" : name);
+    }
+
+    @Override
+    public boolean saveDocument() {
+        if (!state.writable) {
+            return false;
+        }
+        if (!isDirty()) {
+            // nothing to write: a file is not rewritten for having been looked at
+            return true;
+        }
+        if (!onSave.test(state.document)) {
+            Editor editor = getEditor();
+            if (editor != null) {
+                Dialog.showNotification("es.sequence.save.failed", "es.sequence.save.write_error", null)
+                        .show(editor);
+            }
+            return false;
+        }
+        savedVersion = state.document.version();
+        return true;
+    }
+
+    // ------------------------------------------------------------------ undo-aware editing
+
+    /**
+     * One change to the document made outside the timeline's rows (the toolbar, the sequence's own settings), as one
+     * step of History; nothing when it changed nothing, or the sequence cannot be written.
+     */
+    public void edit(String nameKey, Runnable mutation) {
+        if (!state.writable) {
+            return;
+        }
+        CompoundTag before = state.document.snapshot();
+        int version = state.document.version();
+        mutation.run();
+        if (state.document.version() == version) {
+            return;
+        }
+        CompoundTag after = state.document.snapshot();
+        Editor editor = getEditor();
+        if (editor != null) {
+            editor.historyView.pushHistory(
+                    Component.translatable(nameKey),
+                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)),
+                    null,
+                    false);
+        }
+        timeline.requestRebuild();
+        state.notifyChanged();
+    }
+
+    private void applySnapshot(CompoundTag snapshot) {
+        state.document.restore(snapshot);
+        state.setFrameRate(Math.round(state.document.frameRate()));
+        // before the panels are told: the restore makes every slot, row and point again, so a row's selection or the
+        // Details pane's rows would edit objects the document no longer has
+        timeline.dropSelections();
+        state.notifyReloaded();
+        timeline.requestRebuild();
+    }
+
+    // ------------------------------------------------------------------ closing
+
+    @Override
+    protected void onClose() {
+        if (!isDirty()) {
+            preview.detach();
+            removeSelf();
+            return;
+        }
+        Dialog.showCancelableCheck(
+                        "Dialog.notify",
+                        "view.save_before_close.info",
+                        save -> {
+                            if (save && !saveDocument()) {
+                                return;
+                            }
+                            preview.detach();
+                            removeSelf();
+                        },
+                        () -> {})
+                .show(this);
+    }
+
+    // ------------------------------------------------------------------ TimelineHost / test hooks
+
+    @Override
+    public SequenceEditorPreview preview() {
+        return preview;
+    }
+
+    @Override
+    public SequenceDetailsPanel details() {
+        return details;
+    }
+
+    public SequenceTimelineView timeline() {
+        return timeline;
+    }
+}

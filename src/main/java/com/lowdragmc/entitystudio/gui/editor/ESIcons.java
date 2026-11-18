@@ -29,6 +29,8 @@ public final class ESIcons {
     public static SpriteTexture PHYSICAL_MATERIAL_BG = Icons.icon(EntityStudio.MODID, "physical_material_bg");
     public static SpriteTexture MONTAGE = Icons.icon(EntityStudio.MODID, "montage");
     public static SpriteTexture MONTAGE_BG = Icons.icon(EntityStudio.MODID, "montage_bg");
+    public static SpriteTexture SEQUENCE = Icons.icon(EntityStudio.MODID, "sequence");
+    public static SpriteTexture SEQUENCE_BG = Icons.icon(EntityStudio.MODID, "sequence_bg");
     public static SpriteTexture MOVE_GRAPH = Icons.icon(EntityStudio.MODID, "move_graph");
     public static SpriteTexture MOVE_GRAPH_BG = Icons.icon(EntityStudio.MODID, "move_graph_bg");
     public static SpriteTexture ABILITY = Icons.icon(EntityStudio.MODID, "ability");
