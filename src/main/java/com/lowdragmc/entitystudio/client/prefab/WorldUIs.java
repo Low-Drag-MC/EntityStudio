@@ -17,8 +17,9 @@ import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
@@ -221,9 +222,12 @@ public final class WorldUIs {
      * animations advanced at a twentieth of their speed. Unreal hands the accumulated delta to each draw; a
      * tick-counted UI gets the same by being ticked every tick, and how often the picture is redrawn is only a
      * question about the picture.
+     *
+     * <p>Over a copy of the table: a tick is author code, and author code may ask another component for its interface,
+     * which adds that one to the table mid-walk.
      */
     public static void tick() {
-        for (Live live : LIVE.values()) {
+        for (Live live : copyOfLive()) {
             // A component that stopped during this tick is let go of at the top of the next frame; until then its
             // interface is not run: its tree may already be destroyed, and a binding asking for its host would get
             // whatever a tree with no entity answers.
@@ -242,6 +246,9 @@ public final class WorldUIs {
      * new one clears itself, a destroyed one unbinds). Without the scope, on the frame a picture came or went (a
      * reticle put up or taken down) the level was drawn into the window's own framebuffer with half its passes
      * missing.
+     *
+     * <p>Over a copy, and out of the table before letting go, as {@link #tick()}: drawing and letting go are author
+     * code too.
      */
     public static void renderFrame(float partialTick) {
         frame++;
@@ -250,13 +257,11 @@ public final class WorldUIs {
         }
         long now = System.nanoTime();
         try (var ignored = RenderTargetScope.capture()) {
-            Iterator<Live> it = LIVE.values().iterator();
-            while (it.hasNext()) {
-                Live live = it.next();
+            for (Live live : copyOfLive()) {
                 boolean unseen = now - live.lastSeenNanos > UNSEEN_NANOS_BEFORE_RELEASE;
                 if (live.gone() || (unseen && live.isEditorTree())) {
+                    LIVE.remove(live.component);
                     live.release();
-                    it.remove();
                     continue;
                 }
                 if (unseen && live.dropsPictureWhenUnseen()) {
@@ -274,13 +279,18 @@ public final class WorldUIs {
      * first release rule.
      */
     public static void releaseAll() {
+        List<Live> all = copyOfLive();
+        LIVE.clear();
         // the same scope as renderFrame's: the screen drawn after this goes to the main target too
         try (var ignored = RenderTargetScope.capture()) {
-            for (Live live : LIVE.values()) {
+            for (Live live : all) {
                 live.release();
             }
         }
-        LIVE.clear();
+    }
+
+    private static List<Live> copyOfLive() {
+        return LIVE.isEmpty() ? List.of() : new ArrayList<>(LIVE.values());
     }
 
     /** How many interfaces are alive. For tests and for the profiler overlay. */
