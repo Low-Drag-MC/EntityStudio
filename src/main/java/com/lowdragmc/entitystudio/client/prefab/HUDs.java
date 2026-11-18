@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDWidgets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.client.GameFrameCapture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -192,8 +193,20 @@ public final class HUDs {
 
     /** The GUI layer that draws the HUDs placed {@code layer}. */
     public static LayeredDraw.Layer layer(HUDLayer layer) {
-        return (graphics, deltaTracker) ->
-                render(graphics, deltaTracker, layer == HUDLayer.BELOW_VANILLA ? BELOW : ABOVE);
+        if (layer == HUDLayer.BELOW_VANILLA) {
+            return (graphics, deltaTracker) -> render(graphics, deltaTracker, BELOW);
+        }
+        return (graphics, deltaTracker) -> {
+            // The UI editor's HUD preview draws the game's frame behind the HUD being edited (doc 68 §4.2). Taken here,
+            // before ours, or a HUD worn while it is edited shows twice: as saved in the picture, as being changed over
+            // it. Vanilla's HUD is in the picture, and so are ours under it; what vanilla draws after this layer (chat,
+            // titles, the scoreboard) is not — one pass over the GUI cannot leave out a layer vanilla draws over.
+            if (GameFrameCapture.isWanted()) {
+                graphics.flush();
+                GameFrameCapture.capture();
+            }
+            render(graphics, deltaTracker, ABOVE);
+        };
     }
 
     /**

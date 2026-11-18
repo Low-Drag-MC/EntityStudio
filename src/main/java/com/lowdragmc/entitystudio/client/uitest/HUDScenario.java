@@ -85,14 +85,14 @@ public class HUDScenario implements UIScenario {
     static final ResourceLocation STRIP = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_strip");
     static final String MOUNT = "hud";
 
-    private static final int MAGENTA_RGB = 0xFF00FF;
-    private static final int CYAN_RGB = 0x00FFFF;
-    private static final int YELLOW_RGB = 0xFFFF00;
+    static final int MAGENTA_RGB = 0xFF00FF;
+    static final int CYAN_RGB = 0x00FFFF;
+    static final int YELLOW_RGB = 0xFFFF00;
 
     /** Gui-pixel points: magenta alone, cyan alone, and where the two overlap. */
-    private static final int[] MAGENTA_ONLY = {20, 20};
+    static final int[] MAGENTA_ONLY = {20, 20};
 
-    private static final int[] CYAN_ONLY = {90, 60};
+    static final int[] CYAN_ONLY = {90, 60};
     private static final int[] OVERLAP = {55, 40};
 
     /** How tall the yellow strip is, in gui pixels — over the hotbar's 22, so the hotbar sits inside it. */
@@ -502,7 +502,7 @@ public class HUDScenario implements UIScenario {
     }
 
     /** The client's copy of the HUD showing {@code ui}, on the player's mount. */
-    private static HUDComponent hud(TestContext ctx, ResourceLocation ui) {
+    static HUDComponent hud(TestContext ctx, ResourceLocation ui) {
         PrefabInstance tree = ctx.mc().player == null ? null : ESEntityRuntime.instance(ctx.mc().player, MOUNT);
         ctx.require("the player wears the HUDs on this client", tree != null);
         List<HUDComponent> huds = tree.root().getComponentsInChildren(HUDComponent.class, new ArrayList<>());
@@ -534,7 +534,7 @@ public class HUDScenario implements UIScenario {
         return 0;
     }
 
-    private static int[] bottomLeft(TestContext ctx) {
+    static int[] bottomLeft(TestContext ctx) {
         return new int[] {4, guiHeight(ctx) - 4};
     }
 
@@ -543,7 +543,7 @@ public class HUDScenario implements UIScenario {
     }
 
     /** The middle of the hotbar: 182 by 22 gui pixels, centred on the bottom edge. */
-    private static int[] hotbarMiddle(TestContext ctx) {
+    static int[] hotbarMiddle(TestContext ctx) {
         return new int[] {guiWidth(ctx) / 2, guiHeight(ctx) - 11};
     }
 
@@ -559,7 +559,7 @@ public class HUDScenario implements UIScenario {
      * Whether the frame at a gui-pixel point is this colour, give or take the framebuffer's rounding. A flat colour
      * drawn by the GUI comes out exact; anything blended over it, or under it, does not.
      */
-    private static boolean is(TestContext ctx, int[] gui, int rgb) {
+    static boolean is(TestContext ctx, int[] gui, int rgb) {
         return isAt(ctx, gui[0] + 0.5, gui[1] + 0.5, rgb);
     }
 

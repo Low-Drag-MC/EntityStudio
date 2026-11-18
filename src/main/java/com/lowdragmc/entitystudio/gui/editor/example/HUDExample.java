@@ -25,7 +25,8 @@ import net.minecraft.resources.ResourceLocation;
  *   <li>a dark frame round the screen, a template, under vanilla's HUD — the hotbar is drawn over it.
  * </ul>
  *
- * <p>The two templates are written into the library so they can be opened in the UI designer and changed; the prefab
+ * <p>The two templates are written into the library so they can be opened in the UI designer, which shows them as HUDs
+ * (at the screen's size, over the game), and changed; the prefab
  * is mounted {@code additive} under the name {@code hud}, so it sits beside whatever else the player wears.
  */
 public final class HUDExample {
@@ -90,7 +91,7 @@ public final class HUDExample {
                 bar(1, 5, 9, 1, 0xFFFFFFFF),
                 bar(5, 1, 1, 9, 0xFFFFFFFF));
         root.addChild(cross);
-        return UITemplate.of(root);
+        return asHud(UITemplate.of(root));
     }
 
     private static UIElement bar(float left, float top, float width, float height, int color) {
@@ -116,6 +117,12 @@ public final class HUDExample {
         });
         // negative: LDLib2 draws a positive border outside the element, which for the whole screen is off it
         root.style(style -> style.backgroundTexture(new ColorBorderTexture(-8, 0x80000000)));
-        return UITemplate.of(root);
+        return asHud(UITemplate.of(root));
+    }
+
+    /** Opened in the UI designer as a HUD: at the screen's size, over the game. */
+    private static UITemplate asHud(UITemplate template) {
+        template.setHud(true);
+        return template;
     }
 }
