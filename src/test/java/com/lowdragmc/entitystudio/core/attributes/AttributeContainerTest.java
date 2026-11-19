@@ -161,6 +161,74 @@ class AttributeContainerTest {
         assertEquals(3f, container.current(AttributeSets.HEALTH), EPS);
     }
 
+    /** A client's copy, not sent the effect list (another client's under Mixed, anyone's under Minimal). */
+    private static AttributeContainer copy() {
+        AttributeContainer container = new AttributeContainer();
+        container.grant(AttributeSets.get(AttributeSets.VITALS));
+        AttributeSets.installCeilings(container, false);
+        container.setSentEveryModifier(false);
+        return container;
+    }
+
+    /**
+     * A copy not sent the effect list, holding no modifier on an attribute, shows the current it is sent: the
+     * server's buff it was not sent the effect of still counts.
+     */
+    @Test
+    void aCopyThatKnowsNoModifierShowsTheCurrentItIsSent() {
+        AttributeContainer copy = copy();
+        copy.setFromReplication(AttributeSets.HEALTH, 25f, 25f);
+        assertEquals(20f, copy.current(AttributeSets.HEALTH), EPS, "under the max health it has so far");
+        copy.setFromReplication(AttributeSets.MAX_HEALTH, 20f, 25f);
+        assertEquals(20f, copy.base(AttributeSets.MAX_HEALTH), EPS);
+        assertEquals(25f, copy.current(AttributeSets.MAX_HEALTH), EPS, "the server's current, buff and all");
+        assertEquals(25f, copy.current(AttributeSets.HEALTH), EPS, "and health rises with it");
+    }
+
+    /**
+     * One that knows a modifier evaluates it over the base instead, so a predicted buff is not counted twice; with it
+     * gone, it is back to what it was sent.
+     */
+    @Test
+    void aCopyThatKnowsAModifierEvaluatesItOverTheBase() {
+        AttributeContainer copy = copy();
+        copy.addModifier(1, AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f);
+        copy.setFromReplication(AttributeSets.MAX_HEALTH, 20f, 25f);
+        assertEquals(25f, copy.current(AttributeSets.MAX_HEALTH), EPS, "not 30");
+        copy.addModifier(2, AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 3f);
+        assertEquals(28f, copy.current(AttributeSets.MAX_HEALTH), EPS);
+        copy.removeSource(1);
+        copy.removeSource(2);
+        assertEquals(25f, copy.current(AttributeSets.MAX_HEALTH), EPS, "back to the server's");
+    }
+
+    /** A base the copy moves itself is newer than the current it was sent. */
+    @Test
+    void aBaseTheCopyMovesItselfPassesTheCurrentItWasSent() {
+        AttributeContainer copy = copy();
+        copy.setFromReplication(AttributeSets.MAX_HEALTH, 20f, 25f);
+        copy.setBase(AttributeSets.MAX_HEALTH, 30f);
+        assertEquals(30f, copy.current(AttributeSets.MAX_HEALTH), EPS);
+        copy.setFromReplication(AttributeSets.MAX_HEALTH, 20f, 25f);
+        assertEquals(25f, copy.current(AttributeSets.MAX_HEALTH), EPS, "until the server says otherwise");
+    }
+
+    /**
+     * A copy sent the effect list works every attribute out itself, so a modifier it took out on its own (an effect
+     * it inhibited) stays out; it shows the current it is sent once it stops being sent the list.
+     */
+    @Test
+    void aCopySentEveryModifierWorksItOutItself() {
+        AttributeContainer copy = copy();
+        copy.setSentEveryModifier(true);
+        copy.addModifier(1, AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f);
+        copy.setFromReplication(AttributeSets.MAX_HEALTH, 20f, 25f);
+        copy.removeSource(1);
+        assertEquals(20f, copy.current(AttributeSets.MAX_HEALTH), EPS, "not the server's 25");
+        copy.setSentEveryModifier(false);
+        assertEquals(25f, copy.current(AttributeSets.MAX_HEALTH), EPS);
+    }
+
     /** Meta attributes are never replicated, whatever a set says. */
     @Test
     void aMetaAttributeIsNeverReplicated() {

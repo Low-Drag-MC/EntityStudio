@@ -110,7 +110,7 @@ public class EffectReplicationGameTest {
      * <b>Mixed sends the list to the owner alone, Minimal to nobody</b> — Unreal's {@code COND_OwnerOnly} and
      * {@code COND_Never} ({@code FActiveGameplayEffectsContainer::GetReplicationCondition}); the others are told the
      * tags instead, and under Minimal the owner is told nothing, which is why Unreal says Minimal is not for a body a
-     * player owns.
+     * player owns. A client not sent the list still reads what it does to an attribute, off the current it is sent.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -123,7 +123,12 @@ public class EffectReplicationGameTest {
         Copy mixedOwner = loaded(new Copy(true));
         Copy minimalOther = loaded(new Copy(false));
         Copy minimalOwner = loaded(new Copy(true));
-        mixed.applyEffect(EffectSpec.of(might()), 0);
+        // as both sides load it from the prefab
+        mixedOther.setReplicationMode(EffectReplicationMode.MIXED);
+        mixedOwner.setReplicationMode(EffectReplicationMode.MIXED);
+        minimalOther.setReplicationMode(EffectReplicationMode.MINIMAL);
+        minimalOwner.setReplicationMode(EffectReplicationMode.MINIMAL);
+        int mixedHandle = mixed.applyEffect(EffectSpec.of(might()), 0);
         minimal.applyEffect(EffectSpec.of(might()), 0);
         tell(mixed, mixedOther);
         tell(mixed, mixedOwner);
@@ -144,6 +149,20 @@ public class EffectReplicationGameTest {
                 minimalOther.active().isEmpty() && minimalOwner.active().isEmpty());
         assertTrue(helper, "the others are told the tag", minimalOther.hasTag(MIGHTY));
         assertTrue(helper, "and the owner is told nothing at all", !minimalOwner.hasTag(MIGHTY));
+
+        assertEq(
+                helper,
+                "the others under Mixed read the modifier off the current they are sent",
+                25f,
+                mixedOther.attribute(AttributeSets.MAX_HEALTH),
+                EPS);
+        assertEq(helper, "and everyone under Minimal", 25f, minimalOther.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "its owner too", 25f, minimalOwner.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertTrue(helper, "the server takes it off", mixed.removeEffect(mixedHandle));
+        tell(mixed, mixedOther);
+        tell(mixed, mixedOwner);
+        assertEq(helper, "and the others lose it", 20f, mixedOther.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "as does the owner", 20f, mixedOwner.attribute(AttributeSets.MAX_HEALTH), EPS);
         helper.succeed();
     }
 
@@ -445,7 +464,8 @@ public class EffectReplicationGameTest {
 
     /**
      * <b>A client that stops owning the body lets go of what only the owner was sent</b> — under Mixed, a rider who
-     * dismounts is sent none of the owner's fields again, not even that the effects ended.
+     * dismounts is sent none of the owner's fields again, not even that the effects ended. It reads the attributes
+     * as every other client then does, off the current it is sent.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -453,6 +473,7 @@ public class EffectReplicationGameTest {
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         server.setReplicationMode(EffectReplicationMode.MIXED);
         Copy rider = loaded(new Copy(true));
+        rider.setReplicationMode(EffectReplicationMode.MIXED);
         server.applyEffect(EffectSpec.of(might()), 0);
         tell(server, rider);
         rider.updateTick(0.05f);
@@ -463,8 +484,20 @@ public class EffectReplicationGameTest {
         rider.updateTick(0.05f);
         assertTrue(
                 helper, "no longer the owner, the copy is gone", rider.active().isEmpty());
-        assertEq(helper, "with its modifier", 20f, rider.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertTrue(
+                helper,
+                "with its modifier",
+                rider.attributes().modifiers(AttributeSets.MAX_HEALTH).isEmpty());
         assertTrue(helper, "and its tag", !rider.hasTag(MIGHTY));
+        assertEq(
+                helper,
+                "the max health is the server's, as the others read it",
+                25f,
+                rider.attribute(AttributeSets.MAX_HEALTH),
+                EPS);
+        server.removeEffect(server.active().getFirst().handle());
+        tell(server, rider);
+        assertEq(helper, "and follows it", 20f, rider.attribute(AttributeSets.MAX_HEALTH), EPS);
         helper.succeed();
     }
 

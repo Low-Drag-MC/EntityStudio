@@ -3241,7 +3241,7 @@
   "es.attribute_set.meta": "元属性",
   "es.attribute_set.meta.tips": "只存在于执行计算内部的工作值，如 Damage、Healing。从不复制、从不保存，持续性效果也不能修改它。它是“此刻正在造成多少伤害”的草稿值，由执行计算转换成对生命值的实际改变。",
   "es.attribute_set.replicate": "复制",
-  "es.attribute_set.replicate.tips": "其他客户端是否需要看到它。生命值需要；私有的冷却计数器不需要。元属性强制关闭。",
+  "es.attribute_set.replicate.tips": "是否发给客户端：看得到这个身体的每个客户端都收到，包括它自己的玩家。关掉后只有服务端有真实值，客户端只按初始值和自己知道的效果去算。生命值要开；只有服务端读的数值可以关。元属性强制关闭。",
   "es_ability": "Gameplay 技能",
   "es.ability.group.tags.tips": "这个技能“是什么”。没有任何判定以它们为门槛——它们是其他技能的取消列表或阻止列表所匹配的对象，也是技能运行时 /es attr 显示的内容。",
   "es.ability.group.activation.tips": "技能能否「开始」。在进入图表之前检查，顺序为：先冷却，再消耗，再这些标签，最后看是否有别的东西在阻止它。",

@@ -18,7 +18,8 @@ import org.jetbrains.annotations.Nullable;
  * @param meta         a working value that only exists inside an execution — Damage and Healing. Never replicated,
  *                     never saved, and a duration effect may not modify it (Unreal's prediction notes: meta
  *                     attributes only work on instant effects)
- * @param replicate    whether other clients need to see it
+ * @param replicate    whether clients are sent it — every client watching the owner, the owner's own included. Off,
+ *                     a client only works it out from its starting value and the effects it knows of
  * @param maxAttribute the ceiling that is another attribute — health under max health — or empty. What an Unreal
  *                     project hand-writes in {@code PreAttributeChange} / {@code PreAttributeBaseChange} and
  *                     {@code PostAttributeChange}; see {@link AttributeSets#installCeilings}

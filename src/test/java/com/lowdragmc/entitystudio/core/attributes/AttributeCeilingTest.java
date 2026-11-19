@@ -85,10 +85,10 @@ class AttributeCeilingTest {
     @Test
     void aCopyTakesTheBasesItIsSentAsTheyAre() {
         AttributeContainer copy = arcana(40f, 40f, false);
-        copy.setBaseFromReplication(MANA, 80f);
+        copy.setFromReplication(MANA, 80f, 80f);
         assertEquals(80f, copy.base(MANA), EPS, "⭐ the server's base");
         assertEquals(40f, copy.current(MANA), EPS, "its current under the max mana it has so far");
-        copy.setBaseFromReplication(MAX_MANA, 80f);
+        copy.setFromReplication(MAX_MANA, 80f, 80f);
         assertEquals(80f, copy.current(MANA), EPS, "⭐⭐ and up to the server's once max mana is read");
     }
 

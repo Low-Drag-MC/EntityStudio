@@ -164,7 +164,7 @@ public final class AttributeSets {
      * itself changes), and brought under the ceiling at once on install.
      *
      * <p>The authority pulls the base down; a copy only its current. A copy's base is sent to it
-     * ({@link AttributeContainer#setBaseFromReplication}); lowering it under a predicted ceiling would stick when the
+     * ({@link AttributeContainer#setFromReplication}); lowering it under a predicted ceiling would stick when the
      * server never agreed, as nothing new would be sent.
      *
      * @param authority whether the bases are this container's own — the server's, or a body nobody sends anything to —

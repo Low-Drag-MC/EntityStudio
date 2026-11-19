@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Clamping has two levels: the constant bounds on {@link AttributeDef}, always applied, and an optional
  * {@link Clamp} hook for bounds that are themselves attributes. Unreal has only the hooks ({@code PreAttributeChange}
  * for the current, {@code PreAttributeBaseChange} for the base). Both base and current are clamped, and the current
- * again on every recompute; a base the authority sent is the exception ({@link #setBaseFromReplication}).
+ * again on every recompute; a base the authority sent is the exception ({@link #setFromReplication}).
  *
  * <p>Game thread only; nothing here is synchronised.
  */
@@ -37,6 +37,8 @@ public final class AttributeContainer {
         final Aggregator aggregator = new Aggregator();
         float base;
         float current;
+        /** The authority's current, on a copy; NaN where there is none or a local base change has passed it. */
+        float sent = Float.NaN;
 
         @Nullable
         Clamp clamp;
@@ -50,6 +52,7 @@ public final class AttributeContainer {
 
     private final Map<String, Entry> entries = new HashMap<>(8);
     private final List<Listener> listeners = new ArrayList<>(0);
+    private boolean sentEveryModifier = true;
 
     /**
      * Adds every attribute {@code set} declares that this owner does not already have.
@@ -153,23 +156,47 @@ public final class AttributeContainer {
             return;
         }
         entry.base = clamp(entry, value);
+        entry.sent = Float.NaN;
         recompute(entry);
     }
 
     /**
-     * Takes the base the authority sent unbounded, then recomputes the current, which is bounded as ever. Unreal's
-     * {@code SetBaseAttributeValueFromReplication} sets the aggregator's base with no {@code PreAttributeBaseChange}.
+     * Takes the base and current the authority sent — Unreal's {@code FGameplayAttributeData}, both floats — then
+     * recomputes the current, which is bounded as ever.
      *
-     * <p>The authority already bounded it. Bounding again by a copy's own ceilings, read one by one, could hold mana
-     * under a max mana that has not arrived yet — for good, since a rising ceiling does not raise what is under it.
+     * <p>The base is taken unbounded, as Unreal's {@code SetBaseAttributeValueFromReplication} sets the aggregator's
+     * base with no {@code PreAttributeBaseChange}: the authority already bounded it, and bounding again by a copy's own
+     * ceilings, read one by one, could hold mana under a max mana that has not arrived yet — for good, since a rising
+     * ceiling does not raise what is under it.
+     *
+     * <p>The current is only shown by a copy not sent every modifier ({@link #setSentEveryModifier}), on an attribute
+     * it holds none of its own on. Every other copy evaluates its modifiers over the base, as Unreal does when the
+     * client has an aggregator: the current would count a predicted modifier twice, and undo an effect this copy
+     * inhibited itself.
      */
-    public void setBaseFromReplication(String id, float value) {
+    public void setFromReplication(String id, float base, float current) {
         Entry entry = entries.get(key(id));
         if (entry == null) {
             return;
         }
-        entry.base = value;
+        entry.base = base;
+        entry.sent = current;
         recompute(entry);
+    }
+
+    /**
+     * Whether this copy is sent every modifier the authority holds — the effect list. One that is not (another
+     * client's under Mixed, anyone's under Minimal) cannot work out what the effects do, and shows the current it is
+     * sent instead. True for the authority and by default.
+     */
+    public void setSentEveryModifier(boolean sent) {
+        if (sentEveryModifier == sent) {
+            return;
+        }
+        sentEveryModifier = sent;
+        for (Entry entry : entries.values()) {
+            recompute(entry);
+        }
     }
 
     /** {@link #setBase} by a delta — the form damage and healing actually want. */
@@ -232,7 +259,10 @@ public final class AttributeContainer {
     }
 
     private void recompute(Entry entry) {
-        float updated = clamp(entry, entry.aggregator.evaluate(entry.base));
+        float raw = !sentEveryModifier && entry.aggregator.isEmpty() && !Float.isNaN(entry.sent)
+                ? entry.sent
+                : entry.aggregator.evaluate(entry.base);
+        float updated = clamp(entry, raw);
         if (updated == entry.current) {
             return;
         }

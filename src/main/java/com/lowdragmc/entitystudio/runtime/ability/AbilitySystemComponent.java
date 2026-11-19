@@ -6653,6 +6653,7 @@ public class AbilitySystemComponent extends ESComponent
                 ownerMirrored.clear();
             }
             wasOwnerCopy = owner;
+            attributes.setSentEveryModifier(sentEffectList());
         }
         tickTasks(deltaSeconds);
         tickBufferedStart(deltaSeconds);
@@ -10087,11 +10088,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Every replicated attribute, as {@code id} and base value.
-     *
-     * <p>The base, not the current: a receiver re-evaluates the current from the base and the modifiers it knows
-     * about, as Unreal does ({@code GAMEPLAYATTRIBUTE_REPNOTIFY}) — sending the current would count a locally predicted
-     * buff twice, or wipe it every update.
+     * Every replicated attribute, as {@code id}, base and current — Unreal's {@code FGameplayAttributeData}, both
+     * floats. What a receiver does with them is {@link AttributeContainer#setFromReplication}.
      *
      * <p>Meta attributes are never here — {@link AttributeDef#meta()} forces {@link AttributeDef#replicate()} false.
      */
@@ -10109,25 +10107,29 @@ public class AbilitySystemComponent extends ESComponent
             if (def != null && def.replicate()) {
                 out.utf(id);
                 out.f32(attributes.base(id));
+                out.f32(attributes.current(id));
             }
         }
     }
 
-    /**
-     * Takes the authority's bases. An attribute this copy has not got is skipped rather than created.
-     *
-     * <p>Taken as they are ({@link AttributeContainer#setBaseFromReplication}), not bounded again by this copy's
-     * ceilings: read one by one, a base read before the ceiling that rose with it would be held under the old one.
-     */
+    /** Takes the authority's values. An attribute this copy has not got is skipped rather than created. */
     private void readAttributes(ESStateIn in) {
+        attributes.setSentEveryModifier(sentEffectList());
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
             String id = in.utf();
             float base = in.f32();
+            float current = in.f32();
             if (attributes.has(id)) {
-                attributes.setBaseFromReplication(id, base);
+                attributes.setFromReplication(id, base, current);
             }
         }
+    }
+
+    /** Whether this copy is sent the effect list ({@link #writeEffects}, {@link #writeOwnerEffects}). */
+    private boolean sentEffectList() {
+        return replicationMode == EffectReplicationMode.FULL
+                || replicationMode == EffectReplicationMode.MIXED && isOwnerCopy();
     }
 
     // ---- the effect list on the wire: Unreal's replicated ActiveGameplayEffects ----
