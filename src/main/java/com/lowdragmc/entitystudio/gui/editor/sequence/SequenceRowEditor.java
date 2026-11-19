@@ -15,6 +15,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
@@ -33,19 +34,45 @@ import org.joml.Vector3f;
  */
 public final class SequenceRowEditor extends PointLaneEditor<Point> {
 
-    public static final SequenceRowEditor INSTANCE = new SequenceRowEditor();
-
-    private SequenceRowEditor() {}
+    public static final SequenceRowEditor INSTANCE = new SequenceRowEditor(false);
 
     /**
-     * Open from the first: the only rows under one of these are what an effects row's sections animate, which appear
-     * as they are added in Details — under a row that started shut they would appear to nobody.
+     * For a row of keys of numbers (a position, a property): the same in everything but that it starts shut, and
+     * draws what its numbers do between the keys behind them. What is under it is its curves in full
+     * ({@link SequenceCurveRowEditor}), a box an author opens for the row being worked on.
+     */
+    public static final SequenceRowEditor KEYED = new SequenceRowEditor(true);
+
+    private final boolean keyed;
+
+    private SequenceRowEditor(boolean keyed) {
+        this.keyed = keyed;
+    }
+
+    /**
+     * Open from the first, but for a row of keys of numbers: the only rows under any other are what an effects row's
+     * sections animate, which appear as they are added in Details — under a row that started shut they would appear to
+     * nobody.
      */
     @Override
     public PointUIState<Point> createState() {
         PointUIState<Point> state = super.createState();
-        state.expanded = true;
+        state.expanded = !keyed;
         return state;
+    }
+
+    /**
+     * Behind a row of keys of numbers, faintly, what the numbers do between the keys: the row's curves as the row
+     * under it draws them shut. Where the keys are is what the lane is scanned for; what happens between them is what
+     * a row of bare keys cannot say.
+     */
+    @Override
+    protected void drawBackdrop(
+            ClipTimelineContext ctx, ClipTrack track, GuiGraphics graphics, float x, float y, float w, float h) {
+        SequenceTracks.CurveRow curves = track instanceof SequenceTracks.TrackRow row ? row.curves() : null;
+        if (curves != null) {
+            SequenceCurveRowEditor.INSTANCE.drawThumbnail(ctx, graphics, curves, x, y, w, h);
+        }
     }
 
     static Row rowOf(ClipTrack track) {
@@ -178,8 +205,15 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
 
     @Override
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, Point point, ConfiguratorGroup group) {
+        inspect(ctx, rowOf(track), point, group);
+    }
+
+    /**
+     * The Details rows of {@code point} of {@code row}: for the point picked on its lane, and for the same point
+     * picked as a key of the row's curves ({@link SequenceCurveRowEditor}).
+     */
+    void inspect(ClipTimelineContext ctx, Row row, Point point, ConfiguratorGroup group) {
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
-        Row row = rowOf(track);
         // forceUpdate: the point is dragged on the lane, and the rows have to follow it
         NumberConfigurator at = new NumberConfigurator(
                 "es.sequence.point.time",

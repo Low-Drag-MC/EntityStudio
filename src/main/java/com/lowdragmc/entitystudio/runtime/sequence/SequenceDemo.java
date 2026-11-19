@@ -44,9 +44,20 @@ public final class SequenceDemo {
      * @param victimAnimation   one the victim plays from the blow, or empty for none
      */
     public static Sequence build(String attackerAnimation, String victimAnimation) {
+        return build(attackerAnimation, victimAnimation, "", "");
+    }
+
+    /**
+     * The finisher, with a prefab to stand in for each of the two in an editor's preview.
+     *
+     * @param attackerStandIn the prefab the attacker is previewed with, or empty for none
+     * @param victimStandIn   the prefab the victim is previewed with, or empty for none
+     */
+    public static Sequence build(
+            String attackerAnimation, String victimAnimation, String attackerStandIn, String victimStandIn) {
         return Sequence.builder()
                 .duration(DURATION)
-                .role(ATTACKER, attacker -> {
+                .role(ATTACKER, attackerStandIn, attacker -> {
                     attacker.transform(keys -> keys.at(0f, 0f, 0f, 0f)
                             .at(1.2f, 0f, 0f, 0f)
                             .at(KILL_TIME, 0f, 0f, 1.1f)
@@ -59,7 +70,7 @@ public final class SequenceDemo {
                                 sections -> sections.section(AnimationTrack.Section.of(attackerAnimation, 1.0f, 1.2f)));
                     }
                 })
-                .role(VICTIM, victim -> {
+                .role(VICTIM, victimStandIn, victim -> {
                     victim.transform(keys -> keys.at(0f, 0f, 0f, 2f).facing(0f, 180f, 0f));
                     victim.event(KILL_TIME, KILL);
                     // on the victim from the blow, for a stretch: an effect that loops would never end as a burst

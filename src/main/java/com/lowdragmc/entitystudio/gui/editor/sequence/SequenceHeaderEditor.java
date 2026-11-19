@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -269,7 +270,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             kind.selector.layout(l -> l.widthPercent(100));
             kind.setTips(Component.translatable("es.sequence.slot.kind.tip"));
             group.addConfigurator(kind);
-            StringConfigurator prefab = new StringConfigurator(
+            // picked from the prefabs there are, by searching: an id nobody is going to type from memory
+            Configurator prefab = PrefabRefRow.row(
                     "es.sequence.slot.prefab",
                     () -> slot.prefab,
                     value -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
@@ -277,9 +279,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                             slot.prefab = value;
                             document.touch();
                         }
-                    }),
-                    slot.prefab,
-                    true);
+                    }));
+            prefab.setId("es_sequence_slot_prefab");
             prefab.setTips(Component.translatable("es.sequence.slot.prefab.tip"));
             group.addConfigurator(prefab);
             SequenceEditorPreview preview = previewOf(ctx);

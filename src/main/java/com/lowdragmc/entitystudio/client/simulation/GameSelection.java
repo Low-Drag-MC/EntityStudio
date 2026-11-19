@@ -67,6 +67,12 @@ public final class GameSelection {
                         cameraAt,
                         minecraft.renderBuffers().bufferSource(),
                         event.getPartialTick().getGameTimeDeltaPartialTick(false));
+                // and a sequence's, on the slot its own picture moves
+                SequenceScenePanel.drawHandles(
+                        event.getModelViewMatrix(),
+                        cameraAt,
+                        minecraft.renderBuffers().bufferSource(),
+                        event.getPartialTick().getGameTimeDeltaPartialTick(false));
             }
             return;
         }
@@ -96,6 +102,11 @@ public final class GameSelection {
         }
         if (target != null) {
             box(event, minecraft.renderBuffers().bufferSource(), target, 0.2f, 0.8f, 1f);
+        }
+        if (editor != null && editor.isShown()) {
+            // a sequence being edited, in free view: where its slots go over its length, and its keys along the way
+            SequenceScenePanel.drawInLevel(
+                    event.getPoseStack(), minecraft.renderBuffers().bufferSource(), cameraAt);
         }
     }
 

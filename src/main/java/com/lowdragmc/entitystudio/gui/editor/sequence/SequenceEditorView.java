@@ -71,7 +71,9 @@ public class SequenceEditorView extends View implements TimelineHost {
         this.savedVersion = state.document.version();
         this.preview = new SequenceEditorPreview(state);
         this.scene = new SequenceScenePanel(
-                preview, () -> getEditor() instanceof ESEditor editor ? editor.isShown() : getEditor() != null);
+                preview,
+                this::timeline,
+                () -> getEditor() instanceof ESEditor editor ? editor.isShown() : getEditor() != null);
         this.timeline = new SequenceTimelineView(state, this);
         this.details = new SequenceDetailsPanel(state, this);
         setId("es_sequence_view");

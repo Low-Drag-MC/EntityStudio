@@ -180,11 +180,37 @@ public final class SequenceDocument implements TimelineDocument {
     private final List<Row> rows = new ArrayList<>();
 
     /**
-     * The key machinery the curves of an effect section's property animations are edited through: the curve rows the
-     * clip and montage timelines share work on a {@link KeyedDocument}, which a sequence is not. It holds no curves of
-     * its own — only the views onto the sections' ({@code SequenceDriveRowEditor}), kept across the timeline's rebuilds.
+     * The key machinery a sequence's curves are edited through: the curve rows the clip and montage timelines share
+     * work on a {@link KeyedDocument}, which a sequence is not. It holds no curves of its own — only the views onto
+     * what an effect section animates ({@code SequenceDriveRowEditor}) and onto the rows of keys
+     * ({@link SequenceRowChannel}), kept across the timeline's rebuilds.
+     *
+     * <p>A row of keys is drawn as it is played, not as a channel of one way from key to key would have it: each of a
+     * sequence's keys says how it goes on to the next.
      */
-    private final KeyedDocument curveKeys = new KeyedDocument() {};
+    private final KeyedDocument curveKeys = new KeyedDocument() {
+        @Override
+        public float sampleComponent(KeyChannel channel, int component, float time) {
+            return channel instanceof SequenceRowChannel row
+                    ? row.sample(component, time)
+                    : super.sampleComponent(channel, component, time);
+        }
+
+        /** A copy of a row's keys remembers which point each was, and is put back onto them. */
+        @Override
+        public List<KeySnapshot> snapshotKeys(KeyChannel channel) {
+            List<KeySnapshot> keys = super.snapshotKeys(channel);
+            return channel instanceof SequenceRowChannel row ? row.remembering(keys) : keys;
+        }
+
+        @Override
+        public void restoreKeys(KeyChannel channel, List<KeySnapshot> snapshot) {
+            if (channel instanceof SequenceRowChannel row) {
+                row.restoring(snapshot);
+            }
+            super.restoreKeys(channel, snapshot);
+        }
+    };
 
     public KeyedDocument curveKeys() {
         return curveKeys;
@@ -387,35 +413,64 @@ public final class SequenceDocument implements TimelineDocument {
      * numbers are the sequence's own, measured from its origin.
      */
     public void keyTransform(Slot slot, float time, float x, float y, float z, float yaw, float pitch) {
+        keyPosition(slot, time, x, y, z);
+        keyFacing(slot, time, yaw, pitch);
+    }
+
+    /**
+     * Keys where a slot stands at {@code time} and nothing of which way it faces: what a move of it in the level
+     * writes ({@link #keyTransform}, for the rest).
+     */
+    public void keyPosition(Slot slot, float time, float x, float y, float z) {
+        Point at = keyAt(transformOf(slot).children.get(0), time);
+        at.values.put("x", x);
+        at.values.put("y", y);
+        at.values.put("z", z);
+        version++;
+    }
+
+    /** Keys which way a slot faces at {@code time} and nothing of where it stands: what a turn of it writes. */
+    public void keyFacing(Slot slot, float time, float yaw, float pitch) {
+        Point facing = keyAt(transformOf(slot).children.get(1), time);
+        facing.values.put("yaw", yaw);
+        facing.values.put("pitch", Math.max(-90f, Math.min(90f, pitch)));
+        version++;
+    }
+
+    /** A slot's transform track, which it is given, first of its tracks, when it has none. */
+    private Row transformOf(Slot slot) {
+        Row transform = transform(slot);
+        if (transform == null) {
+            transform = SequenceRowTypes.create(SequenceRowTypes.TRANSFORM);
+            slot.rows.add(0, transform);
+            adopt(transform);
+        }
+        return transform;
+    }
+
+    /** A slot's transform track; null for a slot nothing has placed. */
+    @Nullable
+    public static Row transform(Slot slot) {
         Row transform = null;
         for (Row row : slot.rows) {
             if (row.type == SequenceRowTypes.TRANSFORM) {
                 transform = row;
             }
         }
-        if (transform == null) {
-            transform = SequenceRowTypes.create(SequenceRowTypes.TRANSFORM);
-            slot.rows.add(0, transform);
-            adopt(transform);
-        }
-        Point at = keyAt(transform.children.get(0), time);
-        at.values.put("x", x);
-        at.values.put("y", y);
-        at.values.put("z", z);
-        Point facing = keyAt(transform.children.get(1), time);
-        facing.values.put("yaw", yaw);
-        facing.values.put("pitch", Math.max(-90f, Math.min(90f, pitch)));
-        version++;
+        return transform;
     }
 
-    /** The key of {@code row} at {@code time}, made when there is none within a thousandth of a second. */
+    /**
+     * The key of {@code row} at {@code time}, made when there is none within a thousandth of a second — as a key
+     * added on the lane is, going on to the next as the key before it does.
+     */
     private static Point keyAt(Row row, float time) {
         for (Point point : row.points) {
             if (Math.abs(point.time - time) < 1e-3f) {
                 return point;
             }
         }
-        Point point = new Point(time);
+        Point point = row.type.newPoint(row, time);
         row.add(point);
         return point;
     }

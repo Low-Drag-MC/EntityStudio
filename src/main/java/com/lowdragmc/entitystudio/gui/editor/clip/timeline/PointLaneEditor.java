@@ -287,6 +287,13 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     // ---- lane ----------------------------------------------------------------------------------
 
     /**
+     * What a lane draws behind its points, over its own fill: nothing, for most. A row whose points are keys of
+     * numbers draws what the numbers do between them (a sequence's), which the points alone do not say.
+     */
+    protected void drawBackdrop(
+            ClipTimelineContext ctx, ClipTrack track, GuiGraphics graphics, float x, float y, float w, float h) {}
+
+    /**
      * The lane: empty space that starts a box select, takes the "add here" menu and adds on a
      * double click — and one child element per point, which stop every press of their own.
      */
@@ -295,7 +302,11 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         PointUIState<T> st = (PointUIState<T>) state;
         // the marquee is not drawn here but by the host (ClipTimelineContext.setMarquee)
-        UIElement lane = laneShell(ctx, track, laneId(ctx, track), (graphics, x, y, w, h) -> {});
+        UIElement lane = laneShell(
+                ctx,
+                track,
+                laneId(ctx, track),
+                (graphics, x, y, w, h) -> drawBackdrop(ctx, track, graphics, x, y, w, h));
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onLaneMouseDown(ctx, track, st, e));
         lane.addEventListener(UIEvents.DOUBLE_CLICK, e -> onLaneDoubleClick(ctx, track, st, e));
         lane.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
+import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDriveRowEditor;
@@ -22,6 +23,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowTypes;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceTracks;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
@@ -48,6 +50,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -80,6 +83,11 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String PERSPECTIVE = "es.sequence_editor_perspective";
     private static final String PATH = "es.sequence_editor_path";
     private static final String ROWS_BEFORE = "es.sequence_editor_rows_before";
+    /** A prefab of this scenario's own for the roles to be previewed with: the example's dummy, with no script. */
+    private static final ResourceLocation STAND_IN = PrefabLoader.defaultId("ui_test_sequence_stand_in");
+
+    private static final String KEY_WAS = "es.sequence_editor_key_was";
+    private static final String KEYS_WAS = "es.sequence_editor_keys_was";
     private static final String STAND = "es.sequence_editor_stand";
     private static final String STAGE = "es.sequence_editor_stage";
     private static final String STOOD_AT = "es.sequence_editor_stood_at";
@@ -162,6 +170,76 @@ public class SequenceEditorScenario implements UIScenario {
                                     && copies > before + 2;
                         });
         s.screenshot("sequence_editor_01_opened");
+
+        s.group("a row of keys opens onto its curves, and a key dragged there is the row's key moved", g -> {
+            g.step("fold the sequence's own tracks away, and open the attacker's position", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, null)).expanded = false;
+                timeline.requestRebuild();
+            });
+            g.waitUntil("the attacker's position is a row on the screen", ctx -> keysRow(ctx) != null)
+                    .step("open it", ctx -> {
+                        var timeline = view(ctx).timeline();
+                        timeline.stateOf(keysRow(ctx)).expanded = true;
+                        timeline.requestRebuild();
+                    });
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ a row of curves is under it, its box open", ctx -> {
+                        SequenceTracks.CurveRow curves = curvesRow(ctx);
+                        return curves != null && ctx.exists("#" + curveId(ctx, "_curve_box_", curves));
+                    })
+                    .waitUntil(
+                            "⭐ with a key for each of the row's five, on each of the three curves",
+                            ctx -> ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_4")
+                                    && !ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_5")
+                                    && !ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_3_0"));
+            // in a small window the box is rows below what the timeline's pane shows: wheeled into it, over the names
+            g.timeoutMs(10_000).waitUntil("the box is in the timeline's pane", ctx -> {
+                var key = ElementBounds.of(ctx.el("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_2")
+                        .as(UIElement.class));
+                var pane = ElementBounds.of(view(ctx).timeline());
+                if (key.centerY() + 16 < pane.bottom()) {
+                    return true;
+                }
+                var names = ElementBounds.of(ctx.el("#" + headerId(ctx, "_group_header_", SequenceDemo.ATTACKER))
+                        .as(UIElement.class));
+                ctx.input().scroll(names.centerX(), names.centerY(), -1);
+                return false;
+            });
+            g.settleMs(300).screenshot("sequence_editor_01b_curves");
+            // z, the third curve: 1.1 at its third key, the lunge. Dragged up by a real hand
+            float[] at = new float[2];
+            g.step("press the lunge's key on the z curve", ctx -> {
+                var bounds = ElementBounds.of(ctx.el("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_2")
+                        .as(UIElement.class));
+                at[0] = bounds.centerX();
+                at[1] = bounds.centerY();
+                ctx.put(KEY_WAS, keysRow(ctx).row().points.get(2).number("z"));
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(at[0], at[1] - 1, Keys.MOUSE_LEFT));
+            g.step("up twelve pixels", ctx -> ctx.input().dragTo(at[0], at[1] - 12, Keys.MOUSE_LEFT));
+            g.step("let go", ctx -> ctx.input().mouseUp(at[0], at[1] - 12, Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the row's key has the number it was dragged up to", ctx -> {
+                        float now = keysRow(ctx).row().points.get(2).number("z");
+                        ctx.log("z at the lunge was " + ctx.<Float>get(KEY_WAS) + " and is " + now);
+                        return now > ctx.<Float>get(KEY_WAS) + 0.05f;
+                    })
+                    .screenshot("sequence_editor_01c_key_in_curves")
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "⭐ and an undo puts it back, as one step",
+                            ctx -> Math.abs(keysRow(ctx).row().points.get(2).number("z") - ctx.<Float>get(KEY_WAS))
+                                    < 1e-4f);
+            g.step("shut it again, and open the sequence's own tracks", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(keysRow(ctx)).expanded = false;
+                timeline.stateOf(header(ctx, null)).expanded = true;
+                timeline.requestRebuild();
+            });
+        });
 
         s.step("pick the camera's field of view track", ctx -> {
             for (ClipTrack row : view(ctx).timeline().rows()) {
@@ -676,6 +754,249 @@ public class SequenceEditorScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("gone here too", ctx -> stand(ctx) == null);
         });
 
+        s.group("in free view the sequence is drawn in the level, and a slot is moved there by its handles", g -> {
+            g.teardown("take the stand-in's prefab back out", ctx -> PrefabLoader.fileFor(STAND_IN)
+                    .delete());
+            // the example's dummy, so that the two roles are bodies to look at and to see moved
+            g.step("give the two roles a prefab to be previewed with", ctx -> {
+                if (!PrefabLoader.write(STAND_IN, SequenceExample.look("StandIn"))) {
+                    throw new IllegalStateException("could not write the stand-in's prefab");
+                }
+                view(ctx).edit("es.sequence.edit.slot", () -> {
+                    var document = view(ctx).state().document;
+                    document.slot(SequenceDemo.ATTACKER).prefab = STAND_IN.toString();
+                    document.slot(SequenceDemo.VICTIM).prefab = STAND_IN.toString();
+                    document.touch();
+                });
+            });
+            g.step("preview again, inside the shot", ctx -> {
+                view(ctx).state().setPlayhead(1.0f);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000)
+                    .waitUntil("held there, through the sequence's camera", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return shown != null && Math.abs(shown.time() - 1.0f) < 1e-3f && SequenceEye.isHeld();
+                    })
+                    .waitUntil(
+                            "⭐ with a body standing in for the attacker, and nobody missing",
+                            ctx -> shown(ctx).entity(SequenceDemo.ATTACKER) != null
+                                    && view(ctx).preview().rolesWithNobody().isEmpty());
+            g.step("into free view, looking at the stage from its side and above", ctx -> {
+                view(ctx).preview().setFreeView(true);
+                var origin = shown(ctx).origin();
+                Vec3 from = origin.toLevel(4.5f, 2.6f, 0.8f);
+                Vec3 to = origin.toLevel(0f, 0.6f, 0.8f).subtract(from);
+                FreeCamera.put(from, (float) Math.toDegrees(Math.atan2(-to.x, to.z)), (float)
+                        -Math.toDegrees(Math.atan2(to.y, Math.sqrt(to.x * to.x + to.z * to.z))));
+                ctx.put(SHOWN_FIRST, shown(ctx).id());
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the slots' paths and their keys are the level's to draw", ctx -> {
+                        int[] drawn = scene(ctx).drawnForTests();
+                        ctx.log(drawn[0] + " paths, " + drawn[1] + " keys");
+                        return drawn[0] >= 2 && drawn[1] >= 6;
+                    })
+                    // the camera's, picked so that it is drawn in its full colour: the others are drawn fainter
+                    .step("pick the camera in the timeline", ctx -> view(ctx)
+                            .timeline()
+                            .selectSlot(view(ctx).state().document.slot(SequenceDemo.CAMERA)))
+                    .waitUntil("⭐ and are in the picture: the camera's path and frame, in its colour", ctx -> {
+                        int pixels = EsUiTest.countPixels(
+                                ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class), 0xFFE8C840, 24);
+                        ctx.log(pixels + " pixels of the camera's path");
+                        return pixels > 40;
+                    })
+                    .waitUntil(
+                            "and the two tools of the handles are offered",
+                            ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_translate") != null
+                                    && shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_rotate") != null);
+            g.step("pick the attacker in the timeline", ctx -> view(ctx)
+                    .timeline()
+                    .selectSlot(view(ctx).state().document.slot(SequenceDemo.ATTACKER)));
+            g.timeoutMs(10_000).waitUntil("⭐ the handles are on it, in the picture", ctx -> {
+                var handled = scene(ctx).handledForTests();
+                return handled != null
+                        && handled.name.equals(SequenceDemo.ATTACKER)
+                        && scene(ctx).arrowForTests(0, 0.7) != null
+                        && scene(ctx).arrowForTests(0, 0.9) != null;
+            });
+            g.settleMs(400).screenshot("sequence_editor_07_paths_and_handles");
+            // moved as a hand moves it: the arrow pressed and dragged along the way it points on the screen
+            float[] at = new float[4];
+            g.step("press the arrow", ctx -> {
+                float[] near = scene(ctx).arrowForTests(0, 0.7);
+                float[] far = scene(ctx).arrowForTests(0, 0.9);
+                float length = (float) Math.hypot(far[0] - near[0], far[1] - near[1]);
+                at[0] = near[0];
+                at[1] = near[1];
+                at[2] = (far[0] - near[0]) / length;
+                at[3] = (far[1] - near[1]) / length;
+                ctx.put(KEYS_WAS, positionKeys(ctx).size());
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(at[0] + at[2], at[1] + at[3], Keys.MOUSE_LEFT));
+            g.step("forty pixels along it", ctx -> ctx.input()
+                    .dragTo(at[0] + at[2] * 40, at[1] + at[3] * 40, Keys.MOUSE_LEFT));
+            g.step("let go", ctx -> ctx.input().mouseUp(at[0] + at[2] * 40, at[1] + at[3] * 40, Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the attacker has a key at the playhead, away from where it stood", ctx -> {
+                        SequenceDocument.Point key = positionKeyAt(ctx, 1.0f);
+                        if (key != null) {
+                            ctx.log("keyed at " + key.number("x") + ", " + key.number("y") + ", " + key.number("z"));
+                        }
+                        return key != null
+                                && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS) + 1
+                                && Math.abs(key.number("x")) > 0.1f
+                                && Math.abs(key.number("y")) < 1e-3f
+                                && Math.abs(key.number("z")) < 1e-3f;
+                    })
+                    .waitUntil("⭐ and the body in the level is where it was dragged to", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        SequenceDocument.Point key = positionKeyAt(ctx, 1.0f);
+                        var body = shown == null ? null : shown.entity(SequenceDemo.ATTACKER);
+                        if (shown == null
+                                || key == null
+                                || body == null
+                                || shown.id() == ctx.<Integer>get(SHOWN_FIRST)) {
+                            return false;
+                        }
+                        double off = body.position().distanceTo(shown.origin().toLevel(key.number("x"), 0f, 0f));
+                        ctx.log("the attacker's body is " + off + " from where its key has it");
+                        return off < 0.05;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "⭐ one step of History takes the whole drag back",
+                            ctx -> positionKeyAt(ctx, 1.0f) == null
+                                    && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS));
+            // a drag given up with the right button is as if it had not been: no key, and nothing to undo
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the handles are on the attacker still: an undo makes its slot afresh, and it is the slot picked",
+                            ctx -> {
+                                var handled = scene(ctx).handledForTests();
+                                return handled != null
+                                        && handled.name.equals(SequenceDemo.ATTACKER)
+                                        && scene(ctx).arrowForTests(0, 0.7) != null
+                                        && scene(ctx).arrowForTests(0, 0.9) != null;
+                            });
+            g.step("press the arrow again", ctx -> {
+                float[] near = scene(ctx).arrowForTests(0, 0.7);
+                float[] far = scene(ctx).arrowForTests(0, 0.9);
+                float length = (float) Math.hypot(far[0] - near[0], far[1] - near[1]);
+                at[0] = near[0];
+                at[1] = near[1];
+                at[2] = (far[0] - near[0]) / length;
+                at[3] = (far[1] - near[1]) / length;
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(at[0] + at[2], at[1] + at[3], Keys.MOUSE_LEFT));
+            g.step("thirty pixels along it", ctx -> ctx.input()
+                    .dragTo(at[0] + at[2] * 30, at[1] + at[3] * 30, Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000).waitUntil("keyed where it is dragged to, while it is dragged", ctx -> {
+                SequenceDocument.Point key = positionKeyAt(ctx, 1.0f);
+                return key != null && Math.abs(key.number("x")) > 0.1f;
+            });
+            g.step("the right button", ctx -> {
+                ctx.input().mouseDown(at[0] + at[2] * 30, at[1] + at[3] * 30, Keys.MOUSE_RIGHT);
+                ctx.input().mouseUp(at[0] + at[2] * 30, at[1] + at[3] * 30, Keys.MOUSE_RIGHT);
+            });
+            g.step("let go", ctx -> ctx.input().mouseUp(at[0] + at[2] * 30, at[1] + at[3] * 30, Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the drag is given up: no key at the playhead, the sequence as it was",
+                            ctx -> positionKeyAt(ctx, 1.0f) == null
+                                    && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS))
+                    .waitUntil("and the handles are on the attacker still", ctx -> {
+                        var handled = scene(ctx).handledForTests();
+                        return handled != null && handled.name.equals(SequenceDemo.ATTACKER);
+                    });
+            // and turned, with the other tool: the ring about up, dragged a little way round
+            EsUiTest.clickPoint(g, "the Turn tool", ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_rotate"));
+            g.timeoutMs(10_000).waitUntil("the ring about up is on the attacker, in the picture", ctx -> {
+                var handled = scene(ctx).handledForTests();
+                return handled != null
+                        && handled.name.equals(SequenceDemo.ATTACKER)
+                        && scene(ctx).ringForTests(1, 20) != null
+                        && scene(ctx).ringForTests(1, 55) != null;
+            });
+            float[] ring = new float[4];
+            g.step("press the ring", ctx -> {
+                float[] from = scene(ctx).ringForTests(1, 20);
+                float[] to = scene(ctx).ringForTests(1, 55);
+                System.arraycopy(from, 0, ring, 0, 2);
+                System.arraycopy(to, 0, ring, 2, 2);
+                ctx.put(SHOWN_FIRST, shown(ctx).id());
+                ctx.input().moveTo(ring[0], ring[1]);
+                ctx.input().mouseDown(ring[0], ring[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input()
+                    .dragTo(
+                            ring[0] + Math.signum(ring[2] - ring[0]),
+                            ring[1] + Math.signum(ring[3] - ring[1]),
+                            Keys.MOUSE_LEFT));
+            g.step("round it", ctx -> ctx.input().dragTo(ring[2], ring[3], Keys.MOUSE_LEFT));
+            g.step("let go", ctx -> ctx.input().mouseUp(ring[2], ring[3], Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the attacker's facing has a key at the playhead, turned", ctx -> {
+                        SequenceDocument.Point key = facingKeyAt(ctx, 1.0f);
+                        if (key != null) {
+                            ctx.log("turned to " + key.number("yaw") + ", tipped to " + key.number("pitch"));
+                        }
+                        return key != null
+                                && Math.abs(key.number("yaw")) > 8f
+                                && Math.abs(key.number("pitch")) < 1e-3f
+                                && positionKeyAt(ctx, 1.0f) == null;
+                    })
+                    .waitUntil("⭐ and the body in the level faces that way", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        SequenceDocument.Point key = facingKeyAt(ctx, 1.0f);
+                        var body = shown == null ? null : shown.entity(SequenceDemo.ATTACKER);
+                        if (shown == null
+                                || key == null
+                                || body == null
+                                || shown.id() == ctx.<Integer>get(SHOWN_FIRST)) {
+                            return false;
+                        }
+                        float off = Mth.degreesDifferenceAbs(
+                                body.getYRot(), shown.origin().yaw() + key.number("yaw"));
+                        ctx.log("the attacker's body faces " + off + " degrees off its key");
+                        return off < 3f;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("and an undo takes the turn back", ctx -> facingKeyAt(ctx, 1.0f) == null);
+            EsUiTest.clickPoint(
+                    g, "the Move tool again", ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_translate"));
+            // a key picked in the picture: its slot is picked, and the playhead goes to it
+            g.step("pick the camera, so that the attacker is not the slot picked", ctx -> view(ctx)
+                    .timeline()
+                    .selectSlot(view(ctx).state().document.slot(SequenceDemo.CAMERA)));
+            EsUiTest.clickPoint(g, "the mark of the attacker's key at the lunge", ctx -> {
+                float[] mark = scene(ctx)
+                        .markForTests(view(ctx).state().document.slot(SequenceDemo.ATTACKER), SequenceDemo.KILL_TIME);
+                if (mark == null) {
+                    throw new IllegalStateException("the lunge's key is not in the picture");
+                }
+                return mark;
+            });
+            g.timeoutMs(10_000).waitUntil("⭐ the playhead is at that key, and the attacker is the slot picked", ctx -> {
+                var picked = view(ctx).timeline().selectedSlot();
+                return Math.abs(view(ctx).state().playhead() - SequenceDemo.KILL_TIME) < 1e-3f
+                        && picked != null
+                        && picked.name.equals(SequenceDemo.ATTACKER);
+            });
+            g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "nothing is shown, and nothing of it is drawn in the level any more",
+                            ctx -> shown(ctx) == null
+                                    && !FreeCamera.active()
+                                    && scene(ctx).drawnForTests()[0] == 0);
+        });
+
         s.group("what the game looked through before a flight is what it looks through after", g -> {
             g.step("the player's own perspective: from behind", ctx -> {
                 ctx.put(PERSPECTIVE, ctx.mc().options.getCameraType());
@@ -766,15 +1087,79 @@ public class SequenceEditorScenario implements UIScenario {
     }
 
     /** The timeline's header row of the slot called {@code slot}. */
-    private static ClipTrack header(TestContext ctx, String slot) {
+    private static ClipTrack header(TestContext ctx, @Nullable String slot) {
         for (ClipTrack row : view(ctx).timeline().rows()) {
             if (row instanceof SequenceTracks.Header header
-                    && header.slot() != null
-                    && header.slot().name.equals(slot)) {
+                    && (slot == null
+                            ? header.slot() == null
+                            : header.slot() != null && header.slot().name.equals(slot))) {
                 return row;
             }
         }
         throw new IllegalStateException("the timeline has no header for " + slot);
+    }
+
+    private static SequenceScenePanel scene(TestContext ctx) {
+        return ctx.el("#" + SequenceScenePanel.ID).as(SequenceScenePanel.class);
+    }
+
+    /** The keys of the attacker's position, as the document has them. */
+    private static List<SequenceDocument.Point> positionKeys(TestContext ctx) {
+        SequenceDocument.Row transform =
+                SequenceDocument.transform(view(ctx).state().document.slot(SequenceDemo.ATTACKER));
+        return transform == null ? List.of() : transform.children.get(0).points;
+    }
+
+    /** The attacker's facing key at {@code time}; null with none there. */
+    @Nullable
+    private static SequenceDocument.Point facingKeyAt(TestContext ctx, float time) {
+        SequenceDocument.Row transform =
+                SequenceDocument.transform(view(ctx).state().document.slot(SequenceDemo.ATTACKER));
+        for (SequenceDocument.Point point :
+                transform == null ? List.<SequenceDocument.Point>of() : transform.children.get(1).points) {
+            if (Math.abs(point.time - time) < 1e-3f) {
+                return point;
+            }
+        }
+        return null;
+    }
+
+    /** The attacker's position key at {@code time}; null with none there. */
+    @Nullable
+    private static SequenceDocument.Point positionKeyAt(TestContext ctx, float time) {
+        for (SequenceDocument.Point point : positionKeys(ctx)) {
+            if (Math.abs(point.time - time) < 1e-3f) {
+                return point;
+            }
+        }
+        return null;
+    }
+
+    /** The attacker's row of position keys, as the timeline lists it; null while it is not on the screen. */
+    @Nullable
+    private static SequenceTracks.TrackRow keysRow(TestContext ctx) {
+        for (ClipTrack row : view(ctx).timeline().rows()) {
+            if (row instanceof SequenceTracks.TrackRow track
+                    && track.row().type == SequenceRowTypes.POSITION
+                    && track.slot() != null
+                    && track.slot().name.equals(SequenceDemo.ATTACKER)) {
+                return track;
+            }
+        }
+        return null;
+    }
+
+    /** The row of curves under it; null while that is not on the screen. */
+    @Nullable
+    private static SequenceTracks.CurveRow curvesRow(TestContext ctx) {
+        SequenceTracks.TrackRow keys = keysRow(ctx);
+        SequenceTracks.CurveRow curves = keys == null ? null : keys.curves();
+        return curves != null && view(ctx).timeline().rows().contains(curves) ? curves : null;
+    }
+
+    /** The id of something the curve box of a row of curves has: the box ({@code _curve_box_}), a key. */
+    private static String curveId(TestContext ctx, String what, SequenceTracks.CurveRow curves) {
+        return view(ctx).timeline().idPrefix() + what + ClipTimelineContext.safeKey(curves);
     }
 
     /** The id of something a slot's header row has: its label ({@code _group_header_}), its buttons. */

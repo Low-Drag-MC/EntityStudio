@@ -177,6 +177,23 @@ public abstract class KeyedDocument {
 
         /** Writes the keys back. Called after every edit of this document. */
         protected abstract void push();
+
+        /**
+         * Takes the far side's keys in, in place of the ones here, as new {@link Key} objects — and says nothing of it
+         * to the document: reading what is there is no edit. For a view kept in another package, which can reach
+         * neither the key list nor a key's constructor.
+         */
+        protected final void load(Interpolation interp, List<KeySnapshot> from) {
+            this.interp = interp;
+            keys.clear();
+            for (KeySnapshot key : from) {
+                keys.add(new Key(
+                        key.time(),
+                        key.value().clone(),
+                        key.inTangent().clone(),
+                        key.outTangent().clone()));
+            }
+        }
     }
 
     /**

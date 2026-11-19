@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
@@ -275,6 +276,272 @@ class SequenceDocumentTest {
         assertEquals(2, kept.size());
         document.restore(document.snapshot());
         assertEquals(kept, effectsOf(document.toSequence()).sections().get(0).drives());
+    }
+
+    /**
+     * A row of keys has its curves in a row under it, and what the curve box does to a key there is done to the row:
+     * a key dragged up is its point's number, one dragged along past its neighbour is still its point, one added or
+     * taken away is a point added or taken away. What the box draws is the sequence's own curve, and a change made
+     * to the row from anywhere else is what the box has the next time it looks.
+     */
+    @Test
+    void aRowOfKeysIsEditedAsCurvesAndWhatIsDoneThereIsDoneToTheRow() {
+        SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
+        SequenceTracks.CurveRow curves = curvesOf(document, SequenceDemo.ATTACKER, SequenceRowTypes.POSITION);
+        assertNotNull(curves, "the position's row of keys has a row of curves under it");
+        Row position = curves.row(document);
+        assertNotNull(position);
+        SequenceRowChannel channel = SequenceCurveRowEditor.channelOf(document, curves);
+        assertNotNull(channel);
+        assertEquals(3, channel.components(), "one curve a number: x, y and z");
+        assertEquals(5, channel.keyCount(), "one key a key of the row");
+        var keys = document.curveKeys();
+
+        int before = document.version();
+        keys.setKeyValue(channel, channel.key(2), 1, 0.75f);
+        assertEquals(0.75f, position.points.get(2).number("y"), "⭐ a key dragged up is its point's number");
+        assertNotEquals(before, document.version(), "and the sequence is changed by it");
+        // y: 0 at 1.2 s, 0.75 at 1.5 s. The key at 1.2 s holds: a channel that went one way from key to key for all
+        // its keys would draw a straight line up between the two, and half way along it be at 0.375
+        position.points.get(1).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.STEP);
+        document.touch();
+        channel.sync();
+        assertEquals(
+                0f,
+                keys.sampleComponent(channel, 1, 1.35f),
+                "⭐ the box draws each key going on as its own point says: held, where it is told to hold");
+        assertEquals(0.75f, keys.sampleComponent(channel, 1, 1.5f), 1e-6f, "and stepped at the next key");
+        TransformTrack made = (TransformTrack)
+                document.toSequence().binding(SequenceDemo.ATTACKER).tracks().get(0);
+        assertEquals(0f, made.position().y.eval(1.35f, 0f), "which is what the sequence plays");
+        position.points.get(1).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.LINEAR);
+        document.touch();
+        channel.sync();
+
+        Point third = position.points.get(2);
+        assertTrue(keys.moveKey(channel, channel.key(2), 2.3f));
+        assertEquals(2.3f, third.time, "a key dragged along is its point moved");
+        assertTrue(position.points.get(3) == third, "⭐ past its neighbour, it is still that point, the row in order");
+        assertEquals(0.75f, third.number("y"));
+
+        var added = keys.insertKey(channel, 0.6f, new float[] {0f, 0.2f, 0.3f});
+        assertNotNull(added);
+        assertEquals(6, position.points.size(), "⭐ a key added in the box is a point added to the row");
+        assertEquals(0.6f, position.points.get(1).time);
+        assertEquals(0.3f, position.points.get(1).number("z"));
+        assertEquals(
+                position.points.get(0).text(SequenceRowTypes.SHAPE),
+                position.points.get(1).text(SequenceRowTypes.SHAPE),
+                "going on to the next as the key before it does");
+        assertTrue(keys.removeKey(channel, added));
+        assertEquals(5, position.points.size(), "and one taken away is a point taken away");
+
+        position.points.get(0).values.put("x", 4f);
+        document.touch();
+        channel.sync();
+        assertEquals(4f, channel.key(0).value()[0], "⭐ a number changed on the row is the key's when the box looks");
+
+        document.restore(document.snapshot());
+        SequenceRowChannel again = SequenceCurveRowEditor.channelOf(document, curves);
+        assertTrue(again == channel, "the same view after an undo has made every row again");
+        assertEquals(4f, again.key(0).value()[0]);
+        keys.setKeyValue(again, again.key(0), 0, -1f);
+        assertEquals(-1f, curves.row(document).points.get(0).number("x"), "and it writes to the row there is now");
+    }
+
+    /**
+     * The curve box undoes a drag, steps a group drag and remembers every edit by copying a channel's keys out and
+     * putting the copy back. A key put back is the point it was — with how it goes on to the next, which a key of
+     * the box does not carry: not its neighbour's, whatever was added, taken away or moved past in between.
+     */
+    @Test
+    void aCopyOfTheKeysPutBackIsEachKeyOnThePointItWas() {
+        SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
+        SequenceTracks.CurveRow curves = curvesOf(document, SequenceDemo.ATTACKER, SequenceRowTypes.POSITION);
+        Row position = curves.row(document);
+        // five keys, each going on its own way
+        String[] shapes = {
+            SequenceRowTypes.LINEAR,
+            SequenceRowTypes.SMOOTH,
+            SequenceRowTypes.STEP,
+            SequenceRowTypes.SMOOTH,
+            SequenceRowTypes.LINEAR
+        };
+        for (int i = 0; i < shapes.length; i++) {
+            position.points.get(i).values.put(SequenceRowTypes.SHAPE, shapes[i]);
+        }
+        document.touch();
+        SequenceRowChannel channel = SequenceCurveRowEditor.channelOf(document, curves);
+        var keys = document.curveKeys();
+        List<Point> were = List.copyOf(position.points);
+
+        // a key added, as the box remembers it: the keys before, the keys after, and each put back in turn
+        var before = keys.snapshotKeys(channel);
+        assertNotNull(keys.insertKey(channel, 0.6f, new float[] {0f, 0f, 0f}));
+        var after = keys.snapshotKeys(channel);
+        Point added = position.points.get(1);
+        keys.restoreKeys(channel, before);
+        assertEquals(were, position.points, "⭐ the keys before, put back: the five points there were, in their order");
+        assertEquals(List.of(shapes), shapesOf(position), "⭐ each going on as it did");
+        keys.restoreKeys(channel, after);
+        assertEquals(6, position.points.size());
+        assertTrue(position.points.get(1) == added, "⭐ the keys after, put back: the added key's own point again");
+        assertEquals(
+                List.of(shapes[0], shapes[0], shapes[1], shapes[2], shapes[3], shapes[4]),
+                shapesOf(position),
+                "⭐ and nobody's way of going on moved onto its neighbour");
+        keys.restoreKeys(channel, before);
+
+        // a key taken away and put back: its own point, with what it carried
+        before = keys.snapshotKeys(channel);
+        assertTrue(keys.removeKey(channel, channel.key(1)));
+        assertEquals(List.of(shapes[0], shapes[2], shapes[3], shapes[4]), shapesOf(position));
+        keys.restoreKeys(channel, before);
+        assertEquals(were, position.points, "⭐ a key taken away and put back is the point it was");
+        assertEquals(List.of(shapes), shapesOf(position));
+
+        // one dragged past its neighbour, and the drag put back
+        before = keys.snapshotKeys(channel);
+        assertTrue(keys.moveKey(channel, channel.key(2), 2.3f));
+        assertTrue(position.points.get(3) == were.get(2));
+        keys.restoreKeys(channel, before);
+        assertEquals(were, position.points, "⭐ a key dragged past its neighbour and put back is in its place again");
+        assertEquals(1.5f, were.get(2).time);
+        assertEquals(List.of(shapes), shapesOf(position));
+    }
+
+    /**
+     * A view nobody is looking at is not read again — and a key edited in any curve box tells every view. One that
+     * has not seen what its row has become since must not answer by writing what the row was over it: a key put from
+     * the level into a row whose curves are folded away is not to vanish when a key of another row is dragged.
+     */
+    @Test
+    void aViewThatHasNotSeenItsRowChangeDoesNotWriteWhatItWasOverIt() {
+        SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
+        SequenceTracks.CurveRow attackers = curvesOf(document, SequenceDemo.ATTACKER, SequenceRowTypes.POSITION);
+        SequenceTracks.CurveRow victims = curvesOf(document, SequenceDemo.VICTIM, SequenceRowTypes.POSITION);
+        SequenceRowChannel attacker = SequenceCurveRowEditor.channelOf(document, attackers);
+        SequenceRowChannel victim = SequenceCurveRowEditor.channelOf(document, victims);
+        var keys = document.curveKeys();
+        Row position = attackers.row(document);
+        assertEquals(5, position.points.size());
+
+        // put from the level, with the attacker's curves not looked at since
+        document.keyPosition(document.slot(SequenceDemo.ATTACKER), 0.7f, 9f, 8f, 7f);
+        assertEquals(6, position.points.size());
+        // and a key of another row dragged in its own box, which is open and so was drawn — read again — since
+        victim.sync();
+        keys.setKeyValue(victim, victim.key(0), 0, 0.5f);
+
+        assertEquals(6, position.points.size(), "⭐ the key put from the level is still there");
+        assertEquals(9f, position.points.get(1).number("x"), "⭐ with the numbers it was put with");
+        assertEquals(0.5f, victims.row(document).points.get(0).number("x"), "and the other row's key was moved");
+        attacker.sync();
+        assertEquals(6, attacker.keyCount(), "the view has the row as it is the next time it looks");
+    }
+
+    /**
+     * A key added in the box to a row that eases is a new key: the slope the box gives it as it makes it is the
+     * box's working, not a tangent anybody set, and nothing of it is kept as the key's own.
+     */
+    @Test
+    void aKeyAddedInTheBoxHasNoTangentsOfItsOwn() {
+        SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
+        SequenceTracks.CurveRow curves = curvesOf(document, SequenceDemo.ATTACKER, SequenceRowTypes.POSITION);
+        Row position = curves.row(document);
+        position.points.get(2).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.SMOOTH);
+        document.touch();
+        SequenceRowChannel channel = SequenceCurveRowEditor.channelOf(document, curves);
+        assertEquals(Interpolation.CUBIC, channel.interp());
+        assertNotNull(document.curveKeys().insertKey(channel, 0.6f, new float[] {0f, 0f, 0.4f}));
+        Point added = position.points.get(1);
+        assertEquals(0.6f, added.time);
+        for (String number : List.of("x", "y", "z")) {
+            assertFalse(
+                    added.values.containsKey(number + SequenceRowTypes.ARRIVE)
+                            || added.values.containsKey(number + SequenceRowTypes.LEAVE),
+                    "⭐ no tangent of " + number + " is the new key's own");
+        }
+    }
+
+    private static List<String> shapesOf(Row row) {
+        List<String> shapes = new ArrayList<>();
+        for (Point point : row.points) {
+            shapes.add(point.text(SequenceRowTypes.SHAPE));
+        }
+        return shapes;
+    }
+
+    /**
+     * A key that eases has its tangents worked out from its neighbours — moved with them — until one of its handles is
+     * dragged; from then on they are its own, kept through the neighbours' moves, saved with the sequence and there
+     * when it is opened again.
+     */
+    @Test
+    void aTangentDraggedIsTheKeysOwnFromThenOnAndIsSavedWithTheSequence() {
+        SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
+        SequenceTracks.CurveRow curves = curvesOf(document, SequenceDemo.ATTACKER, SequenceRowTypes.POSITION);
+        Row position = curves.row(document);
+        SequenceRowChannel channel = SequenceCurveRowEditor.channelOf(document, curves);
+        assertEquals(Interpolation.LINEAR, channel.interp(), "no key of it eases: no handles to offer");
+        position.points.get(2).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.SMOOTH);
+        document.touch();
+        channel.sync();
+        assertEquals(Interpolation.CUBIC, channel.interp(), "a key that eases has handles");
+        var keys = document.curveKeys();
+        // z: 0 at 1.2 s, 1.1 at 1.5 s, 1.1 at 2.1 s — the slope through the middle key from its neighbours
+        float worked = (1.1f - 0f) / (2.1f - 1.2f);
+        assertEquals(worked, channel.key(2).outTangent()[2], 1e-4f, "worked out from its neighbours");
+        keys.setKeyValue(channel, channel.key(3), 2, 2f);
+        assertEquals(
+                (2f - 0f) / (2.1f - 1.2f),
+                channel.key(2).outTangent()[2],
+                1e-4f,
+                "⭐ and worked out again when a neighbour is moved");
+        assertFalse(
+                position.points.get(2).values.containsKey("z" + SequenceRowTypes.LEAVE),
+                "nothing of it is the key's own yet");
+
+        keys.setKeyTangent(channel.key(2), false, 2, 5f);
+        assertEquals(
+                5f,
+                position.points.get(2).values.get("z" + SequenceRowTypes.LEAVE),
+                "⭐ a handle dragged is the key's own tangent");
+        assertFalse(
+                position.points.get(2).values.containsKey("x" + SequenceRowTypes.LEAVE),
+                "of the number it was dragged on, and no other");
+        keys.setKeyValue(channel, channel.key(3), 2, 1.1f);
+        assertEquals(5f, channel.key(2).outTangent()[2], "⭐ kept when a neighbour is moved after");
+
+        Sequence saved = SequenceCodec.read(SequenceCodec.write(document.toSequence()));
+        TransformTrack track =
+                (TransformTrack) saved.binding(SequenceDemo.ATTACKER).tracks().get(0);
+        assertEquals(5f, track.position().z.keys().get(2).leaveTangent, "⭐ saved with the sequence");
+        Row opened = curvesOf(SequenceDocument.of(saved), SequenceDemo.ATTACKER, SequenceRowTypes.POSITION)
+                .row(SequenceDocument.of(saved));
+        assertEquals(
+                5f,
+                opened.points.get(2).values.get("z" + SequenceRowTypes.LEAVE),
+                "and the key's own when opened again");
+    }
+
+    /** The row of curves under the row of {@code type} keys of the slot called {@code slot}; null for none. */
+    private static SequenceTracks.CurveRow curvesOf(SequenceDocument document, String slot, SequenceRowType type) {
+        for (var header : SequenceTracks.of(document)) {
+            if (!(header instanceof SequenceTracks.Header named)
+                    || named.slot() == null
+                    || !named.slot().name.equals(slot)) {
+                continue;
+            }
+            for (var track : header.children()) {
+                for (var channel : track.children()) {
+                    if (channel instanceof SequenceTracks.TrackRow row && row.row().type == type) {
+                        return row.curves();
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /** The timeline's row for the first animation of the actor's first effect section; null for none. */

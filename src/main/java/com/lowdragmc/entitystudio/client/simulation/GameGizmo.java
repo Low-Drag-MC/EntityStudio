@@ -98,6 +98,33 @@ public final class GameGizmo {
         }
     }
 
+    /**
+     * Something placed in the level that says for itself where it is and what a drag does to it: what the gizmo is on
+     * when that is neither a body nor an object of a tree — a slot of a sequence at a moment, which is numbers in a
+     * document. Offered a body's handles: it moves, turns about up and tips about its own right.
+     */
+    public interface Posed extends ITransform {
+
+        /** A handle of the gizmo has been pressed: a drag is beginning. */
+        void grab();
+
+        /** No drag is under way any more: one ended, or the press met no handle. */
+        void letGo();
+    }
+
+    /** Onto {@code posed}, or off whatever it is on for null. The same object keeps a drag under way. */
+    public void aimAt(@Nullable Posed posed) {
+        if (target != posed) {
+            retarget(posed);
+        }
+    }
+
+    /** The handle being dragged; null between drags. For a {@link Posed}, which reads a turn off the ring it is on. */
+    @Nullable
+    public TransformGizmo.Handle dragHandle() {
+        return gizmo.getDragHandle();
+    }
+
     public void aim(ESObject object, Side side) {
         if (!(target instanceof Piece on && on.object == object && on.side == side)) {
             Piece piece = new Piece(object, side);
@@ -150,7 +177,7 @@ public final class GameGizmo {
         target = next;
         gizmo.setTargetTransform(next);
         gizmo.setHandleFilter(
-                next instanceof Body
+                next instanceof Body || next instanceof Posed
                         ? this::bodyOffers
                         : next instanceof Point || next instanceof Bounds
                                 ? handle -> gizmo.getMode() == TransformGizmo.Mode.TRANSLATE
@@ -204,7 +231,7 @@ public final class GameGizmo {
     public void frame(TransformGizmo tools, double u, double v, float partialTicks) {
         gizmo.setMode(tools.getMode());
         gizmo.setSpace(
-                target instanceof Body && tools.getMode() == TransformGizmo.Mode.ROTATE
+                (target instanceof Body || target instanceof Posed) && tools.getMode() == TransformGizmo.Mode.ROTATE
                         ? TransformGizmo.Space.LOCAL
                         : tools.getSpace());
         camera.u = u;
@@ -235,12 +262,16 @@ public final class GameGizmo {
             piece.grab();
         } else if (target instanceof Bounds bounds) {
             bounds.grab();
+        } else if (target instanceof Posed posed) {
+            posed.grab();
         }
         if (camera.mouseRay().map(gizmo::onMouseClick).orElse(false)) {
             return true;
         }
         if (target instanceof Body body) {
             body.letGo();
+        } else if (target instanceof Posed posed) {
+            posed.letGo();
         } else if (target instanceof Bounds bounds) {
             bounds.letGo();
             // the tool's handles first: a dot under an arrow is reached with another tool, or from another side
@@ -255,6 +286,8 @@ public final class GameGizmo {
             body.letGo();
         } else if (target instanceof Bounds bounds) {
             bounds.letGo();
+        } else if (target instanceof Posed posed) {
+            posed.letGo();
         }
     }
 

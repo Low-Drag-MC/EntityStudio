@@ -121,6 +121,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         awaiting = -1;
         sentVersion = -1;
         sentCast = -1;
+        origin = null;
         if (active == this) {
             active = null;
             SequenceEye.setSuspended(false);
@@ -425,6 +426,22 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return true;
     }
 
+    /**
+     * The roles nobody plays in this preview, by name and comma between: one with no prefab to stand in for it and no
+     * body cast — or cast with one the server could not take. Empty when every role has somebody.
+     */
+    public String rolesWithNobody() {
+        StringBuilder names = new StringBuilder();
+        for (SequenceDocument.Slot slot : state.document.slots()) {
+            if (slot.kind == SequenceBinding.Kind.ROLE
+                    && slot.prefab.isEmpty()
+                    && (!cast.containsKey(slot.id) || isCastMissing(slot))) {
+                names.append(names.isEmpty() ? "" : ", ").append(slot.name);
+            }
+        }
+        return names.toString();
+    }
+
     /** The casts of the roles the sequence has now, as the server is sent them. */
     private Map<UUID, UUID> castNow() {
         Map<UUID, UUID> now = new HashMap<>();
@@ -458,6 +475,28 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     private void steer(boolean playing) {
         sentPlayhead = state.playhead();
         PacketDistributor.sendToServer(new SequencePreviews.Steer(state.playhead(), playing));
+    }
+
+    /** Where the preview was last seen laid out; kept past the playing's end, for as long as the preview is on. */
+    @Nullable
+    private SequenceOrigin origin;
+
+    /**
+     * Where the preview is laid out in the level: what its numbers are measured from, for whoever draws them there or
+     * moves them. Still known once the sequence has played out — its bodies stand where it left them, and may be
+     * moved. Null with the preview off, or before the server has shown anything.
+     */
+    @Nullable
+    public SequenceOrigin origin() {
+        SequencePlayer playback = playback();
+        if (playback != null) {
+            origin = playback.origin();
+        }
+        return on ? origin : null;
+    }
+
+    public SequenceEditorState state() {
+        return state;
     }
 
     /** This client's copy of what the server is showing; null before it is told of it, and once it is over. */

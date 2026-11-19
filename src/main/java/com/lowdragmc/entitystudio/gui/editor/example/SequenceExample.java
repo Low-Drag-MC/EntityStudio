@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -73,7 +74,12 @@ public final class SequenceExample {
      * @param name the prefab's name; the sequence takes it too, and the script is named after it
      */
     public static Installed install(String name) {
-        String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, SequenceDemo.build("", ""));
+        // The dummy stands in for both in the editor's preview, so the sequence opened there has two bodies to look
+        // at: a role with no prefab is previewed with nobody. Named before it is written — the prefab needs the
+        // script, and the script the sequence.
+        String path = PrefabLoader.nameFrom(name);
+        String standIn = path == null ? "" : PrefabLoader.defaultId(path).toString();
+        String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, SequenceDemo.build("", "", standIn, standIn));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", script(sequenceRef));
         ResourceLocation prefabRef = writePrefab(name, body(name, scriptRef));
         return new Installed(prefabRef, sequenceRef, scriptRef);
@@ -136,15 +142,24 @@ public final class SequenceExample {
      * feet, and a script running {@code scriptRef} ({@link #script}).
      */
     public static ESObject body(String name, String scriptRef) {
+        ESObject root = look(name);
+        ScriptComponent script = new ScriptComponent();
+        script.setScriptRef(scriptRef);
+        root.addComponent(script);
+        return root;
+    }
+
+    /**
+     * What the dummy looks like, and nothing it does: a hay bale for a body and a carved pumpkin for a head. Enough
+     * to stand in for a role wherever one has to be looked at.
+     */
+    public static ESObject look(String name) {
         ESObject root = new ESObject(name);
         root.addChild(PhysicsAssetExample.block(
                 "Body", Blocks.HAY_BLOCK, 0f, BODY_HEIGHT / 2, 0f, HEAD_SIZE, BODY_HEIGHT, HEAD_SIZE * 2 / 3));
         // a carved pumpkin's face is to the north, a prefab's −Z, which is the way its body faces
         root.addChild(PhysicsAssetExample.block(
                 "Head", Blocks.CARVED_PUMPKIN, 0f, BODY_HEIGHT + HEAD_SIZE / 2, 0f, HEAD_SIZE, HEAD_SIZE, HEAD_SIZE));
-        ScriptComponent script = new ScriptComponent();
-        script.setScriptRef(scriptRef);
-        root.addComponent(script);
         return root;
     }
 }

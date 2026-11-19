@@ -193,6 +193,10 @@ public abstract class SequenceRowType {
         }
         if (before != null) {
             point.values.putAll(before.values);
+            // but not its tangents: those were set for the key it is, and a new one's are its neighbours' to say
+            point.values
+                    .keySet()
+                    .removeIf(key -> key.endsWith(SequenceRowTypes.ARRIVE) || key.endsWith(SequenceRowTypes.LEAVE));
         } else {
             for (Field field : values()) {
                 point.values.put(field.key(), field.initial());

@@ -68,7 +68,24 @@ public final class SequenceTracks {
 
         @Override
         public ClipTrackEditor editor() {
-            return row.type.hasPoints() ? SequenceRowEditor.INSTANCE : SequenceSettingsRowEditor.INSTANCE;
+            if (!row.type.hasPoints()) {
+                return SequenceSettingsRowEditor.INSTANCE;
+            }
+            // a row of keys of numbers has its curves in a row under it, which starts shut
+            return SequenceRowTypes.curveFields(row.type).isEmpty()
+                    ? SequenceRowEditor.INSTANCE
+                    : SequenceRowEditor.KEYED;
+        }
+
+        /** The row under this one that has its curves; null for a row that is not keys of numbers. */
+        @Nullable
+        public CurveRow curves() {
+            for (ClipTrack child : children) {
+                if (child instanceof CurveRow curves) {
+                    return curves;
+                }
+            }
+            return null;
         }
     }
 
@@ -104,26 +121,74 @@ public final class SequenceTracks {
         }
     }
 
+    /**
+     * What the numbers of a keyed row do between its keys: the curves, in a row under the row of keys — a position's
+     * three, a facing's two, a property's one — drawn and edited as a clip's and a montage's curves are.
+     *
+     * <p>Told apart by where the row of keys is, as that row is: under which header, which track of it, and which
+     * channel of the track ({@code -1} for a track that is itself the row of keys, as a property's is).
+     *
+     * @param type the kind of row the keys are on: a row of another kind come into its place is not its row
+     */
+    public record CurveRow(String key, @Nullable Slot slot, int index, int channel, String type, int depth)
+            implements ClipTrack {
+
+        @Override
+        public Component displayName() {
+            return Component.translatable("es.sequence.row.curve");
+        }
+
+        @Override
+        public ClipTrackEditor editor() {
+            return SequenceCurveRowEditor.INSTANCE;
+        }
+
+        /** Where the row of keys is, and what kind it is. */
+        public String place() {
+            return "curve:" + (slot == null ? "sequence" : slot.id) + ":" + index + ":" + channel + ":" + type;
+        }
+
+        /** The row of keys as the document has it now; null when it is gone, or another kind of row is there. */
+        @Nullable
+        public Row row(SequenceDocument document) {
+            // by its id: the slot object too is made again by an undo
+            Slot now = slot == null ? null : document.slot(slot.id);
+            List<Row> rows = slot == null ? document.rows() : now == null ? List.<Row>of() : now.rows;
+            Row found = index < rows.size() ? rows.get(index) : null;
+            if (found != null && channel >= 0) {
+                found = channel < found.children.size() ? found.children.get(channel) : null;
+            }
+            return found != null && found.type.id().equals(type) ? found : null;
+        }
+    }
+
     /** Every row of {@code document}, as the timeline lists them. */
     public static List<ClipTrack> of(SequenceDocument document) {
         List<ClipTrack> roots = new ArrayList<>();
-        roots.add(new Header(null, rows("sequence", null, document.rows(), 1)));
+        roots.add(new Header(null, rows("sequence", null, document.rows(), 1, -1)));
         for (Slot slot : document.slots()) {
-            roots.add(new Header(slot, rows("slot:" + slot.id, slot, slot.rows, 1)));
+            roots.add(new Header(slot, rows("slot:" + slot.id, slot, slot.rows, 1, -1)));
         }
         return roots;
     }
 
-    private static List<ClipTrack> rows(String parent, @Nullable Slot slot, List<Row> rows, int depth) {
+    /**
+     * @param track for the channels of a track, the track's place among its header's rows; -1 for the header's own
+     */
+    private static List<ClipTrack> rows(String parent, @Nullable Slot slot, List<Row> rows, int depth, int track) {
         List<ClipTrack> tracks = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             // its kind too: the timeline keeps what it knows of a row (its selection, whether it is open) by this key,
             // and a row that moves up into the place of one of another kind must not be handed that one's
             String key = parent + "_" + i + "_" + row.type.id();
-            List<ClipTrack> under = rows(key, slot, row.children, depth + 1);
+            List<ClipTrack> under = rows(key, slot, row.children, depth + 1, track < 0 ? i : track);
             if (row.type == SequenceRowTypes.FX) {
                 under.addAll(drives(key, slot, i, row, depth + 1));
+            }
+            if (!SequenceRowTypes.curveFields(row.type).isEmpty()) {
+                under.add(new CurveRow(
+                        key + "_curve", slot, track < 0 ? i : track, track < 0 ? -1 : i, row.type.id(), depth + 1));
             }
             tracks.add(new TrackRow(key, row, slot, depth, under));
         }

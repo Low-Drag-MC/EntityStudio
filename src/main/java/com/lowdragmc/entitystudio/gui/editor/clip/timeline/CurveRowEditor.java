@@ -544,7 +544,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
      * in the timeline that is a line rather than a straight edge (Photon keeps the same split).
      * Width 0.5 because a 1-wide quad reads as two pixels.
      */
-    private void drawPolyline(
+    protected final void drawPolyline(
             ClipTimelineContext ctx,
             GuiGraphics graphics,
             CurveRef curve,
@@ -1508,7 +1508,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
      * shared "what is selected" object, so a notify, a key and a bone each show their own rows
      * without the pane knowing any of them exist.
      */
-    private IConfigurable keyConfigurator(
+    protected IConfigurable keyConfigurator(
             ClipTimelineContext ctx, ClipTrack track, CurveRef curve, ClipDocument.Key key) {
         KeyedDocument document = keysOf(ctx);
         ClipDocument.KeyChannel channel = curve.channel();
@@ -1537,15 +1537,30 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                         key.value()[component],
                         readOnly));
             }
-            group.addConfigurator(interpConfigurator(ctx, channel, readOnly));
+            if (interpolatesByChannel()) {
+                group.addConfigurator(interpConfigurator(ctx, channel, readOnly));
+            }
         });
+    }
+
+    /**
+     * Whether a channel of this row goes from key to key one way for all of them, chosen for the channel: so for a
+     * clip's and a montage's. A row whose keys each say how they go on to the next (a sequence's) says no, and offers
+     * the choice a key at a time, in its own {@link #keyConfigurator}.
+     */
+    protected boolean interpolatesByChannel() {
+        return true;
     }
 
     /** What the pane shows for a whole channel: how it interpolates, and how many keys it has. */
     protected IConfigurable channelConfigurator(
             ClipTimelineContext ctx, ClipTrack track, ClipDocument.KeyChannel channel) {
         boolean readOnly = !editable(ctx, track);
-        return IConfigurable.create(group -> group.addConfigurator(interpConfigurator(ctx, channel, readOnly)));
+        return IConfigurable.create(group -> {
+            if (interpolatesByChannel()) {
+                group.addConfigurator(interpConfigurator(ctx, channel, readOnly));
+            }
+        });
     }
 
     private SelectorConfigurator<Interpolation> interpConfigurator(

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
+import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
@@ -94,10 +95,57 @@ public final class SequenceRowTypes {
     }
 
     /**
-     * A curve through one number of every point of a row, each key shaped as its point says. The eased keys' tangents
-     * are worked out from their neighbours, as a curve keyed in code and told to be smooth has them.
+     * What a point keeps a number's tangents under, once they have been set by hand in the curve box: the number's
+     * own key and one of these after it. A point with neither has them worked out from its neighbours.
      */
-    private static RichCurve curve(Row row, String key) {
+    static final String ARRIVE = "~in";
+
+    static final String LEAVE = "~out";
+
+    /**
+     * The numbers each point of a keyed row carries, in the order its kind lists them: what the row's curves are of.
+     * None for a row that is not keys with a shape — sections, events, shots.
+     */
+    public static List<String> curveFields(SequenceRowType type) {
+        if (type.windows()) {
+            return List.of();
+        }
+        boolean keyed = false;
+        List<String> fields = new ArrayList<>();
+        for (Field field : type.values()) {
+            if (field.key().equals(SHAPE)) {
+                keyed = true;
+            } else if (field.kind() == SequenceRowType.FieldKind.NUMBER) {
+                fields.add(field.key());
+            }
+        }
+        return keyed ? fields : List.of();
+    }
+
+    /** Keeps on {@code point} the tangents {@code key} was given by hand, for the number {@code field}. */
+    private static void keepTangents(Point point, String field, RichCurveKey key) {
+        if (key.tangentMode == RichCurveTangentMode.USER || key.tangentMode == RichCurveTangentMode.BREAK) {
+            point.values.put(field + ARRIVE, key.arriveTangent);
+            point.values.put(field + LEAVE, key.leaveTangent);
+        }
+    }
+
+    /** {@link #keepTangents} for whichever key {@code curve} has at {@code time}. */
+    private static void keepTangentsAt(Point point, String field, RichCurve curve, float time) {
+        for (RichCurveKey key : curve.keys()) {
+            if (key.time == time) {
+                keepTangents(point, field, key);
+                return;
+            }
+        }
+    }
+
+    /**
+     * A curve through one number of every point of a row, each key shaped as its point says. The eased keys' tangents
+     * are worked out from their neighbours, as a curve keyed in code and told to be smooth has them — but for a key
+     * whose tangents were set by hand, which keeps them.
+     */
+    static RichCurve curve(Row row, String key) {
         RichCurve curve = new RichCurve();
         // Each point a key of its own, in the row's order: two at one moment are a jump, which merging would lose
         // and adding one at a time would turn round (a key added at a moment goes before the one already there).
@@ -111,6 +159,13 @@ public final class SequenceRowTypes {
             } else if (SMOOTH.equals(shape)) {
                 made.interpMode = RichCurveInterpMode.CUBIC;
                 eased = true;
+            }
+            // whatever its own shape: the tangent a key is arrived at with is the eased key before it's to use
+            if (point.values.get(key + ARRIVE) instanceof Float in
+                    && point.values.get(key + LEAVE) instanceof Float out) {
+                made.tangentMode = in.equals(out) ? RichCurveTangentMode.USER : RichCurveTangentMode.BREAK;
+                made.arriveTangent = in;
+                made.leaveTangent = out;
             }
             keys.add(made);
         }
@@ -172,6 +227,7 @@ public final class SequenceRowTypes {
                 Point point = new Point(key.time);
                 point.values.put(VALUE, key.value);
                 point.values.put(SHAPE, shapeOf(key));
+                keepTangents(point, VALUE, key);
                 row.points.add(point);
             }
             return row;
@@ -243,6 +299,9 @@ public final class SequenceRowTypes {
                 point.values.put("y", at.y.eval(time, 0f));
                 point.values.put("z", at.z.eval(time, 0f));
                 point.values.put(SHAPE, shapeAt(time, at.x, at.y, at.z));
+                keepTangentsAt(point, "x", at.x, time);
+                keepTangentsAt(point, "y", at.y, time);
+                keepTangentsAt(point, "z", at.z, time);
                 row.children.get(0).points.add(point);
             }
             for (float time : times(transform.yaw(), transform.pitch())) {
@@ -250,6 +309,8 @@ public final class SequenceRowTypes {
                 point.values.put("yaw", transform.yaw().eval(time, 0f));
                 point.values.put("pitch", transform.pitch().eval(time, 0f));
                 point.values.put(SHAPE, shapeAt(time, transform.yaw(), transform.pitch()));
+                keepTangentsAt(point, "yaw", transform.yaw(), time);
+                keepTangentsAt(point, "pitch", transform.pitch(), time);
                 row.children.get(1).points.add(point);
             }
             row.children.set(2, ROLL.of(transform.roll(), ""));
@@ -316,6 +377,7 @@ public final class SequenceRowTypes {
                 Point point = new Point(key.time);
                 point.values.put(VALUE, key.value);
                 point.values.put(SHAPE, shapeOf(key));
+                keepTangents(point, VALUE, key);
                 row.points.add(point);
             }
             return row;
@@ -874,6 +936,7 @@ public final class SequenceRowTypes {
                 Point point = new Point(key.time);
                 point.values.put("amount", key.value);
                 point.values.put(SHAPE, shapeOf(key));
+                keepTangents(point, "amount", key);
                 row.points.add(point);
             }
             return row;
