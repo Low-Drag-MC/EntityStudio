@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ReplicationExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves;
@@ -31,6 +32,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadHandle;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
@@ -285,7 +287,8 @@ public class ClientCommands {
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
-                .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)));
+                .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)))
+                .then(createLiteral("sequence").executes(context -> install(context.getSource(), Which.SEQUENCE)));
     }
 
     /** Which example to build. */
@@ -375,7 +378,12 @@ public class ClientCommands {
          * A HUD showing a number only the server counts, sent to the wearer's client alone — see
          * {@link ReplicationExample}. Worn on a mount of its own, as the HUDs are.
          */
-        REPLICATION
+        REPLICATION,
+        /**
+         * A finisher played from a script: a sequence, the script that plays it on whoever hurts its body, and a dummy
+         * to hit — see {@link SequenceExample}. Needs no imported source.
+         */
+        SEQUENCE
     }
 
     private static final Component TAG = Component.literal("[es] ").withStyle(ChatFormatting.GRAY);
@@ -643,6 +651,24 @@ public class ClientCommands {
                         "make a noise behind it — break or place a block, or just walk, within 16 blocks — and it goes "
                                 + "to look; hit it and it comes for you",
                         "{k:F3+E} on it draws its view cone, its hearing ring and what it perceives");
+            } else if (which == Which.SEQUENCE) {
+                var built = SequenceExample.install("Finisher");
+                prefab = built.prefabRef().toString();
+                mount = null;
+                spawn = "/es spawn alive ";
+                next = List.of(
+                        "spawn it alive — don't wear it: its script waits to be damaged, and only a living body is",
+                        "hit it: a finisher plays on the two of you, you its attacker and the dummy its victim — it is "
+                                + "stood two blocks in front of you, turned to face you, and you look through the "
+                                + "sequence's own camera for its " + (int) SequenceDemo.DURATION + " seconds",
+                        "a hit that lands while it plays starts no second one: the script asks "
+                                + "{n:Is Held By Sequence} first",
+                        "the finisher is the sequence {n:Finisher}: open it from the {n:Resources} panel, under "
+                                + "{n:Animation → Sequence}",
+                        "what plays it is {n:FinisherScript}, under {n:Scripts → Script}: {n:On Any Damage} → "
+                                + "{n:Create Sequence Playback} → {n:Lay Out Sequence Between} → "
+                                + "{n:Add Sequence Viewer} → {n:Play Sequence}",
+                        "⚠ each hit takes its health as any hit does: an empty hand gives the most tries");
             } else if (which == Which.FIRST_PERSON) {
                 FirstPersonExample.Built built = FirstPersonExample.install("McManFirstPerson");
                 prefab = built.prefabRef().toString();

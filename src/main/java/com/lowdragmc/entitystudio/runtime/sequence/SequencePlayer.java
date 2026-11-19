@@ -1,12 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,6 +21,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -33,9 +41,16 @@ import org.joml.Quaternionf;
  * server's is and evaluating on its own frames in between. Each side plays the tracks that are its own to play: a
  * server moves and animates entities and says the events, a client moves what only it has and cuts its viewer's camera.
  *
+ * <p>To a script it is the handle Play Sequence hands back, on the server: the one place a script comes by it, and the
+ * one place it is steered — a client's copy follows its server.
+ *
  * @implNote Unreal's {@code UMovieSceneSequencePlayer} with a replicated {@code ALevelSequenceActor}: the server's time
- *     is sent, never the result, and each machine evaluates every track that is its to evaluate.
+ *     is sent, never the result, and each machine evaluates every track that is its to evaluate. Of Unreal's ways of
+ *     steering one, what a sequence here has: pause, resume, stop where it is ({@code StopAtCurrentTime}), jump
+ *     ({@code SetPlaybackPosition} by {@code Jump}) and rate. No looping, no playing backwards, no playing to a mark
+ *     (doc 69 §17.4).
  */
+@ScriptClass(category = "es_sequence")
 public final class SequencePlayer {
 
     public enum Status {
@@ -176,8 +191,16 @@ public final class SequencePlayer {
         return found == null ? null : targets.get(found.id());
     }
 
-    /** The entity a slot stands for, or null. */
+    /**
+     * The body in one of the sequence's slots: the one it was filled with, or the one the sequence spawned for it.
+     *
+     * @param binding the slot's name
+     * @return the body, or nothing for a slot nobody filled, one filled on the other side only, or one whose body is
+     *     gone
+     * @implNote Unreal's {@code GetBoundObjects}, for the one object a slot has.
+     */
     @Nullable
+    @ScriptCallable(name = "getSequenceSlotEntity", pure = true)
     public Entity entity(String binding) {
         SequenceTarget target = target(binding);
         return target == null ? null : target.entity();
@@ -189,25 +212,70 @@ public final class SequencePlayer {
         return status;
     }
 
+    /**
+     * Whether it is playing: not held, and not over.
+     *
+     * @return whether its time is going on
+     */
+    @ScriptCallable(name = "isSequencePlaying", pure = true)
     public boolean isPlaying() {
         return status == Status.PLAYING;
     }
 
+    /**
+     * Whether it is held where it is, to be resumed.
+     *
+     * @return whether it is paused
+     */
+    @ScriptCallable(name = "isSequencePaused", pure = true)
+    public boolean isPaused() {
+        return status == Status.PAUSED;
+    }
+
+    /**
+     * Whether it is over: played to its end, or stopped. Nothing it held is held any more.
+     *
+     * @return whether it is over
+     */
+    @ScriptCallable(name = "isSequenceFinished", pure = true)
     public boolean isFinished() {
         return status == Status.FINISHED;
     }
 
-    /** Seconds into the sequence. */
+    /**
+     * How far into the sequence it is.
+     *
+     * @return seconds from its start
+     */
+    @ScriptCallable(name = "getSequenceTime", pure = true)
     public float time() {
         return time;
     }
 
+    /**
+     * How long the sequence is.
+     *
+     * @return seconds from its start to its end
+     */
+    @ScriptCallable(name = "getSequenceDuration", pure = true)
+    public float duration() {
+        return sequence.duration();
+    }
+
+    /**
+     * How fast it plays: 1 as it was made.
+     *
+     * @return its speed
+     */
+    @ScriptCallable(name = "getSequenceRate", pure = true)
     public float rate() {
         return rate;
     }
 
     // ---- steering it: the server's, which its clients follow ----
 
+    /** Holds it where it is, and what it plays with it, until it is resumed. */
+    @ScriptCallable(name = "pauseSequence", side = ScriptSide.AUTHORITY_ONLY)
     public void pause() {
         if (status == Status.PLAYING && authority()) {
             status = Status.PAUSED;
@@ -216,6 +284,8 @@ public final class SequencePlayer {
         }
     }
 
+    /** Lets a held sequence go on from where it is. */
+    @ScriptCallable(name = "resumeSequence", side = ScriptSide.AUTHORITY_ONLY)
     public void resume() {
         if (status == Status.PAUSED && authority()) {
             status = Status.PLAYING;
@@ -224,9 +294,16 @@ public final class SequencePlayer {
         }
     }
 
-    /** Goes to {@code seconds} without playing what is in between: no event there is said. */
+    /**
+     * Goes to a moment of the sequence without playing what is in between: nothing it would have said on the way is
+     * said. Held, it stays held there.
+     *
+     * @param seconds how far into the sequence to go
+     */
+    @ScriptCallable(name = "seekSequence", side = ScriptSide.AUTHORITY_ONLY)
     public void seek(float seconds) {
-        if (status != Status.FINISHED && authority()) {
+        // a number that is none (a script's 0 / 0) is nowhere to go
+        if (status != Status.FINISHED && authority() && Float.isFinite(seconds)) {
             float to = Mth.clamp(seconds, 0f, sequence.duration());
             if (evaluating) {
                 // asked for by a listener in the middle of an evaluation: gone to once that one is through, so
@@ -245,15 +322,25 @@ public final class SequencePlayer {
         }
     }
 
-    /** How fast it plays: 1 as authored, 0.5 at half speed. Never backwards. */
-    public void setRate(float rate) {
-        if (status != Status.FINISHED && authority()) {
+    /**
+     * Changes how fast it plays, from now on.
+     *
+     * @param rate 1 as it was made, 0.5 at half speed; never backwards
+     */
+    @ScriptCallable(name = "setSequenceRate", side = ScriptSide.AUTHORITY_ONLY)
+    public void setRate(@ScriptPin(defaultValue = "1") float rate) {
+        // a number that is none would be a time that never reaches the end
+        if (status != Status.FINISHED && authority() && Float.isFinite(rate)) {
             this.rate = Math.max(0f, rate);
             Sequences.changed(this);
         }
     }
 
-    /** Ends it where it is: what its tracks put back is put back, what it spawned is taken away. */
+    /**
+     * Ends it where it is: what its tracks are to put back is put back, what it spawned is taken away, and the bodies
+     * it held are their own again.
+     */
+    @ScriptCallable(name = "stopSequence", side = ScriptSide.AUTHORITY_ONLY)
     public void stop() {
         if (authority()) {
             end(false);
@@ -285,6 +372,20 @@ public final class SequencePlayer {
         return this;
     }
 
+    /**
+     * No longer hears the sequence's events: whoever listened and is going before the sequence is (a script's task
+     * cancelled with its owner).
+     */
+    public void stopHearing(Consumer<SequenceEvent> listener) {
+        everyEvent.remove(listener);
+        listeners.values().forEach(named -> named.remove(listener));
+    }
+
+    /** No longer told when it is over. */
+    public void stopAwaiting(Consumer<Boolean> listener) {
+        finished.remove(listener);
+    }
+
     void fire(String name, @Nullable SequenceBinding binding, CompoundTag payload) {
         SequenceTarget target = binding == null ? null : targets.get(binding.id());
         SequenceEvent event = new SequenceEvent(this, name, binding, target, payload);
@@ -297,13 +398,47 @@ public final class SequencePlayer {
                 hear(listener, event);
             }
         }
-        // and the target's own scripts, as a Custom Script Event of that name
+        // and the target's own scripts, as a Custom Script Event of that name, with what the event carries as its
+        // parameters
         Entity entity = target == null ? null : target.entity();
         if (entity != null) {
             for (ScriptComponent script : ESEntityRuntime.findAll(entity, ScriptComponent.class, new ArrayList<>())) {
-                script.callCustomScriptEvent(name, (Map<String, Object>) null);
+                script.callCustomScriptEvent(name, arguments(script.customScriptEventParams(name), payload));
             }
         }
+    }
+
+    /**
+     * What a sequence's event carries, as the arguments of the script event it is said as: for each parameter the
+     * script's event declares, the payload's entry of the same name, read as that parameter's kind — a number, a
+     * switch, a text. A parameter the payload has nothing for, or of a kind a payload cannot say (a body, a vector),
+     * keeps its own default.
+     *
+     * @implNote Unreal's event payload: variables bound to the endpoint's parameters by name.
+     */
+    static Map<String, Object> arguments(List<EventParams.Param> params, CompoundTag payload) {
+        Map<String, Object> arguments = new HashMap<>();
+        for (EventParams.Param param : params) {
+            Tag entry = payload.get(param.name());
+            Object kind = param.type().getDefaultValue();
+            if (entry instanceof NumericTag number) {
+                if (kind instanceof Float) {
+                    arguments.put(param.name(), number.getAsFloat());
+                } else if (kind instanceof Double) {
+                    arguments.put(param.name(), number.getAsDouble());
+                } else if (kind instanceof Integer) {
+                    arguments.put(param.name(), number.getAsInt());
+                } else if (kind instanceof Long) {
+                    arguments.put(param.name(), number.getAsLong());
+                } else if (kind instanceof Boolean) {
+                    // any number but zero, whatever it was keyed as (256 as a byte is 0)
+                    arguments.put(param.name(), number.getAsDouble() != 0);
+                }
+            } else if (entry instanceof StringTag text && kind instanceof String) {
+                arguments.put(param.name(), text.getAsString());
+            }
+        }
+        return arguments;
     }
 
     private void hear(Consumer<SequenceEvent> listener, SequenceEvent event) {

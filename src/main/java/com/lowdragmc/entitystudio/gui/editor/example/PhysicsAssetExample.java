@@ -454,7 +454,7 @@ public final class PhysicsAssetExample {
     }
 
     /** An object drawing {@code block} at a place in its parent, stretched by a scale. */
-    private static ESObject block(String name, Block block, float x, float y, float z, float sx, float sy, float sz) {
+    static ESObject block(String name, Block block, float x, float y, float z, float sx, float sy, float sz) {
         ESObject object = new ESObject(name);
         object.transform().localPosition(x, y, z);
         object.transform().localScale(sx, sy, sz);

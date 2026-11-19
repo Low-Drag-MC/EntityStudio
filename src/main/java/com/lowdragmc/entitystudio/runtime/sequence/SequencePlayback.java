@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3fc;
 
 /**
  * A playing of a sequence being set up ({@link Sequences#play}): who fills its slots, where it is laid out from, who
@@ -17,7 +21,18 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Listeners are given here rather than to the player it returns, so that what the sequence says at its very first
  * moment is heard.
+ *
+ * <p>To a script it is a handle passed from node to node: made by Create Sequence Playback, told who and where by the
+ * nodes below — each hands the same playback on — and begun by Play Sequence. The server's alone: a client makes none,
+ * and every node given none does nothing.
+ *
+ * @implNote Unreal's {@code ALevelSequenceActor} as {@code CreateLevelSequencePlayer} hands it back, before
+ *     {@code Play}: the thing its bindings are set on ({@code SetBindingByTag}) and its transform origin
+ *     ({@code DefaultInstanceData}). A slot's name is what Unreal calls a binding tag. One body a slot, where Unreal's
+ *     binding takes several, and nothing of it can be changed once it has begun, where Unreal's is read again at every
+ *     evaluation (doc 69 §17.4).
  */
+@ScriptClass(category = "es_sequence")
 public final class SequencePlayback {
 
     final ServerLevel level;
@@ -35,6 +50,7 @@ public final class SequencePlayback {
     float rate = 1f;
     boolean paused;
     float approach;
+    float startAt;
     final List<String> protect = new ArrayList<>();
 
     SequencePlayback(ServerLevel level, @Nullable Sequence sequence, String ref) {
@@ -43,15 +59,39 @@ public final class SequencePlayback {
         this.ref = ref;
     }
 
-    /** Fills the slot named {@code binding} with {@code entity}. */
-    public SequencePlayback bind(String binding, Entity entity) {
-        bound.put(binding, entity);
+    /**
+     * Fills one of the sequence's role slots with a body in the world: for as long as the sequence plays, what the
+     * slot's tracks say happens to that body. A slot filled twice has the body it was given last; one never filled
+     * does nothing, and neither does a name the sequence has no slot of.
+     *
+     * @param binding the slot's name, as the sequence's editor shows it
+     * @param entity  the body that fills it
+     * @return the same playback
+     * @implNote Unreal's {@code SetBindingByTag}, for one actor.
+     */
+    @ScriptCallable(
+            name = "bindSequenceSlot",
+            keywords = {"bind", "slot", "role", "actor", "binding"})
+    public SequencePlayback bind(String binding, @Nullable Entity entity) {
+        if (entity != null && binding != null && !binding.isEmpty()) {
+            bound.put(binding, entity);
+        }
         return this;
     }
 
-    /** Lays the sequence out from where {@code entity} stands and faces now. */
-    public SequencePlayback origin(Entity entity) {
-        return origin(SequenceOrigin.of(entity));
+    /**
+     * Lays the sequence out from where a body stands and faces now: every place the sequence keys is measured from
+     * there, forward being the way the body faces.
+     *
+     * @param entity the body to measure from; unwired, the script's own
+     * @return the same playback
+     * @implNote Unreal's {@code TransformOriginActor}; read once here, where Unreal reads it at every evaluation.
+     */
+    @ScriptCallable(
+            name = "setSequenceOrigin",
+            keywords = {"origin", "where", "place", "transform"})
+    public SequencePlayback origin(@ScriptPin(defaultToSelf = true) @Nullable Entity entity) {
+        return entity == null ? this : origin(SequenceOrigin.of(entity));
     }
 
     /** Lays the sequence out from {@code position}, facing {@code yaw} (degrees, as an entity's). */
@@ -59,9 +99,44 @@ public final class SequencePlayback {
         return origin(SequenceOrigin.at(position, yaw));
     }
 
+    /**
+     * Lays the sequence out from a place in the world: every place the sequence keys is measured from there.
+     *
+     * @param position the place
+     * @param yaw      the way forward is, in degrees as an entity's facing
+     * @return the same playback
+     * @implNote Unreal's {@code TransformOrigin}.
+     */
+    @ScriptCallable(
+            name = "setSequenceOriginAt",
+            keywords = {"origin", "where", "place", "transform"})
+    public SequencePlayback originAt(Vector3fc position, float yaw) {
+        return origin(new Vec3(position.x(), position.y(), position.z()), yaw);
+    }
+
     public SequencePlayback origin(SequenceOrigin origin) {
         this.origin = origin;
         return this;
+    }
+
+    /**
+     * Fills two slots and lays the sequence out between the two bodies: from where the attacker stands, facing the
+     * victim. What a finisher needs worked out before it is played.
+     *
+     * @param attackerSlot the slot the attacker fills
+     * @param attacker     the body the sequence is laid out from
+     * @param victimSlot   the slot the victim fills
+     * @param victim       the body the attacker is turned to face
+     * @return the same playback
+     */
+    @ScriptCallable(
+            name = "layOutSequenceBetween",
+            keywords = {"finisher", "paired", "execution", "attacker", "victim"})
+    public SequencePlayback between(
+            String attackerSlot, @Nullable Entity attacker, String victimSlot, @Nullable Entity victim) {
+        return attacker == null || victim == null
+                ? this
+                : Sequences.pair(this, attackerSlot, attacker, victimSlot, victim);
     }
 
     /** Who looks through the sequence's cameras. Everyone else near sees it from where they stand. */
@@ -75,18 +150,63 @@ public final class SequencePlayback {
         return this;
     }
 
-    /** How fast it plays: 1 as authored. */
-    public SequencePlayback rate(float rate) {
-        this.rate = Math.max(0f, rate);
+    /**
+     * Has a player look through the sequence's cameras while it plays. Everyone else near sees it happen from where
+     * they stand; with no viewer at all it has no shots, only what it does to the world.
+     *
+     * @param player the player; anything that is not a player is ignored
+     * @return the same playback
+     */
+    @ScriptCallable(
+            name = "addSequenceViewer",
+            keywords = {"camera", "viewer", "watch", "cutscene"})
+    public SequencePlayback viewer(@Nullable Entity player) {
+        if (player instanceof ServerPlayer viewer && !viewers.contains(viewer)) {
+            viewers.add(viewer);
+        }
         return this;
     }
 
     /**
-     * Brings each body from where it stands to where the sequence has it over the first {@code seconds}, instead of
-     * putting it there at once: two fighters stepping onto their marks as a finisher begins.
+     * How fast it plays from the start: 1 as it was made, 0.5 at half speed.
+     *
+     * @param rate the speed; never backwards
+     * @return the same playback
      */
+    @ScriptCallable(name = "setSequenceStartRate")
+    public SequencePlayback rate(float rate) {
+        // a number that is none (a script's 0 / 0) would be a time that never reaches the end
+        this.rate = Float.isFinite(rate) ? Math.max(0f, rate) : 1f;
+        return this;
+    }
+
+    /**
+     * Begins part-way in, without playing what comes before: nothing the sequence would have said up to and at that
+     * moment is said.
+     *
+     * @param seconds how far in to begin
+     * @return the same playback
+     * @implNote Unreal's {@code StartTime} of its playback settings ("Start Offset"). Not as Unreal's: there a key
+     *     exactly at the start time is still said (doc 69 §17.4).
+     */
+    @ScriptCallable(name = "setSequenceStartTime")
+    public SequencePlayback startAt(float seconds) {
+        this.startAt = Float.isFinite(seconds) ? Math.max(0f, seconds) : 0f;
+        return this;
+    }
+
+    /**
+     * Brings each body from where it stands to where the sequence has it over the first {@code seconds} of the
+     * sequence, instead of putting it there at once: two fighters stepping onto their marks as a finisher begins. The
+     * seconds are the sequence's own first ones: a playback begun further in than that (Set Sequence Start Time) has
+     * its bodies on their marks at once.
+     *
+     * @param seconds how long the bodies take to reach their marks; 0 puts them there at once
+     * @return the same playback
+     */
+    @ScriptCallable(name = "setSequenceApproach")
     public SequencePlayback approach(float seconds) {
-        this.approach = Math.max(0f, seconds);
+        this.approach = Float.isFinite(seconds) ? Math.max(0f, seconds) : 0f;
         return this;
     }
 
@@ -96,7 +216,21 @@ public final class SequencePlayback {
         return this;
     }
 
-    /** Starts held at its first moment, until {@link SequencePlayer#resume}. */
+    /**
+     * Keeps the body in a slot from being hurt while the sequence plays; what kills outright still does.
+     *
+     * @param binding the slot's name
+     * @return the same playback
+     */
+    @ScriptCallable(name = "protectSequenceSlot")
+    public SequencePlayback protectSlot(String binding) {
+        if (binding != null && !binding.isEmpty()) {
+            protect.add(binding);
+        }
+        return this;
+    }
+
+    /** Starts held where it begins, until {@link SequencePlayer#resume}. */
     public SequencePlayback paused() {
         this.paused = true;
         return this;
@@ -128,5 +262,25 @@ public final class SequencePlayback {
     @Nullable
     public SequencePlayer start() {
         return sequence == null ? null : Sequences.start(this, sequence);
+    }
+
+    /**
+     * Starts it with two listeners that are this start's alone: there from its first moment, as the ones given before
+     * are, and not kept for a later start of the same playback. For whoever waits on one playing of it (a script's
+     * task); taken off the player again with {@link SequencePlayer#stopHearing} and {@link SequencePlayer#stopAwaiting}.
+     */
+    @Nullable
+    SequencePlayer start(Consumer<SequenceEvent> hears, Consumer<Boolean> awaits) {
+        if (sequence == null) {
+            return null;
+        }
+        everyEvent.add(hears);
+        finished.add(awaits);
+        try {
+            return Sequences.start(this, sequence);
+        } finally {
+            everyEvent.remove(hears);
+            finished.remove(awaits);
+        }
     }
 }

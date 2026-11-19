@@ -796,6 +796,12 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ai.AIHelperLibrary.class,
             com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask.class,
             com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask.MoveResult.class,
+            // sequences played from a script (doc 69 §17)
+            com.lowdragmc.entitystudio.runtime.sequence.Sequences.class,
+            com.lowdragmc.entitystudio.runtime.sequence.SequencePlayback.class,
+            com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer.class,
+            com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask.class,
+            com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask.SequenceNotice.class,
             com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult.class,
             com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.class,
             com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.ProjectedPoint.class,

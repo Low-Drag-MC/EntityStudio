@@ -1,9 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -40,7 +45,11 @@ import org.joml.Quaternionf;
  * <p>A sequence is named by reference: one registered here from code ({@link #define}), which answers first, or an
  * {@code .es_sequence} asset. A name is what lets a server tell a client which sequence to play; one played without a
  * name ({@link #play(ServerLevel, Sequence)}) is sent whole instead.
+ *
+ * <p>From a script it is the same three steps as nodes: Create Sequence Playback, the nodes that say who and where
+ * ({@link SequencePlayback}), and Play Sequence ({@link PlaySequenceTask}), which hands back the {@link SequencePlayer}.
  */
+@ScriptClass(category = "es_sequence")
 public final class Sequences {
 
     /** How far from a playback's origin a player is still told of it. */
@@ -164,7 +173,8 @@ public final class Sequences {
         playback.everyEvent.forEach(player::onEvent);
         playback.finished.forEach(player::onFinished);
         add(player);
-        player.begin(0f, playback.rate, playback.paused, 0);
+        // part-way in is arrived at, not played to: nothing before it is said
+        player.begin(Math.min(playback.startAt, sequence.duration()), playback.rate, playback.paused, 0);
         if (!player.isFinished()) {
             tell(player);
         }
@@ -199,7 +209,7 @@ public final class Sequences {
         return pair(play(level, ref), attackerSlot, attacker, victimSlot, victim);
     }
 
-    private static SequencePlayback pair(
+    static SequencePlayback pair(
             SequencePlayback playback, String attackerSlot, Entity attacker, String victimSlot, Entity victim) {
         Vec3 between = victim.position().subtract(attacker.position());
         // the way the attacker faces already, for two standing on the same spot
@@ -210,10 +220,43 @@ public final class Sequences {
     }
 
     /**
-     * Whether a sequence playing here has {@code entity}'s body: it moves or animates it, and the body does not move
-     * itself meanwhile ({@link SequencePlayer#holds}).
+     * Sets up a playing of a sequence: what Bind Sequence Slot, Set Sequence Origin and the nodes beside them are given,
+     * and Play Sequence begins. On the server alone; a client's script is handed nothing, and the nodes after it do
+     * nothing with that.
+     *
+     * @param run      the run
+     * @param sequence the sequence to play
+     * @return the playback, not yet begun
+     * @implNote Unreal's {@code CreateLevelSequencePlayer}, for what it hands back before {@code Play}.
      */
-    public static boolean holds(Entity entity) {
+    @Nullable
+    @ScriptCallable(
+            name = "createSequencePlayback",
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"cutscene", "cinematic", "finisher", "play", "sequence"})
+    public static SequencePlayback createPlayback(
+            ScriptContext run, @ScriptPin(kind = "asset:" + ESAssetKinds.SEQUENCE_ID) String sequence) {
+        // the run's own word for "server" counts a client-only prefab with no host as one: the level is what says
+        return run.level() instanceof ServerLevel level && sequence != null && !sequence.isEmpty()
+                ? play(level, sequence)
+                : null;
+    }
+
+    /**
+     * Whether a sequence has this body for the while: it fills a slot the sequence moves or animates, and does not
+     * move itself until the sequence lets it go.
+     *
+     * @param entity the body; unwired, the script's own
+     * @return whether a sequence playing in its level has it
+     */
+    @ScriptCallable(
+            name = "isHeldBySequence",
+            pure = true,
+            keywords = {"cutscene", "busy", "held"})
+    public static boolean holds(@ScriptPin(defaultToSelf = true) @Nullable Entity entity) {
+        if (entity == null) {
+            return false;
+        }
         for (SequencePlayer player : playing(entity.level())) {
             if (player.holds(entity)) {
                 return true;

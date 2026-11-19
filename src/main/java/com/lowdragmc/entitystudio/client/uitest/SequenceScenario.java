@@ -14,10 +14,14 @@ import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
@@ -35,6 +39,7 @@ import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Camera;
 import net.minecraft.client.GraphicsStatus;
@@ -90,7 +95,7 @@ public class SequenceScenario implements UIScenario {
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "camera", "sequence")
                 .guiScale(2)
-                .scenarioTimeoutMs(180_000)
+                .scenarioTimeoutMs(240_000)
                 .settleAfterAssertions(false);
     }
 
@@ -346,6 +351,7 @@ public class SequenceScenario implements UIScenario {
 
         effects(s);
         throughPhoton(s);
+        fromAScript(s);
 
         // and a shake asked for by itself
         EsUiTest.esCommand(s, "shake 2");
@@ -484,6 +490,106 @@ public class SequenceScenario implements UIScenario {
     }
 
     private static final String GRAPHICS_BEFORE = "es.sequence_graphics_before";
+
+    /** The example, built under a name of this scenario's own: what its command builds is the user's to keep. */
+    private static final String EXAMPLE_NAME = "UiTestFinisher";
+
+    private static final String EXAMPLE_PREFAB = "es.sequence_example_prefab";
+    private static final String DUMMY_ID = "es.sequence_example_dummy";
+
+    /**
+     * A sequence played from a script, as a player meets it: the example's dummy ({@link SequenceExample}), hit by the
+     * player, plays the finisher on the two of them — the player in the attacker's slot and behind its camera.
+     */
+    private static void fromAScript(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        s.settleMs(500)
+                .step(
+                        "build the example",
+                        ctx -> ctx.put(
+                                EXAMPLE_PREFAB,
+                                SequenceExample.install(EXAMPLE_NAME)
+                                        .prefabRef()
+                                        .toString()));
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take the dummy away", ctx -> {
+            var server = ctx.mc().getSingleplayerServer();
+            Integer id = ctx.get(DUMMY_ID);
+            if (server != null && id != null) {
+                server.execute(() -> server.getAllLevels().forEach(level -> {
+                    if (level.getEntity(id) instanceof StudioLivingEntity dummy) {
+                        dummy.discard();
+                    }
+                }));
+            }
+        });
+        s.server("spawn its dummy, alive", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es spawn alive " + sc.get(EXAMPLE_PREFAB)));
+        s.timeoutMs(20_000).waitUntil("the dummy is here, and its script is running on the server", ctx -> {
+            StudioLivingEntity dummy = dummy(ctx);
+            var server = ctx.mc().getSingleplayerServer();
+            if (dummy == null || server == null) {
+                return false;
+            }
+            ctx.put(DUMMY_ID, dummy.getId());
+            var level = server.getLevel(dummy.level().dimension());
+            var serverDummy = level == null ? null : level.getEntity(dummy.getId());
+            if (serverDummy == null) {
+                return false;
+            }
+            for (ScriptComponent script :
+                    ESEntityRuntime.findAll(serverDummy, ScriptComponent.class, new ArrayList<>())) {
+                if (script.runner() != null) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        // as the server does for a player's swing that lands
+        s.server("the player hits it", sc -> {
+            Integer id = sc.get(DUMMY_ID);
+            if (sc.level().getEntity(id) instanceof StudioLivingEntity dummy) {
+                sc.player().attack(dummy);
+            }
+        });
+        s.timeoutMs(20_000)
+                .waitUntil("⭐ its script plays the finisher, and this client is told", ctx -> playing(ctx) != null)
+                .waitUntil(
+                        "⭐ with the player in the attacker's slot",
+                        ctx -> playing(ctx).entity(SequenceDemo.ATTACKER) == ctx.mc().player)
+                .waitUntil(
+                        "⭐ and the dummy in the victim's",
+                        ctx -> playing(ctx).entity(SequenceDemo.VICTIM) instanceof StudioLivingEntity)
+                .waitUntil(
+                        "⭐ and the player looks through the sequence's own camera",
+                        ctx -> SequenceEye.isHeld() && throughMarker(ctx));
+        s.settleMs(400).screenshot("60_finisher_played_by_a_script");
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(20_000).waitUntil("the finisher is over here too", ctx -> playing(ctx) == null);
+        s.server("and the dummy is taken away", sc -> {
+            Integer id = sc.get(DUMMY_ID);
+            if (sc.level().getEntity(id) instanceof StudioLivingEntity dummy) {
+                dummy.discard();
+            }
+        });
+        s.timeoutMs(20_000).waitUntil("here too", ctx -> dummy(ctx) == null);
+    }
+
+    @Nullable
+    private static StudioLivingEntity dummy(TestContext ctx) {
+        if (ctx.mc().level == null) {
+            return null;
+        }
+        for (var entity : ctx.mc().level.entitiesForRendering()) {
+            if (entity instanceof StudioLivingEntity dummy) {
+                return dummy;
+            }
+        }
+        return null;
+    }
 
     /** The effects alive on the lamp's tree. */
     private static List<PhotonFxInstance> effectsOn(TestContext ctx) {

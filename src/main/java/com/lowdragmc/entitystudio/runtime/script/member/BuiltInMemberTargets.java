@@ -25,6 +25,9 @@ import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.*;
+import com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayback;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
@@ -101,6 +104,11 @@ public final class BuiltInMemberTargets {
         // and hands out no playbacks, and a node aimed at either there is a deliberate no-op, not a mistake
         MemberTargets.register(FxPlayer.class, MemberTargets.components(true));
         MemberTargets.register(FxHandle.class, MemberTargets.plain(true));
+        // a sequence is set up and played on the server alone: a client's script has neither, and says nothing of it
+        MemberTargets.register(SequencePlayback.class, MemberTargets.plain(true));
+        MemberTargets.register(SequencePlayer.class, MemberTargets.plain(true));
+        // and so is the task that plays one: skipped on a client, where asking it for its player is asking nothing
+        MemberTargets.register(PlaySequenceTask.class, MemberTargets.plain(true));
         // a renderer's bounds and culling, the FX player's among them — which is the same no-op on a server
         MemberTargets.register(BoundedRenderer.class, MemberTargets.components(true));
         // returning a lease that is not there is harmless by the lease's own contract
