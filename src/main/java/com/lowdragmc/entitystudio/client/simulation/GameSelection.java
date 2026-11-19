@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import java.util.Optional;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -89,6 +90,10 @@ public final class GameSelection {
         }
         // what a prefab dragged over the picture would be put on: a colour of its own, the selection's may be there too
         Entity target = editor == null || !editor.isShown() ? null : editor.gameView.dropTarget();
+        if (target == null && editor != null && editor.isShown()) {
+            // or what a click in a sequence's picture would cast in a role: the same question, asked of another view
+            target = SequenceScenePanel.castTarget();
+        }
         if (target != null) {
             box(event, minecraft.renderBuffers().bufferSource(), target, 0.2f, 0.8f, 1f);
         }
@@ -128,6 +133,16 @@ public final class GameSelection {
      */
     @Nullable
     public static Entity wearerAt(double u, double v) {
+        return bodyAt(u, v, entity -> true);
+    }
+
+    /**
+     * The body at the picture's {@code (u, v)} that {@code takes} too: any living body or one the Runtime pane lists,
+     * the player themselves and never another — what a prefab can be put on, and what a sequence's role can be cast
+     * with.
+     */
+    @Nullable
+    public static Entity bodyAt(double u, double v, Predicate<Entity> takes) {
         Player self = Minecraft.getInstance().player;
         return nearest(
                 u,
@@ -135,7 +150,8 @@ public final class GameSelection {
                 entity -> !entity.isSpectator()
                         && (!(entity instanceof Player) || entity == self)
                         && (entity instanceof LivingEntity
-                                || DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING)));
+                                || DebugHierarchyNode.lists(entity, DebugHierarchyNode.Listing.EVERYTHING))
+                        && takes.test(entity));
     }
 
     /** The nearest body {@code takes} whose box the ray through {@code (u, v)} meets before a block does. */

@@ -12,6 +12,8 @@ import net.minecraft.network.chat.Component;
  */
 public class ButtonConfigurator extends Configurator {
 
+    private final Button button;
+
     public ButtonConfigurator(String name, Consumer<Button> onClick) {
         this(name, name, onClick);
     }
@@ -34,6 +36,12 @@ public class ButtonConfigurator extends Configurator {
         button.text.layout(layout -> layout.widthPercent(100));
         button.text.setOverflowVisible(false);
         addInlineChild(button);
+        this.button = button;
+    }
+
+    /** The button itself: for an id of its own, which the row's is not. */
+    public Button button() {
+        return button;
     }
 
     public ButtonConfigurator setButtonLabel(Component text) {

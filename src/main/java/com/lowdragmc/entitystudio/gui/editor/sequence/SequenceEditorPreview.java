@@ -3,16 +3,23 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -113,6 +120,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         state.setPlaying(false);
         awaiting = -1;
         sentVersion = -1;
+        sentCast = -1;
         if (active == this) {
             active = null;
             SequenceEye.setSuspended(false);
@@ -304,16 +312,147 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return floor.getType() == HitResult.Type.MISS ? point : floor.getLocation();
     }
 
+    // ---- who is cast ----
+    //
+    // A role's slot says nothing of who fills it: that is decided where the sequence is played, and in the preview
+    // it is a stand-in made from the slot's prefab. A slot can be cast instead — filled, for this tab's preview, with a
+    // body that is in the level already, picked in the picture (SequenceScenePanel) — and then what is previewed is
+    // the sequence on that body. It is the tab's and not the sequence's: nothing of it is saved.
+
+    /** One slot's cast: the body by its own id, and what it was called when it was picked. */
+    private record Cast(UUID body, Component name) {}
+
+    private final Map<UUID, Cast> cast = new LinkedHashMap<>();
+
+    /** Counts every change to {@link #cast}: what the server was last sent is compared by it, as the document is. */
+    private int castVersion;
+
+    private int sentCast = -1;
+
+    /** The slot a body is being picked for in the picture; null when none is. */
+    @Nullable
+    private SequenceDocument.Slot casting;
+
+    /** Begins picking a body for {@code slot} in the picture, or gives it up when that slot is being picked for. */
+    public void toggleCasting(SequenceDocument.Slot slot) {
+        casting = casting == slot ? null : slot;
+    }
+
+    /** Begins picking a body for {@code slot} in the picture, in place of whichever slot one was being picked for. */
+    public void beginCasting(SequenceDocument.Slot slot) {
+        casting = slot;
+    }
+
+    public void stopCasting() {
+        casting = null;
+    }
+
+    /** The slot a body is being picked for; null when none is, or the slot is no longer one that takes a body. */
+    @Nullable
+    public SequenceDocument.Slot casting() {
+        SequenceDocument.Slot slot = casting;
+        if (slot != null
+                && (slot.kind != SequenceBinding.Kind.ROLE
+                        || !state.document.slots().contains(slot))) {
+            casting = null;
+            return null;
+        }
+        return slot;
+    }
+
+    /**
+     * Fills {@code slot} with {@code body} for this tab's preview. A body is in one role at a time: cast in another
+     * slot before, it leaves that one.
+     */
+    public void cast(SequenceDocument.Slot slot, Entity body) {
+        cast.values().removeIf(other -> other.body().equals(body.getUUID()));
+        cast.put(slot.id, new Cast(body.getUUID(), body.getDisplayName()));
+        castVersion++;
+        casting = null;
+    }
+
+    /** Gives {@code slot} back to its stand-in. */
+    public void uncast(SequenceDocument.Slot slot) {
+        if (cast.remove(slot.id) != null) {
+            castVersion++;
+        }
+    }
+
+    public boolean isCast(SequenceDocument.Slot slot) {
+        return cast.containsKey(slot.id);
+    }
+
+    /** What the body cast in {@code slot} was called when it was picked; null for a slot with none. */
+    @Nullable
+    public Component castName(SequenceDocument.Slot slot) {
+        Cast who = cast.get(slot.id);
+        return who == null ? null : who.name();
+    }
+
+    /**
+     * Whether the body cast in {@code slot} is not the one being previewed: the server showing the sequence could not
+     * find it — dead, or somewhere not loaded — and plays the slot as if nobody were cast. False while nothing is
+     * shown, when there is nothing to have missed it.
+     */
+    public boolean isCastMissing(SequenceDocument.Slot slot) {
+        return on
+                && awaiting < 0
+                && sentCast == castVersion
+                && cast.containsKey(slot.id)
+                && !SequencePreviews.castShown().contains(slot.id);
+    }
+
+    /**
+     * Whether {@code body} is one a slot can be cast with from the picture: not what a preview itself put in the
+     * level — a stand-in, which the server names as it answers and which stays standing once the sequence has played
+     * out, or what the sequence spawns, which is there only while it plays.
+     */
+    public boolean mayCast(Entity body) {
+        if (SequencePreviews.isStandIn(body)) {
+            return false;
+        }
+        SequencePlayer playback = playback();
+        if (playback == null) {
+            return true;
+        }
+        for (SequenceDocument.Slot slot : state.document.slots()) {
+            if (slot.kind.isBuiltIn() || playback.entity(slot.name) != body) {
+                continue;
+            }
+            Cast who = cast.get(slot.id);
+            return who != null && who.body().equals(body.getUUID());
+        }
+        return true;
+    }
+
+    /** The casts of the roles the sequence has now, as the server is sent them. */
+    private Map<UUID, UUID> castNow() {
+        Map<UUID, UUID> now = new HashMap<>();
+        for (SequenceDocument.Slot slot : state.document.slots()) {
+            Cast who = cast.get(slot.id);
+            if (who != null && slot.kind == SequenceBinding.Kind.ROLE) {
+                now.put(slot.id, who.body());
+            }
+        }
+        return now;
+    }
+
+    /** Whether the server has yet to be sent the sequence as it stands, or who is cast in it. */
+    private boolean unsent() {
+        return sentVersion != state.document.version() || sentCast != castVersion;
+    }
+
     private void show(boolean playing) {
         if (shownIn.get() == null) {
             shownIn = new WeakReference<>(Minecraft.getInstance().level);
         }
         sentVersion = state.document.version();
+        sentCast = castVersion;
         sentPlayhead = state.playhead();
         sinceSent = 0;
         awaiting = ++requests;
         PacketDistributor.sendToServer(
-                new SequencePreviews.Show(awaiting, state.document.snapshot(), state.playhead(), playing));
+                new SequencePreviews.Show(awaiting, state.document.snapshot(), state.playhead(), playing, castNow()));
     }
 
     private void steer(boolean playing) {
@@ -347,7 +486,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             state.setPlayhead(0f);
         }
         state.setPlaying(true);
-        if (awaiting >= 0 || playback() == null || sentVersion != state.document.version()) {
+        if (awaiting >= 0 || playback() == null || unsent()) {
             show(true);
         } else {
             steer(true);
@@ -408,7 +547,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             }
         }
         SequencePlayer playback = playback();
-        boolean changed = sentVersion != state.document.version();
+        boolean changed = unsent();
         if (changed && sinceSent < RESEND_TICKS) {
             // in the middle of a drag, or of typing: once it settles
             return;

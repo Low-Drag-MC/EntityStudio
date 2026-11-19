@@ -22,6 +22,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -178,6 +179,10 @@ public record TransformTrack(
         private float beforeYaw;
         private float beforePitch;
 
+        /** The level an entity stood in at {@link #beforePosition}. */
+        @Nullable
+        private Level beforeLevel;
+
         @Nullable
         private Quaternionf beforeRotation;
 
@@ -249,6 +254,7 @@ public record TransformTrack(
                 beforePosition = entity.position();
                 beforeYaw = entity.getYRot();
                 beforePitch = entity.getXRot();
+                beforeLevel = entity.level();
             }
             SequenceOrigin origin = context.origin();
             Vec3 position = entity.position();
@@ -308,7 +314,9 @@ public record TransformTrack(
                 return;
             }
             Entity entity = target.entity();
-            if (entity != null) {
+            // in the level it stood in: a player gone to another dimension is the same body in another level, and
+            // where it stood is nowhere there
+            if (entity != null && entity.level() == beforeLevel) {
                 Simulations.moveTo(entity, beforePosition, beforeYaw, beforePitch);
             }
         }

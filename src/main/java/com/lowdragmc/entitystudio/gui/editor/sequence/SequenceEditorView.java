@@ -33,6 +33,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The sequence editor's window (doc 69 §6): a toolbar over a picture of the level and the timeline, with Details on
@@ -101,6 +102,14 @@ public class SequenceEditorView extends View implements TimelineHost {
             }
         });
         addEventListener(UIEvents.TICK, e -> preview.tick());
+        // Esc gives up picking a body for a role. Heard here and not in the picture: the picking is begun from the
+        // timeline or from Details, and whichever of the tab's panes has the keys, its keys come up through this
+        addEventListener(UIEvents.KEY_DOWN, e -> {
+            if (e.keyCode == GLFW.GLFW_KEY_ESCAPE && preview.casting() != null) {
+                preview.stopCasting();
+                e.stopPropagation();
+            }
+        });
         // however the tab goes — its own close button, or the whole editor closing over it — what it was showing in
         // the level goes with it: a preview left running holds the player's view
         addEventListener(UIEvents.REMOVED, e -> preview.detach());

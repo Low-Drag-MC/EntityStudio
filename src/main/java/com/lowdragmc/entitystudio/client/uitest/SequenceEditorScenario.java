@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.client.simulation.GameFrame;
+import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
@@ -19,6 +21,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceHeaderEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowTypes;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceTracks;
+import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
@@ -32,6 +35,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -45,6 +49,8 @@ import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -74,6 +80,9 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String PERSPECTIVE = "es.sequence_editor_perspective";
     private static final String PATH = "es.sequence_editor_path";
     private static final String ROWS_BEFORE = "es.sequence_editor_rows_before";
+    private static final String STAND = "es.sequence_editor_stand";
+    private static final String STAGE = "es.sequence_editor_stage";
+    private static final String STOOD_AT = "es.sequence_editor_stood_at";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -504,6 +513,169 @@ public class SequenceEditorScenario implements UIScenario {
         });
         s.screenshot("sequence_editor_04_after_preview");
 
+        s.group("a role is previewed with a body of the level, picked in the picture", g -> {
+            g.step("preview again, inside the shot", ctx -> {
+                view(ctx).state().setPlayhead(1.0f);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("held there, through the sequence's camera", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && Math.abs(shown.time() - 1.0f) < 1e-3f && SequenceEye.isHeld();
+            });
+            g.teardown("take the armour stand away", ctx -> {
+                var server = ctx.mc().getSingleplayerServer();
+                Integer id = ctx.get(STAND);
+                if (server != null && id != null) {
+                    server.execute(() -> server.getAllLevels().forEach(level -> {
+                        if (level.getEntity(id) instanceof ArmorStand stand) {
+                            stand.discard();
+                        }
+                    }));
+                }
+            });
+            // wherever the shot looks by now: the groups before this one have keyed its camera elsewhere
+            g.timeoutMs(10_000).waitUntil("find the ground the shot looks at", ctx -> {
+                Vec3 met = GameSelection.dropAt(0.5, 0.7);
+                if (met == null) {
+                    return false;
+                }
+                // a point half a block off the face the ray met: the top of the ground is under it
+                ctx.put(STAGE, new Vec3(met.x, Math.floor(met.y), met.z));
+                return true;
+            });
+            // an armour stand: a body that stays where it is put, and the only one of its kind about
+            g.server("a body stands there", sc -> {
+                Vec3 at = sc.get(STAGE);
+                ArmorStand stand = EntityType.ARMOR_STAND.create(sc.level());
+                stand.moveTo(at.x, at.y, at.z, 0f, 0f);
+                sc.level().addFreshEntity(stand);
+                sc.put(STAND, stand.getId());
+                sc.put(STOOD_AT, stand.position());
+            });
+            g.timeoutMs(20_000).waitUntil("this client has it, and it is in the picture", ctx -> {
+                ArmorStand stand = stand(ctx);
+                double[] at = stand == null ? null : GameSelection.toPicture(middleOf(stand));
+                return at != null && at[0] > 0.05 && at[0] < 0.95 && at[1] > 0.05 && at[1] < 0.95;
+            });
+            // half the tab is the picture: the victim's slot is rows below what the timeline's pane shows
+            g.step("fold every group, so that the slots' headers are all on the screen", ctx -> {
+                var timeline = view(ctx).timeline();
+                for (ClipTrack row : timeline.rows()) {
+                    if (row instanceof SequenceTracks.Header) {
+                        timeline.stateOf(row).expanded = false;
+                    }
+                }
+                timeline.requestRebuild();
+            });
+            g.timeoutMs(10_000).waitUntil("the victim's header is in the timeline's pane", ctx -> {
+                String id = "#" + headerId(ctx, "_cast_", SequenceDemo.VICTIM);
+                if (!ctx.exists(id)) {
+                    return false;
+                }
+                var button = ElementBounds.of(ctx.el(id).as(UIElement.class));
+                var pane = ElementBounds.of(view(ctx).timeline());
+                return button.centerY() > pane.y() && button.centerY() < pane.y() + pane.height();
+            });
+            EsUiTest.clickPoint(g, "the pointer button on the victim's slot", ctx -> {
+                var bounds = ElementBounds.of(ctx.el("#" + headerId(ctx, "_cast_", SequenceDemo.VICTIM))
+                        .as(UIElement.class));
+                return new float[] {bounds.centerX(), bounds.centerY()};
+            });
+            g.waitUntil(
+                    "⭐ a body is being picked for the victim",
+                    ctx -> view(ctx).preview().casting() == victim(ctx));
+            EsUiTest.hoverPoint(g, "over the armour stand in the picture", ctx -> inPicture(ctx, stand(ctx)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the level boxes what a click would pick",
+                            ctx -> SequenceScenePanel.castTarget() == stand(ctx))
+                    .waitUntil("and the picture says so", ctx -> EsUiTest.textOf(
+                                    ctx.el("#" + SequenceScenePanel.ID + "_status")
+                                            .as(UIElement.class))
+                            .contains(stand(ctx).getDisplayName().getString()));
+            g.settleMs(300).screenshot("sequence_editor_05_picking_a_body");
+            EsUiTest.clickPoint(g, "click it", ctx -> inPicture(ctx, stand(ctx)));
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ the victim is cast with it, and nothing is being picked any more",
+                            ctx -> view(ctx).preview().isCast(victim(ctx))
+                                    && view(ctx).preview().casting() == null)
+                    .waitUntil("⭐ the server shows the sequence again, on that body", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return shown != null
+                                && shown.entity(SequenceDemo.VICTIM) == stand(ctx)
+                                && SequencePreviews.castShown().contains(victim(ctx).id)
+                                && !view(ctx).preview().isCastMissing(victim(ctx));
+                    })
+                    .waitUntil("⭐ which the sequence has moved onto its mark", ctx -> {
+                        double moved = stand(ctx).position().distanceTo(ctx.<Vec3>get(STOOD_AT));
+                        ctx.log("the armour stand is " + moved + " from where it stood");
+                        return moved > 0.3;
+                    })
+                    .waitUntil("⭐ and the slot's header names it", ctx -> EsUiTest.textOf(
+                                    ctx.el("#" + headerId(ctx, "_group_header_", SequenceDemo.VICTIM))
+                                            .as(UIElement.class))
+                            .contains(stand(ctx).getDisplayName().getString()));
+            g.step(
+                    "pick the victim's slot, for its Details",
+                    ctx -> view(ctx).timeline().selectTrack(header(ctx, SequenceDemo.VICTIM)));
+            g.waitUntil(
+                    "Details says who it is previewed with, and offers the stand-in back",
+                    ctx -> ctx.exists("#es_sequence_slot_cast")
+                            && shownAt(ctx, "#es_sequence_slot_cast_clear") != null);
+            g.settleMs(300).screenshot("sequence_editor_06_cast");
+            // by where it is, not by what it is: pressed, the button is gone before the harness lets go of it
+            EsUiTest.clickPoint(g, "Use the Stand-In", ctx -> shownAt(ctx, "#es_sequence_slot_cast_clear"));
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ cast no more", ctx -> !view(ctx).preview().isCast(victim(ctx)))
+                    .waitUntil("the server shows the sequence again, with nobody in the slot", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return shown != null
+                                && shown.entity(SequenceDemo.VICTIM) == null
+                                && SequencePreviews.castShown().isEmpty();
+                    })
+                    .waitUntil(
+                            "⭐ and the body is back where it stood",
+                            ctx -> stand(ctx).position().distanceTo(ctx.<Vec3>get(STOOD_AT)) < 0.05)
+                    .waitUntil(
+                            "and Details no longer offers the stand-in",
+                            ctx -> shownAt(ctx, "#es_sequence_slot_cast_clear") == null);
+            EsUiTest.clickPoint(g, "Pick in the Picture", ctx -> shownAt(ctx, "#es_sequence_slot_cast_pick"));
+            g.waitUntil(
+                            "picking again, from Details",
+                            ctx -> view(ctx).preview().casting() == victim(ctx))
+                    .step("Esc", ctx -> ctx.input().keyDown(GLFW.GLFW_KEY_ESCAPE, 0))
+                    .step("let go of Esc", ctx -> ctx.input().keyUp(GLFW.GLFW_KEY_ESCAPE, 0))
+                    .waitUntil(
+                            "⭐ Esc gives the picking up, and the editor is still there",
+                            ctx -> view(ctx).preview().casting() == null && ctx.exists("#es_sequence_view"));
+            EsUiTest.clickPoint(g, "Pick in the Picture again", ctx -> shownAt(ctx, "#es_sequence_slot_cast_pick"));
+            g.waitUntil("picking once more", ctx -> view(ctx).preview().casting() == victim(ctx));
+            EsUiTest.clickPoint(g, "click the armour stand", ctx -> inPicture(ctx, stand(ctx)));
+            g.timeoutMs(20_000).waitUntil("cast again, and moved onto the mark", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null
+                        && shown.entity(SequenceDemo.VICTIM) == stand(ctx)
+                        && stand(ctx).position().distanceTo(ctx.<Vec3>get(STOOD_AT)) > 0.3;
+            });
+            g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000)
+                    .waitUntil("nothing is shown any more", ctx -> shown(ctx) == null && !SequenceEye.isHeld())
+                    .waitUntil(
+                            "⭐ and the body is back where it stood, the preview over",
+                            ctx -> stand(ctx).position().distanceTo(ctx.<Vec3>get(STOOD_AT)) < 0.05)
+                    .check(
+                            "the tab remembers who was cast, for the next preview",
+                            ctx -> view(ctx).preview().isCast(victim(ctx)));
+            g.server("take the armour stand away", sc -> {
+                Integer id = sc.get(STAND);
+                if (sc.level().getEntity(id) instanceof ArmorStand stand) {
+                    stand.discard();
+                }
+            });
+            g.timeoutMs(20_000).waitUntil("gone here too", ctx -> stand(ctx) == null);
+        });
+
         s.group("what the game looked through before a flight is what it looks through after", g -> {
             g.step("the player's own perspective: from behind", ctx -> {
                 ctx.put(PERSPECTIVE, ctx.mc().options.getCameraType());
@@ -587,6 +759,66 @@ public class SequenceEditorScenario implements UIScenario {
                 ? List.of()
                 : SequenceDriveRowEditor.channelsOf(view(ctx).state().document, row);
         return channels.isEmpty() ? null : channels.get(0);
+    }
+
+    private static SequenceDocument.Slot victim(TestContext ctx) {
+        return view(ctx).state().document.slot(SequenceDemo.VICTIM);
+    }
+
+    /** The timeline's header row of the slot called {@code slot}. */
+    private static ClipTrack header(TestContext ctx, String slot) {
+        for (ClipTrack row : view(ctx).timeline().rows()) {
+            if (row instanceof SequenceTracks.Header header
+                    && header.slot() != null
+                    && header.slot().name.equals(slot)) {
+                return row;
+            }
+        }
+        throw new IllegalStateException("the timeline has no header for " + slot);
+    }
+
+    /** The id of something a slot's header row has: its label ({@code _group_header_}), its buttons. */
+    private static String headerId(TestContext ctx, String what, String slot) {
+        return view(ctx).timeline().idPrefix() + what + ClipTimelineContext.safeKey(header(ctx, slot));
+    }
+
+    /** The middle of the element {@code selector} names, when it is laid out and shown; null when it is not. */
+    private static float @Nullable [] shownAt(TestContext ctx, String selector) {
+        if (!ctx.exists(selector)) {
+            return null;
+        }
+        UIElement element = ctx.el(selector).as(UIElement.class);
+        var bounds = ElementBounds.of(element);
+        return bounds.isEmpty() || !element.isDisplayed() ? null : new float[] {bounds.centerX(), bounds.centerY()};
+    }
+
+    /** The one armour stand this client sees; null with none. */
+    @Nullable
+    private static ArmorStand stand(TestContext ctx) {
+        if (ctx.mc().level == null) {
+            return null;
+        }
+        for (var entity : ctx.mc().level.entitiesForRendering()) {
+            if (entity instanceof ArmorStand stand) {
+                return stand;
+            }
+        }
+        return null;
+    }
+
+    private static Vec3 middleOf(ArmorStand stand) {
+        return stand.position().add(0, stand.getBbHeight() / 2, 0);
+    }
+
+    /** Where the middle of {@code stand} is on the screen, in the tab's picture. */
+    private static float[] inPicture(TestContext ctx, ArmorStand stand) {
+        float[] picture = GamePicture.within(
+                ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class));
+        double[] at = GameSelection.toPicture(middleOf(stand));
+        if (picture == null || at == null) {
+            throw new IllegalStateException("the armour stand is not in the picture");
+        }
+        return new float[] {(float) (picture[0] + at[0] * picture[2]), (float) (picture[1] + at[1] * picture[3])};
     }
 
     /** What the server is showing this client's editor, as this client has it; null for nothing. */

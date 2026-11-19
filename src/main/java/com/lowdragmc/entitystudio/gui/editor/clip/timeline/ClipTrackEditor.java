@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -8,6 +9,8 @@ import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -57,6 +60,15 @@ public abstract class ClipTrackEditor {
      * added to the row this returns.
      */
     protected static UIElement labelHeader(String id, String styleClass, Component text, int textColor) {
+        return labelHeader(id, styleClass, label -> label.setValue(text), textColor);
+    }
+
+    /** As the other, for a name that is asked for as it is shown: one that says something the row's state decides. */
+    protected static UIElement labelHeader(String id, String styleClass, Supplier<Component> text, int textColor) {
+        return labelHeader(id, styleClass, label -> label.bindDataSource(SupplierDataSource.of(text)), textColor);
+    }
+
+    private static UIElement labelHeader(String id, String styleClass, Consumer<Label> text, int textColor) {
         UIElement row = new UIElement();
         row.setId(id);
         row.addClass(styleClass);
@@ -68,7 +80,7 @@ public abstract class ClipTrackEditor {
             l.gapAll(2);
         });
         Label label = new Label();
-        label.setValue(text);
+        text.accept(label);
         label.textStyle(style -> style.textColor(textColor));
         ClipTimelineContext.styleLabel(label);
         label.layout(l -> l.flex(1).heightPercent(100));
