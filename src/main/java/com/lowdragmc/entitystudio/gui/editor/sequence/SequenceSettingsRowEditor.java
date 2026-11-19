@@ -98,8 +98,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         ctx.refreshPreview();
     }
 
-    private static void restore(
-            ClipTimelineContext ctx, SequenceDocument document, net.minecraft.nbt.CompoundTag snapshot) {
+    static void restore(ClipTimelineContext ctx, SequenceDocument document, net.minecraft.nbt.CompoundTag snapshot) {
         document.restore(snapshot);
         // the restore makes every row again: what is selected and what the Details pane shows are rows the
         // document no longer has

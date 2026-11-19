@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
@@ -15,7 +16,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * A row of a sequence that has something on it: keys, or stretches with a length (shots, animation sections, shakes).
@@ -31,6 +36,17 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     public static final SequenceRowEditor INSTANCE = new SequenceRowEditor();
 
     private SequenceRowEditor() {}
+
+    /**
+     * Open from the first: the only rows under one of these are what an effects row's sections animate, which appear
+     * as they are added in Details — under a row that started shut they would appear to nobody.
+     */
+    @Override
+    public PointUIState<Point> createState() {
+        PointUIState<Point> state = super.createState();
+        state.expanded = true;
+        return state;
+    }
 
     static Row rowOf(ClipTrack track) {
         return ((SequenceTracks.TrackRow) track).row();
@@ -191,7 +207,22 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 row.type.values(),
                 point.values,
                 document,
-                change -> edit(ctx, "es.sequence.edit.value", change));
+                change -> {
+                    edit(ctx, "es.sequence.edit.value", change);
+                    if (row.type == SequenceRowTypes.FX) {
+                        // what an effect section animates has rows of its own under the effects row
+                        ctx.requestRebuild();
+                    }
+                },
+                (before, after) -> {
+                    if (ctx.writable()) {
+                        ctx.pushApplied(
+                                "es.sequence.edit.value",
+                                () -> SequenceSettingsRowEditor.restore(ctx, document, after),
+                                () -> SequenceSettingsRowEditor.restore(ctx, document, before));
+                        ctx.refreshPreview();
+                    }
+                });
     }
 
     /** The row itself selected: what is said once for all of it. */
@@ -268,8 +299,17 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 values.putBoolean(key, flag);
             } else if (value instanceof String text) {
                 values.putString(key, text);
+            } else if (value instanceof Vector3f vector) {
+                ListTag numbers = new ListTag();
+                numbers.add(FloatTag.valueOf(vector.x));
+                numbers.add(FloatTag.valueOf(vector.y));
+                numbers.add(FloatTag.valueOf(vector.z));
+                values.put(key, numbers);
             }
         });
+        if (!SequenceRowTypes.drivesOf(point).isEmpty()) {
+            values.put(SequenceRowTypes.DRIVES, FxDrive.saveAll(SequenceRowTypes.drivesOf(point)));
+        }
         tag.put("values", values);
         return tag;
     }
@@ -304,6 +344,14 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 point.values.put(key, values.getBoolean(key));
             } else if (had instanceof String) {
                 point.values.put(key, values.getString(key));
+            } else if (had instanceof Vector3f) {
+                ListTag numbers = values.getList(key, Tag.TAG_FLOAT);
+                if (numbers.size() == 3) {
+                    point.values.put(key, new Vector3f(numbers.getFloat(0), numbers.getFloat(1), numbers.getFloat(2)));
+                }
+            } else if (key.equals(SequenceRowTypes.DRIVES)) {
+                // read again rather than shared: a colour among them is changed in place by its control
+                point.values.put(key, List.copyOf(FxDrive.loadAll(values.getList(key, Tag.TAG_COMPOUND))));
             }
         }
         ((SequenceDocument) document).touch();

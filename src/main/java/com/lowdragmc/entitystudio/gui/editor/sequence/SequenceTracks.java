@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
+import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import java.util.ArrayList;
@@ -68,6 +72,38 @@ public final class SequenceTracks {
         }
     }
 
+    /**
+     * What one effect section does to one property of its effect: the curves, under the effects row the section is on
+     * — where a montage's timeline puts a notify's ({@code FxDriveTrack}).
+     *
+     * <p>Told apart by where it is — which section along the row, which of the section's animations — as its row is,
+     * and by what it animates, so that a list changed in Details makes the rows again.
+     *
+     * @param slot  the slot the effects row is under
+     * @param index the effects row's place among the slot's rows
+     * @param point the section's place along the row
+     * @param drive which of the section's animations
+     */
+    public record DriveRow(String key, @Nullable Slot slot, int index, int point, int drive, String label, int depth)
+            implements ClipTrack {
+
+        @Override
+        public Component displayName() {
+            // the author's own names for the effect, its object and the property: never a translation key
+            return Component.literal(label);
+        }
+
+        @Override
+        public ClipTrackEditor editor() {
+            return SequenceDriveRowEditor.INSTANCE;
+        }
+
+        /** Where the row is and nothing of what it animates: the same for an animation aimed somewhere else. */
+        public String place() {
+            return "drive:" + (slot == null ? "sequence" : slot.id) + ":" + index + ":" + point + ":" + drive;
+        }
+    }
+
     /** Every row of {@code document}, as the timeline lists them. */
     public static List<ClipTrack> of(SequenceDocument document) {
         List<ClipTrack> roots = new ArrayList<>();
@@ -85,7 +121,32 @@ public final class SequenceTracks {
             // its kind too: the timeline keeps what it knows of a row (its selection, whether it is open) by this key,
             // and a row that moves up into the place of one of another kind must not be handed that one's
             String key = parent + "_" + i + "_" + row.type.id();
-            tracks.add(new TrackRow(key, row, slot, depth, rows(key, slot, row.children, depth + 1)));
+            List<ClipTrack> under = rows(key, slot, row.children, depth + 1);
+            if (row.type == SequenceRowTypes.FX) {
+                under.addAll(drives(key, slot, i, row, depth + 1));
+            }
+            tracks.add(new TrackRow(key, row, slot, depth, under));
+        }
+        return tracks;
+    }
+
+    /**
+     * A row for each keyframed animation of each section of an effects row. A colour has none: it is Photon's own
+     * colour or gradient, made in Details. Nor has one that names nothing yet, which has no curves.
+     */
+    private static List<ClipTrack> drives(String parent, @Nullable Slot slot, int index, Row row, int depth) {
+        List<ClipTrack> tracks = new ArrayList<>();
+        for (int p = 0; p < row.points.size(); p++) {
+            Point point = row.points.get(p);
+            List<FxDrive> drives = SequenceRowTypes.drivesOf(point);
+            for (int d = 0; d < drives.size(); d++) {
+                if (drives.get(d) instanceof FxPropertyDrive curves && curves.channelCount() > 0) {
+                    String what = curves.object() + " / " + FxProperties.propertyLabel(curves.property());
+                    String key = parent + "_drive_" + p + "_" + d + "_" + Integer.toHexString(what.hashCode());
+                    tracks.add(
+                            new DriveRow(key, slot, index, p, d, row.type.labelOf(row, point) + " / " + what, depth));
+                }
+            }
         }
         return tracks;
     }

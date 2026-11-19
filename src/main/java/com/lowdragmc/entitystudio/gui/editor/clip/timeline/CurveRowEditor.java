@@ -102,6 +102,22 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return ctx.writable();
     }
 
+    /**
+     * The document whose key machinery this row edits through: the open one, for a clip or a montage. A timeline whose
+     * document is no {@link KeyedDocument} (a sequence's) hands over one it keeps beside its own.
+     */
+    protected KeyedDocument keysOf(ClipTimelineContext ctx) {
+        return ClipTimelineContext.curveDocument(ctx);
+    }
+
+    /**
+     * Remembers a key edit that has already been applied, as one step of History. A timeline that keeps its history
+     * another way (a sequence's, as whole snapshots) turns the two into its own kind of step.
+     */
+    protected void recordKeyEdit(ClipTimelineContext ctx, String nameKey, Runnable redo, Runnable undo) {
+        ctx.pushApplied(nameKey, redo, undo);
+    }
+
     // ------------------------------------------------------------------ state
 
     public static class CurveRowUIState extends ClipTrackUIState {
@@ -364,8 +380,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         value.bindDataSource(SupplierDataSource.of(() -> Component.literal(String.format(
                 Locale.ROOT,
                 "%.3f",
-                ClipTimelineContext.curveDocument(ctx)
-                        .sampleComponent(curve.channel(), curve.component(), ctx.playhead())))));
+                keysOf(ctx).sampleComponent(curve.channel(), curve.component(), ctx.playhead())))));
         value.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
         ClipTimelineContext.styleLabel(value);
         value.layout(l -> l.width(30).heightPercent(100));
@@ -544,7 +559,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         if (channel.keyCount() == 0) {
             return;
         }
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
+        KeyedDocument document = keysOf(ctx);
         float start = ctx.viewStart();
         float end = start + width / ctx.scale();
         // uniform samples PLUS every key time in view: a STEP channel's riser is vertical only if
@@ -892,7 +907,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         float value = yToValue(e.y, by, bh, st);
         int target = st.soloCurve >= 0 ? st.soloCurve : nearestCurve(ctx, track, st, time, e.y, by, bh);
         CurveRef curve = curves.get(target);
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
+        KeyedDocument document = keysOf(ctx);
 
         Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> before = snapshot(curves);
         // the other components of this key keep the value they already had at this instant, so
@@ -934,7 +949,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             float boxY,
             float boxH) {
         List<CurveRef> curves = curvesOf(ctx, track);
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
+        KeyedDocument document = keysOf(ctx);
         int best = 0;
         float bestDist = Float.MAX_VALUE;
         for (int c = 0; c < curves.size(); c++) {
@@ -1053,7 +1068,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             return;
         }
         CurveRef curve = curves.get(st.dragCurve);
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
+        KeyedDocument document = keysOf(ctx);
         if (st.dragHandle == 0 && st.groupDrag) {
             groupMove(ctx, track, st, e, by, bh);
         } else if (st.dragHandle == 0) {
@@ -1100,7 +1115,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         if (anchor == null || st.dragSnapshot == null) {
             return;
         }
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
+        KeyedDocument document = keysOf(ctx);
         for (var entry : st.dragSnapshot.entrySet()) {
             document.restoreKeys(entry.getKey(), entry.getValue());
         }
@@ -1183,7 +1198,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             return;
         }
         Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> before = snapshot(curves);
-        ClipTimelineContext.curveDocument(ctx).removeKey(channel, channel.key(keyIndex));
+        keysOf(ctx).removeKey(channel, channel.key(keyIndex));
         st.selectedKeys.clear();
         st.selCurve = -1;
         st.selKey = -1;
@@ -1219,7 +1234,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             }
         }
         for (ClipDocument.Key key : doomed) {
-            ClipTimelineContext.curveDocument(ctx).removeKey(owners.get(key), key);
+            keysOf(ctx).removeKey(owners.get(key), key);
         }
         st.selectedKeys.clear();
         st.selCurve = -1;
@@ -1295,7 +1310,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         }
         CurveRowUIState st = (CurveRowUIState) state;
         List<CurveRef> curves = curvesOf(ctx, track);
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
+        KeyedDocument document = keysOf(ctx);
         Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> before = snapshot(curves);
         float at = Math.max(0f, ctx.playhead());
         boolean any = false;
@@ -1367,8 +1382,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         if (sameKeys(before, after)) {
             return; // a click, not a drag
         }
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
-        ctx.pushApplied(
+        KeyedDocument document = keysOf(ctx);
+        recordKeyEdit(
+                ctx,
                 nameKey,
                 () -> applySnapshot(ctx, document, after, structural),
                 () -> applySnapshot(ctx, document, before, structural));
@@ -1494,7 +1510,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
      */
     private IConfigurable keyConfigurator(
             ClipTimelineContext ctx, ClipTrack track, CurveRef curve, ClipDocument.Key key) {
-        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
+        KeyedDocument document = keysOf(ctx);
         ClipDocument.KeyChannel channel = curve.channel();
         boolean readOnly = !editable(ctx, track);
         return IConfigurable.create(group -> {
@@ -1538,7 +1554,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                 "es.clip.channel.interp",
                 channel::interp,
                 value -> {
-                    ClipTimelineContext.curveDocument(ctx).setInterpolation(channel, value);
+                    keysOf(ctx).setInterpolation(channel, value);
                     ctx.refreshLaneLayout();
                     ctx.refreshPreview();
                 },

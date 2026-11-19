@@ -3,8 +3,12 @@ package com.lowdragmc.entitystudio.client.sequence;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.FxAnchor;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
 import com.lowdragmc.entitystudio.client.fx.FxSpawns;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
+import com.lowdragmc.entitystudio.client.notify.PreviewFxTimeline;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
@@ -24,6 +28,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.EntityBoundSoundInstance;
@@ -116,11 +121,22 @@ final class ClientSequenceTracks {
             upTo = time <= 0f ? -1f : time;
         }
 
-        /** The sequence is at {@code time} without having played there: where a playback joined part-way begins. */
-        void arrivedAt(float time) {
-            if (!anywhere) {
-                sought(time);
+        /**
+         * The sequence is at {@code time} without having played there: where a playback joined part-way begins.
+         *
+         * @return whether this is where it begins, rather than somewhere it was already
+         */
+        boolean arrivedAt(float time) {
+            if (anywhere) {
+                return false;
             }
+            sought(time);
+            return true;
+        }
+
+        /** Whether a moment at {@code at} is behind where the sequence has been begun up to. */
+        boolean isPast(float at) {
+            return at <= upTo;
         }
 
         /** Whether a moment at {@code at} is played through as the sequence plays on to {@code time}. */
@@ -187,11 +203,26 @@ final class ClientSequenceTracks {
         /** Bursts still living out their time. */
         private final Map<FxHandle, FxTrack.Section> bursts = new IdentityHashMap<>();
 
+        /** What each section does to its effect's properties, read from the section the first time it is wanted. */
+        private final Map<FxTrack.Section, List<FxDrive>> drives = new IdentityHashMap<>();
+
+        /**
+         * What an effect put part-way through its life starts its randomness from: this playing's own, so that going
+         * back and forth over one moment shows one picture, and another playing another.
+         */
+        private final long seed = new Random().nextLong();
+
+        private float[] scratch = new float[FxPropertyTypes.HDR_COLOR_CHANNELS];
+
         private boolean paused;
+
+        /** Sent somewhere by a seek: what is there now stands for another moment. */
+        private boolean landed;
 
         @Override
         public void sought(float time) {
             begun.sought(time);
+            landed = true;
         }
 
         private Effects(FxTrack track, TrackContext context) {
@@ -206,15 +237,32 @@ final class ClientSequenceTracks {
 
         @Override
         public void evaluate(float time, float previous, boolean played) {
-            if (!played) {
-                begun.arrivedAt(time);
+            // put down at this moment rather than played to it: by a seek, or as a playing joined part-way begins
+            boolean put = landed;
+            landed = false;
+            if (!played && begun.arrivedAt(time)) {
+                put = true;
             }
-            for (FxTrack.Section section : track.sections()) {
+            if (put) {
+                drop();
+            }
+            List<FxTrack.Section> sections = track.sections();
+            for (int i = 0; i < sections.size(); i++) {
+                FxTrack.Section section = sections.get(i);
                 if (section.isBurst()) {
                     if (played && begun.reaches(section.start(), time)) {
                         FxHandle handle = spawn(section);
                         if (handle != null) {
                             bursts.put(handle, section);
+                        }
+                    } else if (put && begun.isPast(section.start())) {
+                        // begun before the moment the sequence was put at: as far through its own time as that
+                        FxHandle handle = spawn(section);
+                        if (handle != null) {
+                            catchUp(section, i, handle, time);
+                            if (handle.isAlive()) {
+                                bursts.put(handle, section);
+                            }
                         }
                     }
                     continue;
@@ -226,6 +274,12 @@ final class ClientSequenceTracks {
                     FxHandle handle = spawn(section);
                     if (handle != null) {
                         open.put(section, handle);
+                        if (!(played && begun.reaches(section.start(), time))) {
+                            // Not begun by playing across the section's start: as old as the section is by now, not
+                            // new. However it came to be so — put down inside it, or its body here only some frames
+                            // after the sequence was (a viewer joining part-way has the body a moment later).
+                            catchUp(section, i, handle, time);
+                        }
                     } else if (FxPickers.fxOf(section.fx()) == null) {
                         // an effect there is none of is asked for once each time the section is come into, not
                         // every frame. A body not here yet is another matter: asked for again until it is
@@ -243,7 +297,73 @@ final class ClientSequenceTracks {
             if (played) {
                 begun.playedTo(time);
             }
+            open.forEach((section, handle) -> drive(section, handle, section.progressAt(time)));
             bursts.keySet().removeIf(handle -> !handle.isAlive());
+        }
+
+        /** Everything there is taken away at once: it stands for a moment the sequence is no longer at. */
+        private void drop() {
+            open.values().forEach(handle -> handle.stop(true));
+            bursts.keySet().forEach(handle -> handle.stop(true));
+            open.clear();
+            bursts.clear();
+            failed.clear();
+        }
+
+        /**
+         * Runs an effect just begun on to where it would be had the sequence played from its section's start to
+         * {@code time}, with what the section does to its properties written as it goes.
+         *
+         * @implNote What a montage's paused preview does for its effect notifies ({@code PreviewFxTimeline.replay}),
+         *     for one effect rather than a scene of them: that one clears its own preview scene and runs all of it on,
+         *     and a sequence's effects are among a world's others.
+         */
+        private void catchUp(FxTrack.Section section, int index, FxHandle handle, float time) {
+            if (!(handle instanceof PhotonFxInstance effect)) {
+                return;
+            }
+            int ticks = Math.min(PreviewFxTimeline.MAX_REPLAY_TICKS, PreviewFxTimeline.ticksOf(time - section.start()));
+            if (ticks <= 0) {
+                return;
+            }
+            effect.setPlayRate(section.playRate());
+            effect.restartSeeded(seed + index);
+            List<FxDrive> driven = section.isBurst() ? List.<FxDrive>of() : drivesOf(section);
+            float from = time - ticks / PreviewFxTimeline.TICKS_PER_SECOND;
+            effect.advance(
+                    ticks,
+                    driven.isEmpty()
+                            ? null
+                            : tick -> drive(
+                                    section,
+                                    effect,
+                                    section.progressAt(from + tick / PreviewFxTimeline.TICKS_PER_SECOND)));
+            effect.setPlayRate(paused ? 0f : section.playRate());
+        }
+
+        private List<FxDrive> drivesOf(FxTrack.Section section) {
+            return drives.computeIfAbsent(section, each -> {
+                if (each.drives().isEmpty()) {
+                    return List.of();
+                }
+                try {
+                    return List.copyOf(FxDrive.loadAll(each.drives()));
+                } catch (RuntimeException e) {
+                    EntityStudio.LOGGER.warn(
+                            "[es] a sequence's effect '{}' animates what cannot be read", each.fx(), e);
+                    return List.of();
+                }
+            });
+        }
+
+        /** Writes what the section does to its effect's properties, as of {@code progress} through it. */
+        private void drive(FxTrack.Section section, FxHandle handle, float progress) {
+            for (FxDrive drive : drivesOf(section)) {
+                if (drive.channelCount() > scratch.length) {
+                    scratch = new float[drive.channelCount()];
+                }
+                drive.push(handle, progress, scratch);
+            }
         }
 
         @Nullable

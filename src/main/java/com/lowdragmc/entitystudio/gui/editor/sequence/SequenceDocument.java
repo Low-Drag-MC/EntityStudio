@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * A sequence being edited (doc 69 §6). A {@link Sequence} is plain data made to be played — immutable lists, curves a
@@ -156,6 +158,11 @@ public final class SequenceDocument implements TimelineDocument {
             return Boolean.TRUE.equals(values.get(key));
         }
 
+        /** A copy: what is kept is replaced when it changes, never changed in place. */
+        public Vector3f vector(String key) {
+            return values.get(key) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
+        }
+
         public Point copy() {
             Point copy = new Point(time);
             copy.duration = duration;
@@ -171,6 +178,17 @@ public final class SequenceDocument implements TimelineDocument {
 
     /** The rows that belong to no slot: camera cuts, shakes, fades, the sequence's own events. */
     private final List<Row> rows = new ArrayList<>();
+
+    /**
+     * The key machinery the curves of an effect section's property animations are edited through: the curve rows the
+     * clip and montage timelines share work on a {@link KeyedDocument}, which a sequence is not. It holds no curves of
+     * its own — only the views onto the sections' ({@code SequenceDriveRowEditor}), kept across the timeline's rebuilds.
+     */
+    private final KeyedDocument curveKeys = new KeyedDocument() {};
+
+    public KeyedDocument curveKeys() {
+        return curveKeys;
+    }
 
     private SequenceDocument() {}
 

@@ -1,10 +1,17 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
+import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDriveRowEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceHeaderEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowTypes;
@@ -17,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -221,6 +229,88 @@ public class SequenceEditorScenario implements UIScenario {
         });
         s.screenshot("sequence_editor_03_slot_added");
 
+        s.group("what an effect section animates is curves in a row under the effects row", g -> {
+            g.step("have the victim's effect grow one of its objects over the section", ctx -> {
+                List<String> objects = FxPickers.objectNames(SequenceDemo.HIT_EFFECT);
+                if (objects.isEmpty()) {
+                    throw new IllegalStateException(SequenceDemo.HIT_EFFECT + " has no objects to animate");
+                }
+                ClipCurve grow = new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 2f});
+                view(ctx).edit("es.sequence.edit.value", () -> {
+                    SequenceDocument document = view(ctx).state().document;
+                    effectSection(ctx)
+                            .values
+                            .put(
+                                    SequenceRowTypes.DRIVES,
+                                    List.of(new FxPropertyDrive(
+                                            objects.get(0), FxProperties.SCALE, new ClipCurve[] {grow, grow, grow})));
+                    document.touch();
+                });
+            });
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ the timeline has a row for it, under the effects row", ctx -> driveRow(ctx) != null)
+                    .waitUntil("⭐ whose keys stand at the section's two ends, in the sequence's seconds", ctx -> {
+                        FxDriveChannel x = driveChannel(ctx);
+                        if (x == null || x.keyCount() != 2) {
+                            return false;
+                        }
+                        SequenceDocument.Point section = effectSection(ctx);
+                        ctx.log("keys at " + x.key(0).time() + " and "
+                                + x.key(1).time() + " s");
+                        return Math.abs(x.key(0).time() - section.time) < 1e-3f
+                                && Math.abs(x.key(1).time() - (section.time + section.duration)) < 1e-3f;
+                    });
+            g.step("fold the other slots away, which brings the victim's rows into view", ctx -> {
+                var timeline = view(ctx).timeline();
+                for (ClipTrack row : timeline.rows()) {
+                    if (row instanceof SequenceTracks.Header header
+                            && (header.slot() == null || !SequenceDemo.VICTIM.equals(header.slot().name))) {
+                        timeline.stateOf(row).expanded = false;
+                    }
+                }
+                timeline.requestRebuild();
+            });
+            g.settleMs(400).step("pick the section, and open the row's curves", ctx -> {
+                var timeline = view(ctx).timeline();
+                for (ClipTrack row : timeline.rows()) {
+                    if (row instanceof SequenceTracks.TrackRow track && track.row().type == SequenceRowTypes.FX) {
+                        float at = timeline.timeToScreenX(effectSection(ctx).time + 0.1f);
+                        row.editor().selectInRange(timeline, row, timeline.stateOf(row), at - 3f, at + 3f, false);
+                        timeline.inspectSelection();
+                    }
+                }
+                timeline.stateOf(driveRow(ctx)).expanded = true;
+                timeline.requestRebuild();
+            });
+            g.settleMs(600).screenshot("sequence_editor_03b_effect_curves");
+            g.step("move the x curve's last key to the middle of the section", ctx -> {
+                FxDriveChannel x = driveChannel(ctx);
+                SequenceDocument.Point section = effectSection(ctx);
+                view(ctx).state().document.curveKeys().moveKey(x, x.key(1), section.time + section.duration / 2f);
+            });
+            g.check("⭐ the section's curve has it half-way through its length", ctx -> {
+                FxPropertyDrive drive = (FxPropertyDrive)
+                        SequenceRowTypes.drivesOf(effectSection(ctx)).get(0);
+                float[] times = drive.channel(0).copyTimes();
+                ctx.log("the curve's keys are at " + java.util.Arrays.toString(times) + " of the section");
+                return times.length == 2 && Math.abs(times[1] - 0.5f) < 1e-3f;
+            });
+            g.check("⭐ and the sequence as it would be saved carries it", ctx -> {
+                for (SequenceTrack track : view(ctx)
+                        .state()
+                        .document
+                        .toSequence()
+                        .binding(SequenceDemo.VICTIM)
+                        .tracks()) {
+                    if (track instanceof FxTrack effects) {
+                        return effects.sections().size() == 1
+                                && effects.sections().get(0).drives().size() == 1;
+                    }
+                }
+                return false;
+            });
+        });
+
         s.group("the preview is the game: the sequence being edited plays in the level", g -> {
             g.step("hold the playhead before the blow and switch the preview on", ctx -> {
                 view(ctx).state().setPlayhead(1.4f);
@@ -335,6 +425,37 @@ public class SequenceEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The demo's one effect section: on the victim, at the blow. */
+    private static SequenceDocument.Point effectSection(TestContext ctx) {
+        for (SequenceDocument.Row row : view(ctx).state().document.slot(SequenceDemo.VICTIM).rows) {
+            if (row.type == SequenceRowTypes.FX) {
+                return row.points.get(0);
+            }
+        }
+        throw new IllegalStateException("the demo's victim has no effects row");
+    }
+
+    /** The timeline's row for what the effect section animates; null while there is none. */
+    @Nullable
+    private static SequenceTracks.DriveRow driveRow(TestContext ctx) {
+        for (ClipTrack row : view(ctx).timeline().rows()) {
+            if (row instanceof SequenceTracks.DriveRow drive) {
+                return drive;
+            }
+        }
+        return null;
+    }
+
+    /** The x curve of that row as the timeline edits it; null while there is no such row. */
+    @Nullable
+    private static FxDriveChannel driveChannel(TestContext ctx) {
+        SequenceTracks.DriveRow row = driveRow(ctx);
+        List<FxDriveChannel> channels = row == null
+                ? List.of()
+                : SequenceDriveRowEditor.channelsOf(view(ctx).state().document, row);
+        return channels.isEmpty() ? null : channels.get(0);
     }
 
     /** What the server is showing this client's editor, as this client has it; null for nothing. */

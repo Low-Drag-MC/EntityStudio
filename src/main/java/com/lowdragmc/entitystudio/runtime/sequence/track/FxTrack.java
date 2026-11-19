@@ -38,6 +38,9 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
      * @param attached     follows the body once begun, rather than staying where it began
      * @param playRate     how fast the effect runs: 1 as made
      * @param destroyAtEnd at the end of its length, taken away at once rather than left to fade out
+     * @param drives       what the section does to the effect's own properties over its length: a size that grows, a
+     *                     colour that fades. As a client keeps them ({@code FxDrive.saveAll}) and carried untouched by
+     *                     a server, which has no effects to know them by; nothing on a burst, which has no length
      */
     public record Section(
             float start,
@@ -49,24 +52,51 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
             Vector3f scale,
             boolean attached,
             float playRate,
-            boolean destroyAtEnd) {
+            boolean destroyAtEnd,
+            ListTag drives) {
 
         public Section {
             duration = Math.max(0f, duration);
             offset = new Vector3f(offset);
             rotation = new Vector3f(rotation);
             scale = new Vector3f(scale);
+            drives = drives.copy();
         }
 
         /** A burst of {@code fx} at {@code time}. */
         public static Section burst(float time, String fx) {
-            return new Section(time, 0f, fx, "", new Vector3f(), new Vector3f(), new Vector3f(1f), true, 1f, false);
+            return new Section(
+                    time, 0f, fx, "", new Vector3f(), new Vector3f(), new Vector3f(1f), true, 1f, false, new ListTag());
         }
 
         /** {@code fx} from {@code start} for {@code duration} seconds. */
         public static Section of(float start, float duration, String fx) {
             return new Section(
-                    start, duration, fx, "", new Vector3f(), new Vector3f(), new Vector3f(1f), true, 1f, false);
+                    start,
+                    duration,
+                    fx,
+                    "",
+                    new Vector3f(),
+                    new Vector3f(),
+                    new Vector3f(1f),
+                    true,
+                    1f,
+                    false,
+                    new ListTag());
+        }
+
+        /** How far through its length {@code time} is, from 0 to 1. */
+        public float progressAt(float time) {
+            return duration <= 0f ? 0f : Math.max(0f, Math.min(1f, (time - start) / duration));
+        }
+
+        /**
+         * What the section does to the effect's own properties over its length, as a client keeps them:
+         * {@code FxDrive.saveAll}.
+         */
+        public Section drives(ListTag drives) {
+            return new Section(
+                    start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd, drives);
         }
 
         public boolean isBurst() {
@@ -80,37 +110,69 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
 
         /** At an object, or a bone, of the body. */
         public Section at(String at) {
-            return new Section(start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd);
+            return new Section(
+                    start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd, drives);
         }
 
         public Section offset(float x, float y, float z) {
             return new Section(
-                    start, duration, fx, at, new Vector3f(x, y, z), rotation, scale, attached, playRate, destroyAtEnd);
+                    start,
+                    duration,
+                    fx,
+                    at,
+                    new Vector3f(x, y, z),
+                    rotation,
+                    scale,
+                    attached,
+                    playRate,
+                    destroyAtEnd,
+                    drives);
         }
 
         /** Euler degrees, XYZ. */
         public Section rotation(float x, float y, float z) {
             return new Section(
-                    start, duration, fx, at, offset, new Vector3f(x, y, z), scale, attached, playRate, destroyAtEnd);
+                    start,
+                    duration,
+                    fx,
+                    at,
+                    offset,
+                    new Vector3f(x, y, z),
+                    scale,
+                    attached,
+                    playRate,
+                    destroyAtEnd,
+                    drives);
         }
 
         public Section scale(float scale) {
             return new Section(
-                    start, duration, fx, at, offset, rotation, new Vector3f(scale), attached, playRate, destroyAtEnd);
+                    start,
+                    duration,
+                    fx,
+                    at,
+                    offset,
+                    rotation,
+                    new Vector3f(scale),
+                    attached,
+                    playRate,
+                    destroyAtEnd,
+                    drives);
         }
 
         /** Left where it began rather than following the body. */
         public Section detached() {
-            return new Section(start, duration, fx, at, offset, rotation, scale, false, playRate, destroyAtEnd);
+            return new Section(start, duration, fx, at, offset, rotation, scale, false, playRate, destroyAtEnd, drives);
         }
 
         public Section playRate(float playRate) {
-            return new Section(start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd);
+            return new Section(
+                    start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd, drives);
         }
 
         /** Taken away at once at the end of its length, rather than left to fade out. */
         public Section destroyedAtEnd() {
-            return new Section(start, duration, fx, at, offset, rotation, scale, attached, playRate, true);
+            return new Section(start, duration, fx, at, offset, rotation, scale, attached, playRate, true, drives);
         }
     }
 
@@ -154,6 +216,9 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
             if (section.destroyAtEnd) {
                 each.putBoolean("destroyAtEnd", true);
             }
+            if (!section.drives.isEmpty()) {
+                each.put("drives", section.drives.copy());
+            }
             sections.add(each);
         }
         tag.put("sections", sections);
@@ -192,7 +257,8 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
                     getVector(each, "scale", 1f),
                     !each.getBoolean("detached"),
                     each.contains("playRate") ? each.getFloat("playRate") : 1f,
-                    each.getBoolean("destroyAtEnd")));
+                    each.getBoolean("destroyAtEnd"),
+                    each.getList("drives", Tag.TAG_COMPOUND)));
         }
         return new FxTrack(sections);
     }

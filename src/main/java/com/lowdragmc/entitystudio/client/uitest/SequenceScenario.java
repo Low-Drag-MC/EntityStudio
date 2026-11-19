@@ -3,10 +3,16 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.camera.DepthOfField;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
+import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
@@ -24,6 +30,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
 import java.util.List;
@@ -353,14 +362,33 @@ public class SequenceScenario implements UIScenario {
 
     /** Photon effects on a slot: a burst begun by playing through its moment, a stretch there while the time is in it. */
     private static void effects(ScenarioBuilder s) {
+        s.step("find an emitter of the effect to animate", ctx -> {
+            drivenObject = "";
+            FX fx = FxPickers.fxOf(SequenceDemo.HIT_EFFECT);
+            if (fx != null) {
+                for (IFXObject object : fx.getFxData().objects()) {
+                    if (object instanceof IParticleEmitter) {
+                        drivenObject = object.name();
+                        break;
+                    }
+                }
+            }
+            if (drivenObject.isEmpty()) {
+                throw new IllegalStateException(SequenceDemo.HIT_EFFECT + " has no emitter to animate");
+            }
+        });
         s.server("play a sequence with a burst at 1 s and an effect from 2 s to 3 s on a lamp", sc -> {
+            // over its length the stretch grows its emitter from its own size to three times it
+            ClipCurve grow = new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 3f});
             Sequence sequence = Sequence.builder()
                     .duration(4f)
                     .light(LAMP, lamp -> lamp.transform(keys -> keys.at(0f, 0f, 1f, 3f))
                             .fx(1f, SequenceDemo.HIT_EFFECT)
                             .fx(FxTrack.Section.of(2f, 1f, SequenceDemo.HIT_EFFECT)
                                     .offset(0f, STRETCH_ABOVE, 0f)
-                                    .destroyedAtEnd()))
+                                    .destroyedAtEnd()
+                                    .drives(FxDrive.saveAll(List.of(new FxPropertyDrive(
+                                            drivenObject, FxProperties.SCALE, new ClipCurve[] {grow, grow, grow}))))))
                     .build();
             Sequences.play(sc.player().serverLevel(), sequence)
                     .origin(sc.player())
@@ -386,7 +414,27 @@ public class SequenceScenario implements UIScenario {
                 .waitUntil(
                         "⭐ held inside the stretch, its effect is there: above the lamp",
                         SequenceScenario::stretchShown);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ and as old as the stretch is there, though nothing played up to it: half a second", ctx -> {
+                            float age = stretchAge(ctx);
+                            ctx.log("the stretch's emitter is " + age + " ticks old");
+                            return age >= 9f && age <= 11f;
+                        })
+                .check("⭐ with what the stretch does to it written: grown half-way", ctx -> {
+                    float scale = stretchScale(ctx);
+                    ctx.log("the stretch's emitter is " + scale + " times its size");
+                    return Math.abs(scale - 2f) < 0.05f;
+                });
         s.screenshot("40_effect_on_a_slot");
+        EsUiTest.esCommand(s, "sequence seek 2.9");
+        held(s, 2.9f);
+        s.timeoutMs(10_000).waitUntil("⭐ put later in the stretch, it is older and has grown on", ctx -> {
+            float age = stretchAge(ctx);
+            float scale = stretchScale(ctx);
+            ctx.log("the stretch's emitter is " + age + " ticks old, " + scale + " times its size");
+            return age >= 17f && age <= 19f && Math.abs(scale - 2.8f) < 0.05f;
+        });
         EsUiTest.esCommand(s, "sequence seek 3.5");
         held(s, 3.5f);
         s.timeoutMs(10_000).waitUntil("⭐ jumped out of the stretch, it is gone", ctx -> !stretchShown(ctx));
@@ -450,19 +498,43 @@ public class SequenceScenario implements UIScenario {
 
     /** Whether one of the lamp's effects stands where the stretch puts its own. */
     private static boolean stretchShown(TestContext ctx) {
+        return stretch(ctx) != null;
+    }
+
+    /** The lamp's effect that stands where the stretch puts its own. */
+    @Nullable
+    private static PhotonFxInstance stretch(TestContext ctx) {
         SequencePlayer playing = playing(ctx);
         SequenceTarget target = playing == null ? null : playing.target(LAMP);
         PrefabInstance tree = target == null ? null : target.local();
         if (tree == null) {
-            return false;
+            return null;
         }
         Vector3f at = new Vector3f();
         for (PhotonFxInstance effect : effectsOn(ctx)) {
             if (effect.rootPosition(at) && Math.abs(at.y - (tree.placedPosition().y + STRETCH_ABOVE)) < 0.3) {
-                return true;
+                return effect;
             }
         }
-        return false;
+        return null;
+    }
+
+    /** The emitter of the effect that the stretch animates; set by the client, read by the server's step. */
+    private static volatile String drivenObject = "";
+
+    /** How many ticks the stretch's animated emitter has lived; -1 for none. */
+    private static float stretchAge(TestContext ctx) {
+        PhotonFxInstance effect = stretch(ctx);
+        return effect != null && effect.object(drivenObject) instanceof IParticleEmitter emitter
+                ? emitter.getAge()
+                : -1f;
+    }
+
+    /** How large the stretch's animated emitter is set, along x; -1 for none. */
+    private static float stretchScale(TestContext ctx) {
+        PhotonFxInstance effect = stretch(ctx);
+        IFXObject object = effect == null ? null : effect.object(drivenObject);
+        return object == null ? -1f : object.transform().localScale().x;
     }
 
     /**

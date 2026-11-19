@@ -6,7 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
+import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
@@ -26,7 +31,10 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -57,7 +65,23 @@ class SequenceDocumentTest {
                                 .detached()
                                 .scale(2f)
                                 .playRate(0.5f)
-                                .destroyedAtEnd())
+                                .destroyedAtEnd()
+                                .drives(FxDrive.saveAll(List.of(
+                                        new FxPropertyDrive("spark", FxProperties.SCALE, new ClipCurve[] {
+                                            new ClipCurve(
+                                                    "", Interpolation.LINEAR, new float[] {0f, 0.25f, 1f}, new float[] {
+                                                        1f, 3f, 0f
+                                                    }),
+                                            new ClipCurve("", Interpolation.STEP, new float[] {0f}, new float[] {1f}),
+                                            new ClipCurve("", Interpolation.CUBIC, new float[] {0f, 1f}, new float[] {
+                                                0f, 1f, 2f, -2f, 0.5f, 0f
+                                            })
+                                        }),
+                                        new FxPropertyDrive("spark", "config.emission.rate", new ClipCurve[] {
+                                            new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                                                20f, 0f
+                                            })
+                                        })))))
                         .fx(2.5f, "estest:burst")
                         .sound(SoundTrack.Key.of(1f, "estest:thud")
                                 .at("hand")
@@ -174,6 +198,106 @@ class SequenceDocumentTest {
         // and an undo's snapshot carries the same: back through it, nothing has been reshaped
         document.restore(SequenceDocument.of(written).snapshot());
         assertEquals(written, document.toSequence());
+    }
+
+    @Test
+    void whatAnEffectSectionAnimatesIsKeptThroughAnEditAndEditedInTheSequencesSeconds() {
+        Sequence written = everyKind();
+        SequenceDocument document = SequenceDocument.of(written);
+        Slot actor = document.slot("actor");
+        int index = -1;
+        for (int i = 0; i < actor.rows.size(); i++) {
+            if (actor.rows.get(i).type == SequenceRowTypes.FX) {
+                index = i;
+            }
+        }
+        assertTrue(index >= 0);
+        Row effects = actor.rows.get(index);
+        Point section = effects.points.get(0);
+        assertEquals(2, SequenceRowTypes.drivesOf(section).size());
+        assertTrue(SequenceRowTypes.drivesOf(effects.points.get(1)).isEmpty(), "a burst animates nothing");
+
+        // the section edited in some other way: its track is made again from the row, and what it animates with it
+        section.values.put("fxOffset", new org.joml.Vector3f(1f, 0.5f, 0.25f));
+        document.touch();
+        FxTrack before = effectsOf(written);
+        FxTrack after = effectsOf(document.toSequence());
+        assertNotEquals(before, after);
+        assertEquals(
+                before.sections().get(0).drives(),
+                after.sections().get(0).drives(),
+                "⭐ every curve as it was: stepped, cubic with its tangents, a key a quarter of the way through");
+
+        // the timeline's view of the first animation's x: the section is 0.5 s to 2 s, and its keys at 0, a quarter
+        // and the end of that are at 0.5 s, 0.875 s and 2 s
+        SequenceTracks.DriveRow row = firstDriveRow(document);
+        assertNotNull(row, "a row for it under the effects row");
+        var x = SequenceDriveRowEditor.channelsOf(document, row).get(0);
+        assertEquals(3, x.keyCount());
+        assertEquals(0.5f, x.key(0).time(), 1e-5f);
+        assertEquals(0.875f, x.key(1).time(), 1e-5f);
+        assertEquals(2f, x.key(2).time(), 1e-5f);
+
+        // a key dragged on the timeline is a key moved along the section's own length
+        document.curveKeys().moveKey(x, x.key(1), 1.25f);
+        FxPropertyDrive moved =
+                (FxPropertyDrive) SequenceRowTypes.drivesOf(section).get(0);
+        assertEquals(0.5f, moved.channel(0).copyTimes()[1], 1e-5f, "⭐ half-way through the section");
+        assertEquals(3f, moved.channel(0).copyValues()[1], "and worth what it was");
+
+        // the section moved and stretched takes its curves with it: the same key is still half-way through
+        section.time = 1f;
+        section.duration = 2f;
+        document.touch();
+        x = SequenceDriveRowEditor.channelsOf(document, row).get(0);
+        assertEquals(2f, x.key(1).time(), 1e-5f, "⭐ half-way through where the section is now");
+
+        // Aimed at another object, the animation keeps its curves and gets a row of another name — and that row's view
+        // of the curves is the one view there is of them. With a second, the first was told of every edit too and
+        // wrote its own older keys back over it.
+        List<FxDrive> aimed = new ArrayList<>(SequenceRowTypes.drivesOf(section));
+        aimed.set(0, aimed.get(0).retargeted("flare", FxProperties.SCALE));
+        section.values.put(SequenceRowTypes.DRIVES, List.copyOf(aimed));
+        document.touch();
+        SequenceTracks.DriveRow renamed = firstDriveRow(document);
+        assertNotNull(renamed);
+        assertNotEquals(row.key(), renamed.key(), "a row named for what it animates now");
+        var again = SequenceDriveRowEditor.channelsOf(document, renamed).get(0);
+        assertTrue(x == again, "⭐ the same view of the same curve");
+        document.curveKeys().moveKey(again, again.key(1), 1.5f);
+        FxPropertyDrive afterAim =
+                (FxPropertyDrive) SequenceRowTypes.drivesOf(section).get(0);
+        assertEquals("flare", afterAim.object());
+        assertEquals(0.25f, afterAim.channel(0).copyTimes()[1], 1e-5f, "⭐ and an edit through it lands");
+
+        // and an undo's snapshot carries all of it: back through one, the section animates what it did
+        ListTag kept = effectsOf(document.toSequence()).sections().get(0).drives();
+        assertEquals(2, kept.size());
+        document.restore(document.snapshot());
+        assertEquals(kept, effectsOf(document.toSequence()).sections().get(0).drives());
+    }
+
+    /** The timeline's row for the first animation of the actor's first effect section; null for none. */
+    private static SequenceTracks.DriveRow firstDriveRow(SequenceDocument document) {
+        for (var track : SequenceTracks.of(document)) {
+            for (var under : track.children()) {
+                for (var each : under.children()) {
+                    if (each instanceof SequenceTracks.DriveRow drive && drive.point() == 0 && drive.drive() == 0) {
+                        return drive;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static FxTrack effectsOf(Sequence sequence) {
+        for (SequenceTrack track : sequence.binding("actor").tracks()) {
+            if (track instanceof FxTrack effects) {
+                return effects;
+            }
+        }
+        throw new AssertionError("no effects track on the actor");
     }
 
     @Test

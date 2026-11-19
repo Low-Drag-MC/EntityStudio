@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -36,9 +37,33 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
      */
     private static final float MIN_WINDOW = KeyedDocument.TIME_EPSILON;
 
-    private final NotifyDocument document;
-    private final int notifyId;
-    private final int driveIndex;
+    /**
+     * What a channel's curve belongs to and is measured across: a notify's window, or anything else with a length
+     * that animates an FX over it (a sequence's effect section).
+     */
+    public interface Window {
+
+        /** Seconds into the document. */
+        float start();
+
+        /** Seconds. */
+        float length();
+
+        /** The keyframed animation the channel is one curve of, or null — gone, or a colour now. */
+        @Nullable
+        FxPropertyDrive drive();
+
+        /** Puts {@code drive} where {@link #drive()} was read from. */
+        void write(FxPropertyDrive drive);
+    }
+
+    /**
+     * Finds the window again each time it is wanted, or null while there is none. Looked up rather than held: an undo
+     * of anything structural rebuilds what a document holds, so a held reference would write into an object the
+     * document no longer contains, with no exception, just edits going nowhere.
+     */
+    private final Supplier<Window> window;
+
     private final int channelIndex;
     private final String label;
 
@@ -49,11 +74,15 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
     private float builtStart;
     private float builtLength = 1f;
 
+    /** A channel of a notify's property animation. */
     public FxDriveChannel(NotifyDocument document, int notifyId, int driveIndex, int channelIndex, String label) {
+        this(new NotifyWindow(document, notifyId, driveIndex), channelIndex, label);
+    }
+
+    /** A channel of whatever {@code window} finds. */
+    public FxDriveChannel(Supplier<Window> window, int channelIndex, String label) {
         super(Interpolation.LINEAR);
-        this.document = document;
-        this.notifyId = notifyId;
-        this.driveIndex = driveIndex;
+        this.window = window;
         this.channelIndex = channelIndex;
         this.label = label;
         sync();
@@ -93,14 +122,14 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
      * a window that has moved. Cheap and called on every draw; see the class note.
      */
     public void sync() {
-        ClipDocument.NotifyItem item = item();
-        FxPropertyDrive drive = driveOf(item);
+        Window owner = window.get();
+        FxPropertyDrive drive = owner == null ? null : owner.drive();
         if (drive == null || channelIndex >= drive.channelCount()) {
             return;
         }
         ClipCurve source = drive.channel(channelIndex);
-        float start = item.time();
-        float length = Math.max(MIN_WINDOW, item.duration());
+        float start = owner.start();
+        float length = Math.max(MIN_WINDOW, owner.length());
         if (source == pulled && start == builtStart && length == builtLength) {
             return;
         }
@@ -121,8 +150,8 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
      */
     @Override
     protected void push() {
-        ClipDocument.NotifyItem item = item();
-        FxPropertyDrive drive = driveOf(item);
+        Window owner = window.get();
+        FxPropertyDrive drive = owner == null ? null : owner.drive();
         if (drive == null
                 || channelIndex >= drive.channelCount()
                 || keys.isEmpty()
@@ -131,7 +160,7 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
         }
         ClipCurve built = write(builtStart, builtLength);
         pulled = built;
-        ((TimedPhotonFxNotify) item.instance()).setDrive(driveIndex, drive.withChannel(channelIndex, built));
+        owner.write(drive.withChannel(channelIndex, built));
     }
 
     /** The notify's curve as timeline keys. */
@@ -180,28 +209,65 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
     // ------------------------------------------------------------------ the far side
 
     /**
-     * The notify this channel belongs to, looked up by id rather than held. An undo of anything structural (a notify
-     * deleted, replaced, a whole-document restore) rebuilds the items and their notify objects, so a held reference
-     * would write into an object the document no longer contains, with no exception, just edits going nowhere. By id,
-     * a channel whose notify is momentarily gone writes nowhere and finds it again when a redo brings it back.
+     * A notify's window, looked up by the notify's id: an undo of anything structural (a notify deleted, replaced, a
+     * whole-document restore) rebuilds the items and their notify objects. By id, a channel whose notify is
+     * momentarily gone writes nowhere and finds it again when a redo brings it back.
      */
-    @Nullable
-    private ClipDocument.NotifyItem item() {
-        for (ClipDocument.NotifyItem candidate : document.notifies()) {
-            if (candidate.id() == notifyId) {
-                return candidate.instance() instanceof TimedPhotonFxNotify ? candidate : null;
+    private static final class NotifyWindow implements Supplier<Window>, Window {
+
+        private final NotifyDocument document;
+        private final int notifyId;
+        private final int driveIndex;
+
+        /** The notify as of the last {@link #get}. */
+        @Nullable
+        private ClipDocument.NotifyItem item;
+
+        NotifyWindow(NotifyDocument document, int notifyId, int driveIndex) {
+            this.document = document;
+            this.notifyId = notifyId;
+            this.driveIndex = driveIndex;
+        }
+
+        @Override
+        @Nullable
+        public Window get() {
+            item = null;
+            for (ClipDocument.NotifyItem candidate : document.notifies()) {
+                if (candidate.id() == notifyId) {
+                    item = candidate.instance() instanceof TimedPhotonFxNotify ? candidate : null;
+                    break;
+                }
+            }
+            return item == null ? null : this;
+        }
+
+        @Override
+        public float start() {
+            return item == null ? 0f : item.time();
+        }
+
+        @Override
+        public float length() {
+            return item == null ? 0f : item.duration();
+        }
+
+        /** The keyframed animation behind this channel, or null — a colour one has no curves to edit. */
+        @Override
+        @Nullable
+        public FxPropertyDrive drive() {
+            if (item == null) {
+                return null;
+            }
+            var drives = ((TimedPhotonFxNotify) item.instance()).drives();
+            return driveIndex < drives.size() && drives.get(driveIndex) instanceof FxPropertyDrive drive ? drive : null;
+        }
+
+        @Override
+        public void write(FxPropertyDrive drive) {
+            if (item != null) {
+                ((TimedPhotonFxNotify) item.instance()).setDrive(driveIndex, drive);
             }
         }
-        return null;
-    }
-
-    /** The keyframed animation behind this channel, or null — a colour one has no curves to edit. */
-    @Nullable
-    private FxPropertyDrive driveOf(@Nullable ClipDocument.NotifyItem item) {
-        if (item == null) {
-            return null;
-        }
-        var drives = ((TimedPhotonFxNotify) item.instance()).drives();
-        return driveIndex < drives.size() && drives.get(driveIndex) instanceof FxPropertyDrive drive ? drive : null;
     }
 }

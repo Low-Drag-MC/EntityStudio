@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
@@ -515,18 +516,21 @@ public final class SequenceRowTypes {
             return List.of(
                     Field.fx("fx"),
                     Field.text("at", ""),
-                    Field.number("offsetX", 0f),
-                    Field.number("offsetY", 0f),
-                    Field.number("offsetZ", 0f),
-                    Field.number("rotationX", 0f),
-                    Field.number("rotationY", 0f),
-                    Field.number("rotationZ", 0f),
-                    Field.number("scaleX", 1f),
-                    Field.number("scaleY", 1f),
-                    Field.number("scaleZ", 1f),
+                    Field.vector("fxOffset", 0f),
+                    Field.vector("fxRotation", 0f),
+                    Field.vector("fxScale", 1f),
                     Field.flag("attached", true),
                     Field.number("playRate", 1f, 0f, 10f),
-                    Field.flag("destroyAtEnd", false));
+                    Field.flag("destroyAtEnd", false),
+                    Field.fxDrives(DRIVES));
+        }
+
+        /** With the effect and the place of the section before it, and nothing of what that one animates. */
+        @Override
+        public Point newPoint(Row row, float time) {
+            Point point = super.newPoint(row, time);
+            point.values.put(DRIVES, List.of());
+            return point;
         }
 
         @Override
@@ -560,18 +564,13 @@ public final class SequenceRowTypes {
                 point.duration = section.duration();
                 point.values.put("fx", section.fx());
                 point.values.put("at", section.at());
-                point.values.put("offsetX", section.offset().x);
-                point.values.put("offsetY", section.offset().y);
-                point.values.put("offsetZ", section.offset().z);
-                point.values.put("rotationX", section.rotation().x);
-                point.values.put("rotationY", section.rotation().y);
-                point.values.put("rotationZ", section.rotation().z);
-                point.values.put("scaleX", section.scale().x);
-                point.values.put("scaleY", section.scale().y);
-                point.values.put("scaleZ", section.scale().z);
+                point.values.put("fxOffset", new Vector3f(section.offset()));
+                point.values.put("fxRotation", new Vector3f(section.rotation()));
+                point.values.put("fxScale", new Vector3f(section.scale()));
                 point.values.put("attached", section.attached());
                 point.values.put("playRate", section.playRate());
                 point.values.put("destroyAtEnd", section.destroyAtEnd());
+                point.values.put(DRIVES, List.copyOf(FxDrive.loadAll(section.drives())));
                 row.points.add(point);
             }
             return row;
@@ -586,16 +585,31 @@ public final class SequenceRowTypes {
                         point.duration,
                         point.text("fx"),
                         point.text("at"),
-                        new Vector3f(point.number("offsetX"), point.number("offsetY"), point.number("offsetZ")),
-                        new Vector3f(point.number("rotationX"), point.number("rotationY"), point.number("rotationZ")),
-                        new Vector3f(point.number("scaleX"), point.number("scaleY"), point.number("scaleZ")),
+                        point.vector("fxOffset"),
+                        point.vector("fxRotation"),
+                        point.vector("fxScale"),
                         point.flag("attached"),
                         point.number("playRate"),
-                        point.flag("destroyAtEnd")));
+                        point.flag("destroyAtEnd"),
+                        FxDrive.saveAll(drivesOf(point))));
             }
             return new FxTrack(sections);
         }
     };
+
+    /** The field of an effect section that holds what it animates. */
+    public static final String DRIVES = "drives";
+
+    /** What an effect section does to its effect's own properties over its length; none for any other point. */
+    public static List<FxDrive> drivesOf(Point point) {
+        return drivesOf(point.values);
+    }
+
+    /** The same, of a point's values. */
+    @SuppressWarnings("unchecked")
+    static List<FxDrive> drivesOf(Map<String, Object> values) {
+        return values.get(DRIVES) instanceof List<?> drives ? (List<FxDrive>) drives : List.of();
+    }
 
     public static final SequenceRowType SOUND = new SequenceRowType("sound", Where.ANYWHERE) {
         @Override

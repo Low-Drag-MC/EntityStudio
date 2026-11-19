@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * A kind of row in the sequence editor: what a track of one kind looks like taken apart — what is said once for the
@@ -30,7 +31,14 @@ public abstract class SequenceRowType {
         /** A Photon effect, picked from the ones there are. */
         FX,
         /** A Photon post-processing effect, picked from the ones there are. */
-        POST_EFFECT
+        POST_EFFECT,
+        /** Three numbers on one row — an offset, a rotation, a scale: a {@code Vector3f}, never changed in place. */
+        VECTOR,
+        /**
+         * What a Photon effect's own properties do over a point's length: a list of {@code FxDrive}s, for the effect
+         * the point's {@code fx} field names.
+         */
+        FX_DRIVES
     }
 
     /**
@@ -74,6 +82,15 @@ public abstract class SequenceRowType {
 
         public static Field postEffect(String key, String initial) {
             return new Field(key, FieldKind.POST_EFFECT, initial, 0f, 0f, List.of());
+        }
+
+        /** Three numbers that all start at {@code initial}. */
+        public static Field vector(String key, float initial) {
+            return new Field(key, FieldKind.VECTOR, new Vector3f(initial), 0f, 0f, List.of());
+        }
+
+        public static Field fxDrives(String key) {
+            return new Field(key, FieldKind.FX_DRIVES, List.of(), 0f, 0f, List.of());
         }
 
         public String labelKey() {
