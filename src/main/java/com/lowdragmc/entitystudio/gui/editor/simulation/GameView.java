@@ -39,11 +39,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -55,7 +50,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -84,24 +78,6 @@ public final class GameView extends View {
 
     private static final Object GIZMO_DRAG = new Object();
     private static final Object CAMERA_DRAG = new Object();
-
-    private static final IGuiTexture FRAME = (graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
-        int texture = GameFrame.texture();
-        if (texture < 0) {
-            return;
-        }
-        // drawn at once while the UI's drawing waits in a batch: the view's background would be drawn over it
-        graphics.flush();
-        var pose = graphics.pose().last().pose();
-        var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, texture);
-        buffer.addVertex(pose, x + width, y + height, 0).setUv(1, 0);
-        buffer.addVertex(pose, x + width, y, 0).setUv(1, 1);
-        buffer.addVertex(pose, x, y, 0).setUv(0, 1);
-        buffer.addVertex(pose, x, y + height, 0).setUv(0, 0);
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-    };
 
     /** The server's objects, read and written on its thread. One for good: the gizmo keeps a target by its side. */
     private static final GameGizmo.Side SERVER = new GameGizmo.Side() {
@@ -260,7 +236,7 @@ public final class GameView extends View {
                 GameFrame.request();
                 float[] picture = picture();
                 if (picture != null) {
-                    context.drawTexture(FRAME, picture[0], picture[1], picture[2], picture[3]);
+                    context.drawTexture(GamePicture.FRAME, picture[0], picture[1], picture[2], picture[3]);
                     followFrame(picture, context);
                 }
             }
@@ -671,22 +647,7 @@ public final class GameView extends View {
     /** Where the picture is drawn: the whole frame at the window's proportions, letterboxed. Null with none. */
     @Nullable
     private float[] picture() {
-        if (GameFrame.texture() < 0 || GameFrame.height() == 0) {
-            return null;
-        }
-        float aspect = GameFrame.width() / (float) GameFrame.height();
-        float width = frame.getContentWidth();
-        float height = width / aspect;
-        if (height > frame.getContentHeight()) {
-            height = frame.getContentHeight();
-            width = height * aspect;
-        }
-        return new float[] {
-            frame.getContentX() + (frame.getContentWidth() - width) / 2,
-            frame.getContentY() + (frame.getContentHeight() - height) / 2,
-            width,
-            height
-        };
+        return GamePicture.within(frame);
     }
 
     public GameGizmo gizmo() {

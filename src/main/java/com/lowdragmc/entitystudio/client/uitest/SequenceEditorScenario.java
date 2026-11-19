@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
+import com.lowdragmc.entitystudio.client.simulation.GameFrame;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
@@ -15,6 +17,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDriveRowEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceHeaderEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowTypes;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceTracks;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -28,16 +31,23 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.CameraType;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The sequence editor (doc 69, batch 5): a sequence opens as a tab with its slots and tracks as the timeline's rows,
@@ -56,6 +66,12 @@ public class SequenceEditorScenario implements UIScenario {
 
     private static final String NAME = "ScenarioSequence";
     private static final String SHOWN_FIRST = "es.sequence_editor_shown_first";
+    private static final String FRAMES_BEFORE = "es.sequence_editor_frames_before";
+    private static final String SHOT_AT = "es.sequence_editor_shot_at";
+    private static final String FLOWN_TO = "es.sequence_editor_flown_to";
+    private static final String TURNED = "es.sequence_editor_turned";
+    private static final String GIZMO = "es.sequence_editor_gizmo";
+    private static final String PERSPECTIVE = "es.sequence_editor_perspective";
     private static final String PATH = "es.sequence_editor_path";
     private static final String ROWS_BEFORE = "es.sequence_editor_rows_before";
 
@@ -122,6 +138,20 @@ public class SequenceEditorScenario implements UIScenario {
                                 && track.row().type == SequenceRowTypes.POSITION
                                 && !track.row().points.isEmpty()))
                 .check("nothing to save yet", ctx -> !view(ctx).isDirty()));
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "⭐ the tab has a picture of the level over its timeline: the game's own frame, being drawn",
+                        ctx -> {
+                            int copies = GameFrame.copies();
+                            Integer before = ctx.get(FRAMES_BEFORE);
+                            if (before == null) {
+                                ctx.put(FRAMES_BEFORE, copies);
+                            }
+                            return ctx.exists("#" + SequenceScenePanel.ID + "_frame")
+                                    && GameFrame.texture() >= 0
+                                    && before != null
+                                    && copies > before + 2;
+                        });
         s.screenshot("sequence_editor_01_opened");
 
         s.step("pick the camera's field of view track", ctx -> {
@@ -260,18 +290,10 @@ public class SequenceEditorScenario implements UIScenario {
                         return Math.abs(x.key(0).time() - section.time) < 1e-3f
                                 && Math.abs(x.key(1).time() - (section.time + section.duration)) < 1e-3f;
                     });
-            g.step("fold the other slots away, which brings the victim's rows into view", ctx -> {
+            g.step("pick the section, and open the row's curves", ctx -> {
                 var timeline = view(ctx).timeline();
-                for (ClipTrack row : timeline.rows()) {
-                    if (row instanceof SequenceTracks.Header header
-                            && (header.slot() == null || !SequenceDemo.VICTIM.equals(header.slot().name))) {
-                        timeline.stateOf(row).expanded = false;
-                    }
-                }
-                timeline.requestRebuild();
-            });
-            g.settleMs(400).step("pick the section, and open the row's curves", ctx -> {
-                var timeline = view(ctx).timeline();
+                // the key picked earlier let go of: with two things picked, Details shows neither
+                timeline.dropSelections();
                 for (ClipTrack row : timeline.rows()) {
                     if (row instanceof SequenceTracks.TrackRow track && track.row().type == SequenceRowTypes.FX) {
                         float at = timeline.timeToScreenX(effectSection(ctx).time + 0.1f);
@@ -282,7 +304,11 @@ public class SequenceEditorScenario implements UIScenario {
                 timeline.stateOf(driveRow(ctx)).expanded = true;
                 timeline.requestRebuild();
             });
-            g.settleMs(600).screenshot("sequence_editor_03b_effect_curves");
+            // the list is the one a montage's effect notify has, and is made when Details is, a tick after the pick
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ Details has the section's list of what it animates, with its add button",
+                            ctx -> ctx.exists("#es_notify_drive_add"));
             g.step("move the x curve's last key to the middle of the section", ctx -> {
                 FxDriveChannel x = driveChannel(ctx);
                 SequenceDocument.Point section = effectSection(ctx);
@@ -355,24 +381,87 @@ public class SequenceEditorScenario implements UIScenario {
                                     && view(ctx).state().playhead() >= SequenceDemo.DURATION + 2f - 1e-3f);
         });
 
-        s.group("a camera is keyed from where the author stands", g -> {
+        s.group("free view is flown in the tab's picture, and a camera is keyed where it has flown to", g -> {
             g.step("back to a moment inside the shot", ctx -> view(ctx).state().setPlayhead(1.0f));
             g.timeoutMs(20_000).waitUntil("shown again, held there, through the sequence's camera", ctx -> {
                 SequencePlayer shown = shown(ctx);
-                return shown != null && Math.abs(shown.time() - 1.0f) < 1e-3f && SequenceEye.isHeld();
+                if (shown == null || Math.abs(shown.time() - 1.0f) > 1e-3f || !SequenceEye.isHeld()) {
+                    return false;
+                }
+                ctx.put(SHOT_AT, ctx.mc().gameRenderer.getMainCamera().getPosition());
+                return true;
             });
-            g.step("take the view back", ctx -> view(ctx).preview().setFreeView(true));
+            g.step("leave the shots", ctx -> view(ctx).preview().setFreeView(true));
+            // not waited for: the flight takes over in the same step, with no frame of the player's own view between
+            g.check("⭐ the sequence still shows, and the view is flown — from where the shot's camera stood", ctx -> {
+                if (shown(ctx) == null
+                        || SequenceEye.isHeld()
+                        || !FreeCamera.active()
+                        || !view(ctx).preview().isFlying()) {
+                    return false;
+                }
+                double off = FreeCamera.position().distanceTo(ctx.<Vec3>get(SHOT_AT));
+                ctx.log("the flight begins " + off + " from the shot's camera");
+                return off < 0.01;
+            });
+            g.settleMs(300)
+                    .check(
+                            "and the shot, still playing held, does not take the view back from the flight",
+                            ctx -> FreeCamera.active() && !SequenceEye.isHeld());
+            // flown as the Game view's is, with what a hand would do: the right button held over the picture
+            float[] at = new float[2];
+            g.step("the right button down in the tab's picture", ctx -> {
+                ctx.put(FLOWN_TO, FreeCamera.position());
+                ctx.put(TURNED, new float[] {FreeCamera.yaw(), FreeCamera.pitch()});
+                ctx.put(GIZMO, sceneGizmo(ctx));
+                var bounds = ElementBounds.of(ctx.el("#" + SequenceScenePanel.ID + "_frame")
+                        .as(com.lowdragmc.lowdraglib2.gui.ui.UIElement.class));
+                at[0] = bounds.centerX();
+                at[1] = bounds.centerY();
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_RIGHT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(at[0] + 1, at[1], Keys.MOUSE_RIGHT));
+            g.step("on to twenty-five pixels right and fifteen down", ctx -> ctx.input()
+                    .dragTo(at[0] + 25, at[1] + 15, Keys.MOUSE_RIGHT));
             g.timeoutMs(20_000)
-                    .waitUntil(
-                            "⭐ the sequence still shows, and the view is the player's own",
-                            ctx -> shown(ctx) != null
-                                    && !SequenceEye.isHeld()
-                                    && ctx.mc().getCameraEntity() == ctx.mc().player);
+                    .waitUntil("⭐ turned right and down by as many degrees", ctx -> {
+                        float[] was = ctx.get(TURNED);
+                        return SequenceScenePanel.isCameraMoving()
+                                && Math.abs(Mth.wrapDegrees(FreeCamera.yaw() - was[0] - 25)) < 1.5f
+                                && Math.abs(FreeCamera.pitch() - was[1] - 15) < 1.5f;
+                    })
+                    .step("hold W", ctx -> ctx.input().keyDown(GLFW.GLFW_KEY_W, 0))
+                    .waitUntil("⭐ flown where it looks", ctx -> {
+                        Vec3 moved = FreeCamera.position().subtract(ctx.<Vec3>get(FLOWN_TO));
+                        return moved.length() > 1.0
+                                && moved.normalize()
+                                                .dot(Vec3.directionFromRotation(FreeCamera.pitch(), FreeCamera.yaw()))
+                                        > 0.99;
+                    })
+                    .step("let go of W; note where it is; hold E", ctx -> {
+                        ctx.input().keyUp(GLFW.GLFW_KEY_W, 0);
+                        ctx.put(FLOWN_TO, FreeCamera.position());
+                        ctx.input().keyDown(GLFW.GLFW_KEY_E, 0);
+                    })
+                    .waitUntil("flown up", ctx -> FreeCamera.position().y > ctx.<Vec3>get(FLOWN_TO).y + 0.5)
+                    .check(
+                            "⭐ and E was the camera's, not the editor's: the Scene's gizmo is the tool it was",
+                            ctx -> sceneGizmo(ctx) == ctx.<TransformGizmo.Mode>get(GIZMO))
+                    .step("let go of E, and of the right button", ctx -> {
+                        ctx.input().keyUp(GLFW.GLFW_KEY_E, 0);
+                        ctx.input().mouseUp(at[0] + 25, at[1] + 15, Keys.MOUSE_RIGHT);
+                    })
+                    .waitUntil("flying no more", ctx -> !SequenceScenePanel.isCameraMoving());
+            g.step("note where the view has got to, and how it looks", ctx -> {
+                ctx.put(FLOWN_TO, FreeCamera.position());
+                ctx.put(TURNED, new float[] {FreeCamera.yaw(), FreeCamera.pitch()});
+            });
             g.step("key the camera's slot here, with the button its header has", ctx -> {
                 SequenceDocument.Slot camera = view(ctx).state().document.slot(SequenceDemo.CAMERA);
                 SequenceHeaderEditor.keyFromView(view(ctx).timeline(), camera);
             });
-            g.check("⭐ its position has a key at the playhead that is where the player's eyes are", ctx -> {
+            g.check("⭐ its position has a key at the playhead that is where the view has flown to", ctx -> {
                 SequenceDocument.Row position = view(ctx).state().document.slot(SequenceDemo.CAMERA).rows.stream()
                         .filter(row -> row.type == SequenceRowTypes.TRANSFORM)
                         .findFirst()
@@ -383,8 +472,8 @@ public class SequenceEditorScenario implements UIScenario {
                 for (SequenceDocument.Point point : position.points) {
                     if (Math.abs(point.time - 1.0f) < 1e-3f && shown != null) {
                         var keyed = shown.origin().toLevel(point.number("x"), point.number("y"), point.number("z"));
-                        double off = keyed.distanceTo(ctx.mc().player.getEyePosition());
-                        ctx.log("keyed " + off + " from the player's eyes");
+                        double off = keyed.distanceTo(ctx.<Vec3>get(FLOWN_TO));
+                        ctx.log("keyed " + off + " from where the view is");
                         return off < 0.01;
                     }
                 }
@@ -393,24 +482,66 @@ public class SequenceEditorScenario implements UIScenario {
             g.step("and back to the shots", ctx -> view(ctx).preview().setFreeView(false));
             g.timeoutMs(20_000)
                     .waitUntil(
-                            "⭐ the sequence is shown again as keyed, through its camera — which is now at the player's eyes",
+                            "⭐ the sequence is shown again as keyed, through its camera — where the view was flown to,"
+                                    + " looking as it looked",
                             ctx -> {
                                 SequencePlayer shown = shown(ctx);
-                                return shown != null
-                                        && SequenceEye.isHeld()
-                                        && ctx.mc()
-                                                        .gameRenderer
-                                                        .getMainCamera()
-                                                        .getPosition()
-                                                        .distanceTo(
-                                                                ctx.mc().player.getEyePosition())
-                                                < 0.05;
+                                var camera = ctx.mc().gameRenderer.getMainCamera();
+                                float[] looked = ctx.get(TURNED);
+                                if (shown == null || !SequenceEye.isHeld() || FreeCamera.active()) {
+                                    return false;
+                                }
+                                double off = camera.getPosition().distanceTo(ctx.<Vec3>get(FLOWN_TO));
+                                float yawOff = Math.abs(Mth.wrapDegrees(camera.getYRot() - looked[0]));
+                                float pitchOff = Math.abs(camera.getXRot() - looked[1]);
+                                ctx.log("the shot is " + off + " from the flight, turned " + yawOff + " and " + pitchOff
+                                        + " degrees from it");
+                                return off < 0.05 && yawOff < 0.5f && pitchOff < 0.5f;
                             });
             g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
             g.timeoutMs(20_000)
                     .waitUntil("nothing is shown any more", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
         });
         s.screenshot("sequence_editor_04_after_preview");
+
+        s.group("what the game looked through before a flight is what it looks through after", g -> {
+            g.step("the player's own perspective: from behind", ctx -> {
+                ctx.put(PERSPECTIVE, ctx.mc().options.getCameraType());
+                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            });
+            g.teardown("the perspective as it was", ctx -> {
+                CameraType before = ctx.get(PERSPECTIVE);
+                if (before != null) {
+                    ctx.mc().options.setCameraType(before);
+                }
+            });
+            g.step("preview again, inside the shot", ctx -> {
+                view(ctx).state().setPlayhead(1.0f);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("held there, through the sequence's camera", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && Math.abs(shown.time() - 1.0f) < 1e-3f && SequenceEye.isHeld();
+            });
+            g.step("into free view", ctx -> view(ctx).preview().setFreeView(true));
+            g.check("flown", ctx -> view(ctx).preview().isFlying());
+            g.step(
+                    "switch the preview off from the flight",
+                    ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ nothing is shown, the flight is over, and the game looks through the player from behind again",
+                            ctx -> shown(ctx) == null
+                                    && !SequenceEye.isHeld()
+                                    && !FreeCamera.active()
+                                    && ctx.mc().getCameraEntity() == ctx.mc().player
+                                    && ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK);
+        });
+    }
+
+    /** The tool the Scene's gizmo is on, which the editor's bare keys change. */
+    private static TransformGizmo.Mode sceneGizmo(TestContext ctx) {
+        return EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().getMode();
     }
 
     private static SequenceEditorView view(TestContext ctx) {

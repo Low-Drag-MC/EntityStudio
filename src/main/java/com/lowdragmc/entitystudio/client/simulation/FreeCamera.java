@@ -116,6 +116,15 @@ public final class FreeCamera {
         return eye != null;
     }
 
+    /**
+     * Whether the flight is {@code by}'s: on, and {@code by} the last to have asked for it ({@link #enter}). There is
+     * one fly camera for the game window and more than one thing that flies it (the Game view's Edit Mode, a sequence's
+     * free view); whoever gives it up asks this first, so as not to end a flight somebody else has taken over.
+     */
+    public static boolean isWantedBy(BooleanSupplier by) {
+        return eye != null && wanted == by;
+    }
+
     public static float speed() {
         return speed;
     }
@@ -238,6 +247,20 @@ public final class FreeCamera {
         }
         before = null;
         beforeType = null;
+    }
+
+    /**
+     * Put somewhere and turned some way at once, a framing's glide stopped: for a view that takes over from another
+     * camera exactly where that one is (a sequence's shot, flown on from), not from behind the player. Only while on.
+     */
+    public static void put(Vec3 position, float toYaw, float toPitch) {
+        if (eye == null) {
+            return;
+        }
+        glideTo = null;
+        at = position;
+        yaw = Mth.wrapDegrees(toYaw);
+        pitch = Mth.clamp(toPitch, -MAX_PITCH, MAX_PITCH);
     }
 
     /** By the pointer's move, a degree a pixel as the Scene turns. */

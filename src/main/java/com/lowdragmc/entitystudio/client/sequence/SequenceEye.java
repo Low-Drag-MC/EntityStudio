@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.DepthOfField;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
@@ -52,8 +53,13 @@ import org.joml.Vector3f;
  * <p>One holder at a time: the playback whose shot took it last. What was looked through before the first shot is
  * what is looked through again when the last holder lets go.
  *
+ * <p>Never while the editor's own camera is flown ({@link FreeCamera}): a shot takes the game's view, and that one
+ * is the editor's. So whichever comes second, the other has nothing of it saved to come back to — a shot that saved
+ * the fly camera's stand-in as "what was looked through before" gave the view back to a marker nobody moves.
+ *
  * @implNote Unreal's {@code APlayerCameraManager} blending between its view target and its pending one
- *     ({@code SetViewTargetWithBlend}); here the weight is the sequence's to say, a moment at a time.
+ *     ({@code SetViewTargetWithBlend}); here the weight is the sequence's to say, a moment at a time. And as there, a
+ *     camera cut is the player's camera's: an editor viewport ejected from the play session is not cut to.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class SequenceEye {
@@ -132,8 +138,8 @@ public final class SequenceEye {
         }
         Source all = weight >= 1f ? to : weight <= 0f ? from : null;
         boolean blended = weight > 0f && weight < 1f && (from != null || to != null);
-        if (suspended || !blended && all == null) {
-            // the game's camera, wholly
+        if (suspended || FreeCamera.active() || !blended && all == null) {
+            // the game's camera, wholly — or the editor's own, which no shot takes
             release(by);
             return;
         }
@@ -213,6 +219,17 @@ public final class SequenceEye {
 
     public static void setSuspended(boolean value) {
         suspended = value;
+    }
+
+    /**
+     * Gives the view back now, whoever of the shots holds it: for what is about to look through something of its own
+     * and is to find the game's view there, not a shot's stand-in, to come back to. A shot that still wants the view
+     * takes it again at its next frame unless it is {@linkplain #setSuspended kept from it}.
+     */
+    public static void letGo() {
+        if (holder != null) {
+            release(holder);
+        }
     }
 
     public static boolean isSuspended() {

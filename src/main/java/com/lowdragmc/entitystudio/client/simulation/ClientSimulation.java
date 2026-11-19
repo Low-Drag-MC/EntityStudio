@@ -333,6 +333,10 @@ public final class ClientSimulation {
             refused(asked, state);
         } else if (state.active()) {
             if (cameraBefore == null) {
+                // First, as at the stop: a flight begun before the simulation (a sequence's free view flies the same
+                // camera) gives back the perspective it found. That one is the player's to remember; the flight's own
+                // is first person, and given up a tick later it would also put its own back over the one set here.
+                FreeCamera.exit();
                 // watching from where a spectator's eyes are; playing, from behind the body worn
                 CameraType simulated =
                         state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON;

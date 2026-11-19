@@ -145,8 +145,15 @@ public final class SequenceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aLookAtKeepsABodyTurnedTowardsAnotherFromWhereItsTransformPutIt(GameTestHelper helper) {
-        Pig watcher = pig(helper, new BlockPos(2, 2, 2));
-        Pig watched = pig(helper, new BlockPos(2, 2, 2));
+        // From the structure's own corner, not from two blocks along as elsewhere: the two are put three blocks from
+        // here, and the tests of a batch stand six blocks apart along x with a block around each that is cleared of
+        // every entity the moment that test succeeds (GameTestInfo.succeed). From (2, 2, 2) the watched stood in the
+        // next
+        // test's block: whenever that one succeeded inside these three ticks the watched was discarded, the sequence
+        // put
+        // it nowhere from then on, and it was found "a tick behind" — one run in three or four.
+        Pig watcher = pig(helper, new BlockPos(0, 2, 0));
+        Pig watched = pig(helper, new BlockPos(0, 2, 0));
         Vec3 from = watcher.position();
         Sequence sequence = Sequence.builder()
                 .duration(1f)

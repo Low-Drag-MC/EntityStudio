@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -34,9 +35,10 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The sequence editor's window (doc 69 §6): a toolbar over the timeline, with Details on the right. The slots and
- * their tracks are the timeline's rows; a key, a shot or a track picked there is edited in Details. There is no
- * preview pane: the preview is the game ({@link SequenceEditorPreview}), switched on from the toolbar.
+ * The sequence editor's window (doc 69 §6): a toolbar over a picture of the level and the timeline, with Details on
+ * the right. The slots and their tracks are the timeline's rows; a key, a shot or a track picked there is edited in
+ * Details. The preview is the game ({@link SequenceEditorPreview}), switched on from the toolbar, and the picture is
+ * the game's own frame ({@link SequenceScenePanel}).
  *
  * <p>The same frame as the montage editor's, with the same undo bracket, because an author moving between the two
  * should find nothing moved.
@@ -51,6 +53,7 @@ public class SequenceEditorView extends View implements TimelineHost {
     private final Predicate<SequenceDocument> onSave;
 
     private final SequenceEditorPreview preview;
+    private final SequenceScenePanel scene;
     private final SequenceTimelineView timeline;
     private final SequenceDetailsPanel details;
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -66,6 +69,8 @@ public class SequenceEditorView extends View implements TimelineHost {
         this.onSave = onSave;
         this.savedVersion = state.document.version();
         this.preview = new SequenceEditorPreview(state);
+        this.scene = new SequenceScenePanel(
+                preview, () -> getEditor() instanceof ESEditor editor ? editor.isShown() : getEditor() != null);
         this.timeline = new SequenceTimelineView(state, this);
         this.details = new SequenceDetailsPanel(state, this);
         setId("es_sequence_view");
@@ -78,8 +83,15 @@ public class SequenceEditorView extends View implements TimelineHost {
         var columns = rootWindow
                 .splitStyle(style -> style.percentage(76).minPercentage(35).maxPercentage(95))
                 .splitNew(YogaEdge.LEFT);
-        SplittableWindow timelineWindow = columns.getFirst().setImmortal(true);
+        SplittableWindow centreColumn = columns.getFirst().setImmortal(true);
         SplittableWindow detailsWindow = columns.getSecond().setImmortal(true);
+        // the picture over the timeline, as a montage's preview is over its own: half each, a sequence has many rows
+        var centreRows = centreColumn
+                .splitStyle(style -> style.percentage(50).minPercentage(15).maxPercentage(85))
+                .splitNew(YogaEdge.TOP);
+        SplittableWindow sceneWindow = centreRows.getFirst().setImmortal(true);
+        SplittableWindow timelineWindow = centreRows.getSecond().setImmortal(true);
+        dock(sceneWindow, pane("es.sequence.pane.preview", Icons.MESH, scene));
         dock(timelineWindow, pane("es.sequence.pane.timeline", Icons.NODE, timeline));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
         addChild(rootWindow);

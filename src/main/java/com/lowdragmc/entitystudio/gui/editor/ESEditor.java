@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.gui.editor.simulation.AddEntityDialog;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
@@ -1113,7 +1114,10 @@ public class ESEditor extends Editor {
         super.initKeymap();
         var notTyping = KeyContext.notTyping();
         var gizmoUsable = notTyping.and(KeyContext.of(
-                context -> !viewportCameraMoving() && !gameView.isCameraMoving(), KeyContext.SPECIFICITY_STATE));
+                context -> !viewportCameraMoving()
+                        && !gameView.isCameraMoving()
+                        && !SequenceScenePanel.isCameraMoving(),
+                KeyContext.SPECIFICITY_STATE));
 
         keymap.registerAll(
                 transportAction(

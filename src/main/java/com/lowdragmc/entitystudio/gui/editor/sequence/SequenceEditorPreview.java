@@ -1,13 +1,24 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import java.lang.ref.WeakReference;
+import java.util.function.BooleanSupplier;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -51,6 +62,14 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     /** The asking not yet answered; -1 when every one has been. */
     private int awaiting = -1;
 
+    private static final WeakReference<Level> NOWHERE = new WeakReference<>(null);
+
+    /**
+     * The level the preview was switched on in: it is of that level and no other. Weakly — a tab left open is not to
+     * keep a level the player has left.
+     */
+    private WeakReference<Level> shownIn = NOWHERE;
+
     private int sinceSent;
 
     public SequenceEditorPreview(SequenceEditorState state) {
@@ -87,6 +106,9 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     /** Off, with nothing said to the server: another tab has taken the preview, or the server would not give one. */
     private void dropped() {
+        land();
+        flyFrom = null;
+        shownIn = NOWHERE;
         on = false;
         state.setPlaying(false);
         awaiting = -1;
@@ -98,23 +120,130 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * Whether the preview's shots leave the player their own view: the sequence still plays in front of them, and
-     * they walk about it and look at it from wherever a camera might go.
+     * Whether the preview's shots leave the view alone: the sequence still plays in the level, and it is looked at
+     * from wherever a camera might go — flown there in the tab's picture ({@link #isFlying}).
      */
     public boolean isFreeView() {
         return on && SequenceEye.isSuspended();
     }
 
+    /**
+     * Into free view from where the shot's camera stands, so a shot is flown on from and not looked for again; and
+     * back to the shots with the game's own view given back first, which is what the shots take theirs from.
+     */
     public void setFreeView(boolean free) {
-        if (on) {
-            SequenceEye.setSuspended(free);
+        if (!on || free == SequenceEye.isSuspended()) {
+            return;
+        }
+        if (free) {
+            Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+            if (SequenceEye.isHeld() && camera.isInitialized()) {
+                flyFrom = camera.getPosition();
+                flyYaw = camera.getYRot();
+                flyPitch = camera.getXRot();
+            } else {
+                // no shot at this moment: from behind the player, as the Game view's flight begins
+                flyFrom = null;
+            }
+            SequenceEye.setSuspended(true);
+            // at once, not at the next tick: a frame between would be drawn from the player's own eyes
+            takeOff();
+        } else {
+            land();
+            SequenceEye.setSuspended(false);
+        }
+    }
+
+    // ---- free view is flown ----
+    //
+    // With the editor up the player cannot walk, so "the player's own view" was a view nobody could move. Free view is
+    // the fly camera the Game view's Edit Mode has (FreeCamera): one for the game window, whoever flies it.
+    //
+    // So it is taken only when nobody has it, given back only while it is still this preview's (FreeCamera.isWantedBy
+    // — Edit Mode switched on over a flight takes the flight over, and is not to be ended from here), and while it is
+    // on no shot takes the view at all (SequenceEye), whoever's it is.
+
+    /** Whether the picture the flight is seen in is on the screen; said by the scene pane. */
+    private BooleanSupplier sceneShown = () -> true;
+
+    /** What this preview asks the fly camera with: the one object the camera knows the flight as this preview's by. */
+    private final BooleanSupplier flight = this::wantsFlight;
+
+    /** Where the flight was, to be taken up from again: last flown, or the shot's camera as free view came on. */
+    @Nullable
+    private Vec3 flyFrom;
+
+    private float flyYaw;
+    private float flyPitch;
+
+    void sceneShownBy(BooleanSupplier shown) {
+        this.sceneShown = shown;
+    }
+
+    /** Whether the fly camera that is on is this preview's own, and not one somebody else began or took over. */
+    public boolean isFlying() {
+        return FreeCamera.isWantedBy(flight);
+    }
+
+    /**
+     * Once a tick: notes where the flight is, and takes it up again when it was given up with free view still on — the
+     * picture was off the screen and is back.
+     */
+    private void fly() {
+        if (FreeCamera.isWantedBy(flight)) {
+            flyFrom = FreeCamera.position();
+            flyYaw = FreeCamera.yaw();
+            flyPitch = FreeCamera.pitch();
+        } else if (wantsFlight() && !FreeCamera.active()) {
+            takeOff();
         }
     }
 
     /**
-     * Keys {@code slot} where this client's player is and looks, at the playhead: a camera or a light at their eyes,
-     * a body at their feet, measured from where the preview is laid out. Nothing with no preview showing — there is
-     * then nowhere to measure from.
+     * Takes the fly camera, if nobody has it, from where the flight last was. The shots let go first: what the fly
+     * camera comes back to when it is given up is whatever was looked through as it was taken, and that is to be the
+     * game's own view and not a shot's stand-in.
+     */
+    private void takeOff() {
+        if (!wantsFlight() || FreeCamera.active()) {
+            return;
+        }
+        SequenceEye.letGo();
+        FreeCamera.enter(flight);
+        if (FreeCamera.isWantedBy(flight) && flyFrom != null) {
+            FreeCamera.put(flyFrom, flyYaw, flyPitch);
+        }
+    }
+
+    private boolean wantsFlight() {
+        return on && active == this && SequenceEye.isSuspended() && sceneShown.getAsBoolean();
+    }
+
+    /** Gives the game its own view back, if the flight is still this preview's. */
+    private void land() {
+        if (FreeCamera.isWantedBy(flight)) {
+            flyFrom = FreeCamera.position();
+            flyYaw = FreeCamera.yaw();
+            flyPitch = FreeCamera.pitch();
+            FreeCamera.exit();
+        }
+    }
+
+    /** How far ahead a body keyed from a flown view is looked for, and where it is put with nothing met. */
+    private static final double REACH = 64;
+
+    private static final double AHEAD = 4;
+
+    /** How far off a wall a body met by one is stood, and how far down a floor is looked for under it. */
+    private static final double CLEAR = 0.5;
+
+    private static final double DROP = 16;
+
+    /**
+     * Keys {@code slot} from the view, at the playhead, measured from where the preview is laid out. From a flown view:
+     * a camera or a light where the view is and looking as it looks; a body where the middle of the picture meets the
+     * level, facing as the view faces. Not flown, from this client's player: at their eyes, or at their feet. Nothing
+     * with no preview showing — there is then nowhere to measure from.
      *
      * @return whether anything was keyed
      */
@@ -126,19 +255,59 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
         SequenceOrigin origin = playback.origin();
         boolean eyes = slot.kind.isBuiltIn();
-        Vector3f at = origin.fromLevel(eyes ? player.getEyePosition() : player.position());
+        Vec3 where;
+        float yaw;
+        float pitch;
+        if (FreeCamera.active()) {
+            yaw = FreeCamera.yaw();
+            pitch = FreeCamera.pitch();
+            where = eyes ? FreeCamera.position() : ahead(player.level(), FreeCamera.position(), yaw, pitch);
+        } else {
+            yaw = player.getYRot();
+            pitch = player.getXRot();
+            where = eyes ? player.getEyePosition() : player.position();
+        }
+        Vector3f at = origin.fromLevel(where);
         state.document.keyTransform(
-                slot,
-                state.playhead(),
-                at.x,
-                at.y,
-                at.z,
-                Mth.wrapDegrees(player.getYRot() - origin.yaw()),
-                eyes ? player.getXRot() : 0f);
+                slot, state.playhead(), at.x, at.y, at.z, Mth.wrapDegrees(yaw - origin.yaw()), eyes ? pitch : 0f);
         return true;
     }
 
+    /**
+     * Where a body goes that is keyed from a view at {@code from}: on the floor the middle of the picture meets. Met
+     * on a wall or under a ceiling, or with nothing met and a little way out along the view, it is stood on the floor
+     * below that point — half in a wall or hung in the air is where no body is wanted.
+     */
+    private static Vec3 ahead(Level level, Vec3 from, float yaw, float pitch) {
+        Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+        BlockHitResult met = level.clip(new ClipContext(
+                from,
+                from.add(look.scale(REACH)),
+                ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE,
+                CollisionContext.empty()));
+        Vec3 point;
+        if (met.getType() == HitResult.Type.MISS) {
+            point = from.add(look.scale(AHEAD));
+        } else if (met.getDirection() == Direction.UP) {
+            return met.getLocation();
+        } else {
+            var out = met.getDirection().getNormal();
+            point = met.getLocation().add(out.getX() * CLEAR, out.getY() * CLEAR, out.getZ() * CLEAR);
+        }
+        BlockHitResult floor = level.clip(new ClipContext(
+                point,
+                point.subtract(0, DROP, 0),
+                ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE,
+                CollisionContext.empty()));
+        return floor.getType() == HitResult.Type.MISS ? point : floor.getLocation();
+    }
+
     private void show(boolean playing) {
+        if (shownIn.get() == null) {
+            shownIn = new WeakReference<>(Minecraft.getInstance().level);
+        }
         sentVersion = state.document.version();
         sentPlayhead = state.playhead();
         sinceSent = 0;
@@ -217,10 +386,15 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (!on) {
             return;
         }
-        if (Minecraft.getInstance().level == null) {
+        Level level = Minecraft.getInstance().level;
+        if (level == null || shownIn.get() != level) {
+            // Out of the level it was shown in — another dimension, a simulation's sandbox: the server's side of the
+            // preview ended with the change (SequencePreviews), and this side with it. Left on, it would take the fly
+            // camera again in the new level, at the old one's coordinates.
             dropped();
             return;
         }
+        fly();
         sinceSent++;
         if (awaiting >= 0) {
             if (SequencePreviews.answered() != awaiting) {
