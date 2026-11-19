@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -155,6 +156,13 @@ public final class Sequences {
                         "[es] sequence '{}' has no binding '{}' to bind",
                         playback.ref,
                         name);
+            } else if (entity.level() != level) {
+                // its marks are places of this level: a body of another would be put at them there
+                WarnOnce.warn(
+                        "sequence-bind-level:" + playback.ref + ":" + name,
+                        "[es] sequence '{}' is played in one level and '{}' bound to a body of another; left unbound",
+                        playback.ref,
+                        name);
             } else {
                 player.bind(binding.id(), SequenceTarget.of(entity));
             }
@@ -174,11 +182,25 @@ public final class Sequences {
         playback.finished.forEach(player::onFinished);
         add(player);
         // part-way in is arrived at, not played to: nothing before it is said
-        player.begin(Math.min(playback.startAt, sequence.duration()), playback.rate, playback.paused, 0);
+        begin(player, Math.min(playback.startAt, sequence.duration()), playback.rate, playback.paused, 0);
         if (!player.isFinished()) {
             tell(player);
         }
         return player;
+    }
+
+    /**
+     * Begins {@code player}, or ends it at once if it cannot be begun: a track that throws as it starts (another mod's,
+     * a spawned prefab's own script) must not leave a playback half made, ticking on and holding its bodies with
+     * nobody left who knows to stop it.
+     */
+    private static void begin(SequencePlayer player, float startAt, float rate, boolean paused, double nowTicks) {
+        try {
+            player.begin(startAt, rate, paused, nowTicks);
+        } catch (RuntimeException e) {
+            EntityStudio.LOGGER.error("[es] sequence '{}' threw as it began; the playback is stopped", player.ref(), e);
+            player.end(false);
+        }
     }
 
     /**
@@ -270,12 +292,25 @@ public final class Sequences {
      * as told, so that one who comes back is told again of what is still playing.
      */
     static void forget(ServerPlayer player) {
+        forget(player, false);
+    }
+
+    /**
+     * As {@link #forget}, of the playbacks of every level but the one {@code player} is in now: a respawn, which takes
+     * a client's level from it only when it is into another. One still in its level has its playbacks still, and
+     * forgotten here would not be told when they stop.
+     */
+    static void forgetElsewhere(ServerPlayer player) {
+        forget(player, true);
+    }
+
+    private static void forget(ServerPlayer player, boolean elsewhereOnly) {
         List<SequencePlayer> all = new ArrayList<>();
         synchronized (PLAYING) {
             PLAYING.values().forEach(all::addAll);
         }
         for (SequencePlayer each : all) {
-            if (!each.isClient()) {
+            if (!each.isClient() && !(elsewhereOnly && each.level() == player.level())) {
                 each.told().remove(player.getUUID());
             }
         }
@@ -319,18 +354,38 @@ public final class Sequences {
         return told;
     }
 
-    /** Whoever should hear of {@code player}: its viewers wherever they are in the level, and anyone near its origin. */
+    /**
+     * Whoever should hear of {@code player}: its viewers wherever they are in the level, and anyone near its origin or
+     * near a body it has. The bodies as well as the origin: a sequence played on a body with no origin said is laid
+     * out from the level's own zero, which is near nobody.
+     */
     private static List<ServerPlayer> audience(SequencePlayer player) {
         List<ServerPlayer> audience = new ArrayList<>();
         if (player.level() instanceof ServerLevel level) {
+            List<Vec3> near = new ArrayList<>();
+            near.add(player.origin().position());
+            for (SequenceTarget target : player.targets().values()) {
+                Entity body = target.entity();
+                if (body != null) {
+                    near.add(body.position());
+                }
+            }
             for (ServerPlayer each : level.players()) {
-                if (player.viewers().contains(each.getUUID())
-                        || each.position().closerThan(player.origin().position(), AUDIENCE_RANGE)) {
+                if (player.viewers().contains(each.getUUID()) || isNear(each.position(), near)) {
                     audience.add(each);
                 }
             }
         }
         return audience;
+    }
+
+    private static boolean isNear(Vec3 position, List<Vec3> places) {
+        for (Vec3 place : places) {
+            if (position.closerThan(place, AUDIENCE_RANGE)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void tell(SequencePlayer player) {
@@ -389,17 +444,30 @@ public final class Sequences {
             }
         }
         if (!player.isClient()) {
-            SequencePayloads.Stop stop = new SequencePayloads.Stop(player.id());
+            SequencePayloads.Stop stop = new SequencePayloads.Stop(player.id(), completed);
             for (ServerPlayer each : told(player)) {
                 ESPackets.sendTo(each, stop);
             }
         }
     }
 
-    /** A level is going: what played in it is over, with nobody left to tell. */
+    /** More rounds than any chain of "when this one stops, play that one" is long; past it, the rest is dropped. */
+    private static final int UNLOAD_ROUNDS = 8;
+
+    /**
+     * A level is going: what played in it is over, with nobody left to tell. Round again while there is anything: a
+     * listener told its playback stopped may play another, and that one too would hold its bodies in a level that is
+     * gone.
+     */
     public static void unload(Level level) {
-        for (SequencePlayer player : playing(level)) {
-            player.end(false);
+        for (int round = 0; round < UNLOAD_ROUNDS; round++) {
+            List<SequencePlayer> players = playing(level);
+            if (players.isEmpty()) {
+                break;
+            }
+            for (SequencePlayer player : players) {
+                player.end(false);
+            }
         }
         synchronized (PLAYING) {
             PLAYING.remove(level);
@@ -446,7 +514,7 @@ public final class Sequences {
         player.approach(start.approach());
         add(player);
         player.seeks(start.seeks());
-        player.begin(start.time(), start.rate(), start.paused(), clientClock.getAsDouble());
+        begin(player, start.time(), start.rate(), start.paused(), clientClock.getAsDouble());
     }
 
     static void receive(Level level, SequencePayloads.State state) {
@@ -459,7 +527,7 @@ public final class Sequences {
     static void receive(Level level, SequencePayloads.Stop stop) {
         SequencePlayer player = byId(level, stop.id());
         if (player != null) {
-            player.end(true);
+            player.end(stop.completed());
         }
     }
 

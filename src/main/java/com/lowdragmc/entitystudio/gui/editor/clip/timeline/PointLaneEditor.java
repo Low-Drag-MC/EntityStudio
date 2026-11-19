@@ -664,17 +664,25 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     private List<T> selectedAcrossSiblings(ClipTimelineContext ctx) {
         List<T> all = new ArrayList<>();
         for (ClipTrack row : ctx.rows()) {
-            if (row.editor() == this) {
+            if (isSibling(row)) {
                 all.addAll(((PointUIState<T>) ctx.stateOf(row)).selected);
             }
         }
         return all;
     }
 
+    /**
+     * Whether {@code row} is one of the rows a selection spans as one with this editor's. Its own rows; more for an
+     * editor that serves one document list through more than one instance.
+     */
+    protected boolean isSibling(ClipTrack row) {
+        return row.editor() == this;
+    }
+
     @SuppressWarnings("unchecked")
     private void clearSiblingSelections(ClipTimelineContext ctx) {
         for (ClipTrack row : ctx.rows()) {
-            if (row.editor() == this) {
+            if (isSibling(row)) {
                 PointUIState<T> sibling = (PointUIState<T>) ctx.stateOf(row);
                 sibling.selected.clear();
                 sibling.explicitSelection = false;

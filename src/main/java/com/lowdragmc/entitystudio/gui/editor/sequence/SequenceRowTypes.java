@@ -878,9 +878,8 @@ public final class SequenceRowTypes {
                 @Override
                 public String labelOf(Row row, Point point) {
                     SequenceDocument document = row.document;
-                    SequenceDocument.Slot slot =
-                            document == null ? null : document.slot(slotOf(point.values.get("camera")));
-                    return slot == null ? "" : slot.name;
+                    String camera = point.text("camera");
+                    return document == null || camera.isEmpty() ? "" : SequenceFields.slotName(document, camera);
                 }
 
                 @Override

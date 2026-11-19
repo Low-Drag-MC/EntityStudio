@@ -83,6 +83,7 @@ class CameraShakeTest {
     void theScaleIsHowHard() {
         ViewOffset whole = at(SHAKE, 0.5f, 1f);
         ViewOffset half = at(SHAKE, 0.5f, 0.5f);
+        assertTrue(Math.abs(whole.position.x) > 1e-3f, "shaken at all at this moment, or half of it says nothing");
         assertEquals(whole.position.x * 0.5f, half.position.x, 1e-6f);
         assertEquals(whole.fov * 0.5f, half.fov, 1e-6f);
         assertTrue(at(SHAKE, 0.5f, 0f).isNothing());

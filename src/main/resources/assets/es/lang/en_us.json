@@ -3893,6 +3893,7 @@
   "es.sequence.choice.EXP_IN": "Exponential In",
   "es.sequence.choice.EXP_OUT": "Exponential Out",
   "es.sequence.choice.EXP_IN_OUT": "Exponential In-Out",
+  "es.sequence.slot.missing": "Missing object",
   "es.sequence.slot.none": "None",
   "es.sequence.slot.name": "Name",
   "es.sequence.slot.name.tips": "What it is called: how a script or code that plays the sequence names it, to say who plays a role.",

@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
@@ -237,6 +238,9 @@ public class SequenceScenePanel extends UIElement {
                     .setActive(world.handled() != null
                             && !(world.handledTurnsAsBody() && tools.get().getMode() == TransformGizmo.Mode.ROTATE));
         });
+        // a click on a tool is that tool's: let through to the picture under the bar, it would also pick whatever of
+        // the level is behind the button
+        bar.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
         frame.addChild(bar);
 
         // What an author is not otherwise told is said under the picture, never over it: the picture is what is being

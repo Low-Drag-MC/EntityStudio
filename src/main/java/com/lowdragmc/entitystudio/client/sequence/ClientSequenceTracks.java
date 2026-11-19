@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.Begun;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackContext;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackRuntime;
@@ -30,10 +31,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.EntityBoundSoundInstance;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -98,55 +101,6 @@ final class ClientSequenceTracks {
                 }
             });
             PhotonPostFX.submit(effect, params, weight);
-        }
-    }
-
-    /**
-     * What a played-through moment is measured from, for the tracks whose keys begin something once: up to where
-     * their keys have been begun.
-     *
-     * <p>Not simply "where the last evaluation was": a client put back in step with its server is moved a fraction of a
-     * second either way, and that is neither a seek nor playing — the moments it steps back over have been played, and
-     * the ones it steps forward over have not. Only a seek ({@link TrackRuntime#sought}) moves the mark.
-     */
-    private static final class Begun {
-
-        private float upTo = -1f;
-        private boolean anywhere;
-
-        /** The sequence was sent to {@code time} by a seek. */
-        void sought(float time) {
-            anywhere = true;
-            // sent to the top: its first moment is still to come
-            upTo = time <= 0f ? -1f : time;
-        }
-
-        /**
-         * The sequence is at {@code time} without having played there: where a playback joined part-way begins.
-         *
-         * @return whether this is where it begins, rather than somewhere it was already
-         */
-        boolean arrivedAt(float time) {
-            if (anywhere) {
-                return false;
-            }
-            sought(time);
-            return true;
-        }
-
-        /** Whether a moment at {@code at} is behind where the sequence has been begun up to. */
-        boolean isPast(float at) {
-            return at <= upTo;
-        }
-
-        /** Whether a moment at {@code at} is played through as the sequence plays on to {@code time}. */
-        boolean reaches(float at, float time) {
-            return at > upTo && at <= time;
-        }
-
-        void playedTo(float time) {
-            anywhere = true;
-            upTo = Math.max(upTo, time);
         }
     }
 
@@ -456,6 +410,9 @@ final class ClientSequenceTracks {
         private final TrackContext context;
         private final Begun begun = new Begun();
 
+        /** What is still sounding, by the key that began it. */
+        private final Map<SoundInstance, SoundTrack.Key> sounding = new IdentityHashMap<>();
+
         private Sounds(SoundTrack track, TrackContext context) {
             this.track = track;
             this.context = context;
@@ -464,6 +421,28 @@ final class ClientSequenceTracks {
         @Override
         public void sought(float time) {
             begun.sought(time);
+            // sent back before a key: from here it has not been played, and will be again — over itself, left sounding
+            stop(key -> !begun.isPast(key.time()));
+        }
+
+        /** Stopped on the way, what it began is cut with it; played out, a sound still ringing rings out. */
+        @Override
+        public void finish() {
+            if (!context.player().hasPlayedOut()) {
+                stop(key -> true);
+            }
+            sounding.clear();
+        }
+
+        private void stop(Predicate<SoundTrack.Key> which) {
+            SoundManager sounds = Minecraft.getInstance().getSoundManager();
+            sounding.entrySet().removeIf(each -> {
+                if (sounds.isActive(each.getKey()) && which.test(each.getValue())) {
+                    sounds.stop(each.getKey());
+                    return true;
+                }
+                return !sounds.isActive(each.getKey());
+            });
         }
 
         @Nullable
@@ -526,6 +505,9 @@ final class ClientSequenceTracks {
                         at.z);
             }
             minecraft.getSoundManager().play(playing);
+            // and the ones that have ended by themselves are let go of
+            stop(each -> false);
+            sounding.put(playing, key);
         }
     }
 }

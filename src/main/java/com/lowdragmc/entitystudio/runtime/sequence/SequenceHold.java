@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.google.common.collect.MapMaker;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.BrainComponent;
@@ -8,7 +9,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.Map;
-import java.util.WeakHashMap;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
@@ -63,7 +63,11 @@ final class SequenceHold implements TrackRuntime {
         BrainComponent brain;
     }
 
-    private static final Map<Entity, Held> HELD = new WeakHashMap<>();
+    /**
+     * By identity, not {@code equals}: an entity equals any other of its network id, and a player who respawns is a new
+     * body with the old one's id — which would be found here as protected by a playback that no longer has it.
+     */
+    private static final Map<Entity, Held> HELD = new MapMaker().weakKeys().makeMap();
 
     private final TrackContext context;
     private final boolean protect;
@@ -112,6 +116,10 @@ final class SequenceHold implements TrackRuntime {
     @Override
     public void evaluate(float time, float previous, boolean played) {
         if (held != null) {
+            if (held.level() != context.player().level()) {
+                // gone to another level (a player through a portal): its own there, and taken again if it comes back
+                finish();
+            }
             return;
         }
         SequenceTarget target = context.target();
@@ -242,6 +250,14 @@ final class SequenceHold implements TrackRuntime {
     public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             Sequences.forget(player);
+        }
+    }
+
+    /** Respawned, perhaps into another level — which is not said as a change of dimension. */
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Sequences.forgetElsewhere(player);
         }
     }
 }

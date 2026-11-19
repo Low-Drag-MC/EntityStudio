@@ -29,6 +29,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -74,11 +75,10 @@ public class SequenceEditorView extends View implements TimelineHost {
         SequencePostEffects.syncAll(state.document);
         this.savedVersion = state.document.version();
         this.preview = new SequenceEditorPreview(state);
-        this.scene = new SequenceScenePanel(
-                preview,
-                this::timeline,
-                this::gizmoTools,
-                () -> getEditor() instanceof ESEditor editor ? editor.isShown() : getEditor() != null);
+        BooleanSupplier editorShown =
+                () -> getEditor() instanceof ESEditor editor ? editor.isShown() : getEditor() != null;
+        preview.editorShownBy(editorShown);
+        this.scene = new SequenceScenePanel(preview, this::timeline, this::gizmoTools, editorShown);
         this.timeline = new SequenceTimelineView(state, this);
         this.details = new SequenceDetailsPanel(state, this);
         setId("es_sequence_view");

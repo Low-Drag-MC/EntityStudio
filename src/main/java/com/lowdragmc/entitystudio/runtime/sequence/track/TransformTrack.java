@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceRestores;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackType;
@@ -22,7 +23,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -179,12 +179,12 @@ public record TransformTrack(
         private float beforeYaw;
         private float beforePitch;
 
-        /** The level an entity stood in at {@link #beforePosition}. */
-        @Nullable
-        private Level beforeLevel;
-
         @Nullable
         private Quaternionf beforeRotation;
+
+        /** The entity this is to put back where it stood before any playback moved it ({@link SequenceRestores}). */
+        @Nullable
+        private Entity restoring;
 
         @Nullable
         private Vec3 lastPosition;
@@ -254,7 +254,10 @@ public record TransformTrack(
                 beforePosition = entity.position();
                 beforeYaw = entity.getYRot();
                 beforePitch = entity.getXRot();
-                beforeLevel = entity.level();
+                if (track.whenFinished == WhenFinished.RESTORE) {
+                    restoring = entity;
+                    SequenceRestores.capture(entity, STOOD, () -> Stood.of(entity));
+                }
             }
             SequenceOrigin origin = context.origin();
             Vec3 position = entity.position();
@@ -299,26 +302,35 @@ public record TransformTrack(
 
         @Override
         public void finish() {
-            if (track.whenFinished != WhenFinished.RESTORE || beforePosition == null) {
-                return;
-            }
+            Stood stood = restoring == null ? null : SequenceRestores.release(restoring, STOOD);
+            restoring = null;
             SequenceTarget target = context.target();
-            if (target == null) {
+            if (track.whenFinished != WhenFinished.RESTORE || beforePosition == null || target == null) {
                 return;
             }
             PrefabInstance local = target.local();
             if (local != null) {
+                // a tree of this playback's own: nobody else's to have moved
                 if (!local.isDestroyed() && beforeRotation != null) {
                     local.place(beforePosition, beforeRotation);
                 }
                 return;
             }
+            // not there for a player gone to another dimension, where the place it stood is nowhere
             Entity entity = target.entity();
-            // in the level it stood in: a player gone to another dimension is the same body in another level, and
-            // where it stood is nowhere there
-            if (entity != null && entity.level() == beforeLevel) {
-                Simulations.moveTo(entity, beforePosition, beforeYaw, beforePitch);
+            if (stood != null && entity != null) {
+                Simulations.moveTo(entity, stood.position, stood.yaw, stood.pitch);
             }
+        }
+    }
+
+    private static final String STOOD = "transform";
+
+    /** Where a body stood, and how it was turned, before a sequence moved it. */
+    private record Stood(Vec3 position, float yaw, float pitch) {
+
+        static Stood of(Entity entity) {
+            return new Stood(entity.position(), entity.getYRot(), entity.getXRot());
         }
     }
 
@@ -337,12 +349,9 @@ public record TransformTrack(
         private boolean placed;
         private float last = Float.NaN;
 
-        /** Where the copy was before the sequence first put it anywhere. */
+        /** The copy this is to put back where it was before any playback put it anywhere. */
         @Nullable
-        private Vec3 beforePosition;
-
-        private float beforeYaw;
-        private float beforePitch;
+        private Entity restoring;
 
         private Copy(TransformTrack track, TrackContext context) {
             this.track = track;
@@ -368,9 +377,10 @@ public record TransformTrack(
             }
             if (!placed) {
                 placed = true;
-                beforePosition = entity.position();
-                beforeYaw = entity.getYRot();
-                beforePitch = entity.getXRot();
+                if (track.whenFinished == WhenFinished.RESTORE) {
+                    restoring = entity;
+                    SequenceRestores.capture(entity, STOOD, () -> Stood.of(entity));
+                }
             }
             if (time < context.player().approach()) {
                 // being brought to its mark over these moments, by the server: followed as any move is
@@ -398,10 +408,12 @@ public record TransformTrack(
         /** Put back at once too, where the server's track puts its body back. */
         @Override
         public void finish() {
+            Stood stood = restoring == null ? null : SequenceRestores.release(restoring, STOOD);
+            restoring = null;
             SequenceTarget target = context.target();
             Entity entity = target == null ? null : target.entity();
-            if (track.whenFinished == WhenFinished.RESTORE && beforePosition != null && entity != null) {
-                put(entity, beforePosition, beforeYaw, beforePitch, true);
+            if (stood != null && entity != null) {
+                put(entity, stood.position, stood.yaw, stood.pitch, true);
             }
         }
 

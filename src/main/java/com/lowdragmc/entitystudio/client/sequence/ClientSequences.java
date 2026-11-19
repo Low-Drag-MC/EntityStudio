@@ -141,7 +141,7 @@ public final class ClientSequences {
             }
             PrefabInstance local = target.local();
             if (local != null) {
-                return SequenceEye.Source.of(local);
+                return local.isDestroyed() ? null : SequenceEye.Source.of(local);
             }
             Entity entity = target.entity();
             return entity == null ? null : SequenceEye.Source.of(entity);

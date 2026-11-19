@@ -15,12 +15,15 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackType;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
@@ -32,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -658,6 +662,376 @@ public final class SequenceGameTest {
             assertEq(helper, "⭐ where its curve is", 70f - 40f * playing.time(), camera.fov, 1e-3f);
             playing.stop();
             assertEq(helper, "⭐ and back to what it was", 55f, camera.fov, 1e-4f);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A listener of a sequence's last moment may send it somewhere else or hold it there, and it is not ended over
+     * that: sent back to its start it plays again (which is how a script loops one), held it waits to be resumed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aListenerOfTheLastMomentMaySendTheSequenceBackOrHoldItThere(GameTestHelper helper) {
+        Sequence sequence = Sequence.builder()
+                .duration(0.2f)
+                .event(0f, "start")
+                .event(0.2f, "end")
+                .build();
+        List<String> said = new ArrayList<>();
+        List<Boolean> finished = new ArrayList<>();
+        int[] ends = new int[1];
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .onEvent(event -> said.add(event.name()))
+                .onEvent("end", event -> {
+                    if (++ends[0] == 1) {
+                        event.player().seek(0f);
+                    } else if (ends[0] == 2) {
+                        event.player().pause();
+                    }
+                })
+                .onFinished(finished::add)
+                .start();
+        helper.runAfterDelay(6, () -> {
+            assertEq(helper, "⭐ sent back to its start, it plays from there", List.of("start", "end", "start"), said);
+            assertTrue(helper, "and is not over", !playing.isFinished() && finished.isEmpty());
+        });
+        helper.runAfterDelay(12, () -> {
+            assertEq(helper, "round again to its end", List.of("start", "end", "start", "end"), said);
+            assertTrue(helper, "⭐ held at its end, it is held", playing.isPaused() && finished.isEmpty());
+            assertEq(helper, "at its end", 0.2f, playing.time(), 1e-5f);
+            playing.resume();
+        });
+        helper.runAfterDelay(15, () -> {
+            assertEq(helper, "resumed, its end is not said again", 4, said.size());
+            assertEq(helper, "and now it is over, played out", List.of(true), finished);
+            helper.succeed();
+        });
+    }
+
+    /** A track that throws, as it starts or as it plays; never registered — it is only ever played here, not saved. */
+    private record Faulty(boolean asItStarts) implements SequenceTrack {
+
+        static final SequenceTrackType<Faulty> TYPE = new SequenceTrackType<>(
+                        "estest:faulty", Faulty.class, track -> new CompoundTag(), tag -> new Faulty(true))
+                .playedBy((track, context) -> {
+                    if (track.asItStarts) {
+                        throw new IllegalStateException("made to, as it starts");
+                    }
+                    return (time, previous, played) -> {
+                        throw new IllegalStateException("made to, as it plays");
+                    };
+                });
+
+        @Override
+        public SequenceTrackType<?> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * A track that throws ends the playback there and then, whenever it throws: nothing is left half begun, ticking
+     * on with a body held, and what the tracks before it had done is undone.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTrackThatThrowsEndsThePlaybackAndLeavesNothingHeld(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(2, 2, 2));
+        body.setNoAi(false);
+        Vec3 from = body.position();
+        for (boolean asItStarts : new boolean[] {true, false}) {
+            String when = asItStarts ? "as it starts: " : "as it plays: ";
+            Sequence sequence = Sequence.builder()
+                    .duration(5f)
+                    .role(
+                            "body",
+                            tracks -> tracks.transform(
+                                    keys -> keys.at(0f, 1f, 0f, 1f).whenFinished(SequenceTrack.WhenFinished.RESTORE)))
+                    .track(new Faulty(asItStarts))
+                    .build();
+            List<Boolean> finished = new ArrayList<>();
+            SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                    .bind("body", body)
+                    .origin(from, 0f)
+                    .onFinished(finished::add)
+                    .start();
+            assertTrue(helper, when + "⭐ over, and nothing thrown at whoever played it", playing.isFinished());
+            assertEq(helper, when + "told it was stopped", List.of(false), finished);
+            assertTrue(
+                    helper,
+                    when + "⭐ not left playing",
+                    !Sequences.playing(helper.getLevel()).contains(playing));
+            assertTrue(helper, when + "⭐ the body is its own", !body.isNoAi() && !Sequences.holds(body));
+            assertTrue(
+                    helper,
+                    when + "and where it stood: " + body.position(),
+                    body.position().distanceTo(from) < NEAR);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Two sequences that each put a body back, playing on it at once: when both are over it is as it was before the
+     * first — not as the second found it, which was as the first had just made it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void twoSequencesThatPutABodyBackLeaveItAsItWasBeforeEither(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(2, 2, 2));
+        AnimationBlueprintComponent blueprint = giveBlueprint(
+                body, montageSlotBlueprint("idle"), clipLibrary(), root -> root.addComponent(new CameraComponent()));
+        CameraComponent camera = blueprint.owner().getComponent(CameraComponent.class);
+        camera.fov = 55f;
+        Vec3 from = body.position();
+        SequencePlayer first = Sequences.play(helper.getLevel(), putAndPutBack(1f, 70f))
+                .bind("body", body)
+                .origin(from, 0f)
+                .start();
+        SequencePlayer second = Sequences.play(helper.getLevel(), putAndPutBack(2f, 30f))
+                .bind("body", body)
+                .origin(from, 0f)
+                .start();
+        assertEq(helper, "the second's, written last", 30f, camera.fov, 1e-4f);
+        assertTrue(helper, "and where it has the body", body.position().distanceTo(from.add(0, 0, 2)) < NEAR);
+
+        first.stop();
+        assertEq(helper, "⭐ the first to end puts nothing back while the second plays on", 30f, camera.fov, 1e-4f);
+        assertTrue(helper, "nor the body", body.position().distanceTo(from.add(0, 0, 2)) < NEAR);
+
+        second.stop();
+        assertEq(helper, "⭐ the last to end puts back what it was before either", 55f, camera.fov, 1e-4f);
+        assertTrue(
+                helper,
+                "⭐ and the body where it stood before either: " + body.position(),
+                body.position().distanceTo(from) < NEAR);
+
+        // and the other way about: the second to start ends first
+        first = Sequences.play(helper.getLevel(), putAndPutBack(1f, 70f))
+                .bind("body", body)
+                .origin(from, 0f)
+                .start();
+        second = Sequences.play(helper.getLevel(), putAndPutBack(2f, 30f))
+                .bind("body", body)
+                .origin(from, 0f)
+                .start();
+        second.stop();
+        first.stop();
+        assertEq(helper, "whichever ends first", 55f, camera.fov, 1e-4f);
+        assertTrue(helper, "the body too", body.position().distanceTo(from) < NEAR);
+        helper.succeed();
+    }
+
+    /** Puts its body {@code along} blocks ahead and its camera's angle at {@code fov}, and puts both back. */
+    private static Sequence putAndPutBack(float along, float fov) {
+        return Sequence.builder()
+                .duration(5f)
+                .role("body", tracks -> tracks.transform(
+                                keys -> keys.at(0f, 0f, 0f, along).whenFinished(SequenceTrack.WhenFinished.RESTORE))
+                        .property("camera", "fieldOfView", keys -> keys.key(0f, fov)))
+                .build();
+    }
+
+    private static final ResourceLocation PROP = ResourceLocation.fromNamespaceAndPath("estest", "sequence_prop");
+
+    /**
+     * What a sequence spawns is there, and the sequence's, for as long as it plays: taken away with it however it
+     * ends, unless it was spawned to be kept — and then left as its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatASequenceSpawnsGoesWithItUnlessItIsKept(GameTestHelper helper) {
+        BuiltInPrefabs.register(PROP, () -> new ESObject("Prop"));
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+        Sequence sequence = Sequence.builder()
+                .duration(0.2f)
+                .spawn("prop", PROP.toString(), tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 1f)))
+                .spawnAndKeep("kept", PROP.toString(), tracks -> tracks.transform(keys -> keys.at(0f, 1f, 0f, 0f)))
+                .spawn("nothing", "estest:no_such_prefab", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f)))
+                .build();
+
+        SequencePlayer stopped =
+                Sequences.play(helper.getLevel(), sequence).origin(at, 0f).start();
+        Entity prop = stopped.entity("prop");
+        Entity kept = stopped.entity("kept");
+        assertTrue(helper, "⭐ spawned, both", prop != null && kept != null && prop.isAlive() && kept.isAlive());
+        assertTrue(helper, "where the sequence has it", prop.position().distanceTo(at.add(0, 0, 1)) < NEAR);
+        assertTrue(helper, "and the sequence's for the while", stopped.holds(prop) && Sequences.holds(prop));
+        assertTrue(helper, "a prefab nobody has is nobody, and the rest plays", stopped.entity("nothing") == null);
+        stopped.stop();
+        assertTrue(helper, "⭐ stopped: what it spawned is taken away", prop.isRemoved());
+        assertTrue(helper, "⭐ what it was to keep is left, its own", kept.isAlive() && !Sequences.holds(kept));
+        kept.discard();
+
+        SequencePlayer played =
+                Sequences.play(helper.getLevel(), sequence).origin(at, 0f).start();
+        Entity again = played.entity("prop");
+        Entity keptAgain = played.entity("kept");
+        helper.runAfterDelay(8, () -> {
+            assertTrue(helper, "played out", played.isFinished());
+            assertTrue(helper, "⭐ and its spawn gone with it", again != null && again.isRemoved());
+            assertTrue(helper, "the one to keep still there", keptAgain != null && keptAgain.isAlive());
+            keptAgain.discard();
+            helper.succeed();
+        });
+    }
+
+    /** The ends of a playback's time: no length at all, started past its end, a rate from the start, no numbers. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlaybackWithNoLengthOrStartedPastItsEndIsOverAtOnceAndSaysSo(GameTestHelper helper) {
+        List<String> said = new ArrayList<>();
+        List<Boolean> finished = new ArrayList<>();
+        SequencePlayer none = Sequences.play(
+                        helper.getLevel(),
+                        Sequence.builder().duration(0f).event(0f, "only").build())
+                .onEvent(event -> said.add(event.name()))
+                .onFinished(finished::add)
+                .start();
+        Sequence short1 = Sequence.builder()
+                .duration(0.5f)
+                .event(0.1f, "passed")
+                .event(0.5f, "end")
+                .build();
+        List<String> past = new ArrayList<>();
+        List<Boolean> pastFinished = new ArrayList<>();
+        SequencePlayer beyond = Sequences.play(helper.getLevel(), short1)
+                .startAt(9f)
+                .onEvent(event -> past.add(event.name()))
+                .onFinished(pastFinished::add)
+                .start();
+        assertEq(helper, "begun where it ends, not past it", 0.5f, beyond.time(), 1e-6f);
+        SequencePlayer fast = Sequences.play(
+                        helper.getLevel(), Sequence.builder().duration(60f).build())
+                .rate(2f)
+                .start();
+        SequencePlayer steady = Sequences.play(
+                        helper.getLevel(), Sequence.builder().duration(60f).build())
+                .rate(Float.NaN)
+                .startAt(Float.NaN)
+                .start();
+        float[] at = new float[2];
+        helper.runAfterDelay(2, () -> {
+            at[0] = fast.time();
+            at[1] = steady.time();
+            steady.seek(Float.NaN);
+            steady.setRate(Float.NaN);
+        });
+        helper.runAfterDelay(6, () -> {
+            assertEq(helper, "⭐ no length: its one moment said once", List.of("only"), said);
+            assertEq(helper, "⭐ and over, played out, once", List.of(true), finished);
+            assertTrue(helper, "over", none.isFinished());
+            assertEq(helper, "⭐ started at its end: nothing before it is said", List.of(), past);
+            assertEq(helper, "and it is over, played out", List.of(true), pastFinished);
+            assertEq(helper, "⭐ a rate said before it starts is its rate", 0.4f, fast.time() - at[0], 1e-4f);
+            assertEq(
+                    helper,
+                    "⭐ a rate, a start and a seek that are no number change nothing",
+                    0.2f,
+                    steady.time() - at[1],
+                    1e-4f);
+            fast.stop();
+            steady.stop();
+            helper.succeed();
+        });
+    }
+
+    /** A body taken out of the level under a sequence: the sequence plays on without it, and nothing is left held. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyGoneFromUnderASequenceIsPlayedOnWithout(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(2, 2, 2));
+        Pig other = pig(helper, new BlockPos(2, 2, 2));
+        other.setNoAi(false);
+        Vec3 from = body.position();
+        Sequence sequence = Sequence.builder()
+                .duration(0.5f)
+                .role("body", tracks -> tracks.transform(
+                                keys -> keys.at(0f, 0f, 0f, 0f).at(0.5f, 0f, 0f, 1f))
+                        .event(0.3f, "late"))
+                .role("other", tracks -> tracks.transform(keys -> keys.at(0f, 1f, 0f, 0f)))
+                .build();
+        List<Entity> about = new ArrayList<>();
+        List<Boolean> finished = new ArrayList<>();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("body", body)
+                .bind("other", other)
+                .origin(from, 0f)
+                .onEvent("late", event -> about.add(event.entity()))
+                .onFinished(finished::add)
+                .start();
+        helper.runAfterDelay(2, body::discard);
+        helper.runAfterDelay(14, () -> {
+            assertEq(helper, "⭐ played out all the same", List.of(true), finished);
+            assertTrue(
+                    helper,
+                    "what it said of the body gone, it said of nobody",
+                    about.size() == 1 && about.get(0) == null);
+            assertTrue(helper, "⭐ and the other body is its own again", !other.isNoAi() && !Sequences.holds(other));
+            // nothing of the gone body is still counted: the next sequence on the other takes and gives back as ever
+            SequencePlayer next = Sequences.play(helper.getLevel(), sequence)
+                    .bind("other", other)
+                    .origin(from, 0f)
+                    .start();
+            assertTrue(helper, "taken", other.isNoAi());
+            next.stop();
+            assertTrue(helper, "given back", !other.isNoAi());
+            helper.succeed();
+        });
+    }
+
+    /**
+     * An animation that is gone while the sequence is still in its section — ended by something else — stays gone as
+     * the sequence plays on, and is begun again where the sequence is sent: a playhead dragged back into the section
+     * shows the animation there.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAnimationEndedUnderItsSectionIsBegunAgainWhereTheSequenceIsSent(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(2, 2, 2));
+        AnimationBlueprintComponent blueprint = giveBlueprint(
+                body,
+                montageSlotBlueprint("idle"),
+                clipLibrary(ref -> "swing".equals(ref)
+                        ? constX("swing", "spine", 7f, 2f, false)
+                        : "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true) : null));
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role(
+                        "body",
+                        tracks -> tracks.animation(
+                                "",
+                                sections -> sections.section(AnimationTrack.Section.of("swing", 0f, 4f)
+                                        .withBlend(0f, 0f))))
+                .build();
+        SequencePlayer playing =
+                Sequences.play(helper.getLevel(), sequence).bind("body", body).start();
+        helper.runAfterDelay(3, () -> {
+            MontageInstance live = playing(blueprint);
+            assertTrue(helper, "playing in its section", live != null);
+            assertEq(helper, "at the sequence's own rate", 1f, live.playRate(), 1e-6f);
+            playing.pause();
+            assertEq(helper, "⭐ held with the sequence", 0f, live.playRate(), 1e-6f);
+            playing.resume();
+            playing.setRate(2f);
+        });
+        helper.runAfterDelay(5, () -> {
+            MontageInstance live = playing(blueprint);
+            assertTrue(helper, "still playing", live != null);
+            assertEq(helper, "⭐ and faster with it", 2f, live.playRate(), 1e-6f);
+            playing.setRate(1f);
+            blueprint.montages().stopInstance(live.instanceId(), 0f);
+        });
+        helper.runAfterDelay(9, () -> {
+            assertTrue(
+                    helper,
+                    "⭐ ended by something else, it stays ended as the sequence plays on",
+                    playing(blueprint) == null);
+            playing.seek(1f);
+            MontageInstance again = playing(blueprint);
+            assertTrue(helper, "⭐ begun again where the sequence is sent", again != null);
+            assertEq(helper, "at that moment of it", 1f, again.position(), 1e-3f);
+            playing.stop();
+            assertTrue(helper, "⭐ and let go of when the sequence is stopped", playing(blueprint) == null);
             helper.succeed();
         });
     }

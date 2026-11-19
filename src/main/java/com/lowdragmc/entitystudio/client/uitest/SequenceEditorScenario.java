@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
@@ -99,6 +100,7 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String STAND = "es.sequence_editor_stand";
     private static final String STAGE = "es.sequence_editor_stage";
     private static final String STOOD_AT = "es.sequence_editor_stood_at";
+    private static final String DRAGGED_TO = "es.sequence_editor_dragged_to";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -424,7 +426,16 @@ public class SequenceEditorScenario implements UIScenario {
                         }
                         return false;
                     })
-                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("and an undo takes the row out again", ctx -> {
+                        for (SequenceDocument.Row row :
+                                view(ctx).state().document.allRows()) {
+                            if (row.type == SequenceRowTypes.PROPERTY && "focalLength".equals(row.text("property"))) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
             EsUiTest.clickPoint(
                     g, "the + on the sequence's own row", ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_", null)));
             g.waitUntil("its menu", ctx -> !menuSays(ctx, ".__menu_leaf-node__").isEmpty())
@@ -606,8 +617,12 @@ public class SequenceEditorScenario implements UIScenario {
                         .binding(SequenceDemo.VICTIM)
                         .tracks()) {
                     if (track instanceof FxTrack effects) {
+                        List<FxDrive> saved =
+                                FxDrive.loadAll(effects.sections().get(0).drives());
                         return effects.sections().size() == 1
-                                && effects.sections().get(0).drives().size() == 1;
+                                && saved.size() == 1
+                                && saved.get(0) instanceof FxPropertyDrive drive
+                                && Math.abs(drive.channel(0).copyTimes()[1] - 0.5f) < 1e-3f;
                     }
                 }
                 return false;
@@ -876,9 +891,12 @@ public class SequenceEditorScenario implements UIScenario {
                                 && !view(ctx).preview().isCastMissing(victim(ctx));
                     })
                     .waitUntil("⭐ which the sequence has moved onto its mark", ctx -> {
+                        // the victim's, two blocks ahead of where the sequence is laid out from
+                        Vec3 mark = shown(ctx).origin().toLevel(0f, 0f, 2f);
+                        double off = stand(ctx).position().distanceTo(mark);
                         double moved = stand(ctx).position().distanceTo(ctx.<Vec3>get(STOOD_AT));
-                        ctx.log("the armour stand is " + moved + " from where it stood");
-                        return moved > 0.3;
+                        ctx.log("the armour stand is " + off + " from its mark, " + moved + " from where it stood");
+                        return off < 0.05 && moved > 0.3;
                     })
                     .waitUntil("⭐ and the slot's header names it", ctx -> EsUiTest.textOf(
                                     ctx.el("#" + headerId(ctx, "_group_header_", SequenceDemo.VICTIM))
@@ -1022,7 +1040,8 @@ public class SequenceEditorScenario implements UIScenario {
                                 ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class), 0xFFE8C840, 24);
                         ctx.log(pixels + " pixels of the camera's colour, " + ctx.<Integer>get(PIXELS_BEFORE)
                                 + " before it was picked");
-                        return pixels > ctx.<Integer>get(PIXELS_BEFORE) + 40;
+                        // some seven hundred of them at 1080p: a path and a frame, not a handle's tip
+                        return pixels > ctx.<Integer>get(PIXELS_BEFORE) + 300;
                     })
                     .waitUntil(
                             "and the Scene's bar of tools is down the picture's side: move and turn, scale not to be had",
@@ -1178,11 +1197,24 @@ public class SequenceEditorScenario implements UIScenario {
                         }
                         double off = body.position().distanceTo(shown.origin().toLevel(key.number("x"), 0f, 0f));
                         ctx.log("the attacker's body is " + off + " from where its key has it");
+                        ctx.put(DRAGGED_TO, key.number("x"));
                         return off < 0.05;
                     })
                     .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                     .waitUntil(
                             "⭐ one step of History takes the whole drag back",
+                            ctx -> positionKeyAt(ctx, 1.0f) == null
+                                    && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS))
+                    .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                    .waitUntil("⭐ and one step puts it back: the same key, where it was dragged to", ctx -> {
+                        SequenceDocument.Point key = positionKeyAt(ctx, 1.0f);
+                        return key != null
+                                && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS) + 1
+                                && key.number("x") == ctx.<Float>get(DRAGGED_TO);
+                    })
+                    .step("undo again", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "back to before the drag",
                             ctx -> positionKeyAt(ctx, 1.0f) == null
                                     && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS));
             // a drag given up with the right button is as if it had not been: no key, and nothing to undo
@@ -1410,6 +1442,43 @@ public class SequenceEditorScenario implements UIScenario {
                                     && !FreeCamera.active()
                                     && ctx.mc().getCameraEntity() == ctx.mc().player
                                     && ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK);
+        });
+
+        // An editor minimised is neither closed nor drawn: its tabs are not told they are gone, and are not ticked.
+        // Left to its tab, a preview holding a shot would hold it on, with the player back in the game and unable to
+        // walk or look.
+        s.group("an editor put away with its preview on gives the game back to its player", g -> {
+            g.step("preview again, inside the shot", ctx -> {
+                view(ctx).state().setPlayhead(1.0f);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("held there, through the sequence's camera", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && Math.abs(shown.time() - 1.0f) < 1e-3f && SequenceEye.isHeld();
+            });
+            g.step(
+                    "the editor is minimised",
+                    ctx -> EsUiTest.editor(ctx).getWindow().minimizeWindow());
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ with nobody having switched it off, the preview is over: nothing shown, nothing holds the"
+                                    + " view, and the game looks through its player",
+                            ctx -> ctx.mc().screen == null
+                                    && shown(ctx) == null
+                                    && !SequenceEye.isHeld()
+                                    && !SequenceEye.isSuspended()
+                                    && ctx.mc().getCameraEntity() == ctx.mc().player);
+            g.server("⭐ and the server plays nothing of it either", sc -> {
+                if (!Sequences.playing(sc.level()).isEmpty()) {
+                    throw new IllegalStateException("the preview's playback is still on the server");
+                }
+            });
+            EsUiTest.openEditor(g);
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "back up, the tab is as it was left, its preview off",
+                            ctx -> ctx.exists("#es_sequence_view")
+                                    && !view(ctx).preview().isOn());
         });
     }
 

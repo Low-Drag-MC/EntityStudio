@@ -16,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
@@ -216,6 +217,15 @@ public final class DepthOfField {
             }
         }
         return chain;
+    }
+
+    /** Out of the world the pass and its window-sized target are let go of; the next lens makes them again. */
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        if (chain != null) {
+            chain.close();
+            chain = null;
+        }
     }
 
     /** The mod bus's half: shaders are loaded again with the resources, and the pass with them. */

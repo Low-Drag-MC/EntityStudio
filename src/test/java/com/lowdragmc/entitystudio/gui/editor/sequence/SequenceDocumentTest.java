@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -924,5 +926,127 @@ class SequenceDocumentTest {
         assertTrue(document.renameSlot(actor, "hero"));
         // its id is what a shot or a look-at names it by: renamed, it is still looked at
         assertEquals(actor.id, document.toSequence().binding("hero").id());
+    }
+
+    /**
+     * A row made again from what it holds is the track it was read from, for every kind of track as the builders make
+     * them. The whole-sequence test at the top cannot say so: a track nobody touched is written back as the object it
+     * was read from, however wrong its row — and what a row loses is then lost the first time anything of it is edited.
+     */
+    @Test
+    void everyRowMadeAgainIsTheTrackItWasReadFrom() {
+        for (Sequence written : List.of(everyKind(), SequenceDemo.build("estest:lunge", "estest:fall"))) {
+            SequenceDocument document = SequenceDocument.of(written);
+            List<Row> top = new ArrayList<>(document.rows());
+            for (Slot slot : document.slots()) {
+                top.addAll(slot.rows);
+            }
+            assertFalse(top.isEmpty());
+            for (Row row : top) {
+                assertNotNull(row.source, row.type.id() + " was read from a track");
+                assertEquals(row.source, row.type.toTrack(row, document), "a " + row.type.id() + " row made again");
+            }
+        }
+    }
+
+    /**
+     * A key edited in one row's curves is no edit to what an effect section animates beside it. Every view the
+     * document keeps is told of every edit; one that wrote its untouched curves back said the sequence had changed,
+     * which the row being edited took for its own keys gone stale — and read them again over the edit.
+     */
+    @Test
+    void aCurveEditedBesideAnEffectsAnimationIsKeptAndTheAnimationLeftAlone() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Point section = null;
+        for (Row row : document.slot("actor").rows) {
+            if (row.type == SequenceRowTypes.FX) {
+                section = row.points.get(0);
+            }
+        }
+        assertNotNull(section);
+        // every view there is of what the section animates: made as its rows are first drawn
+        int views = 0;
+        for (var track : SequenceTracks.of(document)) {
+            for (var under : track.children()) {
+                for (var each : under.children()) {
+                    if (each instanceof SequenceTracks.DriveRow drive) {
+                        views += SequenceDriveRowEditor.channelsOf(document, drive)
+                                .size();
+                    }
+                }
+            }
+        }
+        assertEquals(4, views, "three numbers of a scale and one of a rate");
+        Object animated = section.values.get(SequenceRowTypes.DRIVES);
+
+        SequenceTracks.CurveRow curves = curvesOf(document, "actor", SequenceRowTypes.POSITION);
+        assertNotNull(curves);
+        Row position = curves.row(document);
+        SequenceRowChannel channel = SequenceCurveRowEditor.channelOf(document, curves);
+        int version = document.version();
+        document.curveKeys().setKeyValue(channel, channel.key(0), 0, 9f);
+
+        assertEquals(9f, position.points.get(0).number("x"), "the key is where it was put");
+        assertTrue(animated == section.values.get(SequenceRowTypes.DRIVES), "nothing of the animation was written");
+        assertEquals(version + 1, document.version(), "one edit, of one row");
+    }
+
+    @Test
+    void aShotOfACameraTakenOutOfTheSequenceSaysItsCameraIsMissing() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Row cuts = null;
+        for (Row row : document.rows()) {
+            if (row.type == SequenceRowTypes.CAMERA_CUT) {
+                cuts = row;
+            }
+        }
+        assertNotNull(cuts);
+        Point shot = cuts.points.get(0);
+        assertEquals("wide", cuts.type.labelOf(cuts, shot));
+
+        document.removeSlot(document.slot("wide"));
+        String missing = Component.translatable("es.sequence.slot.missing").getString();
+        assertEquals(missing, cuts.type.labelOf(cuts, shot), "not blank, as a shot nobody gave a camera is");
+        assertEquals(missing, SequenceFields.slotName(document, shot.text("camera")));
+
+        shot.values.put("camera", "");
+        assertEquals("", cuts.type.labelOf(cuts, shot));
+        assertEquals(
+                Component.translatable("es.sequence.slot.none").getString(), SequenceFields.slotName(document, ""));
+    }
+
+    /**
+     * Rows of sections and rows of keys are served by two instances of one editor, and a selection across both is one
+     * selection: dragged together, deleted as one step. Told apart, a drag moved one kind and left the other behind.
+     */
+    @Test
+    void aSelectionAcrossSectionsAndKeysIsOneSelection() {
+        List<ClipTrack> all = new ArrayList<>();
+        collect(SequenceTracks.of(SequenceDocument.of(everyKind())), all);
+        ClipTrack keys = null;
+        ClipTrack sections = null;
+        ClipTrack header = null;
+        for (ClipTrack row : all) {
+            if (row.editor() == SequenceRowEditor.KEYED) {
+                keys = row;
+            } else if (row.editor() == SequenceRowEditor.INSTANCE) {
+                sections = row;
+            } else if (row instanceof SequenceTracks.Header) {
+                header = row;
+            }
+        }
+        assertNotNull(keys);
+        assertNotNull(sections);
+        assertNotNull(header);
+        assertTrue(SequenceRowEditor.INSTANCE.isSibling(keys));
+        assertTrue(SequenceRowEditor.KEYED.isSibling(sections));
+        assertFalse(SequenceRowEditor.INSTANCE.isSibling(header));
+    }
+
+    private static void collect(List<? extends ClipTrack> rows, List<ClipTrack> into) {
+        for (ClipTrack row : rows) {
+            into.add(row);
+            collect(row.children(), into);
+        }
     }
 }

@@ -19,12 +19,16 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -90,8 +94,10 @@ public final class SequencePreviewGameTest {
                 body.position().distanceTo(mark) < NEAR && stood.distanceTo(mark) > 0.5);
         assertTrue(
                 helper,
-                "and turned as the sequence has it: " + body.getYRot() + " from " + faced,
-                Math.abs(Mth.wrapDegrees(body.getYRot() - faced)) > 45f);
+                "and turned as the sequence has it, a quarter from the way it is laid out: " + body.getYRot() + " for "
+                        + (shown.origin().yaw() + 90f) + ", from " + faced,
+                Math.abs(Mth.wrapDegrees(body.getYRot() - shown.origin().yaw() - 90f)) < 0.01f
+                        && Math.abs(Mth.wrapDegrees(body.getYRot() - faced)) > 45f);
 
         SequencePlayer again = SequencePreviews.show(player, sequence, 1f, false, cast);
         assertTrue(helper, "shown again, afresh", again != null && again != shown && shown.isFinished());
@@ -326,6 +332,56 @@ public final class SequencePreviewGameTest {
         SequencePreviews.close(player);
         assertTrue(helper, "closed, the stand-in goes", second.isRemoved());
         leave(helper, player, body);
+        helper.succeed();
+    }
+
+    /**
+     * A preview nobody closed — its player gone from the server, or gone to another dimension — is over all the same:
+     * the body cast in it is put back, and its stand-in is not left standing in the level. Respawned where the preview
+     * is, its player has it still.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewNobodyClosedEndsWithItsPlayerGoingAndPutsEverythingBack(GameTestHelper helper) {
+        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .role("cast", tracks -> tracks.transform(keys -> at(keys, 2f)))
+                .role("stood", STAND_IN.toString(), tracks -> tracks.transform(keys -> at(keys, 3f)))
+                .build();
+        UUID slot = sequence.binding("cast").id();
+        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        for (boolean loggedOut : new boolean[] {false, true}) {
+            String how = loggedOut ? "gone from the server: " : "gone to another dimension: ";
+            ServerPlayer player = player(helper);
+            Pig body = pig(helper, 1, 1);
+            Vec3 stood = body.position();
+            SequencePlayer shown = SequencePreviews.show(player, sequence, 0.5f, false, Map.of(slot, body.getUUID()));
+            Entity standIn = shown == null ? null : shown.entity("stood");
+            assertTrue(helper, how + "shown, cast and stood in for", standIn != null && shown.entity("cast") == body);
+            assertTrue(helper, how + "the body moved", body.position().distanceTo(stood) > 0.5);
+
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(player, false));
+            assertTrue(helper, how + "respawned where it is shown, it is still shown", !shown.isFinished());
+
+            if (loggedOut) {
+                helper.getLevel().getServer().getPlayerList().remove(player);
+            } else {
+                player.teleportTo(nether, 0.5, 200, 0.5, 0f, 0f);
+            }
+            assertTrue(helper, how + "⭐ over", shown.isFinished());
+            assertTrue(
+                    helper,
+                    how + "⭐ the body back where it stood: " + body.position(),
+                    body.position().distanceTo(stood) < NEAR);
+            assertTrue(helper, how + "⭐ the stand-in gone", standIn.isRemoved());
+            assertTrue(
+                    helper, how + "nobody cast", SequencePreviews.castOf(player).isEmpty());
+            body.discard();
+            if (!loggedOut) {
+                helper.getLevel().getServer().getPlayerList().remove(player);
+            }
+        }
         helper.succeed();
     }
 

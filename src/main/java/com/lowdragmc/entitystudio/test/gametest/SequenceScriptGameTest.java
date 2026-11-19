@@ -85,6 +85,8 @@ public final class SequenceScriptGameTest {
         // a whole number for a parameter that is not one, and a text
         payload.putInt("damage", 7);
         payload.putString("label", "heavy");
+        // here and in every test below: a run that failed before taking its own back out has left it registered
+        Sequences.undefine(ref);
         Sequences.define(
                 ref,
                 Sequence.builder()
@@ -183,6 +185,7 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void theSequenceIsStoppedWithTheScriptThatPlayedItUnlessToldToPlayOn(GameTestHelper helper) {
         String ref = "estest:scripted_long";
+        Sequences.undefine(ref);
         Sequences.define(
                 ref,
                 Sequence.builder()
@@ -243,11 +246,13 @@ public final class SequenceScriptGameTest {
     public static void aPlaybackBegunPartWayInSaysNothingOfWhatCameBeforeAndIsSteeredByItsHandle(
             GameTestHelper helper) {
         String ref = "estest:scripted_steered";
+        Sequences.undefine(ref);
         Sequences.define(
                 ref,
                 Sequence.builder()
                         .duration(10f)
                         .event(0.1f, "early")
+                        .event(3f, "passed over")
                         .event(5f, "middle")
                         .build());
         SequencePlayback playback = Sequences.play(helper.getLevel(), ref);
@@ -273,7 +278,7 @@ public final class SequenceScriptGameTest {
                     assertTrue(helper, "paused", playing.isPaused() && !playing.isPlaying());
                     playing.seek(4.9f);
                     assertEq(helper, "sought, still held", 4.9f, playing.time(), 1e-4f);
-                    assertTrue(helper, "a seek says nothing", player.var("event") == null);
+                    assertTrue(helper, "a seek says nothing of what it passes over", player.var("event") == null);
                     playing.resume();
                 })
                 .thenWaitUntil(() -> assertEq(helper, "played on to what comes next", "middle", player.var("event")))
@@ -301,6 +306,7 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptWaitsOnThePlayingItBeganAndOnNoOtherOfTheSamePlayback(GameTestHelper helper) {
         String ref = "estest:scripted_twice";
+        Sequences.undefine(ref);
         Sequences.define(
                 ref, Sequence.builder().duration(30f).event(0f, "first").build());
         Body player = Body.at(helper, handedScript());
@@ -341,6 +347,7 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSequenceWhoseFirstMomentEndsTheScriptThatPlaysItIsStopped(GameTestHelper helper) {
         String ref = "estest:scripted_ends_owner";
+        Sequences.undefine(ref);
         Sequences.define(
                 ref, Sequence.builder().duration(30f).event(0f, "first").build());
         Body player = Body.at(helper, handedScript());
@@ -377,6 +384,7 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void theExampleScriptPlaysTheFinisherOnWhoeverHurtsItsBodyAndNotTwiceOver(GameTestHelper helper) {
         String ref = "estest:example_finisher";
+        Sequences.undefine(ref);
         Sequences.define(ref, SequenceDemo.build("", ""));
         Body victim = Body.at(helper, SequenceExample.script(ref));
         // nothing on it: the one that does the hurting needs no script

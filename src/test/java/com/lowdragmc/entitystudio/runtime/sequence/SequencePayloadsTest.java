@@ -1,0 +1,98 @@
+package com.lowdragmc.entitystudio.runtime.sequence;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import io.netty.buffer.Unpooled;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What a server and its clients say to each other about a playback, written and read back. In single player nothing
+ * is ever written — a packet is handed across as the object it is — so only a dedicated server would find a field read
+ * in another order than it was written.
+ */
+class SequencePayloadsTest {
+
+    private static <T> T sent(StreamCodec<FriendlyByteBuf, T> codec, T payload) {
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        codec.encode(buffer, payload);
+        T read = codec.decode(buffer);
+        assertEquals(0, buffer.readableBytes(), "everything written is read");
+        return read;
+    }
+
+    @Test
+    void aPlaybackBeginningIsReadAsItWasWritten() {
+        CompoundTag inline = SequenceCodec.write(SequenceDemo.build("estest:lunge", "estest:fall"));
+        SequencePayloads.Start whole = new SequencePayloads.Start(
+                7,
+                "",
+                inline,
+                new Vec3(1.5, 64, -3.25),
+                new Quaternionf().rotationY(1.2f),
+                0.75f,
+                1.5f,
+                true,
+                false,
+                0.4f,
+                3,
+                List.of(
+                        new SequencePayloads.Bound(SequenceBinding.idOf("attacker"), 41),
+                        new SequencePayloads.Bound(SequenceBinding.idOf("victim"), 42)));
+        assertEquals(whole, sent(SequencePayloads.Start.STREAM_CODEC, whole));
+
+        SequencePayloads.Start named = new SequencePayloads.Start(
+                8, "es:finisher", null, Vec3.ZERO, new Quaternionf(), 0f, 1f, false, true, 0f, 0, List.of());
+        assertEquals(named, sent(SequencePayloads.Start.STREAM_CODEC, named));
+    }
+
+    @Test
+    void whereAPlaybackIsAndThatItIsOverAreReadAsWritten() {
+        SequencePayloads.State state = new SequencePayloads.State(7, 2.5f, 0.5f, true, 4);
+        assertEquals(state, sent(SequencePayloads.State.STREAM_CODEC, state));
+
+        SequencePayloads.Stop playedOut = new SequencePayloads.Stop(7, true);
+        assertEquals(playedOut, sent(SequencePayloads.Stop.STREAM_CODEC, playedOut));
+        SequencePayloads.Stop stopped = new SequencePayloads.Stop(7, false);
+        assertEquals(stopped, sent(SequencePayloads.Stop.STREAM_CODEC, stopped));
+    }
+
+    @Test
+    void anEditorsPreviewIsAskedForAndAnsweredAsWritten() {
+        Map<UUID, UUID> cast = new HashMap<>();
+        cast.put(SequenceBinding.idOf("victim"), UUID.randomUUID());
+        SequencePreviews.Show show = new SequencePreviews.Show(
+                5, SequenceCodec.write(SequenceDemo.build("estest:lunge", "estest:fall")), 1.25f, true, cast);
+        assertEquals(show, sent(SequencePreviews.Show.STREAM_CODEC, show));
+
+        SequencePreviews.Steer steer = new SequencePreviews.Steer(0.5f, false);
+        assertEquals(steer, sent(SequencePreviews.Steer.STREAM_CODEC, steer));
+
+        SequencePreviews.Showing showing =
+                new SequencePreviews.Showing(5, 12, Set.of(SequenceBinding.idOf("victim")), Set.of(3, 99));
+        assertEquals(showing, sent(SequencePreviews.Showing.STREAM_CODEC, showing));
+    }
+
+    /** What a client sends is not trusted to be a size a server can afford to read. */
+    @Test
+    void aPreviewAskedForWithMoreBodiesCastThanAnySequenceHasIsRefused() {
+        Map<UUID, UUID> cast = new HashMap<>();
+        for (int i = 0; i < 257; i++) {
+            cast.put(UUID.randomUUID(), UUID.randomUUID());
+        }
+        SequencePreviews.Show show = new SequencePreviews.Show(1, new CompoundTag(), 0f, false, cast);
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        SequencePreviews.Show.STREAM_CODEC.encode(buffer, show);
+        assertThrows(RuntimeException.class, () -> SequencePreviews.Show.STREAM_CODEC.decode(buffer));
+    }
+}

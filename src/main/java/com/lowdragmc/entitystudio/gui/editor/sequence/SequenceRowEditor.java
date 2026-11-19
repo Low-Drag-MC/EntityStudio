@@ -52,6 +52,15 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     }
 
     /**
+     * Either instance's rows: a selection across sections and keys is dragged and deleted as one. Told apart by
+     * instance, a drag would move the rows of one and leave the other's where they were.
+     */
+    @Override
+    protected boolean isSibling(ClipTrack row) {
+        return row.editor() instanceof SequenceRowEditor;
+    }
+
+    /**
      * Open from the first, but for a row of keys of numbers: the only rows under any other are what an effects row's
      * sections animate, which appear as they are added in Details — under a row that started shut they would appear to
      * nobody.

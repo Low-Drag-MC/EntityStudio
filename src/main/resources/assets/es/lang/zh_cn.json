@@ -3881,6 +3881,7 @@
   "es.sequence.choice.EXP_IN": "指数缓入",
   "es.sequence.choice.EXP_OUT": "指数缓出",
   "es.sequence.choice.EXP_IN_OUT": "指数缓入缓出",
+  "es.sequence.slot.missing": "对象已不存在",
   "es.sequence.slot.none": "无",
   "es.sequence.slot.name": "名称",
   "es.sequence.slot.name.tips": "它叫什么：播放序列的脚本或代码按这个名字来指定谁演哪个角色。",

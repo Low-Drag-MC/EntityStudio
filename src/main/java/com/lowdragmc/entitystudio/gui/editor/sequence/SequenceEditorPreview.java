@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
@@ -19,6 +20,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
@@ -27,6 +29,10 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -43,6 +49,7 @@ import org.joml.Vector3f;
  * <p>One at a time. The server shows a player one sequence, so the tab that switches its preview on switches off
  * whichever tab had it.
  */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     /** The preview that is on, of every open tab's. */
@@ -108,8 +115,65 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             show(false);
         } else {
             dropped();
-            PacketDistributor.sendToServer(new SequencePreviews.Close());
+            send(new SequencePreviews.Close());
         }
+    }
+
+    /** To the server, while there is one: a tab can outlive the world it was opened in (an editor in its own window). */
+    private static void send(CustomPacketPayload payload) {
+        if (Minecraft.getInstance().getConnection() != null) {
+            PacketDistributor.sendToServer(payload);
+        }
+    }
+
+    // ---- looked after whether or not its tab is ----
+    //
+    // A preview that is on holds things that are not the tab's: the player's view (a shot), their walking, a session
+    // on the server with its stand-ins. The tab's own tick is run only while the tab is drawn — and an editor
+    // minimised is neither drawn nor closed, so left to the tab the player would be back in the game looking through
+    // a held shot, unable to move. So the one preview that is on is watched every tick of the client itself.
+
+    /** Whether the editor the tab is in is on the screen; said by the tab. */
+    private BooleanSupplier editorShown = () -> true;
+
+    private int hiddenFor;
+
+    /**
+     * An editor may be off the screen for a tick or two on its way from one host to another (out to its own window
+     * and back); longer than this and it has been put away.
+     */
+    private static final int HIDDEN_TICKS = 5;
+
+    void editorShownBy(BooleanSupplier shown) {
+        this.editorShown = shown;
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        SequenceEditorPreview watched = active;
+        if (watched == null || watched.leftItsLevel()) {
+            return;
+        }
+        watched.hiddenFor = watched.editorShown.getAsBoolean() ? 0 : watched.hiddenFor + 1;
+        if (watched.hiddenFor > HIDDEN_TICKS) {
+            watched.setOn(false);
+        }
+    }
+
+    /**
+     * Whether the preview is out of the level it was shown in — another dimension, a simulation's sandbox, no world at
+     * all — and so over: left on, it would take the fly camera again in the new level, at the old one's coordinates.
+     * The server is told all the same: most ways out end its side too, but not every one (a respawn into another
+     * dimension is no change of dimension to it).
+     */
+    private boolean leftItsLevel() {
+        Level level = Minecraft.getInstance().level;
+        if (!on || level != null && shownIn.get() == level) {
+            return false;
+        }
+        dropped();
+        send(new SequencePreviews.Close());
+        return true;
     }
 
     /** Off, with nothing said to the server: another tab has taken the preview, or the server would not give one. */
@@ -118,6 +182,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         flyFrom = null;
         shownIn = NOWHERE;
         on = false;
+        hiddenFor = 0;
         state.setPlaying(false);
         awaiting = -1;
         sentVersion = -1;
@@ -278,8 +343,12 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             where = eyes ? player.getEyePosition() : player.position();
         }
         Vector3f at = origin.fromLevel(where);
-        state.document.keyTransform(
-                slot, state.playhead(), at.x, at.y, at.z, Mth.wrapDegrees(yaw - origin.yaw()), eyes ? pitch : 0f);
+        // The short way round from how it is keyed to face here: a facing is a curve, and a number the other side of
+        // ±180 from its neighbours is a turn the long way round between them
+        SequencePoses.Track keyed = new SequencePoses(state.document).of(slot);
+        float facing = keyed == null ? 0f : keyed.yaw(state.playhead());
+        float local = facing + Mth.wrapDegrees(yaw - origin.yaw() - facing);
+        state.document.keyTransform(slot, state.playhead(), at.x, at.y, at.z, local, eyes ? pitch : 0f);
         return true;
     }
 
@@ -487,13 +556,12 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         sentPlayhead = state.playhead();
         sinceSent = 0;
         awaiting = ++requests;
-        PacketDistributor.sendToServer(
-                new SequencePreviews.Show(awaiting, state.document.snapshot(), state.playhead(), playing, castNow()));
+        send(new SequencePreviews.Show(awaiting, state.document.snapshot(), state.playhead(), playing, castNow()));
     }
 
     private void steer(boolean playing) {
         sentPlayhead = state.playhead();
-        PacketDistributor.sendToServer(new SequencePreviews.Steer(state.playhead(), playing));
+        send(new SequencePreviews.Steer(state.playhead(), playing));
     }
 
     /** Where the preview was last seen laid out; kept past the playing's end, for as long as the preview is on. */
@@ -592,15 +660,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     /** Once a tick of the editor's interface. */
     public void tick() {
-        if (!on) {
-            return;
-        }
-        Level level = Minecraft.getInstance().level;
-        if (level == null || shownIn.get() != level) {
-            // Out of the level it was shown in — another dimension, a simulation's sandbox: the server's side of the
-            // preview ended with the change (SequencePreviews), and this side with it. Left on, it would take the fly
-            // camera again in the new level, at the old one's coordinates.
-            dropped();
+        if (!on || leftItsLevel()) {
             return;
         }
         fly();

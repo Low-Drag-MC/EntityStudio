@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceRestores;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackType;
@@ -150,8 +151,9 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
         @Nullable
         private MemberProperty member;
 
-        private boolean captured;
-        private double before;
+        /** The component whose number this is to put back: the one it was first written on. */
+        @Nullable
+        private ESComponent capturedOn;
 
         private Runtime(Keyed track, TrackContext context) {
             this.track = track;
@@ -177,22 +179,32 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
             if (component == null || member == null) {
                 return;
             }
-            if (!captured) {
-                captured = true;
-                member.getter().get(component, value);
-                before = value.number;
+            if (capturedOn == null && track.whenFinished == WhenFinished.RESTORE) {
+                capturedOn = component;
+                SequenceRestores.capture(component, restoreKey(), () -> {
+                    member.getter().get(component, value);
+                    return value.number;
+                });
             }
             set(component, track.sampler.at(time));
         }
 
         @Override
         public void finish() {
-            if (track.whenFinished == WhenFinished.RESTORE && captured) {
-                ESComponent component = resolve();
-                if (component != null && member != null) {
-                    set(component, before);
-                }
+            if (capturedOn == null) {
+                return;
             }
+            // what it was before any playback wrote it, once the last of them is over (SequenceRestores)
+            Double before = SequenceRestores.release(capturedOn, restoreKey());
+            capturedOn = null;
+            ESComponent component = resolve();
+            if (before != null && component != null && member != null) {
+                set(component, before);
+            }
+        }
+
+        private String restoreKey() {
+            return "property:" + track.property;
         }
 
         private void set(ESComponent component, double number) {

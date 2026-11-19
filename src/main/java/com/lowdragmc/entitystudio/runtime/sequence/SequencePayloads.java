@@ -127,14 +127,22 @@ public final class SequencePayloads {
         }
     }
 
-    /** The server's playback is over. */
-    public record Stop(int id) implements CustomPacketPayload {
+    /**
+     * The server's playback is over.
+     *
+     * @param completed whether it played to its end, rather than being stopped on the way
+     */
+    public record Stop(int id, boolean completed) implements CustomPacketPayload {
 
         public static final Type<Stop> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sequence_stop"));
 
-        public static final StreamCodec<FriendlyByteBuf, Stop> STREAM_CODEC =
-                StreamCodec.of((buffer, stop) -> buffer.writeVarInt(stop.id), buffer -> new Stop(buffer.readVarInt()));
+        public static final StreamCodec<FriendlyByteBuf, Stop> STREAM_CODEC = StreamCodec.of(
+                (buffer, stop) -> {
+                    buffer.writeVarInt(stop.id);
+                    buffer.writeBoolean(stop.completed);
+                },
+                buffer -> new Stop(buffer.readVarInt(), buffer.readBoolean()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

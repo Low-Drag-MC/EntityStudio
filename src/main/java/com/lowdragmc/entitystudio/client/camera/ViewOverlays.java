@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.camera;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
@@ -129,6 +130,11 @@ public final class ViewOverlays {
                 OVERLAYS.remove(overlay);
                 i--;
             }
+        }
+        if (FreeCamera.active()) {
+            // The editor's own view, flown: no shot's and no player's, so nothing is laid over it — and a key put
+            // from the view is put where the view is flown, not where a shake or an additive shot has just pushed it
+            TOTAL.reset();
         }
         if (TOTAL.isNothing()) {
             return;

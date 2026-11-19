@@ -79,6 +79,7 @@ public final class SequencePlayer {
     private final List<Consumer<Boolean>> finished = new ArrayList<>();
 
     private Status status = Status.PLAYING;
+    private boolean playedOut;
     private float time;
     private float rate = 1f;
     private float evaluated = NOT_YET;
@@ -240,6 +241,14 @@ public final class SequencePlayer {
     @ScriptCallable(name = "isSequenceFinished", pure = true)
     public boolean isFinished() {
         return status == Status.FINISHED;
+    }
+
+    /**
+     * Whether it is over by having played to its end, rather than stopped on the way: asked by a track as it finishes,
+     * for what is cut short only when the sequence is (a sound still ringing).
+     */
+    public boolean hasPlayedOut() {
+        return playedOut;
     }
 
     /**
@@ -466,6 +475,11 @@ public final class SequencePlayer {
         return viewers;
     }
 
+    /** Whether {@code player}'s client was told this playback began; for a test. */
+    public boolean wasToldForTests(UUID player) {
+        return told.contains(player);
+    }
+
     List<UUID> told() {
         return told;
     }
@@ -584,7 +598,10 @@ public final class SequencePlayer {
         float next = time + rate / 20f;
         if (next >= sequence.duration()) {
             evaluate(sequence.duration(), true);
-            end(true);
+            // unless a listener of its last moment sent it elsewhere, or held it there
+            if (status == Status.PLAYING && time >= sequence.duration()) {
+                end(true);
+            }
         } else {
             evaluate(next, true);
         }
@@ -696,6 +713,14 @@ public final class SequencePlayer {
         }
     }
 
+    private void undo(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException e) {
+            EntityStudio.LOGGER.error("[es] sequence '{}' threw while ending", ref, e);
+        }
+    }
+
     private void pausedChanged() {
         for (TrackRuntime runtime : runtimes) {
             runtime.paused(status == Status.PAUSED);
@@ -708,24 +733,23 @@ public final class SequencePlayer {
             return;
         }
         status = Status.FINISHED;
+        playedOut = completed;
         // in the reverse of the order they began, as what was written last is put back first
         for (int i = runtimes.size() - 1; i >= 0; i--) {
-            try {
-                runtimes.get(i).finish();
-            } catch (RuntimeException e) {
-                EntityStudio.LOGGER.error("[es] a track of sequence '{}' threw while finishing", ref, e);
-            }
+            TrackRuntime runtime = runtimes.get(i);
+            undo(runtime::finish);
         }
         runtimes.clear();
+        // each step on its own: one that throws is not to leave the rest undone, nor the clients and listeners untold
         for (PrefabInstance local : localSpawns) {
-            LocalPrefabs.destroy(local);
+            undo(() -> LocalPrefabs.destroy(local));
         }
         localSpawns.clear();
         for (Entity body : spawned) {
-            body.discard();
+            undo(body::discard);
         }
         spawned.clear();
-        Sequences.ended(this, completed);
+        undo(() -> Sequences.ended(this, completed));
         for (Consumer<Boolean> listener : List.copyOf(finished)) {
             try {
                 listener.accept(completed);

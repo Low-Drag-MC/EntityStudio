@@ -337,9 +337,16 @@ final class SequenceWorldView {
             return preview.state().document.slot(slot.id);
         }
 
+        /**
+         * The moment a drag keys: where the playhead was as the handle was grabbed, wherever it has gone since. Keyed
+         * at the playhead as it moves (the sequence playing, a transport key pressed mid-drag), a drag would leave a
+         * key at every frame along the way, each of them the pose it was grabbed at.
+         */
         private float time() {
-            return preview.state().playhead();
+            return grabbedAt != null ? grabbedTime : preview.state().playhead();
         }
+
+        private float grabbedTime;
 
         @Nullable
         private SequencePoses.Track track() {
@@ -391,6 +398,9 @@ final class SequenceWorldView {
 
         @Override
         public void grab() {
+            // held where it is while it is handled
+            preview.pause();
+            grabbedTime = preview.state().playhead();
             grabbedAt = at();
             grabbedAtAsGiven = floats(grabbedAt);
             grabbedYaw = yaw();
@@ -639,14 +649,17 @@ final class SequenceWorldView {
      */
     record Drawn(String slot, int keys, boolean aimed) {}
 
+    private static final Drawn NOTHING = new Drawn("", 0, false);
+
+    /** How many times the level has been drawn over, and what the last of them drew of this view. */
+    private static int passes;
+
+    private int drawnPass = -1;
+    private Drawn drawnLast = NOTHING;
+
+    /** What the last pass over the level drew of this view — noted as it was drawn, not worked out from what is picked. */
     Drawn drawnForTests() {
-        Slot slot = picked();
-        if (slot == null) {
-            return new Drawn("", 0, false);
-        }
-        SequencePoses.Track track = poses.of(slot);
-        return new Drawn(
-                slot.name, track != null && track.placed() ? track.keys().size() : 0, aimedAt(slot) != null);
+        return drawnPass == passes ? drawnLast : NOTHING;
     }
 
     /** Which way the camera of {@code slot} is drawn looking, as a yaw and a pitch in the level; null when not drawn. */
@@ -751,12 +764,15 @@ final class SequenceWorldView {
      * @param cameraAt where the frame is drawn from
      */
     public static void drawPaths(PoseStack pose, MultiBufferSource.BufferSource buffers, Vec3 cameraAt) {
+        passes++;
         SequenceWorldView view = drawn();
         SequenceOrigin origin = view == null ? null : view.preview.origin();
         Slot slot = view == null ? null : view.picked();
         if (view == null || origin == null || slot == null) {
             return;
         }
+        int marked = 0;
+        boolean aimed = false;
         RenderType heavy = ESRenderTypes.thickNoDepthLines();
         VertexConsumer lines = buffers.getBuffer(heavy);
         float playhead = view.preview.state().playhead();
@@ -774,6 +790,7 @@ final class SequenceWorldView {
                         origin.toLevel(local.x, local.y, local.z),
                         here ? KEY_AT_PLAYHEAD : KEY,
                         here ? PLAYHEAD_COLOUR : colour);
+                marked++;
             }
         }
         Vec3 at = view.standing(slot);
@@ -804,9 +821,12 @@ final class SequenceWorldView {
             if (aim != null) {
                 line(pose, lines, cameraAt, at, aim.at(), aim.colour());
                 mark(pose, lines, cameraAt, aim.at(), KEY_AT_PLAYHEAD, aim.colour());
+                aimed = true;
             }
         }
         buffers.endBatch(heavy);
+        view.drawnLast = new Drawn(slot.name, marked, aimed);
+        view.drawnPass = passes;
     }
 
     /** The handles, after the level: drawn over it, as the Game view's are. */

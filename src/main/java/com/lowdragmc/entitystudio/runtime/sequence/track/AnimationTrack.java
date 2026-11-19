@@ -192,6 +192,9 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         private int instance = -1;
         private boolean paused;
 
+        /** Where the section's animation, gone, was last tried again: once for each place the sequence is sent. */
+        private float retried = Float.NaN;
+
         private Runtime(AnimationTrack track, TrackContext context) {
             this.track = track;
             this.context = context;
@@ -212,13 +215,23 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             if (section != current) {
                 stop();
                 current = section;
+                retried = Float.NaN;
                 if (section != null) {
-                    begin(section, time);
+                    begin(section, time, false);
                 }
                 return;
             }
             MontageInstance live = playing == null ? null : playing.instance(instance);
-            if (section == null || live == null) {
+            if (section == null) {
+                return;
+            }
+            if (live == null) {
+                // Played out before its section did, or taken over by another montage. Begun again only where the
+                // sequence is sent (a seek, a playhead dragged back into it): playing on, what ended it stands
+                if (!played && time != retried) {
+                    retried = time;
+                    begin(section, time, true);
+                }
                 return;
             }
             float wanted = section.positionAt(time);
@@ -235,7 +248,8 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             }
         }
 
-        private void begin(Section section, float time) {
+        /** @param again whether the section's animation was begun before and is gone: not begun past its own end */
+        private void begin(Section section, float time, boolean again) {
             SequenceTarget target = context.target();
             AnimationBlueprintComponent blueprint =
                     target == null ? null : target.find(AnimationBlueprintComponent.class);
@@ -270,6 +284,9 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 if (montage == null) {
                     return;
                 }
+            }
+            if (again && section.positionAt(time) >= montage.length()) {
+                return;
             }
             MontagePlayer player = blueprint.montages();
             float rate = paused ? 0f : section.rate * context.player().rate();

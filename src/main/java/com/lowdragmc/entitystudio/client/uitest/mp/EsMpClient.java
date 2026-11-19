@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest.mp;
 
+import com.lowdragmc.entitystudio.client.camera.ViewScreen;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs;
+import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HUDScenario;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
@@ -22,6 +24,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
@@ -604,5 +608,25 @@ public final class EsMpClient {
     public static boolean hasSkinnedMesh(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
         return player != null && ESEntityRuntime.find(player, SkinnedMeshRendererComponent.class) != null;
+    }
+
+    // ---- sequences ----
+
+    /** The playback this client was told of — the first of its level's — or null with none. */
+    @Nullable
+    public static SequencePlayer sequence(TestContext ctx) {
+        var level = ctx.mc().level;
+        List<SequencePlayer> playing = level == null ? List.of() : Sequences.playing(level);
+        return playing.isEmpty() ? null : playing.get(0);
+    }
+
+    /** Whether a sequence's shot has this client's view. */
+    public static boolean sequenceHasView(TestContext ctx) {
+        return SequenceEye.isHeld();
+    }
+
+    /** Whether this client looks through its own player, and no sequence has taken its HUD. */
+    public static boolean looksThroughItself(TestContext ctx) {
+        return ctx.mc().getCameraEntity() == ctx.mc().player && !ViewScreen.isHudHidden();
     }
 }

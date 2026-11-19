@@ -43,8 +43,9 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
     public static final float DEFAULT_FRAME_RATE = 30f;
 
     public Sequence {
-        duration = Math.max(0f, duration);
-        frameRate = frameRate > 0f ? frameRate : DEFAULT_FRAME_RATE;
+        // a length that is no number (a garbled file) would be a playback no time ever reaches the end of
+        duration = Float.isFinite(duration) ? Math.max(0f, duration) : 0f;
+        frameRate = Float.isFinite(frameRate) && frameRate > 0f ? frameRate : DEFAULT_FRAME_RATE;
         bindings = List.copyOf(bindings);
         tracks = oneCameraCut(tracks);
     }

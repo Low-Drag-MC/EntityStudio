@@ -59,7 +59,9 @@ public final class SequenceTarget {
         }
         Entity known = entity;
         if (known != null && !known.isRemoved()) {
-            return known;
+            // in the level it was bound in: a player gone to another dimension is the same body in another level, and
+            // the sequence's marks are nowhere there
+            return known.level() == level ? known : null;
         }
         if (level != null && level.isClientSide()) {
             known = level.getEntity(networkId);

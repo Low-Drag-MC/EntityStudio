@@ -24,6 +24,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
@@ -446,6 +447,14 @@ public final class FreeCamera {
 
     @SubscribeEvent
     public static void onRenderHighlight(RenderHighlightEvent.Block event) {
+        if (lookingThrough()) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Nor what is over the player's own eyes — fire, water, the block their head is in: the view is not from there. */
+    @SubscribeEvent
+    public static void onRenderScreenEffect(RenderBlockScreenEffectEvent event) {
         if (lookingThrough()) {
             event.setCanceled(true);
         }

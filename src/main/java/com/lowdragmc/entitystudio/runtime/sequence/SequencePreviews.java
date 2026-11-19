@@ -544,6 +544,20 @@ public final class SequencePreviews {
         }
     }
 
+    /**
+     * Respawned in another level than the preview's: a change of dimension that is not said as one
+     * ({@code PlayerChangedDimensionEvent} is a portal's and a command's only).
+     */
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Session session = SESSIONS.get(player.getUUID());
+            if (session != null && session.level != player.serverLevel()) {
+                close(player);
+            }
+        }
+    }
+
     /** A preview does not outlive the player it is shown to. */
     @SubscribeEvent
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {

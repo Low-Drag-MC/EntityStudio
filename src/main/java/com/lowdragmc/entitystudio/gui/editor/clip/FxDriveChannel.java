@@ -74,6 +74,10 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
     private float builtStart;
     private float builtLength = 1f;
 
+    /** What the keys make as last read or written: built again the same, nothing of them has been edited. */
+    @Nullable
+    private ClipCurve unedited;
+
     /** A channel of a notify's property animation. */
     public FxDriveChannel(NotifyDocument document, int notifyId, int driveIndex, int channelIndex, String label) {
         this(new NotifyWindow(document, notifyId, driveIndex), channelIndex, label);
@@ -137,6 +141,7 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
         builtLength = length;
         pulled = source;
         read(source, start, length);
+        unedited = write(start, length);
     }
 
     /**
@@ -159,6 +164,13 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
             return; // the notify was deleted, the drive re-bound, or this is not our curve
         }
         ClipCurve built = write(builtStart, builtLength);
+        if (built.equals(unedited)) {
+            // Asked of every channel for every edit anywhere in the document. One whose keys are as they were writes
+            // nothing: written all the same, it would tell the document it changed — and a document that hears that
+            // in the middle of somebody else's edit takes the edit for stale and throws it away (a sequence's rows)
+            return;
+        }
+        unedited = built;
         pulled = built;
         owner.write(drive.withChannel(channelIndex, built));
     }

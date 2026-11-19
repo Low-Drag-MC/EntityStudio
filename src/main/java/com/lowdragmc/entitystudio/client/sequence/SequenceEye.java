@@ -21,6 +21,7 @@ import net.minecraft.client.player.Input;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -28,6 +29,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
@@ -313,7 +315,28 @@ public final class SequenceEye {
                     source.entity, beforeType != null ? beforeType : CameraType.FIRST_PERSON, partialTicks, dest);
             return true;
         }
-        return CameraComponent.standingView(source.tree, partialTicks, dest);
+        return CameraComponent.standingView(source.tree, partialTicks, dest)
+                || standing(source.tree, partialTicks, dest);
+    }
+
+    /**
+     * A tree with no camera on it (a prop a shot names), looked through all the same: from where it stands, the way it
+     * faces, with the player's own lens. Left with nothing to read, the marker would stand where it was made — the
+     * level's zero.
+     */
+    private static boolean standing(@Nullable PrefabInstance tree, float partialTicks, CameraView dest) {
+        if (tree == null || tree.isDestroyed()) {
+            return false;
+        }
+        Vec3 at = tree.root().levelPosition(partialTicks);
+        dest.position.set(at.x, at.y, at.z);
+        dest.pivot.set(dest.position);
+        // a body faces +Z and a lens looks down −Z
+        tree.root().levelRotation(partialTicks).rotateY((float) Math.PI, dest.rotation);
+        dest.fov = 0f;
+        dest.aspect = 0f;
+        dest.aperture = 0f;
+        return true;
     }
 
     /** Puts the marker where the view is, and takes its angles; false with nothing to read. */
@@ -441,24 +464,43 @@ public final class SequenceEye {
         }
     }
 
+    // ---- what Minecraft draws of the player over the picture, whoever is looked through ----
+    //
+    // The hands, the block aimed at, and what is over the player's own eyes (fire, water, the block their head is in)
+    // are drawn for the client's player in first person whatever the camera is on: none of it is of a view from
+    // somewhere else, through the marker or through a body a shot names.
+
+    /** Whether a shot has the view and it is not from the player's own eyes. */
+    private static boolean elsewhere() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return holder != null && minecraft.getCameraEntity() != minecraft.player;
+    }
+
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
-        if (throughEye()) {
+        if (elsewhere()) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public static void onRenderHighlight(RenderHighlightEvent.Block event) {
-        if (throughEye()) {
+        if (elsewhere()) {
             event.setCanceled(true);
         }
     }
 
-    /** Through the marker there is nothing to aim at, whether or not the rest of the HUD stays. */
+    @SubscribeEvent
+    public static void onRenderScreenEffect(RenderBlockScreenEffectEvent event) {
+        if (elsewhere()) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** From elsewhere there is nothing to aim at, whether or not the rest of the HUD stays. */
     @SubscribeEvent
     public static void onRenderGuiLayer(RenderGuiLayerEvent.Pre event) {
-        if (throughEye() && !hideHud && event.getName().equals(VanillaGuiLayers.CROSSHAIR)) {
+        if (elsewhere() && !hideHud && event.getName().equals(VanillaGuiLayers.CROSSHAIR)) {
             event.setCanceled(true);
         }
     }

@@ -26,8 +26,11 @@ import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -42,6 +45,7 @@ import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -72,6 +76,10 @@ public class SequenceScenario implements UIScenario {
     private static final String VICTIM = "es.sequence_victim";
 
     private static final String VICTIM_OFF_ITS_MARK = "es.sequence_victim_off_its_mark";
+    private static final String STOOD_AT = "es.sequence_stood_at";
+    private static final String TICKS_BEFORE = "es.sequence_ticks_before";
+    private static final String FINISHER_CAMERA = "es.sequence_finisher_camera";
+    private static final String FINISHER_LIGHT = "es.sequence_finisher_light";
 
     /** Half way through the blend in from the player's camera. */
     private static final float BLENDING_IN_AT = SequenceDemo.BLEND_IN / 2f;
@@ -156,7 +164,7 @@ public class SequenceScenario implements UIScenario {
                 .check("the bars part of the way in", ctx -> {
                     float full = CameraView.pictureHeight(FILM, ViewScreen.windowAspect());
                     ctx.log("picture height " + ViewScreen.pictureHeight() + ", in a shot " + full);
-                    return full >= 1f || ViewScreen.pictureHeight() < 1f && ViewScreen.pictureHeight() > full;
+                    return full < 1f && ViewScreen.pictureHeight() < 1f && ViewScreen.pictureHeight() > full;
                 }));
         s.screenshot("05_blending_in");
         EsUiTest.esCommand(s, "sequence seek " + HELD_AT);
@@ -170,12 +178,20 @@ public class SequenceScenario implements UIScenario {
                             return at.distanceTo(tree.placedPosition()) < 0.01;
                         })
                 .check("which is where the keys have it from the origin: beside the pair, at head height", ctx -> {
-                    // the demo's keys either side of this moment: (2.6, 1.6, 1) at 1.2 s, (1.6, 1.5, 1.4) at 1.5 s
+                    // between the demo's keys either side of this moment: (2.6, 1.6, 1) at 1.2 s, (1.6, 1.5, 1.4) at
+                    // 1.5 s — and not at either of them, which a tree held at the wrong moment would be
                     SequencePlayer playing = playing(ctx);
-                    Vec3 middle = playing.origin().toLevel(2.1f, 1.55f, 1.2f);
+                    Vector3f keyed = new Vector3f();
+                    for (SequenceTrack track :
+                            playing.sequence().binding(SequenceDemo.CAMERA).tracks()) {
+                        if (track instanceof TransformTrack transform) {
+                            transform.position().eval(HELD_AT, keyed);
+                        }
+                    }
+                    Vec3 mark = playing.origin().toLevel(keyed.x, keyed.y, keyed.z);
                     Vec3 at = cameraTree(ctx).placedPosition();
-                    ctx.log("tree at " + at + ", the keys around " + middle);
-                    return at.distanceTo(middle) < 1.0;
+                    ctx.log("tree at " + at + ", keyed at " + keyed + ": " + mark);
+                    return keyed.x > 1.7f && keyed.x < 2.5f && at.distanceTo(mark) < 0.01;
                 })
                 .check("⭐ looking the way its tree is turned, not the other way", ctx -> {
                     PrefabInstance tree = cameraTree(ctx);
@@ -236,14 +252,20 @@ public class SequenceScenario implements UIScenario {
                     ctx.log("intensity " + light.intensity + ", colour " + Integer.toHexString(light.color));
                     return light.isDrawn() && Math.abs(light.intensity - 6f) < 0.01f && light.color == 0xFFFFD9A0;
                 })
-                .check("the viewer's own body does not walk off meanwhile", ctx -> SequenceEye.isHeld())
                 .check("with the HUD taken away", ctx -> ViewScreen.isHudHidden())
                 .check("and nothing laid over it yet", ctx -> ViewOverlays.last()
                         .isNothing())
-                .check("with the lens the property track keys: pushed in", ctx -> {
+                .check("with the lens the property track keys: pushed in, as far as it is keyed by now", ctx -> {
                     CameraComponent lens = cameraTree(ctx).root().getComponentInChildren(CameraComponent.class);
-                    ctx.log("fov " + lens.fov);
-                    return lens.fov > 38f && lens.fov < 60f;
+                    float keyed = 0f;
+                    for (SequenceTrack track :
+                            playing(ctx).sequence().binding(SequenceDemo.CAMERA).tracks()) {
+                        if (track instanceof PropertyTrack property && "fieldOfView".equals(property.property())) {
+                            keyed = property.curve().eval(HELD_AT, 0f);
+                        }
+                    }
+                    ctx.log("fov " + lens.fov + ", keyed " + keyed);
+                    return keyed > 38f && keyed < 60f && Math.abs(lens.fov - keyed) < 0.05f;
                 })
                 .check(
                         "from somewhere the player is not",
@@ -255,6 +277,25 @@ public class SequenceScenario implements UIScenario {
                                                 .distanceTo(ctx.mc().player.position())
                                         > 1.0));
         s.screenshot("10_sequence_camera_before_the_blow");
+        // a cutscene is not to be walked out of: the key that walks does nothing while a shot has the view
+        s.step("the player holds the key that walks", ctx -> {
+            ctx.put(STOOD_AT, ctx.mc().player.position());
+            ctx.put(TICKS_BEFORE, ctx.mc().player.tickCount);
+            ctx.mc().options.keyUp.setDown(true);
+        });
+        s.timeoutMs(20_000)
+                .waitUntil("for a while", ctx -> ctx.mc().player.tickCount >= ctx.<Integer>get(TICKS_BEFORE) + 10);
+        s.group(
+                "the viewer's own body does not walk off meanwhile",
+                g -> g.check("⭐ the key is down and walks them nowhere", ctx -> {
+                    Vec3 stood = ctx.get(STOOD_AT);
+                    ctx.log("walking " + ctx.mc().player.input.forwardImpulse + ", moved "
+                            + ctx.mc().player.position().distanceTo(stood));
+                    return ctx.mc().options.keyUp.isDown()
+                            && ctx.mc().player.input.forwardImpulse == 0f
+                            && ctx.mc().player.position().distanceTo(stood) < 1e-3;
+                }));
+        s.step("and lets go of it", ctx -> ctx.mc().options.keyUp.setDown(false));
         s.step("remember the camera and the victim, to see what becomes of them", ctx -> {
             ctx.put(CAMERA_TREE, cameraTree(ctx));
             Villager victim = villager(ctx);
@@ -312,6 +353,25 @@ public class SequenceScenario implements UIScenario {
                         "⭐ and the kill it said was heard: the victim is dead",
                         ctx -> ctx.get(VICTIM) instanceof Villager victim && !victim.isAlive()));
         s.screenshot("20_view_given_back");
+        // and the key that walked them nowhere walks them now: or holding it through the shot said nothing
+        s.step("the key that walks, held again", ctx -> {
+            ctx.put(STOOD_AT, ctx.mc().player.position());
+            ctx.mc().options.keyUp.setDown(true);
+        });
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "⭐ walks the player once the view is theirs", ctx -> ctx.mc().player.input.forwardImpulse > 0f);
+        s.step("and is let go of", ctx -> ctx.mc().options.keyUp.setDown(false));
+        s.server("the player put back where they stood, for what comes next", sc -> {
+            Vec3 stood = sc.get(STOOD_AT);
+            sc.player().teleportTo(stood.x, stood.y, stood.z);
+        });
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "there",
+                        // standing: a body on the ground is always falling a little
+                        ctx -> ctx.mc().player.position().distanceTo(ctx.<Vec3>get(STOOD_AT)) < 0.05
+                                && ctx.mc().player.getDeltaMovement().horizontalDistanceSqr() < 1e-6);
 
         // a camera move laid over the player's own camera: nothing takes the view
         EsUiTest.esCommand(s, "sequence clip");
@@ -548,6 +608,9 @@ public class SequenceScenario implements UIScenario {
             }
             return false;
         });
+        s.step(
+                "the player looking from behind, as one may be when a finisher takes their view",
+                ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         // as the server does for a player's swing that lands
         s.server("the player hits it", sc -> {
             Integer id = sc.get(DUMMY_ID);
@@ -567,8 +630,38 @@ public class SequenceScenario implements UIScenario {
                         "⭐ and the player looks through the sequence's own camera",
                         ctx -> SequenceEye.isHeld() && throughMarker(ctx));
         s.settleMs(400).screenshot("60_finisher_played_by_a_script");
+        s.step("remember its camera and its light, to see what becomes of them", ctx -> {
+            ctx.put(FINISHER_CAMERA, cameraTree(ctx));
+            SequenceTarget light = playing(ctx).target(SequenceDemo.LIGHT);
+            ctx.put(
+                    FINISHER_LIGHT,
+                    light == null || light.local() == null
+                            ? null
+                            : light.local().root().getComponentInChildren(LightComponent.class));
+        });
         EsUiTest.esCommand(s, "sequence stop");
-        s.timeoutMs(20_000).waitUntil("the finisher is over here too", ctx -> playing(ctx) == null);
+        s.timeoutMs(20_000)
+                .waitUntil("the finisher is over here too", ctx -> playing(ctx) == null)
+                .settleMs(300);
+        s.group("stopped part of the way through, everything of it on this client is undone", g -> g.check(
+                        "nothing holds the view", ctx -> !SequenceEye.isHeld())
+                .check("looked through the player", ctx -> ctx.mc().getCameraEntity() == ctx.mc().player)
+                .check(
+                        "⭐ from behind, as they were looking when it took the view",
+                        ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK)
+                .check("the HUD is back", ctx -> !ViewScreen.isHudHidden())
+                .check("the bars are gone", ctx -> ViewScreen.pictureHeight() >= 1f)
+                .check("the picture is sharp", ctx -> DepthOfField.drawnScale() == 0f)
+                .check("nothing is laid over the view", ctx -> ViewOverlays.last()
+                        .isNothing())
+                .check("the player's body is their own", ctx -> !Sequences.holds(ctx.mc().player))
+                .check(
+                        "⭐ its camera is gone from the level",
+                        ctx -> ctx.get(FINISHER_CAMERA) instanceof PrefabInstance tree && tree.isDestroyed())
+                .check(
+                        "⭐ and its light is no longer drawn",
+                        ctx -> ctx.get(FINISHER_LIGHT) instanceof LightComponent light && !light.isDrawn()));
+        s.step("in first person again", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
         s.server("and the dummy is taken away", sc -> {
             Integer id = sc.get(DUMMY_ID);
             if (sc.level().getEntity(id) instanceof StudioLivingEntity dummy) {
@@ -702,10 +795,15 @@ public class SequenceScenario implements UIScenario {
         return tree;
     }
 
+    /** The demo's victim: the one the playback names, or before it names any the one villager there is. */
     @Nullable
     private static Villager villager(TestContext ctx) {
         if (ctx.mc().level == null) {
             return null;
+        }
+        SequencePlayer playing = playing(ctx);
+        if (playing != null && playing.entity(SequenceDemo.VICTIM) instanceof Villager victim) {
+            return victim;
         }
         for (var entity : ctx.mc().level.entitiesForRendering()) {
             if (entity instanceof Villager villager) {

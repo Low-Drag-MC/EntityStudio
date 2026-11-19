@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.sequence.track;
 
+import com.lowdragmc.entitystudio.runtime.sequence.Begun;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackType;
@@ -79,7 +80,26 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
         return new EventTrack(keys, tag.getBoolean("cosmetic"));
     }
 
-    private record Runtime(EventTrack track, TrackContext context) implements TrackRuntime {
+    private static final class Runtime implements TrackRuntime {
+
+        private final EventTrack track;
+        private final TrackContext context;
+
+        /**
+         * By a mark of its own and not by where the last evaluation was: a client put back in step with its server
+         * would say again what it steps back over, and never say what it steps forward over.
+         */
+        private final Begun begun = new Begun();
+
+        private Runtime(EventTrack track, TrackContext context) {
+            this.track = track;
+            this.context = context;
+        }
+
+        @Override
+        public void sought(float time) {
+            begun.sought(time);
+        }
 
         @Nullable
         static TrackRuntime start(EventTrack track, TrackContext context) {
@@ -99,6 +119,7 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
         @Override
         public void evaluate(float time, float previous, boolean played) {
             if (!played) {
+                begun.arrivedAt(time);
                 return;
             }
             for (Key key : track.keys) {
@@ -109,11 +130,12 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
                     // a listener stopped the playback: what came after in the same step is not said
                     break;
                 }
-                if (key.time > previous) {
+                if (begun.reaches(key.time, time)) {
                     // a copy: the key's own is the asset's, shared by every playback and, in single player, both sides
                     context.fire(key.name, key.payload.copy());
                 }
             }
+            begun.playedTo(time);
         }
     }
 }

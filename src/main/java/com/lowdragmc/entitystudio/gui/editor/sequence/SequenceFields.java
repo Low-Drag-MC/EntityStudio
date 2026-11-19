@@ -489,13 +489,15 @@ final class SequenceFields {
         return Math.max(field.min(), Math.min(field.max(), value));
     }
 
-    private static String slotName(SequenceDocument document, String id) {
+    /** The name of the object {@code id} names; said as missing for one the sequence no longer has (taken out since). */
+    static String slotName(SequenceDocument document, String id) {
         for (Slot slot : document.slots()) {
             if (slot.id.toString().equals(id)) {
                 return slot.name;
             }
         }
-        return Component.translatable("es.sequence.slot.none").getString();
+        return Component.translatable(id.isEmpty() ? "es.sequence.slot.none" : "es.sequence.slot.missing")
+                .getString();
     }
 
     /** One field changed, as one edit; nothing at all for a value it already had. */
