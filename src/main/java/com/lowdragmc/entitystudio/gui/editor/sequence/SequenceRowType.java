@@ -26,7 +26,11 @@ public abstract class SequenceRowType {
         /** One of the sequence's slots, by its id. */
         SLOT,
         /** One of {@link Field#choices}. */
-        CHOICE
+        CHOICE,
+        /** A Photon effect, picked from the ones there are. */
+        FX,
+        /** A Photon post-processing effect, picked from the ones there are. */
+        POST_EFFECT
     }
 
     /**
@@ -62,6 +66,14 @@ public abstract class SequenceRowType {
 
         public static Field choice(String key, String initial, List<String> choices) {
             return new Field(key, FieldKind.CHOICE, initial, 0f, 0f, choices);
+        }
+
+        public static Field fx(String key) {
+            return new Field(key, FieldKind.FX, "", 0f, 0f, List.of());
+        }
+
+        public static Field postEffect(String key, String initial) {
+            return new Field(key, FieldKind.POST_EFFECT, initial, 0f, 0f, List.of());
         }
 
         public String labelKey() {
@@ -125,6 +137,14 @@ public abstract class SequenceRowType {
     /** How long a new window is, in seconds. */
     public float newDuration() {
         return 1f;
+    }
+
+    /**
+     * The shortest a window's length may be set to. Zero where a window with no length means something of its own (an
+     * effect begun and left to itself): such a point shows as a key, and is given a length again from Details.
+     */
+    public float minDuration() {
+        return 0.05f;
     }
 
     /** Whether its settings may be changed and it may be removed: not a track nothing here understands. */

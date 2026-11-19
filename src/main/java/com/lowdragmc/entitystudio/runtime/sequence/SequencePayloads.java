@@ -45,6 +45,7 @@ public final class SequencePayloads {
             boolean paused,
             boolean viewer,
             float approach,
+            int seeks,
             List<Bound> bindings)
             implements CustomPacketPayload {
 
@@ -65,6 +66,7 @@ public final class SequencePayloads {
             buffer.writeBoolean(start.paused);
             buffer.writeBoolean(start.viewer);
             buffer.writeFloat(start.approach);
+            buffer.writeVarInt(start.seeks);
             buffer.writeVarInt(start.bindings.size());
             for (Bound bound : start.bindings) {
                 buffer.writeUUID(bound.binding);
@@ -83,12 +85,13 @@ public final class SequencePayloads {
             boolean paused = buffer.readBoolean();
             boolean viewer = buffer.readBoolean();
             float approach = buffer.readFloat();
+            int seeks = buffer.readVarInt();
             int count = buffer.readVarInt();
             List<Bound> bindings = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
                 bindings.add(new Bound(buffer.readUUID(), buffer.readVarInt()));
             }
-            return new Start(id, ref, inline, origin, rotation, time, rate, paused, viewer, approach, bindings);
+            return new Start(id, ref, inline, origin, rotation, time, rate, paused, viewer, approach, seeks, bindings);
         }
 
         @Override
@@ -98,7 +101,7 @@ public final class SequencePayloads {
     }
 
     /** Where the server's playback is now: sent when it was paused, resumed, moved or changed speed. */
-    public record State(int id, float time, float rate, boolean paused) implements CustomPacketPayload {
+    public record State(int id, float time, float rate, boolean paused, int seeks) implements CustomPacketPayload {
 
         public static final Type<State> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sequence_state"));
@@ -109,8 +112,14 @@ public final class SequencePayloads {
                     buffer.writeFloat(state.time);
                     buffer.writeFloat(state.rate);
                     buffer.writeBoolean(state.paused);
+                    buffer.writeVarInt(state.seeks);
                 },
-                buffer -> new State(buffer.readVarInt(), buffer.readFloat(), buffer.readFloat(), buffer.readBoolean()));
+                buffer -> new State(
+                        buffer.readVarInt(),
+                        buffer.readFloat(),
+                        buffer.readFloat(),
+                        buffer.readBoolean(),
+                        buffer.readVarInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

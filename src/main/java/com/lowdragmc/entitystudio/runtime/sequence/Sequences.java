@@ -316,6 +316,7 @@ public final class Sequences {
                             player.status() == SequencePlayer.Status.PAUSED,
                             player.viewers().contains(each.getUUID()),
                             player.approach(),
+                            player.seeks(),
                             bound));
         }
     }
@@ -326,7 +327,11 @@ public final class Sequences {
             return;
         }
         SequencePayloads.State state = new SequencePayloads.State(
-                player.id(), player.time(), player.rate(), player.status() == SequencePlayer.Status.PAUSED);
+                player.id(),
+                player.time(),
+                player.rate(),
+                player.status() == SequencePlayer.Status.PAUSED,
+                player.seeks());
         for (ServerPlayer each : told(player)) {
             ESPackets.sendTo(each, state);
         }
@@ -397,13 +402,14 @@ public final class Sequences {
         }
         player.approach(start.approach());
         add(player);
+        player.seeks(start.seeks());
         player.begin(start.time(), start.rate(), start.paused(), clientClock.getAsDouble());
     }
 
     static void receive(Level level, SequencePayloads.State state) {
         SequencePlayer player = byId(level, state.id());
         if (player != null) {
-            player.sync(state.time(), state.rate(), state.paused(), clientClock.getAsDouble());
+            player.sync(state.time(), state.rate(), state.paused(), state.seeks(), clientClock.getAsDouble());
         }
     }
 

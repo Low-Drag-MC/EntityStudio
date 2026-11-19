@@ -98,7 +98,8 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
 
     @Override
     protected void resizePoint(TimelineDocument document, Point point, float duration) {
-        float to = Math.max(minDuration(), duration);
+        Row row = rowOf((SequenceDocument) document, point);
+        float to = Math.max(row == null ? minDuration() : row.type.minDuration(), duration);
         if (to != point.duration) {
             point.duration = to;
             ((SequenceDocument) document).touch();
@@ -181,7 +182,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                             ctx, "es.sequence.edit.resize", () -> resizePoint(document, point, value.floatValue())),
                     point.duration,
                     true);
-            length.setRange(minDuration(), Float.MAX_VALUE);
+            length.setRange(row.type.minDuration(), Float.MAX_VALUE);
             length.setWheel(0.05f);
             group.addConfigurator(length);
         }
@@ -282,7 +283,13 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         // kind of row brings its time and nothing else
         // a stretch keeps a length whatever was copied: a key pasted onto a row of shots is a shot
         float copied = extra.getFloat("duration");
-        point.duration = point.duration > 0f ? Math.max(minDuration(), copied > 0f ? copied : point.duration) : 0f;
+        Row onto = point.owner;
+        if (onto != null && onto.type.windows() && onto.type.minDuration() <= 0f && extra.contains("duration")) {
+            // a row where no length means something: a burst copied is a burst
+            point.duration = Math.max(0f, copied);
+        } else {
+            point.duration = point.duration > 0f ? Math.max(minDuration(), copied > 0f ? copied : point.duration) : 0f;
+        }
         CompoundTag values = extra.getCompound("values");
         for (String key : List.copyOf(point.values.keySet())) {
             if (!values.contains(key)) {

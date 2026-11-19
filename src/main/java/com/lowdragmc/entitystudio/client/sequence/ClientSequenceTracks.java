@@ -1,7 +1,12 @@
 package com.lowdragmc.entitystudio.client.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.fx.FxAnchor;
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.fx.FxSpawns;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -9,14 +14,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackContext;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackRuntime;
-import com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.EntityBoundSoundInstance;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -28,11 +36,13 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
  * The tracks of a sequence that are seen and heard and nothing else, played on a client: post-processing effects
- * (through Photon), and the effects and sounds keyed at moments ({@link CueTrack}).
+ * (through Photon), Photon effects on its bodies ({@link FxTrack}), and sounds ({@link SoundTrack}).
  */
 final class ClientSequenceTracks {
 
@@ -40,7 +50,8 @@ final class ClientSequenceTracks {
 
     static void install() {
         PostEffectTrack.TYPE.playedOnClientBy(PostEffect::start);
-        CueTrack.TYPE.playedOnClientBy(Cues::start);
+        FxTrack.TYPE.playedOnClientBy(Effects::start);
+        SoundTrack.TYPE.playedOnClientBy(Sounds::start);
     }
 
     /** A post effect asked of Photon again every frame it shows, with its numbers as they are then. */
@@ -85,147 +96,316 @@ final class ClientSequenceTracks {
         }
     }
 
-    /** Effects and sounds begun as the sequence plays through their moments. */
-    private static final class Cues implements TrackRuntime {
+    /**
+     * What a played-through moment is measured from, for the tracks whose keys begin something once: up to where
+     * their keys have been begun.
+     *
+     * <p>Not simply "where the last evaluation was": a client put back in step with its server is moved a fraction of a
+     * second either way, and that is neither a seek nor playing — the moments it steps back over have been played, and
+     * the ones it steps forward over have not. Only a seek ({@link TrackRuntime#sought}) moves the mark.
+     */
+    private static final class Begun {
 
-        private final CueTrack track;
+        private float upTo = -1f;
+        private boolean anywhere;
+
+        /** The sequence was sent to {@code time} by a seek. */
+        void sought(float time) {
+            anywhere = true;
+            // sent to the top: its first moment is still to come
+            upTo = time <= 0f ? -1f : time;
+        }
+
+        /** The sequence is at {@code time} without having played there: where a playback joined part-way begins. */
+        void arrivedAt(float time) {
+            if (!anywhere) {
+                sought(time);
+            }
+        }
+
+        /** Whether a moment at {@code at} is played through as the sequence plays on to {@code time}. */
+        boolean reaches(float at, float time) {
+            return at > upTo && at <= time;
+        }
+
+        void playedTo(float time) {
+            anywhere = true;
+            upTo = Math.max(upTo, time);
+        }
+    }
+
+    /** The object of a body that effects and sounds are hung from; null for a body with no prefab on it. */
+    @Nullable
+    private static ESObject rootOf(@Nullable SequenceTarget target) {
+        if (target == null) {
+            return null;
+        }
+        PrefabInstance local = target.local();
+        if (local != null) {
+            return local.isDestroyed() ? null : local.root();
+        }
+        Entity entity = target.entity();
+        ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            return null;
+        }
+        List<PrefabInstance> trees = runtime.all();
+        return trees.isEmpty() ? null : trees.get(0).root();
+    }
+
+    /** An entity itself as what an effect hangs from: where a prefab on it would stand, turned as one would be. */
+    private record EntityAnchor(Entity entity) implements FxAnchor {
+
+        @Override
+        public boolean world(Matrix4f dest, float partialTicks) {
+            Vec3 at = entity.getPosition(partialTicks);
+            dest.translation((float) at.x, (float) at.y, (float) at.z);
+            dest.rotate(IESEntity.of(entity).esOrientation(partialTicks, new Quaternionf()));
+            dest.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
+            return true;
+        }
+
+        @Override
+        public boolean alive() {
+            return !entity.isRemoved();
+        }
+    }
+
+    /** Photon effects on a body: there for their sections' lengths, or begun as bursts. */
+    private static final class Effects implements TrackRuntime {
+
+        private final FxTrack track;
         private final TrackContext context;
-        private final List<FxHandle> effects = new ArrayList<>();
+        private final Begun begun = new Begun();
 
-        private Cues(CueTrack track, TrackContext context) {
+        /** The effect of each section the sequence is inside, for as long as it is. */
+        private final Map<FxTrack.Section, FxHandle> open = new IdentityHashMap<>();
+
+        /** The sections the sequence is inside whose effect could not be begun. */
+        private final Set<FxTrack.Section> failed = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /** Bursts still living out their time. */
+        private final Map<FxHandle, FxTrack.Section> bursts = new IdentityHashMap<>();
+
+        private boolean paused;
+
+        @Override
+        public void sought(float time) {
+            begun.sought(time);
+        }
+
+        private Effects(FxTrack track, TrackContext context) {
             this.track = track;
             this.context = context;
         }
 
         @Nullable
-        static TrackRuntime start(CueTrack track, TrackContext context) {
-            // what belongs to the sequence itself (music) is the viewers'; what is at a body, everyone's who sees it
-            boolean heard = context.binding() != null || context.isViewer();
-            return heard && !track.cues().isEmpty() ? new Cues(track, context) : null;
+        static TrackRuntime start(FxTrack track, TrackContext context) {
+            return context.binding() != null && !track.sections().isEmpty() ? new Effects(track, context) : null;
         }
 
         @Override
         public void evaluate(float time, float previous, boolean played) {
             if (!played) {
-                // Gone to, not played to. A seek starts nothing it passes over, and what it goes back before is to
-                // be played again; but a client put back in step with its server is moved by a fraction of a second
-                // either way, and that is neither — the cues it steps back over have been played, and the ones it
-                // steps forward over have not.
-                if (Math.abs(time - begun) > SEEK) {
-                    // sent to the top, or held there before anything was played: its first moment is still to come
-                    begun = time <= 0f ? -1f : time;
+                begun.arrivedAt(time);
+            }
+            for (FxTrack.Section section : track.sections()) {
+                if (section.isBurst()) {
+                    if (played && begun.reaches(section.start(), time)) {
+                        FxHandle handle = spawn(section);
+                        if (handle != null) {
+                            bursts.put(handle, section);
+                        }
+                    }
+                    continue;
                 }
-                return;
-            }
-            for (CueTrack.Cue cue : track.cues()) {
-                // after the last one begun, up to where it is: a moment is played once, as an event is said once
-                if (cue.time() > begun && cue.time() <= time) {
-                    begin(cue);
+                // a section with a length is there while the sequence is in it, however it got there: one held or
+                // dragged to shows what is in it
+                boolean inside = section.covers(time);
+                if (inside && !open.containsKey(section) && !failed.contains(section)) {
+                    FxHandle handle = spawn(section);
+                    if (handle != null) {
+                        open.put(section, handle);
+                    } else if (FxPickers.fxOf(section.fx()) == null) {
+                        // an effect there is none of is asked for once each time the section is come into, not
+                        // every frame. A body not here yet is another matter: asked for again until it is
+                        failed.add(section);
+                    }
+                } else if (!inside) {
+                    failed.remove(section);
+                    FxHandle handle = open.remove(section);
+                    if (handle != null && handle.isAlive()) {
+                        // jumped out of: gone at once. Played out of: as the section says
+                        handle.stop(!played || section.destroyAtEnd());
+                    }
                 }
             }
-            begun = Math.max(begun, time);
-        }
-
-        /** How far a jump must go to be a seek rather than a client being put back in step with its server. */
-        private static final float SEEK = 0.5f;
-
-        /** Up to where its cues have been begun; before the first moment until something is played. */
-        private float begun = -1f;
-
-        private void begin(CueTrack.Cue cue) {
-            SequenceTarget target = context.target();
-            if (cue.kind() == CueTrack.Kind.SOUND) {
-                sound(cue, target);
-            } else if (target != null) {
-                effect(cue, target);
+            if (played) {
+                begun.playedTo(time);
             }
-        }
-
-        private void effect(CueTrack.Cue cue, SequenceTarget target) {
-            ESObject root = root(target);
-            if (root == null) {
-                // a body with no prefab on it has nothing for an effect to hang from
-                return;
-            }
-            ESObject named = cue.at().isEmpty() ? null : root.findByPath(cue.at());
-            // not an object of the tree: a bone of the body, then
-            String bone = named == null ? cue.at() : "";
-            FxHandle handle = FxPlaybacks.spawn(
-                    cue.what(),
-                    named != null ? named : root,
-                    bone,
-                    new Vector3f(),
-                    new Vector3f(),
-                    new Vector3f(cue.scale()),
-                    cue.attached(),
-                    "");
-            if (handle != null) {
-                effects.add(handle);
-            }
+            bursts.keySet().removeIf(handle -> !handle.isAlive());
         }
 
         @Nullable
-        private static ESObject root(SequenceTarget target) {
-            PrefabInstance local = target.local();
-            if (local != null) {
-                return local.isDestroyed() ? null : local.root();
-            }
-            Entity entity = target.entity();
-            ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
-            if (runtime == null) {
+        private FxHandle spawn(FxTrack.Section section) {
+            if (section.fx().isEmpty()) {
                 return null;
             }
-            List<PrefabInstance> trees = runtime.all();
-            return trees.isEmpty() ? null : trees.get(0).root();
+            ESObject root = rootOf(context.target());
+            if (root == null) {
+                return spawnOnBare(section);
+            }
+            ESObject named = section.at().isEmpty() ? null : root.findByPath(section.at());
+            // not an object of the tree: a bone of the body, then
+            String bone = named == null ? section.at() : "";
+            FxHandle handle = FxPlaybacks.spawn(
+                    section.fx(),
+                    named != null ? named : root,
+                    bone,
+                    new Vector3f(section.offset()),
+                    new Vector3f(section.rotation()),
+                    new Vector3f(section.scale()),
+                    section.attached(),
+                    "");
+            if (handle != null) {
+                handle.setPlayRate(paused ? 0f : section.playRate());
+            }
+            return handle;
         }
 
-        private void sound(CueTrack.Cue cue, @Nullable SequenceTarget target) {
-            ResourceLocation id = ResourceLocation.tryParse(cue.what());
+        /** On a body with no prefab on it — a villager, a player as the game draws them: at its feet, turned as it is. */
+        @Nullable
+        private FxHandle spawnOnBare(FxTrack.Section section) {
+            SequenceTarget target = context.target();
+            Entity entity = target == null ? null : target.entity();
+            if (entity == null || !entity.level().isClientSide()) {
+                return null;
+            }
+            FxHandle handle = FxSpawns.spawn(
+                    entity.level(),
+                    section.fx(),
+                    new EntityAnchor(entity),
+                    section.attached(),
+                    new Vector3f(section.offset()),
+                    new Vector3f(section.rotation()),
+                    new Vector3f(section.scale()),
+                    new PhotonFxSource.Script(""),
+                    null);
+            if (handle != null) {
+                handle.setPlayRate(paused ? 0f : section.playRate());
+            }
+            return handle;
+        }
+
+        /** Held with the sequence: an effect is on a clock of its own, and would run on while everything else stood. */
+        @Override
+        public void paused(boolean paused) {
+            this.paused = paused;
+            open.forEach((section, handle) -> handle.setPlayRate(paused ? 0f : section.playRate()));
+            bursts.forEach((handle, section) -> handle.setPlayRate(paused ? 0f : section.playRate()));
+        }
+
+        /**
+         * The sections' effects end as their sections say, and bursts stop giving out and die away: one that loops
+         * would otherwise outlive the sequence for good. Set going again first — an effect stopped while it stands
+         * still never dies away.
+         */
+        @Override
+        public void finish() {
+            open.forEach((section, handle) -> {
+                if (handle.isAlive()) {
+                    handle.setPlayRate(section.playRate());
+                    handle.stop(section.destroyAtEnd());
+                }
+            });
+            bursts.forEach((handle, section) -> {
+                if (handle.isAlive()) {
+                    handle.setPlayRate(section.playRate());
+                    handle.stop(false);
+                }
+            });
+            open.clear();
+            bursts.clear();
+        }
+    }
+
+    /** Sounds begun as the sequence plays through their moments. */
+    private static final class Sounds implements TrackRuntime {
+
+        private final SoundTrack track;
+        private final TrackContext context;
+        private final Begun begun = new Begun();
+
+        private Sounds(SoundTrack track, TrackContext context) {
+            this.track = track;
+            this.context = context;
+        }
+
+        @Override
+        public void sought(float time) {
+            begun.sought(time);
+        }
+
+        @Nullable
+        static TrackRuntime start(SoundTrack track, TrackContext context) {
+            // what belongs to the sequence itself (music) is the viewers'; what is at a body, everyone's who hears it
+            boolean heard = context.binding() != null || context.isViewer();
+            return heard && !track.keys().isEmpty() ? new Sounds(track, context) : null;
+        }
+
+        @Override
+        public void evaluate(float time, float previous, boolean played) {
+            if (!played) {
+                begun.arrivedAt(time);
+                return;
+            }
+            for (SoundTrack.Key key : track.keys()) {
+                if (begun.reaches(key.time(), time)) {
+                    play(key);
+                }
+            }
+            begun.playedTo(time);
+        }
+
+        private void play(SoundTrack.Key key) {
+            ResourceLocation id = ResourceLocation.tryParse(key.sound());
             Minecraft minecraft = Minecraft.getInstance();
             if (id == null || minecraft.level == null) {
                 return;
             }
             SoundEvent sound = SoundEvent.createVariableRangeEvent(id);
-            SoundInstance playing;
+            SequenceTarget target = context.target();
             Entity entity = target == null ? null : target.entity();
-            if (target == null) {
+            SoundInstance playing;
+            if (context.binding() == null) {
                 // the sequence's own: from nowhere, as music is
-                playing = SimpleSoundInstance.forUI(sound, cue.pitch(), cue.scale());
-            } else if (entity != null && cue.attached()) {
+                playing = SimpleSoundInstance.forUI(sound, key.pitch(), key.volume());
+            } else if (target == null) {
+                return;
+            } else if (entity != null && key.attached()) {
                 playing = new EntityBoundSoundInstance(
                         sound,
                         SoundSource.NEUTRAL,
-                        cue.scale(),
-                        cue.pitch(),
+                        key.volume(),
+                        key.pitch(),
                         entity,
                         minecraft.level.random.nextLong());
             } else {
-                Vec3 at = target.point(cue.at(), context.partialTicks());
+                Vec3 at = target.point(key.at(), context.partialTicks());
                 if (at == null) {
                     return;
                 }
                 playing = new SimpleSoundInstance(
                         sound,
                         SoundSource.NEUTRAL,
-                        cue.scale(),
-                        cue.pitch(),
+                        key.volume(),
+                        key.pitch(),
                         RandomSource.create(minecraft.level.random.nextLong()),
                         at.x,
                         at.y,
                         at.z);
             }
             minecraft.getSoundManager().play(playing);
-        }
-
-        /** Effects still going are let drain rather than cut; sounds ring out. */
-        @Override
-        public void finish() {
-            for (FxHandle handle : effects) {
-                if (handle.isAlive()) {
-                    handle.stop(false);
-                }
-            }
-            effects.clear();
         }
     }
 }

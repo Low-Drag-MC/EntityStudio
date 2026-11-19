@@ -3,14 +3,15 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
-import com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -188,7 +189,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
 
         /** A sound the viewers hear at a moment, from no direction: music, a sting. */
         public Builder sound(float time, String sound) {
-            tracks.cue(CueTrack.Cue.sound(time, sound));
+            tracks.sound(SoundTrack.Key.of(time, sound));
             return this;
         }
 
@@ -305,21 +306,36 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /** A Photon effect begun on it at a moment, following it. */
+        /** A burst of a Photon effect on it at a moment, following it and left to live out its own time. */
         public BindingBuilder fx(float time, String fx) {
-            tracks.cue(CueTrack.Cue.fx(time, fx));
+            tracks.fx(FxTrack.Section.burst(time, fx));
+            return this;
+        }
+
+        /** A Photon effect on it from {@code start} for {@code duration} seconds, ended when that is over. */
+        public BindingBuilder fx(float start, float duration, String fx) {
+            tracks.fx(FxTrack.Section.of(start, duration, fx));
+            return this;
+        }
+
+        /**
+         * An effect with everything about it said:
+         * {@code FxTrack.Section.of(1f, 0.5f, "mymod:trail").at("hand").offset(0, 0.2f, 0).scale(2)}.
+         */
+        public BindingBuilder fx(FxTrack.Section section) {
+            tracks.fx(section);
             return this;
         }
 
         /** A sound from where it is, at a moment. */
         public BindingBuilder sound(float time, String sound) {
-            tracks.cue(CueTrack.Cue.sound(time, sound));
+            tracks.sound(SoundTrack.Key.of(time, sound));
             return this;
         }
 
-        /** An effect or a sound with everything about it said ({@code CueTrack.Cue.fx(…).at("hand").scale(2)}). */
-        public BindingBuilder cue(CueTrack.Cue cue) {
-            tracks.cue(cue);
+        /** A sound with everything about it said ({@code SoundTrack.Key.of(1f, "mymod:thud").volume(2).pitch(0.8f)}). */
+        public BindingBuilder sound(SoundTrack.Key key) {
+            tracks.sound(key);
             return this;
         }
 
@@ -341,12 +357,16 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
     }
 
-    /** Tracks in the order they were added, with the events said one at a time gathered into one track. */
+    /**
+     * Tracks in the order they were added, with what is said one at a time — events, effects, sounds — gathered into
+     * one track of each.
+     */
     private static final class TrackList {
 
         private final List<SequenceTrack> tracks = new ArrayList<>();
         private final List<EventTrack.Key> events = new ArrayList<>();
-        private final List<CueTrack.Cue> cues = new ArrayList<>();
+        private final List<FxTrack.Section> effects = new ArrayList<>();
+        private final List<SoundTrack.Key> sounds = new ArrayList<>();
 
         void add(SequenceTrack track) {
             tracks.add(track);
@@ -356,8 +376,12 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             events.add(new EventTrack.Key(time, name, payload == null ? new CompoundTag() : payload));
         }
 
-        void cue(CueTrack.Cue cue) {
-            cues.add(cue);
+        void fx(FxTrack.Section section) {
+            effects.add(section);
+        }
+
+        void sound(SoundTrack.Key key) {
+            sounds.add(key);
         }
 
         List<SequenceTrack> build() {
@@ -365,8 +389,11 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             if (!events.isEmpty()) {
                 all.add(new EventTrack(events, false));
             }
-            if (!cues.isEmpty()) {
-                all.add(new CueTrack(cues));
+            if (!effects.isEmpty()) {
+                all.add(new FxTrack(effects));
+            }
+            if (!sounds.isEmpty()) {
+                all.add(new SoundTrack(sounds));
             }
             return all;
         }

@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.camera.DepthOfField;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
+import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
@@ -10,18 +12,24 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.postfx.PhotonPostFX;
+import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
 import java.util.List;
 import net.minecraft.client.Camera;
+import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.npc.Villager;
@@ -327,12 +335,134 @@ public class SequenceScenario implements UIScenario {
                 .waitUntil("and nothing is laid over the view", ctx -> ViewOverlays.last()
                         .isNothing());
 
+        effects(s);
+        throughPhoton(s);
+
         // and a shake asked for by itself
         EsUiTest.esCommand(s, "shake 2");
         s.timeoutMs(10_000)
                 .waitUntil("⭐ a shake a server asks for reaches this client's view", ctx -> !ViewOverlays.last()
                         .isNothing())
                 .waitUntil("and dies away", ctx -> ViewOverlays.last().isNothing());
+    }
+
+    private static final String LAMP = "lamp";
+
+    /** How far above the lamp the stretch's effect is put, which is what tells it from the burst's. */
+    private static final float STRETCH_ABOVE = 3f;
+
+    /** Photon effects on a slot: a burst begun by playing through its moment, a stretch there while the time is in it. */
+    private static void effects(ScenarioBuilder s) {
+        s.server("play a sequence with a burst at 1 s and an effect from 2 s to 3 s on a lamp", sc -> {
+            Sequence sequence = Sequence.builder()
+                    .duration(4f)
+                    .light(LAMP, lamp -> lamp.transform(keys -> keys.at(0f, 0f, 1f, 3f))
+                            .fx(1f, SequenceDemo.HIT_EFFECT)
+                            .fx(FxTrack.Section.of(2f, 1f, SequenceDemo.HIT_EFFECT)
+                                    .offset(0f, STRETCH_ABOVE, 0f)
+                                    .destroyedAtEnd()))
+                    .build();
+            Sequences.play(sc.player().serverLevel(), sequence)
+                    .origin(sc.player())
+                    .viewers(sc.player())
+                    // held from the start: played, it could be past the burst before the first check looks
+                    .paused()
+                    .start();
+        });
+        s.timeoutMs(20_000).waitUntil("this client is told of it", ctx -> playing(ctx) != null);
+        EsUiTest.esCommand(s, "sequence seek 0.4");
+        held(s, 0.4f);
+        s.check("nothing on the lamp before the burst's moment", ctx -> effectsOn(ctx)
+                .isEmpty());
+        EsUiTest.esCommand(s, "sequence resume");
+        s.timeoutMs(20_000).waitUntil("⭐ playing through its moment begins the burst, at the lamp", ctx -> {
+            SequencePlayer playing = playing(ctx);
+            return playing != null && playing.time() < 2f && !effectsOn(ctx).isEmpty() && !stretchShown(ctx);
+        });
+        EsUiTest.esCommand(s, "sequence pause");
+        EsUiTest.esCommand(s, "sequence seek 2.5");
+        held(s, 2.5f);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ held inside the stretch, its effect is there: above the lamp",
+                        SequenceScenario::stretchShown);
+        s.screenshot("40_effect_on_a_slot");
+        EsUiTest.esCommand(s, "sequence seek 3.5");
+        held(s, 3.5f);
+        s.timeoutMs(10_000).waitUntil("⭐ jumped out of the stretch, it is gone", ctx -> !stretchShown(ctx));
+        EsUiTest.esCommand(s, "sequence seek 2.5");
+        held(s, 2.5f);
+        s.timeoutMs(10_000).waitUntil("and back in, there again", SequenceScenario::stretchShown);
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
+    }
+
+    /** The demo again with the level drawn as Fabulous draws it, where our own blur cannot be: Photon's is asked. */
+    private static void throughPhoton(ScenarioBuilder s) {
+        s.step("draw the level as Fabulous does", ctx -> {
+            ctx.put(GRAPHICS_BEFORE, ctx.mc().options.graphicsMode().get());
+            ctx.mc().options.graphicsMode().set(GraphicsStatus.FABULOUS);
+            ctx.mc().levelRenderer.allChanged();
+        });
+        s.teardown("draw it as it was", ctx -> {
+            GraphicsStatus before = ctx.get(GRAPHICS_BEFORE);
+            if (before != null && ctx.mc().options.graphicsMode().get() != before) {
+                ctx.mc().options.graphicsMode().set(before);
+                ctx.mc().levelRenderer.allChanged();
+            }
+        });
+        EsUiTest.esCommand(s, "sequence demo");
+        s.timeoutMs(20_000).waitUntil("this client is told of the playback", ctx -> playing(ctx) != null);
+        EsUiTest.esCommand(s, "sequence pause");
+        EsUiTest.esCommand(s, "sequence seek " + HELD_AT);
+        held(s, HELD_AT);
+        s.timeoutMs(10_000).waitUntil("⭐ the blur is drawn, and by Photon's effect", ctx -> {
+            ctx.log("fabulous " + Minecraft.useShaderTransparency() + ", through Photon "
+                    + DepthOfField.isThroughPhoton() + ", scale " + DepthOfField.drawnScale());
+            // and Photon has the effect it is asked for: asking for one it has not draws nothing and says nothing
+            boolean has = PostEffectStack.resolveEffect(PhotonPostFX.parsePath("depth_of_field")) != null;
+            return Minecraft.useShaderTransparency()
+                    && DepthOfField.isThroughPhoton()
+                    && DepthOfField.drawnScale() > 0f
+                    && has;
+        });
+        s.screenshot("50_depth_of_field_through_photon");
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(20_000).waitUntil("the demo is over here too", ctx -> playing(ctx) == null);
+        s.step("and draw the level as before", ctx -> {
+            ctx.mc().options.graphicsMode().set(ctx.get(GRAPHICS_BEFORE));
+            ctx.mc().levelRenderer.allChanged();
+        });
+    }
+
+    private static final String GRAPHICS_BEFORE = "es.sequence_graphics_before";
+
+    /** The effects alive on the lamp's tree. */
+    private static List<PhotonFxInstance> effectsOn(TestContext ctx) {
+        SequencePlayer playing = playing(ctx);
+        SequenceTarget target = playing == null ? null : playing.target(LAMP);
+        PrefabInstance tree = target == null ? null : target.local();
+        LivePhotonFx live = tree == null ? null : LivePhotonFx.existing(tree);
+        return live == null
+                ? List.of()
+                : live.all().stream().filter(PhotonFxInstance::isAlive).toList();
+    }
+
+    /** Whether one of the lamp's effects stands where the stretch puts its own. */
+    private static boolean stretchShown(TestContext ctx) {
+        SequencePlayer playing = playing(ctx);
+        SequenceTarget target = playing == null ? null : playing.target(LAMP);
+        PrefabInstance tree = target == null ? null : target.local();
+        if (tree == null) {
+            return false;
+        }
+        Vector3f at = new Vector3f();
+        for (PhotonFxInstance effect : effectsOn(ctx)) {
+            if (effect.rootPosition(at) && Math.abs(at.y - (tree.placedPosition().y + STRETCH_ABOVE)) < 0.3) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

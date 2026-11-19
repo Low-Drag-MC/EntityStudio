@@ -15,14 +15,15 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack.WhenFinished;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
-import com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
@@ -34,6 +35,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The kinds of row the sequence editor has: one for each kind of track ours, the channels under the tracks that have
@@ -503,45 +505,73 @@ public final class SequenceRowTypes {
         }
     }
 
-    public static final SequenceRowType CUE = new SequenceRowType("cue", Where.ANYWHERE) {
+    /**
+     * Photon effects on a slot's body: a stretch for one that is there for a length, and one whose length is set to
+     * nothing in Details for a burst that is begun and left to live out its own time.
+     */
+    public static final SequenceRowType FX = new SequenceRowType("fx", Where.SLOT) {
         @Override
         public List<Field> values() {
             return List.of(
-                    Field.choice(
-                            "kind",
-                            CueTrack.Kind.SOUND.name(),
-                            List.of(CueTrack.Kind.FX.name(), CueTrack.Kind.SOUND.name())),
-                    Field.text("what", ""),
+                    Field.fx("fx"),
                     Field.text("at", ""),
+                    Field.number("offsetX", 0f),
+                    Field.number("offsetY", 0f),
+                    Field.number("offsetZ", 0f),
+                    Field.number("rotationX", 0f),
+                    Field.number("rotationY", 0f),
+                    Field.number("rotationZ", 0f),
+                    Field.number("scaleX", 1f),
+                    Field.number("scaleY", 1f),
+                    Field.number("scaleZ", 1f),
                     Field.flag("attached", true),
-                    Field.number("scale", 1f, 0f, 100f),
-                    Field.number("pitch", 1f, 0.1f, 4f));
+                    Field.number("playRate", 1f, 0f, 10f),
+                    Field.flag("destroyAtEnd", false));
+        }
+
+        @Override
+        public boolean windows() {
+            return true;
+        }
+
+        @Override
+        public float minDuration() {
+            return 0f;
         }
 
         @Override
         public String labelOf(Row row, Point point) {
-            return shortName(point.text("what"));
+            return shortName(point.text("fx"));
         }
 
         @Override
         public int colour(Row row, Point point) {
-            return CueTrack.Kind.FX.name().equals(point.text("kind")) ? 0xFFD070E0 : 0xFF60C8A0;
+            return 0xFFB98AF0;
         }
 
         @Override
         public @Nullable Row fromTrack(SequenceTrack track) {
-            if (!(track instanceof CueTrack cues)) {
+            if (!(track instanceof FxTrack effects)) {
                 return null;
             }
             Row row = new Row(this);
-            for (CueTrack.Cue cue : cues.cues()) {
-                Point point = new Point(cue.time());
-                point.values.put("kind", cue.kind().name());
-                point.values.put("what", cue.what());
-                point.values.put("at", cue.at());
-                point.values.put("attached", cue.attached());
-                point.values.put("scale", cue.scale());
-                point.values.put("pitch", cue.pitch());
+            for (FxTrack.Section section : effects.sections()) {
+                Point point = new Point(section.start());
+                point.duration = section.duration();
+                point.values.put("fx", section.fx());
+                point.values.put("at", section.at());
+                point.values.put("offsetX", section.offset().x);
+                point.values.put("offsetY", section.offset().y);
+                point.values.put("offsetZ", section.offset().z);
+                point.values.put("rotationX", section.rotation().x);
+                point.values.put("rotationY", section.rotation().y);
+                point.values.put("rotationZ", section.rotation().z);
+                point.values.put("scaleX", section.scale().x);
+                point.values.put("scaleY", section.scale().y);
+                point.values.put("scaleZ", section.scale().z);
+                point.values.put("attached", section.attached());
+                point.values.put("playRate", section.playRate());
+                point.values.put("destroyAtEnd", section.destroyAtEnd());
                 row.points.add(point);
             }
             return row;
@@ -549,18 +579,76 @@ public final class SequenceRowTypes {
 
         @Override
         public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
-            List<CueTrack.Cue> cues = new ArrayList<>();
+            List<FxTrack.Section> sections = new ArrayList<>();
             for (Point point : row.points) {
-                cues.add(new CueTrack.Cue(
+                sections.add(new FxTrack.Section(
                         point.time,
-                        CueTrack.Kind.FX.name().equals(point.text("kind")) ? CueTrack.Kind.FX : CueTrack.Kind.SOUND,
-                        point.text("what"),
+                        point.duration,
+                        point.text("fx"),
+                        point.text("at"),
+                        new Vector3f(point.number("offsetX"), point.number("offsetY"), point.number("offsetZ")),
+                        new Vector3f(point.number("rotationX"), point.number("rotationY"), point.number("rotationZ")),
+                        new Vector3f(point.number("scaleX"), point.number("scaleY"), point.number("scaleZ")),
+                        point.flag("attached"),
+                        point.number("playRate"),
+                        point.flag("destroyAtEnd")));
+            }
+            return new FxTrack(sections);
+        }
+    };
+
+    public static final SequenceRowType SOUND = new SequenceRowType("sound", Where.ANYWHERE) {
+        @Override
+        public List<Field> values() {
+            return List.of(
+                    Field.text("sound", ""),
+                    Field.text("at", ""),
+                    Field.flag("attached", true),
+                    Field.number("volume", 1f, 0f, 100f),
+                    Field.number("soundPitch", 1f, 0.1f, 4f));
+        }
+
+        @Override
+        public String labelOf(Row row, Point point) {
+            return shortName(point.text("sound"));
+        }
+
+        @Override
+        public int colour(Row row, Point point) {
+            return 0xFF60C8A0;
+        }
+
+        @Override
+        public @Nullable Row fromTrack(SequenceTrack track) {
+            if (!(track instanceof SoundTrack sounds)) {
+                return null;
+            }
+            Row row = new Row(this);
+            for (SoundTrack.Key key : sounds.keys()) {
+                Point point = new Point(key.time());
+                point.values.put("sound", key.sound());
+                point.values.put("at", key.at());
+                point.values.put("attached", key.attached());
+                point.values.put("volume", key.volume());
+                point.values.put("soundPitch", key.pitch());
+                row.points.add(point);
+            }
+            return row;
+        }
+
+        @Override
+        public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+            List<SoundTrack.Key> keys = new ArrayList<>();
+            for (Point point : row.points) {
+                keys.add(new SoundTrack.Key(
+                        point.time,
+                        point.text("sound"),
                         point.text("at"),
                         point.flag("attached"),
-                        point.number("scale"),
-                        point.number("pitch")));
+                        point.number("volume"),
+                        point.number("soundPitch")));
             }
-            return new CueTrack(cues);
+            return new SoundTrack(keys);
         }
     };
 
@@ -842,7 +930,7 @@ public final class SequenceRowTypes {
     public static final SequenceRowType POST_EFFECT = new SequenceRowType("post_effect", Where.SEQUENCE) {
         @Override
         public List<Field> settings() {
-            return List.of(Field.text("effect", "vignette"));
+            return List.of(Field.postEffect("effect", "vignette"));
         }
 
         @Override
@@ -902,7 +990,19 @@ public final class SequenceRowTypes {
 
     /** The kinds a track may be, in the order the Add Track menu lists them. */
     public static final List<SequenceRowType> TRACKS = List.of(
-            TRANSFORM, ANIMATION, PROPERTY, COLOR, LOOK_AT, FOCUS, EVENT, CUE, CAMERA_CUT, SHAKE, FADE, POST_EFFECT);
+            TRANSFORM,
+            ANIMATION,
+            PROPERTY,
+            COLOR,
+            LOOK_AT,
+            FOCUS,
+            FX,
+            SOUND,
+            EVENT,
+            CAMERA_CUT,
+            SHAKE,
+            FADE,
+            POST_EFFECT);
 
     /** The row {@code track} is edited as. */
     public static Row rowOf(SequenceTrack track) {

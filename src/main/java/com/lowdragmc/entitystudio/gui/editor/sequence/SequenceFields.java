@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Field;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -71,6 +72,18 @@ final class SequenceFields {
                             value -> set(values, key, value & 0xFFFFFF, document, edit),
                             0xFF000000 | (Integer) field.initial(),
                             true));
+                case FX ->
+                    FxPickers.addPhotonFxPicker(
+                            group,
+                            field.labelKey(),
+                            () -> values.get(key) instanceof String text ? text : "",
+                            value -> set(values, key, value == null ? "" : value, document, edit));
+                case POST_EFFECT ->
+                    FxPickers.addPostEffectPicker(
+                            group,
+                            field.labelKey(),
+                            () -> values.get(key) instanceof String text ? text : "",
+                            value -> set(values, key, value == null ? "" : value, document, edit));
                 case CHOICE -> {
                     SelectorConfigurator<String> row = new SelectorConfigurator<>(
                             field.labelKey(),

@@ -23,8 +23,9 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
-import com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -89,11 +90,20 @@ public final class SequenceGameTest {
                 .track(new EventTrack(List.of(new EventTrack.Key(2f, "spark", new CompoundTag())), true))
                 .camera("wide", tracks -> tracks.lookAt("actor", "body/head", 0.25f)
                         .focusOn("actor", "body/head", -0.5f)
-                        .cue(CueTrack.Cue.fx(0.5f, "estest:sparks")
+                        .fx(FxTrack.Section.of(0.5f, 1.5f, "estest:sparks")
+                                .at("lens")
+                                .offset(0f, 0.5f, 0.25f)
+                                .rotation(0f, 90f, 0f)
+                                .detached()
+                                .scale(2f)
+                                .playRate(0.5f)
+                                .destroyedAtEnd())
+                        .fx(2.5f, "estest:burst")
+                        .sound(SoundTrack.Key.of(1f, "estest:thud")
                                 .at("lens")
                                 .detached()
-                                .scale(2f))
-                        .cue(CueTrack.Cue.sound(1f, "estest:thud").pitch(0.8f)))
+                                .volume(0.5f)
+                                .pitch(0.8f)))
                 .light(
                         "key",
                         tracks -> tracks.color("light", "color", keys -> keys.key(0f, 0x102030)

@@ -22,8 +22,9 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
-import com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
@@ -49,11 +50,20 @@ class SequenceDocumentTest {
                                         .withRate(1.5f)
                                         .withBlend(0f, 0.4f)))
                         .event(1f, "hit", payload)
-                        .cue(CueTrack.Cue.fx(0.5f, "estest:sparks")
+                        .fx(FxTrack.Section.of(0.5f, 1.5f, "estest:sparks")
+                                .at("hand")
+                                .offset(0f, 0.5f, 0.25f)
+                                .rotation(0f, 90f, 0f)
+                                .detached()
+                                .scale(2f)
+                                .playRate(0.5f)
+                                .destroyedAtEnd())
+                        .fx(2.5f, "estest:burst")
+                        .sound(SoundTrack.Key.of(1f, "estest:thud")
                                 .at("hand")
                                 .detached()
-                                .scale(2f))
-                        .sound(1f, "estest:thud"))
+                                .volume(0.5f)
+                                .pitch(0.8f)))
                 .camera("wide", tracks -> tracks.transform(keys -> keys.key(0f, 0f, 1.6f, -4f, 0f, 5f)
                                 .key(2f, 2f, 1.6f, -4f, 20f, 5f)
                                 .smooth())

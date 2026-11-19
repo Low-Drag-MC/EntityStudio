@@ -3,9 +3,13 @@ package com.lowdragmc.entitystudio.client.camera;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.resources.ResourceLocation;
@@ -26,8 +30,9 @@ import org.lwjgl.opengl.GL30;
  * saying, nothing is drawn and nothing is paid. Drawn as one pass over the finished level, before Minecraft's hands
  * and its HUD, which stay sharp.
  *
- * <p>Not under a shader pack: the pack owns the picture and its depth by then, and has a depth of field of its own
- * to offer.
+ * <p>Under a shader pack, and with Fabulous graphics, the pass here has no depth it can trust; the lens is then handed
+ * to Photon's own depth of field effect ({@link #submitToPhoton}), which Photon draws where those let it. Coarser, and
+ * there.
  *
  * @implNote The circle of confusion is a thin lens's: a focal length {@code f} open at {@code N}, focused at {@code S},
  *     throws a point at distance {@code d} onto a circle {@code f² / (N (S − f)) · |d − S| / d} across — on a film
@@ -78,7 +83,59 @@ public final class DepthOfField {
                 CameraView.blurAtInfinity(focus, aperture, sensorHeight, filmFov) * Math.max(0f, blur) * pictureHeight;
         focusDistance = Math.max(0.05f, focus);
         wanted = circleScale > 1e-5f;
+        throughPhoton = wanted && ownPassUnusable();
+        if (throughPhoton) {
+            // asked for now, while the frame is being set up: Photon runs its effects in the middle of the level
+            submitToPhoton();
+        }
     }
+
+    /**
+     * Whether the pass here cannot be drawn: a shader pack owns the picture and its depth, or Fabulous graphics has
+     * cleared the level's depth by the time the pass would run.
+     */
+    private static boolean ownPassUnusable() {
+        return IrisCompat.isUsingShaderPack() || Minecraft.useShaderTransparency();
+    }
+
+    /** The widest Photon's blur is asked to go: past this its few taps come apart into copies of the picture. */
+    private static final float PHOTON_MAX_RADIUS = 3f;
+
+    /** How many pixels of the window one unit of Photon's blur radius spreads over: its kernel, at half size. */
+    private static final float PHOTON_RADIUS_PIXELS = 6.5f;
+
+    @Nullable
+    private static IResourcePath photonEffect;
+
+    private static final Map<String, Object> PHOTON_PARAMS = new HashMap<>();
+
+    /**
+     * The same lens through Photon's own depth of field effect, which Photon draws where a shader pack lets it: focused
+     * where this one is, blurring as a lens does, as wide as its blur goes. A coarser picture than the pass here — one
+     * blurred copy of the frame mixed in by how far off the focus a pixel is — and the one there is under a pack.
+     */
+    private static void submitToPhoton() {
+        if (photonEffect == null) {
+            photonEffect = PhotonPostFX.parsePath("depth_of_field");
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        float pixels = Math.min(MAX_CIRCLE, circleScale) * minecraft.getMainRenderTarget().height;
+        PHOTON_PARAMS.put("Radius", Math.min(PHOTON_MAX_RADIUS, pixels / PHOTON_RADIUS_PIXELS));
+        PHOTON_PARAMS.put("FocusDistance", focusDistance);
+        // as a lens: a pixel's share of its own depth off the focus, the whole blur where that is all of it
+        PHOTON_PARAMS.put("Lens", 1f);
+        PHOTON_PARAMS.put("FocusRange", 1f);
+        PHOTON_PARAMS.put("Near", 0.05f);
+        PHOTON_PARAMS.put("Far", minecraft.gameRenderer.getDepthFar());
+        PhotonPostFX.submit(photonEffect, PHOTON_PARAMS, 1f);
+    }
+
+    /** Whether the last lens was handed to Photon's effect rather than drawn by the pass here. */
+    public static boolean isThroughPhoton() {
+        return throughPhoton;
+    }
+
+    private static boolean throughPhoton;
 
     /** What the last frame's pass was drawn with ({@code CocScale}); 0 for a frame drawn sharp. */
     public static float drawnScale() {
@@ -93,9 +150,12 @@ public final class DepthOfField {
         boolean draw = wanted;
         wanted = false;
         drawnScale = 0f;
-        // Fabulous graphics: its own transparency pass has cleared the level's depth by now, and every pixel would
-        // be blurred alike
-        if (!draw || broken || IrisCompat.isUsingShaderPack() || Minecraft.useShaderTransparency()) {
+        if (draw && throughPhoton) {
+            // Photon drew it, earlier in the frame
+            drawnScale = circleScale;
+            return;
+        }
+        if (!draw || broken || ownPassUnusable()) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();

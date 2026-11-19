@@ -51,6 +51,7 @@ public final class SequenceTrackTypes {
                 com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack.TYPE,
                 com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack.TYPE,
                 com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack.TYPE,
-                com.lowdragmc.entitystudio.runtime.sequence.track.CueTrack.TYPE);
+                com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack.TYPE,
+                com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack.TYPE);
     }
 }

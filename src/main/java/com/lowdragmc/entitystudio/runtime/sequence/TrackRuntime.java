@@ -16,6 +16,13 @@ public interface TrackRuntime {
      */
     void evaluate(float time, float previous, boolean played);
 
+    /**
+     * The playback was sent to {@code time} — a seek somebody asked for, said before the evaluation there. Not said for
+     * a client being put back in step with its server, which is an evaluation not played and nothing more: what
+     * begins things once tells the two apart by this.
+     */
+    default void sought(float time) {}
+
     /** The playback is paused or going again: for what runs on a clock of its own (a montage). */
     default void paused(boolean paused) {}
 

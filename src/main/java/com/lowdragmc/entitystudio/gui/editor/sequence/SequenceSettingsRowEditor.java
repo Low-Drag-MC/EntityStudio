@@ -1,16 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -118,7 +122,31 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
             return null;
         }
         return IConfigurable.create(group -> {
-            if (named) {
+            List<String> numbers = named ? numbersOf(document, row) : List.of();
+            if (named && !numbers.isEmpty()) {
+                // the effect says what numbers it has: one of those, rather than a name typed and hoped to match
+                List<String> offered = new ArrayList<>(numbers);
+                if (!offered.contains(row.label)) {
+                    offered.add(0, row.label);
+                }
+                SelectorConfigurator<String> picker = new SelectorConfigurator<>(
+                        "es.sequence.field.parameter",
+                        () -> row.label,
+                        value -> {
+                            if (value != null && !value.equals(row.label) && !isTaken(document, row, value)) {
+                                edit.accept(() -> {
+                                    row.label = value;
+                                    document.touch();
+                                });
+                            }
+                        },
+                        row.label,
+                        false,
+                        offered,
+                        name -> name);
+                picker.selector.layout(l -> l.widthPercent(100));
+                group.addConfigurator(picker);
+            } else if (named) {
                 group.addConfigurator(new StringConfigurator(
                         "es.sequence.field.parameter",
                         () -> row.label,
@@ -156,6 +184,26 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         return false;
     }
 
+    /** The numbers the post effect a parameter channel is under has; empty when the effect says none. */
+    private static List<String> numbersOf(SequenceDocument document, Row channel) {
+        for (Row track : document.allRows()) {
+            if (track.children.contains(channel)) {
+                return FxPickers.postEffectNumbers(track.text("effect"));
+            }
+        }
+        return List.of();
+    }
+
+    /** The name a new parameter channel of {@code track} starts with: the effect's first number not yet keyed. */
+    private static String newParameterName(Row track) {
+        for (String number : FxPickers.postEffectNumbers(track.text("effect"))) {
+            if (!named(track, number, null)) {
+                return number;
+            }
+        }
+        return freeName(track, "Amount");
+    }
+
     /** Whether another channel of the same track is already called {@code name}. */
     private static boolean isTaken(SequenceDocument document, Row channel, String name) {
         for (Row track : document.allRows()) {
@@ -177,7 +225,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
             menu.leaf(
                     Component.translatable("es.sequence.menu.add_parameter"),
                     () -> edit.accept(
-                            () -> document.addChannel(row, SequenceRowTypes.parameter(freeName(row, "Amount")))));
+                            () -> document.addChannel(row, SequenceRowTypes.parameter(newParameterName(row)))));
         }
         boolean fixedChannel = row.type.where() == SequenceRowType.Where.CHANNEL
                 && row.type != SequenceRowTypes.PARAMETER

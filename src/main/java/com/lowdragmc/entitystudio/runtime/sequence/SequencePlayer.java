@@ -75,6 +75,9 @@ public final class SequencePlayer {
 
     private float pendingSeek = -1f;
 
+    /** Seeks so far: sent with where the playback is, which is how a client tells a seek from being put in step. */
+    private int seeks;
+
     /** Who was told this playback began, so the same players are told what becomes of it wherever they have gone. */
     private final List<UUID> told = new ArrayList<>();
 
@@ -235,6 +238,8 @@ public final class SequencePlayer {
                 // sent back to the top: its first moment is to be played again
                 evaluated = NOT_YET;
             }
+            seeks++;
+            sought(to);
             evaluate(to, false);
             Sequences.changed(this);
         }
@@ -472,13 +477,42 @@ public final class SequencePlayer {
     /** Further than this from its server, a client's playback is put where the server's is: Unreal's 200 ms. */
     private static final float RESYNC = 0.2f;
 
-    /** A client told where its server's playback is. */
-    void sync(float serverTime, float serverRate, boolean paused, double nowTicks) {
+    /** How many times it has been sent somewhere by a seek. */
+    int seeks() {
+        return seeks;
+    }
+
+    /** A client joining a playback that has been sought already: where its server's count stands. */
+    void seeks(int known) {
+        this.seeks = known;
+    }
+
+    private void sought(float to) {
+        for (int i = 0; i < runtimes.size(); i++) {
+            runtimes.get(i).sought(to);
+        }
+    }
+
+    /**
+     * A client told where its server's playback is.
+     *
+     * @param serverSeeks the server's count of its seeks: one more than this client knew of is a seek, and the same a
+     *                    regular word or a pause
+     */
+    void sync(float serverTime, float serverRate, boolean paused, int serverSeeks, double nowTicks) {
         if (status == Status.FINISHED) {
             return;
         }
+        boolean seek = serverSeeks != seeks;
+        seeks = serverSeeks;
+        if (seek) {
+            if (serverTime <= 0f) {
+                evaluated = NOT_YET;
+            }
+            sought(serverTime);
+        }
         boolean wasPaused = status == Status.PAUSED;
-        if (wasPaused == paused && !paused && serverRate == rate) {
+        if (!seek && wasPaused == paused && !paused && serverRate == rate) {
             // the server's regular word of where it is: followed only when this client has drifted, so a playback in
             // step is not jerked about by a packet that took a little longer than the last
             float here = syncedTime + (float) ((nowTicks - syncedTick) / 20.0) * rate;

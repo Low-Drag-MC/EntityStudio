@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,6 +62,8 @@ public final class SequenceDemo {
                 .role(VICTIM, victim -> {
                     victim.transform(keys -> keys.at(0f, 0f, 0f, 2f).facing(0f, 180f, 0f));
                     victim.event(KILL_TIME, KILL);
+                    // on the victim from the blow, for a stretch: an effect that loops would never end as a burst
+                    victim.fx(FxTrack.Section.of(KILL_TIME, 0.8f, HIT_EFFECT).offset(0f, 1f, 0f));
                     if (!victimAnimation.isEmpty()) {
                         victim.animation(
                                 "",
@@ -117,6 +120,9 @@ public final class SequenceDemo {
     public static final float FILM_WIDTH = 33.46f;
 
     public static final String LIGHT = "light";
+
+    /** The Photon effect on the victim at the blow: the project's {@code photon/fx/test.fx}; nothing where there is none. */
+    public static final String HIT_EFFECT = "photon:test";
 
     /** The camera's f-number. */
     public static final float APERTURE = 1.4f;
