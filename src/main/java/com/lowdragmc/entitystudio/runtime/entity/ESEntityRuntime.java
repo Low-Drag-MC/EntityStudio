@@ -515,6 +515,21 @@ public final class ESEntityRuntime {
     }
 
     /**
+     * One mount's components that replicate or save state, in slot order — what its part of the entity's save is
+     * numbered by ({@code StudioBody}); null while it has no tree.
+     */
+    @Nullable
+    public List<ESComponent> slotsOf(String mountId) {
+        PrefabInstance tree = instances.get(mountId);
+        if (tree == null) {
+            return null;
+        }
+        List<ESComponent> slots = new ArrayList<>();
+        collectSlots(tree.root(), slots);
+        return slots;
+    }
+
+    /**
      * Whether {@link #build} would make a tree now: a mount with none from its prefab, and not waiting to retry that
      * prefab. Asked by a frozen world, whose ticks do not run, of a body that arrived or was reloaded in it.
      */

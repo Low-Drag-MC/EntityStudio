@@ -429,8 +429,8 @@ public final class ESStateSync {
     }
 
     /**
-     * Everything these components persist, as the tag an entity's save data holds. Same schema as the wire, different
-     * sink: the wire is positional because both ends run the same build, but a save outlives its build, so it is named
+     * Everything these components persist, as the tag an entity's save data holds for their mount. Same schema as the
+     * wire, different sink: the wire is positional because both ends run the same build, but a save outlives its build, so it is named
      * ({@link com.lowdragmc.entitystudio.core.state.ESStateValues}). A renamed or reordered field then costs one value,
      * not the whole component.
      *
@@ -458,8 +458,7 @@ public final class ESStateSync {
      * Puts a saved tag back. Not recorded in the shadows: a save omits every field that does not persist, and calling it
      * "already sent" would suppress the first send of those. Everything is left dirty for the next tick to publish.
      *
-     * @return whether every slot in the tag found a component of the right type, so a caller restoring onto a tree that
-     *         is still being built knows to try again
+     * @return whether every slot in the tag found a component of the right type
      */
     public static boolean restore(List<ESComponent> slots, CompoundTag saved) {
         if (saved.isEmpty()) {

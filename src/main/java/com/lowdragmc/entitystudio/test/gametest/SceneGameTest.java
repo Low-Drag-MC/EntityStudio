@@ -4,6 +4,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClips;
@@ -42,6 +45,7 @@ import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -1152,6 +1156,101 @@ public final class SceneGameTest {
                 .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
                 .thenWaitUntil(() -> assertGone(helper, key))
                 .thenSucceed();
+    }
+
+    /**
+     * A prefab body's component state is the scene's like the rest of its data, though in the frozen edit level nothing
+     * is ever on a tree to hold it (doc 65 §10.17): read, changed, undone, redone and saved as it was put there — once
+     * lost to the prefab's defaults the first time the scene was saved again.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aBodysComponentStateIsKeptInAFrozenScene(GameTestHelper helper) {
+        StudioEntity source = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        ESGameTestHelpers.giveBlueprintReading(source, "Charge").animContext().setFloat("Charge", 3.5f);
+        ESGameTestHelpers.tick(source);
+        CompoundTag saved = source.saveWithoutId(new CompoundTag());
+        saved.remove(Entity.UUID_TAG);
+        source.discard();
+        Tag state = saved.get("state");
+
+        ServerPlayer player = player(helper);
+        SandboxLevel edit = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = edit.dimension();
+        StudioEntity made = ESEntities.STUDIO_ENTITY.get().create(edit);
+        made.load(saved);
+        made.moveTo(1.5, SceneBackground.FLAT_SURFACE_Y + 1, 1.5, 0f, 0f);
+        UUID id = made.getUUID();
+        helper.startSequence()
+                .thenExecute(() -> edit.addFreshEntity(made))
+                .thenIdle(1)
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk shown", edit.getEntity(id) != null))
+                .thenExecute(() -> {
+                    assertTrue(helper, "no tree here to hold its state", ESEntityRuntime.of(made) == null);
+                    CompoundTag read = EntityData.read(made);
+                    assertEq(helper, "read as it was put there", state, read.get("state"));
+                    CompoundTag changed = read.copy();
+                    blueprintSlot(changed).putFloat("speed", 2.5f);
+                    op(player);
+                    Optional<Component> refused = EntityData.edit(player, made.getId(), EntityData.diff(read, changed));
+                    deop(player);
+                    assertTrue(helper, "made", refused.isEmpty());
+                    assertEq(
+                            helper,
+                            "read back as changed",
+                            2.5f,
+                            blueprintSlot(EntityData.read(made)).getFloat("speed"),
+                            1e-6f);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(helper, "a step", 2, SceneEditing.revision(player));
+                    assertEq(
+                            helper,
+                            "a save has it as changed",
+                            2.5f,
+                            blueprintSlot(savedObject(player, id)).getFloat("speed"),
+                            1e-6f);
+                    assertTrue(helper, "undone", SceneEditing.undo(player, 2));
+                    assertEq(
+                            helper,
+                            "made again as it was",
+                            state,
+                            EntityData.read(edit.getEntity(id)).get("state"));
+                    assertTrue(helper, "redone", SceneEditing.redo(player, 2));
+                    assertEq(
+                            helper,
+                            "and again as changed",
+                            2.5f,
+                            blueprintSlot(EntityData.read(edit.getEntity(id))).getFloat("speed"),
+                            1e-6f);
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /** The saved state of the blueprint {@code ESGameTestHelpers.giveBlueprintReading} puts on a body. */
+    private static CompoundTag blueprintSlot(CompoundTag save) {
+        return save.getCompound("state").getCompound(MoverPrefabs.MOUNT).getCompound("0");
+    }
+
+    /** {@code id}'s object as a save of the scene reads it now. */
+    private static CompoundTag savedObject(ServerPlayer player, UUID id) {
+        for (Tag object : SceneEditing.captureTerrain(player, SMALL).objects()) {
+            if (object instanceof CompoundTag save
+                    && save.hasUUID(Entity.UUID_TAG)
+                    && save.getUUID(Entity.UUID_TAG).equals(id)) {
+                return save;
+            }
+        }
+        return new CompoundTag();
     }
 
     /**
