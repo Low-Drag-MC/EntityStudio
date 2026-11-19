@@ -49,6 +49,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -313,6 +314,48 @@ public class SceneObjectsScenario implements UIScenario {
                             "untagged again: both applies one step, as changes to one object in a row are",
                             ctx -> serverPig() != null && serverPig().getTags().isEmpty());
         });
+
+        s.group(
+                "moved and handed a carrot by its data: this client's frozen copy too, undone at once",
+                g -> g.waitUntil(
+                                "the Inspector read again, on the pig, frozen",
+                                ctx -> shownData(ctx) != null
+                                        && inspected(ctx).entity() == pig()
+                                        && !applyButton(ctx).isActive()
+                                        && pig().level().tickRateManager().isEntityFrozen(pig()))
+                        .step("remember where this client's copy stands", ctx -> ctx.put(PIG_X, pig().getX()))
+                        .step("Paste SNBT of a carrot in its hand", ctx -> inspected(ctx)
+                                .pasteSnbt("{HandItems:[{id:\"minecraft:carrot\",count:1},{}]}"))
+                        .step("its Pos unfolded", ctx -> dataEditor(ctx)
+                                .setExpanded(StructuredTagEditor.ROOT_PATH + ".Pos", true))
+                        .waitUntil("its X drawn", ctx -> dataField(ctx, "[0]") != null)
+                        .step("two blocks on typed into its X", ctx -> {
+                            TextField field = dataField(ctx, "[0]");
+                            field.focus();
+                            field.setText(Double.toString(ctx.<Double>get(PIG_X) + 2), true);
+                        })
+                        .waitUntil(
+                                "a draft to apply, the server's pig not moved",
+                                ctx -> applyButton(ctx).isActive()
+                                        && Math.abs(serverX() - ctx.<Double>get(PIG_X)) < 1e-6)
+                        .step("Apply", ctx -> press(ctx, "#es_runtime_entity_data_apply"))
+                        .waitUntil(
+                                "the server's pig two blocks on",
+                                ctx -> Math.abs(serverX() - ctx.<Double>get(PIG_X) - 2) < 1e-6)
+                        .waitUntil(
+                                "this client's copy, frozen, there too",
+                                ctx -> pig() != null && Math.abs(pig().getX() - ctx.<Double>get(PIG_X) - 2) < 1e-6)
+                        .waitUntil(
+                                "and the carrot in its hand",
+                                ctx -> pig() != null && pig().getMainHandItem().is(Items.CARROT))
+                        .settleMs(200)
+                        .screenshot("03c_moved_by_its_data")
+                        .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                        .waitUntil(
+                                "this client's copy back where it stood, empty-handed",
+                                ctx -> pig() != null
+                                        && Math.abs(pig().getX() - ctx.<Double>get(PIG_X)) < 1e-6
+                                        && pig().getMainHandItem().isEmpty()));
 
         s.group("moved from the Inspector twice in a row: the server's, one History entry undone at once", g -> g.step(
                         "remember where it stands, and the History", ctx -> {

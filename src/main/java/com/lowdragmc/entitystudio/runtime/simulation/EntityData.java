@@ -3,9 +3,12 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.datafixers.util.Pair;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -13,11 +16,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.commands.data.EntityDataAccessor;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentHolder;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -43,11 +51,33 @@ public final class EntityData {
         }
     }
 
+    /** Where a body's data puts it, and which way it has it face. */
+    public record Place(Vec3 at, float yaw, float pitch) {}
+
     private static final String POS = "Pos";
     private static final String ROTATION = "Rotation";
     private static final String MOTION = "Motion";
 
     private EntityData() {}
+
+    /** Where {@code data} puts a body; null for data without a whole Pos and Rotation. */
+    @Nullable
+    public static Place place(CompoundTag data) {
+        ListTag pos = data.getList(POS, Tag.TAG_DOUBLE);
+        ListTag rotation = data.getList(ROTATION, Tag.TAG_FLOAT);
+        if (pos.size() != 3 || rotation.size() != 2) {
+            return null;
+        }
+        return new Place(
+                new Vec3(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2)),
+                rotation.getFloat(0),
+                rotation.getFloat(1));
+    }
+
+    /** Whether {@code to} puts a body somewhere else than {@code from} does, or turns it. */
+    public static boolean moves(CompoundTag from, CompoundTag to) {
+        return !Objects.equals(from.get(POS), to.get(POS)) || !Objects.equals(from.get(ROTATION), to.get(ROTATION));
+    }
 
     /**
      * What turns {@code from} into {@code to}: a part replaced, or taken out, per difference — inside a compound both have,
@@ -125,7 +155,8 @@ public final class EntityData {
      * player's refused — in a scene's edit level a step of its History. Where it is and which way it faces are moved as
      * the Game view's gizmo moves it: within reach, and by the mover that drives it (which would put it back otherwise);
      * and they, and its motion, cannot be taken out — {@code load} reads one gone as the world's origin. What it reads
-     * into the attachments is sent on to the clients, as an attachment's own setter would.
+     * into the attachments is sent on to the clients, as an attachment's own setter would, and so is what a frozen body
+     * now wears.
      *
      * @return empty when done; why not otherwise, the body left as it was
      */
@@ -145,27 +176,24 @@ public final class EntityData {
         if (after.equals(before)) {
             return Optional.empty();
         }
-        ListTag pos = after.getList(POS, Tag.TAG_DOUBLE);
-        ListTag rotation = after.getList(ROTATION, Tag.TAG_FLOAT);
-        if (pos.size() != 3
-                || rotation.size() != 2
-                || after.getList(MOTION, Tag.TAG_DOUBLE).size() != 3) {
+        Place place = place(after);
+        if (place == null || after.getList(MOTION, Tag.TAG_DOUBLE).size() != 3) {
             return Optional.of(Component.translatable("es.simulation.data.needed"));
         }
-        Vec3 at = new Vec3(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
-        boolean moved = !Objects.equals(before.get(POS), after.get(POS))
-                || !Objects.equals(before.get(ROTATION), after.get(ROTATION));
-        if (moved && at.distanceTo(player.position()) > SimulationNetwork.REACH) {
+        boolean moved = moves(before, after);
+        if (moved && place.at().distanceTo(player.position()) > SimulationNetwork.REACH) {
             return Optional.of(
                     Component.translatable("es.simulation.data.far", Integer.toString((int) SimulationNetwork.REACH)));
         }
+        Map<EquipmentSlot, ItemStack> wore = equipment(entity);
         SceneEditing.entityChanging(sandbox, entityId);
         try {
             accessor.setData(after);
             if (moved) {
-                Simulations.moveTo(entity, at, rotation.getFloat(0), rotation.getFloat(1));
+                Simulations.moveTo(entity, place.at(), place.yaw(), place.pitch());
             }
             syncAttachments(entity, before, after);
+            sendEquipmentIfFrozen(entity, wore);
             return Optional.empty();
         } catch (CommandSyntaxException | RuntimeException e) {
             EntityStudio.LOGGER.warn("[es] an entity would not take the data the Inspector gave it", e);
@@ -177,6 +205,40 @@ public final class EntityData {
             }
             return Optional.of(Component.translatable(
                     "es.simulation.data.refused", Objects.requireNonNullElse(e.getMessage(), e.toString())));
+        }
+    }
+
+    /** What a living body wears, slot by slot; nothing for another. */
+    private static Map<EquipmentSlot, ItemStack> equipment(Entity entity) {
+        Map<EquipmentSlot, ItemStack> wears = new EnumMap<>(EquipmentSlot.class);
+        if (entity instanceof LivingEntity living) {
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                wears.put(slot, living.getItemBySlot(slot).copy());
+            }
+        }
+        return wears;
+    }
+
+    /**
+     * The slots a frozen body's data changed sent to the clients watching it. A body sees its own equipment change on
+     * its tick and sends it then ({@code LivingEntity.detectEquipmentUpdates}); a frozen one, a scene's edit level's,
+     * gets no tick, and its clients would go on drawing what it wore.
+     */
+    private static void sendEquipmentIfFrozen(Entity entity, Map<EquipmentSlot, ItemStack> wore) {
+        if (!(entity instanceof LivingEntity living)
+                || !(living.level() instanceof ServerLevel level)
+                || !level.tickRateManager().isEntityFrozen(living)) {
+            return;
+        }
+        List<Pair<EquipmentSlot, ItemStack>> changed = new ArrayList<>();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack now = living.getItemBySlot(slot);
+            if (!ItemStack.matches(wore.getOrDefault(slot, ItemStack.EMPTY), now)) {
+                changed.add(Pair.of(slot, now.copy()));
+            }
+        }
+        if (!changed.isEmpty()) {
+            level.getChunkSource().broadcast(living, new ClientboundSetEquipmentPacket(living.getId(), changed));
         }
     }
 

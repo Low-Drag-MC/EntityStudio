@@ -207,8 +207,9 @@ public final class RuntimeEntityInspector implements IConfigurable {
 
     /** The draft given to the body; read back once it is, what the body did not take gone from the editor. */
     private void applyDraft() {
+        CompoundTag was = data;
         CompoundTag sent = draft().copy();
-        List<EntityData.Edit> edits = EntityData.diff(data, sent);
+        List<EntityData.Edit> edits = EntityData.diff(was, sent);
         if (edits.isEmpty()) {
             return;
         }
@@ -219,9 +220,23 @@ public final class RuntimeEntityInspector implements IConfigurable {
                 tell(refused.get());
                 return;
             }
+            if (EntityData.moves(was, sent)) {
+                placeHereIfFrozen(EntityData.place(sent));
+            }
             data = sent;
             readData();
         });
+    }
+
+    /**
+     * This client's copy put where the data now puts the body, while it is frozen — as the gizmo puts it: the server
+     * says where it is, but a copy eases there on its ticks, and a frozen one gets none.
+     */
+    private void placeHereIfFrozen(@Nullable EntityData.Place place) {
+        Entity here = copy == RuntimeCopy.CLIENT ? entity : row.resolveEntity();
+        if (place != null && here != null && here.level().tickRateManager().isEntityFrozen(here)) {
+            Simulations.moveTo(here, place.at(), place.yaw(), place.pitch());
+        }
     }
 
     private void revertDraft() {

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
@@ -13,6 +15,7 @@ import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.ShortTag;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 /** A body's data told apart and changed a part at a time (doc 65 §10.12). */
@@ -113,5 +116,41 @@ class EntityDataTest {
         CompoundTag now = body();
         EntityData.apply(now, List.of(new EntityData.Edit(List.of("Leash", "UUID"), null)));
         assertEquals(body(), now);
+    }
+
+    private static ListTag floats(float... values) {
+        ListTag list = new ListTag();
+        for (float value : values) {
+            list.add(FloatTag.valueOf(value));
+        }
+        return list;
+    }
+
+    @Test
+    void wherePosAndRotationPutABody() {
+        CompoundTag data = body();
+        data.put("Pos", doubles(1.5, 64, -3));
+        data.put("Rotation", floats(90f, -10f));
+        assertEquals(new EntityData.Place(new Vec3(1.5, 64, -3), 90f, -10f), EntityData.place(data));
+        data.put("Rotation", floats(90f));
+        assertNull(EntityData.place(data), "a Rotation short of a pitch puts it nowhere");
+        data.remove("Rotation");
+        assertNull(EntityData.place(data));
+    }
+
+    @Test
+    void movedByPosOrRotationAloneNotByTheRest() {
+        CompoundTag from = body();
+        from.put("Pos", doubles(0, 64, 0));
+        from.put("Rotation", floats(0f, 0f));
+        CompoundTag healed = from.copy();
+        healed.putFloat("Health", 5f);
+        assertFalse(EntityData.moves(from, healed));
+        CompoundTag on = from.copy();
+        on.put("Pos", doubles(2, 64, 0));
+        assertTrue(EntityData.moves(from, on));
+        CompoundTag turned = from.copy();
+        turned.put("Rotation", floats(45f, 0f));
+        assertTrue(EntityData.moves(from, turned));
     }
 }
