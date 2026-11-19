@@ -42,11 +42,12 @@ public final class PlaySequenceTask implements ScriptTask {
      * What each output hands over.
      *
      * @param eventName on On Event, what the sequence said; empty on the others
-     * @param slot      on On Event, the slot whose track said it; empty for one the sequence itself said
+     * @param object    on On Event, the name of the sequence's object whose track said it; empty for one the
+     *                  sequence itself said
      */
     @ScriptStruct
     @ScriptClass(category = "es_sequence")
-    public record SequenceNotice(@ScriptProperty String eventName, @ScriptProperty String slot) {
+    public record SequenceNotice(@ScriptProperty String eventName, @ScriptProperty String object) {
         public static final SequenceNotice NONE = new SequenceNotice("", "");
     }
 
@@ -61,7 +62,7 @@ public final class PlaySequenceTask implements ScriptTask {
     @ScriptDelegate
     public final MulticastDelegate<SequenceNotice> onStopped = new MulticastDelegate<>();
 
-    /** One of its event tracks said something: Event Name says what, Slot whose track it was. */
+    /** One of its event tracks said something: Event Name says what, Object whose track it was. */
     @ScriptDelegate
     public final MulticastDelegate<SequenceNotice> onEvent = new MulticastDelegate<>();
 

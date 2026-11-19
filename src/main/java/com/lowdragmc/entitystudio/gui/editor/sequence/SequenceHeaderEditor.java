@@ -59,23 +59,40 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
     private static final int CAST_COLOR = 0xFF33CCFF;
 
     /**
-     * A slot's name and, after it, what fills it: the kind of slot it is — or, for a role cast with a body of the
-     * level in this tab's preview, that body's name, in yellow when the server showing the preview could not find it.
-     * A role not cast has its name alone: its row has a button the others have not, which says what it is, and takes
-     * the room the word would be cut short in.
+     * A slot's name — what kind it is, is said by the mark before it — and, for a role cast with a body of the level
+     * in this tab's preview, that body's name after it, in yellow when the server showing the preview could not find
+     * it.
      */
     private static Component nameOf(Slot slot, @Nullable SequenceEditorPreview preview) {
         boolean role = preview != null && slot.kind == SequenceBinding.Kind.ROLE;
         Component who = role ? preview.castName(slot) : null;
         if (who == null) {
-            return role
-                    ? Component.literal(slot.name)
-                    : Component.literal(slot.name + "  ")
-                            .append(Component.translatable("es.sequence.choice." + slot.kind.name())
-                                    .withStyle(style -> style.withColor(ColorPattern.GRAY.color)));
+            return Component.literal(slot.name);
         }
         int colour = preview.isCastMissing(slot) ? ColorPattern.YELLOW.color : CAST_COLOR;
         return Component.literal(slot.name + "  ").append(who.copy().withStyle(style -> style.withColor(colour)));
+    }
+
+    /** What the kind of object {@code kind} is, in a line: said by its mark, and where the kind is chosen. */
+    static Component kindSays(SequenceBinding.Kind kind) {
+        return Component.translatable(
+                switch (kind) {
+                    case ROLE -> "es.sequence.kind.role.tips";
+                    case SPAWN -> "es.sequence.kind.spawn.tips";
+                    case CAMERA -> "es.sequence.kind.camera.tips";
+                    case LIGHT -> "es.sequence.kind.light.tips";
+                });
+    }
+
+    /** What the kind of object {@code kind} is called. */
+    static Component kindName(SequenceBinding.Kind kind) {
+        return Component.translatable(
+                switch (kind) {
+                    case ROLE -> "es.sequence.kind.role";
+                    case SPAWN -> "es.sequence.kind.spawn";
+                    case CAMERA -> "es.sequence.kind.camera";
+                    case LIGHT -> "es.sequence.kind.light";
+                });
     }
 
     /** Who a role is previewed with, as Details says it. */
@@ -109,6 +126,20 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 "es-clip-track-group",
                 () -> slot == null ? track.displayName() : nameOf(slot, preview),
                 ColorPattern.WHITE.color);
+        if (slot == null) {
+            SequenceIcons.lead(
+                    row,
+                    SequenceIcons.sequence(),
+                    Component.translatable("es.sequence.timeline.sequence"),
+                    Component.translatable("es.sequence.timeline.sequence.tips")
+                            .withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color)));
+        } else {
+            SequenceIcons.lead(
+                    row,
+                    SequenceIcons.of(slot.kind),
+                    kindName(slot.kind),
+                    kindSays(slot.kind).copy().withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color)));
+        }
         if (slot != null && slot.kind == SequenceBinding.Kind.ROLE && preview != null) {
             // not an edit of the sequence, so there for one that cannot be written too: who fills the role in this
             // tab's preview, picked in the picture
@@ -184,26 +215,70 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.key_from_view", () -> preview.keyFromView(slot));
     }
 
-    /** The kinds of track that may be added under this header. */
+    /**
+     * The kinds of track that may be added under this header: each kind that fits what the header is, but one there
+     * is to be one of and there is one already; and, for an object, each of its components' properties that can be
+     * keyed and is not yet, by name.
+     */
     private static void addMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track) {
         Slot slot = slotOf(track);
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
+        List<SequenceDocument.Row> there = slot == null ? document.rows() : slot.rows;
         for (SequenceRowType type : SequenceRowTypes.TRACKS) {
-            boolean fits =
-                    switch (type.where()) {
-                        case SLOT -> slot != null;
-                        case SEQUENCE -> slot == null;
-                        case ANYWHERE -> true;
-                        case CHANNEL -> false;
-                    };
-            if (fits) {
-                menu.leaf(
-                        Component.translatable(type.nameKey()),
-                        () -> SequenceSettingsRowEditor.edit(
-                                ctx,
-                                "es.sequence.edit.add_track",
-                                () -> document.addRow(slot, SequenceRowTypes.create(type))));
+            // a property is added by what it keys, below, not as a kind of track
+            if (type == SequenceRowTypes.PROPERTY || type == SequenceRowTypes.COLOR || !type.fits(slot)) {
+                continue;
             }
+            if (type.single() && there.stream().anyMatch(row -> row.type == type)) {
+                continue;
+            }
+            menu.leaf(
+                    SequenceIcons.of(type),
+                    Component.translatable(type.nameKey()),
+                    () -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.add_track", () -> {
+                        SequenceDocument.Row row = SequenceRowTypes.create(type);
+                        document.addRow(slot, row);
+                        // a post effect has a channel for each of its numbers from the first
+                        SequencePostEffects.sync(row, true);
+                    }));
+        }
+        if (slot == null) {
+            return;
+        }
+        List<String> kinds = SequenceProperties.componentsOf(slot);
+        if (kinds.isEmpty()) {
+            return;
+        }
+        menu.crossLine();
+        for (String kind : kinds) {
+            menu.branch(
+                    SequenceIcons.of(SequenceRowTypes.PROPERTY),
+                    SequenceProperties.componentName(kind),
+                    properties -> propertyMenu(properties, ctx, slot, kind));
+        }
+    }
+
+    /** The properties of one kind of component that can be keyed, each adding the track that keys it. */
+    private static void propertyMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, Slot slot, String kind) {
+        SequenceDocument document = SequenceEditorState.documentOf(ctx);
+        for (SequenceProperties.Keyable property : SequenceProperties.of(kind)) {
+            SequenceRowType type = property.colour() ? SequenceRowTypes.COLOR : SequenceRowTypes.PROPERTY;
+            boolean keyed = slot.rows.stream()
+                    .anyMatch(row -> row.type == type
+                            && row.text(SequenceRowTypes.COMPONENT).equals(kind)
+                            && row.text(SequenceRowTypes.PROPERTY_NAME).equals(property.property()));
+            if (keyed) {
+                continue; // one track a property: a second would only write over the first
+            }
+            menu.leaf(
+                    SequenceIcons.of(type),
+                    property.name(),
+                    () -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.add_track", () -> {
+                        SequenceDocument.Row row = SequenceRowTypes.create(type);
+                        row.settings.put(SequenceRowTypes.COMPONENT, kind);
+                        row.settings.put(SequenceRowTypes.PROPERTY_NAME, property.property());
+                        document.addRow(slot, row);
+                    }));
         }
     }
 
@@ -243,13 +318,15 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         }
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
         return IConfigurable.create(group -> {
-            group.addConfigurator(new StringConfigurator(
+            StringConfigurator called = new StringConfigurator(
                     "es.sequence.slot.name",
                     () -> slot.name,
                     value -> SequenceSettingsRowEditor.edit(
                             ctx, "es.sequence.edit.slot", () -> document.renameSlot(slot, value)),
                     slot.name,
-                    false));
+                    false);
+            called.setTips(Component.translatable("es.sequence.slot.name.tips"));
+            group.addConfigurator(called);
             SelectorConfigurator<String> kind = new SelectorConfigurator<>(
                     "es.sequence.slot.kind",
                     () -> slot.kind.name(),
@@ -266,9 +343,23 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     slot.kind.name(),
                     true,
                     KINDS,
-                    name -> Component.translatable("es.sequence.choice." + name).getString());
+                    name -> kindName(SequenceBinding.Kind.valueOf(name)).getString());
             kind.selector.layout(l -> l.widthPercent(100));
-            kind.setTips(Component.translatable("es.sequence.slot.kind.tip"));
+            kind.setTips(
+                    Component.translatable("es.sequence.slot.kind.tip"),
+                    kindName(SequenceBinding.Kind.ROLE).copy().append(": ").append(kindSays(SequenceBinding.Kind.ROLE)),
+                    kindName(SequenceBinding.Kind.SPAWN)
+                            .copy()
+                            .append(": ")
+                            .append(kindSays(SequenceBinding.Kind.SPAWN)),
+                    kindName(SequenceBinding.Kind.CAMERA)
+                            .copy()
+                            .append(": ")
+                            .append(kindSays(SequenceBinding.Kind.CAMERA)),
+                    kindName(SequenceBinding.Kind.LIGHT)
+                            .copy()
+                            .append(": ")
+                            .append(kindSays(SequenceBinding.Kind.LIGHT)));
             group.addConfigurator(kind);
             // picked from the prefabs there are, by searching: an id nobody is going to type from memory
             Configurator prefab = PrefabRefRow.row(
@@ -314,7 +405,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 shown.run();
                 group.addEventListener(UIEvents.TICK, e -> shown.run());
             }
-            group.addConfigurator(new BooleanConfigurator(
+            BooleanConfigurator clientOnly = new BooleanConfigurator(
                     "es.sequence.slot.client_only",
                     () -> slot.clientOnly,
                     value -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
@@ -324,8 +415,9 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         }
                     }),
                     false,
-                    true));
-            group.addConfigurator(new BooleanConfigurator(
+                    true);
+            clientOnly.setTips(Component.translatable("es.sequence.slot.client_only.tips"));
+            BooleanConfigurator keep = new BooleanConfigurator(
                     "es.sequence.slot.keep",
                     () -> slot.keep,
                     value -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
@@ -335,7 +427,19 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         }
                     }),
                     false,
-                    true));
+                    true);
+            keep.setTips(Component.translatable("es.sequence.slot.keep.tips"));
+            group.addConfigurators(clientOnly, keep);
+            // Each kind shows what is its own to say: a camera and a light name no prefab, and only what is spawned
+            // can be spawned by each client or left behind. Asked again as it is shown — the kind is changed from this
+            // same pane.
+            Runnable ofKind = () -> {
+                prefab.setDisplay(!slot.kind.isBuiltIn());
+                clientOnly.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
+                keep.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
+            };
+            ofKind.run();
+            group.addEventListener(UIEvents.TICK, e -> ofKind.run());
         });
     }
 }

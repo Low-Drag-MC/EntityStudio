@@ -1,20 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
-import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
+import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -40,12 +40,24 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        boolean known = SequenceRowEditor.rowOf(track).type.editable();
-        return labelHeader(
+        Row row = SequenceRowEditor.rowOf(track);
+        UIElement header = labelHeader(
                 ctx.idPrefix() + "_header_" + ClipTimelineContext.safeKey(track),
                 "es-clip-track-notify",
                 track.displayName(),
-                known ? ColorPattern.LIGHT_GRAY.color : ColorPattern.GRAY.color);
+                row.type.editable() ? ColorPattern.LIGHT_GRAY.color : ColorPattern.GRAY.color);
+        marked(header, row);
+        return header;
+    }
+
+    /** Puts the mark of {@code row}'s kind before its name, saying what the kind is and does when pointed at. */
+    static void marked(UIElement header, Row row) {
+        SequenceIcons.lead(
+                header,
+                SequenceIcons.of(row.type),
+                Component.translatable(row.type.nameKey()),
+                Component.translatable(row.type.tipsKey())
+                        .withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color)));
     }
 
     @Override
@@ -100,6 +112,8 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
 
     static void restore(ClipTimelineContext ctx, SequenceDocument document, net.minecraft.nbt.CompoundTag snapshot) {
         document.restore(snapshot);
+        // a post effect has a channel for each of its numbers, keyed or not, and only the keyed ones are saved
+        SequencePostEffects.syncAll(document);
         // the restore makes every row again: what is selected and what the Details pane shows are rows the
         // document no longer has
         ctx.dropSelections();
@@ -108,127 +122,68 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         ctx.refreshPreview();
     }
 
-    /** What the Details pane shows for a row picked whole: its kind's settings, and the name of a named channel. */
+    /**
+     * What the Details pane shows for a row picked whole: what a row of its kind does, said in a line or two, and
+     * under that its kind's settings.
+     */
     @Nullable
     static IConfigurable settingsOf(ClipTimelineContext ctx, ClipTrack track, Consumer<Runnable> edit) {
         Row row = SequenceRowEditor.rowOf(track);
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
-        if (!row.type.editable()) {
-            return null;
-        }
-        boolean named = row.type == SequenceRowTypes.PARAMETER;
-        if (!named && row.type.settings().isEmpty()) {
-            return null;
-        }
+        Slot slot = track instanceof SequenceTracks.TrackRow at ? at.slot() : null;
+        // an effect picked is another effect's numbers: the channels under the row are made over with it
+        Consumer<Runnable> change = row.type != SequenceRowTypes.POST_EFFECT
+                ? edit
+                : each -> {
+                    edit.accept(() -> {
+                        each.run();
+                        SequencePostEffects.sync(row, true);
+                    });
+                    ctx.requestRebuild();
+                };
         return IConfigurable.create(group -> {
-            List<String> numbers = named ? numbersOf(document, row) : List.of();
-            if (named && !numbers.isEmpty()) {
-                // the effect says what numbers it has: one of those, rather than a name typed and hoped to match
-                List<String> offered = new ArrayList<>(numbers);
-                if (!offered.contains(row.label)) {
-                    offered.add(0, row.label);
-                }
-                SelectorConfigurator<String> picker = new SelectorConfigurator<>(
-                        "es.sequence.field.parameter",
-                        () -> row.label,
-                        value -> {
-                            if (value != null && !value.equals(row.label) && !isTaken(document, row, value)) {
-                                edit.accept(() -> {
-                                    row.label = value;
-                                    document.touch();
-                                });
-                            }
-                        },
-                        row.label,
-                        false,
-                        offered,
-                        name -> name);
-                picker.selector.layout(l -> l.widthPercent(100));
-                group.addConfigurator(picker);
-            } else if (named) {
-                group.addConfigurator(new StringConfigurator(
-                        "es.sequence.field.parameter",
-                        () -> row.label,
-                        value -> {
-                            // one channel a parameter: a second of the same name would be lost as the track is made
-                            if (!value.isBlank() && !value.trim().equals(row.label) && !isTaken(document, row, value)) {
-                                edit.accept(() -> {
-                                    row.label = value.trim();
-                                    document.touch();
-                                });
-                            }
-                        },
-                        row.label,
-                        false));
+            describe(group, document, row);
+            if (row.type.editable()) {
+                SequenceFields.add(group, row.type.settings(), row.settings, document, slot, change);
             }
-            SequenceFields.add(group, row.type.settings(), row.settings, document, edit);
         });
     }
 
-    /** A name for a new channel of {@code track} that none of its channels has, starting from {@code wanted}. */
-    private static String freeName(Row track, String wanted) {
-        String name = wanted;
-        for (int n = 2; named(track, name, null); n++) {
-            name = wanted + " " + n;
-        }
-        return name;
+    /**
+     * What a row of {@code row}'s kind does, across the top of Details — and for one of a post effect's numbers with
+     * no key on it, what the effect itself has the number at.
+     */
+    private static void describe(ConfiguratorGroup group, SequenceDocument document, Row row) {
+        Label says = new Label();
+        Float own = row.points.isEmpty() ? SequencePostEffects.ownValue(document, row) : null;
+        Component what = Component.translatable(row.type.tipsKey());
+        says.setValue(
+                own == null
+                        ? what
+                        : what.copy()
+                                .append(" ")
+                                .append(Component.translatable(
+                                        "es.sequence.row.parameter.own", SequenceRowTypes.trim(own))));
+        says.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
+                .textWrap(TextWrap.WRAP)
+                .adaptiveHeight(true));
+        says.setId("es_sequence_row_says");
+        group.addConfigurator(new PanelConfigurator(says));
     }
 
-    private static boolean named(Row track, String name, @Nullable Row but) {
-        for (Row channel : track.children) {
-            if (channel != but && channel.label.equals(name)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** The numbers the post effect a parameter channel is under has; empty when the effect says none. */
-    private static List<String> numbersOf(SequenceDocument document, Row channel) {
-        for (Row track : document.allRows()) {
-            if (track.children.contains(channel)) {
-                return FxPickers.postEffectNumbers(track.text("effect"));
-            }
-        }
-        return List.of();
-    }
-
-    /** The name a new parameter channel of {@code track} starts with: the effect's first number not yet keyed. */
-    private static String newParameterName(Row track) {
-        for (String number : FxPickers.postEffectNumbers(track.text("effect"))) {
-            if (!named(track, number, null)) {
-                return number;
-            }
-        }
-        return freeName(track, "Amount");
-    }
-
-    /** Whether another channel of the same track is already called {@code name}. */
-    private static boolean isTaken(SequenceDocument document, Row channel, String name) {
-        for (Row track : document.allRows()) {
-            if (track.children.contains(channel)) {
-                return named(track, name.trim(), channel);
-            }
-        }
-        return false;
-    }
-
-    /** The entries every row's menu has: take the row away, and for a post effect, give it another number to key. */
+    /** The entries every row's menu has: take the row away, where a row of its kind can be. */
     static void rowMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, Consumer<Runnable> edit) {
         if (!ctx.writable()) {
             return;
         }
         Row row = SequenceRowEditor.rowOf(track);
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
-        if (row.type == SequenceRowTypes.POST_EFFECT) {
-            menu.leaf(
-                    Component.translatable("es.sequence.menu.add_parameter"),
-                    () -> edit.accept(
-                            () -> document.addChannel(row, SequenceRowTypes.parameter(newParameterName(row)))));
-        }
+        // A channel is its track's, there for as long as the track is — a transform's three, a post effect's weight
+        // and each of its effect's numbers. But one for a number the effect has not got (keyed for another effect,
+        // or for one this client cannot find) keys nothing, and may go.
         boolean fixedChannel = row.type.where() == SequenceRowType.Where.CHANNEL
-                && row.type != SequenceRowTypes.PARAMETER
-                && row.type != SequenceRowTypes.UNKNOWN;
+                && row.type != SequenceRowTypes.UNKNOWN
+                && !(row.type == SequenceRowTypes.PARAMETER && SequencePostEffects.ownValue(document, row) == null);
         if (!fixedChannel) {
             menu.leaf(
                     Component.translatable("es.sequence.menu.remove_track"),

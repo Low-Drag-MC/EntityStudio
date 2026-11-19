@@ -101,7 +101,8 @@ public final class GameGizmo {
     /**
      * Something placed in the level that says for itself where it is and what a drag does to it: what the gizmo is on
      * when that is neither a body nor an object of a tree — a slot of a sequence at a moment, which is numbers in a
-     * document. Offered a body's handles: it moves, turns about up and tips about its own right.
+     * document. Offered a body's handles unless it says otherwise: it moves, turns about up and tips about its own
+     * right.
      */
     public interface Posed extends ITransform {
 
@@ -110,6 +111,20 @@ public final class GameGizmo {
 
         /** No drag is under way any more: one ended, or the press met no handle. */
         void letGo();
+
+        /**
+         * Whether it is turned as a body is — about up and about its own right, on rings that lie in its own space
+         * whatever the tools say. Not what stands in the level by itself and may be turned any way at all (a camera,
+         * a light): that has every ring, in the space the tools say.
+         */
+        default boolean turnsAsBody() {
+            return true;
+        }
+
+        /** Whether it can be turned at all: not what something else keeps turned (a camera that looks at a body). */
+        default boolean turns() {
+            return true;
+        }
     }
 
     /** Onto {@code posed}, or off whatever it is on for null. The same object keeps a drag under way. */
@@ -177,11 +192,13 @@ public final class GameGizmo {
         target = next;
         gizmo.setTargetTransform(next);
         gizmo.setHandleFilter(
-                next instanceof Body || next instanceof Posed
+                next instanceof Body
                         ? this::bodyOffers
-                        : next instanceof Point || next instanceof Bounds
-                                ? handle -> gizmo.getMode() == TransformGizmo.Mode.TRANSLATE
-                                : handle -> true);
+                        : next instanceof Posed posed
+                                ? handle -> posedOffers(posed, handle)
+                                : next instanceof Point || next instanceof Bounds
+                                        ? handle -> gizmo.getMode() == TransformGizmo.Mode.TRANSLATE
+                                        : handle -> true);
     }
 
     /** No scale and no roll: about up, and about its own right, alone. */
@@ -191,6 +208,20 @@ public final class GameGizmo {
             case ROTATE -> handle == TransformGizmo.Handle.AXIS_X || handle == TransformGizmo.Handle.AXIS_Y;
             default -> false;
         };
+    }
+
+    /** Never a scale; a turn as {@code posed} says it is turned — as a body, about any axis, or not at all. */
+    private boolean posedOffers(Posed posed, TransformGizmo.Handle handle) {
+        return switch (gizmo.getMode()) {
+            case TRANSLATE -> true;
+            case ROTATE -> posed.turns() && (!posed.turnsAsBody() || bodyOffers(handle));
+            default -> false;
+        };
+    }
+
+    /** Whether the rings lie in the target's own space whatever the tools say: a body's, whose right ring is its pitch. */
+    private boolean turnsInOwnSpace() {
+        return target instanceof Body || target instanceof Posed posed && posed.turnsAsBody();
     }
 
     public boolean hasTarget() {
@@ -231,7 +262,7 @@ public final class GameGizmo {
     public void frame(TransformGizmo tools, double u, double v, float partialTicks) {
         gizmo.setMode(tools.getMode());
         gizmo.setSpace(
-                (target instanceof Body || target instanceof Posed) && tools.getMode() == TransformGizmo.Mode.ROTATE
+                turnsInOwnSpace() && tools.getMode() == TransformGizmo.Mode.ROTATE
                         ? TransformGizmo.Space.LOCAL
                         : tools.getSpace());
         camera.u = u;

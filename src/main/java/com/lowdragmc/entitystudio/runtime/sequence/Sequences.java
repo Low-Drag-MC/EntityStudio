@@ -220,7 +220,7 @@ public final class Sequences {
     }
 
     /**
-     * Sets up a playing of a sequence: what Bind Sequence Slot, Set Sequence Origin and the nodes beside them are given,
+     * Sets up a playing of a sequence: what Bind Sequence Role, Set Sequence Origin and the nodes beside them are given,
      * and Play Sequence begins. On the server alone; a client's script is handed nothing, and the nodes after it do
      * nothing with that.
      *
@@ -243,8 +243,8 @@ public final class Sequences {
     }
 
     /**
-     * Whether a sequence has this body for the while: it fills a slot the sequence moves or animates, and does not
-     * move itself until the sequence lets it go.
+     * Whether a sequence has this body for the while: it plays a role the sequence moves or animates, or was spawned by
+     * it to be, and does not move itself until the sequence lets it go.
      *
      * @param entity the body; unwired, the script's own
      * @return whether a sequence playing in its level has it

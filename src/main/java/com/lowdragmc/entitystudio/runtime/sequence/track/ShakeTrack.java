@@ -12,13 +12,18 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Camera shakes at moments of the sequence, laid over whatever its viewers are looking through — one of its shots, or
- * the game's own camera. A shake is timed by the sequence, so one held in the middle of it holds the view where the
- * shake has it.
+ * Camera shakes at moments of the sequence. A shake is timed by the sequence, so one held in the middle of it holds the
+ * view where the shake has it.
+ *
+ * <p>Whose it is, is where it is put. Under a camera (a binding that is cut to) it is that camera's: seen by as much
+ * as the view is that camera's ({@link CameraCutTrack#shareOf}) — all of it through a shot of the camera, part of it
+ * while the view blends to or from it, none of it through another. Among the sequence's own tracks it is laid over
+ * whatever the viewers are looking through, the game's own camera included: what a sequence with no shot shakes.
  *
  * <p>Played by a client and only for a viewer.
  *
- * @implNote Unreal's camera shake track ({@code UMovieSceneCameraShakeTrack}).
+ * @implNote Unreal's camera shake track ({@code UMovieSceneCameraShakeTrack}), which is added to a binding with a
+ *     camera component and shakes that camera.
  */
 public record ShakeTrack(List<Section> sections) implements SequenceTrack {
 
@@ -50,6 +55,17 @@ public record ShakeTrack(List<Section> sections) implements SequenceTrack {
 
     /** Adds where the shakes have the view at {@code time} to {@code dest}. */
     public void sample(float time, ViewOffset dest) {
+        sample(time, 1f, dest);
+    }
+
+    /**
+     * Adds where the shakes have the view at {@code time} to {@code dest}, by {@code share} of their strength: how
+     * much of the view is the camera's they are under.
+     */
+    public void sample(float time, float share, ViewOffset dest) {
+        if (share <= 0f) {
+            return;
+        }
         for (Section section : sections) {
             float into = time - section.start;
             float length = section.length();
@@ -73,7 +89,7 @@ public record ShakeTrack(List<Section> sections) implements SequenceTrack {
                         shake.roll(),
                         shake.fov());
             }
-            shake.sample(into, section.scale, dest);
+            shake.sample(into, section.scale * share, dest);
         }
     }
 

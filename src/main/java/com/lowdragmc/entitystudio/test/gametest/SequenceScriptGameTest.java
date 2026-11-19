@@ -499,7 +499,7 @@ public final class SequenceScriptGameTest {
         NodeModel go = go(model);
         NodeModel create = create(model, ref);
         NodeModel bind =
-                GraphAuthoring.addFunction(model, SequencePlayback.class, "bindSequenceSlot", new Vector2f(600, 0));
+                GraphAuthoring.addFunction(model, SequencePlayback.class, "bindSequenceRole", new Vector2f(600, 0));
         GraphAuthoring.setInputConstant(bind, "binding", SLOT);
         GraphAuthoring.wire(model, go, EventParams.portId(0), bind, "entity");
         NodeModel origin =
@@ -514,7 +514,7 @@ public final class SequenceScriptGameTest {
         outcomes(model, play);
         // On Event: what was said last, and whose track said it
         NodeModel event = ESGameTestHelpers.setFrom(model, "event", play, "eventName", 1600, 600);
-        NodeModel slot = ESGameTestHelpers.setFrom(model, "slot", play, "slot", 1900, 600);
+        NodeModel slot = ESGameTestHelpers.setFrom(model, "slot", play, "object", 1900, 600);
         GraphAuthoring.wire(model, play, "onEvent", event, "trigger");
         GraphAuthoring.wire(model, event, "next", slot, "trigger");
         struck(model);

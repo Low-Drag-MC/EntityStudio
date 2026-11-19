@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
@@ -45,7 +46,40 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         duration = Math.max(0f, duration);
         frameRate = frameRate > 0f ? frameRate : DEFAULT_FRAME_RATE;
         bindings = List.copyOf(bindings);
-        tracks = List.copyOf(tracks);
+        tracks = oneCameraCut(tracks);
+    }
+
+    /**
+     * {@code tracks} with the first of its camera cut tracks and no other: there is one view, and two tracks saying
+     * whose it is would take it from each other frame by frame.
+     */
+    private static List<SequenceTrack> oneCameraCut(List<SequenceTrack> tracks) {
+        List<SequenceTrack> kept = new ArrayList<>(tracks.size());
+        boolean cut = false;
+        for (SequenceTrack track : tracks) {
+            if (track instanceof CameraCutTrack) {
+                if (cut) {
+                    WarnOnce.warn(
+                            "sequence-camera-cuts",
+                            "[es] a sequence has more than one camera cut track: the first is played");
+                    continue;
+                }
+                cut = true;
+            }
+            kept.add(track);
+        }
+        return List.copyOf(kept);
+    }
+
+    /** Which camera the viewers look through, and when; null for a sequence that leaves the view alone. */
+    @Nullable
+    public CameraCutTrack cameraCut() {
+        for (SequenceTrack track : tracks) {
+            if (track instanceof CameraCutTrack cut) {
+                return cut;
+            }
+        }
+        return null;
     }
 
     @Nullable
@@ -79,6 +113,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         private float frameRate = DEFAULT_FRAME_RATE;
         private final List<SequenceBinding> bindings = new ArrayList<>();
         private final TrackList tracks = new TrackList();
+        private boolean cut;
 
         private Builder() {}
 
@@ -151,15 +186,23 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /** Which camera the viewers look through, and when. */
+        /** Which camera the viewers look through, and when: every shot of the sequence, said once. */
         public Builder cameraCut(Consumer<CameraCutTrack.Builder> shots) {
+            if (cut) {
+                throw new IllegalStateException("a sequence has one camera cut track: say every shot in the one");
+            }
+            cut = true;
             CameraCutTrack.Builder builder = new CameraCutTrack.Builder();
             shots.accept(builder);
             tracks.add(builder.build());
             return this;
         }
 
-        /** Camera shakes at moments of the sequence, for its viewers. */
+        /**
+         * Camera shakes at moments of the sequence, over whatever its viewers are looking through — the game's own
+         * camera too, for a sequence with no shot. A shake that is one camera's is said under that camera
+         * ({@link BindingBuilder#shake}).
+         */
         public Builder shake(Consumer<ShakeTrack.Builder> shakes) {
             ShakeTrack.Builder builder = new ShakeTrack.Builder();
             shakes.accept(builder);
@@ -290,6 +333,17 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         /** The same, measured to one object of it, {@code offset} blocks further. */
         public BindingBuilder focusOn(String target, String object, float offset) {
             tracks.add(FocusTrack.on(target, object, offset));
+            return this;
+        }
+
+        /**
+         * Shakes of this camera, at moments of the sequence: seen by as much as the view is this camera's — all of
+         * them through a shot of it, part of them as the view blends to or from it, none through another camera.
+         */
+        public BindingBuilder shake(Consumer<ShakeTrack.Builder> shakes) {
+            ShakeTrack.Builder builder = new ShakeTrack.Builder();
+            shakes.accept(builder);
+            tracks.add(builder.build());
             return this;
         }
 

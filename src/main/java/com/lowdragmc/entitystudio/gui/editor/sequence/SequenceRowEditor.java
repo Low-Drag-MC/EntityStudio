@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,6 +21,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -116,10 +118,24 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         return true;
     }
 
+    /** The row's name behind the mark of its kind. */
+    @Override
+    public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        UIElement header = super.buildHeaderContent(ctx, track, state);
+        SequenceSettingsRowEditor.marked(header, rowOf(track));
+        return header;
+    }
+
     @Override
     protected Point addPoint(TimelineDocument document, ClipTrack track, float time) {
         Row row = rowOf(track);
         Point point = row.type.newPoint(row, time);
+        // the first key of one of a post effect's numbers starts from what the effect itself has the number at: a
+        // key at nothing would be a change nobody asked for
+        Float own = row.points.isEmpty() ? SequencePostEffects.ownValue((SequenceDocument) document, row) : null;
+        if (own != null) {
+            point.values.put("value", own);
+        }
         row.add(point);
         ((SequenceDocument) document).touch();
         return point;
@@ -194,6 +210,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     @Override
     protected void restore(TimelineDocument document, Object snapshot) {
         ((SequenceDocument) document).restore(((Snapshot) snapshot).sequence());
+        SequencePostEffects.syncAll((SequenceDocument) document);
     }
 
     @Override
@@ -223,6 +240,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 true);
         at.setRange(0f, Float.MAX_VALUE);
         at.setWheel(0.05f);
+        at.setTips(Component.translatable("es.sequence.point.time.tips"));
         group.addConfigurator(at);
         if (row.type.windows()) {
             NumberConfigurator length = new NumberConfigurator(
@@ -234,6 +252,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                     true);
             length.setRange(row.type.minDuration(), Float.MAX_VALUE);
             length.setWheel(0.05f);
+            length.setTips(Component.translatable("es.sequence.point.duration.tips"));
             group.addConfigurator(length);
         }
         SequenceFields.add(
@@ -241,6 +260,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 row.type.values(),
                 point.values,
                 document,
+                document.slotOf(row),
                 change -> {
                     edit(ctx, "es.sequence.edit.value", change);
                     if (row.type == SequenceRowTypes.FX) {

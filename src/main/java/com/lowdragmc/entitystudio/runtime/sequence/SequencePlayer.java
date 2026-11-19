@@ -192,15 +192,15 @@ public final class SequencePlayer {
     }
 
     /**
-     * The body in one of the sequence's slots: the one it was filled with, or the one the sequence spawned for it.
+     * The body of one of the sequence's objects: the one playing a role, or the one the sequence spawned.
      *
-     * @param binding the slot's name
-     * @return the body, or nothing for a slot nobody filled, one filled on the other side only, or one whose body is
+     * @param binding the object's name, as the sequence's editor shows it
+     * @return the body, or nothing for a role nobody plays, an object this side has no body of, or one whose body is
      *     gone
-     * @implNote Unreal's {@code GetBoundObjects}, for the one object a slot has.
+     * @implNote Unreal's {@code GetBoundObjects}, for the one object a binding has.
      */
     @Nullable
-    @ScriptCallable(name = "getSequenceSlotEntity", pure = true)
+    @ScriptCallable(name = "getSequenceObjectEntity", pure = true)
     public Entity entity(String binding) {
         SequenceTarget target = target(binding);
         return target == null ? null : target.entity();

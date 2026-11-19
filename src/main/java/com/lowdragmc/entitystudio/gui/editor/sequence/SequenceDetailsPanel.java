@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -75,6 +76,7 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                                     true);
                             duration.setRange(0.05f, 3600f);
                             duration.setWheel(0.5f);
+                            duration.setTips(Component.translatable("es.sequence.duration.tips"));
                             group.addConfigurator(duration);
                             NumberConfigurator frameRate = new NumberConfigurator(
                                     "es.sequence.frame_rate",
@@ -87,6 +89,7 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                                     true);
                             frameRate.setRange(1f, 240f);
                             frameRate.setWheel(1f);
+                            frameRate.setTips(Component.translatable("es.sequence.frame_rate.tips"));
                             group.addConfigurator(frameRate);
                         }));
     }

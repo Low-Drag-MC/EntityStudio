@@ -17,8 +17,10 @@ import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import com.lowdragmc.photon.client.postfx.runtime.CompiledEffect;
 import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -59,40 +61,26 @@ public final class FxPickers {
     }
 
     /**
-     * A search over every post-processing effect Photon can be asked for. Call on the thread that draws: the list is
-     * read here, once, rather than on the search's worker.
+     * The numbers of the post effect {@code effect} names that can be driven — each by the name Photon knows it
+     * under, with the value the effect gives it when nothing drives it — in the effect's own order; empty for a path
+     * no effect answers to. Call on the thread that draws: an effect not yet used is compiled here.
      */
-    public static void addPostEffectPicker(
-            ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen) {
-        List<String> effects = new ArrayList<>();
-        for (String path : PhotonPostFX.listEffectPaths()) {
-            // the list marks bare fullscreen graphs for a reader; the path itself ends before the mark
-            int mark = path.indexOf(" (");
-            effects.add(mark < 0 ? path : path.substring(0, mark));
-        }
-        addSearch(father, nameKey, current, chosen, () -> effects);
-    }
-
-    /**
-     * The numbers of the post effect {@code effect} names that can be driven, by the names Photon knows them under;
-     * empty for a path no effect answers to. Call on the thread that draws: an effect not yet used is compiled here.
-     */
-    public static List<String> postEffectNumbers(String effect) {
-        List<String> names = new ArrayList<>();
+    public static Map<String, Float> postEffectNumbers(String effect) {
+        Map<String, Float> numbers = new LinkedHashMap<>();
         try {
             IResourcePath path = effect.isEmpty() ? null : PhotonPostFX.parsePath(effect);
             CompiledEffect compiled = path == null ? null : PostEffectStack.resolveEffect(path);
             if (compiled != null) {
                 for (CompiledEffect.ParamSpec spec : compiled.schema()) {
-                    if (spec.defaultValue() instanceof Number) {
-                        names.add(spec.name());
+                    if (spec.defaultValue() instanceof Number value) {
+                        numbers.put(spec.name(), value.floatValue());
                     }
                 }
             }
         } catch (RuntimeException e) {
             // no path at all: nothing to offer
         }
-        return names;
+        return numbers;
     }
 
     private static List<String> allFx() {

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
@@ -34,10 +35,13 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -46,12 +50,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
@@ -88,6 +94,8 @@ public class SequenceEditorScenario implements UIScenario {
 
     private static final String KEY_WAS = "es.sequence_editor_key_was";
     private static final String KEYS_WAS = "es.sequence_editor_keys_was";
+    private static final String PIXELS_BEFORE = "es.sequence_editor_pixels_before";
+    private static final String NUMBERS_WERE = "es.sequence_editor_numbers_were";
     private static final String STAND = "es.sequence_editor_stand";
     private static final String STAGE = "es.sequence_editor_stage";
     private static final String STOOD_AT = "es.sequence_editor_stood_at";
@@ -264,6 +272,188 @@ public class SequenceEditorScenario implements UIScenario {
             }
         });
         s.settleMs(400).screenshot("sequence_editor_02b_key");
+
+        s.group("a post effect has a row for each of its numbers, and another picked in the library has its own", g -> {
+            g.check("⭐ the vignette's numbers are rows under it, the one nothing keys with the one that is", ctx -> {
+                        List<String> numbers = effectNumbers(ctx);
+                        ctx.log("the vignette's rows: " + numbers);
+                        return numbers.contains("Darkness") && numbers.contains("Offset");
+                    })
+                    .step("pick the post effect's row", ctx -> {
+                        for (ClipTrack row : view(ctx).timeline().rows()) {
+                            if (row instanceof SequenceTracks.TrackRow track
+                                    && track.row().type == SequenceRowTypes.POST_EFFECT) {
+                                view(ctx).timeline().selectTrack(row);
+                            }
+                        }
+                    })
+                    .waitUntil(
+                            "Details has the effect in the box every reference to an asset has",
+                            ctx -> effectBox(ctx) != null);
+            EsUiTest.clickPoint(g, "the effect's box", ctx -> {
+                var bounds = ElementBounds.of(effectBox(ctx));
+                return new float[] {bounds.centerX(), bounds.centerY()};
+            });
+            g.waitUntil("the library's picker", ctx -> picker(ctx) != null)
+                    .step("the bloom picked in it", ctx -> pickEffect(ctx, "bloom_effect"));
+            EsUiTest.clickPoint(g, "Confirm", EsUiTest.at(".__confirm-button__"));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the row is the bloom's: the bloom's numbers under it, and none of the vignette's",
+                            ctx -> {
+                                SequenceDocument.Row effect = row(ctx, SequenceRowTypes.POST_EFFECT);
+                                List<String> numbers = effectNumbers(ctx);
+                                ctx.log((effect == null ? "no row" : effect.text("effect")) + ": " + numbers);
+                                return effect != null
+                                        && effect.text("effect").contains("bloom_effect")
+                                        && numbers.contains("Threshold")
+                                        && numbers.contains("Strength")
+                                        && !numbers.contains("Darkness")
+                                        && picker(ctx) == null;
+                            })
+                    .step("note the order its numbers are in", ctx -> ctx.put(NUMBERS_WERE, effectNumbers(ctx)))
+                    // as a double click on the row's lane adds one
+                    .step("key the bloom's threshold", ctx -> {
+                        var timeline = view(ctx).timeline();
+                        for (ClipTrack row : timeline.rows()) {
+                            if (row instanceof SequenceTracks.TrackRow track
+                                    && track.row().type == SequenceRowTypes.PARAMETER
+                                    && track.row().label.equals("Threshold")
+                                    && row.editor() instanceof PointLaneEditor<?> lane) {
+                                lane.addAt(timeline, row, timeline.stateOf(row), 1.0f);
+                            }
+                        }
+                    })
+                    .waitUntil(
+                            "⭐ its first key starts from what the effect itself has the number at, not from nothing",
+                            ctx -> {
+                                SequenceDocument.Row effect = row(ctx, SequenceRowTypes.POST_EFFECT);
+                                for (SequenceDocument.Row channel : effect.children) {
+                                    if (channel.label.equals("Threshold") && channel.points.size() == 1) {
+                                        ctx.log("the threshold is keyed at "
+                                                + channel.points.get(0).number("value"));
+                                        return Math.abs(channel.points.get(0).number("value") - 1f) < 1e-4f;
+                                    }
+                                }
+                                return false;
+                            })
+                    .settleMs(300)
+                    .screenshot("sequence_editor_02c_post_effect")
+                    // An undo makes every row again from the sequence, which has the keyed numbers alone, by name:
+                    // the keyed one came back first of them, and whatever the timeline knew of the rows by where
+                    // they were was another number's.
+                    .step("make another edit and take it back", ctx -> {
+                        SequenceDocument document = view(ctx).state().document;
+                        view(ctx)
+                                .edit("es.sequence.edit.duration", () -> document.setDuration(document.duration() + 1));
+                        EsUiTest.editor(ctx).historyView.undo();
+                    })
+                    .waitUntil("⭐ its numbers are in the order they were, the keyed one among them", ctx -> {
+                        ctx.log("its numbers: " + effectNumbers(ctx));
+                        return effectNumbers(ctx).equals(ctx.<List<String>>get(NUMBERS_WERE))
+                                && effectNumbers(ctx).indexOf("Threshold") > 0;
+                    })
+                    .step(
+                            "undo the key",
+                            ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .step(
+                            "undo the effect",
+                            ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("⭐ an undo is the vignette again, its darkness keyed as it was", ctx -> {
+                        SequenceDocument.Row effect = row(ctx, SequenceRowTypes.POST_EFFECT);
+                        if (effect == null || !effect.text("effect").equals("vignette")) {
+                            return false;
+                        }
+                        for (SequenceDocument.Row channel : effect.children) {
+                            if (channel.label.equals("Darkness")) {
+                                return channel.points.size() == 1
+                                        && effectNumbers(ctx).contains("Offset");
+                            }
+                        }
+                        return false;
+                    });
+        });
+
+        s.group("a track is added from a menu of what fits its object, and a property by its name", g -> {
+            g.step("fold the rows above the camera's away", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, null)).expanded = false;
+                timeline.stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = false;
+                timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = false;
+                timeline.requestRebuild();
+            });
+            g.settleMs(300);
+            EsUiTest.clickPoint(
+                    g,
+                    "the + on the camera's row",
+                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_", SequenceDemo.CAMERA)));
+            g.waitUntil("its menu", ctx -> !menuSays(ctx, ".__menu_leaf-node__").isEmpty())
+                    .check("⭐ a camera is offered what is a camera's, and one of what there is one of", ctx -> {
+                        List<String> leaves = menuSays(ctx, ".__menu_leaf-node__");
+                        List<String> branches = menuSays(ctx, ".__menu_branch-node__");
+                        ctx.log("offered " + leaves + " and " + branches);
+                        return leaves.contains("Camera Shakes")
+                                && leaves.contains("Effects")
+                                // it has a transform, a look-at and a focus already; an animation is a body's, the
+                                // cuts the sequence's; and a property is added by what it keys, not as "Property"
+                                && !leaves.contains("Transform")
+                                && !leaves.contains("Look At")
+                                && !leaves.contains("Focus")
+                                && !leaves.contains("Animation")
+                                && !leaves.contains("Camera Cuts")
+                                && !leaves.contains("Property")
+                                && !leaves.contains("Color")
+                                && branches.contains("Camera");
+                    });
+            EsUiTest.hoverMenuBranch(g, "its camera's properties", "Camera");
+            g.waitUntil(
+                    "⭐ listed by what they are called: those not keyed yet",
+                    ctx -> menuSays(ctx, ".__menu_leaf-node__").contains("Focal Length")
+                            && !menuSays(ctx, ".__menu_leaf-node__").contains("Field Of View"));
+            EsUiTest.clickMenuLeaf(g, "Focal Length", "Focal Length");
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ a row that keys the camera's focal length, called that", ctx -> {
+                        for (ClipTrack row : view(ctx).timeline().rows()) {
+                            if (row instanceof SequenceTracks.TrackRow track
+                                    && track.row().type == SequenceRowTypes.PROPERTY
+                                    && "camera".equals(track.row().text("component"))
+                                    && "focalLength".equals(track.row().text("property"))) {
+                                ctx.log("the row is called " + row.displayName().getString());
+                                return row.displayName().getString().equals("Focal Length");
+                            }
+                        }
+                        return false;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            EsUiTest.clickPoint(
+                    g, "the + on the sequence's own row", ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_", null)));
+            g.waitUntil("its menu", ctx -> !menuSays(ctx, ".__menu_leaf-node__").isEmpty())
+                    .check("⭐ the sequence is offered no second set of camera cuts, and no shakes of its own", ctx -> {
+                        List<String> leaves = menuSays(ctx, ".__menu_leaf-node__");
+                        ctx.log("offered " + leaves);
+                        return leaves.contains("Fade")
+                                && leaves.contains("Post Effect")
+                                && !leaves.contains("Camera Cuts")
+                                && !leaves.contains("Camera Shakes");
+                    });
+            // shut by a click somewhere else, as a hand shuts a menu it wants nothing of
+            EsUiTest.clickPoint(g, "the picture, away from the menu", ctx -> {
+                var bounds = ElementBounds.of(
+                        ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class));
+                return new float[] {bounds.centerX(), bounds.centerY()};
+            });
+            g.step("open the rows again", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, null)).expanded = true;
+                timeline.stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = true;
+                timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = true;
+                timeline.requestRebuild();
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "the menu gone, the editor still there",
+                            ctx -> menuSays(ctx, ".__menu_leaf-node__").isEmpty() && ctx.exists("#es_sequence_view"));
+        });
 
         s.group("a track taken away leaves the rows after it their own", g -> {
             g.step("remove the camera's Look At, which has keyed rows after it", ctx -> {
@@ -791,26 +981,150 @@ public class SequenceEditorScenario implements UIScenario {
                         -Math.toDegrees(Math.atan2(to.y, Math.sqrt(to.x * to.x + to.z * to.z))));
                 ctx.put(SHOWN_FIRST, shown(ctx).id());
             });
+            // the tools are the Scene's own, whatever was last out there: Move, to begin with
+            g.step("the Move tool out", ctx -> EsUiTest.editor(ctx)
+                    .sceneView
+                    .sceneEditor
+                    .getTransformGizmo()
+                    .setMode(TransformGizmo.Mode.TRANSLATE));
+            g.step(
+                    "pick the sequence's own header: no slot is being worked on",
+                    ctx -> view(ctx).timeline().selectTrack(header(ctx, null)));
             g.timeoutMs(10_000)
-                    .waitUntil("⭐ the slots' paths and their keys are the level's to draw", ctx -> {
-                        int[] drawn = scene(ctx).drawnForTests();
-                        ctx.log(drawn[0] + " paths, " + drawn[1] + " keys");
-                        return drawn[0] >= 2 && drawn[1] >= 6;
+                    // in free view, with the sequence laid out: nothing is drawn out of free view either, and that
+                    // would be no answer
+                    .waitUntil(
+                            "⭐ with no slot picked, nothing of the sequence is drawn in the level",
+                            ctx -> view(ctx).preview().isFreeView()
+                                    && FreeCamera.active()
+                                    && view(ctx).preview().origin() != null
+                                    && scene(ctx).drawnSlotForTests().isEmpty())
+                    .settleMs(300)
+                    // the stand-ins' own pumpkins are near the camera's colour: what is counted once the camera is
+                    // picked is counted over what the picture has of it with nothing drawn
+                    .step("count the picture's own pixels of the camera's colour", ctx -> {
+                        int pixels = EsUiTest.countPixels(
+                                ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class), 0xFFE8C840, 24);
+                        ctx.log(pixels + " pixels of that colour with nothing drawn");
+                        ctx.put(PIXELS_BEFORE, pixels);
                     })
-                    // the camera's, picked so that it is drawn in its full colour: the others are drawn fainter
                     .step("pick the camera in the timeline", ctx -> view(ctx)
                             .timeline()
                             .selectSlot(view(ctx).state().document.slot(SequenceDemo.CAMERA)))
-                    .waitUntil("⭐ and are in the picture: the camera's path and frame, in its colour", ctx -> {
+                    .waitUntil("⭐ the camera's path and its keys are the level's to draw, and nobody else's", ctx -> {
+                        ctx.log(scene(ctx).drawnSlotForTests() + ", "
+                                + scene(ctx).drawnKeysForTests() + " keys");
+                        return scene(ctx).drawnSlotForTests().equals(SequenceDemo.CAMERA)
+                                && scene(ctx).drawnKeysForTests() >= 4;
+                    })
+                    .waitUntil("⭐ and are in the picture: its path and frame, in its colour", ctx -> {
                         int pixels = EsUiTest.countPixels(
                                 ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class), 0xFFE8C840, 24);
-                        ctx.log(pixels + " pixels of the camera's path");
-                        return pixels > 40;
+                        ctx.log(pixels + " pixels of the camera's colour, " + ctx.<Integer>get(PIXELS_BEFORE)
+                                + " before it was picked");
+                        return pixels > ctx.<Integer>get(PIXELS_BEFORE) + 40;
                     })
                     .waitUntil(
-                            "and the two tools of the handles are offered",
+                            "and the Scene's bar of tools is down the picture's side: move and turn, scale not to be had",
                             ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_translate") != null
-                                    && shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_rotate") != null);
+                                    && shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_rotate") != null
+                                    && shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_space") != null
+                                    && shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_scale") != null
+                                    && !ctx.el("#" + SequenceScenePanel.ID + "_tool_scale")
+                                            .as(UIElement.class)
+                                            .isActive());
+            // The frame is the camera as it really looks. Its facing is keyed nowhere: a look-at turns it, and the
+            // frame drawn from the keys alone looked the way the sequence faces whatever the camera did.
+            g.step("have the camera look at the victim", ctx -> view(ctx).edit("es.sequence.edit.add_track", () -> {
+                SequenceDocument document = view(ctx).state().document;
+                SequenceDocument.Row look = SequenceRowTypes.create(SequenceRowTypes.LOOK_AT);
+                look.settings.put("target", victim(ctx).id.toString());
+                document.addRow(document.slot(SequenceDemo.CAMERA), look);
+            }));
+            g.timeoutMs(20_000).waitUntil("⭐ its frame is drawn turned towards the victim, as the camera is", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                SequenceDocument.Slot camera = view(ctx).state().document.slot(SequenceDemo.CAMERA);
+                var body = shown == null ? null : shown.entity(SequenceDemo.VICTIM);
+                var lens = shown == null ? null : shown.target(SequenceDemo.CAMERA);
+                Vec3 from = lens == null ? null : lens.point("", 1f);
+                float[] framed = scene(ctx).framedForTests(camera);
+                if (body == null || from == null || framed == null) {
+                    return false;
+                }
+                // worked out from where the two stand, not asked of the camera: the way from the one to the other
+                float[] towards = LookAtTrack.facing(from, body.getEyePosition());
+                float off = towards == null ? 180f : Mth.degreesDifferenceAbs(framed[0], towards[0]);
+                float tipped = towards == null ? 180f : Math.abs(framed[1] - towards[1]);
+                float keyed = Mth.degreesDifferenceAbs(framed[0], shown.origin().yaw());
+                ctx.log("the frame looks " + off + " degrees off the victim and " + tipped + " off in pitch, " + keyed
+                        + " off the way its keys alone would have it");
+                return off < 5f && tipped < 5f && keyed > 20f;
+            });
+            // an earlier group folded the slots' rows away to make room
+            g.step("open the camera's rows", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, SequenceDemo.CAMERA)).expanded = true;
+                timeline.requestRebuild();
+            });
+            g.timeoutMs(10_000).waitUntil("the look-at is a row, and picked", ctx -> {
+                for (ClipTrack row : view(ctx).timeline().rows()) {
+                    if (row instanceof SequenceTracks.TrackRow track && track.row().type == SequenceRowTypes.LOOK_AT) {
+                        view(ctx).timeline().selectTrack(row);
+                        return true;
+                    }
+                }
+                return false;
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ a line is drawn from the camera to what it looks at",
+                            ctx -> scene(ctx).drawnSlotForTests().equals(SequenceDemo.CAMERA)
+                                    && scene(ctx).drawnAimForTests())
+                    .settleMs(300)
+                    .screenshot("sequence_editor_07a_camera_looking")
+                    .step("fold the camera's rows away again", ctx -> {
+                        var timeline = view(ctx).timeline();
+                        timeline.stateOf(header(ctx, SequenceDemo.CAMERA)).expanded = false;
+                        timeline.requestRebuild();
+                    })
+                    .waitUntil(
+                            "⭐ folded out of sight, the look-at is the track picked still: the line stays",
+                            ctx -> view(ctx).timeline().rows().stream()
+                                            .noneMatch(row -> row instanceof SequenceTracks.TrackRow track
+                                                    && track.row().type == SequenceRowTypes.LOOK_AT)
+                                    && scene(ctx).drawnAimForTests())
+                    .step(
+                            "undo the look-at",
+                            ctx -> EsUiTest.editor(ctx).historyView.undo());
+            // Which way a camera looks is read from its keys, as where it stands is: a turn of it is seen in its
+            // frame as it is made, not a fifth of a second later when the playing of the sequence has caught up.
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "the camera is as it was, turned by nothing",
+                            ctx -> view(ctx).state().document.slot(SequenceDemo.CAMERA).rows.stream()
+                                    .noneMatch(row -> row.type == SequenceRowTypes.LOOK_AT))
+                    .step("key the camera's facing, and look at its frame in the same moment", ctx -> {
+                        SequenceDocument document = view(ctx).state().document;
+                        SequenceDocument.Slot camera = document.slot(SequenceDemo.CAMERA);
+                        view(ctx).timeline().selectSlot(camera);
+                        view(ctx)
+                                .edit(
+                                        "es.sequence.edit.key_from_view",
+                                        () -> document.keyFacing(camera, 1.0f, 40f, 10f));
+                        float[] framed = scene(ctx).framedForTests(camera);
+                        float keyed = view(ctx).preview().origin().yaw() + 40f;
+                        ctx.log("framed "
+                                + (framed == null ? "nothing" : framed[0] + ", " + framed[1])
+                                + "; keyed to face " + keyed + ", 10");
+                        ctx.require(
+                                "⭐ the frame is turned as the key turns it, before anything is played again",
+                                framed != null
+                                        && Mth.degreesDifferenceAbs(framed[0], keyed) < 0.5f
+                                        && Math.abs(framed[1] - 10f) < 0.5f);
+                    })
+                    .step(
+                            "undo the turn",
+                            ctx -> EsUiTest.editor(ctx).historyView.undo());
             g.step("pick the attacker in the timeline", ctx -> view(ctx)
                     .timeline()
                     .selectSlot(view(ctx).state().document.slot(SequenceDemo.ATTACKER)));
@@ -968,12 +1282,81 @@ public class SequenceEditorScenario implements UIScenario {
                     })
                     .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                     .waitUntil("and an undo takes the turn back", ctx -> facingKeyAt(ctx, 1.0f) == null);
+            // What stands in the level by itself is turned any way at all, its roll with the rest: the light, looked
+            // at along the way it shines, by the ring about that way. In its own space, which the Scene's bar says.
+            g.step("pick the light, and look along the way it shines", ctx -> {
+                view(ctx).timeline().selectSlot(view(ctx).state().document.slot(SequenceDemo.LIGHT));
+                EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().setSpace(TransformGizmo.Space.LOCAL);
+                var origin = shown(ctx).origin();
+                FreeCamera.put(origin.toLevel(1.2f, 2.6f, -3f), origin.yaw(), 0f);
+            });
+            g.timeoutMs(10_000).waitUntil("the ring about the way it shines is on the light, in the picture", ctx -> {
+                var handled = scene(ctx).handledForTests();
+                return handled != null
+                        && handled.name.equals(SequenceDemo.LIGHT)
+                        && scene(ctx).ringForTests(2, 20) != null
+                        && scene(ctx).ringForTests(2, 55) != null;
+            });
+            g.step("press that ring", ctx -> {
+                float[] from = scene(ctx).ringForTests(2, 20);
+                float[] to = scene(ctx).ringForTests(2, 55);
+                System.arraycopy(from, 0, ring, 0, 2);
+                System.arraycopy(to, 0, ring, 2, 2);
+                ctx.input().moveTo(ring[0], ring[1]);
+                ctx.input().mouseDown(ring[0], ring[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input()
+                    .dragTo(
+                            ring[0] + Math.signum(ring[2] - ring[0]),
+                            ring[1] + Math.signum(ring[3] - ring[1]),
+                            Keys.MOUSE_LEFT));
+            g.step("round it", ctx -> ctx.input().dragTo(ring[2], ring[3], Keys.MOUSE_LEFT));
+            g.step("let go", ctx -> ctx.input().mouseUp(ring[2], ring[3], Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the light has a roll keyed at the playhead, and faces as it did", ctx -> {
+                        SequenceDocument.Row transform = SequenceDocument.transform(
+                                view(ctx).state().document.slot(SequenceDemo.LIGHT));
+                        SequenceDocument.Point roll = transform == null ? null : keyAt(transform.children.get(2), 1.0f);
+                        SequenceDocument.Point facing =
+                                transform == null ? null : keyAt(transform.children.get(1), 1.0f);
+                        if (roll != null && facing != null) {
+                            ctx.log("rolled to " + roll.number("value") + ", facing " + facing.number("yaw") + ", "
+                                    + facing.number("pitch"));
+                        }
+                        return roll != null
+                                && facing != null
+                                && Math.abs(roll.number("value")) > 8f
+                                && Math.abs(Mth.wrapDegrees(facing.number("yaw"))) < 2f
+                                && Math.abs(facing.number("pitch")) < 2f;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("and an undo takes the roll back", ctx -> {
+                        SequenceDocument.Row transform = SequenceDocument.transform(
+                                view(ctx).state().document.slot(SequenceDemo.LIGHT));
+                        return transform != null && keyAt(transform.children.get(2), 1.0f) == null;
+                    });
             EsUiTest.clickPoint(
                     g, "the Move tool again", ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_translate"));
-            // a key picked in the picture: its slot is picked, and the playhead goes to it
-            g.step("pick the camera, so that the attacker is not the slot picked", ctx -> view(ctx)
-                    .timeline()
-                    .selectSlot(view(ctx).state().document.slot(SequenceDemo.CAMERA)));
+            // a body clicked in the picture is its slot picked, here as in the timeline — and then a key of its
+            // path clicked is the playhead sent to it
+            g.step("back to the side of the stage, the light still the slot picked", ctx -> {
+                var origin = shown(ctx).origin();
+                Vec3 from = origin.toLevel(4.5f, 2.6f, 0.8f);
+                Vec3 to = origin.toLevel(0f, 0.6f, 0.8f).subtract(from);
+                FreeCamera.put(from, (float) Math.toDegrees(Math.atan2(-to.x, to.z)), (float)
+                        -Math.toDegrees(Math.atan2(to.y, Math.sqrt(to.x * to.x + to.z * to.z))));
+            });
+            g.settleMs(300);
+            EsUiTest.clickPoint(
+                    g,
+                    "the attacker's body in the picture",
+                    ctx -> inPicture(ctx, shown(ctx).entity(SequenceDemo.ATTACKER)));
+            g.timeoutMs(10_000).waitUntil("⭐ the attacker is the slot picked, and the one drawn", ctx -> {
+                var picked = view(ctx).timeline().selectedSlot();
+                return picked != null
+                        && picked.name.equals(SequenceDemo.ATTACKER)
+                        && scene(ctx).drawnSlotForTests().equals(SequenceDemo.ATTACKER);
+            });
             EsUiTest.clickPoint(g, "the mark of the attacker's key at the lunge", ctx -> {
                 float[] mark = scene(ctx)
                         .markForTests(view(ctx).state().document.slot(SequenceDemo.ATTACKER), SequenceDemo.KILL_TIME);
@@ -982,19 +1365,17 @@ public class SequenceEditorScenario implements UIScenario {
                 }
                 return mark;
             });
-            g.timeoutMs(10_000).waitUntil("⭐ the playhead is at that key, and the attacker is the slot picked", ctx -> {
-                var picked = view(ctx).timeline().selectedSlot();
-                return Math.abs(view(ctx).state().playhead() - SequenceDemo.KILL_TIME) < 1e-3f
-                        && picked != null
-                        && picked.name.equals(SequenceDemo.ATTACKER);
-            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the playhead is at that key",
+                            ctx -> Math.abs(view(ctx).state().playhead() - SequenceDemo.KILL_TIME) < 1e-3f);
             g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
             g.timeoutMs(20_000)
                     .waitUntil(
                             "nothing is shown, and nothing of it is drawn in the level any more",
                             ctx -> shown(ctx) == null
                                     && !FreeCamera.active()
-                                    && scene(ctx).drawnForTests()[0] == 0);
+                                    && scene(ctx).drawnSlotForTests().isEmpty());
         });
 
         s.group("what the game looked through before a flight is what it looks through after", g -> {
@@ -1049,6 +1430,64 @@ public class SequenceEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The names of the rows under the post effect's row that are the effect's own numbers, in their order. */
+    private static List<String> effectNumbers(TestContext ctx) {
+        List<String> names = new ArrayList<>();
+        SequenceDocument.Row effect = row(ctx, SequenceRowTypes.POST_EFFECT);
+        if (effect != null) {
+            for (SequenceDocument.Row channel : effect.children) {
+                if (channel.type == SequenceRowTypes.PARAMETER) {
+                    names.add(channel.label);
+                }
+            }
+        }
+        return names;
+    }
+
+    /** The box Details shows a reference to an asset in: what is clicked to pick another. Null while there is none. */
+    @Nullable
+    private static UIElement effectBox(TestContext ctx) {
+        List<UIElement> boxes =
+                EsUiTest.descendantsWithIdPrefix(ctx.el("#es_sequence_details").as(UIElement.class), "es_asset_pick");
+        return boxes.isEmpty() ? null : boxes.get(0);
+    }
+
+    /** The library's picker open in a dialog, or null: the Resources panel is a resource container too. */
+    @Nullable
+    private static ResourceContainer<?> picker(TestContext ctx) {
+        for (var ref : ctx.query().type(ResourceContainer.class).list()) {
+            for (UIElement up = ref.element().getParent(); up != null; up = up.getParent()) {
+                if (up instanceof Dialog) {
+                    return (ResourceContainer<?>) ref.element();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Picks Photon's own post effect {@code name} in the picker that is open, as a click on its cell does. */
+    @SuppressWarnings("unchecked")
+    private static void pickEffect(TestContext ctx, String name) {
+        var picker = (ResourceContainer<CompoundTag>) picker(ctx);
+        ctx.require("a picker open", picker != null);
+        for (var entry : RenderGraphResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+            if (entry.path() instanceof BuiltinPath && name.equals(entry.getResourceName())) {
+                ctx.require("located in the picker", picker.locateResource(entry.provider(), entry.path(), true));
+                return;
+            }
+        }
+        ctx.require("a post effect called " + name, false);
+    }
+
+    /** What each entry of the open menus that is of the class {@code selector} says. */
+    private static List<String> menuSays(TestContext ctx, String selector) {
+        List<String> said = new ArrayList<>();
+        for (var ref : ctx.query().select(selector).list()) {
+            said.add(EsUiTest.textOf(ref.element()));
+        }
+        return said;
     }
 
     /** The demo's one effect section: on the victim, at the blow. */
@@ -1124,6 +1563,17 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
+    /** The point of {@code row} at {@code time}; null with none there. */
+    @Nullable
+    private static SequenceDocument.Point keyAt(SequenceDocument.Row row, float time) {
+        for (SequenceDocument.Point point : row.points) {
+            if (Math.abs(point.time - time) < 1e-3f) {
+                return point;
+            }
+        }
+        return null;
+    }
+
     /** The attacker's position key at {@code time}; null with none there. */
     @Nullable
     private static SequenceDocument.Point positionKeyAt(TestContext ctx, float time) {
@@ -1191,17 +1641,18 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    private static Vec3 middleOf(ArmorStand stand) {
-        return stand.position().add(0, stand.getBbHeight() / 2, 0);
+    /** The middle of a body: of its box, or — for the stand-in, a prop with no box — of the dummy as it is drawn. */
+    private static Vec3 middleOf(Entity body) {
+        return body.position().add(0, body.getBbHeight() > 0 ? body.getBbHeight() / 2 : 0.8, 0);
     }
 
-    /** Where the middle of {@code stand} is on the screen, in the tab's picture. */
-    private static float[] inPicture(TestContext ctx, ArmorStand stand) {
+    /** Where the middle of {@code body} is on the screen, in the tab's picture. */
+    private static float[] inPicture(TestContext ctx, Entity body) {
         float[] picture = GamePicture.within(
                 ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class));
-        double[] at = GameSelection.toPicture(middleOf(stand));
+        double[] at = GameSelection.toPicture(middleOf(body));
         if (picture == null || at == null) {
-            throw new IllegalStateException("the armour stand is not in the picture");
+            throw new IllegalStateException(body.getName().getString() + " is not in the picture");
         }
         return new float[] {(float) (picture[0] + at[0] * picture[2]), (float) (picture[1] + at[1] * picture[3])};
     }

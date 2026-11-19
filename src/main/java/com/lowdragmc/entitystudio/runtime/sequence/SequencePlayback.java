@@ -60,18 +60,18 @@ public final class SequencePlayback {
     }
 
     /**
-     * Fills one of the sequence's role slots with a body in the world: for as long as the sequence plays, what the
-     * slot's tracks say happens to that body. A slot filled twice has the body it was given last; one never filled
-     * does nothing, and neither does a name the sequence has no slot of.
+     * Has a body in the world play one of the sequence's roles: for as long as the sequence plays, what the role's
+     * tracks say happens to that body. A role given two bodies is played by the last; one given none does nothing,
+     * and neither does a name the sequence has no role of.
      *
-     * @param binding the slot's name, as the sequence's editor shows it
-     * @param entity  the body that fills it
+     * @param binding the role's name, as the sequence's editor shows it
+     * @param entity  the body that plays it
      * @return the same playback
      * @implNote Unreal's {@code SetBindingByTag}, for one actor.
      */
     @ScriptCallable(
-            name = "bindSequenceSlot",
-            keywords = {"bind", "slot", "role", "actor", "binding"})
+            name = "bindSequenceRole",
+            keywords = {"bind", "slot", "role", "actor", "binding", "cast"})
     public SequencePlayback bind(String binding, @Nullable Entity entity) {
         if (entity != null && binding != null && !binding.isEmpty()) {
             bound.put(binding, entity);
@@ -120,12 +120,12 @@ public final class SequencePlayback {
     }
 
     /**
-     * Fills two slots and lays the sequence out between the two bodies: from where the attacker stands, facing the
-     * victim. What a finisher needs worked out before it is played.
+     * Has two bodies play two of the sequence's roles, and lays the sequence out between them: from where the
+     * attacker stands, facing the victim. What a finisher needs worked out before it is played.
      *
-     * @param attackerSlot the slot the attacker fills
+     * @param attackerRole the role the attacker plays
      * @param attacker     the body the sequence is laid out from
-     * @param victimSlot   the slot the victim fills
+     * @param victimRole   the role the victim plays
      * @param victim       the body the attacker is turned to face
      * @return the same playback
      */
@@ -133,10 +133,10 @@ public final class SequencePlayback {
             name = "layOutSequenceBetween",
             keywords = {"finisher", "paired", "execution", "attacker", "victim"})
     public SequencePlayback between(
-            String attackerSlot, @Nullable Entity attacker, String victimSlot, @Nullable Entity victim) {
+            String attackerRole, @Nullable Entity attacker, String victimRole, @Nullable Entity victim) {
         return attacker == null || victim == null
                 ? this
-                : Sequences.pair(this, attackerSlot, attacker, victimSlot, victim);
+                : Sequences.pair(this, attackerRole, attacker, victimRole, victim);
     }
 
     /** Who looks through the sequence's cameras. Everyone else near sees it from where they stand. */
@@ -217,12 +217,13 @@ public final class SequencePlayback {
     }
 
     /**
-     * Keeps the body in a slot from being hurt while the sequence plays; what kills outright still does.
+     * Keeps the body of one of the sequence's objects — a role's, or one it spawned — from being hurt while the
+     * sequence plays; what kills outright still does.
      *
-     * @param binding the slot's name
+     * @param binding the object's name, as the sequence's editor shows it
      * @return the same playback
      */
-    @ScriptCallable(name = "protectSequenceSlot")
+    @ScriptCallable(name = "protectSequenceObject")
     public SequencePlayback protectSlot(String binding) {
         if (binding != null && !binding.isEmpty()) {
             protect.add(binding);

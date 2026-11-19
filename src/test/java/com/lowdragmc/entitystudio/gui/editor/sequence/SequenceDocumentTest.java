@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
@@ -29,9 +31,13 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -584,6 +590,206 @@ class SequenceDocumentTest {
                 SequenceRowTypes.SMOOTH,
                 transform.children.get(0).points.get(0).text(SequenceRowTypes.SHAPE),
                 "a curve keyed smooth in code is smooth keys here");
+    }
+
+    /** Every kind of row there is: the tracks, and the channels a track has under it. */
+    private static List<SequenceRowType> everyRowType() {
+        List<SequenceRowType> types = new ArrayList<>(SequenceRowTypes.TRACKS);
+        types.add(SequenceRowTypes.POSITION);
+        types.add(SequenceRowTypes.FACING);
+        types.add(SequenceRowTypes.ROLL);
+        types.add(SequenceRowTypes.WEIGHT);
+        types.add(SequenceRowTypes.PARAMETER);
+        types.add(SequenceRowTypes.UNKNOWN);
+        return types;
+    }
+
+    /**
+     * Nothing an author reads of a sequence is a word with no explanation: every kind of row says what it is and what
+     * it does, and so does every field of it — each by a key the language file has. A field added with no name would
+     * be drawn as an empty label, and one with no tips is the row nobody knows what to put in.
+     */
+    @Test
+    void everyKindOfRowAndEveryFieldOfItHasANameAndSaysWhatItDoes() throws Exception {
+        JsonObject lang;
+        try (var reader = new InputStreamReader(
+                SequenceDocumentTest.class.getResourceAsStream("/assets/es/lang/en_us.json"), StandardCharsets.UTF_8)) {
+            lang = JsonParser.parseReader(reader).getAsJsonObject();
+        }
+        List<String> wrong = new ArrayList<>();
+        for (SequenceRowType type : everyRowType()) {
+            if (!lang.has(type.nameKey())) {
+                wrong.add(type.id() + " has no name: " + type.nameKey());
+            }
+            if (!lang.has(type.tipsKey())) {
+                wrong.add(type.id() + " does not say what it does: " + type.tipsKey());
+            }
+            List<SequenceRowType.Field> fields = new ArrayList<>(type.settings());
+            fields.addAll(type.values());
+            for (SequenceRowType.Field field : fields) {
+                if (field.kind() == SequenceRowType.FieldKind.FX_DRIVES) {
+                    continue; // a list with rows of its own, each named there
+                }
+                if (!lang.has(field.label())) {
+                    wrong.add(type.id() + "." + field.key() + " has no name: '" + field.label() + "'");
+                }
+                if (!lang.has(field.tips())) {
+                    wrong.add(type.id() + "." + field.key() + " does not say what it does: '" + field.tips() + "'");
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+    }
+
+    /**
+     * A track is offered where it means something: what is a camera's under what can be looked through, an animation
+     * under a body, the cuts among the sequence's own — and where one is all there can be, one.
+     */
+    @Test
+    void aKindOfTrackIsOfferedOnlyWhereItMeansSomething() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Slot actor = document.slot("actor");
+        Slot camera = document.slot("wide");
+        Slot light = document.slot("key");
+        assertTrue(SequenceRowTypes.SHAKE.fits(camera), "a shake is a camera's own");
+        assertTrue(SequenceRowTypes.SHAKE.fits(actor), "and a body's, which may be looked through");
+        assertFalse(SequenceRowTypes.SHAKE.fits(light));
+        assertFalse(SequenceRowTypes.SHAKE.fits(null), "not the sequence's: it is somebody's view that shakes");
+        assertTrue(SequenceRowTypes.FOCUS.fits(camera));
+        assertFalse(SequenceRowTypes.FOCUS.fits(light));
+        assertTrue(SequenceRowTypes.ANIMATION.fits(actor));
+        assertFalse(SequenceRowTypes.ANIMATION.fits(camera), "a camera of the sequence's own plays no animation");
+        assertFalse(SequenceRowTypes.ANIMATION.fits(null));
+        assertTrue(SequenceRowTypes.CAMERA_CUT.fits(null));
+        assertFalse(SequenceRowTypes.CAMERA_CUT.fits(camera));
+        assertTrue(SequenceRowTypes.EVENT.fits(null) && SequenceRowTypes.EVENT.fits(actor), "said by either");
+        assertTrue(SequenceRowTypes.CAMERA_CUT.single(), "there is one view to cut");
+        assertTrue(SequenceRowTypes.TRANSFORM.single(), "and one place a thing stands");
+        assertTrue(SequenceRowTypes.LOOK_AT.single() && SequenceRowTypes.FOCUS.single());
+        assertFalse(SequenceRowTypes.FX.single() || SequenceRowTypes.PROPERTY.single());
+    }
+
+    /** A camera's own shakes are a track under the camera, kept there through an edit and a save. */
+    @Test
+    void aShakeUnderACameraIsThatCamerasAndIsWrittenBackUnderIt() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .camera("wide", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 1f, 0f))
+                        .shake(shakes -> shakes.shake(0.5f, 1f, CameraShake.IMPACT, 2f)))
+                .cameraCut(shots -> shots.shot("wide", 0f, 2f))
+                .build();
+        SequenceDocument document = SequenceDocument.of(written);
+        Row shakes = null;
+        for (Row row : document.slot("wide").rows) {
+            if (row.type == SequenceRowTypes.SHAKE) {
+                shakes = row;
+            }
+        }
+        assertNotNull(shakes, "taken apart as a row under its camera");
+        assertTrue(document.rows().stream().noneMatch(row -> row.type == SequenceRowTypes.SHAKE));
+        assertEquals(written, document.toSequence());
+        shakes.points.get(0).values.put("scale", 3f);
+        document.touch();
+        Sequence edited = SequenceCodec.read(SequenceCodec.write(document.toSequence()));
+        ShakeTrack track = null;
+        for (SequenceTrack each : edited.binding("wide").tracks()) {
+            if (each instanceof ShakeTrack found) {
+                track = found;
+            }
+        }
+        assertNotNull(track, "⭐ and saved under it");
+        assertEquals(3f, track.sections().get(0).scale());
+        assertTrue(edited.tracks().stream().noneMatch(each -> each instanceof ShakeTrack));
+    }
+
+    /** What stands in the level by itself is turned any way: its roll is keyed with the rest, and is what is played. */
+    @Test
+    void aRollKeyedIsTheTransformsRoll() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Slot camera = document.slot("wide");
+        document.keyRoll(camera, 1f, 20f);
+        document.keyRoll(camera, 1f, 25f);
+        Row roll = SequenceDocument.transform(camera).children.get(2);
+        assertEquals(1, roll.points.size(), "the key at that moment is moved, not doubled");
+        TransformTrack made =
+                (TransformTrack) document.toSequence().binding("wide").tracks().get(0);
+        assertEquals(25f, made.roll().eval(1f), 1e-5f);
+    }
+
+    /**
+     * A post effect's row has a channel for each number its effect has, there to be keyed; one nothing is keyed on is
+     * nothing of the sequence — not saved, and not a change to a track nobody touched.
+     */
+    @Test
+    void aNumberOfAnEffectThatNothingKeysIsNothingOfTheSequence() {
+        Sequence written = everyKind();
+        SequenceDocument document = SequenceDocument.of(written);
+        Row effect = null;
+        for (Row row : document.rows()) {
+            if (row.type == SequenceRowTypes.POST_EFFECT) {
+                effect = row;
+            }
+        }
+        assertNotNull(effect);
+        int version = document.version();
+        Row unkeyed = SequenceRowTypes.parameter("Lightness");
+        effect.children.add(unkeyed);
+        assertEquals(written, document.toSequence(), "⭐ a channel with no key changes nothing");
+        assertEquals(version, document.version());
+        Point key = unkeyed.type.newPoint(unkeyed, 1f);
+        key.values.put("value", 0.5f);
+        unkeyed.add(key);
+        document.touch();
+        PostEffectTrack made = null;
+        for (SequenceTrack each : document.toSequence().tracks()) {
+            if (each instanceof PostEffectTrack found) {
+                made = found;
+            }
+        }
+        assertNotNull(made);
+        assertEquals(0.5f, made.params().get("Lightness").eval(1f), 1e-5f, "and keyed, it is the effect's number");
+    }
+
+    /**
+     * A number of an effect is the same row down whether or not it is keyed. Taken apart from its track, a post
+     * effect's row has only the numbers that are keyed, by name; the rest are given it in the effect's order — and the
+     * timeline knows a row by where it is, so a number that moved for having been keyed would be handed another's
+     * open curves and picked keys.
+     */
+    @Test
+    void anEffectsNumbersAreRowsInTheEffectsOwnOrderWhicheverOfThemAreKeyed() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .postEffect("bloom_effect", keys -> keys.weight(0f, 1f).param("Strength", 0f, 2f))
+                .build();
+        List<String> effects = List.of("Radius", "Threshold", "Strength");
+        SequenceDocument document = SequenceDocument.of(written);
+        Row effect = document.rows().get(0);
+        assertEquals(List.of("Strength"), labels(effect), "as its track has it: the one that is keyed");
+        assertTrue(SequencePostEffects.order(effect, effects, false));
+        assertEquals(effects, labels(effect), "⭐ the keyed one where the effect has it, not first");
+        assertEquals(SequenceRowTypes.WEIGHT, effect.children.get(0).type, "after its weight");
+        assertEquals(written, document.toSequence(), "and nothing of the sequence is changed by it");
+        assertFalse(SequencePostEffects.order(effect, effects, false), "already so: nothing to do");
+        // a number keyed for an effect that has not got it stays to be seen as a sequence is opened, after the rest —
+        // and goes when another effect is picked
+        Row stray = SequenceRowTypes.parameter("Darkness");
+        effect.children.add(1, stray);
+        SequencePostEffects.order(effect, effects, false);
+        assertEquals(List.of("Radius", "Threshold", "Strength", "Darkness"), labels(effect));
+        SequencePostEffects.order(effect, effects, true);
+        assertEquals(effects, labels(effect));
+    }
+
+    /** What the channels of a post effect's row that are its effect's numbers are called, in their order. */
+    private static List<String> labels(Row effect) {
+        List<String> labels = new ArrayList<>();
+        for (Row channel : effect.children) {
+            if (channel.type == SequenceRowTypes.PARAMETER) {
+                labels.add(channel.label);
+            }
+        }
+        return labels;
     }
 
     @Test

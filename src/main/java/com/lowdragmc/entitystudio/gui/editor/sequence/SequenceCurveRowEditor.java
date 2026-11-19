@@ -96,8 +96,10 @@ public final class SequenceCurveRowEditor extends CurveRowEditor {
         if (!(track instanceof SequenceTracks.CurveRow row)) {
             return List.of();
         }
-        SequenceRowChannel channel = channelOf(SequenceEditorState.documentOf(ctx), row);
-        if (channel == null) {
+        SequenceDocument document = SequenceEditorState.documentOf(ctx);
+        SequenceRowChannel channel = channelOf(document, row);
+        Row keys = row.row(document);
+        if (channel == null || keys == null) {
             return List.of();
         }
         List<CurveRef> curves = new ArrayList<>(channel.components());
@@ -105,7 +107,7 @@ public final class SequenceCurveRowEditor extends CurveRowEditor {
             curves.add(new CurveRef(
                     channel,
                     c,
-                    Component.translatable("es.sequence.field." + channel.field(c)),
+                    Component.translatable(SequenceRowTypes.labelOf(keys.type, channel.field(c))),
                     channel.components() <= 1 ? FLOAT_COLOR : AXIS_COLORS[Math.min(c, AXIS_COLORS.length - 1)]));
         }
         return curves;
@@ -167,10 +169,15 @@ public final class SequenceCurveRowEditor extends CurveRowEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        return labelHeader(
+        UIElement header = labelHeader(
                 ctx.idPrefix() + "_curve_header_" + safeKey(track),
                 "es-clip-track-curve",
                 track.displayName(),
                 ColorPattern.LIGHT_GRAY.color);
+        Row keys = track instanceof SequenceTracks.CurveRow row ? row.row(SequenceEditorState.documentOf(ctx)) : null;
+        // in the colour of the row whose curves they are
+        SequenceIcons.lead(
+                header, SequenceIcons.curves(keys == null ? ColorPattern.LIGHT_GRAY.color : keys.type.tint()));
+        return header;
     }
 }

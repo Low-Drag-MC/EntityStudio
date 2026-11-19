@@ -43,18 +43,55 @@ public class SequenceTimelineView extends TimelineView {
     @Nullable
     private UUID pickedSlot;
 
+    /**
+     * The kind of the track last worked in, when it is a kind there is one of where it is: the camera cuts, an
+     * object's look-at or its focus. By its kind and not by the row: one of a kind is found again by being that
+     * kind, whatever has been made again or folded away since.
+     */
+    @Nullable
+    private SequenceRowType pickedKind;
+
     @Override
     public void selectTrack(ClipTrack track) {
         super.selectTrack(track);
-        pickedSlot = slotOf(track);
+        picked(track);
     }
 
     @Override
     public void setActiveTrack(@Nullable ClipTrack track) {
         super.setActiveTrack(track);
         if (track != null) {
-            pickedSlot = slotOf(track);
+            picked(track);
         }
+    }
+
+    private void picked(ClipTrack track) {
+        pickedSlot = slotOf(track);
+        pickedKind =
+                track instanceof SequenceTracks.TrackRow row && row.row().type.single() ? row.row().type : null;
+    }
+
+    /**
+     * The track last worked in — picked whole, or a key on it picked — when it is one there is one of where it is:
+     * the sequence's camera cuts, the picked slot's look-at or its focus. Null for any other row, and once the track
+     * is gone. What is drawn of the sequence in the level is of the slot being worked on, and for a track that is
+     * about something else in the level (what a camera looks at) of that too.
+     */
+    @Nullable
+    public Row selectedRow() {
+        if (pickedKind == null) {
+            return null;
+        }
+        SequenceDocument.Slot slot = pickedSlot == null ? null : sequenceState.document.slot(pickedSlot);
+        if (pickedSlot != null && slot == null) {
+            return null;
+        }
+        for (Row row : slot == null ? sequenceState.document.rows() : slot.rows) {
+            if (row.type == pickedKind) {
+                return row;
+            }
+        }
+        return null;
     }
 
     @Nullable
@@ -74,12 +111,31 @@ public class SequenceTimelineView extends TimelineView {
 
     /**
      * The slot being worked on in the timeline — its header, a track of it, a channel, its curves, or a key on any of
-     * them: the one the picture's handles move. Null with nothing picked yet, with a row of the sequence's own picked
-     * last, or once the slot is gone.
+     * them: the one the picture's handles move, and the one drawn in the level. With the camera cuts worked on, the
+     * camera of the shot the playhead is in: the cuts are about cameras, and that one is the one in question. Null
+     * with nothing picked yet, with another row of the sequence's own picked last, or once the slot is gone.
      */
     @Nullable
     public SequenceDocument.Slot selectedSlot() {
-        return pickedSlot == null ? null : sequenceState.document.slot(pickedSlot);
+        if (pickedSlot != null) {
+            return sequenceState.document.slot(pickedSlot);
+        }
+        Row row = selectedRow();
+        if (row == null || row.type != SequenceRowTypes.CAMERA_CUT) {
+            return null;
+        }
+        float playhead = sequenceState.playhead();
+        SequenceDocument.Slot camera = null;
+        for (Point shot : row.points) {
+            if (shot.time <= playhead && playhead < shot.time + shot.duration) {
+                try {
+                    camera = sequenceState.document.slot(UUID.fromString(shot.text("camera")));
+                } catch (IllegalArgumentException e) {
+                    camera = null; // a shot that names no camera yet
+                }
+            }
+        }
+        return camera;
     }
 
     /** Picks {@code slot}, and its header in the timeline: what a key of it clicked in the picture does. */
@@ -94,6 +150,7 @@ public class SequenceTimelineView extends TimelineView {
         }
         // whether or not its header is a row just now: folded away under nothing, it is still the slot picked
         pickedSlot = slot.id;
+        pickedKind = null;
     }
 
     /** Every other key, and both ends of every stretch: what lines one track up with another. */

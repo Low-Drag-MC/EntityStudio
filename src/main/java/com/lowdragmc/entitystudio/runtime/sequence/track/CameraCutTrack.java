@@ -29,10 +29,13 @@ import org.jetbrains.annotations.Nullable;
  * <p>Played by a client and only for a viewer ({@code SequencePlayback.viewers}): everyone else near sees the same
  * bodies move from wherever they stand.
  *
+ * <p>One a sequence ({@code Sequence} keeps the first): there is one view to say whose it is, and two tracks saying
+ * so would take it from each other frame by frame.
+ *
  * @param hideHud whether the HUD is taken away while one of its shots has the view
- * @implNote Unreal's camera cut track with {@code bCanBlend}, which sets the view target of the local player; and, for
- *     the additive shots, its camera animation sequences played through a camera modifier
- *     ({@code UCameraAnimationCameraModifier}) in camera-local space.
+ * @implNote Unreal's camera cut track with {@code bCanBlend}, which sets the view target of the local player — one a
+ *     movie scene ({@code UMovieScene::CameraCutTrack}); and, for the additive shots, its camera animation sequences
+ *     played through a camera modifier ({@code UCameraAnimationCameraModifier}) in camera-local space.
  */
 public record CameraCutTrack(List<Shot> shots, boolean hideHud) implements SequenceTrack {
 
@@ -182,6 +185,28 @@ public record CameraCutTrack(List<Shot> shots, boolean hideHud) implements Seque
         float in = shot.in() > 0f ? shot.blend.apply(Math.min(1f, (time - shot.start) / shot.in())) : 1f;
         float out = shot.out() > 0f ? shot.blend.apply(Math.min(1f, (shot.end - time) / shot.out())) : 1f;
         return in * out;
+    }
+
+    /**
+     * How much of what the viewers see at {@code time} is {@code camera}'s, 0..1: all of it while a shot of it has
+     * the view, its part of a blend, and for a shot of it laid over the view how much of that is laid. What belongs to
+     * a camera — a shake under it — is seen by that much.
+     */
+    public float shareOf(UUID camera, float time) {
+        View view = viewAt(time);
+        float share = 0f;
+        if (view.to() != null && view.to().camera.equals(camera)) {
+            share += view.weight();
+        }
+        if (view.from() != null && view.from().camera.equals(camera)) {
+            share += 1f - view.weight();
+        }
+        for (Shot shot : shots) {
+            if (shot.additive && shot.camera.equals(camera)) {
+                share = Math.max(share, weightAt(shot, time));
+            }
+        }
+        return Math.max(0f, Math.min(1f, share));
     }
 
     public boolean hasAdditive() {

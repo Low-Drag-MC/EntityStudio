@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
@@ -14,6 +15,11 @@ import org.joml.Vector3f;
  *
  * <p>The fields are described rather than drawn: the Details pane makes a row of its own for each from its
  * {@link FieldKind}, so a kind of track added here needs no interface written for it.
+ *
+ * <p>Everything an author reads of a kind is said here with it, each by its own key written out: what the kind is
+ * called and what it does, what each field is called and what it does. A kind is also told apart at a glance: by its
+ * colour, which its row's header and what is on its lane are drawn in, and by the mark before its name
+ * ({@code SequenceIcons}).
  */
 public abstract class SequenceRowType {
 
@@ -24,14 +30,26 @@ public abstract class SequenceRowType {
         TEXT,
         /** {@code 0xRRGGBB}. */
         COLOR,
-        /** One of the sequence's slots, by its id. */
+        /** One of the sequence's objects, by its id. */
         SLOT,
+        /** One of the sequence's objects that can be looked through, by its id. */
+        CAMERA_SLOT,
         /** One of {@link Field#choices}. */
         CHOICE,
         /** A Photon effect, picked from the ones there are. */
         FX,
-        /** A Photon post-processing effect, picked from the ones there are. */
+        /** A Photon post-processing effect, picked from the library. */
         POST_EFFECT,
+        /** A clip or a montage, picked from the library. */
+        ANIMATION,
+        /** A sound, picked from the ones the game has. */
+        SOUND,
+        /** A kind of component, picked from the ones the row's object has. */
+        COMPONENT,
+        /** A number of the component the row's {@code component} names, picked from the ones that can be keyed. */
+        NUMBER_PROPERTY,
+        /** A colour of that component, picked the same way. */
+        COLOR_PROPERTY,
         /** Three numbers on one row — an offset, a rotation, a scale: a {@code Vector3f}, never changed in place. */
         VECTOR,
         /**
@@ -42,65 +60,106 @@ public abstract class SequenceRowType {
     }
 
     /**
-     * @param key     what it is kept under, and (as {@code es.sequence.field.<key>}) what it is called
+     * @param key     what it is kept under
+     * @param label   the key of what it is called
+     * @param tips    the key of what Details says it does, when it is pointed at
      * @param initial what a new row or point has
      * @param choices for a {@link FieldKind#CHOICE}
      */
-    public record Field(String key, FieldKind kind, Object initial, float min, float max, List<String> choices) {
+    public record Field(
+            String key,
+            String label,
+            String tips,
+            FieldKind kind,
+            Object initial,
+            float min,
+            float max,
+            List<String> choices) {
+
+        private static Field of(
+                String key, FieldKind kind, Object initial, float min, float max, List<String> choices) {
+            return new Field(key, "", "", kind, initial, min, max, choices);
+        }
+
+        /**
+         * The same field under its name and with what it does: both keys written out where the field is, so that
+         * what checks the language files finds them.
+         */
+        public Field named(String label, String tips) {
+            return new Field(key, label, tips, kind, initial, min, max, choices);
+        }
 
         public static Field number(String key, float initial) {
-            return new Field(key, FieldKind.NUMBER, initial, -Float.MAX_VALUE, Float.MAX_VALUE, List.of());
+            return of(key, FieldKind.NUMBER, initial, -Float.MAX_VALUE, Float.MAX_VALUE, List.of());
         }
 
         public static Field number(String key, float initial, float min, float max) {
-            return new Field(key, FieldKind.NUMBER, initial, min, max, List.of());
+            return of(key, FieldKind.NUMBER, initial, min, max, List.of());
         }
 
         public static Field flag(String key, boolean initial) {
-            return new Field(key, FieldKind.SWITCH, initial, 0f, 1f, List.of());
+            return of(key, FieldKind.SWITCH, initial, 0f, 1f, List.of());
         }
 
         public static Field text(String key, String initial) {
-            return new Field(key, FieldKind.TEXT, initial, 0f, 0f, List.of());
+            return of(key, FieldKind.TEXT, initial, 0f, 0f, List.of());
         }
 
         public static Field color(String key, int initial) {
-            return new Field(key, FieldKind.COLOR, initial, 0f, 0f, List.of());
+            return of(key, FieldKind.COLOR, initial, 0f, 0f, List.of());
         }
 
         public static Field slot(String key) {
-            return new Field(key, FieldKind.SLOT, "", 0f, 0f, List.of());
+            return of(key, FieldKind.SLOT, "", 0f, 0f, List.of());
+        }
+
+        /** One of the sequence's objects that can be looked through: its cameras first, and never a light. */
+        public static Field camera(String key) {
+            return of(key, FieldKind.CAMERA_SLOT, "", 0f, 0f, List.of());
         }
 
         public static Field choice(String key, String initial, List<String> choices) {
-            return new Field(key, FieldKind.CHOICE, initial, 0f, 0f, choices);
+            return of(key, FieldKind.CHOICE, initial, 0f, 0f, choices);
         }
 
         public static Field fx(String key) {
-            return new Field(key, FieldKind.FX, "", 0f, 0f, List.of());
+            return of(key, FieldKind.FX, "", 0f, 0f, List.of());
         }
 
         public static Field postEffect(String key, String initial) {
-            return new Field(key, FieldKind.POST_EFFECT, initial, 0f, 0f, List.of());
+            return of(key, FieldKind.POST_EFFECT, initial, 0f, 0f, List.of());
+        }
+
+        public static Field animation(String key) {
+            return of(key, FieldKind.ANIMATION, "", 0f, 0f, List.of());
+        }
+
+        public static Field sound(String key) {
+            return of(key, FieldKind.SOUND, "", 0f, 0f, List.of());
+        }
+
+        public static Field component(String key, String initial) {
+            return of(key, FieldKind.COMPONENT, initial, 0f, 0f, List.of());
+        }
+
+        /** A property of the component the same row names, by its script name: a number's, or a colour's. */
+        public static Field property(String key, String initial, boolean colour) {
+            return of(key, colour ? FieldKind.COLOR_PROPERTY : FieldKind.NUMBER_PROPERTY, initial, 0f, 0f, List.of());
         }
 
         /** Three numbers that all start at {@code initial}. */
         public static Field vector(String key, float initial) {
-            return new Field(key, FieldKind.VECTOR, new Vector3f(initial), 0f, 0f, List.of());
+            return of(key, FieldKind.VECTOR, new Vector3f(initial), 0f, 0f, List.of());
         }
 
         public static Field fxDrives(String key) {
-            return new Field(key, FieldKind.FX_DRIVES, List.of(), 0f, 0f, List.of());
-        }
-
-        public String labelKey() {
-            return "es.sequence.field." + key;
+            return of(key, FieldKind.FX_DRIVES, List.of(), 0f, 0f, List.of());
         }
     }
 
     /** Where a row of this kind may be added. */
     public enum Where {
-        /** Under a slot. */
+        /** Under an object. */
         SLOT,
         /** Among the sequence's own rows. */
         SEQUENCE,
@@ -111,11 +170,27 @@ public abstract class SequenceRowType {
     }
 
     private final String id;
+    private final String nameKey;
+    private final String tipsKey;
     private final Where where;
+    private final int tint;
 
-    protected SequenceRowType(String id, Where where) {
+    /**
+     * @param nameKey the key of what the kind is called
+     * @param tipsKey the key of what it does, said where the kind is offered and where its row is pointed at
+     * @param tint    the kind's colour, {@code 0xAARRGGBB}
+     */
+    protected SequenceRowType(String id, String nameKey, String tipsKey, Where where, int tint) {
         this.id = id;
+        this.nameKey = nameKey;
+        this.tipsKey = tipsKey;
         this.where = where;
+        this.tint = tint;
+    }
+
+    /** The kind's colour, {@code 0xAARRGGBB}: its mark's, and what is on its lane. */
+    public final int tint() {
+        return tint;
     }
 
     public final String id() {
@@ -126,9 +201,36 @@ public abstract class SequenceRowType {
         return where;
     }
 
-    /** What the row is called: {@code es.sequence.row.<id>}. */
+    /** The key of what the row is called. */
     public final String nameKey() {
-        return "es.sequence.row." + id;
+        return nameKey;
+    }
+
+    /** The key of what a row of this kind does. */
+    public final String tipsKey() {
+        return tipsKey;
+    }
+
+    /**
+     * Whether a row of this kind may be added under {@code slot} — or, for null, among the sequence's own rows. By
+     * {@link #where}, unless a kind is some objects' alone (a look-at turns a camera or a body, not the sequence).
+     */
+    public boolean fits(@Nullable Slot slot) {
+        return switch (where) {
+            case SLOT -> slot != null;
+            case SEQUENCE -> slot == null;
+            case ANYWHERE -> true;
+            case CHANNEL -> false;
+        };
+    }
+
+    /**
+     * Whether there is one row of this kind at most where it is put — one a sequence for a kind of the sequence's own
+     * (there is one view to cut), one an object for an object's (it stands in one place, looks at one thing): a second
+     * would only take from the first what the first had set.
+     */
+    public boolean single() {
+        return false;
     }
 
     /** What is said once for the whole row. */
@@ -174,9 +276,9 @@ public abstract class SequenceRowType {
         return "";
     }
 
-    /** A point's colour on the lane, {@code 0xAARRGGBB}. */
+    /** A point's colour on the lane, {@code 0xAARRGGBB}: the kind's own, unless a point says something by its colour. */
     public int colour(Row row, Point point) {
-        return 0xFFE0E0E0;
+        return tint;
     }
 
     /**

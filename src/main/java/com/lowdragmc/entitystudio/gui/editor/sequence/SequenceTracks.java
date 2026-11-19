@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
@@ -56,12 +57,25 @@ public final class SequenceTracks {
                 return Component.literal(row.label);
             }
             Component name = Component.translatable(row.type.nameKey());
-            // a property is known by what it keys, which the row's own name does not say
+            // a property is known by what it keys, which the row's own name does not say: the property as its
+            // component calls it, and before it the component for a body, which has several
             if (row.type == SequenceRowTypes.PROPERTY || row.type == SequenceRowTypes.COLOR) {
-                return Component.literal(row.text("component") + "." + row.text("property"));
+                String kind = row.text(SequenceRowTypes.COMPONENT);
+                String property = row.text(SequenceRowTypes.PROPERTY_NAME);
+                Component keyed = SequenceProperties.find(kind, property)
+                        .map(SequenceProperties.Keyable::name)
+                        .orElse(Component.literal(property));
+                return slot != null && slot.kind.isBuiltIn()
+                        ? keyed
+                        : Component.empty()
+                                .append(SequenceProperties.componentName(kind))
+                                .append(": ")
+                                .append(keyed);
             }
             if (row.type == SequenceRowTypes.POST_EFFECT) {
-                return Component.literal(name.getString() + ": " + row.text("effect"));
+                // the effect's own name and nothing of where the library keeps it: there is room for little more
+                return Component.literal(name.getString() + ": "
+                        + SequenceRowTypes.shortName(AssetLookup.displayName(row.text("effect"))));
             }
             return name;
         }

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
@@ -427,6 +428,24 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
+     * The slot the preview plays on {@code body}: what a body clicked in the picture is. Null for a body that is none
+     * of the sequence's, and with nothing playing.
+     */
+    @Nullable
+    public SequenceDocument.Slot slotOf(Entity body) {
+        SequencePlayer playback = playback();
+        if (playback == null) {
+            return null;
+        }
+        for (SequenceDocument.Slot slot : state.document.slots()) {
+            if (!slot.kind.isBuiltIn() && playback.entity(slot.name) == body) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
+    /**
      * The roles nobody plays in this preview, by name and comma between: one with no prefab to stand in for it and no
      * body cast — or cast with one the server could not take. Empty when every role has somebody.
      */
@@ -497,6 +516,18 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     public SequenceEditorState state() {
         return state;
+    }
+
+    /**
+     * What plays {@code slot} in the level just now, on this client: the body it is played on, or the camera or the
+     * light this client made for it. For whoever draws the sequence in the level and wants what is really there —
+     * which way a camera kept turned towards something looks is not in its keys. Null with nothing playing, and for a
+     * slot nobody fills.
+     */
+    @Nullable
+    public SequenceTarget target(SequenceDocument.Slot slot) {
+        SequencePlayer playback = playback();
+        return playback == null ? null : playback.target(slot.id);
     }
 
     /** This client's copy of what the server is showing; null before it is told of it, and once it is over. */

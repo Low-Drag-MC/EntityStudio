@@ -2,8 +2,10 @@ package com.lowdragmc.entitystudio.client.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import java.util.Optional;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -186,8 +188,20 @@ public final class GameSelection {
         Entity viewer = minecraft.options.getCameraType().isFirstPerson() ? minecraft.getCameraEntity() : null;
         Entity nearest = null;
         double best = Double.MAX_VALUE;
+        Entity nearestProp = null;
+        double bestProp = Double.MAX_VALUE;
         for (Entity entity : level.entitiesForRendering()) {
             if (entity == viewer || !entity.isAlive() || !takes.test(entity)) {
+                continue;
+            }
+            if (entity instanceof StudioEntity prop && !prop.hasBox()) {
+                // a prop has no box of its own to meet: where it is drawn, then, which is what is clicked on
+                AABB drawn = RenderBounds.cullingBox(entity);
+                Optional<Vec3> hit = drawn.hasNaN() || drawn.getSize() <= 0.0 ? Optional.empty() : drawn.clip(from, to);
+                if (hit.isPresent() && from.distanceToSqr(hit.get()) < bestProp) {
+                    bestProp = from.distanceToSqr(hit.get());
+                    nearestProp = entity;
+                }
                 continue;
             }
             Optional<Vec3> hit =
@@ -197,7 +211,9 @@ public final class GameSelection {
                 nearest = entity;
             }
         }
-        return nearest;
+        // A body with a box of its own before any prop: all a prop draws is one box round the lot — an effect a room
+        // wide with it — and a body standing anywhere inside that would never be the one clicked.
+        return nearest != null ? nearest : nearestProp;
     }
 
     /**

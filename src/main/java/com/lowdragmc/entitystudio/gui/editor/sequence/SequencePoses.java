@@ -34,6 +34,7 @@ final class SequencePoses {
             @Nullable RichCurve z,
             @Nullable RichCurve yaw,
             @Nullable RichCurve pitch,
+            @Nullable RichCurve roll,
             List<Float> keys) {
 
         /** Whether anything says where it stands: one with no position key stands where it is put when played. */
@@ -51,6 +52,15 @@ final class SequencePoses {
 
         float pitch(float time) {
             return pitch == null ? 0f : pitch.eval(time, 0f);
+        }
+
+        float roll(float time) {
+            return roll == null ? 0f : roll.eval(time, 0f);
+        }
+
+        /** Whether its roll is keyed at all: one that is not is left out of what a turn of it writes. */
+        boolean rolled() {
+            return roll != null;
         }
 
         /** The first and the last moment its position is keyed at: between them it moves, outside them it stands. */
@@ -97,6 +107,7 @@ final class SequencePoses {
             }
             Row position = transform.children.get(0);
             Row facing = transform.children.get(1);
+            Row roll = transform.children.get(2);
             boolean placed = !position.points.isEmpty();
             boolean turned = !facing.points.isEmpty();
             List<Float> keys = new ArrayList<>();
@@ -112,18 +123,19 @@ final class SequencePoses {
                             placed ? SequenceRowTypes.curve(position, "z") : null,
                             turned ? SequenceRowTypes.curve(facing, "yaw") : null,
                             turned ? SequenceRowTypes.curve(facing, "pitch") : null,
+                            roll.points.isEmpty() ? null : SequenceRowTypes.curve(roll, "value"),
                             List.copyOf(keys)));
         }
     }
 
     /**
-     * The field of view the camera in {@code slot} has at {@code time}, in degrees: its {@code camera.fieldOfView}
-     * track's, or {@code otherwise} with none.
+     * What the number {@code property} of the camera in {@code slot} is keyed at at {@code time} — its field of
+     * view, the roll of its lens: its property track's, or {@code otherwise} with none.
      */
-    float fieldOfView(Slot slot, float time, float otherwise) {
+    float lens(Slot slot, String property, float time, float otherwise) {
         for (Row row : slot.rows) {
             if (row.type == SequenceRowTypes.PROPERTY
-                    && "fieldOfView".equals(row.text("property"))
+                    && property.equals(row.text(SequenceRowTypes.PROPERTY_NAME))
                     && !row.points.isEmpty()) {
                 return SequenceRowTypes.curve(row, "value").eval(time, otherwise);
             }

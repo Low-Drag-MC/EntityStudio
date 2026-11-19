@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack.Shot;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack.View;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -127,6 +129,61 @@ class CameraCutTrackTest {
         assertEquals(0.5f, CameraCutTrack.weightAt(move, 2.5f), 1e-6f);
         assertEquals(0f, CameraCutTrack.weightAt(move, 3f), 1e-6f);
         assertEquals(0f, CameraCutTrack.weightAt(move, 3.1f));
+    }
+
+    /**
+     * What is a camera's own — a shake under it — is seen by as much as the view is that camera's: none of it before
+     * its shot or through another camera, its part of a blend, all of it through its shot.
+     */
+    @Test
+    void aCamerasShareOfTheViewIsItsPartOfWhateverIsLookedThrough() {
+        CameraCutTrack track = new CameraCutTrack.Builder()
+                .shot("a", 1f, 3f)
+                .blendIn(1f)
+                .blend(AlphaBlendOption.LINEAR)
+                .shot("b", 3f, 5f)
+                .blendIn(1f)
+                .blendOut(1f)
+                .blend(AlphaBlendOption.LINEAR)
+                .build();
+        var a = SequenceBinding.idOf("a");
+        var b = SequenceBinding.idOf("b");
+        assertEquals(0f, track.shareOf(a, 0.5f), "before any shot the view is the game's");
+        assertEquals(0.25f, track.shareOf(a, 1.25f), 1e-6f, "a quarter of the way in from the game's camera");
+        assertEquals(1f, track.shareOf(a, 2f), 1e-6f);
+        assertEquals(0f, track.shareOf(b, 2f), "another camera's shot is none of this one's");
+        assertEquals(0.75f, track.shareOf(a, 3.25f), 1e-6f, "blending on to the next shot, it still has the rest");
+        assertEquals(0.25f, track.shareOf(b, 3.25f), 1e-6f);
+        assertEquals(0.5f, track.shareOf(b, 4.5f), 1e-6f, "half way back out to the game's camera");
+        assertEquals(0f, track.shareOf(b, 5f), 1e-6f);
+        assertEquals(0f, track.shareOf(SequenceBinding.idOf("nobody"), 2f));
+    }
+
+    @Test
+    void aCameraLaidOverTheViewHasTheShareItsShotIsLaidBy() {
+        CameraCutTrack track = new CameraCutTrack.Builder()
+                .additive("move", 1f, 3f)
+                .blendIn(0.5f)
+                .blend(AlphaBlendOption.LINEAR)
+                .build();
+        var move = SequenceBinding.idOf("move");
+        assertEquals(0f, track.shareOf(move, 0.5f));
+        assertEquals(0.5f, track.shareOf(move, 1.25f), 1e-6f);
+        assertEquals(1f, track.shareOf(move, 2f), 1e-6f);
+    }
+
+    /** Two tracks each saying whose the view is would take it from each other frame by frame. */
+    @Test
+    void aSequenceHasOneCameraCutTrackAndKeepsTheFirstItIsGiven() {
+        CameraCutTrack first = new CameraCutTrack.Builder().shot("a", 0f, 1f).build();
+        CameraCutTrack second = new CameraCutTrack.Builder().shot("b", 0f, 1f).build();
+        Sequence sequence = new Sequence(1f, 30f, List.of(), List.of(first, second));
+        assertEquals(List.of(first), sequence.tracks());
+        assertSame(first, sequence.cameraCut());
+        assertThrows(IllegalStateException.class, () -> Sequence.builder()
+                .cameraCut(shots -> shots.shot("a", 0f, 1f))
+                .cameraCut(shots -> shots.shot("b", 0f, 1f)));
+        assertNull(Sequence.builder().duration(1f).build().cameraCut());
     }
 
     @Test

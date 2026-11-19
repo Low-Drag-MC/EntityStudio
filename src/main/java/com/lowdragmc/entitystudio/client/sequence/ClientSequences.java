@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.ViewOffset;
 import com.lowdragmc.entitystudio.runtime.movement.MovementHolds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
@@ -179,20 +180,25 @@ public final class ClientSequences {
         }
     }
 
-    /** A shake track being played for a viewer: laid over the view by where the sequence is. */
+    /**
+     * A shake track being played for a viewer: laid over the view by where the sequence is — a camera's own by as
+     * much as the view is that camera's, the sequence's own whatever is looked through.
+     */
     private static final class Shake implements TrackRuntime, ViewOverlays.Overlay {
 
         private final ShakeTrack track;
+        private final TrackContext context;
         private float time;
 
-        private Shake(ShakeTrack track) {
+        private Shake(ShakeTrack track, TrackContext context) {
             this.track = track;
+            this.context = context;
             ViewOverlays.add(this);
         }
 
         @Nullable
         static TrackRuntime start(ShakeTrack track, TrackContext context) {
-            return context.isViewer() && !track.sections().isEmpty() ? new Shake(track) : null;
+            return context.isViewer() && !track.sections().isEmpty() ? new Shake(track, context) : null;
         }
 
         @Override
@@ -202,8 +208,25 @@ public final class ClientSequences {
 
         @Override
         public boolean add(float partialTicks, ViewOffset dest) {
-            track.sample(time, dest);
+            track.sample(time, share(), dest);
             return true;
+        }
+
+        /**
+         * How much of the view the shakes are seen by: all of it for the sequence's own, a camera's by its shots —
+         * and none of either while the shots are kept off the view, which is then its author's own, flown about the
+         * sequence to look at it.
+         */
+        private float share() {
+            if (SequenceEye.isSuspended()) {
+                return 0f;
+            }
+            SequenceBinding camera = context.binding();
+            if (camera == null) {
+                return 1f;
+            }
+            CameraCutTrack cuts = context.player().sequence().cameraCut();
+            return cuts == null ? 0f : cuts.shareOf(camera.id(), time);
         }
 
         @Override

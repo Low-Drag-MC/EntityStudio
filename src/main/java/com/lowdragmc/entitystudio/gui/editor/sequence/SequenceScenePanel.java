@@ -4,25 +4,20 @@ import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.client.simulation.GameFrame;
 import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
+import com.lowdragmc.entitystudio.gui.editor.simulation.GizmoBar;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
-import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.GuiTextureGroup;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.lang.ref.WeakReference;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
@@ -69,13 +64,18 @@ public class SequenceScenePanel extends UIElement {
 
     /**
      * @param timeline    the tab's timeline: the slot picked there is the one the picture's handles move
+     * @param tools       the gizmo whose tool and space the handles take: the Scene's, so that a tool is the same tool
+     *                    in every view and the Scene's keys choose it here too
      * @param editorShown whether the editor this is in is on the screen at all (not minimised, not behind the game)
      */
     public SequenceScenePanel(
-            SequenceEditorPreview preview, Supplier<SequenceTimelineView> timeline, BooleanSupplier editorShown) {
+            SequenceEditorPreview preview,
+            Supplier<SequenceTimelineView> timeline,
+            Supplier<TransformGizmo> tools,
+            BooleanSupplier editorShown) {
         this.preview = preview;
         this.timeline = timeline;
-        this.world = new SequenceWorldView(preview, timeline);
+        this.world = new SequenceWorldView(preview, timeline, tools);
         setId(ID);
         layout(l -> {
             l.widthPercent(100);
@@ -171,15 +171,19 @@ public class SequenceScenePanel extends UIElement {
             if (e.button == 0 && at != null && world.isShown()) {
                 pointerX = e.x;
                 pointerY = e.y;
+                SequenceWorldView.PickedKey key;
                 if (world.press(at[0], at[1])) {
                     // a handle of the slot picked in the timeline: dragged, it is keyed where it is dragged to
                     frame.startDrag(HANDLE_DRAG, null);
+                } else if ((key = world.keyAt(at[0], at[1], picture[2], picture[3])) != null) {
+                    // or a key along its path: the playhead goes to it
+                    preview.state().setPlayhead(key.time());
                 } else {
-                    // or a key along a path: its slot is the one picked, and the playhead goes to it
-                    SequenceWorldView.PickedKey key = world.keyAt(at[0], at[1], picture[2], picture[3]);
-                    if (key != null) {
-                        timeline.get().selectSlot(key.slot());
-                        preview.state().setPlayhead(key.time());
+                    // or a body the sequence is played on: its slot is the one picked, here as in the timeline
+                    Entity body = GameSelection.bodyAt(at[0], at[1], each -> preview.slotOf(each) != null);
+                    SequenceDocument.Slot slot = body == null ? null : preview.slotOf(body);
+                    if (slot != null) {
+                        timeline.get().selectSlot(slot);
                     }
                 }
                 e.stopPropagation();
@@ -214,8 +218,29 @@ public class SequenceScenePanel extends UIElement {
                 world.release();
             }
         });
-        frame.addChildren(buildTools(), buildNotice());
+        // The Scene's own bar of tools, down the picture's top left, there while there are handles to use them on.
+        // Asked
+        // by the panel, not by the bar itself: what is not shown is not ticked, and would never be shown again.
+        GizmoBar bar = new GizmoBar(ID, tools);
+        // from the picture's very top: there is no header over it for the bar to go under
+        bar.layout(l -> l.top(0).left(0));
+        bar.setDisplay(false);
+        addEventListener(UIEvents.TICK, e -> {
+            bar.setDisplay(world.isShown() && preview.state().writable);
+            bar.mirror();
+            bar.setActive(world.handled() != null);
+            // As the Game view's bar is for a body. Nothing of a sequence is scaled: the tool is there and not to
+            // be had, so that when it is the one out — chosen in the Scene — the bar shows why there are no handles.
+            // And a body's rings lie in its own space whatever is said here.
+            bar.tool(TransformGizmo.Mode.SCALE).setActive(false);
+            bar.space()
+                    .setActive(world.handled() != null
+                            && !(world.handledTurnsAsBody() && tools.get().getMode() == TransformGizmo.Mode.ROTATE));
+        });
+        frame.addChild(bar);
 
+        // What an author is not otherwise told is said under the picture, never over it: the picture is what is being
+        // looked at.
         Label status = new Label();
         status.setId(ID + "_status");
         status.bindDataSource(SupplierDataSource.of(this::says));
@@ -239,95 +264,6 @@ public class SequenceScenePanel extends UIElement {
         double u = (x - picture[0]) / picture[2];
         double v = (y - picture[1]) / picture[3];
         return u < 0 || u > 1 || v < 0 || v > 1 ? null : new double[] {u, v};
-    }
-
-    /**
-     * The two tools of the picture's handles, at its top left: move and turn. There while the handles can be — in
-     * free view, with the sequence laid out in the level.
-     */
-    private UIElement buildTools() {
-        UIElement bar = new UIElement();
-        bar.setId(ID + "_tools");
-        bar.layout(l -> {
-            l.positionType(TaffyPosition.ABSOLUTE);
-            l.top(3);
-            l.left(3);
-            l.flexDirection(FlexDirection.ROW);
-            l.gapAll(2);
-        });
-        Button move = toolButton(TransformGizmo.Mode.TRANSLATE, Icons.TRANSFORM_TRANSLATE, "es.sequence.scene.move");
-        Button turn = toolButton(TransformGizmo.Mode.ROTATE, Icons.TRANSFORM_ROTATE, "es.sequence.scene.turn");
-        bar.addChildren(move, turn);
-        // asked by the panel, not by the bar itself: what is not shown is not ticked, and would never be shown again
-        addEventListener(UIEvents.TICK, e -> bar.setDisplay(world.isShown() && preview.state().writable));
-        bar.setDisplay(false);
-        return bar;
-    }
-
-    private Button toolButton(TransformGizmo.Mode mode, IGuiTexture icon, String tips) {
-        Button button = new Button();
-        button.noText()
-                .setOnClick(e -> world.setMode(mode))
-                .setId(ID + "_tool_" + mode.name().toLowerCase(Locale.ROOT))
-                .layout(l -> {
-                    l.width(14);
-                    l.height(14);
-                    l.paddingAll(1);
-                });
-        // lit while it is the tool that is out
-        button.buttonStyle(style -> {
-            IGuiTexture lit = new GuiTextureGroup(ColorPattern.T_BLUE.rectTexture(), icon);
-            IGuiTexture plain = new GuiTextureGroup(ColorPattern.T_BLACK.rectTexture(), icon);
-            style.baseTexture(DynamicTexture.of(() -> world.mode() == mode ? lit : plain));
-            style.hoverTexture(lit);
-            style.pressedTexture(lit);
-        });
-        button.style(style -> style.tooltips(Component.translatable(tips)));
-        return button;
-    }
-
-    /**
-     * What an author is not otherwise told, said over the picture's top: that a role has nobody to play it, and in
-     * free view what the handles are on and how a key is picked. Nothing through the shots, with every role filled.
-     */
-    private UIElement buildNotice() {
-        Label notice = new Label();
-        notice.setId(ID + "_notice");
-        notice.bindDataSource(SupplierDataSource.of(this::notices));
-        notice.textStyle(style -> style.textShadow(true).textWrap(TextWrap.WRAP).adaptiveHeight(true));
-        notice.layout(l -> {
-            l.positionType(TaffyPosition.ABSOLUTE);
-            l.top(3);
-            l.left(38);
-            l.right(3);
-            l.paddingAll(2);
-        });
-        // a dark ground of its own: the picture under it is sky one moment and snow the next
-        notice.style(style -> style.backgroundTexture(ColorPattern.T_BLACK.rectTexture()));
-        // asked by the panel, as the tools are: with nothing to say there is no dark strip over the picture
-        addEventListener(
-                UIEvents.TICK, e -> notice.setDisplay(!notices().getString().isEmpty()));
-        notice.setDisplay(false);
-        return notice;
-    }
-
-    private Component notices() {
-        if (!preview.isOn()) {
-            return Component.empty();
-        }
-        String nobody = preview.rolesWithNobody();
-        if (!nobody.isEmpty()) {
-            return Component.translatable("es.sequence.scene.nobody", nobody)
-                    .withStyle(style -> style.withColor(ColorPattern.YELLOW.color));
-        }
-        if (!world.isShown() || !preview.state().writable) {
-            return Component.empty();
-        }
-        SequenceDocument.Slot handled = world.handled();
-        return (handled == null
-                        ? Component.translatable("es.sequence.scene.pick_slot")
-                        : Component.translatable("es.sequence.scene.handles", handled.name))
-                .withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color));
     }
 
     /** The sequence's paths and keys into the level, for whichever tab's picture shows them ({@link GameSelection}). */
@@ -364,9 +300,27 @@ public class SequenceScenePanel extends UIElement {
         return onScreenForTests(world.markForTests(slot, time));
     }
 
-    /** How many slots have a path drawn in the level, and how many keys are marked along them. */
-    public int[] drawnForTests() {
-        return world.drawnForTests();
+    /** The name of the slot drawn in the level; empty with none drawn. */
+    public String drawnSlotForTests() {
+        return world.drawnForTests().slot();
+    }
+
+    /** How many keys are marked along the drawn slot's path. */
+    public int drawnKeysForTests() {
+        return world.drawnForTests().keys();
+    }
+
+    /** Whether a line is drawn from the drawn slot to what a picked track of it looks at or is focused on. */
+    public boolean drawnAimForTests() {
+        return world.drawnForTests().aimed();
+    }
+
+    /**
+     * Which way the frame of the camera in {@code slot} is drawn looking: yaw, pitch and roll in the level, as an
+     * entity's; null when it is not drawn.
+     */
+    public float @Nullable [] framedForTests(SequenceDocument.Slot slot) {
+        return world.framedForTests(slot);
     }
 
     private float @Nullable [] onScreenForTests(double @Nullable [] at) {
@@ -487,6 +441,18 @@ public class SequenceScenePanel extends UIElement {
             return body == null
                     ? Component.translatable("es.sequence.scene.cast", casting.name)
                     : Component.translatable("es.sequence.scene.cast.over", body.getDisplayName(), casting.name);
+        }
+        // a role nobody plays is the first thing to put right: said before anything about how the picture is used
+        String nobody = preview.isOn() ? preview.rolesWithNobody() : "";
+        if (!nobody.isEmpty()) {
+            return Component.translatable("es.sequence.scene.nobody", nobody)
+                    .withStyle(style -> style.withColor(ColorPattern.YELLOW.color));
+        }
+        SequenceDocument.Slot handled = world.handled();
+        if (handled != null) {
+            return Component.translatable(
+                    world.handledIsKeptTurned() ? "es.sequence.scene.handles.kept_turned" : "es.sequence.scene.handles",
+                    handled.name);
         }
         if (FreeCamera.active()) {
             // whoever began the flight: it is flown from here either way

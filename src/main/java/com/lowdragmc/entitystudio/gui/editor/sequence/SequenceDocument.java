@@ -437,6 +437,16 @@ public final class SequenceDocument implements TimelineDocument {
         version++;
     }
 
+    /**
+     * Keys how far a slot is tilted about the way it faces at {@code time}, in degrees, and nothing else of it: the
+     * third part of a turn of something that can be turned any way (a camera, a light).
+     */
+    public void keyRoll(Slot slot, float time, float roll) {
+        Point at = keyAt(transformOf(slot).children.get(2), time);
+        at.values.put("value", roll);
+        version++;
+    }
+
     /** A slot's transform track, which it is given, first of its tracks, when it has none. */
     private Row transformOf(Slot slot) {
         Row transform = transform(slot);
@@ -487,6 +497,40 @@ public final class SequenceDocument implements TimelineDocument {
             }
         }
         return null;
+    }
+
+    /** The slot a row is under, as a track of it or as a channel of one; null for a row of the sequence's own. */
+    @Nullable
+    public Slot slotOf(Row row) {
+        for (Slot slot : slots) {
+            for (Row track : slot.rows) {
+                if (track == row || track.children.contains(row)) {
+                    return slot;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The track a channel is under; null for a row that is a track itself, or is in the document no longer. */
+    @Nullable
+    public Row trackOf(Row channel) {
+        for (Row track : allRows()) {
+            if (track.children.contains(channel)) {
+                return track;
+            }
+        }
+        return null;
+    }
+
+    /** Whether the sequence has a row of {@code type} among its own or under any slot. */
+    public boolean has(SequenceRowType type) {
+        for (Row row : allRows()) {
+            if (row.type == type) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void addRow(@Nullable Slot slot, Row row) {

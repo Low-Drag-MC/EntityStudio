@@ -99,7 +99,9 @@ public final class SequenceDemo {
                         .property("camera", "constrainAspectRatio", keys -> keys.key(0f, 1f))
                         // a wide-open lens kept on the victim: the attacker and the ground behind go soft
                         .property("camera", "aperture", keys -> keys.key(0f, APERTURE))
-                        .focusOn(VICTIM))
+                        .focusOn(VICTIM)
+                        // the camera's own: shaken at the blow, for whoever looks through it
+                        .shake(shakes -> shakes.shake(KILL_TIME, CameraShake.IMPACT)))
                 // a warm light over the pair that flares red at the blow
                 .light(LIGHT, light -> light.transform(keys -> keys.at(0f, 1.2f, 2.6f, 1f))
                         .property("light", "range", keys -> keys.key(0f, 9f))
@@ -123,7 +125,6 @@ public final class SequenceDemo {
                 // in from the player's own camera, and back out to it
                 .cameraCut(shots ->
                         shots.shot(CAMERA, 0f, DURATION).blendIn(BLEND_IN).blendOut(BLEND_OUT))
-                .shake(shakes -> shakes.shake(KILL_TIME, CameraShake.IMPACT))
                 .build();
     }
 

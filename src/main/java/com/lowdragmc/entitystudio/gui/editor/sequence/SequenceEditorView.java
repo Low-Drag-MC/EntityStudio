@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -68,11 +69,15 @@ public class SequenceEditorView extends View implements TimelineHost {
         super(VIEW_NAME, Icons.FILE);
         this.state = state;
         this.onSave = onSave;
+        // a post effect is shown with a channel for each of its numbers, keyed or not: not an edit, and nothing of an
+        // unkeyed one is saved
+        SequencePostEffects.syncAll(state.document);
         this.savedVersion = state.document.version();
         this.preview = new SequenceEditorPreview(state);
         this.scene = new SequenceScenePanel(
                 preview,
                 this::timeline,
+                this::gizmoTools,
                 () -> getEditor() instanceof ESEditor editor ? editor.isShown() : getEditor() != null);
         this.timeline = new SequenceTimelineView(state, this);
         this.details = new SequenceDetailsPanel(state, this);
@@ -120,6 +125,17 @@ public class SequenceEditorView extends View implements TimelineHost {
         setDynamicName(this::tabName);
     }
 
+    /** The tools the picture's handles take until the tab is in an editor with a Scene: move, along the world's axes. */
+    private final TransformGizmo ownTools = new TransformGizmo();
+
+    /**
+     * The gizmo whose tool and space the picture's handles take: the Scene's, as the Game view's are — a tool chosen
+     * in one view is the tool in every other, and the keys that choose one in the Scene choose it here.
+     */
+    private TransformGizmo gizmoTools() {
+        return getEditor() instanceof ESEditor editor ? editor.sceneView.sceneEditor.getTransformGizmo() : ownTools;
+    }
+
     private static View pane(String name, IGuiTexture icon, UIElement content) {
         View view = new View(name, icon);
         view.addChild(content);
@@ -157,7 +173,8 @@ public class SequenceEditorView extends View implements TimelineHost {
                     TreeBuilder.Menu menu = TreeBuilder.Menu.start();
                     for (SequenceBinding.Kind kind : SequenceBinding.Kind.values()) {
                         menu.leaf(
-                                Component.translatable("es.sequence.choice." + kind.name()),
+                                SequenceIcons.of(kind),
+                                SequenceHeaderEditor.kindName(kind),
                                 () -> edit(
                                         "es.sequence.edit.add_slot",
                                         () -> state.document.addSlot(kind, nameFor(kind))));
@@ -294,6 +311,7 @@ public class SequenceEditorView extends View implements TimelineHost {
 
     private void applySnapshot(CompoundTag snapshot) {
         state.document.restore(snapshot);
+        SequencePostEffects.syncAll(state.document);
         state.setFrameRate(Math.round(state.document.frameRate()));
         // before the panels are told: the restore makes every slot, row and point again, so a row's selection or the
         // Details pane's rows would edit objects the document no longer has

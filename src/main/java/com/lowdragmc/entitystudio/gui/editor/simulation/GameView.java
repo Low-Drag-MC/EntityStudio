@@ -25,7 +25,6 @@ import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.texture.GuiTextureGroup;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -41,13 +40,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -97,10 +92,7 @@ public final class GameView extends View {
     private final Label status = new Label();
     private final Toggle editMode;
     private final UIElement frame;
-    private final UIElement toolBar;
-    private final Map<TransformGizmo.Mode, Toggle> modeTools = new EnumMap<>(TransformGizmo.Mode.class);
-    private final Toggle scaleTool;
-    private final Toggle spaceTool;
+    private final GizmoBar toolBar;
     private final Button pause;
     private final Button resume;
     private final Button step;
@@ -371,26 +363,7 @@ public final class GameView extends View {
         frame.addEventListener(UIEvents.DRAG_UPDATE, dragOver);
 
         // the Scene's gizmo bar, the same tools: the Scene's gizmo is what they set
-        var tools = new Toggle.ToggleGroup().setAllowEmpty(true);
-        scaleTool = toolToggle(tools, TransformGizmo.Mode.SCALE, Icons.TRANSFORM_SCALE);
-        spaceTool = spaceToggle();
-        toolBar = new UIElement();
-        toolBar.layout(l -> {
-                    l.positionType(TaffyPosition.ABSOLUTE);
-                    l.top(18);
-                    l.width(20);
-                    l.paddingAll(3);
-                    l.gapAll(1);
-                })
-                .style(style -> style.backgroundTexture(Sprites.BORDER_RT0))
-                .moveInlineAsDefault()
-                .addClass("__editor-gizmo-bar__");
-        toolBar.setId(ID + "_tools");
-        toolBar.addChildren(
-                toolToggle(tools, TransformGizmo.Mode.TRANSLATE, Icons.TRANSFORM_TRANSLATE),
-                toolToggle(tools, TransformGizmo.Mode.ROTATE, Icons.TRANSFORM_ROTATE),
-                scaleTool,
-                spaceTool);
+        toolBar = new GizmoBar(ID, this::tools);
         toolBar.setDisplay(false);
 
         status.setId(ID + "_status");
@@ -455,79 +428,6 @@ public final class GameView extends View {
         button.moveInlineAsDefault();
         ShortcutTips.keep(button, editor, tips, action);
         return button;
-    }
-
-    private Toggle toolToggle(Toggle.ToggleGroup group, TransformGizmo.Mode mode, IGuiTexture icon) {
-        Toggle toggle = (Toggle) new Toggle()
-                .setToggleGroup(group)
-                .setText("")
-                .setOn(tools().getMode() == mode, false)
-                .toggleButton(button -> button.layout(l -> {
-                    l.widthPercent(100);
-                    l.heightPercent(100);
-                }))
-                .setOnToggleChanged(on -> tools().setMode(on ? mode : TransformGizmo.Mode.NONE))
-                .toggleStyle(style -> {
-                    style.baseTexture(IGuiTexture.EMPTY);
-                    style.hoverTexture(ColorPattern.T_BLUE.rectTexture());
-                    style.unmarkTexture(icon);
-                    style.markTexture(new GuiTextureGroup(ColorPattern.T_BLUE.rectTexture(), icon));
-                })
-                .layout(l -> {
-                    l.paddingAll(0);
-                    l.widthPercent(100);
-                    l.setAspectRatio(1f);
-                })
-                .addClass("__editor-gizmo-bar-toggle__");
-        toggle.setId(ID + "_tool_" + mode.name().toLowerCase(Locale.ROOT));
-        modeTools.put(mode, toggle);
-        return toggle;
-    }
-
-    private Toggle spaceToggle() {
-        Toggle toggle = (Toggle) new Toggle()
-                .setText("")
-                .setOn(tools().getSpace() == TransformGizmo.Space.GLOBAL, false)
-                .toggleButton(button -> button.layout(l -> {
-                    l.widthPercent(100);
-                    l.heightPercent(100);
-                }))
-                .setOnToggleChanged(
-                        on -> tools().setSpace(on ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL))
-                .toggleStyle(style -> {
-                    style.baseTexture(IGuiTexture.EMPTY);
-                    style.hoverTexture(ColorPattern.T_BLUE.rectTexture());
-                    style.unmarkTexture(Icons.LOCAL);
-                    style.markTexture(new GuiTextureGroup(ColorPattern.T_BLUE.rectTexture(), Icons.GLOBAL));
-                })
-                .layout(l -> {
-                    l.paddingAll(0);
-                    l.widthPercent(100);
-                    l.setAspectRatio(1f);
-                })
-                .style(style -> style.tooltips("editor.gizmo.space"))
-                .addClass("__editor-gizmo-bar-toggle__");
-        toggle.setId(ID + "_tool_space");
-        return toggle;
-    }
-
-    /**
-     * The bar showing the Scene's gizmo as it is, set by a key or by the Scene's own bar. From the view's tick: a bar with
-     * nothing to work on is inactive, and an inactive element is not ticked. Off before on, quietly: turned on over
-     * another, the group turns that one off out loud, and its listener sets no tool at all.
-     */
-    private void mirrorTools() {
-        TransformGizmo.Mode mode = tools().getMode();
-        modeTools.forEach((tool, toggle) -> {
-            if (tool != mode) {
-                toggle.setValue(false, false);
-            }
-        });
-        Toggle on = modeTools.get(mode);
-        if (on != null) {
-            on.setValue(true, false);
-        }
-        spaceTool.setValue(tools().getSpace() == TransformGizmo.Space.GLOBAL, false);
     }
 
     /** The open prefab's Scene's gizmo, or the editor's own: its tool and its space are the Game view's too. */
@@ -698,8 +598,8 @@ public final class GameView extends View {
         }
         boolean onBody = gizmo.onBody();
         toolBar.setActive(gizmo.hasTarget());
-        scaleTool.setActive(!onBody);
-        spaceTool.setActive(!onBody || tools().getMode() != TransformGizmo.Mode.ROTATE);
+        toolBar.tool(TransformGizmo.Mode.SCALE).setActive(!onBody);
+        toolBar.space().setActive(!onBody || tools().getMode() != TransformGizmo.Mode.ROTATE);
     }
 
     /**
@@ -965,7 +865,7 @@ public final class GameView extends View {
                 .bindingsOf(ESEditorActions.SIMULATION_RELEASE)
                 .primary();
         toolBar.setDisplay(editing);
-        mirrorTools();
+        toolBar.mirror();
         boolean running = SimulationState.active();
         // a scene's preview too: flown and clicked in, as toggleEditMode has it
         editMode.setActive(ClientSimulation.inSandbox());

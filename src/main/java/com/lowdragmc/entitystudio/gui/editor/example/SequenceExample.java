@@ -118,8 +118,8 @@ public final class SequenceExample {
 
         NodeModel self = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(900, 300));
         NodeModel between = addFunction(model, SequencePlayback.class, "layOutSequenceBetween", new Vector2f(1200, 0));
-        setInputConstant(between, "attackerSlot", SequenceDemo.ATTACKER);
-        setInputConstant(between, "victimSlot", SequenceDemo.VICTIM);
+        setInputConstant(between, "attackerRole", SequenceDemo.ATTACKER);
+        setInputConstant(between, "victimRole", SequenceDemo.VICTIM);
         wire(model, create, "next", between, "trigger");
         wire(model, create, MemberNodes.RESULT, between, ScriptTargets.PORT);
         wire(model, damaged, "attacker", between, "attacker");
