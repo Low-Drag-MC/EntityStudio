@@ -537,6 +537,17 @@ public class EffectReplicationGameTest {
                 helper,
                 "the mana is not in what every client is sent",
                 !new String(shared(server), StandardCharsets.UTF_8).contains(mana));
+
+        server.applyEffect(
+                EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:rep_owner_focus")
+                        .lasting(30f)
+                        .modifier(EffectModifier.of(mana, ModOp.ADD_BASE, 10f))
+                        .build())),
+                0);
+        tell(server, other);
+        tell(server, owner);
+        assertEq(helper, "the owner is sent the server's sum", 30f, owner.attribute(mana), EPS);
+        assertEq(helper, "anybody else works it out from the effect", 60f, other.attribute(mana), EPS);
         helper.succeed();
     }
 

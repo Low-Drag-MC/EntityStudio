@@ -55,6 +55,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.io.File;
 import java.util.List;
 import java.util.UUID;
@@ -689,11 +690,14 @@ public final class EsMpFixtures {
         if (ref == null) {
             throw new IllegalStateException(file + " is not under the assets directory");
         }
-        ESObject root = new ESObject("ScriptVariables");
+        ESObject built = new ESObject("ScriptVariables");
         var script = new ScriptComponent();
         script.setScriptRef(ref);
-        root.addComponent(script);
-        if (!PrefabLoader.write(SCRIPT_VARIABLES, root)) {
+        built.addComponent(script);
+        // the id from the name, not random: each side writes its own copy, and an object variable names it by its id
+        CompoundTag saved = built.serialize();
+        saved.remove("uuid");
+        if (!PrefabLoader.write(SCRIPT_VARIABLES, ESObject.deserialize(saved))) {
             throw new IllegalStateException("could not write the fixture prefab " + SCRIPT_VARIABLES);
         }
     }
@@ -709,6 +713,10 @@ public final class EsMpFixtures {
         var shared = replicated(model, "Shared", VariableReplication.WATCHERS);
         var secret = replicated(model, "Secret", VariableReplication.OWNER);
         replicated(model, "Plain", VariableReplication.NONE);
+        var target =
+                (VariableDeclarationModelBase) model.createVariable("Target", ESObject.class, null, VariableKind.LOCAL);
+        target.setScope(VariableScope.EXPOSED);
+        EsScriptVariableDeclarationModel.setReplication(target, VariableReplication.WATCHERS);
 
         var set = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(set, "name", "set");

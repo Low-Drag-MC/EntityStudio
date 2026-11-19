@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -17,7 +18,8 @@ import org.jetbrains.annotations.Nullable;
  * A script's replicated variables over a real connection (doc 68 §14): the driver wears a script whose server copy
  * sets three variables — one to every watching client, one to the owner's alone, one to nobody. The driver's client
  * gets the first two, the watcher's only the first, and each copy runs its On Rep Notify once per change it was sent;
- * a later change to one variable reaches both and is told again.
+ * a later change to one variable reaches both and is told again. An object of the watcher's body arrives on each
+ * client as that client's copy of it.
  */
 @LDLRegister(
         name = "es_mp_script_variables",
@@ -90,12 +92,50 @@ public class MpScriptVariablesScenario implements MPScenario {
                 "the owner's Secret is left as it was",
                 b -> b.check("Secret's notify did not run again", ctx -> is(ctx, "SecretNotified", 1f)));
 
-        s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
+        s.server(
+                "the watcher wears the script too",
+                sc -> EsMpStage.command(
+                        sc,
+                        "es mount " + EsMpStage.WATCHER_NAME + " " + EsMpFixtures.MOUNT + " "
+                                + EsMpFixtures.SCRIPT_VARIABLES + " additive"));
+        s.serverWaitUntil("the server built the watcher's", sc -> watcherScript(sc) != null);
+        s.allClients("the watcher's reaches both clients", b -> b.timeoutMs(20_000)
+                .waitUntil("this client has the watcher's tree", ctx -> watcherRoot(ctx) != null));
+        s.server("the driver's Target is the watcher's root", sc -> {
+            ScriptComponent script = serverScript(sc);
+            ScriptComponent watcher = watcherScript(sc);
+            sc.check(
+                    "the script takes it",
+                    script != null
+                            && watcher != null
+                            && script.writeVariable("Target", watcher.owner().root()));
+        });
+        s.allClients("each client finds the watcher's root in its own world", b -> b.timeoutMs(15_000)
+                .waitUntil("Target is this client's copy of it", ctx -> {
+                    ESObject root = watcherRoot(ctx);
+                    return root != null && variable(ctx, "Target") == root;
+                }));
+
+        s.teardownServer("unmount", sc -> {
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
+            EsMpStage.command(sc, "es unmount " + EsMpStage.WATCHER_NAME + " " + EsMpFixtures.MOUNT);
+        });
     }
 
     @Nullable
     private static ScriptComponent serverScript(ServerContext sc) {
         return ESEntityRuntime.find(sc.player(EsMpStage.DRIVER), ScriptComponent.class);
+    }
+
+    @Nullable
+    private static ScriptComponent watcherScript(ServerContext sc) {
+        return ESEntityRuntime.find(sc.player(EsMpStage.WATCHER), ScriptComponent.class);
+    }
+
+    @Nullable
+    private static ESObject watcherRoot(TestContext ctx) {
+        ScriptComponent script = EsMpClient.scriptOf(ctx, EsMpStage.WATCHER_NAME);
+        return script == null || script.owner() == null ? null : script.owner().root();
     }
 
     @Nullable

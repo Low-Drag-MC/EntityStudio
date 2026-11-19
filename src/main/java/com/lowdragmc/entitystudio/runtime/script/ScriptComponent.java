@@ -318,9 +318,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                     name);
             return false;
         }
-        ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
-        Object stored = kind.stored(value, root(), declaration);
-        active.setVariable(name, stored == null ? null : kind.resolve(stored, root()));
+        if (value != null && declaration.getDataType() instanceof Class<?> type && type.isInstance(value)) {
+            // held as a Set node holds it: through the kind, another entity's object would come back as the one at the
+            // same place in this tree
+            active.setVariable(name, value);
+        } else {
+            ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+            Object stored = kind.stored(value, root(), declaration);
+            active.setVariable(name, stored == null ? null : kind.resolve(stored, root()));
+        }
         variableSet(name);
         return true;
     }
@@ -396,7 +402,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         resolvedStructureEpoch = root.structureEpoch();
         for (Map.Entry<String, CompoundTag> entry : variableOverrides.entrySet()) {
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(entry.getValue());
-            if (kind == null || !kind.isReference()) {
+            // on a copy, a value the server sent is newer than the prefab's, and would not be sent again
+            if (kind == null || !kind.isReference() || replicated.hasReceived(entry.getKey())) {
                 continue;
             }
             Object stored = ScriptVariableKinds.unwrap(entry.getValue(), null);
@@ -405,9 +412,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             }
         }
         if (replicated.any()) {
-            // a reference re-resolved here may be a replicated variable's value
             markStateDirty();
-            replicated.followTreeChanges(runner, root);
         }
     }
 
@@ -617,6 +622,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         EsScriptRunner active = runner();
         if (active != null) {
             followTreeChanges(active);
+            replicated.followReferences(active, root());
+            if (replicated.dropDestroyed(active)) {
+                markStateDirty();
+            }
         }
         // what arrived since the last tick, told after the whole message is in, as Unreal calls RepNotifies once an
         // actor's properties are all received: a notify reading another component's replicated state sees this
@@ -987,12 +996,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     // ---- replicated variables (doc 68 §14): Unreal's replicated Blueprint variables and their RepNotify ----
 
     /**
-     * The script's variables are sent as this class's state: {@link ReplicatedScriptVariables#FIELDS} slots to every
-     * watching client and as many to the owner's alone. Which variable is in which slot is the script's business, read
-     * from the asset on both ends; an empty slot costs a byte in a full snapshot and nothing after.
-     *
-     * <p>Not saved: a replicated variable is the running game's, as a script's other variables are. What is saved is
-     * the instance's exposed values, with the prefab.
+     * {@link ReplicatedScriptVariables#FIELDS} slots to every watching client and as many to the owner's alone; which
+     * variable is in which slot is the script's business. Not saved, as a script's other running values are not.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -1014,10 +1019,6 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
     }
 
-    /**
-     * A {@code Set} wrote a variable, or {@code Set Script Variable} did: a replicated one has to be sent, and its
-     * {@code On Rep Notify} runs there and then on this copy, whichever it is.
-     */
     private void variableSet(String name) {
         if (replicated.replicates(name)) {
             markStateDirty();
@@ -1264,7 +1265,6 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     private void index(@Nullable EsScriptRunner runner) {
         int hadRpcs = rpcSchema.digest();
-        // the slots' layout moved with the script: what this copy sends, or how it reads what it is sent
         replicated.index(runner == null ? null : runner.graph());
         markStateDirty();
         if (runner == null) {

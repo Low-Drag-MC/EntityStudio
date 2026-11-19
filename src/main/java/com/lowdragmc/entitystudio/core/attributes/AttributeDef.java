@@ -21,8 +21,8 @@ import org.jetbrains.annotations.Nullable;
  * @param replicate    whether clients are sent it — every client watching the owner, the owner's own included. Off,
  *                     a client only works it out from its starting value and the effects it knows of
  * @param ownerOnly    with {@link #replicate}, whether only the owning player's client is sent it — Unreal's
- *                     {@code COND_OwnerOnly} on the attribute's {@code DOREPLIFETIME_CONDITION_NOTIFY}. Every other
- *                     client works it out as if it were not replicated. False whenever {@link #replicate} is
+ *                     {@code COND_OwnerOnly}. Every other client works it out as if it were not replicated. False
+ *                     whenever {@link #replicate} is false
  * @param maxAttribute the ceiling that is another attribute — health under max health — or empty. What an Unreal
  *                     project hand-writes in {@code PreAttributeChange} / {@code PreAttributeBaseChange} and
  *                     {@code PostAttributeChange}; see {@link AttributeSets#installCeilings}

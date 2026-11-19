@@ -29,12 +29,17 @@ import com.lowdragmc.entitystudio.runtime.script.VariableReplication;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -61,6 +66,8 @@ public final class ScriptVariableReplicationGameTest {
     private static final String SCRIPT = "estest:repvar_script";
     /** The same script with one replicated variable more: another layout of the watchers' slots. */
     private static final String OTHER_SCRIPT = "estest:repvar_script_other";
+    /** The same script with Health an int. */
+    private static final String INT_SCRIPT = "estest:repvar_script_int";
 
     private static final String OVERFLOW_SCRIPT = "estest:repvar_overflow";
     private static final String MOUNT = "body";
@@ -74,8 +81,9 @@ public final class ScriptVariableReplicationGameTest {
         private final ESObject template;
 
         Library(String script) {
-            scripts.put(SCRIPT, script(false));
-            scripts.put(OTHER_SCRIPT, script(true));
+            scripts.put(SCRIPT, script(Variant.BASE));
+            scripts.put(OTHER_SCRIPT, script(Variant.ARMOR));
+            scripts.put(INT_SCRIPT, script(Variant.INT_HEALTH));
             scripts.put(OVERFLOW_SCRIPT, overflowScript());
             template = new ESObject("Root");
             template.addChild(new ESObject("Elbow"));
@@ -100,20 +108,21 @@ public final class ScriptVariableReplicationGameTest {
     private static Pair pair(GameTestHelper helper, String script) {
         Library library = new Library(script);
         ESAssets.installServer(ESAssets.of(library));
-        StudioEntity first = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        StudioEntity second = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
-        for (StudioEntity entity : new StudioEntity[] {first, second}) {
-            IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
-            ESLevelRuntime.tick(entity);
-        }
-        ScriptComponent server = ESEntityRuntime.find(first, ScriptComponent.class);
-        ScriptComponent copy = ESEntityRuntime.find(second, ScriptComponent.class);
+        ScriptComponent server = ESEntityRuntime.find(wearer(helper, 1), ScriptComponent.class);
+        ScriptComponent copy = ESEntityRuntime.find(wearer(helper, 3), ScriptComponent.class);
         assertTrue(helper, "both trees built their script", server != null && copy != null);
         assertTrue(helper, "and both resolved it", server.runner() != null && copy.runner() != null);
         // what is already published is not this test's: the next capture sees only what the test changes
         changed(server, server.stateSchema().allMask());
         server.clearStateDirty();
         return new Pair(server, copy, library);
+    }
+
+    private static StudioEntity wearer(GameTestHelper helper, int x) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(x, 2, 1));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        return entity;
     }
 
     /** Which fields moved since the last capture — what the authority's next message carries. */
@@ -133,11 +142,21 @@ public final class ScriptVariableReplicationGameTest {
 
     /** {@link #send} without the tick. */
     private static void receive(ScriptComponent from, ScriptComponent to, long mask) {
-        var schema = from.stateSchema();
-        ESStateBytes bytes = new ESStateBytes();
-        schema.write(from, mask, bytes);
-        schema.read(to, mask, ESStateBytes.reading(bytes.toByteArray()));
+        to.stateSchema().read(to, mask, ESStateBytes.reading(message(from, mask)));
         to.stateReceived(0L);
+    }
+
+    private static byte[] message(ScriptComponent from, long mask) {
+        ESStateBytes bytes = new ESStateBytes();
+        from.stateSchema().write(from, mask, bytes);
+        return bytes.toByteArray();
+    }
+
+    /** A message written earlier, read into {@code to}, then its tick. */
+    private static void deliver(ScriptComponent to, long mask, byte[] message) {
+        to.stateSchema().read(to, mask, ESStateBytes.reading(message));
+        to.stateReceived(0L);
+        to.updateTick(0.05f);
     }
 
     private static float number(ScriptComponent script, String name) {
@@ -171,6 +190,7 @@ public final class ScriptVariableReplicationGameTest {
         assertEq(helper, "the server's Health", 42f, number(server, "Health"), EPS);
         assertTrue(helper, "the Set said the component changed", server.isStateDirty());
         assertEq(helper, "the server ran its own notify, as the Set did it", 1f, number(server, "Notified"), EPS);
+        assertEq(helper, "and the chain went on after it", 42f, number(server, "Echo"), EPS);
         long moved = changed(server, server.stateSchema().allMask());
         assertEq(helper, "only Health's slot moved", watcherSlot(0), moved);
 
@@ -314,7 +334,7 @@ public final class ScriptVariableReplicationGameTest {
         send(server, copy, changed(server, server.stateSchema().allMask()));
         EsScriptRunner before = copy.runner();
 
-        pair.library().scripts.put(SCRIPT, script(false));
+        pair.library().scripts.put(SCRIPT, script(Variant.BASE));
         assertTrue(helper, "the server resolved the saved-over script", server.runner() != null);
         server.callCustomScriptEvent("heal", Map.of());
         assertEq(
@@ -362,7 +382,7 @@ public final class ScriptVariableReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void theSettingIsKeptAndOnlyAPrefabScriptHasIt(GameTestHelper helper) {
-        EsScriptRunner runner = EsScriptRunner.of(script(false));
+        EsScriptRunner runner = EsScriptRunner.of(script(Variant.BASE));
         assertTrue(helper, "the script loads", runner != null);
         Map<String, VariableReplication> found = new HashMap<>();
         for (VariableDeclarationModelBase declaration :
@@ -385,29 +405,330 @@ public final class ScriptVariableReplicationGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>An object of another entity arrives as that entity's object</b>, not the one at the same place in the copy's
+     * own tree. While that entity's tree is not there — gone from under it, or not yet there when it arrives — it reads
+     * as null, and is filled in, and told, once the tree is back.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anObjectOfAnotherEntityArrivesAsThatEntitysObject(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        StudioEntity third = wearer(helper, 5);
+        ESObject thirdElbow = ESEntityRuntime.of(third).instance(MOUNT).root().findByName("Elbow");
+
+        assertTrue(helper, "the server takes the other's elbow", server.writeVariable("Target", thirdElbow));
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        assertTrue(helper, "the copy holds that entity's elbow", copy.runner().variable("Target") == thirdElbow);
+        assertEq(helper, "and was told", 1f, number(copy, "TargetNotified"), EPS);
+
+        unmount(third);
+        copy.updateTick(0.05f);
+        assertTrue(
+                helper, "its tree gone, the copy lets go of it", copy.runner().variable("Target") == null);
+        assertEq(helper, "untold: nothing was sent", 1f, number(copy, "TargetNotified"), EPS);
+        ESObject rebuilt = remount(third);
+        copy.updateTick(0.05f);
+        assertTrue(helper, "back, it is found again", copy.runner().variable("Target") == rebuilt);
+        assertEq(helper, "and told", 2f, number(copy, "TargetNotified"), EPS);
+
+        server.writeVariable("Target", null);
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        assertTrue(helper, "cleared, it is cleared", copy.runner().variable("Target") == null);
+        server.writeVariable("Target", rebuilt);
+        long mask = changed(server, server.stateSchema().allMask());
+        byte[] message = message(server, mask);
+        unmount(third);
+        deliver(copy, mask, message);
+        assertTrue(
+                helper,
+                "arriving while that tree is gone, it is nothing",
+                copy.runner().variable("Target") == null);
+        assertEq(helper, "and untold: nothing changed", 3f, number(copy, "TargetNotified"), EPS);
+        ESObject again = remount(third);
+        copy.updateTick(0.05f);
+        assertTrue(helper, "and is filled in when it is back", copy.runner().variable("Target") == again);
+        assertEq(helper, "told", 4f, number(copy, "TargetNotified"), EPS);
+        helper.succeed();
+    }
+
+    private static void unmount(StudioEntity entity) {
+        IESEntity.of(entity).removeESMount(MOUNT);
+        ESLevelRuntime.tick(entity);
+    }
+
+    /** The mount worn again: a new tree, the same ids. Its elbow. */
+    private static ESObject remount(StudioEntity entity) {
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        return ESEntityRuntime.of(entity).instance(MOUNT).root().findByName("Elbow");
+    }
+
+    /**
+     * <b>A reference whose object is destroyed becomes null on the server, and that is sent</b> — declared, so the
+     * audit finds nothing undeclared; until the server's next tick its slot is written as it was, though the object can
+     * no longer be named. The copy, which let go of it on its own, is not told again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aReferenceWhoseObjectIsDestroyedBecomesNullAndIsSent(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        StudioEntity third = wearer(helper, 5);
+        server.writeVariable(
+                "Target", ESEntityRuntime.of(third).instance(MOUNT).root().findByName("Elbow"));
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        server.clearStateDirty();
+
+        unmount(third);
+        assertEq(
+                helper,
+                "before the server's next tick its slot reads as it did",
+                0L,
+                changed(server, server.stateSchema().allMask()));
+        server.updateTick(0.05f);
+        assertTrue(
+                helper,
+                "on it the server lets go of the object",
+                server.runner().variable("Target") == null);
+        assertTrue(helper, "and declares the change", server.isStateDirty());
+        long moved = changed(server, server.stateSchema().allMask());
+        assertEq(helper, "Target's slot is what moves", watcherSlot(1), moved);
+        send(server, copy, moved);
+        assertTrue(helper, "the copy holds nothing", copy.runner().variable("Target") == null);
+        assertEq(helper, "and is not told again", 1f, number(copy, "TargetNotified"), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>An object the copy's tree does not have yet is filled in when it turns up</b> — unless the server has since
+     * sent another value.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anObjectNotInTheCopysTreeYetIsFilledInWhenItTurnsUp(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        ESObject late = new ESObject("Late");
+        server.owner().root().addChild(late);
+
+        server.writeVariable("Target", late);
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        assertTrue(helper, "the copy has no such object yet", copy.runner().variable("Target") == null);
+        assertTrue(helper, "and is not told", Float.isNaN(number(copy, "TargetNotified")));
+        ESObject copysLate = late.copy();
+        copy.owner().root().addChild(copysLate);
+        copy.updateTick(0.05f);
+        assertTrue(helper, "once it is there, it is filled in", copy.runner().variable("Target") == copysLate);
+        assertEq(helper, "and told", 1f, number(copy, "TargetNotified"), EPS);
+
+        ESObject later = new ESObject("Later");
+        server.owner().root().addChild(later);
+        server.writeVariable("Target", later);
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        assertEq(helper, "pointed at one not there, the copy is told it went", 2f, number(copy, "TargetNotified"), EPS);
+        server.writeVariable("Target", null);
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        copy.owner().root().addChild(later.copy());
+        copy.updateTick(0.05f);
+        assertTrue(
+                helper,
+                "one the server has since cleared is not filled in",
+                copy.runner().variable("Target") == null);
+        assertEq(helper, "nor told", 2f, number(copy, "TargetNotified"), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A Set inside a subgraph is the subgraph's</b>: its variables are its own, so a name the script replicates is
+     * neither sent nor told.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSetInASubgraphIsNotTheScripts(GameTestHelper helper) {
+        ScriptComponent server = pair(helper, SCRIPT).server();
+        assertTrue(helper, "the script declares inner", server.callCustomScriptEvent("inner", Map.of()));
+        assertEq(helper, "the subgraph ran through", 1f, number(server, "Reached"), EPS);
+        assertTrue(helper, "the script's Health is untouched", Float.isNaN(number(server, "Health")));
+        assertTrue(helper, "its notify did not run", Float.isNaN(number(server, "Notified")));
+        assertEq(
+                helper,
+                "and no slot moved",
+                0L,
+                changed(server, server.stateSchema().allMask()));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A copy that starts watching late is sent everything at once, and told each change once</b> — what a client
+     * gets when the entity comes into view. A variable still at its default is not a change.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCopyThatStartsWatchingLateIsToldEachChangeOnce(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        server.callCustomScriptEvent("heal", Map.of());
+        server.callCustomScriptEvent("rename", Map.of());
+        server.callCustomScriptEvent("reload", Map.of());
+        long everything = server.stateSchema().netMask() | server.stateSchema().ownerMask();
+
+        send(server, copy, everything);
+        assertEq(helper, "Health arrived", 42f, number(copy, "Health"), EPS);
+        assertEq(helper, "Title arrived", "Boss", copy.runner().variable("Title"));
+        assertEq(helper, "Ammo arrived", 30f, number(copy, "Ammo"), EPS);
+        assertEq(helper, "Health's notify ran once", 1f, number(copy, "Notified"), EPS);
+        assertEq(helper, "Ammo's once", 1f, number(copy, "AmmoNotified"), EPS);
+        assertTrue(helper, "Target, never set, was not told", Float.isNaN(number(copy, "TargetNotified")));
+        send(server, copy, everything);
+        assertEq(helper, "sent again, nothing runs again", 1f, number(copy, "Notified"), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A copy whose script is briefly gone gets the server's values back with it</b> — the library handing out no
+     * script for a moment. The server would not send them again: it has not changed them.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCopyWhoseScriptIsBrieflyGoneGetsTheServersValuesBack(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        server.callCustomScriptEvent("heal", Map.of());
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+
+        CompoundTag saved = pair.library().scripts.remove(SCRIPT);
+        assertTrue(helper, "the copy has no script while it is gone", copy.runner() == null);
+        pair.library().scripts.put(SCRIPT, saved);
+        assertTrue(helper, "and has it again", copy.runner() != null);
+        assertEq(helper, "with the server's Health", 42f, number(copy, "Health"), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>What the server sent outlives the copy's tree changing shape</b>: the instance's own saved value for the
+     * variable is not put back over it, as the server would not send its value again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatTheServerSentOutlivesTheTreeChangingShape(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        ESObject serverRoot = server.owner().root();
+        ESObject copyRoot = copy.owner().root();
+        server.setVariable("Target", serverRoot.findByName("Elbow"));
+        copy.setVariable("Target", copyRoot.findByName("Elbow"));
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+
+        server.writeVariable("Target", serverRoot);
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        assertTrue(helper, "the copy took the server's root", copy.runner().variable("Target") == copyRoot);
+        copyRoot.addChild(new ESObject("Extra"));
+        copy.updateTick(0.05f);
+        assertTrue(
+                helper,
+                "and keeps it once its tree changed shape",
+                copy.runner().variable("Target") == copyRoot);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A variable that changed type is not handed what arrived for the old one</b>: the copy saved over with Health
+     * an int keeps its own, and takes the server's back with the version that matches.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVariableThatChangedTypeIsNotHandedTheOldValue(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        server.callCustomScriptEvent("heal", Map.of());
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+
+        copy.setScriptRef(INT_SCRIPT);
+        assertTrue(helper, "the copy runs the int version", copy.runner() != null);
+        assertTrue(helper, "and its Health is its own", Float.isNaN(number(copy, "Health")));
+        copy.setScriptRef(SCRIPT);
+        assertTrue(helper, "back on the server's version", copy.runner() != null);
+        assertEq(helper, "it has the server's Health", 42f, number(copy, "Health"), EPS);
+        helper.succeed();
+    }
+
+    /** <b>A value this side cannot read leaves the variable as it was</b>, and tells nothing. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aValueThisSideCannotReadLeavesTheVariableAsItWas(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        ESObject copyElbow = copy.owner().root().findByName("Elbow");
+        copy.writeVariable("Target", copyElbow);
+
+        server.writeVariable("Target", server.owner().root());
+        long mask = changed(server, server.stateSchema().allMask());
+        byte[] message = message(server, mask);
+        byte[] kind = "object".getBytes(StandardCharsets.UTF_8);
+        int at = indexOf(message, kind);
+        assertTrue(helper, "the message names the variable's kind", at >= 0);
+        message[at + kind.length - 1] = 'z'; // a kind nobody registered
+        deliver(copy, mask, message);
+        assertTrue(helper, "the copy kept its own", copy.runner().variable("Target") == copyElbow);
+        assertEq(helper, "and was not told", 1f, number(copy, "TargetNotified"), EPS);
+        helper.succeed();
+    }
+
+    private static int indexOf(byte[] in, byte[] part) {
+        for (int i = 0; i + part.length <= in.length; i++) {
+            if (Arrays.equals(in, i, i + part.length, part, 0, part.length)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     // ---- the scripts ----
+
+    private enum Variant {
+        BASE,
+        /** Armor, a watched variable that sorts first and so moves every watcher slot. */
+        ARMOR,
+        INT_HEALTH
+    }
 
     /**
      * Health (float), Target (object, exposed) and Title (text) to every watcher; Ammo (int) to the owner; Local not
-     * at all. Custom events set each; an On Rep Notify per variable counts its runs. {@code other} adds Armor, a
-     * watched variable that sorts first and so moves every watcher slot.
+     * at all. Custom events set each, {@code heal} going on to copy Health into Echo; an On Rep Notify per variable
+     * counts its runs; {@code inner} calls a subgraph that sets a Health of its own, then sets Reached.
      */
-    private static CompoundTag script(boolean other) {
+    private static CompoundTag script(Variant variant) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        VariableDeclarationModelBase health = variable(model, "Health", float.class, 0f, VariableReplication.WATCHERS);
+        VariableDeclarationModelBase health = variant == Variant.INT_HEALTH
+                ? variable(model, "Health", int.class, 0, VariableReplication.WATCHERS)
+                : variable(model, "Health", float.class, 0f, VariableReplication.WATCHERS);
         VariableDeclarationModelBase target =
                 variable(model, "Target", ESObject.class, null, VariableReplication.WATCHERS);
         target.setScope(VariableScope.EXPOSED);
         variable(model, "Title", String.class, "", VariableReplication.WATCHERS);
         VariableDeclarationModelBase ammo = variable(model, "Ammo", int.class, 0, VariableReplication.OWNER);
         VariableDeclarationModelBase local = variable(model, "Local", float.class, 0f, VariableReplication.NONE);
-        if (other) {
+        if (variant == Variant.ARMOR) {
             variable(model, "Armor", float.class, 0f, VariableReplication.WATCHERS);
         }
 
-        setter(model, "heal", "Health", 42f, 0);
-        setter(model, "wound", "Health", 7f, 1);
+        boolean whole = variant == Variant.INT_HEALTH;
+        NodeModel heal = setter(model, "heal", "Health", whole ? (Object) 42 : (Object) 42f, 0);
+        if (!whole) {
+            echo(model, heal, health, "Echo", 0);
+        }
+        setter(model, "wound", "Health", whole ? (Object) 7 : (Object) 7f, 1);
         setter(model, "rename", "Title", "Boss", 2);
         setter(model, "reload", "Ammo", 30, 3);
         setter(model, "local", "Local", 1f, 4);
@@ -416,6 +737,7 @@ public final class ScriptVariableReplicationGameTest {
         counter(model, ammo, "AmmoNotified", 6);
         counter(model, local, "LocalNotified", 7);
         counter(model, target, "TargetNotified", 8);
+        subgraphSetter(model, "inner", 9);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -439,8 +761,8 @@ public final class ScriptVariableReplicationGameTest {
         return declaration;
     }
 
-    /** {@code Custom Script Event event → Set variable = value}. */
-    private static void setter(CustomGraphModelImpl model, String event, String variable, Object value, int row) {
+    /** {@code Custom Script Event event → Set variable = value}; the Set. */
+    private static NodeModel setter(CustomGraphModelImpl model, String event, String variable, Object value, int row) {
         NodeModel entry =
                 GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, row * 200));
         GraphAuthoring.setOption(entry, "name", event);
@@ -448,6 +770,57 @@ public final class ScriptVariableReplicationGameTest {
         GraphAuthoring.setOption(set, "varName", variable);
         GraphAuthoring.setInputConstant(set, "value", value);
         GraphAuthoring.wire(model, entry, "next", set, "trigger");
+        return set;
+    }
+
+    /** {@code after → Set copy = source}, a plain float. */
+    private static void echo(
+            CustomGraphModelImpl model, NodeModel after, VariableDeclarationModelBase source, String copy, int row) {
+        variable(model, copy, float.class, 0f, VariableReplication.NONE);
+        var read = model.createVariableNode(source, new Vector2f(450, row * 200 + 100), null, null);
+        NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, row * 200));
+        GraphAuthoring.setOption(set, "varName", copy);
+        model.createWire(GraphAuthoring.port(set, "value", true), read.getOutputPort());
+        GraphAuthoring.wire(model, after, "next", set, "trigger");
+    }
+
+    /** {@code Custom Script Event event → subgraph [a local Health; Set Health = 99] → Set Reached = 1}. */
+    private static void subgraphSetter(CustomGraphModelImpl model, String event, int row) {
+        CustomGraphModelImpl inner = model.createLocalSubgraphInstance();
+        model.addLocalSubgraph(inner);
+        var execIn = (VariableDeclarationModelBase)
+                inner.createVariable("execIn", TypeHandles.EXECUTION_FLOW, null, VariableKind.INPUT);
+        var execOut = (VariableDeclarationModelBase)
+                inner.createVariable("execOut", TypeHandles.EXECUTION_FLOW, null, VariableKind.OUTPUT);
+        inner.createVariable("Health", float.class, 0f, VariableKind.LOCAL);
+        var enter = inner.createVariableNode(execIn, new Vector2f(0, 0), null, null);
+        var leave = inner.createVariableNode(execOut, new Vector2f(400, 0), null, null);
+        NodeModel innerSet = GraphAuthoring.addNode(inner, SetVarNode.class, new Vector2f(200, 0));
+        GraphAuthoring.setOption(innerSet, "varName", "Health");
+        GraphAuthoring.setInputConstant(innerSet, "value", 99f);
+        inner.createWire(GraphAuthoring.port(innerSet, "trigger", true), enter.getOutputPort());
+        inner.createWire(leave.getInputPort(), GraphAuthoring.port(innerSet, "next", false));
+
+        SubgraphNodeModel call = model.createNodeWithType(
+                SubgraphNodeModel.class,
+                event,
+                new Vector2f(300, row * 200),
+                null,
+                n -> n.setLocalSubgraph(inner),
+                SpawnFlags.DEFAULT);
+        call.defineNode();
+        NodeModel entry =
+                GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, row * 200));
+        GraphAuthoring.setOption(entry, "name", event);
+        model.createWire(
+                call.getInputsById().get(execIn.getUid().toString()), GraphAuthoring.port(entry, "next", false));
+        variable(model, "Reached", float.class, 0f, VariableReplication.NONE);
+        NodeModel reached = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, row * 200));
+        GraphAuthoring.setOption(reached, "varName", "Reached");
+        GraphAuthoring.setInputConstant(reached, "value", 1f);
+        model.createWire(
+                GraphAuthoring.port(reached, "trigger", true),
+                call.getOutputsById().get(execOut.getUid().toString()));
     }
 
     /** {@code On Rep Notify(watched) → Set count = count + 1}; the count is a plain float, NaN until the first run. */

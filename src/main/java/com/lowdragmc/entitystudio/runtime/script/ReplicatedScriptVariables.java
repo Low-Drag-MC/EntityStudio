@@ -5,7 +5,10 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.io.ByteArrayInputStream;
@@ -24,26 +27,29 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A prefab script's replicated variables on the wire (doc 68 §14): which there are, in what order, and how a value
- * travels — the part of {@link ScriptComponent}'s state that its script decides rather than its class.
+ * A prefab script's replicated variables on the wire (doc 68 §14): the part of {@link ScriptComponent}'s state that
+ * its script decides rather than its class.
  *
- * <p>A component's state schema is its class's, so it cannot have a field per variable some script declares. It has
- * {@link #FIELDS} slots per channel instead: the n-th replicated variable of a channel, by name, travels in the n-th
- * slot, and the last slot carries every variable from there on. Each slot is compared and sent on its own, so a
- * counter moving every tick sends that counter rather than the set — Unreal's per-property replication — up to
- * {@code FIELDS - 1} variables a channel; past that the rest share one slot.
+ * <p>A component's state schema is its class's, so there are {@link #FIELDS} slots per channel rather than a field per
+ * variable: the n-th replicated variable of a channel, by name, travels in the n-th slot, and the last slot carries the
+ * rest. Each slot is compared and sent on its own, so a counter moving every tick sends that counter alone.
  *
- * <p>Both ends read the layout from the same asset, so a slot carries values alone, behind a digest of the layout it
- * was written under. A copy on another version of the script (saved over on one side first), or that has not resolved
- * it yet, holds what arrived until its own layout matches, rather than reading it into the wrong variables.
+ * <p>Both ends read the layout from the same asset, so a slot carries values alone, behind a digest of the layout. A
+ * copy on another version of the script, or with none resolved yet, holds what arrived until its layout matches.
  *
- * <p>A value is taken only when it is not what last arrived for that variable — a change of the server's, as Unreal
- * sends a property only when it changed. Taken, it is written over whatever the copy set itself and its name kept for
- * {@link #takeArrived}, unless it equals what the copy holds: then it is neither written nor told, Unreal's
- * {@code REPNOTIFY_OnChanged}, the Blueprint default.
+ * <p>A copy takes a value only when it is not what last arrived for that variable, so one carried along beside
+ * another's change does not write over what the copy set itself; and it is told ({@link #takeArrived}) only when the
+ * value differs from what it holds — Unreal's {@code REPNOTIFY_OnChanged}.
+ *
+ * <p>An object or a component travels as its uuid, found in the copy's own tree; one of another tree also carries the
+ * entity and mount that tree is on, as Unreal replicates a reference to any replicated actor. One that is not there
+ * (yet) reads as null until it turns up, and one whose tree goes (its entity out of view) is let go of and looked for
+ * again — Unreal's unmapped references. On the server, one whose object is destroyed becomes null, and that is sent.
  */
 final class ReplicatedScriptVariables {
 
@@ -54,39 +60,53 @@ final class ReplicatedScriptVariables {
     static final int OWNER = 1;
 
     private static final byte[] NOTHING = new byte[0];
+    private static final String ENTITY_KEY = "entity";
+    private static final String MOUNT_KEY = "mount";
+    private static final int OWN_TREE = -1;
+
+    /** What {@link #decode} answers for a value this side cannot read: the variable is left as it was. */
+    private static final Object UNREADABLE = new Object();
 
     @SuppressWarnings("unchecked")
     private final List<VariableDeclarationModelBase>[] layout = new List[] {List.of(), List.of()};
 
     private final short[] digest = new short[2];
     private Map<String, VariableDeclarationModelBase> byName = Map.of();
+    /** The replicated variables that hold an object or a component. */
+    private List<String> references = List.of();
+
+    private record Written(Object value, byte[] bytes) {}
+
+    /**
+     * What each object a reference held was last written as. Destroyed, it can no longer be named, and until
+     * {@link #dropDestroyed} lets go of it on the next tick it is written as before: its entity's death, after this
+     * one's tick, is not a change the audit should find undeclared.
+     */
+    private final Map<String, Written> written = new HashMap<>();
 
     private record Held(short digest, byte[][] values) {}
 
     /** Per channel and slot: what arrived under a layout this copy does not have (yet). */
     private final Held[][] held = new Held[2][FIELDS];
 
-    /** What arrived for a variable last, under its type then: the copy's own shadow of the server's value. */
     private record Received(String type, byte[] value) {}
 
     /**
-     * By variable name, kept across the script being resolved anew: a value is only taken when it is not what arrived
-     * last, so a variable carried along in the shared slot (or a slot sent again) does not write over the copy's own
-     * value, and a fresh runner gets what the server sent back without the server sending it again — it would not: its
-     * value has not changed.
+     * What arrived last, by variable, kept while the script resolves anew or is briefly gone: the server does not send
+     * a value it has not changed again, so a fresh runner takes it from here.
      */
     private final Map<String, Received> received = new HashMap<>();
 
-    /** Reference variables whose arriving value resolved to nothing here: tried again when the tree changes shape. */
-    private final Map<String, Object> unresolved = new HashMap<>();
+    /** A reference whose object was not found: its stored form, and the entity and mount of the tree it is in. */
+    private record Pending(Object stored, int entity, String mount) {}
+
+    private final Map<String, Pending> unresolved = new HashMap<>();
+
+    /** The objects references were found as, by variable: watched for their tree going. */
+    private final Map<String, Object> found = new HashMap<>();
 
     private final Set<String> arrived = new LinkedHashSet<>();
 
-    /**
-     * Whether a variable of the declared type has a form to send: a number, a flag, a text, or what a variable kind
-     * saves ({@link ScriptVariableKinds}) — an object or component of the tree, an asset, a tag — or a value LDLib2 has
-     * an accessor for.
-     */
     static boolean canReplicate(VariableDeclarationModelBase declaration) {
         if (scalar(declaration.getDataType()) != Scalar.NONE) {
             return true;
@@ -103,6 +123,7 @@ final class ReplicatedScriptVariables {
         List<VariableDeclarationModelBase> watchers = new ArrayList<>();
         List<VariableDeclarationModelBase> owner = new ArrayList<>();
         Map<String, VariableDeclarationModelBase> names = new HashMap<>();
+        List<String> objects = new ArrayList<>();
         if (graph != null) {
             // sparse: a deleted variable leaves a null so the indices nodes hold stay put
             for (VariableDeclarationModelBase declaration : graph.graphModel.getGraphVariableModels()) {
@@ -117,7 +138,13 @@ final class ReplicatedScriptVariables {
                     }
                 }
                 names.put(declaration.getName(), declaration);
+                if (ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+                    objects.add(declaration.getName());
+                }
             }
+            unresolved.keySet().retainAll(names.keySet());
+            found.keySet().retainAll(names.keySet());
+            received.keySet().retainAll(names.keySet());
         }
         watchers.sort(Comparator.comparing(VariableDeclarationModelBase::getName));
         owner.sort(Comparator.comparing(VariableDeclarationModelBase::getName));
@@ -126,17 +153,21 @@ final class ReplicatedScriptVariables {
         digest[WATCHERS] = digestOf(WATCHERS, watchers);
         digest[OWNER] = digestOf(OWNER, owner);
         byName = names;
-        unresolved.keySet().retainAll(names.keySet());
-        received.keySet().retainAll(names.keySet());
+        references = objects.isEmpty() ? List.of() : objects;
+        written.clear(); // a cache; the component declares a change on every re-index anyway
     }
 
     boolean replicates(String name) {
         return byName.containsKey(name);
     }
 
-    /** Whether the script replicates anything — only then does a write need telling the wire about. */
     boolean any() {
         return !byName.isEmpty();
+    }
+
+    /** Whether a value the server sent is what this copy holds for {@code name}, rather than its own. */
+    boolean hasReceived(String name) {
+        return received.containsKey(name);
     }
 
     // ---- the authority's side ----
@@ -156,14 +187,29 @@ final class ReplicatedScriptVariables {
         out.i16(digest[channel]);
         for (int i = slot; i < end; i++) {
             VariableDeclarationModelBase declaration = declarations.get(i);
-            byte[] value = encode(declaration, current(runner, declaration), root);
+            byte[] value = written(declaration, current(runner, declaration), root);
             out.bytes(value, 0, value.length);
         }
     }
 
+    private byte[] written(VariableDeclarationModelBase declaration, @Nullable Object value, @Nullable ESObject root) {
+        if (!(value instanceof ESObject) && !(value instanceof ESComponent)) {
+            if (!written.isEmpty()) {
+                written.remove(declaration.getName());
+            }
+            return encode(declaration, value, root);
+        }
+        Written last = written.get(declaration.getName());
+        if (last != null && last.value() == value && gone(value)) {
+            return last.bytes();
+        }
+        byte[] bytes = encode(declaration, value, root);
+        written.put(declaration.getName(), new Written(value, bytes));
+        return bytes;
+    }
+
     // ---- a copy's side ----
 
-    /** One slot as {@link #write} wrote it: applied when this copy has the layout, held when it does not. */
     void read(int channel, int slot, @Nullable EsScriptRunner runner, @Nullable ESObject root, ESStateIn in) {
         int count = in.varInt();
         if (count == 0) {
@@ -184,8 +230,8 @@ final class ReplicatedScriptVariables {
     }
 
     /**
-     * Called once the script resolved anew: what arrived before goes into the new runner, which starts from the
-     * declarations' defaults, and then whatever was held for the layout this copy now has.
+     * A fresh runner starts from the declarations' defaults: what arrived before goes back in, then what was held for
+     * the layout it has.
      */
     void applyToNewRunner(EsScriptRunner runner, @Nullable ESObject root) {
         for (var entry : received.entrySet()) {
@@ -206,8 +252,33 @@ final class ReplicatedScriptVariables {
         }
     }
 
-    /** A reference that arrived naming an object this tree did not have yet is tried again: the tree changed shape. */
-    void followTreeChanges(EsScriptRunner runner, @Nullable ESObject root) {
+    /**
+     * Every tick on a copy. A reference whose object's tree went (its entity out of view) is let go of, as Unreal's
+     * reference to a destroyed actor goes null, and waits with the others; those waiting are looked for again — another
+     * entity may only now be in view, a tree only now built — and written, and told, when found.
+     */
+    void followReferences(EsScriptRunner runner, @Nullable ESObject root) {
+        if (!found.isEmpty()) {
+            var it = found.entrySet().iterator();
+            while (it.hasNext()) {
+                var entry = it.next();
+                if (!gone(entry.getValue())) {
+                    continue;
+                }
+                it.remove();
+                String name = entry.getKey();
+                Received last = received.get(name);
+                VariableDeclarationModelBase declaration = byName.get(name);
+                // not if the copy has since written its own
+                if (runner.variable(name) == entry.getValue() && last != null && declaration != null) {
+                    runner.setVariable(name, null);
+                    Pending reference = reference(declaration, last.value());
+                    if (reference != null) {
+                        unresolved.put(name, reference);
+                    }
+                }
+            }
+        }
         if (unresolved.isEmpty()) {
             return;
         }
@@ -217,16 +288,45 @@ final class ReplicatedScriptVariables {
             VariableDeclarationModelBase declaration = byName.get(entry.getKey());
             Object resolved = declaration == null
                     ? null
-                    : ScriptVariableKinds.forDeclaration(declaration).resolve(entry.getValue(), root);
-            if (resolved != null) {
+                    : resolve(ScriptVariableKinds.forDeclaration(declaration), entry.getValue(), root);
+            if (resolved != null && !gone(resolved)) {
                 runner.setVariable(entry.getKey(), resolved);
+                found.put(entry.getKey(), resolved);
                 arrived.add(entry.getKey());
                 it.remove();
             }
         }
     }
 
-    /** The names whose value arrived and changed what this copy held since last asked, in arrival order. */
+    /**
+     * A replicated reference whose object is destroyed — its entity gone — is let go of, on every side, as Unreal's
+     * garbage collector nulls a reference to a destroyed actor; true when one was. Left holding it, the slot would
+     * change under the authority's audit with nothing declared: the object can no longer be named.
+     */
+    boolean dropDestroyed(EsScriptRunner runner) {
+        boolean dropped = false;
+        for (int i = 0; i < references.size(); i++) {
+            String name = references.get(i);
+            Object value = runner.variable(name);
+            if (value != null && gone(value)) {
+                runner.setVariable(name, null);
+                dropped = true;
+            }
+        }
+        return dropped;
+    }
+
+    private static boolean gone(Object reference) {
+        if (reference instanceof ESObject object) {
+            return object.isDestroyed();
+        }
+        if (reference instanceof ESComponent component) {
+            return component.owner() == null || component.owner().isDestroyed();
+        }
+        return false;
+    }
+
+    /** The variables whose value arrived and changed since last asked, in arrival order. */
     List<String> takeArrived() {
         if (arrived.isEmpty()) {
             return List.of();
@@ -250,20 +350,33 @@ final class ReplicatedScriptVariables {
         }
     }
 
-    /** One value the server sent: written, and told, when it is not what the copy holds. */
     private void take(
             VariableDeclarationModelBase declaration, byte[] bytes, EsScriptRunner runner, @Nullable ESObject root) {
         String name = declaration.getName();
-        // whatever arrived before is superseded, equal or not: a reference the server has since cleared must not be
-        // resolved into the variable when its object turns up
+        // superseded, equal or not: a reference the server has since cleared must not be filled in when its object
+        // turns up
         unresolved.remove(name);
-        if (Arrays.equals(bytes, encode(declaration, current(runner, declaration), root))) {
+        Object held = current(runner, declaration);
+        if (Arrays.equals(bytes, encode(declaration, held, root))) {
+            if (held != null && ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+                found.put(name, held);
+            }
             return;
         }
+        found.remove(name);
         Object value = decode(declaration, bytes, root);
-        if (value instanceof Unresolved reference) {
-            unresolved.put(name, reference.stored());
+        if (value == UNREADABLE) {
+            return;
+        }
+        if (value instanceof Pending pending) {
+            unresolved.put(name, pending);
+            if (held == null) {
+                return; // null already: nothing changed until the object turns up
+            }
             value = null;
+        } else if (value != null
+                && ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+            found.put(name, value);
         }
         runner.setVariable(name, value);
         arrived.add(name);
@@ -276,7 +389,7 @@ final class ReplicatedScriptVariables {
 
     // ---- values ----
 
-    /** What the script reads for the variable: the store's value, else the declaration's default. */
+    /** An absent variable reads as the declaration's default, and that is what the server holds for it. */
     @Nullable
     private static Object current(EsScriptRunner runner, VariableDeclarationModelBase declaration) {
         String name = declaration.getName();
@@ -314,8 +427,8 @@ final class ReplicatedScriptVariables {
 
     /**
      * A value by its declared type, so both ends agree on the form without a tag: a number in its own width, a text as
-     * itself, anything else as the NBT its kind saves (an object as its uuid, so the receiver resolves its own). Empty
-     * for null, and for a value that is not of the declared type or cannot be saved — said once.
+     * itself, anything else as the NBT its kind saves. Empty for null, and for a value that is not of the declared type
+     * or cannot be saved.
      */
     static byte[] encode(VariableDeclarationModelBase declaration, @Nullable Object value, @Nullable ESObject root) {
         if (value == null) {
@@ -368,8 +481,20 @@ final class ReplicatedScriptVariables {
             if (stored == null) {
                 return NOTHING;
             }
+            CompoundTag tag = ScriptVariableKinds.wrap(kind, stored, declaration);
+            ESObject home = kind.isReference() ? treeOf(value) : null;
+            if (home != null && home != root) {
+                PrefabInstance tree = home.tree();
+                Entity host = tree == null ? null : tree.host();
+                if (host == null) {
+                    // its entity is gone, or it never had one: null, as a destroyed actor's reference arrives in Unreal
+                    return NOTHING;
+                }
+                tag.putInt(ENTITY_KEY, host.getId());
+                tag.putString(MOUNT_KEY, home.mountId());
+            }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            NbtIo.write(ScriptVariableKinds.wrap(kind, stored, declaration), new DataOutputStream(bytes));
+            NbtIo.write(tag, new DataOutputStream(bytes));
             return bytes.toByteArray();
         } catch (Exception e) {
             WarnOnce.warn(
@@ -382,47 +507,105 @@ final class ReplicatedScriptVariables {
         }
     }
 
-    /** A reference whose target this tree does not have: its stored form, kept to try again. */
-    private record Unresolved(Object stored) {}
+    /** The root of the tree an object or a component is in; null for any other value. */
+    @Nullable
+    private static ESObject treeOf(Object value) {
+        ESObject object = value instanceof ESObject given
+                ? given
+                : value instanceof ESComponent component ? component.owner() : null;
+        return object == null ? null : object.root();
+    }
 
-    /** What {@link #encode} wrote, as the script reads it; null for nothing or a form this side cannot read. */
+    /**
+     * What {@link #encode} wrote, as the script reads it: null for nothing, a {@link Pending} for a reference whose
+     * object is not here, {@link #UNREADABLE} for a form this side cannot read.
+     */
     @Nullable
     private static Object decode(VariableDeclarationModelBase declaration, byte[] bytes, @Nullable ESObject root) {
         if (bytes.length == 0) {
             return null;
         }
-        ESStateBytes in = ESStateBytes.reading(bytes);
-        return switch (scalar(declaration.getDataType())) {
-            case FLOAT -> in.f32();
-            case INT -> in.varInt();
-            case BOOL -> in.bool();
-            case DOUBLE -> in.f64();
-            case LONG -> in.varLong();
-            case TEXT -> in.utf();
-            case NONE -> loaded(declaration, bytes, root);
-        };
+        try {
+            ESStateBytes in = ESStateBytes.reading(bytes);
+            return switch (scalar(declaration.getDataType())) {
+                case FLOAT -> in.f32();
+                case INT -> in.varInt();
+                case BOOL -> in.bool();
+                case DOUBLE -> in.f64();
+                case LONG -> in.varLong();
+                case TEXT -> in.utf();
+                case NONE -> loaded(declaration, bytes, root);
+            };
+        } catch (IOException | RuntimeException e) {
+            return unreadable(declaration, e);
+        }
     }
 
     @Nullable
-    private static Object loaded(VariableDeclarationModelBase declaration, byte[] bytes, @Nullable ESObject root) {
+    private static Object loaded(VariableDeclarationModelBase declaration, byte[] bytes, @Nullable ESObject root)
+            throws IOException {
+        CompoundTag tag = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes)));
+        Object stored = ScriptVariableKinds.unwrap(tag, declaration);
+        if (stored == null) {
+            return unreadable(declaration, null);
+        }
+        ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+        if (!kind.isReference()) {
+            return kind.resolve(stored, root);
+        }
+        Pending reference = pendingOf(tag, stored);
+        Object resolved = resolve(kind, reference, root);
+        return resolved == null ? reference : resolved;
+    }
+
+    /** The reference {@code bytes} hold, not looked for; null for no reference. */
+    @Nullable
+    private static Pending reference(VariableDeclarationModelBase declaration, byte[] bytes) {
+        if (bytes.length == 0
+                || !ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+            return null;
+        }
         try {
             CompoundTag tag = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes)));
             Object stored = ScriptVariableKinds.unwrap(tag, declaration);
-            if (stored == null) {
-                return null;
-            }
-            ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
-            Object resolved = kind.resolve(stored, root);
-            return resolved == null && kind.isReference() ? new Unresolved(stored) : resolved;
+            return stored == null ? null : pendingOf(tag, stored);
         } catch (IOException | RuntimeException e) {
-            WarnOnce.warn(
-                    "script-variable-decode:" + declaration.getName() + ":"
-                            + e.getClass().getName(),
-                    e,
-                    "the replicated variable '{}' arrived in a form this side cannot read; it was left as it was",
-                    declaration.getName());
             return null;
         }
+    }
+
+    private static Pending pendingOf(CompoundTag tag, Object stored) {
+        return tag.contains(ENTITY_KEY)
+                ? new Pending(stored, tag.getInt(ENTITY_KEY), tag.getString(MOUNT_KEY))
+                : new Pending(stored, OWN_TREE, "");
+    }
+
+    private static Object unreadable(VariableDeclarationModelBase declaration, @Nullable Exception e) {
+        String key = "script-variable-decode:" + declaration.getName();
+        String message = "the replicated variable '{}' arrived in a form this side cannot read; it was left as it was";
+        if (e == null) {
+            WarnOnce.warn(key, message, declaration.getName());
+        } else {
+            WarnOnce.warn(key + ":" + e.getClass().getName(), e, message, declaration.getName());
+        }
+        return UNREADABLE;
+    }
+
+    @Nullable
+    private static Object resolve(ScriptVariableKinds.Kind kind, Pending reference, @Nullable ESObject root) {
+        ESObject in = reference.entity() == OWN_TREE ? root : mountRoot(root, reference.entity(), reference.mount());
+        return in == null ? null : kind.resolve(reference.stored(), in);
+    }
+
+    /** The root of {@code mount} on the entity of that network id, in the level of {@code near}'s tree. */
+    @Nullable
+    private static ESObject mountRoot(@Nullable ESObject near, int entityId, String mount) {
+        PrefabInstance here = near == null ? null : near.tree();
+        Level level = here == null ? null : here.level();
+        Entity entity = level == null ? null : level.getEntity(entityId);
+        ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
+        PrefabInstance tree = runtime == null ? null : runtime.instance(mount);
+        return tree == null ? null : tree.root();
     }
 
     private static short digestOf(int channel, List<VariableDeclarationModelBase> declarations) {
