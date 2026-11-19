@@ -27,13 +27,14 @@ import org.jetbrains.annotations.Nullable;
  * failing. Not a string path: the editor's resource browser once put an absolute file path in this packet, which
  * worked only because single-player is one game directory. See {@code PrefabLoader}.
  *
- * @param id       stable name, and the key {@link IESEntity#removeESMount} takes. Two mounts with
- *                 one id are the same mount, so re-adding is an update rather than a duplicate.
- * @param prefab   which prefab to instantiate — see {@code PrefabLoader} for where it lives
- * @param flags    what this prefab may do to the host — see {@link ESMountFlags}
+ * @param id        stable name, and the key {@link IESEntity#removeESMount} takes. Two mounts with
+ *                  one id are the same mount, so re-adding is an update rather than a duplicate.
+ * @param prefab    which prefab to instantiate — see {@code PrefabLoader} for where it lives
+ * @param flags     what this prefab may do to the host — see {@link ESMountFlags}
+ * @param overrides what this one changes of its prefab's values — a prefab given settings of its own in a scene
  */
 @ScriptClass(category = "es_script")
-public record ESMount(String id, ResourceLocation prefab, int flags) {
+public record ESMount(String id, ResourceLocation prefab, int flags, MountOverrides overrides) {
 
     /**
      * The mount id for a prefab that is the entity rather than something hung on it. An entity's own prefab is an
@@ -78,7 +79,10 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
                             .listOf()
                             .optionalFieldOf("flags", List.of())
                             .xmap(ESMountFlags::fromNames, ESMountFlags::toNames)
-                            .forGetter(ESMount::flags))
+                            .forGetter(ESMount::flags),
+                    MountOverrides.CODEC
+                            .optionalFieldOf("overrides", MountOverrides.NONE)
+                            .forGetter(ESMount::overrides))
             .apply(instance, ESMount::new));
 
     /**
@@ -95,6 +99,8 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
             ESMount::prefab,
             ByteBufCodecs.VAR_INT,
             ESMount::flags,
+            MountOverrides.STREAM_CODEC,
+            ESMount::overrides,
             ESMount::new);
 
     public ESMount {
@@ -105,6 +111,23 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
             // a mount naming no prefab could never do anything; allowed, it looked like a missing asset
             throw new IllegalArgumentException("an ESMount needs a prefab to instantiate");
         }
+        if (overrides == null) {
+            overrides = MountOverrides.NONE;
+        }
+    }
+
+    /** The prefab as it is, changing none of its values. */
+    public ESMount(String id, ResourceLocation prefab, int flags) {
+        this(id, prefab, flags, MountOverrides.NONE);
+    }
+
+    public ESMount withOverrides(MountOverrides overrides) {
+        return new ESMount(id, prefab, flags, overrides);
+    }
+
+    /** Whether a tree built for {@code other} is one for this: the same prefab, changed the same way. */
+    public boolean buildsLike(@Nullable ESMount other) {
+        return other != null && prefab.equals(other.prefab) && overrides.equals(other.overrides);
     }
 
     /** Drawn on top of the host, touching nothing — {@link ESMountFlags#ADDITIVE}. */

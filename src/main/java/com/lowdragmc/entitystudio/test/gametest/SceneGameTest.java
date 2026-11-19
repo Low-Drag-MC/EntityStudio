@@ -6,7 +6,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClips;
@@ -1229,6 +1234,82 @@ public final class SceneGameTest {
                             2.5f,
                             blueprintSlot(EntityData.read(edit.getEntity(id))).getFloat("speed"),
                             1e-6f);
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * A prefab's values set for the scene from the Inspector (doc 65 §10.18): what the body's mount changes of it, a
+     * step that undoes and redoes, what a save of the scene reads — by one who may edit the scene, of a mount the body
+     * wears.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPrefabsValuesSetForTheSceneAreAStep(GameTestHelper helper) {
+        ESObject template = MountOverridesGameTest.installLamp();
+        MountOverrides walking = MountOverridesGameTest.walkingAt(template, 3f).after(MountOverrides.NONE);
+        String mount = MountOverridesGameTest.MOUNT;
+        ServerPlayer player = player(helper);
+        SandboxLevel edit = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = edit.dimension();
+        StudioEntity made = ESEntities.STUDIO_ENTITY.get().create(edit);
+        IESEntity.of(made).addESMount(new ESMount(mount, MountOverridesGameTest.LAMP, ESMountFlags.REPLACE));
+        made.moveTo(1.5, SceneBackground.FLAT_SURFACE_Y + 1, 1.5, 0f, 0f);
+        UUID id = made.getUUID();
+        helper.startSequence()
+                .thenExecute(() -> edit.addFreshEntity(made))
+                .thenIdle(1)
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk shown", edit.getEntity(id) != null))
+                .thenExecute(() -> {
+                    assertEq(helper, "putting it down a step", 1, SceneEditing.revision(player));
+                    boolean refusedToAnyone = EntityData.setOverrides(player, made.getId(), mount, walking)
+                            .isPresent();
+                    op(player);
+                    boolean refusedWithNoMount = EntityData.setOverrides(player, made.getId(), "wings", walking)
+                            .isPresent();
+                    Optional<Component> refused = EntityData.setOverrides(player, made.getId(), mount, walking);
+                    deop(player);
+                    assertTrue(helper, "refused to one who may not edit scenes", refusedToAnyone);
+                    assertTrue(helper, "refused for a mount it does not wear", refusedWithNoMount);
+                    assertTrue(helper, "made", refused.isEmpty());
+                    assertEq(
+                            helper,
+                            "its mount changes it",
+                            walking,
+                            IESEntity.of(made).esMount(mount).overrides());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(helper, "a step", 2, SceneEditing.revision(player));
+                    StudioEntity read = ESEntities.STUDIO_ENTITY.get().create(edit);
+                    read.load(savedObject(player, id));
+                    assertEq(
+                            helper,
+                            "a save has it",
+                            walking,
+                            IESEntity.of(read).esMount(mount).overrides());
+                    assertTrue(helper, "undone", SceneEditing.undo(player, 2));
+                    assertTrue(
+                            helper,
+                            "made again changing nothing",
+                            IESEntity.of(edit.getEntity(id))
+                                    .esMount(mount)
+                                    .overrides()
+                                    .isEmpty());
+                    assertTrue(helper, "redone", SceneEditing.redo(player, 2));
+                    assertEq(
+                            helper,
+                            "and again changing it",
+                            walking,
+                            IESEntity.of(edit.getEntity(id)).esMount(mount).overrides());
                 })
                 .thenExecute(() -> leave(helper, player))
                 .thenExecute(() -> SceneRecovery.delete(keptFor(player)))

@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -85,6 +87,10 @@ public final class PrefabInstance {
 
     /** Set by {@link #destroy()}; see there for why once really has to mean once. */
     private boolean destroyed;
+
+    /** See {@link #template()}. */
+    @Nullable
+    private ESObject template;
 
     private PrefabInstance(@Nullable ResourceLocation prefabRef, ESObject root, Builder env) {
         this.prefabRef = prefabRef;
@@ -240,11 +246,44 @@ public final class PrefabInstance {
         @Nullable
         public PrefabInstance instantiate(ResourceLocation ref) {
             ESObject tree = BuiltInPrefabs.instantiate(ref);
+            ESObject template = null;
             if (tree == null) {
-                ESObject template = assets.get(ESAssetKinds.PREFAB, ref.toString());
+                template = assets.get(ESAssetKinds.PREFAB, ref.toString());
                 tree = template == null ? null : template.copyTemplate();
             }
-            return tree == null ? null : new PrefabInstance(ref, tree, this);
+            if (tree == null) {
+                return null;
+            }
+            PrefabInstance instance = new PrefabInstance(ref, tree, this);
+            instance.template = template;
+            return instance;
+        }
+
+        /**
+         * The same with {@code overrides}' values in place of the prefab's own, placed the way a nested prefab is (doc
+         * 42): the template copied, each part's data changed as it is read. Null when there is no such prefab.
+         */
+        @Nullable
+        public PrefabInstance instantiate(ResourceLocation ref, MountOverrides overrides) {
+            if (overrides.isEmpty()) {
+                return instantiate(ref);
+            }
+            ESObject template = templateOf(ref);
+            ESObject tree = template == null
+                    ? null
+                    : new PrefabBaker(id -> id.equals(ref) ? template : templateOf(id)).place(overrides.record(ref));
+            if (tree == null) {
+                return null;
+            }
+            PrefabInstance instance = new PrefabInstance(ref, tree, this);
+            instance.template = template;
+            return instance;
+        }
+
+        @Nullable
+        private ESObject templateOf(ResourceLocation ref) {
+            ESObject builtIn = BuiltInPrefabs.instantiate(ref);
+            return builtIn != null ? builtIn : assets.get(ESAssetKinds.PREFAB, ref.toString());
         }
 
         /** Takes ownership of a tree that already exists — an import, a document, a fixture. */
@@ -266,6 +305,18 @@ public final class PrefabInstance {
 
     public ESObject root() {
         return root;
+    }
+
+    /**
+     * What this tree was made from — its prefab as the library had it then, a built-in made anew alike — which a value
+     * changed on the tree is told apart from (doc 65 §10.18). Null for a tree adopted, made from nothing named.
+     */
+    @Nullable
+    public ESObject template() {
+        if (template == null && prefabRef != null && BuiltInPrefabs.has(prefabRef)) {
+            template = BuiltInPrefabs.instantiate(prefabRef);
+        }
+        return template;
     }
 
     /**

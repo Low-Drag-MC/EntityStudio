@@ -68,6 +68,27 @@ public record ESMounts(List<ESMount> mounts) {
         return new ESMounts(next);
     }
 
+    /**
+     * The entry with {@code mount}'s id replaced where it stands — the same mount, changed — or {@code mount} added
+     * last. Where it stands matters: the mounts' trees are numbered for their state in this order.
+     */
+    public ESMounts updated(ESMount mount) {
+        List<ESMount> next = new ArrayList<>(mounts.size() + 1);
+        boolean replaced = false;
+        for (ESMount existing : mounts) {
+            if (existing.id().equals(mount.id())) {
+                next.add(mount);
+                replaced = true;
+            } else {
+                next.add(existing);
+            }
+        }
+        if (!replaced) {
+            next.add(mount);
+        }
+        return new ESMounts(next);
+    }
+
     /** Returns {@code this} unchanged when nothing had that id, so callers can skip a pointless sync. */
     public ESMounts without(String id) {
         if (find(id) == null) {

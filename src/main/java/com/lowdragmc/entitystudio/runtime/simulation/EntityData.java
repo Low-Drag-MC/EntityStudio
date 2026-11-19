@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
@@ -190,6 +193,40 @@ public final class EntityData {
             return Optional.of(Component.translatable(
                     "es.simulation.data.refused", Objects.requireNonNullElse(e.getMessage(), e.toString())));
         }
+    }
+
+    /**
+     * What {@code entityId}'s mount {@code mountId} changes of its prefab's values, set to {@code overrides} — a prefab
+     * in a scene given settings of its own from the Inspector (doc 65 §10.18). In the edit level of the scene the player
+     * edits alone, as a step of its History: a running world's trees are played, not authored. Sent to the clients that
+     * see it as any change of a mount is; the one that asked has its tree as they say already.
+     *
+     * @return empty when done; why not otherwise, the body left as it was
+     */
+    public static Optional<Component> setOverrides(
+            ServerPlayer player, int entityId, String mountId, MountOverrides overrides) {
+        SandboxLevel level = SimulationNetwork.mayUse(player) ? SceneEditing.editLevel(player) : null;
+        if (level == null) {
+            return Optional.of(Component.translatable("es.scene.overrides.not_editing"));
+        }
+        Entity entity = level.getEntity(entityId);
+        if (entity == null || entity.isRemoved()) {
+            return Optional.of(Component.translatable("es.simulation.data.gone"));
+        }
+        // no object of the scene: what a player wears goes with them, not into its file or History
+        if (entity instanceof Player) {
+            return Optional.of(Component.translatable("es.simulation.data.player"));
+        }
+        ESMount mount = IESEntity.of(entity).esMount(mountId);
+        if (mount == null) {
+            return Optional.of(Component.translatable("es.scene.overrides.no_mount"));
+        }
+        // the revision too, said back to the client that set it ({@link MountOverrides#revision})
+        if (!mount.overrides().equals(overrides) || mount.overrides().revision() != overrides.revision()) {
+            SceneEditing.entityChanging(level, entityId);
+            IESEntity.of(entity).updateESMount(mount.withOverrides(overrides));
+        }
+        return Optional.empty();
     }
 
     /**

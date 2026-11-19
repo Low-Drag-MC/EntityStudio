@@ -23,12 +23,14 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
@@ -350,7 +352,8 @@ public class ESEditor extends Editor {
             // or has been already, its new row still being unfolded to: the selection lost is then the old row's
             DebugHierarchyNode was = runningRow(shown);
             boolean bodyGone = shown instanceof RuntimeEntityInspector body
-                    && (body.entity().isRemoved() || runtime.reveals(body.row()));
+                            && (body.entity().isRemoved() || runtime.reveals(body.row()))
+                    || shown instanceof RuntimeObjectInspector part && part.bodyGone();
             if (was != null && !was.awaitsItsTree() && !bodyGone) {
                 inspectorView.clear();
             }
@@ -505,9 +508,27 @@ public class ESEditor extends Editor {
             return;
         }
         if (!(shown instanceof RuntimeObjectInspector running) || running.isCurrent()) {
+            bodyGoneTicks = 0;
             return;
         }
         ESObject now = running.row().resolveObject();
+        if (now == null && running.bodyGone()) {
+            // a scene's undo and redo make a body again from its save: the same UUID, another id — the object looked
+            // for on it, given a moment for its tree
+            Entity again = bodyAgain(running.body());
+            PrefabInstance tree = again == null
+                    ? null
+                    : ESEntityRuntime.instance(again, running.row().mountId());
+            now = tree == null ? null : tree.root().findByUuid(running.object().uuid());
+            if (now == null) {
+                if (++bodyGoneTicks > BODY_AGAIN_TICKS) {
+                    bodyGoneTicks = 0;
+                    inspectorView.clear();
+                }
+                return;
+            }
+            bodyGoneTicks = 0;
+        }
         if (now == null) {
             if (!running.row().awaitsItsTree()) {
                 inspectorView.clear();

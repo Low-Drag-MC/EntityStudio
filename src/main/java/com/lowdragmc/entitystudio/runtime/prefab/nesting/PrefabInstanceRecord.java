@@ -113,18 +113,7 @@ public final class PrefabInstanceRecord {
         CompoundTag tag = new CompoundTag();
         tag.putString(PREFAB_KEY, prefab.toString());
         tag.putString("instance", instance.toString());
-        if (!modified.isEmpty()) {
-            ListTag list = new ListTag();
-            for (Modification modification : modified) {
-                CompoundTag entry = modification.change().write();
-                entry.putString("target", modification.target().toString());
-                if (modification.component() != null) {
-                    entry.putString("component", modification.component().toString());
-                }
-                list.add(entry);
-            }
-            tag.put("modified", list);
-        }
+        writeModified(modified, tag);
         if (!removedObjects.isEmpty()) {
             ListTag list = new ListTag();
             for (UUID id : removedObjects) {
@@ -163,6 +152,39 @@ public final class PrefabInstanceRecord {
         return tag;
     }
 
+    /** {@code modified} under {@code "modified"} in {@code tag}, as a record writes it; nothing when there are none. */
+    public static void writeModified(List<Modification> modified, CompoundTag tag) {
+        if (modified.isEmpty()) {
+            return;
+        }
+        ListTag list = new ListTag();
+        for (Modification modification : modified) {
+            CompoundTag entry = modification.change().write();
+            entry.putString("target", modification.target().toString());
+            if (modification.component() != null) {
+                entry.putString("component", modification.component().toString());
+            }
+            list.add(entry);
+        }
+        tag.put("modified", list);
+    }
+
+    /** What {@link #writeModified} wrote; a damaged entry is skipped. */
+    public static List<Modification> readModified(CompoundTag tag) {
+        List<Modification> modified = new ArrayList<>();
+        for (CompoundTag entry : compounds(tag, "modified")) {
+            UUID target = uuid(entry.getString("target"));
+            NbtPatch.Change change = NbtPatch.Change.read(entry);
+            UUID component = uuid(entry.getString("component"));
+            // a damaged component id must not turn into a change of the object's own properties
+            boolean damaged = component == null && !entry.getString("component").isEmpty();
+            if (target != null && change != null && !damaged) {
+                modified.add(new Modification(target, component, change));
+            }
+        }
+        return modified;
+    }
+
     private static CompoundTag anchored(UUID target, @Nullable UUID after) {
         CompoundTag entry = new CompoundTag();
         entry.putString("target", target.toString());
@@ -180,17 +202,7 @@ public final class PrefabInstanceRecord {
         if (prefab == null || instance == null) {
             return null;
         }
-        List<Modification> modified = new ArrayList<>();
-        for (CompoundTag entry : compounds(tag, "modified")) {
-            UUID target = uuid(entry.getString("target"));
-            NbtPatch.Change change = NbtPatch.Change.read(entry);
-            UUID component = uuid(entry.getString("component"));
-            // a damaged component id must not turn into a change of the object's own properties
-            boolean damaged = component == null && !entry.getString("component").isEmpty();
-            if (target != null && change != null && !damaged) {
-                modified.add(new Modification(target, component, change));
-            }
-        }
+        List<Modification> modified = readModified(tag);
         List<UUID> removedObjects = new ArrayList<>();
         ListTag removed = tag.getList("removedObjects", Tag.TAG_STRING);
         for (int i = 0; i < removed.size(); i++) {

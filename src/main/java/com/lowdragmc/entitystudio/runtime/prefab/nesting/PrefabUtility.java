@@ -947,7 +947,7 @@ public final class PrefabUtility {
     // ---- comparison ----
 
     /** The changes turning {@code from} into {@code to} under any of {@code prefixes}; an empty prefix is everything. */
-    static List<NbtPatch.Change> changesUnder(CompoundTag from, CompoundTag to, List<List<String>> prefixes) {
+    public static List<NbtPatch.Change> changesUnder(CompoundTag from, CompoundTag to, List<List<String>> prefixes) {
         List<List<String>> unders = new ArrayList<>(prefixes.size());
         for (List<String> prefix : prefixes) {
             // a list's size is under the list itself
@@ -970,7 +970,7 @@ public final class PrefabUtility {
 
     /** {@code live} with {@code prefixes} as {@code pristine} has them; null when nothing differs. */
     @Nullable
-    private static CompoundTag revertUnder(CompoundTag live, CompoundTag pristine, List<List<String>> prefixes) {
+    public static CompoundTag revertUnder(CompoundTag live, CompoundTag pristine, List<List<String>> prefixes) {
         List<NbtPatch.Change> changes = changesUnder(live, pristine, prefixes);
         return changes.isEmpty() ? null : NbtPatch.apply(live, changes).tag();
     }

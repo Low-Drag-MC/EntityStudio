@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
@@ -167,6 +168,38 @@ public final class ServerSide {
                         (refused, failed) -> {
                             if (failed != null) {
                                 EntityStudio.LOGGER.warn("[es] changing a body's data on the server failed", failed);
+                            }
+                            then.accept(
+                                    failed == null
+                                            ? refused
+                                            : Optional.of(Component.translatable("es.scene.refused.failed")));
+                        },
+                        Minecraft.getInstance());
+    }
+
+    /**
+     * What a body's mount changes of its prefab set on the server's thread ({@link EntityData#setOverrides}), its answer
+     * handed to {@code then} on this one: empty when made, why not otherwise.
+     */
+    public static void setOverrides(
+            int id, String mountId, MountOverrides overrides, Consumer<Optional<Component>> then) {
+        var player = Minecraft.getInstance().player;
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (player == null || server == null) {
+            return;
+        }
+        UUID self = player.getUUID();
+        server.submit(() -> {
+                    ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                    return owner == null
+                            ? Optional.of((Component) Component.translatable("es.simulation.data.gone"))
+                            : EntityData.setOverrides(owner, id, mountId, overrides);
+                })
+                .whenCompleteAsync(
+                        (refused, failed) -> {
+                            if (failed != null) {
+                                EntityStudio.LOGGER.warn(
+                                        "[es] changing a prefab's values on the server failed", failed);
                             }
                             then.accept(
                                     failed == null

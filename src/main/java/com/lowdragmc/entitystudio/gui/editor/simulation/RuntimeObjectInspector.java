@@ -2,20 +2,29 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.NbtPatch;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -24,7 +33,11 @@ import org.jetbrains.annotations.Nullable;
  * The Inspector on one side's object of the running world (doc 63 §11.14, §11.18): this client's own, or the server's
  * own — the single-player server lives in this process. Its rows read the object every frame and write to it; the
  * server's through the server's thread ({@link ServerSide#writes}). An edit changes the side it is on alone. None of the
- * document's features: no Add Component, no overrides, no History.
+ * document's features: no Add Component, no History.
+ *
+ * <p>Except in a scene's edit level, on this client's copy of a prefab it carries: there a value set is the scene's,
+ * what the prefab's mount changes of it ({@link MountAuthoring}, doc 65 §10.18) — marked on its row, revertible, a step
+ * of the scene's History.
  */
 public final class RuntimeObjectInspector implements IConfigurable {
 
@@ -43,6 +56,10 @@ public final class RuntimeObjectInspector implements IConfigurable {
     @Nullable
     private UUID revealed;
 
+    /** This client's body's UUID: a scene's undo makes it again under another id, and the object is found there. */
+    @Nullable
+    private final UUID body;
+
     private RuntimeObjectInspector(
             DebugHierarchyNode row,
             RuntimeCopy copy,
@@ -56,6 +73,8 @@ public final class RuntimeObjectInspector implements IConfigurable {
         this.object = object;
         this.built = built;
         this.revealed = revealed;
+        Entity host = copy == RuntimeCopy.CLIENT ? row.resolveEntity() : null;
+        this.body = host == null ? null : host.getUUID();
     }
 
     public static RuntimeObjectInspector client(
@@ -111,6 +130,18 @@ public final class RuntimeObjectInspector implements IConfigurable {
         return row.resolveObject() == object && object.components().equals(built);
     }
 
+    /** This client's body's UUID; null for the server's copy. */
+    @Nullable
+    public UUID body() {
+        return body;
+    }
+
+    /** This client's only: its body gone — which a scene's undo and redo make again under its UUID. */
+    public boolean bodyGone() {
+        Entity host = row.resolveEntity();
+        return body != null && (host == null || host.isRemoved());
+    }
+
     /** The server's only: what was found there again is still this, with the same components. */
     public boolean isCurrent(ServerSide.Found now) {
         return now.object() == object && now.components().equals(built);
@@ -132,9 +163,14 @@ public final class RuntimeObjectInspector implements IConfigurable {
         Entity body = row.resolveEntity();
         String where = (body == null ? "" : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP)
                 + DebugNames.path(row.resolveObject() == null ? object : row.resolveObject());
+        boolean authoring = copy == RuntimeCopy.CLIENT && MountAuthoring.authors(object);
+        // complete keys, as the localisation check reads them
         String key = copy == RuntimeCopy.SERVER
                 ? "es.simulation.inspector.server_copy"
-                : "es.simulation.inspector.client_copy";
+                : authoring ? "es.scene.overrides.inspector" : "es.simulation.inspector.client_copy";
+        String tips = copy == RuntimeCopy.SERVER
+                ? "es.simulation.inspector.server_copy.tips"
+                : authoring ? "es.scene.overrides.inspector.tips" : "es.simulation.inspector.client_copy.tips";
         var whereRow = new Configurator();
         whereRow.setLabel(Component.translatable(key, where));
         // a row's label is one line by default; the path can be long
@@ -142,7 +178,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
                 style -> style.textWrap(TextWrap.WRAP).adaptiveWidth(false).adaptiveHeight(true));
         whereRow.label.layout(l -> l.heightAuto().flex(1));
         whereRow.inlineContainer.setDisplay(false);
-        whereRow.setTips(Component.translatable(key + ".tips"));
+        whereRow.setTips(Component.translatable(tips));
         whereRow.setId("es_runtime_inspector_where");
         var enabledRow =
                 new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
@@ -153,24 +189,136 @@ public final class RuntimeObjectInspector implements IConfigurable {
         father.addConfigurators(whereRow, enabledRow, visibleRow);
         int before = father.getConfigurators().size();
         object.transform().buildConfigurator(father);
-        List<Configurator> ownRows = new ArrayList<>(father.getConfigurators()
+        List<Configurator> transformRows = List.copyOf(father.getConfigurators()
                 .subList(before, father.getConfigurators().size()));
+        List<Configurator> ownRows = new ArrayList<>(transformRows);
         ownRows.add(enabledRow);
         ownRows.add(visibleRow);
+        parts.clear();
+        seen.clear();
+        if (authoring) {
+            parts.put(enabledRow, new Part(null, List.of("enabled")));
+            parts.put(visibleRow, new Part(null, List.of("visible")));
+            for (Configurator transformRow : transformRows) {
+                String saved = ESObjectInspector.transformKeyOf(transformRow);
+                if (saved != null) {
+                    parts.put(transformRow, new Part(null, List.of(saved)));
+                }
+            }
+            seenOwn = object.ownProperties();
+        }
         for (ESComponent component : built) {
             var group = new ConfiguratorGroup(component.type());
             // before its rows are built: building may already write (a component syncing what it shows)
             if (copy == RuntimeCopy.SERVER) {
                 group.setWriteExecutor(ServerSide.writes(component));
             }
-            group.addConfigurators(new BooleanConfigurator(
-                    "es.component.enabled", component::isEnabled, component::setEnabled, true, true));
+            var enabledToggle = new BooleanConfigurator(
+                    "es.component.enabled", component::isEnabled, component::setEnabled, true, true);
+            group.addConfigurators(enabledToggle);
             component.buildConfigurator(group);
             father.addConfigurators(group);
             groups.put(component, group);
+            if (authoring) {
+                parts.put(group, new Part(component, List.of()));
+                // a field of the component's own, saved under its name, as the rest
+                parts.put(enabledToggle, new Part(component, List.of("enabled")));
+                ESObjectInspector.pathsUnder(group).forEach((row, path) -> parts.put(row, new Part(component, path)));
+                seen.put(component, component.serialize());
+            }
         }
         if (copy == RuntimeCopy.SERVER) {
             ownRows.forEach(own -> own.setWriteExecutor(ServerSide.writes(null)));
+        }
+        if (authoring) {
+            // the hook the Inspector's own History takes a change by
+            father.addEventListener(Configurator.CHANGE_EVENT, e -> {
+                Part part = e.target instanceof Configurator changed ? partOf(changed) : null;
+                if (part != null) {
+                    authored(part.component(), father);
+                }
+            });
+            father.addEventListener(UIEvents.TICK, e -> markOverrides());
+            father.addMenuContributor(this::revertMenu);
+        }
+    }
+
+    /**
+     * What a change made in this Inspector changed of {@code component} — of the object's own properties when null —
+     * told by what it was the last time it was looked at, said to be the scene's. Not what the row shows: a row built
+     * by hand names no saved field, and a field may set others; nor the whole of it, which the running copy has had a
+     * tick to change on its own.
+     */
+    private void authored(@Nullable ESComponent component, UIElement near) {
+        CompoundTag was = component == null ? seenOwn : seen.get(component);
+        if (was == null) {
+            return;
+        }
+        CompoundTag now = component == null ? object.ownProperties() : component.serialize();
+        if (component == null) {
+            seenOwn = now;
+        } else {
+            seen.put(component, now);
+        }
+        List<List<String>> touched = new ArrayList<>();
+        for (NbtPatch.Change change : NbtPatch.diff(was, now)) {
+            touched.add(change.path());
+        }
+        if (!touched.isEmpty()) {
+            MountAuthoring.changed(object, component, touched, why -> tell(near, why));
+        }
+    }
+
+    /** What of the object a row shows: its own properties when {@code component} is null. */
+    private record Part(@Nullable ESComponent component, List<String> path) {}
+
+    /** Rows → what of the object they show, while its values are the scene's. */
+    private final Map<Configurator, Part> parts = new IdentityHashMap<>();
+
+    /** Each component's data as last looked at, while its values are the scene's — see {@link #authored}. */
+    private final Map<ESComponent, CompoundTag> seen = new IdentityHashMap<>();
+
+    /** The object's own properties, the same. */
+    @Nullable
+    private CompoundTag seenOwn;
+
+    /** The part a row, or the nearest row around it, shows; null for one showing nothing saved. */
+    @Nullable
+    private Part partOf(Configurator row) {
+        for (UIElement at = row; at != null; at = at.getParent()) {
+            if (at instanceof Configurator configurator && parts.containsKey(configurator)) {
+                return parts.get(configurator);
+            }
+        }
+        return null;
+    }
+
+    private void markOverrides() {
+        MountOverrides overrides = MountAuthoring.overridesOf(object);
+        parts.forEach((row, part) -> row.setOverridden(overrides != null
+                && overrides.isOverridden(
+                        object.uuid(),
+                        part.component() == null ? null : part.component().id(),
+                        part.path())));
+    }
+
+    private void revertMenu(Configurator clicked, TreeBuilder.Menu menu) {
+        Part part = partOf(clicked);
+        if (part == null || !MountAuthoring.isOverridden(object, part.component(), part.path())) {
+            return;
+        }
+        menu.crossLine();
+        menu.leaf(
+                Icons.REPLAY,
+                Component.translatable("es.prefab.revert"),
+                () -> MountAuthoring.revert(object, part.component(), part.path(), why -> tell(clicked, why)));
+    }
+
+    private static void tell(UIElement near, Component why) {
+        var ui = near.getModularUI();
+        if (ui != null) {
+            Dialog.showNotification("es.scene.overrides.refused", why.getString(), null)
+                    .show(ui);
         }
     }
 

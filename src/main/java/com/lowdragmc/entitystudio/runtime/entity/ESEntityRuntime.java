@@ -81,8 +81,8 @@ public final class ESEntityRuntime {
     private String[] instanceIds = EMPTY_IDS;
 
     private PrefabInstance[] instanceTrees = NO_TREES;
-    /** mount id -> the prefab reference its tree was built from, so a repointed mount is noticed. */
-    private final Map<String, ResourceLocation> builtFrom = new LinkedHashMap<>();
+    /** mount id -> the mount its tree was built for, so one repointed, or changing its prefab another way, is noticed. */
+    private final Map<String, ESMount> builtFrom = new LinkedHashMap<>();
     /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
     private final Map<String, Integer> retries = new LinkedHashMap<>();
     /**
@@ -515,6 +515,60 @@ public final class ESEntityRuntime {
     }
 
     /**
+     * Mounts as this client set them ahead of the server, by id — what its Inspector changes of a prefab in a scene
+     * (doc 65 §10.18): built for in place of what the server says until the server says the same ({@link #effective}).
+     */
+    private final Map<String, ESMount> ahead = new LinkedHashMap<>();
+
+    /**
+     * {@code mount} as this client has set it, the server to be told: its tree is built for it from now on, and the
+     * server saying back the ones set before ({@link MountOverrides#revision()}, a tick or two behind a drag) is not a
+     * change to build again for.
+     *
+     * @param asBuilt whether the tree already is what it says — the change made on it first, a value set in the
+     *                Inspector — so is not made again
+     */
+    public void setAhead(ESMount mount, boolean asBuilt) {
+        ahead.put(mount.id(), mount);
+        if (asBuilt && instances.containsKey(mount.id())) {
+            builtFrom.put(mount.id(), mount);
+        }
+    }
+
+    /** What the server says of that mount taken again, as it is: what was set ahead of it was refused. */
+    public void dropAhead(String mountId) {
+        ahead.remove(mountId);
+    }
+
+    /** {@code declared} as this client has it: what it set ahead, while the server has said back only what came before. */
+    ESMount effective(ESMount declared) {
+        ESMount mine = ahead.isEmpty() ? null : ahead.get(declared.id());
+        if (mine == null) {
+            return declared;
+        }
+        if (mine.prefab().equals(declared.prefab())
+                && declared.overrides().revision() < mine.overrides().revision()) {
+            return mine;
+        }
+        // said back, or changed since by something else: the server's word again
+        ahead.remove(declared.id());
+        return declared;
+    }
+
+    /** The mount under {@code mountId} as this side has it now — {@link #effective}; null when the body has none. */
+    @Nullable
+    public ESMount current(String mountId) {
+        ESMount declared = IESEntity.of(entity).esMount(mountId);
+        return declared == null ? null : effective(declared);
+    }
+
+    /** The mount the tree under {@code mountId} was built for, or taken as built for; null while it has none. */
+    @Nullable
+    public ESMount builtFor(String mountId) {
+        return instances.containsKey(mountId) ? builtFrom.get(mountId) : null;
+    }
+
+    /**
      * One mount's components that replicate or save state, in slot order — what its part of the entity's save is
      * numbered by ({@code StudioBody}); null while it has no tree.
      */
@@ -534,8 +588,9 @@ public final class ESEntityRuntime {
      * prefab. Asked by a frozen world, whose ticks do not run, of a body that arrived or was reloaded in it.
      */
     public boolean waitsToBeBuilt(ESMounts mounts) {
-        for (ESMount mount : mounts.mounts()) {
-            if (mount.prefab().equals(builtFrom.get(mount.id()))) {
+        for (ESMount declared : mounts.mounts()) {
+            ESMount mount = effective(declared);
+            if (mount.buildsLike(builtFrom.get(mount.id()))) {
                 continue;
             }
             Integer wait = retries.get(mount.id());
@@ -565,13 +620,14 @@ public final class ESEntityRuntime {
     void build(ESMounts mounts) {
         boolean treesChanged = removeMountsThatAreGone(mounts);
 
-        for (ESMount mount : mounts.mounts()) {
-            ResourceLocation had = builtFrom.get(mount.id());
-            if (had != null && had.equals(mount.prefab())) {
-                continue; // already built from exactly this reference
+        for (ESMount declared : mounts.mounts()) {
+            ESMount mount = effective(declared);
+            ESMount had = builtFrom.get(mount.id());
+            if (mount.buildsLike(had)) {
+                continue; // already built from exactly this reference, changed the same way
             }
             if (had != null) {
-                release(mount.id()); // repointed at a different prefab
+                release(mount.id()); // repointed at a different prefab, or its values changed
                 retries.remove(mount.id());
                 treesChanged = true;
             }
@@ -584,7 +640,7 @@ public final class ESEntityRuntime {
             }
             PrefabInstance built = PrefabInstance.forEntity(entity, () -> controls(mount.id()))
                     .fittedToHost(() -> fitsHost(mount.id()))
-                    .instantiate(mount.prefab());
+                    .instantiate(mount.prefab(), mount.overrides());
             if (built == null) {
                 retries.put(mount.id(), RETRY_TICKS);
                 failedFrom.put(mount.id(), mount.prefab());
@@ -592,7 +648,7 @@ public final class ESEntityRuntime {
             }
             retries.remove(mount.id());
             failedFrom.remove(mount.id());
-            builtFrom.put(mount.id(), mount.prefab());
+            builtFrom.put(mount.id(), mount);
             preloadLater(mount.prefab());
             built.setEntity(this);
             instances.put(mount.id(), built);
@@ -637,6 +693,7 @@ public final class ESEntityRuntime {
             }
         }
         builtFrom.keySet().removeIf(id -> mounts.find(id) == null);
+        ahead.keySet().removeIf(id -> mounts.find(id) == null);
         retries.keySet().removeIf(id -> mounts.find(id) == null);
         failedFrom.keySet().removeIf(id -> mounts.find(id) == null);
         return dropped;

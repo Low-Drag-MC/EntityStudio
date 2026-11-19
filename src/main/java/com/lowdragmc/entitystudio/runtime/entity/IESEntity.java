@@ -64,7 +64,21 @@ public interface IESEntity {
      */
     default void addESMount(ESMount mount) {
         Entity self = esSelf();
-        self.setData(ESAttachments.MOUNTS, current(self).with(mount));
+        ESMounts current = current(self);
+        ESMount worn = current.find(mount.id());
+        // the same prefab worn again keeps its tree, taking only the new flags — and what it changes of its prefab
+        if (worn != null
+                && worn.prefab().equals(mount.prefab())
+                && mount.overrides().isEmpty()) {
+            mount = mount.withOverrides(worn.overrides());
+        }
+        self.setData(ESAttachments.MOUNTS, current.with(mount));
+    }
+
+    /** The mount with {@code mount}'s id changed where it stands among the others ({@link ESMounts#updated}). */
+    default void updateESMount(ESMount mount) {
+        Entity self = esSelf();
+        self.setData(ESAttachments.MOUNTS, current(self).updated(mount));
     }
 
     /** @return false when nothing had that id, in which case no sync was provoked either */

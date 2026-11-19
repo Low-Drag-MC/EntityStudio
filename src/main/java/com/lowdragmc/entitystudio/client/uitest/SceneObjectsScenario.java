@@ -9,10 +9,17 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
+import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
@@ -22,6 +29,9 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.StructuredTagEditor;
@@ -43,6 +53,8 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -78,6 +90,7 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String INSPECTOR = "es.scene_objects.inspector";
     private static final String UNFOLDED = "es.scene_objects.unfolded";
     private static final String CAMERA = "es.scene_objects.camera";
+    private static final String TREE = "es.scene_objects.tree";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -89,9 +102,13 @@ public class SceneObjectsScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
-        s.step(
-                "write a prefab to put in",
-                ctx -> ctx.put(PREFAB, EsFixtures.writePrefab("uitest_scene_lamp", new ESObject("Lamp"))));
+        s.step("write a prefab to put in: a lamp with a value to set, its speed 1", ctx -> {
+            ESObject lamp = new ESObject("Lamp");
+            WalkForwardComponent walk = new WalkForwardComponent();
+            walk.setSpeed(1f);
+            lamp.addComponent(walk);
+            ctx.put(PREFAB, EsFixtures.writePrefab("uitest_scene_lamp", lamp));
+        });
         s.teardown("delete what this wrote", ctx -> {
             ResourceLocation prefab = ctx.get(PREFAB);
             for (File file :
@@ -449,6 +466,107 @@ public class SceneObjectsScenario implements UIScenario {
                 .step("Edit Mode off", ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
                 .check("off", ctx -> !EsUiTest.editor(ctx).gameView.isEditing()));
 
+        s.group("a prefab's value set in the Inspector: the scene's, marked, a step, reverted from its row", g -> {
+            g.step("the Runtime pane forward, the lamp's walk component selected in it", ctx -> {
+                        ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView);
+                        EsUiTest.editor(ctx)
+                                .runtime
+                                .select(DebugHierarchyNode.of(walk(ctx), DebugHierarchyNode.Listing.EVERYTHING));
+                    })
+                    .timeoutMs(5_000)
+                    .waitUntil(
+                            "its object in the Inspector, this client's copy, its speed row drawn",
+                            ctx -> speedRow(ctx) != null
+                                    && speedRow(ctx).isDisplayed()
+                                    && running(ctx).copy() == RuntimeCopy.CLIENT)
+                    .check(
+                            "the prefab's speed, its row not marked",
+                            ctx -> walk(ctx).speed() == 1f && !speedRow(ctx).isOverridden())
+                    .step("note its tree and the History", ctx -> {
+                        ctx.put(TREE, tree(ctx));
+                        ctx.put(ENTRIES, undoCount(ctx));
+                    })
+                    .step(
+                            "type 3 into its speed",
+                            ctx -> speedRow(ctx).textField.setText("3", true))
+                    .waitUntil("the server's mount sets it to 3", ctx -> serverSpeed(ctx) == 3f)
+                    .waitUntil(
+                            "its row marked",
+                            ctx -> speedRow(ctx) != null && speedRow(ctx).isOverridden())
+                    .check(
+                            "this client's tree has it, not made again for it",
+                            ctx -> tree(ctx) == ctx.get(TREE) && walk(ctx).speed() == 3f)
+                    .waitUntil(
+                            "one step of the History, a change of the lamp",
+                            ctx -> undoCount(ctx) == ctx.<Integer>get(ENTRIES) + 1
+                                    && historyIs(ctx, "es.scene.history.change", "uitest_scene_lamp"))
+                    .settleMs(200)
+                    .screenshot("05_prefab_value_set")
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "the server's mount sets nothing",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).isEmpty())
+                    .waitUntil(
+                            "this client's lamp made again with the prefab's speed, the Inspector on it, not marked",
+                            ctx -> walk(ctx) != null
+                                    && walk(ctx).speed() == 1f
+                                    && running(ctx) != null
+                                    && running(ctx).object() == walk(ctx).owner()
+                                    && speedRow(ctx) != null
+                                    && !speedRow(ctx).isOverridden())
+                    .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                    .waitUntil(
+                            "3 again, on both sides, marked",
+                            ctx -> serverSpeed(ctx) == 3f
+                                    && walk(ctx) != null
+                                    && walk(ctx).speed() == 3f
+                                    && speedRow(ctx) != null
+                                    && speedRow(ctx).isOverridden())
+                    .step("right-click its speed row", ctx -> clickOn(ctx, speedRow(ctx).label, Keys.MOUSE_RIGHT));
+            EsUiTest.clickMenuLeaf(g, "Revert", "Revert");
+            g.waitUntil(
+                            "the server's mount sets nothing again",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).isEmpty())
+                    .waitUntil(
+                            "this client's lamp back to the prefab's speed, its row not marked",
+                            ctx -> walk(ctx) != null
+                                    && walk(ctx).speed() == 1f
+                                    && speedRow(ctx) != null
+                                    && !speedRow(ctx).isOverridden())
+                    .step(
+                            "type 2 into its speed, for the save",
+                            ctx -> speedRow(ctx).textField.setText("2", true))
+                    .waitUntil("the server's mount sets it to 2", ctx -> serverSpeed(ctx) == 2f)
+                    // a row built by hand, naming no field: what it changed taken, nothing else of the component
+                    .step("click its Enabled box off", ctx -> clickBox(ctx, enabledToggle(ctx)))
+                    .waitUntil(
+                            "the server's mount sets it off and the speed, nothing else",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).modified().size() == 2
+                                    && serverSays(ctx, "enabled") instanceof NumericTag off
+                                    && off.getAsInt() == 0
+                                    && serverSpeed(ctx) == 2f)
+                    .waitUntil(
+                            "its box marked, off",
+                            ctx -> enabledToggle(ctx).isOverridden()
+                                    && !enabledToggle(ctx).getValue())
+                    .step("right-click its Enabled", ctx -> clickOn(ctx, enabledToggle(ctx).label, Keys.MOUSE_RIGHT));
+            EsUiTest.clickMenuLeaf(g, "Revert it", "Revert");
+            g.waitUntil(
+                            "that alone reverted: the speed still 2",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).modified().size() == 1
+                                    && serverSpeed(ctx) == 2f)
+                    .waitUntil(
+                            "this client's on again, not marked",
+                            ctx -> walk(ctx) != null
+                                    && walk(ctx).isEnabled()
+                                    && enabledToggle(ctx) != null
+                                    && !enabledToggle(ctx).isOverridden());
+        });
+
         s.group("saved, closed, opened again: still there", g -> g.step("save it as a scene file", ctx -> {
                     try {
                         ESSceneProject.TYPE.saveProjectToFile(
@@ -484,6 +602,9 @@ public class SceneObjectsScenario implements UIScenario {
                 .waitUntil("in its edit level", ctx -> inLevel(ctx) && !level().equals(ctx.get(HOME)))
                 .step("remember the edit level", ctx -> ctx.put(LEVEL, level()))
                 .waitUntil("the body and the pig there, the same objects", ctx -> sameBody(ctx) && samePig(ctx))
+                .waitUntil(
+                        "the lamp's speed as set for the scene, 2",
+                        ctx -> walk(ctx) != null && walk(ctx).speed() == 2f)
                 .check("and nothing unsaved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty()));
 
         s.group("Play runs a copy of the scene, Stop goes back to editing it", g -> g.check(
@@ -499,6 +620,9 @@ public class SceneObjectsScenario implements UIScenario {
                                 && SimulationState.last().stage() == SimulationStage.SCENE
                                 && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
                 .waitUntil("the body and the pig in the copy too", ctx -> sameBody(ctx) && samePig(ctx))
+                .waitUntil(
+                        "the lamp's speed as set for the scene in the copy",
+                        ctx -> walk(ctx) != null && walk(ctx).speed() == 2f)
                 .check(
                         "the copy runs",
                         ctx -> !Minecraft.getInstance().level.tickRateManager().isFrozen())
@@ -721,6 +845,110 @@ public class SceneObjectsScenario implements UIScenario {
                 new Vec3(ctx.<Double>get(PIG_X) + blocks, there.getY(), there.getZ()),
                 there.getYRot(),
                 there.getXRot());
+    }
+
+    /** The tree of the lamp on this client's body wearing it; null while it has none. */
+    @Nullable
+    private static PrefabInstance tree(TestContext ctx) {
+        Entity body = carrying(ctx);
+        return body == null
+                ? null
+                : ESEntityRuntime.instance(body, mountOf(body).id());
+    }
+
+    private static ESMount mountOf(Entity body) {
+        return IESEntity.of(body).esMounts().getFirst();
+    }
+
+    /** The lamp's walk component on this client: the value set; null while its tree is not there. */
+    @Nullable
+    private static WalkForwardComponent walk(TestContext ctx) {
+        PrefabInstance tree = tree(ctx);
+        return tree == null ? null : tree.root().getComponent(WalkForwardComponent.class);
+    }
+
+    /** The object the Inspector shows of a running body; null for none. */
+    @Nullable
+    private static RuntimeObjectInspector running(TestContext ctx) {
+        return EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable()
+                        instanceof RuntimeObjectInspector running
+                ? running
+                : null;
+    }
+
+    /** The speed row of the walk component in the Inspector; null while it is not drawn. */
+    @Nullable
+    private static NumberConfigurator speedRow(TestContext ctx) {
+        RuntimeObjectInspector shown = running(ctx);
+        WalkForwardComponent walk = shown == null ? null : shown.object().getComponent(WalkForwardComponent.class);
+        ConfiguratorGroup group = walk == null ? null : shown.groupOf(walk);
+        return group == null ? null : numberRow(group, "speed");
+    }
+
+    @Nullable
+    private static NumberConfigurator numberRow(UIElement at, String field) {
+        if (at instanceof NumberConfigurator row
+                && row.getSourceField() != null
+                && row.getSourceField().getName().equals(field)) {
+            return row;
+        }
+        for (UIElement child : at.getChildren()) {
+            NumberConfigurator found = numberRow(child, field);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** What the server's lamp's mount changes of its prefab; null when the server did not answer. */
+    @Nullable
+    private static MountOverrides serverOverrides(TestContext ctx) {
+        Entity body = carrying(ctx);
+        var found = body == null ? null : ServerSide.findEntity(body.getId());
+        ESMount mount = found == null || found.isEmpty()
+                ? null
+                : IESEntity.of(found.get()).esMount(mountOf(body).id());
+        return mount == null ? null : mount.overrides();
+    }
+
+    /** The speed the server's lamp's mount sets; NaN while it sets none. */
+    private static float serverSpeed(TestContext ctx) {
+        return serverSays(ctx, "speed") instanceof NumericTag speed ? speed.getAsFloat() : Float.NaN;
+    }
+
+    /** What the server's lamp's mount sets a field named {@code key} to; null while it sets none. */
+    @Nullable
+    private static Tag serverSays(TestContext ctx, String key) {
+        MountOverrides overrides = serverOverrides(ctx);
+        if (overrides != null) {
+            for (var modification : overrides.modified()) {
+                if (modification.change().path().getLast().equals(key)) {
+                    return modification.change().value();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The Enabled box of the walk component in the Inspector — a row built by hand; null while it is not drawn. */
+    @Nullable
+    private static BooleanConfigurator enabledToggle(TestContext ctx) {
+        RuntimeObjectInspector shown = running(ctx);
+        WalkForwardComponent walk = shown == null ? null : shown.object().getComponent(WalkForwardComponent.class);
+        ConfiguratorGroup group = walk == null ? null : shown.groupOf(walk);
+        return group == null
+                        || group.getConfigurators().isEmpty()
+                        || !(group.getConfigurators().getFirst() instanceof BooleanConfigurator first)
+                ? null
+                : first;
+    }
+
+    private static void clickBox(TestContext ctx, BooleanConfigurator row) {
+        var box = ElementBounds.of(row.toggle.toggleButton);
+        ctx.input().moveTo(box.centerX(), box.centerY());
+        ctx.input().mouseDown(box.centerX(), box.centerY(), Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(box.centerX(), box.centerY(), Keys.MOUSE_LEFT);
     }
 
     /** The Runtime row of the body wearing the lamp. */

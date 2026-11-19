@@ -1,0 +1,251 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A prefab worn by a body with values of its own (doc 65 §10.18): its tree made from the prefab and what its mount
+ * changes of it, on whichever side builds it; made again when they change; the prefab's own values wherever they do not.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class MountOverridesGameTest {
+
+    private MountOverridesGameTest() {}
+
+    static final ResourceLocation LAMP = ResourceLocation.fromNamespaceAndPath("estest", "override_lamp");
+    static final String MOUNT = "body";
+
+    /**
+     * A prefab served as one template, the same object every time it is asked for — as a library's is, its ids those
+     * of its file. A fixture making it afresh on each ask would give each tree other ids than the changes name.
+     */
+    static ESObject installLamp() {
+        ESObject root = new ESObject("Lamp");
+        WalkForwardComponent walk = new WalkForwardComponent();
+        walk.setSpeed(1f);
+        root.addComponent(walk);
+        root.addComponent(new ControllerComponent());
+        ESAssets.installServer(ESAssets.of(
+                AssetSource.of(ESAssetKinds.PREFAB, ref -> LAMP.toString().equals(ref) ? root : null)));
+        return root;
+    }
+
+    /** What the lamp's walk component changes: its speed {@code speed}, told apart from the template's. */
+    static MountOverrides walkingAt(ESObject template, float speed) {
+        WalkForwardComponent walk = template.getComponent(WalkForwardComponent.class);
+        WalkForwardComponent changed = new WalkForwardComponent();
+        changed.deserialize(walk.serialize());
+        changed.setSpeed(speed);
+        return MountOverrides.NONE.taking(
+                template.uuid(), walk.id(), walk.serialize(), changed.serialize(), List.of(List.of()));
+    }
+
+    @Nullable
+    static WalkForwardComponent walkOf(Entity body) {
+        PrefabInstance tree = ESEntityRuntime.instance(body, MOUNT);
+        return tree == null ? null : tree.root().getComponent(WalkForwardComponent.class);
+    }
+
+    /**
+     * Its tree is the prefab changed as the mount says, made again when that changes, the prefab's own once it says
+     * nothing; a value it does not change is the prefab's; and the body's save keeps the changes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMountsTreeIsItsPrefabChangedAsItSays(GameTestHelper helper) {
+        ESObject template = installLamp();
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, LAMP, ESMountFlags.REPLACE, walkingAt(template, 3f)));
+        ESLevelRuntime.tick(body);
+        PrefabInstance first = ESEntityRuntime.instance(body, MOUNT);
+        assertTrue(helper, "a tree made", first != null);
+        assertEq(helper, "the speed the mount says", 3f, walkOf(body).speed(), 1e-6f);
+        assertTrue(
+                helper,
+                "a component it says nothing of is the prefab's",
+                first.root().getComponent(ControllerComponent.class) != null);
+        assertEq(helper, "its ids the prefab's", template.uuid(), first.root().uuid());
+
+        ESLevelRuntime.tick(body);
+        assertTrue(helper, "not made again for nothing", ESEntityRuntime.instance(body, MOUNT) == first);
+
+        CompoundTag saved = body.saveWithoutId(new CompoundTag());
+        saved.remove(Entity.UUID_TAG);
+        StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
+        loaded.load(saved);
+        ESLevelRuntime.tick(loaded);
+        assertEq(helper, "read back from its save as it was", 3f, walkOf(loaded).speed(), 1e-6f);
+
+        IESEntity.of(body).updateESMount(IESEntity.of(body).esMount(MOUNT).withOverrides(walkingAt(template, 5f)));
+        ESLevelRuntime.tick(body);
+        assertTrue(helper, "made again when they change", ESEntityRuntime.instance(body, MOUNT) != first);
+        assertEq(helper, "to the new speed", 5f, walkOf(body).speed(), 1e-6f);
+
+        IESEntity.of(body).updateESMount(IESEntity.of(body).esMount(MOUNT).withOverrides(MountOverrides.NONE));
+        ESLevelRuntime.tick(body);
+        assertEq(
+                helper,
+                "the prefab's own once it changes nothing",
+                1f,
+                walkOf(body).speed(),
+                1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * A change that no longer finds what it changed (the prefab re-authored since) is kept, not lost: the tree is made
+     * without it and the body saves it as it was.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aChangeOfSomethingGoneIsKept(GameTestHelper helper) {
+        ESObject template = installLamp();
+        ESObject gone = new ESObject("Gone");
+        WalkForwardComponent other = new WalkForwardComponent();
+        gone.addComponent(other);
+        WalkForwardComponent changed = new WalkForwardComponent();
+        changed.setSpeed(9f);
+        MountOverrides overrides = MountOverrides.NONE.taking(
+                gone.uuid(), other.id(), other.serialize(), changed.serialize(), List.of(List.of()));
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, LAMP, ESMountFlags.REPLACE, overrides));
+        ESLevelRuntime.tick(body);
+        assertEq(helper, "made all the same, the prefab's", 1f, walkOf(body).speed(), 1e-6f);
+        CompoundTag saved = body.saveWithoutId(new CompoundTag());
+        StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
+        saved.remove(Entity.UUID_TAG);
+        loaded.load(saved);
+        assertEq(
+                helper,
+                "and saved as it was",
+                overrides,
+                IESEntity.of(loaded).esMount(MOUNT).overrides());
+        assertEq(
+                helper,
+                "the template untouched",
+                1f,
+                template.getComponent(WalkForwardComponent.class).speed(),
+                0f);
+        helper.succeed();
+    }
+
+    /**
+     * What a client's Inspector sets is its tree at once (doc 65 §10.18): the server saying back the ones set before,
+     * a tick or two behind a drag, does not make it again; saying the last, it is caught up; a change refused, it is made
+     * again from what the server has; a value reverted, made again from the prefab and what is left. The same runtime
+     * on either side, so tested on this one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTreeSetAheadIsNotMadeAgainForWhatComesBehind(GameTestHelper helper) {
+        ESObject template = installLamp();
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, LAMP, ESMountFlags.REPLACE));
+        ESLevelRuntime.tick(body);
+        ESEntityRuntime runtime = ESEntityRuntime.of(body);
+        PrefabInstance tree = ESEntityRuntime.instance(body, MOUNT);
+        ESMount declared = IESEntity.of(body).esMount(MOUNT);
+
+        // two values set on the tree, as a drag sets them, each the tree's at once
+        walkOf(body).setSpeed(3f);
+        MountOverrides first = walkingAt(template, 3f).after(declared.overrides());
+        runtime.setAhead(declared.withOverrides(first), true);
+        walkOf(body).setSpeed(5f);
+        MountOverrides second = walkingAt(template, 5f).after(first);
+        runtime.setAhead(declared.withOverrides(second), true);
+        ESLevelRuntime.tick(body);
+        assertTrue(helper, "not made again for what it was set to", ESEntityRuntime.instance(body, MOUNT) == tree);
+
+        // the server says the first back
+        IESEntity.of(body).updateESMount(declared.withOverrides(first));
+        assertTrue(helper, "nothing to build for it", !runtime.waitsToBeBuilt(mounts(body)));
+        ESLevelRuntime.tick(body);
+        assertTrue(helper, "still not made again", ESEntityRuntime.instance(body, MOUNT) == tree);
+        assertEq(helper, "the last value kept", 5f, walkOf(body).speed(), 1e-6f);
+        assertEq(
+                helper,
+                "the mount as set, ahead",
+                second,
+                runtime.current(MOUNT).overrides());
+
+        // and the second: caught up
+        IESEntity.of(body).updateESMount(declared.withOverrides(second));
+        ESLevelRuntime.tick(body);
+        assertTrue(helper, "caught up, not made again", ESEntityRuntime.instance(body, MOUNT) == tree);
+        assertEq(
+                helper,
+                "the server's word again",
+                second.revision(),
+                runtime.current(MOUNT).overrides().revision());
+
+        // a third set and refused: made again from what the server has
+        walkOf(body).setSpeed(7f);
+        runtime.setAhead(declared.withOverrides(walkingAt(template, 7f).after(second)), true);
+        runtime.dropAhead(MOUNT);
+        ESLevelRuntime.tick(body);
+        assertTrue(helper, "made again once refused", ESEntityRuntime.instance(body, MOUNT) != tree);
+        assertEq(helper, "as the server has it", 5f, walkOf(body).speed(), 1e-6f);
+
+        // reverted: set ahead, not as built — made again from the prefab
+        PrefabInstance before = ESEntityRuntime.instance(body, MOUNT);
+        runtime.setAhead(declared.withOverrides(MountOverrides.NONE.after(second)), false);
+        assertTrue(helper, "a tree to build for it", runtime.waitsToBeBuilt(mounts(body)));
+        ESLevelRuntime.tick(body);
+        assertTrue(helper, "made again for the revert", ESEntityRuntime.instance(body, MOUNT) != before);
+        assertEq(helper, "the prefab's value", 1f, walkOf(body).speed(), 1e-6f);
+        helper.succeed();
+    }
+
+    /** The same prefab worn again keeps its tree and what it changes of the prefab; another prefab does not. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void wearingTheSamePrefabAgainKeepsWhatItChanges(GameTestHelper helper) {
+        ESObject template = installLamp();
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        MountOverrides overrides = walkingAt(template, 3f);
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, LAMP, ESMountFlags.REPLACE, overrides));
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, LAMP, ESMountFlags.ADDITIVE));
+        ESMount worn = IESEntity.of(body).esMount(MOUNT);
+        assertEq(helper, "the new flags", ESMountFlags.ADDITIVE, worn.flags());
+        assertEq(helper, "the changes kept", overrides, worn.overrides());
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, ResourceLocation.fromNamespaceAndPath("estest", "other"), 0));
+        assertTrue(
+                helper,
+                "another prefab changes nothing of it",
+                IESEntity.of(body).esMount(MOUNT).overrides().isEmpty());
+        helper.succeed();
+    }
+
+    private static ESMounts mounts(Entity body) {
+        return body.getExistingDataOrNull(ESAttachments.MOUNTS);
+    }
+}

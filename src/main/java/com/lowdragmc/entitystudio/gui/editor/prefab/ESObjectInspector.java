@@ -126,9 +126,7 @@ public class ESObjectInspector implements IConfigurable {
             // keyed by the own-property key each transform field is saved (and overridden) under
             for (Configurator row : List.copyOf(father.getConfigurators()
                     .subList(before, father.getConfigurators().size()))) {
-                String key = row.getSourceField() == null
-                        ? null
-                        : TRANSFORM_KEYS.get(row.getSourceField().getName());
+                String key = transformKeyOf(row);
                 if (key != null) {
                     ownRows.put(row, List.of(key));
                 }
@@ -165,6 +163,14 @@ public class ESObjectInspector implements IConfigurable {
     /** Transform field → own-property key. */
     private static final Map<String, String> TRANSFORM_KEYS =
             Map.of("localPosition", "t", "localRotation", "r", "localScale", "s");
+
+    /** The own-property key a transform row is saved (and overridden) under; null for a row of no such field. */
+    @Nullable
+    public static String transformKeyOf(Configurator row) {
+        return row.getSourceField() == null
+                ? null
+                : TRANSFORM_KEYS.get(row.getSourceField().getName());
+    }
 
     /** Own-property rows → their path. */
     private final Map<Configurator, List<String>> ownRows = new IdentityHashMap<>();
@@ -304,7 +310,7 @@ public class ESObjectInspector implements IConfigurable {
      * Field rows under {@code group} → path of saved keys (flattened fields add none). Hand-built rows
      * have no field and are skipped; their component is still marked.
      */
-    private static Map<Configurator, List<String>> pathsUnder(ConfiguratorGroup group) {
+    public static Map<Configurator, List<String>> pathsUnder(ConfiguratorGroup group) {
         Map<Configurator, List<String>> paths = new IdentityHashMap<>();
         collectPaths(group, List.of(), paths);
         return paths;
