@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
 import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
@@ -22,6 +23,8 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.ArrayList;
 import java.util.List;
@@ -160,6 +163,78 @@ class PreviewFxHandoffTest {
         frames(player, dispatcher, 6); // past the window's end at 1.25 s
         assertEquals("END", phases.get(phases.size() - 1));
         assertEquals(List.of(false), stops, "the window owns it: its end stops it (draining, Destroy At End off)");
+    }
+
+    @Test
+    void keptWhilePausedAndDroppedOnceTheTransportPlays() {
+        PreviewFxScrub scrub = scrubWithNoScene();
+        TimedPhotonFxNotify slash = new TimedPhotonFxNotify("photon:test");
+
+        scrub.handoff().park(slash, replayed(), 0.4f);
+        scrub.follow(true, false, 0.5f, 0, List.of());
+        assertNotNull(scrub.handoff().take(slash), "a paused frame leaves it for the resume");
+
+        scrub.handoff().park(slash, replayed(), 0.4f);
+        scrub.follow(true, true, 0.5f, 0, List.of());
+        assertNull(scrub.handoff().take(slash), "what the first played frame did not take, a later lap must not");
+    }
+
+    @Test
+    void turningTheScrubOffDropsIt() {
+        PreviewFxScrub scrub = scrubWithNoScene();
+        TimedPhotonFxNotify slash = new TimedPhotonFxNotify("photon:test");
+        scrub.handoff().park(slash, replayed(), 0.4f);
+
+        scrub.follow(false, false, 0.5f, 0, List.of());
+
+        assertNull(scrub.handoff().take(slash));
+    }
+
+    @Test
+    void aRunFromAMomentNoReplayStandsForTakesNothing() {
+        PreviewFxScrub scrub = scrubWithNoScene();
+        TimedPhotonFxNotify slash = new TimedPhotonFxNotify("photon:test");
+        scrub.handoff().park(slash, replayed(), 0.4f);
+
+        scrub.playingFrom(0.5f, 0);
+
+        assertNull(scrub.handoff().take(slash));
+    }
+
+    @Test
+    void destroyingThePreviewTreeDropsItsEffects() {
+        // they were registered with that tree and stopped with it: taken over, the window would show nothing
+        PreviewFxScrub scrub = scrubWithNoScene();
+        TimedPhotonFxNotify slash = new TimedPhotonFxNotify("photon:test");
+        scrub.handoff().park(slash, replayed(), 0.4f);
+
+        scrub.treeDestroyed();
+
+        assertNull(scrub.handoff().take(slash));
+    }
+
+    private static PreviewFxScrub scrubWithNoScene() {
+        return new PreviewFxScrub(new PreviewFxScrub.Scene() {
+            @Override
+            public PreviewPhotonFx effects() {
+                return null;
+            }
+
+            @Override
+            public BoneLocator bones() {
+                return null;
+            }
+
+            @Override
+            public ESObject body() {
+                return null;
+            }
+
+            @Override
+            public PrefabInstance tree() {
+                return null;
+            }
+        });
     }
 
     /** One preview frame: the montage advances, then the graph delivers what it queued. */

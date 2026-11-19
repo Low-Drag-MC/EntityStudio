@@ -532,7 +532,7 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
             current.setTime(0f);
             state.setPlayhead(0f);
         }
-        fxScrub.playingFrom(state.playhead());
+        fxScrub.playingFrom(state.playhead(), state.document.version());
         current.play();
         state.setPlaying(true);
     }
@@ -587,6 +587,7 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         // onDisable, no onDestroy, a pose source that never hands its bones back), so changing the preview model
         // left the previous rig frozen on a pose nothing would evaluate again.
         if (previewTree != null) {
+            fxScrub.treeDestroyed();
             previewTree.destroy();
         }
         previewTree = null;

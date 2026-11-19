@@ -76,21 +76,24 @@ public final class PreviewFxScrub {
         this.scene = scene;
     }
 
-    /** What the preview offers its notifies, so the ones that fire as playing resumes can take over the replay. */
     public PreviewFxHandoff handoff() {
         return handoff;
     }
 
     /**
-     * The transport is about to play from {@code playhead}. What the replay holds stands for the moment it replayed,
-     * so a run that starts anywhere else takes none of it: Play from the end rewinds to 0 before any replay could
-     * follow, and the notify at 0 would otherwise take over the effect replayed for the end, long finished.
+     * The transport is about to play from {@code playhead}. What the replay holds stands for the moment and document
+     * it replayed, so a run that starts from anything else takes none of it: Play from the end rewinds to 0 before any
+     * replay could follow, and the notify at 0 would otherwise take over the effect replayed for the end.
      */
-    public void playingFrom(float playhead) {
-        // exact: the replay recorded the very number the transport still holds unless something moved it
-        if (playhead != simTime) {
+    public void playingFrom(float playhead, int documentVersion) {
+        if (PreviewFxTimeline.stale(simTime, simVersion, playhead, documentVersion)) {
             handoff.clear();
         }
+    }
+
+    /** The tree the replayed effects were registered with is being destroyed, and they go with it. */
+    public void treeDestroyed() {
+        handoff.clear();
     }
 
     /**
@@ -104,19 +107,21 @@ public final class PreviewFxScrub {
             int documentVersion,
             List<ClipDocument.NotifyItem> notifies) {
         PreviewPhotonFx fx = scene.effects();
-        if (fx == null) {
-            return;
-        }
         if (!enabled || playing) {
-            resume(fx);
             // The tree's frame, which runs before this, delivered whatever was going to take an effect over. One left
             // here would be adopted by the same notify on a later lap.
             handoff.clear();
+            if (fx != null) {
+                resume(fx);
+            }
             // Not "remember where we are": while the switch is off or the transport plays, the scene runs on its own
             // clock and stands for no playhead. Recording it here made the first paused frame look up to date, so
             // turning the switch on over an open window showed nothing until the playhead was nudged, and pausing
             // mid-play left whatever the effects had reached on screen.
             simVersion = -1;
+            return;
+        }
+        if (fx == null) {
             return;
         }
         if (!paused) {

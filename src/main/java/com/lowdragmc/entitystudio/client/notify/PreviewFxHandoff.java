@@ -6,22 +6,15 @@ import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The effects a paused preview's replay put on screen ({@link PreviewFxScrub}), each held for the notify it stands
- * for until the transport plays again: a notify that fires then takes over the effect already there instead of
- * starting a second one from its first frame ({@link PhotonFxNotifies#adopt}).
+ * The effects a paused preview's replay put on screen ({@link PreviewFxScrub}), held for the notify each stands for
+ * until the transport plays again: a notify that fires then takes over the effect already there instead of starting
+ * a second one from its first frame.
  *
- * <p>Why a window fires again at all: the montage preview pauses with {@code Montage_Pause}, and a paused montage
- * reports no notifies, so the dispatch ends every window it was in — as Unreal's does
- * ({@code FAnimMontageInstance::Advance} only handles events while {@code bPlaying}). Resuming begins them again. Before
- * this, each one started its FX afresh beside the replay's copy, and the author saw the effect start over. The same
- * goes for a window or an instant the playhead was dragged onto before pressing Play.
+ * <p>A window fires again on resume because a paused montage reports no notifies, so the dispatch ends every window
+ * it was in, as Unreal's does ({@code FAnimMontageInstance::Advance} only handles events while {@code bPlaying}).
  *
  * <p>Keyed by the notify object, not its id: a montage's own notifies and its segment clips' are numbered in separate
- * documents, so one id can name two notifies. The document's object is the one its events carry
- * ({@code ClipDocument.NotifyItem.toEvent}).
- *
- * <p>Offered to the preview's notifies as a {@code NotifyEnvironment} service. Empty except between a paused replay
- * and the first frame played after it.
+ * documents. The document's object is the one its events carry ({@code ClipDocument.NotifyItem.toEvent}).
  */
 public final class PreviewFxHandoff {
 
@@ -34,10 +27,7 @@ public final class PreviewFxHandoff {
         parked.put(notify, new Parked(instance, elapsed));
     }
 
-    /**
-     * The effect held for {@code notify}, handed over once. Dead ones too: a window whose FX already finished must
-     * not start it again just because the transport resumed.
-     */
+    /** Handed over once. Dead ones too: a window whose FX already finished must not start it again. */
     @Nullable
     Parked take(PlaysPhotonFx notify) {
         return parked.remove(notify);

@@ -78,9 +78,8 @@ final class PhotonFxNotifies {
     }
 
     /**
-     * The effect a paused preview's replay already has on screen for {@code notify}, taken over rather than started a
-     * second time ({@link PreviewFxHandoff}); null everywhere else. The replay started it at the notify's own rate,
-     * and this delivery also knows the montage's.
+     * The effect a paused preview's replay already shows for {@code notify} ({@link PreviewFxHandoff}), or null. The
+     * replay started it at the notify's own rate; this delivery also knows the montage's.
      */
     @Nullable
     static PreviewFxHandoff.Parked adopt(NotifyContext ctx, PlaysPhotonFx notify) {

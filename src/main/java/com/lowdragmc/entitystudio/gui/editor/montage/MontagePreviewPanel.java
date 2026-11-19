@@ -606,7 +606,6 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 from = 0f;
                 state.setPlayhead(0f);
             }
-            fxScrub.playingFrom(from);
             montages.terminateAll();
             state.clearFiredNotifies();
             if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
@@ -621,6 +620,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         } else {
             montages.setPaused(false, null);
         }
+        fxScrub.playingFrom(state.playhead(), state.document.version());
         state.setPlaying(true);
     }
 
@@ -702,6 +702,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     private void rebuild(PreviewSubject subject, String skeletonRef) {
         if (previewTree != null) {
+            fxScrub.treeDestroyed();
             previewTree.destroy();
         }
         previewTree = null;
@@ -783,6 +784,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             current.setBlueprintSource(null);
         }
         if (previewTree != null) {
+            fxScrub.treeDestroyed();
             previewTree.destroy();
             previewTree = null;
         }
