@@ -41,6 +41,16 @@ public final class ESAttachments {
                     .build());
 
     /**
+     * What the components on an entity's mounts save of their state ({@link MountStates}), on any entity wearing one.
+     * Made with the first tree the server builds for it, so a body saves it from then on. Not sent: a client's trees
+     * take state as it replicates. Not {@code copyOnDeath}: a respawned player's trees start again, as a new body's do.
+     */
+    public static final Supplier<AttachmentType<MountStates>> STATE =
+            TYPES.register("state", () -> AttachmentType.builder(MountStates::new)
+                    .serialize(MountStates.SERIALIZER)
+                    .build());
+
+    /**
      * An entity's collision state as a body (doc 41 §3.4) — its own switch, a preset override and the
      * cached mask of its live volumes. Neither saved nor sent: collision state is derived on each
      * side, as Unreal's is (doc 41 §12).

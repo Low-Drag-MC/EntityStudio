@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>It offers only what would actually be attached: a type {@link ESObject#addRefusalReason} would turn away is left
  * out, because an entry picked and then silently dropped is a click that does nothing and explains nothing.
  */
-final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Entry> {
+public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Entry> {
 
     private final ESObject object;
 
@@ -57,13 +57,13 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
      * What was chosen: the kind, and how to make it (the kind's own factory, or one of its
      * {@linkplain ESComponentType#presets() presets}).
      */
-    record Pick(ESComponentType type, Supplier<? extends ESComponent> factory) {}
+    public record Pick(ESComponentType type, Supplier<? extends ESComponent> factory) {}
 
     /**
      * Opens the picker at the cursor and hands the choice back: the picker decides what may be offered, the caller
      * what attaching one means (and pushes the undo entry). Dismissing it calls nothing.
      */
-    static void show(ESObject object, UIElement host, float mouseX, float mouseY, Consumer<Pick> onPicked) {
+    public static void show(ESObject object, UIElement host, float mouseX, float mouseY, Consumer<Pick> onPicked) {
         var library = new AddComponentLibrary(object, host);
         library.show(mouseX, mouseY, picked -> {
             if (picked != null && picked.type != null && picked.factory != null) {

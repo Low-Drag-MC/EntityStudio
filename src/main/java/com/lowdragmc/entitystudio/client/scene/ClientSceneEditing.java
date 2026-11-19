@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.scene.ScenePaste;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountAuthoring;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditPayloads;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
@@ -165,6 +166,7 @@ public final class ClientSceneEditing {
         if (!canRequest() || editing.get() != session) {
             return false;
         }
+        MountAuthoring.sendAll();
         travelling = true;
         ClientSimulation.parkForTrip(session.editor);
         PacketDistributor.sendToServer(SceneEditPayloads.Request.reopen(settings));
@@ -173,18 +175,23 @@ public final class ClientSceneEditing {
 
     public static void requestClose(SceneSession session) {
         if (editing.get() == session) {
+            // what its prefabs were just given goes with it, as it would with a save
+            MountAuthoring.sendAll();
             closing = new WeakReference<>(session);
         }
     }
 
+    /** What was just set on a prefab in the scene is a step of its own before any is undone or redone. */
     public static void undo(int step) {
         if (canRequest()) {
+            MountAuthoring.sendAll();
             PacketDistributor.sendToServer(SceneEditPayloads.Request.undo(step));
         }
     }
 
     public static void redo(int step) {
         if (canRequest()) {
+            MountAuthoring.sendAll();
             PacketDistributor.sendToServer(SceneEditPayloads.Request.redo(step));
         }
     }

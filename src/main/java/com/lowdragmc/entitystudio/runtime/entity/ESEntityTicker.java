@@ -51,6 +51,10 @@ public final class ESEntityTicker {
 
     /** Its trees' tick: built if they are not, run, and what they publish sent or taken in. */
     public static void tickTrees(Entity entity) {
+        if (!entity.level().isClientSide) {
+            // the trees built last tick take the state the body was saved with, before this tick runs them
+            MountStates.applyPending(entity);
+        }
         ESEntityRuntime runtime = ESLevelRuntime.tick(entity);
         // after the trees ran, so what is published is this tick's answer, not last tick's. The runtime is passed
         // down rather than looked up again on this per-entity per-tick path

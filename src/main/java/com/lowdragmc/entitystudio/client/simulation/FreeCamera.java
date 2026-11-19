@@ -8,6 +8,8 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -58,6 +60,8 @@ public final class FreeCamera {
 
     private static final double FRAME_NEAREST = 3;
     private static final long GLIDE_NANOS = 250_000_000L;
+    /** A trip it is kept through given up when nothing has come of it by then. */
+    private static final long TRIP_NANOS = 15_000_000_000L;
 
     @Nullable
     private static Marker eye;
@@ -89,6 +93,22 @@ public final class FreeCamera {
 
     private static Vec3 glideFrom = Vec3.ZERO;
     private static long glideStart;
+
+    /** Vanilla's: a still player is said to be where it is once this many ticks. */
+    private static final int POSITION_REMINDER_TICKS = 20;
+    /** Vanilla's: moved further than this, the player's place is said at once. */
+    private static final double MOVED_SQR = 2.0E-4 * 2.0E-4;
+
+    /** Where the player was last said to be while looked at from off it; null to say it at once. */
+    @Nullable
+    private static Vec3 playerSaidAt;
+
+    private static int sinceSaid;
+
+    /** Till when a trip it is kept through is waited for ({@link #keepThroughTrip}); 0 when there is none. */
+    private static long tripUntil;
+    /** That trip made: looking from the level arrived in, till the editor that wants it is shown again. */
+    private static boolean tripMade;
 
     private FreeCamera() {}
 
@@ -138,6 +158,7 @@ public final class FreeCamera {
         minecraft.options.setCameraType(CameraType.FIRST_PERSON);
         ESCameraDriver.viewThrough(eye);
         eyesAt(eye);
+        playerSaidAt = null;
     }
 
     /**
@@ -154,6 +175,45 @@ public final class FreeCamera {
         settling = new WeakReference<>(looked);
     }
 
+    /**
+     * Kept through the trip now asked for — from a scene's edit level into a simulation of it, or back (doc 65 §10.19):
+     * looking from the same place, the same way, in the level arrived in, Edit Mode still on, however the game looks on
+     * the way. Given up if no trip is made in time, or {@link #tripRefused}.
+     */
+    public static void keepThroughTrip() {
+        if (eye != null) {
+            tripUntil = System.nanoTime() + TRIP_NANOS;
+            tripMade = false;
+        }
+    }
+
+    /** The trip it was kept through is not made: what wants it decides again. */
+    public static void tripRefused() {
+        tripUntil = 0;
+        tripMade = false;
+    }
+
+    /** On its way through a trip ({@link #keepThroughTrip}). */
+    public static boolean onTrip() {
+        if (tripUntil != 0 && System.nanoTime() - tripUntil >= 0) {
+            tripRefused();
+        }
+        return eye != null && tripUntil != 0;
+    }
+
+    /** The perspective given back when it is left: the player's, as it was found or since set ({@link #setPerspectiveAfter}). */
+    @Nullable
+    public static CameraType perspectiveAfter() {
+        return beforeType;
+    }
+
+    /** Left after a simulation starts or ends, the game looks as that says rather than as it was found. */
+    public static void setPerspectiveAfter(CameraType type) {
+        if (eye != null) {
+            beforeType = type;
+        }
+    }
+
     /** Back to what was looked through, as it was looked through; the player if that is gone. */
     public static void exit() {
         Marker was = eye;
@@ -162,6 +222,8 @@ public final class FreeCamera {
         }
         eye = null;
         wanted = null;
+        tripUntil = 0;
+        tripMade = false;
         Minecraft minecraft = Minecraft.getInstance();
         // the game may have taken the camera itself: a respawn looks through the new player
         if (minecraft.getCameraEntity() == was) {
@@ -298,13 +360,58 @@ public final class FreeCamera {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (eye != null
+        if (onTrip()) {
+            if (minecraft.level != null && minecraft.player != null && minecraft.level != eye.level()) {
+                arrive(minecraft);
+            }
+            // the editor put away for the trip: kept till it is shown again, wanting it still
+            if (tripMade && minecraft.getCameraEntity() == eye && wanted != null && wanted.getAsBoolean()) {
+                tripRefused();
+            }
+        } else if (eye != null
                 && (wanted == null
                         || !wanted.getAsBoolean()
                         || minecraft.level != eye.level()
                         || minecraft.getCameraEntity() != eye)) {
             exit();
         }
+        if (lookingThrough() && minecraft.player != null && minecraft.player.level() == eye.level()) {
+            sayWhereThePlayerIs(minecraft.player);
+        }
+    }
+
+    /**
+     * The player's place said to the server while the camera is off them — as vanilla says it, but only for a player it
+     * looks through ({@code LocalPlayer.sendPosition}). The server hears of a still player only so, and only then pairs
+     * it with what stands in a chunk sent after it arrived: come into a level with the camera already off it, nothing
+     * there would ever be sent. And a player falling, looked at from off it, is where the server has it too.
+     */
+    private static void sayWhereThePlayerIs(LocalPlayer player) {
+        if (player.isPassenger()) {
+            return;
+        }
+        Vec3 at = player.position();
+        if (playerSaidAt == null
+                || at.distanceToSqr(playerSaidAt) > MOVED_SQR
+                || ++sinceSaid >= POSITION_REMINDER_TICKS) {
+            player.connection.send(new ServerboundMovePlayerPacket.Pos(at.x, at.y, at.z, player.onGround()));
+            playerSaidAt = at;
+            sinceSaid = 0;
+        }
+    }
+
+    /** The trip made: a new eye in the level arrived in, where the last one was, the arrived player behind it. */
+    private static void arrive(Minecraft minecraft) {
+        Marker next = new Marker(EntityType.MARKER, minecraft.level);
+        next.moveTo(at.x, at.y, at.z, yaw, pitch);
+        eye = next;
+        before = minecraft.player;
+        minecraft.options.setCameraType(CameraType.FIRST_PERSON);
+        ESCameraDriver.viewThrough(next);
+        eyesAt(next);
+        tripMade = true;
+        // a player new to the level: said where it is at once
+        playerSaidAt = null;
     }
 
     @SubscribeEvent

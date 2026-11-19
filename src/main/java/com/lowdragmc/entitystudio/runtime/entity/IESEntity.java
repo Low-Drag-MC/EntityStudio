@@ -78,6 +78,10 @@ public interface IESEntity {
     /** The mount with {@code mount}'s id changed where it stands among the others ({@link ESMounts#updated}). */
     default void updateESMount(ESMount mount) {
         Entity self = esSelf();
+        ESMount was = current(self).find(mount.id());
+        if (was != null && !was.overrides().sameParts(mount.overrides())) {
+            MountStates.restructured(self, mount.id());
+        }
         self.setData(ESAttachments.MOUNTS, current(self).updated(mount));
     }
 

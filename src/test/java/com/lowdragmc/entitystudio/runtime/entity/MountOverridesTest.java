@@ -6,11 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.NbtPatch;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -171,5 +177,194 @@ class MountOverridesTest {
         assertEquals(PREFAB, record.prefab());
         assertEquals(new UUID(0L, 0L), record.instance(), "placed under nothing: its ids are the prefab's");
         assertEquals(taken.modified(), record.modified());
+    }
+
+    // ---- parts the scene adds and takes off (doc 65 §10.19) ----
+
+    private static final UUID BULB = UUID.fromString("00000000-0000-0000-0000-00000000000d");
+    private static final UUID GLOW = UUID.fromString("00000000-0000-0000-0000-00000000000e");
+    private static final UUID SHADE = UUID.fromString("00000000-0000-0000-0000-00000000000f");
+
+    private static CompoundTag envelope(UUID id, String type, CompoundTag data) {
+        CompoundTag envelope = new CompoundTag();
+        envelope.putString("id", id.toString());
+        envelope.putString("type", type);
+        envelope.put("data", data);
+        return envelope;
+    }
+
+    private static CompoundTag object(UUID id, String name) {
+        CompoundTag saved = new CompoundTag();
+        saved.putString("name", name);
+        saved.putString("uuid", id.toString());
+        saved.put("components", new ListTag());
+        saved.put("children", new ListTag());
+        return saved;
+    }
+
+    @Test
+    void anAddedComponentIsKeptWholeItsValuesSetOnIt() {
+        MountOverrides added =
+                MountOverrides.NONE.addingComponent(LAMP, LIGHT, envelope(GLOW, "estest_glow", light(1f, 2f, "blue")));
+        assertTrue(added.isAddedComponent(LAMP, GLOW));
+        assertFalse(added.isAddedComponent(LAMP, LIGHT), "the prefab's own is not");
+        assertEquals(LIGHT, added.addedComponents().getFirst().after(), "after the one it was put after");
+
+        // the brightness set from the Inspector; the range moved by the running tree since: not the scene's to say
+        MountOverrides set = added.editingAdded(LAMP, GLOW, light(4f, 9f, "blue"), List.of(List.of("brightness")));
+        CompoundTag kept = set.addedComponents().getFirst().component().getCompound("data");
+        assertEquals(4f, kept.getFloat("brightness"));
+        assertEquals(2f, kept.getFloat("range"), "what was not touched kept as it was added");
+        assertTrue(set.modified().isEmpty(), "no change told apart from a prefab that has no such part");
+        assertSame(MountOverrides.NONE, set.removingComponent(LAMP, GLOW), "taken off: nothing left to keep");
+    }
+
+    @Test
+    void aPrefabsComponentTakenOffIsKeptRemovedWhatWasChangedOfItGone() {
+        MountOverrides changed = MountOverrides.NONE.taking(
+                LAMP, LIGHT, light(1f, 8f, "white"), light(3f, 8f, "white"), List.of(List.of("brightness")));
+        MountOverrides removed = changed.removingComponent(LAMP, LIGHT);
+        assertTrue(removed.modified().isEmpty(), "its values changed no more: there is no such component");
+        assertEquals(List.of(new PrefabInstanceRecord.ComponentKey(LAMP, LIGHT)), removed.removedComponents());
+        assertSame(removed, removed.removingComponent(LAMP, LIGHT), "taken off once");
+        assertSame(MountOverrides.NONE, removed.restoringComponent(LAMP, LIGHT), "back as the prefab has it");
+    }
+
+    @Test
+    void whatIsPutOnOrUnderAnAddedObjectGoesInIt() {
+        MountOverrides added = MountOverrides.NONE.addingObject(LAMP, null, object(BULB, "Bulb"));
+        MountOverrides deeper = added.addingObject(BULB, null, object(SHADE, "Shade"))
+                .addingComponent(SHADE, null, envelope(GLOW, "estest_glow", light(1f, 2f, "blue")));
+        assertEquals(1, deeper.addedObjects().size(), "one object added, the rest is in it");
+        assertTrue(deeper.addedComponents().isEmpty());
+        assertTrue(deeper.isAddedObject(BULB));
+        assertTrue(deeper.isAddedObject(SHADE), "under one added");
+        assertTrue(deeper.isAddedComponent(SHADE, GLOW));
+
+        CompoundTag renamed = object(SHADE, "Lampshade");
+        MountOverrides named = deeper.editingAdded(SHADE, null, renamed, List.of(List.of("name")));
+        CompoundTag shade = named.addedObjects()
+                .getFirst()
+                .object()
+                .getList("children", Tag.TAG_COMPOUND)
+                .getCompound(0);
+        assertEquals("Lampshade", shade.getString("name"));
+        assertEquals(1, shade.getList("components", Tag.TAG_COMPOUND).size(), "its component still on it");
+
+        MountOverrides glowless = named.removingComponent(SHADE, GLOW);
+        assertFalse(glowless.isAddedComponent(SHADE, GLOW));
+        MountOverrides shadeless = glowless.removingObject(SHADE, Set.of());
+        assertFalse(shadeless.isAddedObject(SHADE), "taken out of the one it was under");
+        assertTrue(shadeless.isAddedObject(BULB));
+        assertSame(MountOverrides.NONE, shadeless.removingObject(BULB, Set.of()));
+    }
+
+    @Test
+    void aPrefabsObjectTakenOutTakesWhatWasChangedUnderItWithIt() {
+        UUID child = SHADE;
+        MountOverrides changed = MountOverrides.NONE
+                .taking(BULB, null, light(1f, 8f, "white"), light(3f, 8f, "white"), List.of(List.of("brightness")))
+                .taking(child, LIGHT, light(1f, 8f, "white"), light(2f, 8f, "white"), List.of(List.of()))
+                .addingComponent(child, null, envelope(GLOW, "estest_glow", light(1f, 2f, "blue")))
+                .addingObject(child, null, object(UUID.randomUUID(), "Extra"))
+                .removingComponent(child, LIGHT)
+                .taking(LAMP, null, light(1f, 8f, "white"), light(5f, 8f, "white"), List.of(List.of("brightness")));
+        MountOverrides removed = changed.removingObject(BULB, Set.of(BULB, child));
+        assertEquals(List.of(BULB), removed.removedObjects());
+        assertEquals(1, removed.modified().size(), "only what is outside it kept");
+        assertEquals(LAMP, removed.modified().getFirst().target());
+        assertTrue(removed.addedComponents().isEmpty());
+        assertTrue(removed.addedObjects().isEmpty());
+        assertTrue(removed.removedComponents().isEmpty());
+        assertEquals(1, removed.restoringObject(BULB).modified().size(), "back as the prefab has it");
+        assertTrue(removed.restoringObject(BULB).removedObjects().isEmpty());
+    }
+
+    @Test
+    void revertingWhatWasAddedTakesOffNothingOfThePrefabs() {
+        // a row of the overrides list for a part gone since it was opened: nothing to take off, and not the prefab's
+        assertSame(MountOverrides.NONE, MountOverrides.NONE.withoutAddedComponent(LAMP, LIGHT));
+        assertSame(MountOverrides.NONE, MountOverrides.NONE.withoutAddedObject(SHADE));
+        MountOverrides added = MountOverrides.NONE
+                .addingComponent(LAMP, null, envelope(GLOW, "estest_glow", new CompoundTag()))
+                .addingObject(LAMP, null, object(BULB, "Bulb"));
+        assertSame(added, added.withoutAddedComponent(LAMP, LIGHT), "the prefab's own left alone");
+        assertSame(added, added.withoutAddedObject(SHADE));
+        assertTrue(added.withoutAddedComponent(LAMP, GLOW).addedComponents().isEmpty());
+        assertTrue(added.withoutAddedObject(BULB).addedObjects().isEmpty());
+        assertTrue(added.withoutAddedObject(BULB).removedObjects().isEmpty(), "nothing kept as removed");
+    }
+
+    @Test
+    void partsAreTheSameWhateverTheirValues() {
+        MountOverrides parts = MountOverrides.NONE
+                .addingComponent(LAMP, null, envelope(GLOW, "estest_glow", light(1f, 2f, "blue")))
+                .addingObject(LAMP, null, object(BULB, "Bulb"));
+        MountOverrides valued = parts.editingAdded(LAMP, GLOW, light(4f, 2f, "blue"), List.of(List.of("brightness")))
+                .editingAdded(BULB, null, object(BULB, "Lightbulb"), List.of(List.of("name")))
+                .taking(LAMP, LIGHT, light(1f, 8f, "white"), light(3f, 8f, "white"), List.of(List.of()));
+        assertNotEquals(parts, valued);
+        assertTrue(parts.sameParts(valued), "values set: the same components on the same objects");
+        assertFalse(
+                parts.sameParts(parts.addingComponent(BULB, null, envelope(SHADE, "estest_glow", new CompoundTag()))));
+        assertFalse(parts.sameParts(parts.removingComponent(LAMP, LIGHT)));
+        assertFalse(parts.sameParts(parts.removingObject(SHADE, Set.of(SHADE))));
+        assertTrue(MountOverrides.NONE.sameParts(MountOverrides.NONE.taking(
+                LAMP, LIGHT, light(1f, 8f, "white"), light(3f, 8f, "white"), List.of(List.of()))));
+    }
+
+    @Test
+    void anAddedComponentsListGrowsAsItsDataDoes() {
+        CompoundTag data = new CompoundTag();
+        ListTag slots = new ListTag();
+        slots.add(StringTag.valueOf("a"));
+        data.put("slots", slots);
+        MountOverrides added = MountOverrides.NONE.addingComponent(LAMP, null, envelope(GLOW, "estest_glow", data));
+        CompoundTag live = data.copy();
+        live.getList("slots", Tag.TAG_STRING).add(StringTag.valueOf("b"));
+        List<List<String>> touched = new ArrayList<>();
+        for (NbtPatch.Change change : NbtPatch.diff(data, live)) {
+            touched.add(change.path());
+        }
+        MountOverrides grown = added.editingAdded(LAMP, GLOW, live, touched);
+        ListTag kept = grown.addedComponents()
+                .getFirst()
+                .component()
+                .getCompound("data")
+                .getList("slots", Tag.TAG_STRING);
+        assertEquals(2, kept.size());
+        assertEquals("b", kept.getString(1));
+    }
+
+    @Test
+    void revertAllLeavesNothingButTheRevision() {
+        MountOverrides some = MountOverrides.NONE
+                .addingComponent(LAMP, null, envelope(GLOW, "estest_glow", new CompoundTag()))
+                .after(MountOverrides.NONE);
+        MountOverrides none = some.cleared();
+        assertTrue(none.isEmpty());
+        assertEquals(1, none.revision(), "a client's tree still told apart from the one before");
+        assertSame(MountOverrides.NONE, MountOverrides.NONE.cleared());
+    }
+
+    @Test
+    void aSaveKeepsEveryKindOfChange() {
+        UUID switchOn = UUID.fromString("00000000-0000-0000-0000-000000000010");
+        MountOverrides all = MountOverrides.NONE
+                .taking(LAMP, LIGHT, light(1f, 8f, "white"), light(3f, 8f, "white"), List.of(List.of()))
+                .addingComponent(LAMP, LIGHT, envelope(GLOW, "estest_glow", light(1f, 2f, "blue")))
+                .addingObject(LAMP, null, object(BULB, "Bulb"))
+                .removingComponent(LAMP, switchOn)
+                .removingObject(SHADE, Set.of(SHADE));
+        assertEquals(1, all.modified().size());
+        assertEquals(1, all.addedComponents().size());
+        assertEquals(1, all.addedObjects().size());
+        assertEquals(1, all.removedComponents().size());
+        assertEquals(1, all.removedObjects().size());
+        Tag saved = MountOverrides.CODEC.encodeStart(NbtOps.INSTANCE, all).getOrThrow();
+        MountOverrides read = MountOverrides.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
+        assertEquals(all, read);
+        assertEquals(all.record(PREFAB), read.record(PREFAB));
+        assertNotEquals(MountOverrides.NONE, read);
     }
 }

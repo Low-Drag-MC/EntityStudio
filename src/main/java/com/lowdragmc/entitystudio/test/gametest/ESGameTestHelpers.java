@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
@@ -75,6 +76,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.attachment.AttachmentHolder;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -509,6 +511,14 @@ public final class ESGameTestHelpers {
         tick(entity);
     }
 
+    /**
+     * What an entity's save holds of its components' state, by mount ({@code MountStates}): its attachment's, live —
+     * changed in place, the save is. Empty when it has none.
+     */
+    public static CompoundTag savedState(CompoundTag save) {
+        return save.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY).getCompound(EntityStudio.MODID + ":state");
+    }
+
     /** Monotonic, because {@code ESEntityRuntime.updateFrame} ignores a frame it already ran. */
     private static int frameId = 1_000_000;
 
@@ -522,12 +532,8 @@ public final class ESGameTestHelpers {
      */
     public static void tick(Entity entity) {
         entity.tick();
-        var handle = ESLevelRuntime.tick(entity);
-        // and publish what the components decided, as ESEntityTicker does; skipped, the entity's
-        // state is never captured or saved
-        if (handle != null && !entity.level().isClientSide) {
-            ESStateSync.tick(entity, handle);
-        }
+        // the trees as the event pumps them: saved state put on, run, what the components decided published
+        ESEntityTicker.tickTrees(entity);
     }
 
     /**

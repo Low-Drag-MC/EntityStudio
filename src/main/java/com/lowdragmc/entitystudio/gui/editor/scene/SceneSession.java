@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
 import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
@@ -618,6 +619,8 @@ public final class SceneSession {
         if (server == null || minecraft.player == null) {
             return null;
         }
+        // read after what its prefabs were just given, not before
+        MountAuthoring.sendAll();
         UUID self = minecraft.player.getUUID();
         return ServerSide.read(
                 () -> {

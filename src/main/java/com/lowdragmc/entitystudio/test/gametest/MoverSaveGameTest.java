@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import java.util.List;
@@ -77,13 +78,16 @@ public final class MoverSaveGameTest {
         assertEq(helper, "two moves on the body", 2, state.layered.size());
 
         CompoundTag saved = entity.saveWithoutId(new CompoundTag());
-        assertTrue(helper, "the entity saved some state", saved.contains("state"));
+        assertTrue(
+                helper,
+                "the entity saved some state",
+                !ESGameTestHelpers.savedState(saved).isEmpty());
         entity.discard();
 
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         loaded.load(saved);
         ESLevelRuntime.tick(loaded); // builds the tree the save is poured into
-        loaded.tick(); // which is when the save is poured in
+        MountStates.applyPending(loaded); // the next tick's first act, which is when the save is poured in
         MovementComponent back = ESEntityRuntime.mover(loaded);
         assertTrue(helper, "the loaded body has a mover", back != null && back != mover);
         MoveState restored = back.state();

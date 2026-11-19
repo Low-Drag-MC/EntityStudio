@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.gui.editor.simulation.AddEntityDialog;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
@@ -133,7 +134,8 @@ public class ESEditor extends Editor {
 
         /**
          * A body's row: Delete, as its key does — not a player's. A mount's row: taken off, any — on a player only on
-         * themselves (doc 63 §11.24).
+         * themselves (doc 63 §11.24). In a scene's edit level, a prefab's object row: a child added, or taken out; a
+         * component's: taken off — the scene's own, as the Inspector's are (doc 65 §10.19).
          */
         @Override
         public boolean openMenu(DebugHierarchyNode row, UIEvent event) {
@@ -143,12 +145,35 @@ public class ESEditor extends Editor {
             }
             int id = body.getId();
             var menu = TreeBuilder.Menu.start();
+            ESObject object = row.resolveObject();
             if (row.kind() == DebugHierarchyNode.Kind.ENTITY && !(body instanceof Player)) {
                 menu.leaf(Icons.REMOVE_FILE, "es.runtime.delete", () -> ClientSimulation.requestRemove(id));
             } else if (row.kind() == DebugHierarchyNode.Kind.MOUNT
                     && (!(body instanceof Player) || body == Minecraft.getInstance().player)) {
                 String mount = row.mountId();
                 menu.leaf(Icons.REMOVE_FILE, "es.runtime.unmount", () -> ClientSimulation.requestUnmount(id, mount));
+            } else if (row.kind() == DebugHierarchyNode.Kind.OBJECT
+                    && object != null
+                    && MountAuthoring.authors(object)) {
+                menu.leaf(
+                        Icons.ADD_FILE,
+                        "es.hierarchy.add_child",
+                        () -> MountAuthoring.addChild(object, ESEditor.this::refusedInScene));
+                if (MountAuthoring.removable(object)) {
+                    menu.leaf(
+                            Icons.REMOVE_FILE,
+                            "es.hierarchy.remove",
+                            () -> MountAuthoring.removeObject(object, ESEditor.this::refusedInScene));
+                }
+            } else if (row.kind() == DebugHierarchyNode.Kind.COMPONENT
+                    && object != null
+                    && row.resolveComponent() != null
+                    && MountAuthoring.authors(object)) {
+                ESComponent component = row.resolveComponent();
+                menu.leaf(
+                        Icons.REMOVE_FILE,
+                        "es.inspector.remove_component",
+                        () -> MountAuthoring.removeComponent(object, component, ESEditor.this::refusedInScene));
             } else {
                 return false;
             }
@@ -353,7 +378,7 @@ public class ESEditor extends Editor {
             DebugHierarchyNode was = runningRow(shown);
             boolean bodyGone = shown instanceof RuntimeEntityInspector body
                             && (body.entity().isRemoved() || runtime.reveals(body.row()))
-                    || shown instanceof RuntimeObjectInspector part && part.bodyGone();
+                    || shown instanceof RuntimeObjectInspector part && (part.bodyGone() || revealsRowOf(part));
             if (was != null && !was.awaitsItsTree() && !bodyGone) {
                 inspectorView.clear();
             }
@@ -479,6 +504,22 @@ public class ESEditor extends Editor {
         };
     }
 
+    /**
+     * Whether the Runtime pane is still unfolding to the row {@code part} was quietly selected at again — a body made
+     * again under another id, its new row not drawn yet — so the old row's selection, lost on the way, is no reason to
+     * empty the Inspector.
+     */
+    private boolean revealsRowOf(RuntimeObjectInspector part) {
+        if (runtime.reveals(part.row())) {
+            return true;
+        }
+        ESComponent revealed = part.revealed() == null ? null : part.object().componentById(part.revealed());
+        DebugHierarchyNode row = revealed == null
+                ? null
+                : DebugHierarchyNode.of(revealed, part.row().listing());
+        return row != null && runtime.reveals(row);
+    }
+
     /** Rebuilt when its tree is (a reload) or its components change, dropped when it is gone. */
     private void followRunning() {
         var shown = inspectorView.inspector.getInspectedConfigurable();
@@ -541,8 +582,15 @@ public class ESEditor extends Editor {
             return;
         }
         showRunning(RuntimeObjectInspector.client(objectRow, now, revealed));
-        // quietly: the Inspector shows it already, and must not come in front of a live tab for it
-        if (runtime.selectedRow() == null) {
+        // quietly: the Inspector shows it already, and must not come in front of a live tab for it. Not its owner
+        // for a component taken off: a Delete pressed again would take that, or the body, next
+        boolean revealedGone = running.revealed() != null && revealed == null;
+        // the row selected still the old body's, made again under another id: its row goes in a moment, the
+        // selection with it — which would clear what is shown now, the new body's
+        DebugHierarchyNode selected = runtime.selectedRow();
+        Entity selectedBody = selected == null ? null : selected.resolveEntity();
+        boolean stale = selected != null && (selectedBody == null || selectedBody.isRemoved());
+        if ((selected == null || stale) && !revealedGone) {
             DebugHierarchyNode row = revealed == null
                     ? objectRow
                     : DebugHierarchyNode.of(revealed, running.row().listing());
@@ -1123,6 +1171,17 @@ public class ESEditor extends Editor {
                         .defaultChord(KeyChord.key(GLFW.GLFW_KEY_DELETE))
                         .when(notTyping.and(KeyContext.of(this::inRunningWorld, KeyContext.SPECIFICITY_FOCUS)))
                         .onAction(context -> {
+                            DebugHierarchyNode row = runtime.selectedRow();
+                            ESObject part = row == null ? null : row.resolveObject();
+                            if (part != null
+                                    && ClientSimulation.editsWorld()
+                                    && MountAuthoring.authors(part)
+                                    && (row.kind() == DebugHierarchyNode.Kind.OBJECT
+                                            || row.kind() == DebugHierarchyNode.Kind.COMPONENT)) {
+                                // a part of a prefab in the scene: that part alone, never the body it is on — not
+                                // from its top's row either
+                                return deleteSelectedPart(row, part);
+                            }
                             Entity selected = runtime.selectedEntity();
                             if (!ClientSimulation.editsWorld() || selected == null || selected instanceof Player) {
                                 return false;
@@ -1174,6 +1233,35 @@ public class ESEditor extends Editor {
                     return transport != null && action.test(transport);
                 })
                 .build();
+    }
+
+    /**
+     * In a scene's edit level, the prefab's object or component selected in the Runtime pane taken out of it, as Delete
+     * takes one out in the Hierarchy (doc 65 §10.19) — not its top, which is the mount's.
+     *
+     * @return whether one was
+     */
+    private boolean deleteSelectedPart(DebugHierarchyNode row, ESObject object) {
+        if (row.kind() == DebugHierarchyNode.Kind.COMPONENT) {
+            ESComponent component = row.resolveComponent();
+            if (component != null) {
+                MountAuthoring.removeComponent(object, component, this::refusedInScene);
+                return true;
+            }
+        } else if (row.kind() == DebugHierarchyNode.Kind.OBJECT && MountAuthoring.removable(object)) {
+            MountAuthoring.removeObject(object, this::refusedInScene);
+            return true;
+        }
+        return false;
+    }
+
+    /** Why the scene would not have a change made of a prefab in it from the Runtime pane. */
+    private void refusedInScene(Component why) {
+        var ui = getModularUI();
+        if (ui != null) {
+            Dialog.showNotification("es.scene.overrides.refused", why.getString(), null)
+                    .show(ui);
+        }
     }
 
     /** The focus in the Game view or the Runtime pane: what is selected in the running world is what a key acts on. */

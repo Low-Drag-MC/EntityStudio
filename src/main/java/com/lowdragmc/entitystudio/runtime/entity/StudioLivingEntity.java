@@ -8,7 +8,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -83,25 +82,13 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
     public void tick() {
         super.tick();
         if (!level().isClientSide) {
-            body.applyPendingToTree();
+            body.applyPendingBlueprint();
         }
     }
 
     @Override
     public boolean isPickable() {
         return !isRemoved();
-    }
-
-    @Override
-    public void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag);
-        body.read(tag);
-    }
-
-    @Override
-    public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag);
-        body.write(tag);
     }
 
     // ---- LivingEntity's four ----

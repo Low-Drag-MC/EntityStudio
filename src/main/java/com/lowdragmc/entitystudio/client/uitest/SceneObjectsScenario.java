@@ -18,6 +18,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -60,6 +62,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -91,22 +94,28 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String UNFOLDED = "es.scene_objects.unfolded";
     private static final String CAMERA = "es.scene_objects.camera";
     private static final String TREE = "es.scene_objects.tree";
+    private static final String STEPS = "es.scene_objects.steps";
+    private static final String YAW = "es.scene_objects.yaw";
+    private static final String PITCH = "es.scene_objects.pitch";
+    private static final String PERSPECTIVE = "es.scene_objects.perspective";
+    private static final String SHADE = "Shade";
 
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "editor", "scene")
                 .guiScale(2)
-                .scenarioTimeoutMs(240_000)
+                .scenarioTimeoutMs(360_000)
                 .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
-        s.step("write a prefab to put in: a lamp with a value to set, its speed 1", ctx -> {
+        s.step("write a prefab to put in: a lamp with a value to set, its speed 1, a shade under it", ctx -> {
             ESObject lamp = new ESObject("Lamp");
             WalkForwardComponent walk = new WalkForwardComponent();
             walk.setSpeed(1f);
             lamp.addComponent(walk);
+            lamp.addChild(new ESObject(SHADE));
             ctx.put(PREFAB, EsFixtures.writePrefab("uitest_scene_lamp", lamp));
         });
         s.teardown("delete what this wrote", ctx -> {
@@ -567,6 +576,240 @@ public class SceneObjectsScenario implements UIScenario {
                                     && !enabledToggle(ctx).isOverridden());
         });
 
+        s.group("a value dragged or typed is said to the server once, when it comes to rest", g -> g.step(
+                        "the lamp's own object selected in Runtime", ctx -> {
+                            ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView);
+                            EsUiTest.editor(ctx)
+                                    .runtime
+                                    .select(objectNode(tree(ctx).root()));
+                        })
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "its object in the Inspector, its speed row drawn",
+                        ctx -> running(ctx) != null
+                                && running(ctx).object() == tree(ctx).root()
+                                && speedRow(ctx) != null
+                                && speedRow(ctx).isDisplayed())
+                .step("note the server's steps", ctx -> ctx.put(STEPS, serverSteps()))
+                .step("press on its speed field and hold", ctx -> {
+                    var field = ElementBounds.of(speedRow(ctx).textField);
+                    ctx.input().moveTo(field.centerX(), field.centerY());
+                    ctx.input().mouseDown(field.centerX(), field.centerY(), Keys.MOUSE_LEFT);
+                })
+                .step(
+                        "6 set while it is held, as a drag sets it",
+                        ctx -> speedRow(ctx).textField.setText("6", true))
+                .waitMs(700)
+                .check("this client's tree has it at once", ctx -> walk(ctx).speed() == 6f)
+                .check(
+                        "not said while held, however long: the server's still 2, no step",
+                        ctx -> serverSpeed(ctx) == 2f && serverSteps() == ctx.<Integer>get(STEPS))
+                .step("let go", ctx -> {
+                    var field = ElementBounds.of(speedRow(ctx).textField);
+                    ctx.input().mouseUp(field.centerX(), field.centerY(), Keys.MOUSE_LEFT);
+                })
+                .waitUntil("said once let go and come to rest: 6 on the server", ctx -> serverSpeed(ctx) == 6f)
+                .check("one step for it", ctx -> serverSteps() == ctx.<Integer>get(STEPS) + 1)
+                .step("note the server's steps", ctx -> ctx.put(STEPS, serverSteps()))
+                .waitUntil(
+                        "the field still has the focus",
+                        ctx -> speedRow(ctx).textField.isFocused())
+                .key(GLFW.GLFW_KEY_A, Keys.MOD_CONTROL)
+                .type("4")
+                .waitMs(120)
+                .type("5")
+                .blur()
+                .waitUntil("45 on the server", ctx -> serverSpeed(ctx) == 45f)
+                .check("one step for the typing", ctx -> serverSteps() == ctx.<Integer>get(STEPS) + 1));
+
+        s.group("a prefab's parts added and taken off for the scene; the list of all it changes", g -> {
+            g.step("Add Component", ctx -> press(ctx, "#es_scene_add_component"))
+                    .waitUntil("the picker open, Walk Forward offered", ctx -> shown(ctx, "#es_pick_walk_forward"))
+                    // searched for, as a person does: every kind listed, it is far below what the popup shows
+                    .typeInto("#es_add_component_search", "walk")
+                    .waitUntil("found, at the top", ctx -> laidOut(ctx, "#es_found_walk_forward"))
+                    .step("pick Walk Forward", ctx -> {
+                        var row = ElementBounds.of(element(ctx, "#es_found_walk_forward"));
+                        EsUiTest.doubleClickAt(ctx, row.centerX(), row.centerY());
+                    })
+                    .waitUntil(
+                            "the server's mount adds it",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).addedComponents().size() == 1)
+                    .waitUntil(
+                            "this client's lamp made again with a second walk, the Inspector on it, its bar marked",
+                            ctx -> walksOnLamp(ctx) == 2
+                                    && running(ctx) != null
+                                    && running(ctx).object() == tree(ctx).root()
+                                    && walkGroup(ctx, 1) != null
+                                    && walkGroup(ctx, 1).isOverridden())
+                    .check(
+                            "its values not marked: the whole of it is the scene's, not changed from the prefab",
+                            ctx -> numberRow(walkGroup(ctx, 1), "speed") != null
+                                    && !numberRow(walkGroup(ctx, 1), "speed").isOverridden())
+                    .waitUntil(
+                            "a step called after it",
+                            ctx -> historySays(
+                                    ctx,
+                                    Component.translatable(
+                                            "es.scene.history.add_component", Component.translatable(WALK_NAME))))
+                    .settleMs(200)
+                    .screenshot("06_component_added")
+                    .step(
+                            "right-click the prefab's own walk's bar",
+                            ctx -> clickOn(ctx, walkGroup(ctx, 0).label, Keys.MOUSE_RIGHT));
+            EsUiTest.clickMenuLeaf(g, "Remove Component", "Remove Component");
+            g.waitUntil(
+                            "the server's mount takes it off, its typed speed gone with it",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).removedComponents().size() == 1
+                                    && serverOverrides(ctx).modified().isEmpty())
+                    .waitUntil(
+                            "this client's lamp made again with the added walk alone, a row to restore it",
+                            ctx -> walksOnLamp(ctx) == 1
+                                    && laidOut(ctx, "#es_scene_restore_" + WalkForwardComponent.TYPE))
+                    .step("Revert on its row", ctx -> press(ctx, "#es_scene_restore_" + WalkForwardComponent.TYPE))
+                    .waitUntil(
+                            "back: two walks, the prefab's own at its speed",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).removedComponents().isEmpty()
+                                    && walksOnLamp(ctx) == 2
+                                    && walk(ctx).speed() == 1f)
+                    .step(
+                            "the shade selected in Runtime",
+                            ctx -> EsUiTest.editor(ctx).runtime.select(objectNode(shade(ctx))))
+                    .waitUntil("its row drawn", ctx -> laidOut(objectRow(ctx, shade(ctx))))
+                    .step("right-click it", ctx -> clickOn(ctx, objectRow(ctx, shade(ctx)), Keys.MOUSE_RIGHT));
+            EsUiTest.clickMenuLeaf(g, "Remove Object", "Remove Object");
+            g.waitUntil(
+                            "the server's mount takes it out",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).removedObjects().size() == 1)
+                    .waitUntil(
+                            "this client's lamp made again without it", ctx -> tree(ctx) != null && shade(ctx) == null)
+                    .waitUntil(
+                            "a step called after it",
+                            ctx -> historySays(
+                                    ctx,
+                                    Component.translatable(
+                                            "es.scene.history.remove_object", Component.translatable(SHADE))))
+                    .step("the lamp's own row selected", ctx -> EsUiTest.editor(ctx)
+                            .runtime
+                            .select(objectNode(tree(ctx).root())))
+                    .waitUntil(
+                            "its row drawn",
+                            ctx -> laidOut(objectRow(ctx, tree(ctx).root())))
+                    .step(
+                            "right-click it",
+                            ctx -> clickOn(ctx, objectRow(ctx, tree(ctx).root()), Keys.MOUSE_RIGHT));
+            EsUiTest.clickMenuLeaf(g, "Add Child Object", "Add Child Object");
+            g.waitUntil(
+                            "the server's mount adds an object under it",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).addedObjects().size() == 1)
+                    .waitUntil(
+                            "this client's lamp made again with it",
+                            ctx -> tree(ctx) != null && childNamed(tree(ctx).root(), "Object") != null)
+                    .waitUntil(
+                            "the Inspector back on the lamp, its Overrides button drawn",
+                            ctx -> running(ctx) != null
+                                    && running(ctx).object() == tree(ctx).root()
+                                    && laidOut(ctx, "#es_scene_overrides_open"))
+                    .step("open the list", ctx -> press(ctx, "#es_scene_overrides_open"))
+                    .waitUntil(
+                            "three rows: the walk added, the object added, the shade taken out",
+                            ctx -> laidOut(ctx, "#es_scene_override_2") && !shown(ctx, "#es_scene_override_3"))
+                    .settleMs(200)
+                    .screenshot("07_overrides_list")
+                    .step("Revert the shade's", ctx -> press(ctx, "#es_scene_override_2"))
+                    .waitUntil(
+                            "the shade back, on the server and here, the list two rows",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).removedObjects().isEmpty()
+                                    && shade(ctx) != null
+                                    && laidOut(ctx, "#es_scene_override_1")
+                                    && laidOut(ctx, "#es_scene_overrides_revert_all")
+                                    && !shown(ctx, "#es_scene_override_2"))
+                    .step("Revert All", ctx -> press(ctx, "#es_scene_overrides_revert_all"))
+                    .waitUntil(
+                            "nothing changed of the prefab on the server",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).isEmpty())
+                    .waitUntil(
+                            "this client's lamp the prefab again: one walk, the shade, no object added",
+                            ctx -> walksOnLamp(ctx) == 1
+                                    && shade(ctx) != null
+                                    && childNamed(tree(ctx).root(), "Object") == null)
+                    // Delete on a component's row takes that alone; pressed again, nothing more — once it reached for
+                    // the owner the Inspector fell back to, and from the top's row for the whole body
+                    .step("the prefab's walk's row selected in Runtime", ctx -> EsUiTest.editor(ctx)
+                            .runtime
+                            .select(DebugHierarchyNode.of(walk(ctx), DebugHierarchyNode.Listing.EVERYTHING)))
+                    .waitUntil("its row drawn", ctx -> laidOut(componentRow(ctx, walk(ctx))))
+                    .step(
+                            "click it, the pane taking the keys",
+                            ctx -> clickOn(ctx, componentRow(ctx, walk(ctx)), Keys.MOUSE_LEFT))
+                    .key(GLFW.GLFW_KEY_DELETE)
+                    .waitUntil(
+                            "the server's mount takes it off",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).removedComponents().size() == 1)
+                    .waitUntil("this client's lamp made again without it", ctx -> walksOnLamp(ctx) == 0)
+                    .key(GLFW.GLFW_KEY_DELETE)
+                    .waitMs(400)
+                    .check(
+                            "pressed again: the body, its lamp's top and the shade all there, nothing more taken",
+                            ctx -> sameBody(ctx)
+                                    && tree(ctx) != null
+                                    && shade(ctx) != null
+                                    && serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).removedObjects().isEmpty()
+                                    && serverOverrides(ctx).removedComponents().size() == 1)
+                    .check(
+                            "nothing selected in its place: a third Delete has nothing to take",
+                            ctx -> EsUiTest.editor(ctx).runtime.selectedRow() == null)
+                    .step("the lamp's own row selected", ctx -> EsUiTest.editor(ctx)
+                            .runtime
+                            .select(objectNode(tree(ctx).root())))
+                    .waitUntil(
+                            "the Inspector on the lamp, a row to restore the walk",
+                            ctx -> laidOut(ctx, "#es_scene_restore_" + WalkForwardComponent.TYPE))
+                    .step("Revert on its row", ctx -> press(ctx, "#es_scene_restore_" + WalkForwardComponent.TYPE))
+                    .waitUntil(
+                            "back",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).isEmpty()
+                                    && walksOnLamp(ctx) == 1)
+                    // for what is saved and simulated next: a walk added and the speed set
+                    .waitUntil(
+                            "the Inspector back on the lamp",
+                            ctx -> running(ctx) != null
+                                    && running(ctx).object() == tree(ctx).root()
+                                    && laidOut(ctx, "#es_scene_add_component"))
+                    .step("Add Component", ctx -> press(ctx, "#es_scene_add_component"))
+                    .waitUntil("the picker open", ctx -> shown(ctx, "#es_pick_walk_forward"))
+                    .typeInto("#es_add_component_search", "walk")
+                    .waitUntil("found, at the top", ctx -> laidOut(ctx, "#es_found_walk_forward"))
+                    .step("pick Walk Forward", ctx -> {
+                        var row = ElementBounds.of(element(ctx, "#es_found_walk_forward"));
+                        EsUiTest.doubleClickAt(ctx, row.centerX(), row.centerY());
+                    })
+                    .waitUntil(
+                            "two walks, the Inspector on the lamp as made again",
+                            ctx -> walksOnLamp(ctx) == 2
+                                    && running(ctx) != null
+                                    && running(ctx).object() == tree(ctx).root()
+                                    && speedRow(ctx) != null)
+                    .step(
+                            "type 2 into the prefab's own walk's speed",
+                            ctx -> speedRow(ctx).textField.setText("2", true))
+                    .waitUntil(
+                            "the server's mount adds the walk and sets the speed 2",
+                            ctx -> serverOverrides(ctx) != null
+                                    && serverOverrides(ctx).addedComponents().size() == 1
+                                    && serverSpeed(ctx) == 2f);
+        });
+
         s.group("saved, closed, opened again: still there", g -> g.step("save it as a scene file", ctx -> {
                     try {
                         ESSceneProject.TYPE.saveProjectToFile(
@@ -605,40 +848,71 @@ public class SceneObjectsScenario implements UIScenario {
                 .waitUntil(
                         "the lamp's speed as set for the scene, 2",
                         ctx -> walk(ctx) != null && walk(ctx).speed() == 2f)
+                .check("the walk added for the scene there too", ctx -> walksOnLamp(ctx) == 2)
                 .check("and nothing unsaved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty()));
 
-        s.group("Play runs a copy of the scene, Stop goes back to editing it", g -> g.check(
-                        "Play is there for a scene", ctx -> {
+        s.group(
+                "Play runs a copy of the scene, Stop goes back to editing it; Edit Mode and its camera kept",
+                g -> g.check("Play is there for a scene", ctx -> {
                             var play = ctx.query().select("#es_game_play").list();
                             return !play.isEmpty() && play.getFirst().element().isDisplayed();
                         })
-                .step("Play", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
-                .timeoutMs(15_000)
-                .waitUntil(
-                        "simulating the scene, in a copy of its edit level",
-                        ctx -> SimulationState.active()
-                                && SimulationState.last().stage() == SimulationStage.SCENE
-                                && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
-                .waitUntil("the body and the pig in the copy too", ctx -> sameBody(ctx) && samePig(ctx))
-                .waitUntil(
-                        "the lamp's speed as set for the scene in the copy",
-                        ctx -> walk(ctx) != null && walk(ctx).speed() == 2f)
-                .check(
-                        "the copy runs",
-                        ctx -> !Minecraft.getInstance().level.tickRateManager().isFrozen())
-                .waitUntil("the editor back", ctx -> ESEditor.current() != null)
-                .settleMs(300)
-                .screenshot("02_simulating")
-                .step("Stop", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
-                .waitUntil(
-                        "back in the edit level, the editor back",
-                        ctx -> !SimulationState.active() && level().equals(ctx.get(LEVEL)) && inLevel(ctx))
-                .waitUntil(
-                        "frozen again",
-                        ctx -> Minecraft.getInstance().level.tickRateManager().isFrozen())
-                .waitUntil("the body there as it was", ctx -> sameBody(ctx))
-                .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
-                .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+                        .step("Edit Mode on", ctx -> {
+                            if (!EsUiTest.editor(ctx).gameView.isEditing()) {
+                                EsUiTest.editor(ctx).gameView.toggleEditMode();
+                            }
+                        })
+                        .waitUntil("its camera on", ctx -> FreeCamera.active())
+                        .step("the camera turned and moved off the player, noted", ctx -> {
+                            FreeCamera.turn(30, 10);
+                            ctx.put(CAMERA, FreeCamera.position());
+                            ctx.put(YAW, FreeCamera.yaw());
+                            ctx.put(PITCH, FreeCamera.pitch());
+                            ctx.put(PERSPECTIVE, FreeCamera.perspectiveAfter());
+                        })
+                        .step("Play", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                        .timeoutMs(15_000)
+                        .waitUntil(
+                                "simulating the scene, in a copy of its edit level",
+                                ctx -> SimulationState.active()
+                                        && SimulationState.last().stage() == SimulationStage.SCENE
+                                        && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
+                        .waitUntil("the body and the pig in the copy too", ctx -> sameBody(ctx) && samePig(ctx))
+                        .waitUntil(
+                                "the lamp's speed as set for the scene in the copy",
+                                ctx -> walk(ctx) != null && walk(ctx).speed() == 2f)
+                        .check("the walk added for the scene in the copy too", ctx -> walksOnLamp(ctx) == 2)
+                        .check("the copy runs", ctx -> !Minecraft.getInstance()
+                                .level
+                                .tickRateManager()
+                                .isFrozen())
+                        .waitUntil("the editor back", ctx -> ESEditor.current() != null)
+                        .waitUntil(
+                                "Edit Mode still on, looked through from where it was, the same way",
+                                ctx -> keptAsNoted(ctx))
+                        .settleMs(300)
+                        .screenshot("02_simulating")
+                        .step("Stop", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                        .waitUntil(
+                                "back in the edit level, the editor back",
+                                ctx -> !SimulationState.active() && level().equals(ctx.get(LEVEL)) && inLevel(ctx))
+                        .waitUntil("frozen again", ctx -> Minecraft.getInstance()
+                                .level
+                                .tickRateManager()
+                                .isFrozen())
+                        // come back with the camera off the player: what stands there is sent all the same
+                        .waitUntil("the body there as it was", ctx -> sameBody(ctx) && samePig(ctx))
+                        .waitUntil("Edit Mode still on, the camera where it was", ctx -> keptAsNoted(ctx))
+                        .step(
+                                "Edit Mode off",
+                                ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
+                        .waitUntil(
+                                "the player looked through again, as before Play",
+                                ctx -> !FreeCamera.active()
+                                        && Minecraft.getInstance().getCameraEntity() == Minecraft.getInstance().player
+                                        && Minecraft.getInstance().options.getCameraType() == ctx.get(PERSPECTIVE))
+                        .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                        .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
     }
 
     private static ResourceKey<Level> level() {
@@ -966,6 +1240,123 @@ public class SceneObjectsScenario implements UIScenario {
         Pig pig = pig();
         UUID id = ctx.get(PIG);
         return pig != null && pig.getUUID().equals(id);
+    }
+
+    /** The walk component's name, as the History says it. */
+    private static final String WALK_NAME =
+            ESComponents.of(WalkForwardComponent.TYPE).displayName();
+
+    /** How many walk components the lamp's top has on this client; -1 while its tree is not there. */
+    private static int walksOnLamp(TestContext ctx) {
+        PrefabInstance tree = tree(ctx);
+        if (tree == null) {
+            return -1;
+        }
+        int walks = 0;
+        for (var component : tree.root().components()) {
+            if (component instanceof WalkForwardComponent) {
+                walks++;
+            }
+        }
+        return walks;
+    }
+
+    /** The Inspector's group of the {@code index}th walk component of the object it shows; null while none. */
+    @Nullable
+    private static ConfiguratorGroup walkGroup(TestContext ctx, int index) {
+        RuntimeObjectInspector shown = running(ctx);
+        if (shown == null) {
+            return null;
+        }
+        int at = 0;
+        for (var component : shown.object().components()) {
+            if (component instanceof WalkForwardComponent && at++ == index) {
+                return shown.groupOf(component);
+            }
+        }
+        return null;
+    }
+
+    /** The prefab's shade under the lamp on this client; null once taken out. */
+    @Nullable
+    private static ESObject shade(TestContext ctx) {
+        PrefabInstance tree = tree(ctx);
+        return tree == null ? null : childNamed(tree.root(), SHADE);
+    }
+
+    @Nullable
+    private static ESObject childNamed(ESObject parent, String name) {
+        for (ESObject child : parent.childObjects()) {
+            if (child.name().equals(name)) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static DebugHierarchyNode objectNode(ESObject object) {
+        return DebugHierarchyNode.of(object, DebugHierarchyNode.Listing.EVERYTHING);
+    }
+
+    @Nullable
+    private static UIElement objectRow(TestContext ctx, @Nullable ESObject object) {
+        return object == null ? null : EsUiTest.editor(ctx).runtime.rowForTests(objectNode(object));
+    }
+
+    @Nullable
+    private static UIElement componentRow(TestContext ctx, @Nullable ESComponent component) {
+        DebugHierarchyNode node =
+                component == null ? null : DebugHierarchyNode.of(component, DebugHierarchyNode.Listing.EVERYTHING);
+        return node == null ? null : EsUiTest.editor(ctx).runtime.rowForTests(node);
+    }
+
+    private static boolean shown(TestContext ctx, String selector) {
+        var found = ctx.query().select(selector).list();
+        return !found.isEmpty() && found.getFirst().element().isDisplayed();
+    }
+
+    /** Shown and laid out: a row just made sits at 0, 0 till its first layout, where a click lands elsewhere. */
+    private static boolean laidOut(TestContext ctx, String selector) {
+        return shown(ctx, selector) && laidOut(element(ctx, selector));
+    }
+
+    private static boolean laidOut(@Nullable UIElement element) {
+        return element != null
+                && element.isDisplayed()
+                && element.getSizeWidth() > 0
+                && element.getPositionX() > 0
+                && element.getPositionY() > 0;
+    }
+
+    /** The steps the server's History of the scene has made; -1 when it did not answer. */
+    private static int serverSteps() {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        UUID self = Minecraft.getInstance().player.getUUID();
+        Integer steps = server == null
+                ? null
+                : ServerSide.read(
+                        () -> {
+                            var player = server.getPlayerList().getPlayer(self);
+                            return player == null ? -1 : SceneEditing.revision(player);
+                        },
+                        2_000);
+        return steps == null ? -1 : steps;
+    }
+
+    /** Edit Mode on, its camera looked through, where and as it was noted. */
+    private static boolean keptAsNoted(TestContext ctx) {
+        return EsUiTest.editor(ctx).gameView.isEditing()
+                && FreeCamera.active()
+                && Minecraft.getInstance().getCameraEntity() instanceof Marker
+                && FreeCamera.position().distanceTo(ctx.get(CAMERA)) < 1e-6
+                && FreeCamera.yaw() == ctx.<Float>get(YAW)
+                && FreeCamera.pitch() == ctx.<Float>get(PITCH);
+    }
+
+    /** The History's latest entry says {@code name}. */
+    private static boolean historySays(TestContext ctx, Component name) {
+        var current = EsUiTest.editor(ctx).historyView.getCurrentHistory();
+        return current != null && current.name().getString().equals(name.getString());
     }
 
     /** The History's latest entry is {@code label} of {@code name}, as a person reads it. */

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountAuthoring;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -91,17 +92,29 @@ public final class ClientSimulation {
                 && (minecraft.hasSingleplayerServer() || minecraft.player.hasPermissions(2));
     }
 
+    /**
+     * A scene is simulated from its edit level as it is, what its prefabs were just given included ({@link
+     * MountAuthoring#sendAll}). Edit Mode on there, it stays on, the camera where it is (doc 65 §10.19).
+     */
     public static void requestStart(
             @Nullable ESEditor from, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
         if (canRequest()) {
+            MountAuthoring.sendAll();
+            if (stage == SimulationStage.SCENE) {
+                FreeCamera.keepThroughTrip();
+            }
             requester = new WeakReference<>(from);
             putAway(from);
             PacketDistributor.sendToServer(SimulationPayloads.Request.start(prefab, mode, stage));
         }
     }
 
+    /** Back into a scene's edit level from its simulation, Edit Mode on, it stays on, the camera where it is. */
     public static void requestStop(@Nullable ESEditor from) {
         if (canRequest()) {
+            if (SimulationState.active() && SimulationState.last().stage() == SimulationStage.SCENE) {
+                FreeCamera.keepThroughTrip();
+            }
             putAway(from);
             PacketDistributor.sendToServer(SimulationPayloads.Request.of(SimulationPayloads.Action.STOP));
         }
@@ -288,6 +301,7 @@ public final class ClientSimulation {
         ESEditor asked = requester.get();
         requester = new WeakReference<>(null);
         if (state.refused()) {
+            FreeCamera.tripRefused();
             if (!state.active()) {
                 bringBack();
             }
@@ -295,9 +309,17 @@ public final class ClientSimulation {
         } else if (state.active()) {
             if (cameraBefore == null) {
                 // watching from where a spectator's eyes are; playing, from behind the body worn
-                cameraBefore = Minecraft.getInstance().options.getCameraType();
-                perspective(
-                        state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
+                CameraType simulated =
+                        state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON;
+                CameraType found = FreeCamera.active() ? FreeCamera.perspectiveAfter() : null;
+                if (found != null) {
+                    // Edit Mode kept through the trip: the simulation's perspective is the one it gives back
+                    cameraBefore = found;
+                    FreeCamera.setPerspectiveAfter(simulated);
+                } else {
+                    cameraBefore = Minecraft.getInstance().options.getCameraType();
+                    perspective(simulated);
+                }
             }
             if (asked != null) {
                 simulatingIn = new WeakReference<>(asked);
@@ -311,9 +333,17 @@ public final class ClientSimulation {
                 returnWhenClear = true;
             }
         } else {
-            // first: Edit Mode's camera gives back the perspective it found, the simulation's own
-            FreeCamera.exit();
-            restorePerspective();
+            if (FreeCamera.onTrip()) {
+                // back into the scene with Edit Mode on: the perspective from before is the one it gives back
+                if (cameraBefore != null) {
+                    FreeCamera.setPerspectiveAfter(cameraBefore);
+                    cameraBefore = null;
+                }
+            } else {
+                // first: Edit Mode's camera gives back the perspective it found, the simulation's own
+                FreeCamera.exit();
+                restorePerspective();
+            }
             returnWhenClear = false;
             deferred = null;
             ESEditor back = bringBack();

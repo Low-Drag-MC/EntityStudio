@@ -216,7 +216,7 @@ public class StudioEntity extends Entity implements StudioBodied {
     /**
      * Nothing here ticks the mover: the trees are pumped by {@link ESEntityTicker} on {@code EntityTickEvent.Post},
      * right after this. Ticking it here as well would move the body at twice the speed it animates at. Server side, it
-     * hands the tree what arrived before the tree existed ({@link StudioBody#applyPendingToTree}).
+     * hands the tree the blueprint a spawn asked for before the tree existed ({@link StudioBody#applyPendingBlueprint}).
      */
     @Override
     public void tick() {
@@ -224,7 +224,7 @@ public class StudioEntity extends Entity implements StudioBodied {
         if (level().isClientSide) {
             return;
         }
-        body.applyPendingToTree();
+        body.applyPendingBlueprint();
     }
 
     // ---- role and correction ----
@@ -257,16 +257,12 @@ public class StudioEntity extends Entity implements StudioBodied {
         return hasBox() || VanillaHits.aimsAtVolumes(this);
     }
 
-    /** Saved as the components' persisted state — see {@link StudioBody#read}. */
+    /** Nothing of its own: what its mounts' components save is an attachment ({@link MountStates}), as on any entity. */
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
-        body.read(tag);
-    }
+    protected void readAdditionalSaveData(CompoundTag tag) {}
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
-        body.write(tag);
-    }
+    protected void addAdditionalSaveData(CompoundTag tag) {}
 
     /** Held rather than inherited: there are two studio entity classes and Java has one superclass. */
     private final StudioBody body = new StudioBody(this);

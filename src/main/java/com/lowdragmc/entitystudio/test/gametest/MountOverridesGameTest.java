@@ -21,7 +21,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -225,6 +227,97 @@ public final class MountOverridesGameTest {
         helper.succeed();
     }
 
+    /**
+     * What a mount adds to its prefab and takes off it (doc 65 §10.19) is its tree: a component of the prefab's taken
+     * off, another put on after the one it was put after, an object of the prefab's taken out with what is under it, one
+     * added with a component of its own — on the body, in its save, and all of it the prefab's again once it says
+     * nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void partsAMountAddsAndTakesOffAreItsTree(GameTestHelper helper) {
+        ESObject template = installLamp();
+        ESObject shade = new ESObject("Shade");
+        shade.addComponent(new WalkForwardComponent());
+        template.addChild(shade);
+        WalkForwardComponent walk = template.getComponent(WalkForwardComponent.class);
+        ControllerComponent controller = template.getComponent(ControllerComponent.class);
+
+        WalkForwardComponent second = new WalkForwardComponent();
+        second.setSpeed(4f);
+        ESObject extra = new ESObject("Extra");
+        WalkForwardComponent extraWalk = new WalkForwardComponent();
+        extraWalk.setSpeed(6f);
+        extra.addComponent(extraWalk);
+        ESObject inner = new ESObject("Inner");
+        WalkForwardComponent innerWalk = new WalkForwardComponent();
+        innerWalk.setSpeed(7f);
+        MountOverrides overrides = MountOverrides.NONE
+                .removingComponent(template.uuid(), controller.id())
+                .addingComponent(template.uuid(), walk.id(), ESObject.writeComponent(second))
+                .removingObject(shade.uuid(), Set.of(shade.uuid()))
+                .addingObject(template.uuid(), shade.uuid(), extra.serialize())
+                // under the one added, and given a component there: all of it kept in the added object's save
+                .addingObject(extra.uuid(), null, inner.serialize())
+                .addingComponent(inner.uuid(), null, ESObject.writeComponent(innerWalk));
+
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, LAMP, ESMountFlags.REPLACE, overrides));
+        ESLevelRuntime.tick(body);
+        assertBuiltAsChanged(helper, body, template, shade, extra, "on the body");
+
+        CompoundTag saved = body.saveWithoutId(new CompoundTag());
+        saved.remove(Entity.UUID_TAG);
+        StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
+        loaded.load(saved);
+        ESLevelRuntime.tick(loaded);
+        assertBuiltAsChanged(helper, loaded, template, shade, extra, "read back from its save");
+
+        IESEntity.of(body).updateESMount(IESEntity.of(body).esMount(MOUNT).withOverrides(MountOverrides.NONE));
+        ESLevelRuntime.tick(body);
+        ESObject root = ESEntityRuntime.instance(body, MOUNT).root();
+        assertTrue(helper, "the controller back", root.getComponent(ControllerComponent.class) != null);
+        assertEq(helper, "one walk again", 1, walksOn(root).size());
+        assertTrue(helper, "the shade back", root.findByUuid(shade.uuid()) != null);
+        assertTrue(helper, "the extra gone", root.findByUuid(extra.uuid()) == null);
+        assertEq(helper, "the template untouched", 1, template.childObjects().size());
+        helper.succeed();
+    }
+
+    private static void assertBuiltAsChanged(
+            GameTestHelper helper, Entity body, ESObject template, ESObject shade, ESObject extra, String where) {
+        PrefabInstance tree = ESEntityRuntime.instance(body, MOUNT);
+        assertTrue(helper, "a tree, " + where, tree != null);
+        ESObject root = tree.root();
+        assertTrue(helper, "the controller taken off, " + where, root.getComponent(ControllerComponent.class) == null);
+        List<WalkForwardComponent> walks = walksOn(root);
+        assertEq(helper, "a second walk on it, " + where, 2, walks.size());
+        assertEq(helper, "the prefab's first", 1f, walks.get(0).speed(), 1e-6f);
+        assertEq(helper, "the added after it", 4f, walks.get(1).speed(), 1e-6f);
+        assertTrue(helper, "the shade taken out, " + where, root.findByUuid(shade.uuid()) == null);
+        ESObject added = root.findByUuid(extra.uuid());
+        assertTrue(helper, "the extra put under it, " + where, added != null && added.parent() == root);
+        assertEq(
+                helper,
+                "with its own component, " + where,
+                6f,
+                added.getComponent(WalkForwardComponent.class).speed(),
+                1e-6f);
+        ESObject inner =
+                added.childObjects().isEmpty() ? null : added.childObjects().getFirst();
+        assertTrue(
+                helper,
+                "one added under it, " + where,
+                inner != null && inner.name().equals("Inner"));
+        assertEq(
+                helper,
+                "with the component given it there, " + where,
+                7f,
+                inner.getComponent(WalkForwardComponent.class).speed(),
+                1e-6f);
+        assertEq(helper, "its ids the prefab's, " + where, template.uuid(), root.uuid());
+    }
+
     /** The same prefab worn again keeps its tree and what it changes of the prefab; another prefab does not. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -247,5 +340,16 @@ public final class MountOverridesGameTest {
 
     private static ESMounts mounts(Entity body) {
         return body.getExistingDataOrNull(ESAttachments.MOUNTS);
+    }
+
+    /** The walk components on {@code object} itself, in its order. */
+    static List<WalkForwardComponent> walksOn(ESObject object) {
+        List<WalkForwardComponent> walks = new ArrayList<>();
+        for (var component : object.components()) {
+            if (component instanceof WalkForwardComponent walk) {
+                walks.add(walk);
+            }
+        }
+        return walks;
     }
 }

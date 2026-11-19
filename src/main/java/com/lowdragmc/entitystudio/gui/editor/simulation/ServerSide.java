@@ -180,9 +180,16 @@ public final class ServerSide {
     /**
      * What a body's mount changes of its prefab set on the server's thread ({@link EntityData#setOverrides}), its answer
      * handed to {@code then} on this one: empty when made, why not otherwise.
+     *
+     * @param stepKey what the step of the scene's History is called, of {@code stepArg}; null for a value's own name
      */
     public static void setOverrides(
-            int id, String mountId, MountOverrides overrides, Consumer<Optional<Component>> then) {
+            int id,
+            String mountId,
+            MountOverrides overrides,
+            @Nullable String stepKey,
+            String stepArg,
+            Consumer<Optional<Component>> then) {
         var player = Minecraft.getInstance().player;
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
         if (player == null || server == null) {
@@ -193,7 +200,7 @@ public final class ServerSide {
                     ServerPlayer owner = server.getPlayerList().getPlayer(self);
                     return owner == null
                             ? Optional.of((Component) Component.translatable("es.simulation.data.gone"))
-                            : EntityData.setOverrides(owner, id, mountId, overrides);
+                            : EntityData.setOverrides(owner, id, mountId, overrides, stepKey, stepArg);
                 })
                 .whenCompleteAsync(
                         (refused, failed) -> {

@@ -37,13 +37,150 @@ public final class PrefabInstanceRecord {
      */
     public record AddedObject(UUID target, @Nullable UUID after, CompoundTag object) {}
 
+    /**
+     * What an occurrence changes of its prefab, without saying which prefab or under what id: what a record holds
+     * besides, and what a mount keeps of its own (doc 65 §10.19), saved under the same keys.
+     */
+    public record Changes(
+            List<Modification> modified,
+            List<UUID> removedObjects,
+            List<ComponentKey> removedComponents,
+            List<AddedComponent> addedComponents,
+            List<AddedObject> addedObjects) {
+
+        public static final Changes NONE = new Changes(List.of(), List.of(), List.of(), List.of(), List.of());
+
+        public Changes {
+            modified = List.copyOf(modified);
+            removedObjects = List.copyOf(removedObjects);
+            removedComponents = List.copyOf(removedComponents);
+            addedComponents = List.copyOf(addedComponents);
+            addedObjects = List.copyOf(addedObjects);
+        }
+
+        public boolean isEmpty() {
+            return modified.isEmpty()
+                    && removedObjects.isEmpty()
+                    && removedComponents.isEmpty()
+                    && addedComponents.isEmpty()
+                    && addedObjects.isEmpty();
+        }
+
+        /** Into {@code tag}, a list per kind; nothing for a kind there is none of. */
+        public void write(CompoundTag tag) {
+            if (!modified.isEmpty()) {
+                ListTag list = new ListTag();
+                for (Modification modification : modified) {
+                    CompoundTag entry = modification.change().write();
+                    entry.putString("target", modification.target().toString());
+                    if (modification.component() != null) {
+                        entry.putString("component", modification.component().toString());
+                    }
+                    list.add(entry);
+                }
+                tag.put("modified", list);
+            }
+            if (!removedObjects.isEmpty()) {
+                ListTag list = new ListTag();
+                for (UUID id : removedObjects) {
+                    list.add(StringTag.valueOf(id.toString()));
+                }
+                tag.put("removedObjects", list);
+            }
+            if (!removedComponents.isEmpty()) {
+                ListTag list = new ListTag();
+                for (ComponentKey key : removedComponents) {
+                    CompoundTag entry = new CompoundTag();
+                    entry.putString("target", key.target().toString());
+                    entry.putString("component", key.component().toString());
+                    list.add(entry);
+                }
+                tag.put("removedComponents", list);
+            }
+            if (!addedComponents.isEmpty()) {
+                ListTag list = new ListTag();
+                for (AddedComponent added : addedComponents) {
+                    CompoundTag entry = anchored(added.target(), added.after());
+                    entry.put("component", added.component().copy());
+                    list.add(entry);
+                }
+                tag.put("addedComponents", list);
+            }
+            if (!addedObjects.isEmpty()) {
+                ListTag list = new ListTag();
+                for (AddedObject added : addedObjects) {
+                    CompoundTag entry = anchored(added.target(), added.after());
+                    entry.put("object", added.object().copy());
+                    list.add(entry);
+                }
+                tag.put("addedObjects", list);
+            }
+        }
+
+        /** What {@link #write} wrote; a damaged entry is skipped. */
+        public static Changes read(CompoundTag tag) {
+            List<Modification> modified = new ArrayList<>();
+            for (CompoundTag entry : compounds(tag, "modified")) {
+                UUID target = uuid(entry.getString("target"));
+                NbtPatch.Change change = NbtPatch.Change.read(entry);
+                UUID component = uuid(entry.getString("component"));
+                // a damaged component id must not turn into a change of the object's own properties
+                boolean damaged =
+                        component == null && !entry.getString("component").isEmpty();
+                if (target != null && change != null && !damaged) {
+                    modified.add(new Modification(target, component, change));
+                }
+            }
+            List<UUID> removedObjects = new ArrayList<>();
+            ListTag removed = tag.getList("removedObjects", Tag.TAG_STRING);
+            for (int i = 0; i < removed.size(); i++) {
+                UUID id = uuid(removed.getString(i));
+                if (id != null) {
+                    removedObjects.add(id);
+                }
+            }
+            List<ComponentKey> removedComponents = new ArrayList<>();
+            for (CompoundTag entry : compounds(tag, "removedComponents")) {
+                UUID target = uuid(entry.getString("target"));
+                UUID component = uuid(entry.getString("component"));
+                if (target != null && component != null) {
+                    removedComponents.add(new ComponentKey(target, component));
+                }
+            }
+            List<AddedComponent> addedComponents = new ArrayList<>();
+            for (CompoundTag entry : compounds(tag, "addedComponents")) {
+                UUID target = uuid(entry.getString("target"));
+                if (target != null && entry.contains("component", Tag.TAG_COMPOUND)) {
+                    addedComponents.add(new AddedComponent(
+                            target,
+                            uuid(entry.getString("after")),
+                            entry.getCompound("component").copy()));
+                }
+            }
+            List<AddedObject> addedObjects = new ArrayList<>();
+            for (CompoundTag entry : compounds(tag, "addedObjects")) {
+                UUID target = uuid(entry.getString("target"));
+                if (target != null && entry.contains("object", Tag.TAG_COMPOUND)) {
+                    addedObjects.add(new AddedObject(
+                            target,
+                            uuid(entry.getString("after")),
+                            entry.getCompound("object").copy()));
+                }
+            }
+            Changes read = new Changes(modified, removedObjects, removedComponents, addedComponents, addedObjects);
+            return read.isEmpty() ? NONE : read;
+        }
+    }
+
     private final ResourceLocation prefab;
     private final UUID instance;
-    private final List<Modification> modified;
-    private final List<UUID> removedObjects;
-    private final List<ComponentKey> removedComponents;
-    private final List<AddedComponent> addedComponents;
-    private final List<AddedObject> addedObjects;
+    private final Changes changes;
+
+    public PrefabInstanceRecord(ResourceLocation prefab, UUID instance, Changes changes) {
+        this.prefab = prefab;
+        this.instance = instance;
+        this.changes = changes;
+    }
 
     public PrefabInstanceRecord(
             ResourceLocation prefab,
@@ -53,17 +190,11 @@ public final class PrefabInstanceRecord {
             List<ComponentKey> removedComponents,
             List<AddedComponent> addedComponents,
             List<AddedObject> addedObjects) {
-        this.prefab = prefab;
-        this.instance = instance;
-        this.modified = List.copyOf(modified);
-        this.removedObjects = List.copyOf(removedObjects);
-        this.removedComponents = List.copyOf(removedComponents);
-        this.addedComponents = List.copyOf(addedComponents);
-        this.addedObjects = List.copyOf(addedObjects);
+        this(prefab, instance, new Changes(modified, removedObjects, removedComponents, addedComponents, addedObjects));
     }
 
     public static PrefabInstanceRecord of(ResourceLocation prefab, UUID instance) {
-        return new PrefabInstanceRecord(prefab, instance, List.of(), List.of(), List.of(), List.of(), List.of());
+        return new PrefabInstanceRecord(prefab, instance, Changes.NONE);
     }
 
     public ResourceLocation prefab() {
@@ -75,32 +206,32 @@ public final class PrefabInstanceRecord {
         return instance;
     }
 
+    public Changes changes() {
+        return changes;
+    }
+
     public List<Modification> modified() {
-        return modified;
+        return changes.modified();
     }
 
     public List<UUID> removedObjects() {
-        return removedObjects;
+        return changes.removedObjects();
     }
 
     public List<ComponentKey> removedComponents() {
-        return removedComponents;
+        return changes.removedComponents();
     }
 
     public List<AddedComponent> addedComponents() {
-        return addedComponents;
+        return changes.addedComponents();
     }
 
     public List<AddedObject> addedObjects() {
-        return addedObjects;
+        return changes.addedObjects();
     }
 
     public boolean isPristine() {
-        return modified.isEmpty()
-                && removedObjects.isEmpty()
-                && removedComponents.isEmpty()
-                && addedComponents.isEmpty()
-                && addedObjects.isEmpty();
+        return changes.isEmpty();
     }
 
     // ---- the file ----
@@ -113,76 +244,8 @@ public final class PrefabInstanceRecord {
         CompoundTag tag = new CompoundTag();
         tag.putString(PREFAB_KEY, prefab.toString());
         tag.putString("instance", instance.toString());
-        writeModified(modified, tag);
-        if (!removedObjects.isEmpty()) {
-            ListTag list = new ListTag();
-            for (UUID id : removedObjects) {
-                list.add(StringTag.valueOf(id.toString()));
-            }
-            tag.put("removedObjects", list);
-        }
-        if (!removedComponents.isEmpty()) {
-            ListTag list = new ListTag();
-            for (ComponentKey key : removedComponents) {
-                CompoundTag entry = new CompoundTag();
-                entry.putString("target", key.target().toString());
-                entry.putString("component", key.component().toString());
-                list.add(entry);
-            }
-            tag.put("removedComponents", list);
-        }
-        if (!addedComponents.isEmpty()) {
-            ListTag list = new ListTag();
-            for (AddedComponent added : addedComponents) {
-                CompoundTag entry = anchored(added.target(), added.after());
-                entry.put("component", added.component().copy());
-                list.add(entry);
-            }
-            tag.put("addedComponents", list);
-        }
-        if (!addedObjects.isEmpty()) {
-            ListTag list = new ListTag();
-            for (AddedObject added : addedObjects) {
-                CompoundTag entry = anchored(added.target(), added.after());
-                entry.put("object", added.object().copy());
-                list.add(entry);
-            }
-            tag.put("addedObjects", list);
-        }
+        changes.write(tag);
         return tag;
-    }
-
-    /** {@code modified} under {@code "modified"} in {@code tag}, as a record writes it; nothing when there are none. */
-    public static void writeModified(List<Modification> modified, CompoundTag tag) {
-        if (modified.isEmpty()) {
-            return;
-        }
-        ListTag list = new ListTag();
-        for (Modification modification : modified) {
-            CompoundTag entry = modification.change().write();
-            entry.putString("target", modification.target().toString());
-            if (modification.component() != null) {
-                entry.putString("component", modification.component().toString());
-            }
-            list.add(entry);
-        }
-        tag.put("modified", list);
-    }
-
-    /** What {@link #writeModified} wrote; a damaged entry is skipped. */
-    public static List<Modification> readModified(CompoundTag tag) {
-        List<Modification> modified = new ArrayList<>();
-        for (CompoundTag entry : compounds(tag, "modified")) {
-            UUID target = uuid(entry.getString("target"));
-            NbtPatch.Change change = NbtPatch.Change.read(entry);
-            UUID component = uuid(entry.getString("component"));
-            // a damaged component id must not turn into a change of the object's own properties
-            boolean damaged = component == null && !entry.getString("component").isEmpty();
-            if (target != null && change != null && !damaged) {
-                modified.add(new Modification(target, component, change));
-            }
-        }
-        return modified;
     }
 
     private static CompoundTag anchored(UUID target, @Nullable UUID after) {
@@ -202,45 +265,7 @@ public final class PrefabInstanceRecord {
         if (prefab == null || instance == null) {
             return null;
         }
-        List<Modification> modified = readModified(tag);
-        List<UUID> removedObjects = new ArrayList<>();
-        ListTag removed = tag.getList("removedObjects", Tag.TAG_STRING);
-        for (int i = 0; i < removed.size(); i++) {
-            UUID id = uuid(removed.getString(i));
-            if (id != null) {
-                removedObjects.add(id);
-            }
-        }
-        List<ComponentKey> removedComponents = new ArrayList<>();
-        for (CompoundTag entry : compounds(tag, "removedComponents")) {
-            UUID target = uuid(entry.getString("target"));
-            UUID component = uuid(entry.getString("component"));
-            if (target != null && component != null) {
-                removedComponents.add(new ComponentKey(target, component));
-            }
-        }
-        List<AddedComponent> addedComponents = new ArrayList<>();
-        for (CompoundTag entry : compounds(tag, "addedComponents")) {
-            UUID target = uuid(entry.getString("target"));
-            if (target != null && entry.contains("component", Tag.TAG_COMPOUND)) {
-                addedComponents.add(new AddedComponent(
-                        target,
-                        uuid(entry.getString("after")),
-                        entry.getCompound("component").copy()));
-            }
-        }
-        List<AddedObject> addedObjects = new ArrayList<>();
-        for (CompoundTag entry : compounds(tag, "addedObjects")) {
-            UUID target = uuid(entry.getString("target"));
-            if (target != null && entry.contains("object", Tag.TAG_COMPOUND)) {
-                addedObjects.add(new AddedObject(
-                        target,
-                        uuid(entry.getString("after")),
-                        entry.getCompound("object").copy()));
-            }
-        }
-        return new PrefabInstanceRecord(
-                prefab, instance, modified, removedObjects, removedComponents, addedComponents, addedObjects);
+        return new PrefabInstanceRecord(prefab, instance, Changes.read(tag));
     }
 
     private static List<CompoundTag> compounds(CompoundTag tag, String key) {

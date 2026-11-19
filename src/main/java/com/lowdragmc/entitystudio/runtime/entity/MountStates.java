@@ -1,0 +1,147 @@
+package com.lowdragmc.entitystudio.runtime.entity;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.List;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.attachment.IAttachmentSerializer;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * An entity's components' saved state, by mount (doc 65 §10.19): what their {@code SAVE} fields hold, written with the
+ * same schema that replicates them ({@link ESStateSync#capture}). An attachment, so any entity wearing a prefab keeps it
+ * — a pig, a player — and not only the two of ours.
+ *
+ * <p>Each mount's state read back goes on once, on the server, the first tick its tree is there and before that tick
+ * runs it ({@code ESEntityTicker}): kept per mount, so a mount still without a tree (its prefab missing) holds back
+ * only its own, saved as it was read till then — a body never ticked, in a frozen world or a chunk loaded but not
+ * ticking, would otherwise save its prefab's defaults, or nothing. What then finds no component of its kind (the prefab
+ * re-authored since) is dropped, not tried again: again would be every tick, putting back what the game changed since.
+ *
+ * <p>State is numbered by slot, the mount's components in order. So a mount whose parts change — components or
+ * objects added or taken off for a scene — lets go of what was read for it, and a tree made for other changes of its
+ * prefab than the mount's now is not saved from.
+ */
+public final class MountStates {
+
+    static final IAttachmentSerializer<CompoundTag, MountStates> SERIALIZER = new IAttachmentSerializer<>() {
+        @Override
+        public MountStates read(IAttachmentHolder holder, CompoundTag tag, HolderLookup.Provider provider) {
+            MountStates states = new MountStates(holder);
+            states.pending = tag.copy();
+            return states;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag write(MountStates states, HolderLookup.Provider provider) {
+            CompoundTag tag = states.write();
+            return tag.isEmpty() ? null : tag;
+        }
+    };
+
+    @Nullable
+    private final Entity entity;
+
+    /** What was read, by mount id, each until that mount's tree has it. */
+    private CompoundTag pending = new CompoundTag();
+
+    MountStates(IAttachmentHolder holder) {
+        this.entity = holder instanceof Entity body ? body : null;
+    }
+
+    /**
+     * What {@code entity} read back put on the trees there are for it now. Server side, from its tick, before the trees
+     * run: built the tick before, they have run once. Public for what drives a body's trees by hand, as a test does.
+     */
+    public static void applyPending(Entity entity) {
+        MountStates states = entity.getExistingDataOrNull(ESAttachments.STATE);
+        if (states != null && !states.pending.isEmpty()) {
+            states.apply();
+        }
+    }
+
+    private void apply() {
+        ESEntityRuntime handle = entity == null ? null : ESEntityRuntime.of(entity);
+        if (handle == null) {
+            return;
+        }
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        for (String mountId : List.copyOf(pending.getAllKeys())) {
+            if (mounts == null || mounts.find(mountId) == null) {
+                pending.remove(mountId);
+                continue;
+            }
+            List<ESComponent> slots = handle.slotsOf(mountId);
+            if (slots != null) {
+                ESStateSync.restore(slots, pending.getCompound(mountId));
+                pending.remove(mountId);
+            }
+        }
+    }
+
+    /**
+     * What {@code entity}'s trees hold kept as if read, their trees about to go while the body may still be saved or
+     * copied: its level closing — a stopping server saves the entities still loaded once more after the level's trees
+     * are gone — or a player taken out to be copied onto their respawn.
+     */
+    static void holdAsTheyAre(Entity entity, ESEntityRuntime handle) {
+        MountStates states = entity.getExistingDataOrNull(ESAttachments.STATE);
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (states == null || mounts == null) {
+            return;
+        }
+        for (ESMount mount : mounts.mounts()) {
+            if (!states.pending.contains(mount.id(), Tag.TAG_COMPOUND)) {
+                CompoundTag state = captured(handle, mount);
+                if (state != null && !state.isEmpty()) {
+                    states.pending.put(mount.id(), state);
+                }
+            }
+        }
+    }
+
+    /**
+     * {@code mountId}'s parts changed on {@code entity} — components or objects added or taken off for a scene: what
+     * was read for it is numbered by slots it no longer has, and goes.
+     */
+    static void restructured(Entity entity, String mountId) {
+        MountStates states = entity.getExistingDataOrNull(ESAttachments.STATE);
+        if (states != null) {
+            states.pending.remove(mountId);
+        }
+    }
+
+    /** The components' state, by mount; for a mount whose tree does not have what was read yet, that instead. */
+    private CompoundTag write() {
+        CompoundTag saved = new CompoundTag();
+        ESMounts mounts = entity == null ? null : entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (mounts == null) {
+            return saved;
+        }
+        ESEntityRuntime handle = ESEntityRuntime.of(entity);
+        for (ESMount mount : mounts.mounts()) {
+            CompoundTag state = pending.contains(mount.id(), Tag.TAG_COMPOUND)
+                    ? pending.getCompound(mount.id()).copy()
+                    : captured(handle, mount);
+            if (state != null && !state.isEmpty()) {
+                saved.put(mount.id(), state);
+            }
+        }
+        return saved;
+    }
+
+    /**
+     * What the tree built for {@code mount} as it is now holds; null without one — none yet, or one made for other
+     * changes of its prefab, whose slots may not be this one's.
+     */
+    @Nullable
+    private static CompoundTag captured(@Nullable ESEntityRuntime handle, ESMount mount) {
+        ESMount built = handle == null ? null : handle.builtFor(mount.id());
+        List<ESComponent> slots = built == null || !built.buildsLike(mount) ? null : handle.slotsOf(mount.id());
+        return slots == null ? null : ESStateSync.capture(slots);
+    }
+}

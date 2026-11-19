@@ -12,10 +12,13 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -23,6 +26,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -105,7 +110,10 @@ public final class StudioEntityGameTest {
 
         CompoundTag saved = new CompoundTag();
         entity.saveWithoutId(saved);
-        assertTrue(helper, "something was written", saved.contains("state"));
+        assertTrue(
+                helper,
+                "something was written",
+                !ESGameTestHelpers.savedState(saved).isEmpty());
 
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
         loaded.load(saved);
@@ -114,6 +122,118 @@ public final class StudioEntityGameTest {
 
         assertEq(helper, "the float came back", 3.5f, restored.animContext().getFloat("Charge", -1f), 1e-6f);
         assertTrue(helper, "and so did the bool", restored.animContext().getBool("IsRolling", false));
+        helper.succeed();
+    }
+
+    /**
+     * Any body wearing a prefab saves its components' state, not only ours (doc 65 §10.19): a pig's was never written,
+     * and what its blueprint held was gone with every reload.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aVanillaBodysComponentStateSurvivesSaveAndLoad(GameTestHelper helper) {
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        pig.setNoAi(true);
+        ESGameTestHelpers.giveBlueprintReading(pig, "Charge").animContext().setFloat("Charge", 3.5f);
+        ESGameTestHelpers.tick(pig);
+        CompoundTag saved = pig.saveWithoutId(new CompoundTag());
+        saved.remove(Entity.UUID_TAG);
+        assertTrue(
+                helper,
+                "written, under its mount",
+                ESGameTestHelpers.savedState(saved).contains(MoverPrefabs.MOUNT));
+
+        Pig loaded = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 1));
+        loaded.setNoAi(true);
+        loaded.load(saved);
+        AnimationBlueprintComponent restored = ESGameTestHelpers.giveBlueprintReading(loaded, "Charge");
+        ESGameTestHelpers.tick(loaded);
+        assertEq(helper, "on its tree", 3.5f, restored.animContext().getFloat("Charge", -1f), 1e-6f);
+        restored.animContext().setFloat("Charge", 7f);
+        ESGameTestHelpers.tick(loaded);
+        CompoundTag again = loaded.saveWithoutId(new CompoundTag());
+        again.remove(Entity.UUID_TAG);
+
+        Pig third = helper.spawn(EntityType.PIG, new BlockPos(3, 2, 1));
+        third.setNoAi(true);
+        third.load(again);
+        AnimationBlueprintComponent last = ESGameTestHelpers.giveBlueprintReading(third, "Charge");
+        ESGameTestHelpers.tick(third);
+        assertEq(
+                helper,
+                "what the tree held is what was saved",
+                7f,
+                last.animContext().getFloat("Charge", -1f),
+                1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * A body whose trees go before it is saved or copied keeps what they held: a stopping server saves the entities
+     * still loaded once more after their level's trees are gone, and a player is copied onto their respawn after theirs
+     * are — each once wrote no state at all.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodysStateIsHeldWhenItsTreesGoFirst(GameTestHelper helper) {
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        pig.setNoAi(true);
+        ESGameTestHelpers.giveBlueprintReading(pig, "Charge").animContext().setFloat("Charge", 3.5f);
+        ESGameTestHelpers.tick(pig);
+        pig.discard();
+        assertTrue(helper, "its trees gone with it", ESEntityRuntime.of(pig) == null);
+        CompoundTag saved = pig.saveWithoutId(new CompoundTag());
+        saved.remove(Entity.UUID_TAG);
+        assertTrue(
+                helper,
+                "saved all the same, under its mount",
+                ESGameTestHelpers.savedState(saved).contains(MoverPrefabs.MOUNT));
+
+        Pig loaded = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 1));
+        loaded.setNoAi(true);
+        loaded.load(saved);
+        AnimationBlueprintComponent restored = ESGameTestHelpers.giveBlueprintReading(loaded, "Charge");
+        ESGameTestHelpers.tick(loaded);
+        assertEq(helper, "and on its tree again", 3.5f, restored.animContext().getFloat("Charge", -1f), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * What was read for a mount goes once its parts change — components or objects added or taken off for a scene: it
+     * is numbered by slots it no longer has. Values set leave it be.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMountsStateReadGoesWhenItsPartsChange(GameTestHelper helper) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        ESGameTestHelpers.giveBlueprintReading(entity, "Charge").animContext().setFloat("Charge", 3.5f);
+        ESGameTestHelpers.tick(entity);
+        CompoundTag saved = entity.saveWithoutId(new CompoundTag());
+        saved.remove(Entity.UUID_TAG);
+
+        StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
+        loaded.load(saved);
+        ESMount mount = IESEntity.of(loaded).esMount(MoverPrefabs.MOUNT);
+        CompoundTag before = new CompoundTag();
+        before.putFloat("speed", 1f);
+        CompoundTag after = new CompoundTag();
+        after.putFloat("speed", 2f);
+        IESEntity.of(loaded)
+                .updateESMount(mount.withOverrides(MountOverrides.NONE.taking(
+                        UUID.randomUUID(), UUID.randomUUID(), before, after, List.of(List.of("speed")))));
+        assertTrue(
+                helper,
+                "a value set: what was read kept",
+                ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag()))
+                        .contains(MoverPrefabs.MOUNT));
+        IESEntity.of(loaded)
+                .updateESMount(mount.withOverrides(
+                        MountOverrides.NONE.removingComponent(UUID.randomUUID(), UUID.randomUUID())));
+        assertTrue(
+                helper,
+                "a component taken off: what was read gone",
+                !ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag()))
+                        .contains(MoverPrefabs.MOUNT));
         helper.succeed();
     }
 
@@ -130,7 +250,7 @@ public final class StudioEntityGameTest {
         ESGameTestHelpers.tick(entity);
         CompoundTag saved = entity.saveWithoutId(new CompoundTag());
         saved.remove(Entity.UUID_TAG);
-        CompoundTag state = saved.getCompound("state");
+        CompoundTag state = ESGameTestHelpers.savedState(saved);
         assertTrue(helper, "something was written, under its mount", state.contains(MoverPrefabs.MOUNT));
 
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
@@ -139,7 +259,7 @@ public final class StudioEntityGameTest {
                 helper,
                 "saved before a tick: as read",
                 state,
-                loaded.saveWithoutId(new CompoundTag()).get("state"));
+                ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag())));
         AnimationBlueprintComponent restored = ESGameTestHelpers.giveBlueprintReading(loaded, "Charge");
         assertEq(
                 helper,
@@ -151,7 +271,7 @@ public final class StudioEntityGameTest {
                 helper,
                 "saved now: still as read, not the tree's defaults",
                 state,
-                loaded.saveWithoutId(new CompoundTag()).get("state"));
+                ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag())));
 
         ESGameTestHelpers.tick(loaded);
         assertEq(helper, "on its tree", 3.5f, restored.animContext().getFloat("Charge", -1f), 1e-6f);
@@ -187,7 +307,7 @@ public final class StudioEntityGameTest {
         saved.remove(Entity.UUID_TAG);
         CompoundTag stranger = new CompoundTag();
         stranger.putString("t", "no_such_component");
-        saved.getCompound("state").getCompound(MoverPrefabs.MOUNT).put("7", stranger);
+        ESGameTestHelpers.savedState(saved).getCompound(MoverPrefabs.MOUNT).put("7", stranger);
 
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
         loaded.load(saved);
@@ -204,7 +324,7 @@ public final class StudioEntityGameTest {
                 9f,
                 restored.animContext().getFloat("Charge", -1f),
                 1e-6f);
-        CompoundTag again = loaded.saveWithoutId(new CompoundTag()).getCompound("state");
+        CompoundTag again = ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag()));
         assertTrue(
                 helper,
                 "what fit nothing is not saved again",
@@ -229,7 +349,7 @@ public final class StudioEntityGameTest {
         slot.putString("t", AnimationBlueprintComponent.TYPE);
         slot.putFloat("speed", 2f);
         missingsOwn.put("0", slot);
-        saved.getCompound("state").put("wings", missingsOwn);
+        ESGameTestHelpers.savedState(saved).put("wings", missingsOwn);
 
         StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
         loaded.load(saved);
@@ -244,7 +364,8 @@ public final class StudioEntityGameTest {
                 helper,
                 "the missing one's saved as read",
                 missingsOwn,
-                loaded.saveWithoutId(new CompoundTag()).getCompound("state").get("wings"));
+                ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag()))
+                        .get("wings"));
         helper.succeed();
     }
 

@@ -607,6 +607,14 @@ public final class SceneEditing {
         }
     }
 
+    /** This tick's step of {@code level}'s History called {@code key} of {@code arg}, whatever it changes. */
+    public static void label(ServerLevel level, String key, String arg) {
+        Editing editing = LEVELS.get(level.dimension());
+        if (editing != null) {
+            editing.history.label(key, arg);
+        }
+    }
+
     public static boolean isEditLevel(Level level) {
         return LEVELS.containsKey(level.dimension());
     }

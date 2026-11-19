@@ -196,15 +196,21 @@ public final class EntityData {
     }
 
     /**
-     * What {@code entityId}'s mount {@code mountId} changes of its prefab's values, set to {@code overrides} — a prefab
-     * in a scene given settings of its own from the Inspector (doc 65 §10.18). In the edit level of the scene the player
-     * edits alone, as a step of its History: a running world's trees are played, not authored. Sent to the clients that
-     * see it as any change of a mount is; the one that asked has its tree as they say already.
+     * What {@code entityId}'s mount {@code mountId} changes of its prefab, set to {@code overrides} — a prefab in a
+     * scene given values, components and objects of its own (doc 65 §10.18, §10.19). In the edit level of the scene the
+     * player edits alone, as a step of its History: a running world's trees are played, not authored. Sent to the
+     * clients that see it as any change of a mount is; the one that asked has its tree as they say already.
      *
+     * @param stepKey what the step is called in the History, of {@code stepArg}; null to call it by the body's name
      * @return empty when done; why not otherwise, the body left as it was
      */
     public static Optional<Component> setOverrides(
-            ServerPlayer player, int entityId, String mountId, MountOverrides overrides) {
+            ServerPlayer player,
+            int entityId,
+            String mountId,
+            MountOverrides overrides,
+            @Nullable String stepKey,
+            String stepArg) {
         SandboxLevel level = SimulationNetwork.mayUse(player) ? SceneEditing.editLevel(player) : null;
         if (level == null) {
             return Optional.of(Component.translatable("es.scene.overrides.not_editing"));
@@ -224,6 +230,9 @@ public final class EntityData {
         // the revision too, said back to the client that set it ({@link MountOverrides#revision})
         if (!mount.overrides().equals(overrides) || mount.overrides().revision() != overrides.revision()) {
             SceneEditing.entityChanging(level, entityId);
+            if (stepKey != null && !mount.overrides().equals(overrides)) {
+                SceneEditing.label(level, stepKey, stepArg);
+            }
             IESEntity.of(entity).updateESMount(mount.withOverrides(overrides));
         }
         return Optional.empty();

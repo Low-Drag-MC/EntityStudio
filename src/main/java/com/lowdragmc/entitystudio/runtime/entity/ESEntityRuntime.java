@@ -570,7 +570,7 @@ public final class ESEntityRuntime {
 
     /**
      * One mount's components that replicate or save state, in slot order — what its part of the entity's save is
-     * numbered by ({@code StudioBody}); null while it has no tree.
+     * numbered by ({@link MountStates}); null while it has no tree.
      */
     @Nullable
     public List<ESComponent> slotsOf(String mountId) {
@@ -654,6 +654,10 @@ public final class ESEntityRuntime {
             instances.put(mount.id(), built);
             instancesChanged();
             treesChanged = true;
+            if (!entity.level().isClientSide()) {
+                // from now on the body saves what its trees hold, whatever kind of entity it is
+                entity.getData(ESAttachments.STATE);
+            }
         }
 
         // said outright, because a shape counter cannot see it: structureEpoch counts mutations of one tree, and two
@@ -781,6 +785,10 @@ public final class ESEntityRuntime {
 
     /** Everything this entity was carrying, dropped — despawn, or the level going away. */
     void releaseAll() {
+        if (!entity.level().isClientSide()) {
+            // the body may still be saved, or copied onto a respawn, once its trees are gone
+            MountStates.holdAsTheyAre(entity, this);
+        }
         for (String id : instances.keySet().toArray(EMPTY_IDS)) {
             release(id);
         }

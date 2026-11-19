@@ -2,20 +2,24 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.gui.editor.prefab.AddComponentLibrary;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.NbtPatch;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -37,7 +41,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Except in a scene's edit level, on this client's copy of a prefab it carries: there a value set is the scene's,
  * what the prefab's mount changes of it ({@link MountAuthoring}, doc 65 §10.18) — marked on its row, revertible, a step
- * of the scene's History.
+ * of the scene's History — and so are components added and taken off, and the list of all it changes (§10.19).
  */
 public final class RuntimeObjectInspector implements IConfigurable {
 
@@ -186,7 +190,11 @@ public final class RuntimeObjectInspector implements IConfigurable {
                 new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
         enabledRow.setId("es_runtime_enabled");
         visibleRow.setId("es_runtime_visible");
-        father.addConfigurators(whereRow, enabledRow, visibleRow);
+        father.addConfigurators(whereRow);
+        if (authoring) {
+            father.addConfigurators(prefabHeader());
+        }
+        father.addConfigurators(enabledRow, visibleRow);
         int before = father.getConfigurators().size();
         object.transform().buildConfigurator(father);
         List<Configurator> transformRows = List.copyOf(father.getConfigurators()
@@ -231,6 +239,8 @@ public final class RuntimeObjectInspector implements IConfigurable {
             ownRows.forEach(own -> own.setWriteExecutor(ServerSide.writes(null)));
         }
         if (authoring) {
+            addRemovedComponentRows(father);
+            father.addConfigurators(addComponentRow());
             // the hook the Inspector's own History takes a change by
             father.addEventListener(Configurator.CHANGE_EVENT, e -> {
                 Part part = e.target instanceof Configurator changed ? partOf(changed) : null;
@@ -238,9 +248,80 @@ public final class RuntimeObjectInspector implements IConfigurable {
                     authored(part.component(), father);
                 }
             });
+            // a value comes to rest as its field is left or the pointer let go: said at once, not a tick on — an Undo
+            // clicked straight after it is then undone after it
+            father.addEventListener(UIEvents.FOCUS_OUT, e -> MountAuthoring.sendAll());
+            father.addEventListener(UIEvents.MOUSE_UP, e -> MountAuthoring.sendAll());
             father.addEventListener(UIEvents.TICK, e -> markOverrides());
-            father.addMenuContributor(this::revertMenu);
+            father.addMenuContributor(this::authoringMenu);
         }
+    }
+
+    /** The prefab the object is of, and the list of what the scene changes of it. */
+    private Configurator prefabHeader() {
+        var header = new Configurator();
+        var tree = object.tree();
+        header.setLabel(Component.translatable(
+                "es.prefab.header",
+                tree == null || tree.prefabRef() == null ? "?" : PrefabLoader.displayName(tree.prefabRef())));
+        var list = new Button().setText("es.prefab.header.overrides");
+        list.setId("es_scene_overrides_open");
+        list.setOnClick(e -> {
+            var ui = list.getModularUI();
+            if (ui != null) {
+                SceneOverridesPanel.show(ui, object);
+            }
+        });
+        header.addInlineChildren(list);
+        header.setTips(Component.translatable("es.scene.overrides.header.tips"));
+        return header;
+    }
+
+    /** Unity's greyed "(Removed)" row per component of the prefab's taken off here, with Revert. */
+    private void addRemovedComponentRows(ConfiguratorGroup father) {
+        MountOverrides overrides = MountAuthoring.overridesOf(object);
+        var tree = object.tree();
+        ESObject source =
+                tree == null || tree.template() == null ? null : tree.template().findByUuid(object.uuid());
+        if (overrides == null || source == null) {
+            return;
+        }
+        for (var removed : overrides.removedComponents()) {
+            ESComponent was = removed.target().equals(object.uuid()) ? source.componentById(removed.component()) : null;
+            if (was == null) {
+                continue;
+            }
+            var row = new Configurator();
+            row.setLabel(Component.translatable(
+                    "es.prefab.removed_component",
+                    Component.translatable(was.componentType().displayName())));
+            row.label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+            var revert = new Button().setText("es.prefab.revert");
+            revert.setId("es_scene_restore_" + was.type());
+            UUID id = removed.component();
+            revert.setOnClick(
+                    e -> MountAuthoring.restoreComponent(object, object.uuid(), id, why -> tell(revert, why)));
+            row.addInlineChildren(revert);
+            father.addConfigurators(row);
+        }
+    }
+
+    /** The trailing "Add Component" row: the prefab Inspector's searchable library, its pick the scene's. */
+    private Configurator addComponentRow() {
+        var button = new Button();
+        button.setText("es.inspector.add_component");
+        button.setId("es_scene_add_component");
+        button.setOnClick(e -> AddComponentLibrary.show(
+                object,
+                button,
+                e.x,
+                e.y,
+                pick -> MountAuthoring.addComponent(object, pick.type(), pick.factory(), why -> tell(button, why))));
+        button.layout(layout -> {
+            layout.widthPercent(100);
+            layout.height(14);
+        });
+        return new Configurator().addInlineChild(button);
     }
 
     /**
@@ -265,7 +346,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
             touched.add(change.path());
         }
         if (!touched.isEmpty()) {
-            MountAuthoring.changed(object, component, touched, why -> tell(near, why));
+            MountAuthoring.changed(object, component, touched, near.getModularUI(), why -> tell(near, why));
         }
     }
 
@@ -293,25 +374,47 @@ public final class RuntimeObjectInspector implements IConfigurable {
         return null;
     }
 
+    /** A changed value's row marked, and the bar of a component the scene added. */
     private void markOverrides() {
         MountOverrides overrides = MountAuthoring.overridesOf(object);
-        parts.forEach((row, part) -> row.setOverridden(overrides != null
-                && overrides.isOverridden(
-                        object.uuid(),
-                        part.component() == null ? null : part.component().id(),
-                        part.path())));
+        parts.forEach((row, part) -> {
+            ESComponent component = part.component();
+            boolean added = overrides != null
+                    && component != null
+                    && part.path().isEmpty()
+                    && overrides.isAddedComponent(object.uuid(), component.id());
+            row.setOverridden(added
+                    || overrides != null
+                            && overrides.isOverridden(
+                                    object.uuid(), component == null ? null : component.id(), part.path()));
+        });
     }
 
-    private void revertMenu(Configurator clicked, TreeBuilder.Menu menu) {
+    /** Revert on a changed value's row; on a component's bar, Remove Component too. */
+    private void authoringMenu(Configurator clicked, TreeBuilder.Menu menu) {
         Part part = partOf(clicked);
-        if (part == null || !MountAuthoring.isOverridden(object, part.component(), part.path())) {
+        if (part == null) {
+            return;
+        }
+        ESComponent component = part.component();
+        boolean overridden = MountAuthoring.isOverridden(object, component, part.path());
+        boolean bar = component != null && clicked == groups.get(component);
+        if (!overridden && !bar) {
             return;
         }
         menu.crossLine();
-        menu.leaf(
-                Icons.REPLAY,
-                Component.translatable("es.prefab.revert"),
-                () -> MountAuthoring.revert(object, part.component(), part.path(), why -> tell(clicked, why)));
+        if (overridden) {
+            menu.leaf(
+                    Icons.REPLAY,
+                    Component.translatable("es.prefab.revert"),
+                    () -> MountAuthoring.revert(object, component, part.path(), why -> tell(clicked, why)));
+        }
+        if (bar) {
+            menu.leaf(
+                    Icons.REMOVE,
+                    Component.translatable("es.inspector.remove_component"),
+                    () -> MountAuthoring.removeComponent(object, component, why -> tell(clicked, why)));
+        }
     }
 
     private static void tell(UIElement near, Component why) {

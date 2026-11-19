@@ -4,8 +4,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -1177,7 +1180,7 @@ public final class SceneGameTest {
         CompoundTag saved = source.saveWithoutId(new CompoundTag());
         saved.remove(Entity.UUID_TAG);
         source.discard();
-        Tag state = saved.get("state");
+        Tag state = ESGameTestHelpers.savedState(saved);
 
         ServerPlayer player = player(helper);
         SandboxLevel edit = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
@@ -1198,7 +1201,7 @@ public final class SceneGameTest {
                 .thenExecute(() -> {
                     assertTrue(helper, "no tree here to hold its state", ESEntityRuntime.of(made) == null);
                     CompoundTag read = EntityData.read(made);
-                    assertEq(helper, "read as it was put there", state, read.get("state"));
+                    assertEq(helper, "read as it was put there", state, ESGameTestHelpers.savedState(read));
                     CompoundTag changed = read.copy();
                     blueprintSlot(changed).putFloat("speed", 2.5f);
                     op(player);
@@ -1226,7 +1229,7 @@ public final class SceneGameTest {
                             helper,
                             "made again as it was",
                             state,
-                            EntityData.read(edit.getEntity(id)).get("state"));
+                            ESGameTestHelpers.savedState(EntityData.read(edit.getEntity(id))));
                     assertTrue(helper, "redone", SceneEditing.redo(player, 2));
                     assertEq(
                             helper,
@@ -1234,6 +1237,94 @@ public final class SceneGameTest {
                             2.5f,
                             blueprintSlot(EntityData.read(edit.getEntity(id))).getFloat("speed"),
                             1e-6f);
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * A component added to a prefab in the scene and one of its own taken off (doc 65 §10.19): a step, named as the
+     * Runtime pane and the Inspector name it, that undoes and redoes; what a save of the scene reads; the server's tree
+     * of it as it says, once the level runs.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void partsGivenAPrefabInTheSceneAreAStep(GameTestHelper helper) {
+        ESObject template = MountOverridesGameTest.installLamp();
+        ControllerComponent controller = template.getComponent(ControllerComponent.class);
+        WalkForwardComponent walk = template.getComponent(WalkForwardComponent.class);
+        WalkForwardComponent second = new WalkForwardComponent();
+        second.setSpeed(4f);
+        MountOverrides changed = MountOverrides.NONE
+                .removingComponent(template.uuid(), controller.id())
+                .addingComponent(template.uuid(), walk.id(), ESObject.writeComponent(second))
+                .after(MountOverrides.NONE);
+        String mount = MountOverridesGameTest.MOUNT;
+        ServerPlayer player = player(helper);
+        SandboxLevel edit = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = edit.dimension();
+        StudioEntity made = ESEntities.STUDIO_ENTITY.get().create(edit);
+        IESEntity.of(made).addESMount(new ESMount(mount, MountOverridesGameTest.LAMP, ESMountFlags.REPLACE));
+        made.moveTo(1.5, SceneBackground.FLAT_SURFACE_Y + 1, 1.5, 0f, 0f);
+        UUID id = made.getUUID();
+        helper.startSequence()
+                .thenExecute(() -> edit.addFreshEntity(made))
+                .thenIdle(1)
+                .thenWaitUntil(() -> assertTrue(helper, "its chunk shown", edit.getEntity(id) != null))
+                .thenExecute(() -> {
+                    op(player);
+                    Optional<Component> refused = EntityData.setOverrides(
+                            player,
+                            made.getId(),
+                            mount,
+                            changed,
+                            "es.scene.history.add_component",
+                            WalkForwardComponent.TYPE);
+                    deop(player);
+                    assertTrue(helper, "made", refused.isEmpty());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(helper, "a step", 2, SceneEditing.revision(player));
+                    StudioEntity read = ESEntities.STUDIO_ENTITY.get().create(edit);
+                    read.load(savedObject(player, id));
+                    assertEq(
+                            helper,
+                            "a save has it",
+                            changed,
+                            IESEntity.of(read).esMount(mount).overrides());
+                    assertTrue(helper, "undone", SceneEditing.undo(player, 2));
+                    assertTrue(
+                            helper,
+                            "made again changing nothing",
+                            IESEntity.of(edit.getEntity(id))
+                                    .esMount(mount)
+                                    .overrides()
+                                    .isEmpty());
+                    assertTrue(helper, "redone", SceneEditing.redo(player, 2));
+                    Entity again = edit.getEntity(id);
+                    assertEq(
+                            helper,
+                            "and again changing it",
+                            changed,
+                            IESEntity.of(again).esMount(mount).overrides());
+                    // a running level builds its tree as the mount says
+                    ESLevelRuntime.tick(again);
+                    ESObject root = ESEntityRuntime.instance(again, mount).root();
+                    assertTrue(
+                            helper, "its controller taken off", root.getComponent(ControllerComponent.class) == null);
+                    assertEq(
+                            helper,
+                            "a walk added",
+                            2,
+                            MountOverridesGameTest.walksOn(root).size());
                 })
                 .thenExecute(() -> leave(helper, player))
                 .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
@@ -1270,12 +1361,14 @@ public final class SceneGameTest {
                 .thenWaitUntil(() -> assertTrue(helper, "its chunk shown", edit.getEntity(id) != null))
                 .thenExecute(() -> {
                     assertEq(helper, "putting it down a step", 1, SceneEditing.revision(player));
-                    boolean refusedToAnyone = EntityData.setOverrides(player, made.getId(), mount, walking)
+                    boolean refusedToAnyone = EntityData.setOverrides(player, made.getId(), mount, walking, null, "")
                             .isPresent();
                     op(player);
-                    boolean refusedWithNoMount = EntityData.setOverrides(player, made.getId(), "wings", walking)
+                    boolean refusedWithNoMount = EntityData.setOverrides(
+                                    player, made.getId(), "wings", walking, null, "")
                             .isPresent();
-                    Optional<Component> refused = EntityData.setOverrides(player, made.getId(), mount, walking);
+                    Optional<Component> refused =
+                            EntityData.setOverrides(player, made.getId(), mount, walking, null, "");
                     deop(player);
                     assertTrue(helper, "refused to one who may not edit scenes", refusedToAnyone);
                     assertTrue(helper, "refused for a mount it does not wear", refusedWithNoMount);
@@ -1319,7 +1412,9 @@ public final class SceneGameTest {
 
     /** The saved state of the blueprint {@code ESGameTestHelpers.giveBlueprintReading} puts on a body. */
     private static CompoundTag blueprintSlot(CompoundTag save) {
-        return save.getCompound("state").getCompound(MoverPrefabs.MOUNT).getCompound("0");
+        return ESGameTestHelpers.savedState(save)
+                .getCompound(MoverPrefabs.MOUNT)
+                .getCompound("0");
     }
 
     /** {@code id}'s object as a save of the scene reads it now. */
