@@ -74,18 +74,29 @@ public final class RuntimeEntityInspector implements IConfigurable {
         return copy;
     }
 
+    /**
+     * The body now. This client's copy is followed by its id rather than held: the server sends it afresh — once its
+     * data is changed (doc 65 §10.16), or as it comes back into view — the same body, a copy made again.
+     */
     public Entity entity() {
+        if (copy == RuntimeCopy.CLIENT) {
+            Entity now = row.resolveEntity();
+            if (now != null && now.getUUID().equals(entity.getUUID())) {
+                return now;
+            }
+        }
         return entity;
     }
 
     /** Still the body: a dying one is, till it is taken out of its level. */
     public boolean isCurrent() {
-        return !entity.isRemoved() && (copy == RuntimeCopy.SERVER || row.resolveEntity() == entity);
+        Entity now = entity();
+        return !now.isRemoved() && (copy == RuntimeCopy.SERVER || row.resolveEntity() == now);
     }
 
     @Override
     public String getConfigurableName() {
-        return DebugNames.entity(entity);
+        return DebugNames.entity(entity());
     }
 
     @Override
@@ -94,23 +105,23 @@ public final class RuntimeEntityInspector implements IConfigurable {
                 ? "es.simulation.inspector.server_copy"
                 : "es.simulation.inspector.client_copy";
         var whereRow = new Configurator();
-        whereRow.setLabel(Component.translatable(key, DebugNames.entity(entity) + "  #" + entity.getId()));
+        whereRow.setLabel(Component.translatable(key, DebugNames.entity(entity()) + "  #" + entity.getId()));
         whereRow.inlineContainer.setDisplay(false);
         whereRow.setTips(Component.translatable("es.simulation.inspector.entity.tips"));
         whereRow.setId("es_runtime_entity_where");
         father.addConfigurators(
                 whereRow,
-                number("x", entity::getX, x -> move(x, entity.getY(), entity.getZ(), yaw(), pitch())),
-                number("y", entity::getY, y -> move(entity.getX(), y, entity.getZ(), yaw(), pitch())),
-                number("z", entity::getZ, z -> move(entity.getX(), entity.getY(), z, yaw(), pitch())),
+                number("x", () -> entity().getX(), x -> move(x, entity().getY(), entity().getZ(), yaw(), pitch())),
+                number("y", () -> entity().getY(), y -> move(entity().getX(), y, entity().getZ(), yaw(), pitch())),
+                number("z", () -> entity().getZ(), z -> move(entity().getX(), entity().getY(), z, yaw(), pitch())),
                 number(
                         "yaw",
                         this::yaw,
-                        yaw -> move(entity.getX(), entity.getY(), entity.getZ(), (float) yaw, pitch())),
+                        yaw -> move(entity().getX(), entity().getY(), entity().getZ(), (float) yaw, pitch())),
                 number(
                                 "pitch",
                                 this::pitch,
-                                pitch -> move(entity.getX(), entity.getY(), entity.getZ(), yaw(), (float) pitch))
+                                pitch -> move(entity().getX(), entity().getY(), entity().getZ(), yaw(), (float) pitch))
                         .setRange(-90, 90));
         // a player's is not changed, as /data does not change it
         if (!(entity instanceof Player) && ClientSimulation.editsWorld()) {
@@ -220,25 +231,9 @@ public final class RuntimeEntityInspector implements IConfigurable {
                 tell(refused.get());
                 return;
             }
-            editHereIfFrozen(edits, EntityData.moves(was, sent) ? EntityData.place(sent) : null);
             data = sent;
             readData();
         });
-    }
-
-    /**
-     * This client's copy given the same edits, while it is frozen ({@link EntityData#editCopy}); put where they put the
-     * body as the gizmo puts it, too, by its mover when one drives it, and with nothing left to ease it back.
-     */
-    private void editHereIfFrozen(List<EntityData.Edit> edits, @Nullable EntityData.Place moved) {
-        Entity here = copy == RuntimeCopy.CLIENT ? entity : row.resolveEntity();
-        if (here == null || !here.level().tickRateManager().isEntityFrozen(here)) {
-            return;
-        }
-        EntityData.editCopy(here, edits);
-        if (moved != null) {
-            Simulations.moveTo(here, moved.at(), moved.yaw(), moved.pitch());
-        }
     }
 
     private void revertDraft() {
@@ -281,11 +276,11 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     private float yaw() {
-        return Simulations.yawOf(entity);
+        return Simulations.yawOf(entity());
     }
 
     private float pitch() {
-        return Simulations.pitchOf(entity);
+        return Simulations.pitchOf(entity());
     }
 
     private static NumberConfigurator number(String name, Supplier<Number> read, DoubleConsumer write) {
@@ -299,7 +294,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
     private void move(double x, double y, double z, float yaw, float pitch) {
         Vec3 at = new Vec3(x, y, z);
         ServerSide.moveBody(entity.getId(), at, yaw, pitch);
-        Entity here = copy == RuntimeCopy.CLIENT ? entity : row.resolveEntity();
+        Entity here = copy == RuntimeCopy.CLIENT ? entity() : row.resolveEntity();
         if (here != null && (copy == RuntimeCopy.CLIENT || ClientSimulation.drivesItself(here))) {
             Simulations.moveTo(here, at, yaw, pitch);
         }

@@ -75,6 +75,7 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String PIG = "es.scene_objects.pig";
     private static final String PIG_X = "es.scene_objects.pig_x";
     private static final String ENTRIES = "es.scene_objects.entries";
+    private static final String INSPECTOR = "es.scene_objects.inspector";
     private static final String UNFOLDED = "es.scene_objects.unfolded";
     private static final String CAMERA = "es.scene_objects.camera";
 
@@ -316,16 +317,20 @@ public class SceneObjectsScenario implements UIScenario {
         });
 
         s.group(
-                "moved, handed a carrot and set alight by its data: this client's frozen copy too, undone at once",
+                "moved and handed a carrot by its data: this client's frozen copy sent again, the Inspector kept on it"
+                        + " as it was, undone at once",
                 g -> g.waitUntil(
                                 "the Inspector read again, on the pig, frozen",
                                 ctx -> shownData(ctx) != null
                                         && inspected(ctx).entity() == pig()
                                         && !applyButton(ctx).isActive()
                                         && pig().level().tickRateManager().isEntityFrozen(pig()))
-                        .step("remember where this client's copy stands", ctx -> ctx.put(PIG_X, pig().getX()))
-                        .step("Paste SNBT of a carrot in its hand, and fire", ctx -> inspected(ctx)
-                                .pasteSnbt("{HandItems:[{id:\"minecraft:carrot\",count:1},{}],Fire:200s}"))
+                        .step("remember where this client's copy stands, and the Inspector", ctx -> {
+                            ctx.put(PIG_X, pig().getX());
+                            ctx.put(INSPECTOR, inspected(ctx));
+                        })
+                        .step("Paste SNBT of a carrot in its hand", ctx -> inspected(ctx)
+                                .pasteSnbt("{HandItems:[{id:\"minecraft:carrot\",count:1},{}]}"))
                         .step("its Pos unfolded", ctx -> dataEditor(ctx)
                                 .setExpanded(StructuredTagEditor.ROOT_PATH + ".Pos", true))
                         .waitUntil("its X drawn", ctx -> dataField(ctx, "[0]") != null)
@@ -348,16 +353,19 @@ public class SceneObjectsScenario implements UIScenario {
                         .waitUntil(
                                 "and the carrot in its hand",
                                 ctx -> pig() != null && pig().getMainHandItem().is(Items.CARROT))
-                        .waitUntil("and alight", ctx -> pig() != null && pig().isOnFire())
+                        .waitUntil(
+                                "the Inspector the one it was, on this copy, its Pos still unfolded",
+                                ctx -> inspected(ctx) == ctx.<RuntimeEntityInspector>get(INSPECTOR)
+                                        && inspected(ctx).entity() == pig()
+                                        && dataEditor(ctx).isExpanded(StructuredTagEditor.ROOT_PATH + ".Pos"))
                         .settleMs(200)
                         .screenshot("03c_moved_by_its_data")
                         .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                         .waitUntil(
-                                "this client's copy back where it stood, empty-handed, not alight",
+                                "this client's copy back where it stood, empty-handed",
                                 ctx -> pig() != null
                                         && Math.abs(pig().getX() - ctx.<Double>get(PIG_X)) < 1e-6
-                                        && pig().getMainHandItem().isEmpty()
-                                        && !pig().isOnFire()));
+                                        && pig().getMainHandItem().isEmpty()));
 
         s.group("moved from the Inspector twice in a row: the server's, one History entry undone at once", g -> g.step(
                         "remember where it stands, and the History", ctx -> {

@@ -4,24 +4,19 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.commands.data.EntityDataAccessor;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.attachment.AttachmentHolder;
-import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -146,9 +141,8 @@ public final class EntityData {
      * {@code edits} made to the body in the sandbox the editor changes, as {@code /data} makes them — its UUID kept, a
      * player's refused — in a scene's edit level a step of its History. Where it is and which way it faces are moved as
      * the Game view's gizmo moves it: within reach, and by the mover that drives it (which would put it back otherwise);
-     * and they, and its motion, cannot be taken out — {@code load} reads one gone as the world's origin. What it reads
-     * into the attachments is sent on to the clients, as an attachment's own setter would. A frozen body's client copy
-     * is given the same edits by the editor ({@link #editCopy}).
+     * and they, and its motion, cannot be taken out — {@code load} reads one gone as the world's origin. Then sent again
+     * to the clients that see it ({@link #sendAgain}).
      *
      * @return empty when done; why not otherwise, the body left as it was
      */
@@ -183,7 +177,7 @@ public final class EntityData {
             if (moved) {
                 Simulations.moveTo(entity, place.at(), place.yaw(), place.pitch());
             }
-            syncAttachments(entity, before, after);
+            sendAgain(sandbox, entity);
             return Optional.empty();
         } catch (CommandSyntaxException | RuntimeException e) {
             EntityStudio.LOGGER.warn("[es] an entity would not take the data the Inspector gave it", e);
@@ -199,37 +193,14 @@ public final class EntityData {
     }
 
     /**
-     * {@code edits} made to a client's copy of the body too, once the server has made them to its own. A frozen copy, a
-     * scene's edit level's, takes in nothing the server sends on its ticks — what the body now wears, where it eases to,
-     * that it burns — and would go on showing it as it was. Attachments are left out: the server sends those it syncs
-     * ({@link #edit}). A copy that will not read its data (another mod's body, read only as a server reads it) keeps
-     * what it had.
+     * {@code entity} sent again to the clients that see it, as it is when it comes into their view (doc 65 §10.16): the
+     * client's copy made afresh from what the server sends then, which is all it is ever made of — for any body of any
+     * mod, every part a client is sent. Its ticks send only some of what {@code load} changed (no attachment it read,
+     * nothing sent only as it comes into view), and frozen they send nothing: a client's copy does not tick to where it
+     * was sent either.
      */
-    public static void editCopy(Entity copy, List<Edit> edits) {
-        EntityDataAccessor accessor = new EntityDataAccessor(copy);
-        try {
-            CompoundTag data = accessor.getData();
-            apply(data, edits);
-            data.remove(AttachmentHolder.ATTACHMENTS_NBT_KEY);
-            accessor.setData(data);
-        } catch (CommandSyntaxException | RuntimeException e) {
-            EntityStudio.LOGGER.warn("[es] a client's copy would not take the data its server took", e);
-        }
-    }
-
-    /** Each attachment whose save changed sent to the clients watching: {@code load} sets them without. */
-    private static void syncAttachments(Entity entity, CompoundTag before, CompoundTag after) {
-        CompoundTag was = before.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY);
-        CompoundTag now = after.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY);
-        Set<String> keys = new HashSet<>(was.getAllKeys());
-        keys.addAll(now.getAllKeys());
-        for (String key : keys) {
-            ResourceLocation id = ResourceLocation.tryParse(key);
-            AttachmentType<?> type = id == null ? null : NeoForgeRegistries.ATTACHMENT_TYPES.get(id);
-            // one not synced is not sent
-            if (type != null && !Objects.equals(was.get(key), now.get(key))) {
-                entity.syncData(type);
-            }
-        }
+    private static void sendAgain(ServerLevel level, Entity entity) {
+        level.getChunkSource().removeEntity(entity);
+        level.getChunkSource().addEntity(entity);
     }
 }
