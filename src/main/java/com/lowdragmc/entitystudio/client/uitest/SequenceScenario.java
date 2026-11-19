@@ -404,6 +404,7 @@ public class SequenceScenario implements UIScenario {
                         .isNothing());
 
         effects(s);
+        throughAnObjectWithNoCamera(s);
         throughPhoton(s);
         fromAScript(s);
 
@@ -500,6 +501,50 @@ public class SequenceScenario implements UIScenario {
         EsUiTest.esCommand(s, "sequence seek 2.5");
         held(s, 2.5f);
         s.timeoutMs(10_000).waitUntil("and back in, there again", SequenceScenario::stretchShown);
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
+    }
+
+    /**
+     * A shot through an object that has no camera on it — a light, here — looks from where the object stands, the way
+     * it faces. The way is said from the keys, by Minecraft's own yaw, and not read back from the object: a half turn
+     * out is the easy mistake (an object's −Z is its front, a body's +Z is).
+     */
+    private static void throughAnObjectWithNoCamera(ScenarioBuilder s) {
+        s.server("play a shot through a light, turned a quarter from the way the sequence is laid out", sc -> {
+            Sequence sequence = Sequence.builder()
+                    .duration(4f)
+                    .light(
+                            LAMP,
+                            lamp -> lamp.transform(
+                                    keys -> keys.at(0f, 0f, 1.5f, 3f).facing(0f, 90f, 0f)))
+                    .cameraCut(shots -> shots.shot(LAMP, 0f, 4f))
+                    .build();
+            Sequences.play(sc.player().serverLevel(), sequence)
+                    .origin(sc.player())
+                    .viewers(sc.player())
+                    .paused()
+                    .start();
+        });
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "this client is told of it, and looks through the shot",
+                        ctx -> playing(ctx) != null && SequenceEye.isHeld() && throughMarker(ctx))
+                .settleMs(300);
+        s.group("a shot through an object with no camera on it", g -> g.check(
+                        "⭐ looks from where the object stands, not from the level's zero", ctx -> {
+                            Vec3 stands = playing(ctx).origin().toLevel(0f, 1.5f, 3f);
+                            Vec3 at = ctx.mc().gameRenderer.getMainCamera().getPosition();
+                            ctx.log("camera at " + at + ", the light at " + stands);
+                            return at.distanceTo(stands) < 0.01;
+                        })
+                .check("⭐ the way it faces: a quarter round, where the light shines", ctx -> {
+                    Vec3 faces =
+                            Vec3.directionFromRotation(0f, playing(ctx).origin().yaw() + 90f);
+                    Vec3 looks = new Vec3(ctx.mc().gameRenderer.getMainCamera().getLookVector());
+                    ctx.log("looking " + looks + ", the light faces " + faces);
+                    return looks.dot(faces) > 0.999;
+                }));
         EsUiTest.esCommand(s, "sequence stop");
         s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
     }
