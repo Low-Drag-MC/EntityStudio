@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
@@ -62,5 +63,11 @@ public class EsAbilityGraph extends EsScriptGraph {
         return super.getLibrarySupportNodes().stream()
                 .filter(node -> !ScriptHostedEntry.class.isAssignableFrom(node))
                 .toList();
+    }
+
+    /** Plain: an ability's variables are its run's, and nothing replicates them. */
+    @Override
+    protected Class<? extends VariableDeclarationModel> variableDeclarationType() {
+        return VariableDeclarationModel.class;
     }
 }

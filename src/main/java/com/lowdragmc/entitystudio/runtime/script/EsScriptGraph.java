@@ -215,9 +215,13 @@ public class EsScriptGraph extends BlueprintGraph implements EnumTypes.Source {
      * What a variable declared in a graph of this kind is — LDLib2's, or a subclass that says more about it (a state tree
      * node graph's says what the variable is to the tree). Read back as the same class ({@code GraphModel}
      * {@code newVariableDeclarationForLoad}).
+     *
+     * <p>A prefab script's says whether clients are sent it, which its host, {@code ScriptComponent}, carries out with
+     * its component state. The same asset run as a notify handler keeps the setting unread. The graph types no
+     * {@code ScriptComponent} runs (an ability's, a calculation's, a sense's) declare plain variables again.
      */
     protected Class<? extends VariableDeclarationModel> variableDeclarationType() {
-        return VariableDeclarationModel.class;
+        return EsScriptVariableDeclarationModel.class;
     }
 
     /** The types a variable of a graph of this kind can be besides every script's. */

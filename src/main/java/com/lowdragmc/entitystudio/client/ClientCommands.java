@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample;
 import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
+import com.lowdragmc.entitystudio.gui.editor.example.ReplicationExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
@@ -283,6 +284,7 @@ public class ClientCommands {
                 .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
+                .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)));
     }
 
@@ -368,7 +370,12 @@ public class ClientCommands {
          * Two HUDs on one prefab worn beside the body: a first-person crosshair and a frame under vanilla's HUD — see
          * {@link HUDExample}. Worn on a mount of its own, not the body.
          */
-        HUD
+        HUD,
+        /**
+         * A HUD showing a number only the server counts, sent to the wearer's client alone — see
+         * {@link ReplicationExample}. Worn on a mount of its own, as the HUDs are.
+         */
+        REPLICATION
     }
 
     private static final Component TAG = Component.literal("[es] ").withStyle(ChatFormatting.GRAY);
@@ -426,6 +433,10 @@ public class ClientCommands {
             // early too: worn on a mount of its own beside the body, which the "wear it" below would replace
             if (which == Which.HUD) {
                 hud(source);
+                return 1;
+            }
+            if (which == Which.REPLICATION) {
+                replication(source);
                 return 1;
             }
             // the file on disk first — an example is built from the model as it is now, not as it
@@ -698,6 +709,23 @@ public class ClientCommands {
                 "the crosshair and the frame are UI templates: open {n:" + built.crosshair() + "} or {n:"
                         + built.frame() + "} from the {n:Resources} panel, change them, save, and the screen follows");
         point(source, "take it off: {c:/es unmount @s " + HUDExample.MOUNT + "}");
+    }
+
+    /** Builds {@link ReplicationExample} and says how to wear it and where the number comes from. */
+    private static void replication(CommandSourceStack source) {
+        var built = ReplicationExample.install("ExampleReplication");
+        say(source, "built {n:" + built.prefab() + "}");
+        point(source, "wear it: {c:/es mount @s " + ReplicationExample.MOUNT + " " + built.prefab() + "}");
+        say(source, "then:");
+        point(
+                source,
+                "the box at the top left counts once a second; only the server counts — its {n:Seconds} variable is"
+                        + " replicated to the wearer's client alone ({n:Replication: Owner Only})");
+        point(
+                source,
+                "what writes the label is the script's {n:On Rep Notify} for {n:Seconds}, run when the server's new"
+                        + " value arrives: open {n:" + built.script() + "} from the {n:Resources} panel to read it");
+        point(source, "take it off: {c:/es unmount @s " + ReplicationExample.MOUNT + "}");
     }
 
     private static void physics(CommandSourceStack source) {

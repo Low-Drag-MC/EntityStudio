@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -53,6 +55,8 @@ import org.jetbrains.annotations.Nullable;
  *   <tr><td>{@code End Play}</td><td>it stops</td><td>both sides</td></tr>
  *   <tr><td>{@code Tick}</td><td>every simulation tick</td><td>both sides</td></tr>
  *   <tr><td>{@code Custom Script Event}, the rpc entries</td><td>called by name</td><td>where called</td></tr>
+ *   <tr><td>{@code On Rep Notify}</td><td>a replicated variable is set, or arrives changed</td><td>where it changes
+ *   </td></tr>
  *   <tr><td>every other entry</td><td>the event it names fires</td><td>where it fires</td></tr>
  * </table>
  *
@@ -121,6 +125,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private List<NodeModel> tick = List.of();
     /** The script's {@code Custom Script Event} entries by name — what {@link #callCustomScriptEvent} and a timer set by event run. */
     private Map<String, List<NodeModel>> customScriptEvents = Map.of();
+    /** The script's {@code On Rep Notify} entries, by the name of the replicated variable each runs for. */
+    private Map<String, List<NodeModel>> repNotifies = Map.of();
+
+    /** Which of the script's variables replicate, and their slots of this component's state. */
+    private final ReplicatedScriptVariables replicated = new ReplicatedScriptVariables();
 
     /**
      * Every event entry of the graph, subscribed, whatever class declared the event ({@code ESEvent}). Nothing about
@@ -221,6 +230,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
         ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
         Object stored = kind.stored(value, root(), declaration);
+        if (replicated.replicates(name)) {
+            markStateDirty();
+        }
         if (stored == null) {
             variableOverrides.remove(name);
             active.clearVariable(name); // absent, so the graph reads the declaration's default
@@ -291,6 +303,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      * another object's. For the game, not the asset: unlike {@link #setVariable} it is not saved with the component.
      * Takes whatever the kind takes: an object or a reference for an ESObject variable, a component for an ESComponent
      * one, a path for an asset. False, and a warning, for a name the script does not expose.
+     *
+     * <p>A write as a {@code Set} node's: a replicated variable is sent, and its {@code On Rep Notify} runs here and
+     * now, as a Blueprint setting another's RepNotify variable calls the function.
      */
     public boolean writeVariable(String name, @Nullable Object value) {
         EsScriptRunner active = runner();
@@ -306,6 +321,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
         Object stored = kind.stored(value, root(), declaration);
         active.setVariable(name, stored == null ? null : kind.resolve(stored, root()));
+        variableSet(name);
         return true;
     }
 
@@ -362,6 +378,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
         ESObject root = root();
         resolvedStructureEpoch = root == null ? -1 : root.structureEpoch();
+        if (replicated.any()) {
+            markStateDirty();
+        }
     }
 
     /**
@@ -384,6 +403,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             if (stored != null) {
                 runner.setVariable(entry.getKey(), kind.resolve(stored, root));
             }
+        }
+        if (replicated.any()) {
+            // a reference re-resolved here may be a replicated variable's value
+            markStateDirty();
+            replicated.followTreeChanges(runner, root);
         }
     }
 
@@ -594,6 +618,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (active != null) {
             followTreeChanges(active);
         }
+        // what arrived since the last tick, told after the whole message is in, as Unreal calls RepNotifies once an
+        // actor's properties are all received: a notify reading another component's replicated state sees this
+        // message's, not the one before, whichever slot came first
+        tellArrived();
         beginNow();
         if (active != null && !tick.isEmpty()) {
             active.execute(context(deltaSeconds, null), tick);
@@ -956,6 +984,89 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return ScriptContext.of(owner, this, deltaSeconds, extra);
     }
 
+    // ---- replicated variables (doc 68 §14): Unreal's replicated Blueprint variables and their RepNotify ----
+
+    /**
+     * The script's variables are sent as this class's state: {@link ReplicatedScriptVariables#FIELDS} slots to every
+     * watching client and as many to the owner's alone. Which variable is in which slot is the script's business, read
+     * from the asset on both ends; an empty slot costs a byte in a full snapshot and nothing after.
+     *
+     * <p>Not saved: a replicated variable is the running game's, as a script's other variables are. What is saved is
+     * the instance's exposed values, with the prefab.
+     */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        ESStateSchema.Builder<ScriptComponent> self = builder.as(ScriptComponent.class);
+        defineSlots(self, "vars.", ESStateField.NET, ReplicatedScriptVariables.WATCHERS);
+        defineSlots(self, "ownerVars.", ESStateField.OWNER, ReplicatedScriptVariables.OWNER);
+    }
+
+    private static void defineSlots(
+            ESStateSchema.Builder<ScriptComponent> builder, String prefix, int flags, int channel) {
+        for (int i = 0; i < ReplicatedScriptVariables.FIELDS; i++) {
+            int slot = i;
+            builder.custom(
+                    prefix + slot,
+                    flags,
+                    (self, out) -> self.replicated.write(channel, slot, self.runner, self.root(), out),
+                    (self, in) -> self.replicated.read(channel, slot, self.runner, self.root(), in));
+        }
+    }
+
+    /**
+     * A {@code Set} wrote a variable, or {@code Set Script Variable} did: a replicated one has to be sent, and its
+     * {@code On Rep Notify} runs there and then on this copy, whichever it is.
+     */
+    private void variableSet(String name) {
+        if (replicated.replicates(name)) {
+            markStateDirty();
+        }
+        runRepNotify(name);
+    }
+
+    private void tellArrived() {
+        for (String name : replicated.takeArrived()) {
+            runRepNotify(name);
+        }
+    }
+
+    private void runRepNotify(String name) {
+        List<NodeModel> entries = repNotifies.get(name);
+        EsScriptRunner active = runner;
+        if (entries != null && active != null && isActive() && runsHere()) {
+            active.executeNow(context(0f, null), entries);
+        }
+    }
+
+    /**
+     * The {@code On Rep Notify} entries by variable. One naming a variable that does not replicate (any more) is said
+     * once and left out: it would never run.
+     */
+    private Map<String, List<NodeModel>> indexRepNotifies(EsScriptGraph graph) {
+        Map<String, List<NodeModel>> found = new HashMap<>();
+        for (NodeModel node : graph.entriesOf(EsScriptNodes.OnRepNotify.class)) {
+            if (!(node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsScriptNodes.OnRepNotify entry)) {
+                continue;
+            }
+            VariableDeclarationModelBase declaration = entry.declaration();
+            if (declaration == null || !replicated.replicates(declaration.getName())) {
+                if (!runsHere()) {
+                    continue; // a document being edited: a node placed a moment ago has no variable picked yet
+                }
+                ESRpc.warnOnce(
+                        "rep-notify-unreplicated:" + script.ref() + ":" + node.getUid(),
+                        "script {}: an On Rep Notify names {}, which does not replicate — it never runs",
+                        script.ref(),
+                        declaration == null ? "no variable" : "'" + declaration.getName() + "'");
+                continue;
+            }
+            found.computeIfAbsent(declaration.getName(), k -> new ArrayList<>()).add(node);
+        }
+        return found.isEmpty() ? Map.of() : found;
+    }
+
     // ---- remote calls (doc 24 §6.2): the table is the graph's entry nodes ----
 
     /**
@@ -1128,12 +1239,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                 runner.retainExecOutputsWhile(
                         () -> !latentActions.isEmpty() || !tasks.isEmpty() || !boundEvents.isEmpty());
                 boundEvents.open();
+                runner.onVariableSet(this::variableSet);
                 applyOverrides(runner);
                 if (!pendingVariables.isEmpty()) {
                     Map<String, Object> pending = new LinkedHashMap<>(pendingVariables);
                     pendingVariables.clear();
                     pending.forEach(this::setVariable);
                 }
+                // after the overrides: what the server sent is newer than what the prefab says
+                replicated.applyToNewRunner(runner, root());
             }
         }
         return runner;
@@ -1150,11 +1264,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     private void index(@Nullable EsScriptRunner runner) {
         int hadRpcs = rpcSchema.digest();
+        // the slots' layout moved with the script: what this copy sends, or how it reads what it is sent
+        replicated.index(runner == null ? null : runner.graph());
+        markStateDirty();
         if (runner == null) {
             beginPlay = List.of();
             endPlay = List.of();
             tick = List.of();
             customScriptEvents = Map.of();
+            repNotifies = Map.of();
             events.index(null);
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
@@ -1166,6 +1284,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         beginPlay = graph.entriesOf(EsScriptNodes.BeginPlay.class);
         endPlay = graph.entriesOf(EsScriptNodes.EndPlay.class);
         tick = graph.entriesOf(EsScriptNodes.Tick.class);
+        repNotifies = indexRepNotifies(graph);
         Map<String, List<NodeModel>> named = new HashMap<>();
         for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
             if (node instanceof ICustomNodeModel custom

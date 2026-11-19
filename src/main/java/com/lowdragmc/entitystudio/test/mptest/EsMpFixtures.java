@@ -133,6 +133,7 @@ public final class EsMpFixtures {
         writeLitBlade();
         writeScriptRole();
         writeScriptRpc();
+        writeScriptVariables();
         writeScriptMontage();
         writeSuggestFlight();
         writeTags();
@@ -674,6 +675,88 @@ public final class EsMpFixtures {
         var setShouted = setVar(model, "shouted", yes, "out", 400, 700);
         GraphAuthoring.wire(model, shoutEntry, "next", setShouted, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** A script alone, with a variable for each replication setting — see {@link #variablesScript}. */
+    public static final ResourceLocation SCRIPT_VARIABLES = PrefabLoader.defaultId("mp_script_variables");
+
+    private static void writeScriptVariables() {
+        File file = new File(LDLib2.getAssetsDir(), "ldlib2/resources/global/MpVariablesScript" + ScriptFile.EXTENSION);
+        if (!ScriptFile.write(file, variablesScript())) {
+            throw new IllegalStateException("could not write the variables script into " + file);
+        }
+        String ref = ScriptFile.refFor(file);
+        if (ref == null) {
+            throw new IllegalStateException(file + " is not under the assets directory");
+        }
+        ESObject root = new ESObject("ScriptVariables");
+        var script = new ScriptComponent();
+        script.setScriptRef(ref);
+        root.addComponent(script);
+        if (!PrefabLoader.write(SCRIPT_VARIABLES, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + SCRIPT_VARIABLES);
+        }
+    }
+
+    /**
+     * {@code Shared} to every watching client, {@code Secret} to the owner's alone, {@code Plain} to nobody. The
+     * server's {@code set} sets all three and {@code bump} moves {@code Shared} again; an On Rep Notify per replicated
+     * variable counts its runs on each copy ({@code SharedNotified}, {@code SecretNotified}).
+     */
+    private static CompoundTag variablesScript() {
+        var graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        var shared = replicated(model, "Shared", VariableReplication.WATCHERS);
+        var secret = replicated(model, "Secret", VariableReplication.OWNER);
+        replicated(model, "Plain", VariableReplication.NONE);
+
+        var set = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(set, "name", "set");
+        NodeModel last = set;
+        String[] names = {"Shared", "Secret", "Plain"};
+        float[] values = {5f, 7f, 9f};
+        for (int i = 0; i < names.length; i++) {
+            var write = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(250 + 200 * i, 0));
+            GraphAuthoring.setOption(write, "varName", names[i]);
+            GraphAuthoring.setInputConstant(write, "value", values[i]);
+            GraphAuthoring.wire(model, last, "next", write, "trigger");
+            last = write;
+        }
+        var bump = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 200));
+        GraphAuthoring.setOption(bump, "name", "bump");
+        var bumped = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(250, 200));
+        GraphAuthoring.setOption(bumped, "varName", "Shared");
+        GraphAuthoring.setInputConstant(bumped, "value", 6f);
+        GraphAuthoring.wire(model, bump, "next", bumped, "trigger");
+
+        countNotifies(model, shared, "SharedNotified", 400);
+        countNotifies(model, secret, "SecretNotified", 600);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static VariableDeclarationModelBase replicated(
+            CustomGraphModelImpl model, String name, VariableReplication to) {
+        var declaration =
+                (VariableDeclarationModelBase) model.createVariable(name, float.class, 0f, VariableKind.LOCAL);
+        EsScriptVariableDeclarationModel.setReplication(declaration, to);
+        return declaration;
+    }
+
+    /** {@code On Rep Notify(watched) -> count = count + 1}. */
+    private static void countNotifies(
+            CustomGraphModelImpl model, VariableDeclarationModelBase watched, String count, float y) {
+        var counted = (VariableDeclarationModelBase) model.createVariable(count, float.class, 0f, VariableKind.LOCAL);
+        var entry = GraphAuthoring.addNode(model, EsScriptNodes.OnRepNotify.class, new Vector2f(0, y));
+        GraphAuthoring.setOption(
+                entry,
+                EsScriptNodes.OnRepNotify.VARIABLE_OPTION,
+                watched.getUid().toString());
+        var read = model.createVariableNode(counted, new Vector2f(150, y + 100), null, null);
+        var add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(300, y + 100));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), read.getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+        var write = setVar(model, count, add, "out", 500, y);
+        GraphAuthoring.wire(model, entry, "next", write, "trigger");
     }
 
     /** A mover, an ability system component, and a script that reads its tags — see {@link #tagsScript}. */

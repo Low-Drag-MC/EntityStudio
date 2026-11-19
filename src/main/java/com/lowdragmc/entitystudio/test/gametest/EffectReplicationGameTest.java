@@ -7,6 +7,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
@@ -20,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -498,6 +501,42 @@ public class EffectReplicationGameTest {
         server.removeEffect(server.active().getFirst().handle());
         tell(server, rider);
         assertEq(helper, "and follows it", 20f, rider.attribute(AttributeSets.MAX_HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>An attribute declared owner only reaches the owner's client alone</b> — Unreal's {@code COND_OwnerOnly}
+     * on the attribute. Every other client is sent nothing of it and works it out as if it were not replicated, while
+     * the attribute beside it reaches everybody.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anOwnerOnlyAttributeReachesTheOwnerAlone(GameTestHelper helper) {
+        String mana = "estest:rep_owner_mana";
+        String armor = "estest:rep_owner_armor";
+        AttributeSetDef set = AttributeSetDef.of(
+                "estest:rep_owner_set",
+                AttributeDef.of(mana, 50f, 0f, 100f).withOwnerOnly(true),
+                AttributeDef.of(armor, 5f, 0f, 100f));
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        Copy other = loaded(new Copy(false));
+        Copy owner = loaded(new Copy(true));
+        for (AbilitySystemComponent system : List.of(server, other, owner)) {
+            system.attributes().grant(set);
+        }
+        server.attributes().setBase(mana, 20f);
+        server.attributes().setBase(armor, 9f);
+        tell(server, other);
+        tell(server, owner);
+
+        assertEq(helper, "the owner is sent the mana", 20f, owner.attribute(mana), EPS);
+        assertEq(helper, "nobody else is: its own starting value", 50f, other.attribute(mana), EPS);
+        assertEq(helper, "the armor reaches the owner", 9f, owner.attribute(armor), EPS);
+        assertEq(helper, "and everybody else", 9f, other.attribute(armor), EPS);
+        assertTrue(
+                helper,
+                "the mana is not in what every client is sent",
+                !new String(shared(server), StandardCharsets.UTF_8).contains(mana));
         helper.succeed();
     }
 

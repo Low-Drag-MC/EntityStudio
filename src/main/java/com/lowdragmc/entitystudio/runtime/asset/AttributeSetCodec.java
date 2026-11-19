@@ -48,6 +48,9 @@ public final class AttributeSetCodec {
             if (!def.replicate()) {
                 each.putBoolean("replicate", false);
             }
+            if (def.ownerOnly()) {
+                each.putBoolean("ownerOnly", true);
+            }
             if (def.hasMaxAttribute()) {
                 each.putString("maxAttribute", def.maxAttribute());
             }
@@ -76,6 +79,7 @@ public final class AttributeSetCodec {
                     each.contains("max") ? each.getFloat("max") : Float.POSITIVE_INFINITY,
                     each.getBoolean("meta"),
                     !each.contains("replicate") || each.getBoolean("replicate"),
+                    each.getBoolean("ownerOnly"),
                     each.getString("maxAttribute"),
                     each.contains("baseCurve") ? ClipCodec.readCurve(each.getCompound("baseCurve")) : null,
                     each.getBoolean("initialOnly")));

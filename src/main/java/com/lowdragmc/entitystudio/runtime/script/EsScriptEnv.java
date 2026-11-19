@@ -7,6 +7,7 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
 import java.util.OptionalLong;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -35,6 +36,10 @@ public final class EsScriptEnv extends EvaluationEnvironment implements Bindable
     @Nullable
     private MemberCallScope memberCalls;
 
+    /** See {@link EsScriptRunner#onVariableSet}. */
+    @Nullable
+    private Consumer<String> variableSet;
+
     public EsScriptEnv() {
         super(new VariableStore(), OptionalLong.empty());
         this.parent = null;
@@ -61,6 +66,18 @@ public final class EsScriptEnv extends EvaluationEnvironment implements Bindable
     @Override
     public EvaluationEnvironment createChild(VariableStore childVariables) {
         return new EsScriptEnv(childVariables, this);
+    }
+
+    /** Not a subgraph's: its store is its own, and its variables are not the script's. */
+    @Override
+    public void onVariableSet(String name) {
+        if (parent == null && variableSet != null) {
+            variableSet.accept(name);
+        }
+    }
+
+    void listenForVariableSets(@Nullable Consumer<String> listener) {
+        variableSet = listener;
     }
 
     /** Rebinds for one run. Called immediately before {@code executeFrom}; null between runs. */

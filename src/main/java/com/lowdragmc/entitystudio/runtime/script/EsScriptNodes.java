@@ -34,6 +34,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -120,6 +121,97 @@ public final class EsScriptNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("deltaSeconds", context == null ? 0f : context.deltaSeconds());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs when a replicated variable of this script changes on this copy — Unreal's RepNotify function. On a client,
+     * when a value the server sent differs from the one the copy holds; on any copy, right after a {@code Set} or a
+     * {@code Set Script Variable} writes it, changed or not, as a Blueprint's {@code Set} calls the function.
+     *
+     * <p>Names its variable by the declaration's uid ({@link #VARIABLE_OPTION}), so a rename keeps it; offered only the
+     * variables that replicate, and silent for one that has stopped.
+     */
+    @NodeAttribute(name = "es_on_rep_notify", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnRepNotify extends AnnotatedNode implements ScriptHostedEntry {
+
+        /** The variable's declaration uid. */
+        public static final String VARIABLE_OPTION = "variable";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(VARIABLE_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        List<String> uids = new ArrayList<>();
+                        for (VariableDeclarationModelBase declaration : replicatedVariables()) {
+                            uids.add(declaration.getUid().toString());
+                        }
+                        String current = value.getValue() instanceof String uid ? uid : "";
+                        if (!current.isEmpty() && !uids.contains(current)) {
+                            uids.add(current); // kept, not snapped to the first: a deleted variable stays visible
+                        }
+                        group.addConfigurator(new SelectorConfigurator<>(
+                                "es.script.rep_notify.variable",
+                                () -> current,
+                                uid -> value.setValue(uid == null ? "" : uid),
+                                "",
+                                false,
+                                uids,
+                                this::variableName));
+                    }))
+                    .build();
+        }
+
+        /** The declaration it runs for, replicated or not; null when it names none of the graph's. */
+        @Nullable
+        public VariableDeclarationModelBase declaration() {
+            String uid = optionValue(VARIABLE_OPTION, String.class, "");
+            if (uid.isEmpty() || !(getNodeModel() instanceof NodeModel node) || node.getGraphModel() == null) {
+                return null;
+            }
+            for (VariableDeclarationModelBase declaration : node.getGraphModel().getGraphVariableModels()) {
+                if (declaration != null && uid.equals(declaration.getUid().toString())) {
+                    return declaration;
+                }
+            }
+            return null;
+        }
+
+        private List<VariableDeclarationModelBase> replicatedVariables() {
+            List<VariableDeclarationModelBase> found = new ArrayList<>();
+            if (getNodeModel() instanceof NodeModel node && node.getGraphModel() != null) {
+                for (VariableDeclarationModelBase declaration :
+                        node.getGraphModel().getGraphVariableModels()) {
+                    if (declaration != null
+                            && EsScriptVariableDeclarationModel.replicationOf(declaration)
+                                    != VariableReplication.NONE) {
+                        found.add(declaration);
+                    }
+                }
+            }
+            return found;
+        }
+
+        private String variableName(String uid) {
+            if (getNodeModel() instanceof NodeModel node && node.getGraphModel() != null) {
+                for (VariableDeclarationModelBase declaration :
+                        node.getGraphModel().getGraphVariableModels()) {
+                    if (declaration != null && uid.equals(declaration.getUid().toString())) {
+                        return declaration.getName();
+                    }
+                }
+            }
+            return uid;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
             ctx.flow("next");
         }
     }

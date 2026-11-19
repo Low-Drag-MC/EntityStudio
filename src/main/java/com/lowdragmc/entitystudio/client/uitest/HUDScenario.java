@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.gui.editor.example.HUDExample;
+import com.lowdragmc.entitystudio.gui.editor.example.ReplicationExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -13,10 +15,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -41,6 +46,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -85,6 +91,9 @@ public class HUDScenario implements UIScenario {
 
     /** The example's name in the library: not {@code /es example hud}'s own, so an author's copy is never touched. */
     private static final String EXAMPLE_NAME = "UitestHudExample";
+
+    private static final String REPLICATION = "es.hud.replication";
+    private static final String REPLICATION_NAME = "UitestReplicationExample";
 
     private static final int WHITE_RGB = 0xFFFFFF;
 
@@ -400,6 +409,30 @@ public class HUDScenario implements UIScenario {
                 .timeoutMs(5_000)
                 .waitUntil("its interfaces are let go of", ctx -> HUDs.liveCount() == 0);
 
+        // ---- a number only the server counts, on a HUD: the replication example. The server's Seconds reaches this
+        // client through the replicated variable, and its On Rep Notify writes the label; this copy counts nothing.
+        s.step(
+                        "build the replication example into the library",
+                        ctx -> ctx.put(REPLICATION, ReplicationExample.install(REPLICATION_NAME)))
+                .server("wear it", sc -> {
+                    ReplicationExample.Built built = sc.get(REPLICATION);
+                    run(sc, "es mount @s " + MOUNT + " " + built.prefab() + " additive");
+                })
+                .timeoutMs(20_000)
+                .waitUntil("the label shows the server's count, two seconds in", ctx -> {
+                    String text = secondsLabel(ctx);
+                    return text != null && text.matches("Server seconds: ([2-9]|\\d\\d+)");
+                })
+                .check("this copy never counted: its Timer was never set", ctx -> {
+                    ScriptComponent script = ESEntityRuntime.find(ctx.mc().player, ScriptComponent.class);
+                    return script != null
+                            && script.runner() != null
+                            && script.runner().variable("Timer") == null;
+                })
+                .server("take it off", sc -> run(sc, "es unmount @s " + MOUNT))
+                .timeoutMs(5_000)
+                .waitUntil("its interface is let go of", ctx -> HUDs.liveCount() == 0);
+
         // ---- whose screen: the body the camera is on
         s.setGameMode(GameType.SPECTATOR)
                 .server("a villager wearing the HUDs, in front of the camera", sc -> {
@@ -457,6 +490,21 @@ public class HUDScenario implements UIScenario {
                     if (library != null) {
                         library.removeResource(library.createSubPath(EXAMPLE_NAME + "Crosshair"));
                         library.removeResource(library.createSubPath(EXAMPLE_NAME + "Frame"));
+                    }
+                    EsFixtures.deletePrefab(ctx, built.prefab());
+                })
+                .teardown("and the replication example's panel, script and prefab", ctx -> {
+                    ReplicationExample.Built built = ctx.get(REPLICATION);
+                    if (built == null) {
+                        return;
+                    }
+                    var panels = ResourceFolders.library(UIResource.INSTANCE);
+                    if (panels != null) {
+                        panels.removeResource(panels.createSubPath(REPLICATION_NAME + "Panel"));
+                    }
+                    var scripts = ResourceFolders.library(ScriptResource.INSTANCE);
+                    if (scripts != null) {
+                        scripts.removeResource(scripts.createSubPath(REPLICATION_NAME + "Script"));
                     }
                     EsFixtures.deletePrefab(ctx, built.prefab());
                 })
@@ -568,6 +616,32 @@ public class HUDScenario implements UIScenario {
         strip.style(style -> style.backgroundTexture(new ColorRectTexture(argb)));
         root.addChild(strip);
         return UI.of(root);
+    }
+
+    /** What the replication example's label says on this client, or null before its interface is built. */
+    @Nullable
+    private static String secondsLabel(TestContext ctx) {
+        PrefabInstance tree = ctx.mc().player == null ? null : ESEntityRuntime.instance(ctx.mc().player, MOUNT);
+        HUDComponent hud = tree == null ? null : tree.root().getComponentInChildren(HUDComponent.class);
+        ModularUI ui = hud == null ? null : hud.userWidget();
+        UIElement found = ui == null ? null : byId(ui.ui.rootElement, ReplicationExample.LABEL);
+        return found instanceof Label label && label.getValue() != null
+                ? label.getValue().getString()
+                : null;
+    }
+
+    @Nullable
+    private static UIElement byId(UIElement element, String id) {
+        if (id.equals(element.getId())) {
+            return element;
+        }
+        for (UIElement child : element.getChildren()) {
+            UIElement found = byId(child, id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /** The client's copy of the HUD showing {@code ui}, on the player's mount. */

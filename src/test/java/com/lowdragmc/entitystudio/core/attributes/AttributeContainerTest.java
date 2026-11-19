@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
+import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -238,5 +240,23 @@ class AttributeContainerTest {
         assertFalse(
                 new AttributeDef("es:x", 0f, 0f, 1f, true, true).replicate(),
                 "asking for a replicated meta attribute gets a non-replicated one");
+    }
+
+    /** Owner Only survives the asset and the editor's row, and narrows Replicate: without it, nobody is sent it. */
+    @Test
+    void ownerOnlyIsKeptAndOnlyNarrowsReplicate() {
+        AttributeDef mana = AttributeDef.of("estest:owner_mana", 50f, 0f, 100f).withOwnerOnly(true);
+        AttributeDef armor = AttributeDef.of("estest:owner_armor", 1f, 0f, 10f);
+        AttributeSetDef read = AttributeSetCodec.read(
+                "estest:owner_set", AttributeSetCodec.write(AttributeSetDef.of("estest:owner_set", mana, armor)));
+        assertTrue(read.find("estest:owner_mana").ownerOnly(), "the asset keeps it");
+        assertFalse(read.find("estest:owner_armor").ownerOnly(), "and does not give it to the one without");
+        assertTrue(new AttributeSetDocument.Row(mana).toDef().ownerOnly(), "so does the editor's row");
+        assertFalse(
+                new AttributeDef("estest:x", 0f, 0f, 1f, false, false)
+                        .withOwnerOnly(true)
+                        .ownerOnly(),
+                "not replicated is sent to nobody, the owner included");
+        assertFalse(AttributeDef.meta("estest:owner_damage").withOwnerOnly(true).ownerOnly());
     }
 }

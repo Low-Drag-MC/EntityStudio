@@ -20,6 +20,9 @@ import org.jetbrains.annotations.Nullable;
  *                     attributes only work on instant effects)
  * @param replicate    whether clients are sent it — every client watching the owner, the owner's own included. Off,
  *                     a client only works it out from its starting value and the effects it knows of
+ * @param ownerOnly    with {@link #replicate}, whether only the owning player's client is sent it — Unreal's
+ *                     {@code COND_OwnerOnly} on the attribute's {@code DOREPLIFETIME_CONDITION_NOTIFY}. Every other
+ *                     client works it out as if it were not replicated. False whenever {@link #replicate} is
  * @param maxAttribute the ceiling that is another attribute — health under max health — or empty. What an Unreal
  *                     project hand-writes in {@code PreAttributeChange} / {@code PreAttributeBaseChange} and
  *                     {@code PostAttributeChange}; see {@link AttributeSets#installCeilings}
@@ -38,6 +41,7 @@ public record AttributeDef(
         float max,
         boolean meta,
         boolean replicate,
+        boolean ownerOnly,
         String maxAttribute,
         @Nullable ClipCurve baseCurve,
         boolean initialOnly) {
@@ -48,15 +52,16 @@ public record AttributeDef(
             // A meta attribute is never persisted or sent; enforced here rather than by every caller.
             replicate = false;
         }
+        ownerOnly &= replicate;
         maxAttribute = maxAttribute == null ? "" : maxAttribute.toLowerCase(Locale.ROOT);
         if (maxAttribute.equals(id)) {
             maxAttribute = ""; // its own ceiling bounds nothing
         }
     }
 
-    /** No ceiling attribute, no level curve. */
+    /** No ceiling attribute, no level curve, sent to every client watching when replicated. */
     public AttributeDef(String id, float base, float min, float max, boolean meta, boolean replicate) {
-        this(id, base, min, max, meta, replicate, "", null, false);
+        this(id, base, min, max, meta, replicate, false, "", null, false);
     }
 
     /** The commonest declaration: a bounded, replicated value. */
@@ -76,12 +81,18 @@ public record AttributeDef(
 
     /** The same, never above {@code ceiling} — another attribute. */
     public AttributeDef withMaxAttribute(String ceiling) {
-        return new AttributeDef(id, base, min, max, meta, replicate, ceiling, baseCurve, initialOnly);
+        return new AttributeDef(id, base, min, max, meta, replicate, ownerOnly, ceiling, baseCurve, initialOnly);
     }
 
     /** The same, its base by level — and whether only the first initialisation sets it. */
     public AttributeDef withBaseCurve(@Nullable ClipCurve curve, boolean onlyAtFirst) {
-        return new AttributeDef(id, base, min, max, meta, replicate, maxAttribute, curve, onlyAtFirst);
+        return new AttributeDef(id, base, min, max, meta, replicate, ownerOnly, maxAttribute, curve, onlyAtFirst);
+    }
+
+    /** The same, replicated to the owning player's client alone ({@link #ownerOnly}) or to every watching one. */
+    public AttributeDef withOwnerOnly(boolean onlyTheOwner) {
+        return new AttributeDef(
+                id, base, min, max, meta, replicate, onlyTheOwner, maxAttribute, baseCurve, initialOnly);
     }
 
     public AttributeRef ref() {

@@ -40,6 +40,8 @@ public class AttributeSetDocument implements IConfigurable {
         public boolean meta;
 
         public boolean replicate = true;
+        /** Sent to the owning player's client alone. */
+        public boolean ownerOnly;
         /** Set by its level curve only as the body starts, not again as it gains a level. */
         public boolean initialOnly;
 
@@ -53,6 +55,7 @@ public class AttributeSetDocument implements IConfigurable {
             this.maxAttribute = def.maxAttribute();
             this.meta = def.meta();
             this.replicate = def.replicate();
+            this.ownerOnly = def.ownerOnly();
             this.initialOnly = def.initialOnly();
         }
 
@@ -65,6 +68,7 @@ public class AttributeSetDocument implements IConfigurable {
                     bound(max, Float.POSITIVE_INFINITY),
                     meta,
                     replicate,
+                    ownerOnly,
                     maxAttribute,
                     scaled.curve(),
                     initialOnly);
@@ -211,6 +215,16 @@ public class AttributeSetDocument implements IConfigurable {
                 },
                 true,
                 true));
+        row.addConfigurators(new BooleanConfigurator(
+                        "es.attribute_set.owner_only",
+                        () -> get.get().ownerOnly,
+                        value -> {
+                            get.get().ownerOnly = value;
+                            set.accept(get.get());
+                        },
+                        false,
+                        true)
+                .setTips("es.attribute_set.owner_only.tips"));
         return row;
     }
 }

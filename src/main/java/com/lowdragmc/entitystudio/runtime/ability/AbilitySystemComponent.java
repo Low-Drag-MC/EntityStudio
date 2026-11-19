@@ -9903,6 +9903,12 @@ public class AbilitySystemComponent extends ESComponent
                         ESStateField.OWNER,
                         AbilitySystemComponent::writeOwnerEffects,
                         AbilitySystemComponent::readOwnerEffects)
+                // the attributes declared owner only: COND_OwnerOnly on their DOREPLIFETIME_CONDITION_NOTIFY
+                .custom(
+                        "ownerAttributes",
+                        ESStateField.OWNER,
+                        AbilitySystemComponent::writeOwnerAttributes,
+                        AbilitySystemComponent::readAttributes)
                 // Unreal's BlockedAbilityBindings, COND_OwnerOnly
                 .custom(
                         "blockedInputs",
@@ -10088,23 +10094,33 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Every replicated attribute, as {@code id}, base and current — Unreal's {@code FGameplayAttributeData}, both
-     * floats. What a receiver does with them is {@link AttributeContainer#setFromReplication}.
+     * Every attribute replicated to every watching client, as {@code id}, base and current — Unreal's
+     * {@code FGameplayAttributeData}, both floats. What a receiver does with them is
+     * {@link AttributeContainer#setFromReplication}.
      *
      * <p>Meta attributes are never here — {@link AttributeDef#meta()} forces {@link AttributeDef#replicate()} false.
      */
     private void writeAttributes(ESStateOut out) {
+        writeAttributes(out, false);
+    }
+
+    /** The same for the attributes only the owner's client is sent ({@link AttributeDef#ownerOnly()}). */
+    private void writeOwnerAttributes(ESStateOut out) {
+        writeAttributes(out, true);
+    }
+
+    private void writeAttributes(ESStateOut out, boolean ownerOnly) {
         int count = 0;
         for (String id : attributes.ids()) {
             AttributeDef def = attributes.def(id);
-            if (def != null && def.replicate()) {
+            if (def != null && def.replicate() && def.ownerOnly() == ownerOnly) {
                 count++;
             }
         }
         out.varInt(count);
         for (String id : attributes.ids()) {
             AttributeDef def = attributes.def(id);
-            if (def != null && def.replicate()) {
+            if (def != null && def.replicate() && def.ownerOnly() == ownerOnly) {
                 out.utf(id);
                 out.f32(attributes.base(id));
                 out.f32(attributes.current(id));
@@ -10112,7 +10128,10 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** Takes the authority's values. An attribute this copy has not got is skipped rather than created. */
+    /**
+     * Takes the authority's values, from either field. An attribute this copy has not got is skipped rather than
+     * created.
+     */
     private void readAttributes(ESStateIn in) {
         attributes.setSentEveryModifier(sentEffectList());
         int count = in.varInt();

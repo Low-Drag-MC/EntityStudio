@@ -8,6 +8,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -489,5 +490,17 @@ public final class EsScriptRunner {
      */
     public void clearVariable(String name) {
         environment.variables().remove(name);
+    }
+
+    /**
+     * Calls {@code listener} with the name each time a node of this runner's graph sets one of its variables, right
+     * after the write and inside the run, whether or not the value changed. Not for this class's own
+     * {@link #setVariable}: a host calling that knows it did. Null stops it. Only on a runner built over
+     * {@link EsScriptEnv}.
+     */
+    public void onVariableSet(@Nullable Consumer<String> listener) {
+        if (environment instanceof EsScriptEnv env) {
+            env.listenForVariableSets(listener);
+        }
     }
 }
