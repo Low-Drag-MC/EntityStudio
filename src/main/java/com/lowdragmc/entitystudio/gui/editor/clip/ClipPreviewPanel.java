@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.notify.PreviewFxHandoff;
 import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
 import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -531,6 +532,7 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
             current.setTime(0f);
             state.setPlayhead(0f);
         }
+        fxScrub.playingFrom(state.playhead());
         current.play();
         state.setPlaying(true);
     }
@@ -614,6 +616,7 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         component.setLiveClip(state.document::toAsset);
         component.setNotifyListener(this::onNotifyFired);
         component.notifyEnvironment().putService(PreviewPhotonFx.class, effects);
+        component.notifyEnvironment().putService(PreviewFxHandoff.class, fxScrub.handoff());
         if (effects != null) {
             LivePhotonFx.of(built.tree()).bindLevel(effects.level());
         }

@@ -473,11 +473,16 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     @Override
     @Nullable
     public Running begin(NotifyContext ctx) {
-        PhotonFxInstance instance = PhotonFxNotifies.spawn(ctx, this);
+        // a window reopening under a paused preview's replay carries on from the moment the replay stands for
+        PreviewFxHandoff.Parked parked = PhotonFxNotifies.adopt(ctx, this);
+        PhotonFxInstance instance = parked != null ? parked.instance() : PhotonFxNotifies.spawn(ctx, this);
         if (instance == null) {
             return null;
         }
         Running running = new Running(instance);
+        if (parked != null) {
+            running.elapsed = parked.elapsed();
+        }
         push(running, ctx);
         return running;
     }

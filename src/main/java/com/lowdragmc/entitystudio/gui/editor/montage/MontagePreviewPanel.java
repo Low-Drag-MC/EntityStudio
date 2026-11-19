@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.notify.PreviewFxHandoff;
 import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
 import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
@@ -605,6 +606,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 from = 0f;
                 state.setPlayhead(0f);
             }
+            fxScrub.playingFrom(from);
             montages.terminateAll();
             state.clearFiredNotifies();
             if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
@@ -729,6 +731,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // not the subject's own
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
         component.putNotifyService(PreviewPhotonFx.class, effects);
+        component.putNotifyService(PreviewFxHandoff.class, fxScrub.handoff());
         if (effects != null) {
             LivePhotonFx.of(built.tree()).bindLevel(effects.level());
         }

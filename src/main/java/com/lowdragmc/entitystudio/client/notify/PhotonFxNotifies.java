@@ -78,6 +78,21 @@ final class PhotonFxNotifies {
     }
 
     /**
+     * The effect a paused preview's replay already has on screen for {@code notify}, taken over rather than started a
+     * second time ({@link PreviewFxHandoff}); null everywhere else. The replay started it at the notify's own rate,
+     * and this delivery also knows the montage's.
+     */
+    @Nullable
+    static PreviewFxHandoff.Parked adopt(NotifyContext ctx, PlaysPhotonFx notify) {
+        PreviewFxHandoff handoff = ctx.env().service(PreviewFxHandoff.class);
+        PreviewFxHandoff.Parked parked = handoff == null ? null : handoff.take(notify);
+        if (parked != null) {
+            parked.instance().setPlayRate(rateFor(ctx, notify));
+        }
+        return parked;
+    }
+
+    /**
      * How fast this playback should run: the notify's own {@code Play Rate}, times the animation's rate when the
      * notify asks for it.
      *

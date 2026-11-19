@@ -229,6 +229,9 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
 
     @Override
     public void notify(NotifyContext ctx) {
-        PhotonFxNotifies.spawn(ctx, this);
+        // played from the playhead it sits on: a paused preview's replay already shows it
+        if (PhotonFxNotifies.adopt(ctx, this) == null) {
+            PhotonFxNotifies.spawn(ctx, this);
+        }
     }
 }

@@ -21,7 +21,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>While the transport is playing this does nothing: the scene runs on its own clock and the two advance together.
  * While it is paused the particle scene is paused with it, and every change replays the effects that belong to the
- * new moment.
+ * new moment. When it plays again, a notify that fires on that first frame takes over its replayed effect
+ * ({@link PreviewFxHandoff}) rather than starting another.
  *
  * <p>A change is the playhead or the document's version. Dragging the gizmo on an effect notify, typing an offset,
  * pointing it at another FX or deleting it all leave the playhead where it was, and an author who has just moved an
@@ -64,6 +65,7 @@ public final class PreviewFxScrub {
     private static final String SCRUB_TAG = "preview-scrub";
 
     private final Scene scene;
+    private final PreviewFxHandoff handoff = new PreviewFxHandoff();
     /** The playhead and document the scene currently stands for; -1 means "nothing yet". */
     private float simTime;
 
@@ -72,6 +74,23 @@ public final class PreviewFxScrub {
 
     public PreviewFxScrub(Scene scene) {
         this.scene = scene;
+    }
+
+    /** What the preview offers its notifies, so the ones that fire as playing resumes can take over the replay. */
+    public PreviewFxHandoff handoff() {
+        return handoff;
+    }
+
+    /**
+     * The transport is about to play from {@code playhead}. What the replay holds stands for the moment it replayed,
+     * so a run that starts anywhere else takes none of it: Play from the end rewinds to 0 before any replay could
+     * follow, and the notify at 0 would otherwise take over the effect replayed for the end, long finished.
+     */
+    public void playingFrom(float playhead) {
+        // exact: the replay recorded the very number the transport still holds unless something moved it
+        if (playhead != simTime) {
+            handoff.clear();
+        }
     }
 
     /**
@@ -90,6 +109,9 @@ public final class PreviewFxScrub {
         }
         if (!enabled || playing) {
             resume(fx);
+            // The tree's frame, which runs before this, delivered whatever was going to take an effect over. One left
+            // here would be adopted by the same notify on a later lap.
+            handoff.clear();
             // Not "remember where we are": while the switch is off or the transport plays, the scene runs on its own
             // clock and stands for no playhead. Recording it here made the first paused frame look up to date, so
             // turning the switch on over an open window showed nothing until the playhead was nudged, and pausing
@@ -144,6 +166,7 @@ public final class PreviewFxScrub {
             public void clear() {
                 fx.particles().clear();
                 started.clear();
+                handoff.clear();
             }
 
             @Override
@@ -191,6 +214,7 @@ public final class PreviewFxScrub {
                     // Animation Rate to honour.
                     replayed.setPlayRate(plays.playRate());
                     started.put(spawn.notifyId(), replayed);
+                    handoff.park(plays, replayed, spawn.progress() * spawn.duration());
                 }
             }
 
