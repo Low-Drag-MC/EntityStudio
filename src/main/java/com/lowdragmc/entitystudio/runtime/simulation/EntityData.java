@@ -3,12 +3,9 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.datafixers.util.Pair;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -16,16 +13,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.commands.data.EntityDataAccessor;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentHolder;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -155,8 +147,8 @@ public final class EntityData {
      * player's refused — in a scene's edit level a step of its History. Where it is and which way it faces are moved as
      * the Game view's gizmo moves it: within reach, and by the mover that drives it (which would put it back otherwise);
      * and they, and its motion, cannot be taken out — {@code load} reads one gone as the world's origin. What it reads
-     * into the attachments is sent on to the clients, as an attachment's own setter would, and so is what a frozen body
-     * now wears.
+     * into the attachments is sent on to the clients, as an attachment's own setter would. A frozen body's client copy
+     * is given the same edits by the editor ({@link #editCopy}).
      *
      * @return empty when done; why not otherwise, the body left as it was
      */
@@ -185,7 +177,6 @@ public final class EntityData {
             return Optional.of(
                     Component.translatable("es.simulation.data.far", Integer.toString((int) SimulationNetwork.REACH)));
         }
-        Map<EquipmentSlot, ItemStack> wore = equipment(entity);
         SceneEditing.entityChanging(sandbox, entityId);
         try {
             accessor.setData(after);
@@ -193,7 +184,6 @@ public final class EntityData {
                 Simulations.moveTo(entity, place.at(), place.yaw(), place.pitch());
             }
             syncAttachments(entity, before, after);
-            sendEquipmentIfFrozen(entity, wore);
             return Optional.empty();
         } catch (CommandSyntaxException | RuntimeException e) {
             EntityStudio.LOGGER.warn("[es] an entity would not take the data the Inspector gave it", e);
@@ -208,37 +198,22 @@ public final class EntityData {
         }
     }
 
-    /** What a living body wears, slot by slot; nothing for another. */
-    private static Map<EquipmentSlot, ItemStack> equipment(Entity entity) {
-        Map<EquipmentSlot, ItemStack> wears = new EnumMap<>(EquipmentSlot.class);
-        if (entity instanceof LivingEntity living) {
-            for (EquipmentSlot slot : EquipmentSlot.values()) {
-                wears.put(slot, living.getItemBySlot(slot).copy());
-            }
-        }
-        return wears;
-    }
-
     /**
-     * The slots a frozen body's data changed sent to the clients watching it. A body sees its own equipment change on
-     * its tick and sends it then ({@code LivingEntity.detectEquipmentUpdates}); a frozen one, a scene's edit level's,
-     * gets no tick, and its clients would go on drawing what it wore.
+     * {@code edits} made to a client's copy of the body too, once the server has made them to its own. A frozen copy, a
+     * scene's edit level's, takes in nothing the server sends on its ticks — what the body now wears, where it eases to,
+     * that it burns — and would go on showing it as it was. Attachments are left out: the server sends those it syncs
+     * ({@link #edit}). A copy that will not read its data (another mod's body, read only as a server reads it) keeps
+     * what it had.
      */
-    private static void sendEquipmentIfFrozen(Entity entity, Map<EquipmentSlot, ItemStack> wore) {
-        if (!(entity instanceof LivingEntity living)
-                || !(living.level() instanceof ServerLevel level)
-                || !level.tickRateManager().isEntityFrozen(living)) {
-            return;
-        }
-        List<Pair<EquipmentSlot, ItemStack>> changed = new ArrayList<>();
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
-            ItemStack now = living.getItemBySlot(slot);
-            if (!ItemStack.matches(wore.getOrDefault(slot, ItemStack.EMPTY), now)) {
-                changed.add(Pair.of(slot, now.copy()));
-            }
-        }
-        if (!changed.isEmpty()) {
-            level.getChunkSource().broadcast(living, new ClientboundSetEquipmentPacket(living.getId(), changed));
+    public static void editCopy(Entity copy, List<Edit> edits) {
+        EntityDataAccessor accessor = new EntityDataAccessor(copy);
+        try {
+            CompoundTag data = accessor.getData();
+            apply(data, edits);
+            data.remove(AttachmentHolder.ATTACHMENTS_NBT_KEY);
+            accessor.setData(data);
+        } catch (CommandSyntaxException | RuntimeException e) {
+            EntityStudio.LOGGER.warn("[es] a client's copy would not take the data its server took", e);
         }
     }
 

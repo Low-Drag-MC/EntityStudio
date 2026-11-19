@@ -220,22 +220,24 @@ public final class RuntimeEntityInspector implements IConfigurable {
                 tell(refused.get());
                 return;
             }
-            if (EntityData.moves(was, sent)) {
-                placeHereIfFrozen(EntityData.place(sent));
-            }
+            editHereIfFrozen(edits, EntityData.moves(was, sent) ? EntityData.place(sent) : null);
             data = sent;
             readData();
         });
     }
 
     /**
-     * This client's copy put where the data now puts the body, while it is frozen — as the gizmo puts it: the server
-     * says where it is, but a copy eases there on its ticks, and a frozen one gets none.
+     * This client's copy given the same edits, while it is frozen ({@link EntityData#editCopy}); put where they put the
+     * body as the gizmo puts it, too, by its mover when one drives it, and with nothing left to ease it back.
      */
-    private void placeHereIfFrozen(@Nullable EntityData.Place place) {
+    private void editHereIfFrozen(List<EntityData.Edit> edits, @Nullable EntityData.Place moved) {
         Entity here = copy == RuntimeCopy.CLIENT ? entity : row.resolveEntity();
-        if (place != null && here != null && here.level().tickRateManager().isEntityFrozen(here)) {
-            Simulations.moveTo(here, place.at(), place.yaw(), place.pitch());
+        if (here == null || !here.level().tickRateManager().isEntityFrozen(here)) {
+            return;
+        }
+        EntityData.editCopy(here, edits);
+        if (moved != null) {
+            Simulations.moveTo(here, moved.at(), moved.yaw(), moved.pitch());
         }
     }
 

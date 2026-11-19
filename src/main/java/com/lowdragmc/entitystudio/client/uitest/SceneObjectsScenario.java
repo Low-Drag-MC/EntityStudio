@@ -316,7 +316,7 @@ public class SceneObjectsScenario implements UIScenario {
         });
 
         s.group(
-                "moved and handed a carrot by its data: this client's frozen copy too, undone at once",
+                "moved, handed a carrot and set alight by its data: this client's frozen copy too, undone at once",
                 g -> g.waitUntil(
                                 "the Inspector read again, on the pig, frozen",
                                 ctx -> shownData(ctx) != null
@@ -324,8 +324,8 @@ public class SceneObjectsScenario implements UIScenario {
                                         && !applyButton(ctx).isActive()
                                         && pig().level().tickRateManager().isEntityFrozen(pig()))
                         .step("remember where this client's copy stands", ctx -> ctx.put(PIG_X, pig().getX()))
-                        .step("Paste SNBT of a carrot in its hand", ctx -> inspected(ctx)
-                                .pasteSnbt("{HandItems:[{id:\"minecraft:carrot\",count:1},{}]}"))
+                        .step("Paste SNBT of a carrot in its hand, and fire", ctx -> inspected(ctx)
+                                .pasteSnbt("{HandItems:[{id:\"minecraft:carrot\",count:1},{}],Fire:200s}"))
                         .step("its Pos unfolded", ctx -> dataEditor(ctx)
                                 .setExpanded(StructuredTagEditor.ROOT_PATH + ".Pos", true))
                         .waitUntil("its X drawn", ctx -> dataField(ctx, "[0]") != null)
@@ -348,14 +348,16 @@ public class SceneObjectsScenario implements UIScenario {
                         .waitUntil(
                                 "and the carrot in its hand",
                                 ctx -> pig() != null && pig().getMainHandItem().is(Items.CARROT))
+                        .waitUntil("and alight", ctx -> pig() != null && pig().isOnFire())
                         .settleMs(200)
                         .screenshot("03c_moved_by_its_data")
                         .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                         .waitUntil(
-                                "this client's copy back where it stood, empty-handed",
+                                "this client's copy back where it stood, empty-handed, not alight",
                                 ctx -> pig() != null
                                         && Math.abs(pig().getX() - ctx.<Double>get(PIG_X)) < 1e-6
-                                        && pig().getMainHandItem().isEmpty()));
+                                        && pig().getMainHandItem().isEmpty()
+                                        && !pig().isOnFire()));
 
         s.group("moved from the Inspector twice in a row: the server's, one History entry undone at once", g -> g.step(
                         "remember where it stands, and the History", ctx -> {
