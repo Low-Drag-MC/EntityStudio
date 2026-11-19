@@ -49,8 +49,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * The tracks of a sequence that are seen and heard and nothing else, played on a client: post-processing effects
- * (through Photon), Photon effects on its bodies ({@link FxTrack}), and sounds ({@link SoundTrack}).
+ * The client-only, presentation tracks of a sequence: post effects (through Photon), Photon effects on bodies
+ * ({@link FxTrack}) and sounds ({@link SoundTrack}).
  */
 final class ClientSequenceTracks {
 
@@ -62,7 +62,7 @@ final class ClientSequenceTracks {
         SoundTrack.TYPE.playedOnClientBy(Sounds::start);
     }
 
-    /** A post effect asked of Photon again every frame it shows, with its numbers as they are then. */
+    /** Submitted to Photon again every frame it shows, with its parameters evaluated at that moment. */
     private static final class PostEffect implements TrackRuntime {
 
         private final PostEffectTrack track;
@@ -104,7 +104,7 @@ final class ClientSequenceTracks {
         }
     }
 
-    /** The object of a body that effects and sounds are hung from; null for a body with no prefab on it. */
+    /** The root object effects hang from; null for a body with no prefab on it. */
     @Nullable
     private static ESObject rootOf(@Nullable SequenceTarget target) {
         if (target == null) {
@@ -123,7 +123,7 @@ final class ClientSequenceTracks {
         return trees.isEmpty() ? null : trees.get(0).root();
     }
 
-    /** An entity itself as what an effect hangs from: where a prefab on it would stand, turned as one would be. */
+    /** Anchors an effect to a bare entity, posed as a prefab on it would be. */
     private record EntityAnchor(Entity entity) implements FxAnchor {
 
         @Override
@@ -141,28 +141,27 @@ final class ClientSequenceTracks {
         }
     }
 
-    /** Photon effects on a body: there for their sections' lengths, or begun as bursts. */
+    /** Photon effects on a body: held for a section's length, or spawned as one-shot bursts. */
     private static final class Effects implements TrackRuntime {
 
         private final FxTrack track;
         private final TrackContext context;
         private final Begun begun = new Begun();
 
-        /** The effect of each section the sequence is inside, for as long as it is. */
+        /** The effect of each section the playhead is inside. */
         private final Map<FxTrack.Section, FxHandle> open = new IdentityHashMap<>();
 
-        /** The sections the sequence is inside whose effect could not be begun. */
+        /** Sections the playhead is inside whose effect could not be spawned. */
         private final Set<FxTrack.Section> failed = Collections.newSetFromMap(new IdentityHashMap<>());
 
-        /** Bursts still living out their time. */
         private final Map<FxHandle, FxTrack.Section> bursts = new IdentityHashMap<>();
 
-        /** What each section does to its effect's properties, read from the section the first time it is wanted. */
+        /** Each section's property drives, loaded on first use. */
         private final Map<FxTrack.Section, List<FxDrive>> drives = new IdentityHashMap<>();
 
         /**
-         * What an effect put part-way through its life starts its randomness from: this playing's own, so that going
-         * back and forth over one moment shows one picture, and another playing another.
+         * Seed for effects caught up part-way. One per playback: scrubbing back and forth over one moment shows the same
+         * picture, while another playback draws its own.
          */
         private final long seed = new Random().nextLong();
 
@@ -170,7 +169,7 @@ final class ClientSequenceTracks {
 
         private boolean paused;
 
-        /** Sent somewhere by a seek: what is there now stands for another moment. */
+        /** Set by a seek: the effects alive now belong to another moment and are dropped. */
         private boolean landed;
 
         @Override
@@ -191,7 +190,7 @@ final class ClientSequenceTracks {
 
         @Override
         public void evaluate(float time, float previous, boolean played) {
-            // put down at this moment rather than played to it: by a seek, or as a playing joined part-way begins
+            // arrived here by a seek or by joining part-way, not by playing to it
             boolean put = landed;
             landed = false;
             if (!played && begun.arrivedAt(time)) {
@@ -210,7 +209,7 @@ final class ClientSequenceTracks {
                             bursts.put(handle, section);
                         }
                     } else if (put && begun.isPast(section.start())) {
-                        // begun before the moment the sequence was put at: as far through its own time as that
+                        // a burst that began before the moment arrived at: caught up to its age
                         FxHandle handle = spawn(section);
                         if (handle != null) {
                             catchUp(section, i, handle, time);
@@ -221,29 +220,27 @@ final class ClientSequenceTracks {
                     }
                     continue;
                 }
-                // a section with a length is there while the sequence is in it, however it got there: one held or
-                // dragged to shows what is in it
+                // a section with a length shows while the playhead is in it, however it got there (scrubbing too)
                 boolean inside = section.covers(time);
                 if (inside && !open.containsKey(section) && !failed.contains(section)) {
                     FxHandle handle = spawn(section);
                     if (handle != null) {
                         open.put(section, handle);
                         if (!(played && begun.reaches(section.start(), time))) {
-                            // Not begun by playing across the section's start: as old as the section is by now, not
-                            // new. However it came to be so — put down inside it, or its body here only some frames
-                            // after the sequence was (a viewer joining part-way has the body a moment later).
+                            // not begun by playing across the start: caught up to the section's age. This also covers
+                            // a body that arrives some frames after the sequence (a viewer joining part-way).
                             catchUp(section, i, handle, time);
                         }
                     } else if (FxPickers.fxOf(section.fx()) == null) {
-                        // an effect there is none of is asked for once each time the section is come into, not
-                        // every frame. A body not here yet is another matter: asked for again until it is
+                        // a missing effect is tried once per entry into the section, not every frame; a body that is
+                        // not here yet is retried until it is
                         failed.add(section);
                     }
                 } else if (!inside) {
                     failed.remove(section);
                     FxHandle handle = open.remove(section);
                     if (handle != null && handle.isAlive()) {
-                        // jumped out of: gone at once. Played out of: as the section says
+                        // jumped out of: removed at once; played out of: as the section says
                         handle.stop(!played || section.destroyAtEnd());
                     }
                 }
@@ -255,7 +252,7 @@ final class ClientSequenceTracks {
             bursts.keySet().removeIf(handle -> !handle.isAlive());
         }
 
-        /** Everything there is taken away at once: it stands for a moment the sequence is no longer at. */
+        /** Removes everything at once: it belongs to a moment the sequence is no longer at. */
         private void drop() {
             open.values().forEach(handle -> handle.stop(true));
             bursts.keySet().forEach(handle -> handle.stop(true));
@@ -265,12 +262,11 @@ final class ClientSequenceTracks {
         }
 
         /**
-         * Runs an effect just begun on to where it would be had the sequence played from its section's start to
-         * {@code time}, with what the section does to its properties written as it goes.
+         * Runs a just-spawned effect on to where it would be had the sequence played from the section's start to
+         * {@code time}, applying the section's property drives as it goes.
          *
-         * @implNote What a montage's paused preview does for its effect notifies ({@code PreviewFxTimeline.replay}),
-         *     for one effect rather than a scene of them: that one clears its own preview scene and runs all of it on,
-         *     and a sequence's effects are among a world's others.
+         * @implNote Like {@code PreviewFxTimeline.replay} for a montage preview, but for one effect: that one clears
+         *     and reruns its whole preview scene, while a sequence's effects share the world with others.
          */
         private void catchUp(FxTrack.Section section, int index, FxHandle handle, float time) {
             if (!(handle instanceof PhotonFxInstance effect)) {
@@ -310,7 +306,7 @@ final class ClientSequenceTracks {
             });
         }
 
-        /** Writes what the section does to its effect's properties, as of {@code progress} through it. */
+        /** Applies the section's property drives at {@code progress} (0..1) through it. */
         private void drive(FxTrack.Section section, FxHandle handle, float progress) {
             for (FxDrive drive : drivesOf(section)) {
                 if (drive.channelCount() > scratch.length) {
@@ -330,7 +326,7 @@ final class ClientSequenceTracks {
                 return spawnOnBare(section);
             }
             ESObject named = section.at().isEmpty() ? null : root.findByPath(section.at());
-            // not an object of the tree: a bone of the body, then
+            // not an object of the tree: taken as a bone name
             String bone = named == null ? section.at() : "";
             FxHandle handle = FxPlaybacks.spawn(
                     section.fx(),
@@ -347,7 +343,7 @@ final class ClientSequenceTracks {
             return handle;
         }
 
-        /** On a body with no prefab on it — a villager, a player as the game draws them: at its feet, turned as it is. */
+        /** For a body with no prefab (a villager, a vanilla-drawn player): at its feet, turned as it is. */
         @Nullable
         private FxHandle spawnOnBare(FxTrack.Section section) {
             SequenceTarget target = context.target();
@@ -371,7 +367,7 @@ final class ClientSequenceTracks {
             return handle;
         }
 
-        /** Held with the sequence: an effect is on a clock of its own, and would run on while everything else stood. */
+        /** Effects run on their own clock, so a paused sequence has to freeze them itself. */
         @Override
         public void paused(boolean paused) {
             this.paused = paused;
@@ -380,9 +376,8 @@ final class ClientSequenceTracks {
         }
 
         /**
-         * The sections' effects end as their sections say, and bursts stop giving out and die away: one that loops
-         * would otherwise outlive the sequence for good. Set going again first — an effect stopped while it stands
-         * still never dies away.
+         * Section effects end as their sections say; bursts stop emitting and die away, or a looping one would outlive
+         * the sequence. The play rate is restored first: an effect stopped while paused never dies away.
          */
         @Override
         public void finish() {
@@ -403,14 +398,13 @@ final class ClientSequenceTracks {
         }
     }
 
-    /** Sounds begun as the sequence plays through their moments. */
+    /** Sound keys, started as playback crosses them. */
     private static final class Sounds implements TrackRuntime {
 
         private final SoundTrack track;
         private final TrackContext context;
         private final Begun begun = new Begun();
 
-        /** What is still sounding, by the key that began it. */
         private final Map<SoundInstance, SoundTrack.Key> sounding = new IdentityHashMap<>();
 
         private Sounds(SoundTrack track, TrackContext context) {
@@ -421,11 +415,11 @@ final class ClientSequenceTracks {
         @Override
         public void sought(float time) {
             begun.sought(time);
-            // sent back before a key: from here it has not been played, and will be again — over itself, left sounding
+            // seeking back before a key stops its sound: it will play again and would otherwise overlap itself
             stop(key -> !begun.isPast(key.time()));
         }
 
-        /** Stopped on the way, what it began is cut with it; played out, a sound still ringing rings out. */
+        /** Sounds are cut if the sequence was stopped early; played out, a sound still ringing rings out. */
         @Override
         public void finish() {
             if (!context.player().hasPlayedOut()) {
@@ -447,7 +441,7 @@ final class ClientSequenceTracks {
 
         @Nullable
         static TrackRuntime start(SoundTrack track, TrackContext context) {
-            // what belongs to the sequence itself (music) is the viewers'; what is at a body, everyone's who hears it
+            // the sequence's own sounds (music) are for viewers only; a body's are for anyone in earshot
             boolean heard = context.binding() != null || context.isViewer();
             return heard && !track.keys().isEmpty() ? new Sounds(track, context) : null;
         }
@@ -477,7 +471,7 @@ final class ClientSequenceTracks {
             Entity entity = target == null ? null : target.entity();
             SoundInstance playing;
             if (context.binding() == null) {
-                // the sequence's own: from nowhere, as music is
+                // the sequence's own: non-positional, like music
                 playing = SimpleSoundInstance.forUI(sound, key.pitch(), key.volume());
             } else if (target == null) {
                 return;
@@ -505,7 +499,7 @@ final class ClientSequenceTracks {
                         at.z);
             }
             minecraft.getSoundManager().play(playing);
-            // and the ones that have ended by themselves are let go of
+            // prunes the sounds that ended by themselves
             stop(each -> false);
             sounding.put(playing, key);
         }

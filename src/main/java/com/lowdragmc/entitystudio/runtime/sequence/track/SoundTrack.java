@@ -11,12 +11,11 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Sounds at moments of the sequence: the blow's thud, a sting of music as the shot changes. What is heard and nothing
- * more, so every client near plays them for itself, as the sequence plays through each one's moment; a seek over one
- * starts nothing.
+ * Sounds at moments of the sequence: the blow's thud, a sting of music as the shot changes. Purely audible, so every
+ * client nearby plays them for itself as the sequence plays through each moment; a seek over one starts nothing.
  *
- * <p>On a binding, a sound comes from where the binding's body is. On the sequence itself it is heard by the viewers
- * alone, from no direction: music, a narrator.
+ * <p>On a binding, a sound comes from the binding's body. On the sequence itself it is heard by the viewers alone,
+ * from no direction: music, a narrator.
  *
  * @implNote Unreal's audio track, as moments rather than sections: a sound here is as long as it is.
  */
@@ -38,7 +37,6 @@ public record SoundTrack(List<Key> keys) implements SequenceTrack {
             return new Key(time, sound, at, attached, volume, pitch);
         }
 
-        /** Left where it began rather than following the body. */
         public Key detached() {
             return new Key(time, sound, at, false, volume, pitch);
         }
@@ -52,7 +50,7 @@ public record SoundTrack(List<Key> keys) implements SequenceTrack {
         }
     }
 
-    /** Played by a client alone: what plays it is set from the client's setup. */
+    /** Played by a client alone, so its runtime is set from the client's setup. */
     public static final SequenceTrackType<SoundTrack> TYPE = SequenceTrackTypes.register(
             new SequenceTrackType<>("es:sound", SoundTrack.class, SoundTrack::write, SoundTrack::read));
 

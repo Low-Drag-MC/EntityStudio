@@ -61,9 +61,8 @@ public final class FxPickers {
     }
 
     /**
-     * The numbers of the post effect {@code effect} names that can be driven — each by the name Photon knows it
-     * under, with the value the effect gives it when nothing drives it — in the effect's own order; empty for a path
-     * no effect answers to. Call on the thread that draws: an effect not yet used is compiled here.
+     * The drivable numbers of post effect {@code effect}, by Photon's name, with their defaults, in the effect's order;
+     * empty when no effect answers to the path. Call on the render thread: an effect not yet used is compiled here.
      */
     public static Map<String, Float> postEffectNumbers(String effect) {
         Map<String, Float> numbers = new LinkedHashMap<>();
@@ -78,7 +77,7 @@ public final class FxPickers {
                 }
             }
         } catch (RuntimeException e) {
-            // no path at all: nothing to offer
+            // not a valid path: nothing to offer
         }
         return numbers;
     }

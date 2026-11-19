@@ -42,26 +42,23 @@ import org.joml.Vector3f;
  * What this client looks through while a sequence has its view: one of the sequence's cameras, an entity a shot names,
  * or a blend between two of those and the game's own camera (doc 69 §5.2).
  *
- * <p>A sequence's camera is a tree standing in the level with no entity under it, and a view half way between two
- * cameras is nobody's at all; Minecraft looks through entities. So, as the editor's free camera does
- * ({@code FreeCamera}), a marker that is in no level stands in: put where the view is at every camera setup, turned
- * as it is turned, and given its field of view. Looked through in first person, so that nothing pulls the view back
- * from it. Only a shot that is wholly an entity's looks through that entity itself, with whatever rig it wears live.
+ * <p>Minecraft can only look through an entity, but a sequence camera is a prefab with no entity under it and a
+ * blended view belongs to nobody. So, as with the editor's {@code FreeCamera}, a marker in no level stands in: placed
+ * and turned at every camera setup and given the view's field of view. It is looked through in first person so that
+ * nothing pulls the view back from it. Only a shot that is wholly an entity's looks through that entity itself.
  *
- * <p>The game's camera, blended to and from, is asked where it would be ({@code ESCameraDriver.viewOf}) for the body
- * that was looked through before the sequence took the view — wherever that body is now, so a view blends back to a
- * player the sequence has moved.
+ * <p>The game's camera at a blend end is computed ({@code ESCameraDriver.viewOf}) for the body looked through before
+ * the sequence took the view, wherever that body is now, so the view blends back to a player the sequence has moved.
  *
  * <p>One holder at a time: the playback whose shot took it last. What was looked through before the first shot is
- * what is looked through again when the last holder lets go.
+ * restored when the last holder lets go.
  *
- * <p>Never while the editor's own camera is flown ({@link FreeCamera}): a shot takes the game's view, and that one
- * is the editor's. So whichever comes second, the other has nothing of it saved to come back to — a shot that saved
- * the fly camera's stand-in as "what was looked through before" gave the view back to a marker nobody moves.
+ * <p>Never taken while the editor's fly camera ({@link FreeCamera}) is on: whichever came second would save the
+ * other's stand-in as "what was looked through before", and give the view back to a marker nobody moves.
  *
- * @implNote Unreal's {@code APlayerCameraManager} blending between its view target and its pending one
- *     ({@code SetViewTargetWithBlend}); here the weight is the sequence's to say, a moment at a time. And as there, a
- *     camera cut is the player's camera's: an editor viewport ejected from the play session is not cut to.
+ * @implNote Unreal's {@code APlayerCameraManager} blending its view target with a pending one
+ *     ({@code SetViewTargetWithBlend}); here the sequence sets the weight each moment. As there, a camera cut belongs
+ *     to the player's camera: an editor viewport ejected from play is not cut to.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class SequenceEye {
@@ -80,7 +77,7 @@ public final class SequenceEye {
         }
     }
 
-    /** Who holds the view: a camera cut track's runtime. */
+    /** The camera cut runtime holding the view. */
     @Nullable
     private static Object holder;
 
@@ -98,7 +95,7 @@ public final class SequenceEye {
     private static float weight = 1f;
     private static boolean hideHud = true;
 
-    /** What was looked through, and how, before any shot took the view. */
+    /** What was looked through, and with which camera type, before the first shot took the view. */
     @Nullable
     private static Entity before;
 
@@ -111,28 +108,20 @@ public final class SequenceEye {
     private static final ViewBlend BLEND = new ViewBlend();
     private static final Vector3f ANGLES = new Vector3f();
 
-    /** Whether a sequence has this client's view. */
     public static boolean isHeld() {
         return holder != null;
     }
 
-    /** Whether the view is {@code by}'s. */
     public static boolean isHeldBy(Object by) {
         return holder == by;
     }
 
-    /** How far the view is from its first end towards its second, 0..1; 1 for a view that is not a blend. */
+    /** 0..1 from the first end of the view towards the second; 1 when not blending. */
     public static float weight() {
         return weight;
     }
 
-    /**
-     * Looks through {@code to} by {@code weight}, and {@code from} for the rest: a shot blending in, or out.
-     *
-     * @param from      null for the game's own camera
-     * @param to        null for the game's own camera
-     * @param hidesHud  whether the HUD is taken away meanwhile
-     */
+    /** Looks through {@code to} by {@code weight} and {@code from} for the rest; null is the game's own camera. */
     public static void show(Object by, @Nullable Source from, @Nullable Source to, float weight, boolean hidesHud) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.player == null) {
@@ -141,7 +130,7 @@ public final class SequenceEye {
         Source all = weight >= 1f ? to : weight <= 0f ? from : null;
         boolean blended = weight > 0f && weight < 1f && (from != null || to != null);
         if (suspended || FreeCamera.active() || !blended && all == null) {
-            // the game's camera, wholly — or the editor's own, which no shot takes
+            // wholly the game's camera, or the editor's fly camera, which no shot takes
             release(by);
             return;
         }
@@ -166,12 +155,12 @@ public final class SequenceEye {
         }
     }
 
-    /** Looks through the camera of {@code tree}, a prefab standing in the level by itself. */
+    /** {@code tree} is a prefab standing in the level on its own, not one on an entity. */
     public static void lookThrough(Object by, PrefabInstance tree) {
         show(by, null, Source.of(tree), 1f, true);
     }
 
-    /** Looks through {@code entity}, with whatever camera it wears. */
+    /** Looks through {@code entity} with whatever camera rig it wears. */
     public static void lookThrough(Object by, Entity entity) {
         show(by, null, Source.of(entity), 1f, true);
     }
@@ -196,8 +185,8 @@ public final class SequenceEye {
             Minecraft minecraft = Minecraft.getInstance();
             before = minecraft.getCameraEntity();
             beforeType = minecraft.options.getCameraType();
-            // and a body of ours the player steers reads its keys by a path of its own, through its controller: its
-            // walking and its looking are locked there, one count taken here and given back in release
+            // a body of ours the player steers reads input through its controller, so its move and look input are
+            // locked there too; one count taken here, given back in release
             locked = minecraft.player == null ? null : ESEntityRuntime.drivingController(minecraft.player);
             if (locked != null) {
                 locked.setIgnoreMoveInput(true);
@@ -207,15 +196,12 @@ public final class SequenceEye {
         holder = by;
     }
 
-    /** The controller whose input this took while a shot has the view. */
     @Nullable
     private static ControllerComponent locked;
 
-    /** Whether this client's player is not to play just now: a shot has their view, or a sequence has their body. */
     /**
-     * The shots are not to take this client's view for now: its player looks through their own eyes and walks about
-     * the sequence as it plays, held or going. For whoever is making the sequence — the editor's preview, to find where
-     * a camera should stand — and for nothing a game does.
+     * Keeps shots off this client's view: the player looks through their own eyes and walks around the sequence as it
+     * plays. Only for the editor's preview, to find where a camera should stand; never used by a game.
      */
     private static boolean suspended;
 
@@ -224,9 +210,9 @@ public final class SequenceEye {
     }
 
     /**
-     * Gives the view back now, whoever of the shots holds it: for what is about to look through something of its own
-     * and is to find the game's view there, not a shot's stand-in, to come back to. A shot that still wants the view
-     * takes it again at its next frame unless it is {@linkplain #setSuspended kept from it}.
+     * Gives the view back now, whoever holds it: for a caller about to look through something of its own, which must
+     * find the game's view to return to, not a shot's stand-in. A shot that still wants the view retakes it next frame
+     * unless {@linkplain #setSuspended suspended}.
      */
     public static void letGo() {
         if (holder != null) {
@@ -238,6 +224,7 @@ public final class SequenceEye {
         return suspended;
     }
 
+    /** The player is not to play just now: a shot has their view, or a sequence has their body. */
     private static boolean playerHeld() {
         if (suspended) {
             return false;
@@ -249,7 +236,7 @@ public final class SequenceEye {
         return minecraft.player != null && Sequences.holds(minecraft.player);
     }
 
-    /** Gives the view back, if it is {@code by}'s: to what was looked through before, as it was looked through. */
+    /** If {@code by} holds the view, restores what was looked through before, with its camera type. */
     public static void release(Object by) {
         if (holder != by) {
             return;
@@ -284,9 +271,10 @@ public final class SequenceEye {
     }
 
     /**
-     * A cut, not a glide: the camera eases its eye height towards the eyes of what it looks through, a tick at a
-     * time, and from a player's to a marker's nothing the view would sink a block and a half. Set again at the
-     * camera's next setup, as {@code FreeCamera} does and for its reason.
+     * Snaps the eye height on a cut: the camera otherwise eases it towards the new entity's eyes a tick at a time, and
+     * from a player's to a marker's (zero) the view would sink a block and a half. Set again at the next camera setup,
+     * as {@code FreeCamera} does: until then the camera still eases towards the old entity and a tick in between
+     * undoes half of it.
      */
     private static void eyesAt(Entity looked) {
         CameraAccessor camera =
@@ -296,7 +284,7 @@ public final class SequenceEye {
         settling = new WeakReference<>(looked);
     }
 
-    /** Where one end of the view is, in the level; false for one with nothing to read. */
+    /** One end of the view, in level space; false when there is nothing to read. */
     private static boolean view(@Nullable Source source, float partialTicks, CameraView dest) {
         Minecraft minecraft = Minecraft.getInstance();
         if (source == null) {
@@ -320,9 +308,8 @@ public final class SequenceEye {
     }
 
     /**
-     * A tree with no camera on it (a prop a shot names), looked through all the same: from where it stands, the way it
-     * faces, with the player's own lens. Left with nothing to read, the marker would stand where it was made — the
-     * level's zero.
+     * A tree with no camera (a prop a shot names), looked through from where it stands, the way it faces, with the
+     * player's lens. Otherwise the marker would stay where it was made, at the level's origin.
      */
     private static boolean standing(@Nullable PrefabInstance tree, float partialTicks, CameraView dest) {
         if (tree == null || tree.isDestroyed()) {
@@ -339,7 +326,7 @@ public final class SequenceEye {
         return true;
     }
 
-    /** Puts the marker where the view is, and takes its angles; false with nothing to read. */
+    /** Moves the marker to the blended view and computes its angles; false with nothing to read. */
     private static boolean place(float partialTicks) {
         Marker marker = eye;
         if (marker == null || !view(to, partialTicks, BLEND.to)) {
@@ -355,7 +342,7 @@ public final class SequenceEye {
         return true;
     }
 
-    /** The view the marker was last put at: for what draws by it (its focus), and for a test. */
+    /** The view the marker was last placed at; read for its focus and by tests. */
     public static ViewBlend view() {
         return BLEND;
     }
@@ -365,7 +352,7 @@ public final class SequenceEye {
         return eye != null && Minecraft.getInstance().getCameraEntity() == eye;
     }
 
-    /** After the game's own camera has had its say ({@code ESCameraDriver}), which for a marker is nothing. */
+    /** Low priority: runs after {@code ESCameraDriver}, which does nothing for a marker. */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         Camera camera = event.getCamera();
@@ -395,8 +382,8 @@ public final class SequenceEye {
     }
 
     /**
-     * Each end's own angle, widened for its own bars, then blended: a camera that says nothing of its angle (0) has
-     * the player's, which is what the event comes with through a marker.
+     * Each end's field of view, widened for its own letterbox bars, then blended. A camera with fov 0 uses the
+     * player's, which is what the event carries through a marker.
      */
     @SubscribeEvent
     public static void onComputeFov(ViewportEvent.ComputeFov event) {
@@ -419,13 +406,10 @@ public final class SequenceEye {
         }
     }
 
-    // ---- a viewer does not play while a shot has their view ----
-    //
-    // Whoever looks through one of a sequence's shots cannot see where their own body is going, and a cutscene is not
-    // to be walked out of. So for as long as a shot holds the view this client's player neither walks, nor turns, nor
-    // strikes. Here and not through the body's controller, which a player with no prefab on them has not got; a body
-    // the sequence itself moves is held on the server besides (SequenceHold). A camera move laid over the player's own
-    // camera holds nothing, and locks nothing.
+    // While a shot holds the view the player neither walks, turns nor strikes: they cannot see where their body is
+    // going, and a cutscene is not to be walked out of. Done here, not through the body's controller, which a player
+    // with no prefab has not got; a body the sequence moves is also held on the server (SequenceHold). An additive
+    // camera move over the player's own camera locks nothing.
 
     @SubscribeEvent
     public static void onMovementInput(MovementInputUpdateEvent event) {
@@ -444,8 +428,8 @@ public final class SequenceEye {
     }
 
     /**
-     * Minecraft turns the player by the mouse times {@code (sensitivity * 0.6 + 0.2)³ * 8}: at a third below nothing
-     * that is nothing, and the event offers no plainer way to say "not at all".
+     * Minecraft turns the player by the mouse times {@code (sensitivity * 0.6 + 0.2)³ * 8}, which is 0 at -1/3; the
+     * event offers no plainer way to say "no turning".
      */
     private static final double NO_TURN = -1.0 / 3.0;
 
@@ -464,11 +448,9 @@ public final class SequenceEye {
         }
     }
 
-    // ---- what Minecraft draws of the player over the picture, whoever is looked through ----
-    //
-    // The hands, the block aimed at, and what is over the player's own eyes (fire, water, the block their head is in)
-    // are drawn for the client's player in first person whatever the camera is on: none of it is of a view from
-    // somewhere else, through the marker or through a body a shot names.
+    // The hands, the block outline and what is over the player's eyes (fire, water, the block their head is in) are
+    // drawn for the client's player in first person whatever the camera is on; none of it belongs to a view from
+    // elsewhere, through the marker or through a body a shot names.
 
     /** Whether a shot has the view and it is not from the player's own eyes. */
     private static boolean elsewhere() {
@@ -497,7 +479,7 @@ public final class SequenceEye {
         }
     }
 
-    /** From elsewhere there is nothing to aim at, whether or not the rest of the HUD stays. */
+    /** The crosshair goes even when the rest of the HUD stays: from elsewhere there is nothing to aim at. */
     @SubscribeEvent
     public static void onRenderGuiLayer(RenderGuiLayerEvent.Pre event) {
         if (elsewhere() && !hideHud && event.getName().equals(VanillaGuiLayers.CROSSHAIR)) {

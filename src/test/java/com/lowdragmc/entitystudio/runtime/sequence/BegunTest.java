@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** What is begun once as a sequence plays through its moment, and is not begun again by anything but a seek. */
+/** A moment is begun once as the sequence plays through it, and again only after a seek. */
 class BegunTest {
 
     @Test
@@ -18,8 +18,8 @@ class BegunTest {
     }
 
     /**
-     * A client put back in step with its server is evaluated somewhere else without having played there, which moves
-     * nothing: stepped back, what it had played is not played again; stepped forward, what it skipped is still to be.
+     * A client put back in step with its server is evaluated elsewhere without playing there: stepped back, nothing
+     * is played again; stepped forward, what it skipped is still to come.
      */
     @Test
     void beingPutBackInStepNeitherRepeatsNorLoses() {

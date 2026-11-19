@@ -99,42 +99,39 @@ public final class GameGizmo {
     }
 
     /**
-     * Something placed in the level that says for itself where it is and what a drag does to it: what the gizmo is on
-     * when that is neither a body nor an object of a tree — a slot of a sequence at a moment, which is numbers in a
-     * document. Offered a body's handles unless it says otherwise: it moves, turns about up and tips about its own
-     * right.
+     * A gizmo target that is neither a body nor a tree's object and applies a drag itself: a sequence slot at a moment,
+     * which is numbers in a document. Gets a body's handles unless it says otherwise.
      */
     public interface Posed extends ITransform {
 
-        /** A handle of the gizmo has been pressed: a drag is beginning. */
+        /** The pointer went down: a drag may begin ({@link #letGo} follows if it met no handle). */
         void grab();
 
-        /** No drag is under way any more: one ended, or the press met no handle. */
+        /** The drag ended, or the press met no handle. */
         void letGo();
 
         /**
-         * Whether it is turned as a body is — about up and about its own right, on rings that lie in its own space
-         * whatever the tools say. Not what stands in the level by itself and may be turned any way at all (a camera,
-         * a light): that has every ring, in the space the tools say.
+         * Turned as a body is: about up and its own right only, on rings in its own space whatever the tools say.
+         * False for what may be turned any way (a camera, a light): every ring, in the tools' space.
          */
         default boolean turnsAsBody() {
             return true;
         }
 
-        /** Whether it can be turned at all: not what something else keeps turned (a camera that looks at a body). */
+        /** False for what something else keeps turned (a camera that looks at a body). */
         default boolean turns() {
             return true;
         }
     }
 
-    /** Onto {@code posed}, or off whatever it is on for null. The same object keeps a drag under way. */
+    /** Null aims at nothing. Aiming at the same object again keeps a drag under way. */
     public void aimAt(@Nullable Posed posed) {
         if (target != posed) {
             retarget(posed);
         }
     }
 
-    /** The handle being dragged; null between drags. For a {@link Posed}, which reads a turn off the ring it is on. */
+    /** Null between drags. For a {@link Posed} to read a turn off the ring being dragged. */
     @Nullable
     public TransformGizmo.Handle dragHandle() {
         return gizmo.getDragHandle();
@@ -210,7 +207,6 @@ public final class GameGizmo {
         };
     }
 
-    /** Never a scale; a turn as {@code posed} says it is turned — as a body, about any axis, or not at all. */
     private boolean posedOffers(Posed posed, TransformGizmo.Handle handle) {
         return switch (gizmo.getMode()) {
             case TRANSLATE -> true;
@@ -219,7 +215,6 @@ public final class GameGizmo {
         };
     }
 
-    /** Whether the rings lie in the target's own space whatever the tools say: a body's, whose right ring is its pitch. */
     private boolean turnsInOwnSpace() {
         return target instanceof Body || target instanceof Posed posed && posed.turnsAsBody();
     }

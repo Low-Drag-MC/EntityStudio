@@ -34,34 +34,26 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * The slot being worked on in the timeline, drawn into the level and moved there: in free view, the path it takes
- * over the sequence's length, a mark at each of its position's keys, where a camera stands and what it frames at the
- * playhead as it really looks there — and the handles that move and turn it, each drag written as a key at the
- * playhead.
+ * The slot being worked on, drawn into the level in free view: its path over the sequence, a mark per position key,
+ * a camera's frame at the playhead as it really looks, and handles that move / turn it, each drag written as a key at
+ * the playhead.
  *
- * <p>So what a number does is seen where it does it: a key's place is a point in the level, the stretch between two
- * keys is a line an eased key bends, and a key is put where its body should be by dragging the body there.
+ * <p>Only the picked slot is drawn (every slot at once is unreadable), plus a line to what a picked look-at / focus
+ * track aims at. Nothing is drawn through the sequence's own shots: that picture is what a player will see.
  *
- * <p>Of one slot at a time, the one picked: everything of every slot at once is a tangle nobody reads. And with a
- * track of it picked that is about something else in the level — what a camera looks at, what it is focused on — a
- * line to that as well.
- *
- * <p>Only in free view. Through the sequence's own shots the picture is what a player will see, and nothing is drawn
- * over that.
- *
- * @implNote Unreal's Sequencer in the level viewport: a transform section's 3D trajectory with its keys, shown for
- *     what is selected ({@code EShow3DTrajectory::EST_OnlyWhenSelected}), a camera's frustum, and the transform widget
- *     on the selected binding with a key set at the current time when it is moved. The handles are the Game view's
- *     ({@link GameGizmo}), their tool and space the Scene's.
+ * @implNote Unreal's Sequencer in the level viewport: a transform section's 3D trajectory with keys, for the selection
+ *     only ({@code EShow3DTrajectory::EST_OnlyWhenSelected}), a camera frustum, and the transform widget on the
+ *     selected binding keying at the current time. The handles are the Game view's ({@link GameGizmo}), their tool and
+ *     space the Scene's.
  */
 final class SequenceWorldView {
 
-    /** How far apart in time two points of a drawn path are at most, and how many a path has at most. */
+    /** Max time between two drawn path points, and max points per path. */
     private static final float STEP = 1f / 30f;
 
     private static final int MOST_POINTS = 600;
 
-    /** Half the side of the mark at a key, in blocks; and of the one at the playhead. */
+    /** Half-sides of key marks, in blocks. */
     private static final double KEY = 0.07;
 
     private static final double KEY_AT_PLAYHEAD = 0.12;
@@ -69,19 +61,19 @@ final class SequenceWorldView {
     /** Furthest a drag takes a slot from where it was grabbed, in blocks. */
     private static final double REACH = 64;
 
-    /** How near the pointer a key's mark is picked, in pixels of the picture. */
+    /** In picture pixels. */
     private static final double PICK_PIXELS = 9;
 
-    /** How far in front of a camera its frame is drawn, in blocks. */
+    /** Distance of a camera's drawn frame in front of it, in blocks. */
     private static final float FRAME_AT = 1.2f;
 
-    /** The field of view a camera with no track for its own is drawn with: the game's default. */
+    /** For a camera without its own field-of-view track: the game's default. */
     private static final float PLAIN_FOV = 70f;
 
-    /** How long the line that says which way a body faces or a light shines is, in blocks. */
+    /** Length of a body's facing / a light's direction line, in blocks. */
     private static final float FACING = 0.7f;
 
-    /** Less of a roll than this, in degrees, on something whose roll is not keyed is no roll: not written. */
+    /** Degrees; below this, a roll on an unkeyed roll channel is treated as none and not written. */
     private static final float NO_ROLL = 0.05f;
 
     private static final int PLAYHEAD_COLOUR = 0xFFFFFFFF;
@@ -89,7 +81,7 @@ final class SequenceWorldView {
     private final SequenceEditorPreview preview;
     private final Supplier<SequenceTimelineView> timeline;
 
-    /** Which of the gizmo's tools is out, and in which space its handles lie: the Scene's gizmo, where there is one. */
+    /** The Scene's gizmo, which decides the tool and the handle space. */
     private final Supplier<TransformGizmo> tools;
 
     private final SequencePoses poses;
@@ -106,23 +98,20 @@ final class SequenceWorldView {
         this.poses = new SequencePoses(preview.state().document);
     }
 
-    // ---- whose view the level draws ----
-
-    /** The view that draws into the level: the one whose picture is on the screen, in free view. */
+    /** The view that draws into the level: the one whose picture is on screen, in free view. */
     private static WeakReference<SequenceWorldView> shown = new WeakReference<>(null);
 
-    /** How long after its picture was last drawn a view goes on drawing into the level, in milliseconds. */
+    /** How long a view keeps drawing into the level after its picture was last drawn, in milliseconds. */
     private static final long LINGER = 300;
 
-    /** When the picture was last drawn showing this view. */
     private long framed;
 
-    /** Whether anything of the sequence is to be drawn in the level: its preview on, laid out, and looked at freely. */
+    /** Free view, with the sequence laid out in the level. */
     boolean isShown() {
         return preview.isFreeView() && preview.origin() != null;
     }
 
-    /** Once a frame, by the picture as it is drawn: whether this is the view the level draws. */
+    /** Called once a frame by the picture as it is drawn. */
     void frame(boolean pictureShown, double u, double v) {
         if (pictureShown && isShown()) {
             shown = new WeakReference<>(this);
@@ -135,8 +124,8 @@ final class SequenceWorldView {
     }
 
     /**
-     * The view the level draws now. Not one whose picture has stopped being drawn: a tab behind another draws nothing
-     * and so says nothing here either, and its paths would stay in the level for the Game view to show.
+     * Not a view whose picture has stopped being drawn: a tab behind another stops calling
+     * {@link #frame(boolean, double, double)}, and its paths would otherwise stay in the level for the Game view.
      */
     @Nullable
     private static SequenceWorldView drawn() {
@@ -144,24 +133,19 @@ final class SequenceWorldView {
         return view != null && view.isShown() && Util.getMillis() - view.framed < LINGER ? view : null;
     }
 
-    // ---- the slot picked ----
-
-    /** The slot drawn in the level and handled there: the one being worked on in the timeline. */
     @Nullable
     private Slot picked() {
         return isShown() ? timeline.get().selectedSlot() : null;
     }
 
-    /** What plays {@code slot} in the level just now; null with nothing playing it. */
     @Nullable
     private SequenceTarget playing(Slot slot) {
         return preview.target(slot);
     }
 
     /**
-     * Where {@code slot} stands at the playhead, in the level: where the sequence keys it, read from the document so
-     * a drag is seen at once — or, for one whose place is not keyed at all, where what plays it stands. Null for one
-     * that is neither keyed nor played.
+     * Level position at the playhead: from the document's keys, so a drag shows at once; for an unkeyed slot, where
+     * what plays it stands. Null when neither keyed nor played.
      */
     @Nullable
     private Vec3 standing(Slot slot) {
@@ -183,8 +167,8 @@ final class SequenceWorldView {
     }
 
     /**
-     * Whether a look-at keeps {@code slot} turned: what its facing is keyed at is then not which way it faces. Not a
-     * look-at that names nothing yet, or something the sequence no longer has — that one turns nothing.
+     * Whether a look-at keeps {@code slot} turned, so its keyed facing is not where it faces. A look-at with no target
+     * or a target that is gone turns nothing.
      */
     private boolean isKeptTurned(Slot slot) {
         for (Row row : slot.rows) {
@@ -195,7 +179,7 @@ final class SequenceWorldView {
         return false;
     }
 
-    /** The slot a track names by its id, as it keeps it; null for none chosen, and for one that is gone. */
+    /** Null for an empty id or a slot that is gone. */
     @Nullable
     private Slot slotNamed(String id) {
         try {
@@ -205,20 +189,17 @@ final class SequenceWorldView {
         }
     }
 
-    // ---- the handles ----
-
-    /** The slot the handles are on; null with none. */
     @Nullable
     Slot handled() {
         return pose == null ? null : pose.slot();
     }
 
-    /** Whether the handles are on a body, which is turned in its own space: about up, and about its own right. */
+    /** A body turns in its own space: about up for yaw, about its own right for pitch. */
     boolean handledTurnsAsBody() {
         return pose != null && pose.turnsAsBody();
     }
 
-    /** Whether the slot the handles are on is kept turned by a look-at, and so has no rings to turn it by. */
+    /** Kept turned by a look-at, so it has no rotation rings. */
     boolean handledIsKeptTurned() {
         Slot slot = handled();
         return slot != null && isKeptTurned(slot);
@@ -228,13 +209,13 @@ final class SequenceWorldView {
         return gizmo.isDragging();
     }
 
-    /** Where the drag has got to, for beside the pointer; null between drags. */
+    /** Drawn beside the pointer; null between drags. */
     @Nullable
     String readout() {
         return gizmo.isDragging() ? gizmo.readout() : null;
     }
 
-    /** Onto the slot picked in the timeline, when the sequence may be changed and is laid out in the level. */
+    /** Puts the handles on the picked slot when the sequence is writable and laid out. */
     private void aim() {
         if (gizmo.isDragging()) {
             return;
@@ -249,7 +230,7 @@ final class SequenceWorldView {
         }
     }
 
-    /** @return whether a handle was pressed at the picture's {@code u, v}, its drag begun */
+    /** @return whether a handle was pressed at the picture's {@code u, v} and its drag begun */
     boolean press(double u, double v) {
         return pose != null && gizmo.press(u, v);
     }
@@ -258,10 +239,7 @@ final class SequenceWorldView {
         gizmo.release();
     }
 
-    /**
-     * The drag undone: the sequence as it was when the handle was pressed — no key where the drag made one, and no
-     * step of History for a drag that came to nothing.
-     */
+    /** Restores the sequence as it was at press: no key from the drag, and no History step. */
     void cancel() {
         if (pose != null) {
             pose.cancelling = true;
@@ -269,26 +247,24 @@ final class SequenceWorldView {
         gizmo.cancel();
     }
 
-    /** The picture's {@code u, v} of a point along the handle on {@code axis}; null with no handles, or off screen. */
+    /** Picture {@code u, v}; null with no handles or off screen. */
     @Nullable
     double[] arrowForTests(int axis, double along) {
         return gizmo.arrowForTests(axis, along);
     }
 
-    /** The picture's {@code u, v} of the ring about {@code axis} at {@code degrees} round it; null as the arrows are. */
+    /** Picture {@code u, v}; null with no handles or off screen. */
     @Nullable
     double[] ringForTests(int axis, double degrees) {
         return gizmo.ringForTests(axis, degrees);
     }
 
     /**
-     * A slot at the playhead as the gizmo's handles hold it: where the document has it, in the level, and a drag
-     * written back as a key at the playhead — of where it stands for a move, of which way it faces for a turn. One
-     * drag is one step of History.
+     * A slot at the playhead as the gizmo holds it: the gizmo works in level space, keys are written in the sequence's
+     * own numbers from its origin, as a position key (move) or facing key (turn). One drag is one History step.
      *
-     * <p>A body is turned as a body is: about up for its yaw, about its own right for its pitch. A camera or a light
-     * stands in the level by itself and is turned any way at all, its roll with the rest — unless a look-at keeps it
-     * turned, and then it is not turned by hand at all.
+     * <p>A body turns as a body does: about up for yaw, about its own right for pitch. A camera or light turns freely,
+     * roll included, unless a look-at keeps it turned, in which case it cannot be turned by hand.
      */
     private final class SlotPose implements GameGizmo.Posed {
 
@@ -300,47 +276,46 @@ final class SequenceWorldView {
 
         private Vector3f grabbedAtAsGiven = new Vector3f();
 
-        /** In the level, as an entity's. */
+        /** Level space, entity convention. */
         private float grabbedYaw;
 
         private float grabbedPitch;
 
-        /** The yaw the sequence had it at when grabbed, in the sequence's own numbers: what a turn is added to. */
+        /** The keyed yaw at grab time, in the sequence's own numbers: a turn is added to this. */
         private float grabbedLocalYaw;
 
         private Vec3 nowAt = Vec3.ZERO;
 
-        /** In the level, and not folded into a half turn either way: a drag round and round goes on counting. */
+        /** Level space, not folded into a half turn: a drag round and round keeps counting. */
         private float nowYaw;
 
         private float nowPitch;
 
-        /** As the yaw is: counted on past a half turn. */
+        /** Not folded either, as the yaw. */
         private float nowRoll;
 
-        /** The sequence as it was when the drag began, and whether the drag has changed it. */
+        /** The sequence at drag start, and its version to tell whether the drag changed it. */
         @Nullable
         private CompoundTag before;
 
         private int versionBefore;
 
-        /** The drag is being undone: what it wrote is taken back as it is let go of, and nothing is remembered. */
+        /** On let-go, take back what the drag wrote and record nothing. */
         private boolean cancelling;
 
         SlotPose(Slot slot) {
             this.slot = slot;
         }
 
-        /** The slot as the document has it now: an undo makes every slot again. */
+        /** Looked up by id: an undo rebuilds every slot. */
         @Nullable
         Slot slot() {
             return preview.state().document.slot(slot.id);
         }
 
         /**
-         * The moment a drag keys: where the playhead was as the handle was grabbed, wherever it has gone since. Keyed
-         * at the playhead as it moves (the sequence playing, a transport key pressed mid-drag), a drag would leave a
-         * key at every frame along the way, each of them the pose it was grabbed at.
+         * A drag keys at the playhead as it was at grab time. Keyed at a moving playhead (playing, a transport key
+         * mid-drag), a drag would leave a key at every frame along the way.
          */
         private float time() {
             return grabbedAt != null ? grabbedTime : preview.state().playhead();
@@ -398,7 +373,6 @@ final class SequenceWorldView {
 
         @Override
         public void grab() {
-            // held where it is while it is handled
             preview.pause();
             grabbedTime = preview.state().playhead();
             grabbedAt = at();
@@ -431,7 +405,7 @@ final class SequenceWorldView {
             }
             SequenceTimelineView rows = timeline.get();
             if (undone) {
-                // as it was: the gizmo's own putting back wrote a key of the old place, and a key is not no key
+                // restore the snapshot: the gizmo's own cancel wrote a key at the old place, which is not "no key"
                 SequenceSettingsRowEditor.restore(rows, document, was);
                 return;
             }
@@ -453,13 +427,13 @@ final class SequenceWorldView {
             boolean held = grabbedAt != null;
             float yaw = held ? nowYaw : yaw();
             if (turnsAsBody()) {
-                // its pitch is not in the turn: the rings are drawn in it, and the one about up has to stay level
+                // pitch left out: the rings are drawn in this frame, and the yaw ring has to stay level
                 return new Quaternionf().rotationY(-yaw * Mth.DEG_TO_RAD);
             }
             return Orientation.toQuaternion(yaw, held ? nowPitch : pitch(), held ? nowRoll : roll(), new Quaternionf());
         }
 
-        /** As an offset from the grab, in doubles, so the axes a drag did not move stay exact. */
+        /** Applied as an offset from the grab, in doubles, so axes the drag did not move stay exact. */
         @Override
         public void position(Vector3f position) {
             SequenceOrigin origin = preview.origin();
@@ -469,7 +443,7 @@ final class SequenceWorldView {
             }
             Vec3 offset = new Vec3(
                     position.x - grabbedAtAsGiven.x, position.y - grabbedAtAsGiven.y, position.z - grabbedAtAsGiven.z);
-            // towards the horizon a handle meets its plane or line ever further out: no further than this
+            // toward the horizon a handle meets its plane or line ever further out: clamp
             if (offset.lengthSqr() > REACH * REACH) {
                 offset = offset.normalize().scale(REACH);
             }
@@ -492,15 +466,13 @@ final class SequenceWorldView {
             if (turnsAsBody() ? !turnAsBody(rotation) : !turnFreely(rotation)) {
                 return;
             }
-            // The yaw it had, and how far it has been turned: never folded into a half turn either way. A facing
-            // keyed 0 and then 270 goes three quarters round, and a touch of its second key is not to send it a
-            // quarter round the other way.
+            // Keyed yaw plus how far it was turned, never folded into a half turn: a facing keyed 0 then 270 goes three
+            // quarters round, and touching the second key must not send it a quarter round the other way.
             SequenceDocument document = preview.state().document;
             document.keyFacing(now, time(), grabbedLocalYaw + (nowYaw - grabbedYaw), nowPitch);
             if (!turnsAsBody()) {
                 SequencePoses.Track track = poses.of(now);
-                // a roll nobody keyed and nobody gave it is not keyed for having been near: a turn about up alone
-                // comes back a rounding off level
+                // don't key a roll that was never keyed or given: a pure yaw turn comes back with a rounding-error roll
                 if (track != null && track.rolled() || Math.abs(nowRoll) > NO_ROLL) {
                     document.keyRoll(now, time(), nowRoll);
                 }
@@ -508,11 +480,10 @@ final class SequenceWorldView {
         }
 
         /**
-         * A body's turn since the grab, read off the ring it is on: about up a yaw, about its right a pitch. Not off
-         * where the front points: past a quarter turn about a level axis the front swings over and that yaw jumps by
-         * half a turn.
+         * A body's turn since the grab, read off the dragged ring (yaw about up, pitch about its right), not off where
+         * the front points: past a quarter turn about a level axis the front flips over and that yaw jumps half a turn.
          *
-         * @return whether it turned it at all
+         * @return whether it turned at all
          */
         private boolean turnAsBody(Quaternionf rotation) {
             TransformGizmo.Handle ring = gizmo.dragHandle();
@@ -520,7 +491,7 @@ final class SequenceWorldView {
                     new Quaternionf().rotationY(grabbedYaw * Mth.DEG_TO_RAD).mul(rotation);
             if (ring == TransformGizmo.Handle.AXIS_Y) {
                 float yaw = Mth.wrapDegrees(grabbedYaw - (float) Math.toDegrees(2 * Math.atan2(turn.y, turn.w)));
-                // the short way round from where the drag had it, added on: a ring dragged past half a turn goes on
+                // add the short way round from the last value, so a ring dragged past half a turn keeps going
                 float turned = Mth.wrapDegrees(yaw - nowYaw);
                 if (Math.abs(turned) < 1e-3f) {
                     return false;
@@ -541,10 +512,10 @@ final class SequenceWorldView {
         }
 
         /**
-         * What stands in the level by itself, turned any way: the three angles the turn it was handed is made of, the
-         * yaw and the roll each taken the short way round from where the drag had them.
+         * A camera or light turned any way: yaw, pitch and roll of the given rotation, yaw and roll each added the
+         * short way round from their last values.
          *
-         * @return whether it turned it at all
+         * @return whether it turned at all
          */
         private boolean turnFreely(Quaternionf rotation) {
             Vector3f angles = Orientation.yawPitchRollOf(new Quaternionf(rotation), new Vector3f());
@@ -593,17 +564,15 @@ final class SequenceWorldView {
         return new Vector3f((float) at.x, (float) at.y, (float) at.z);
     }
 
-    // ---- a key picked in the picture ----
-
-    /** A key of a slot's position, as it is picked: which slot's, and at what moment. */
+    /** A position key picked in the picture. */
     record PickedKey(Slot slot, float time) {}
 
     /**
-     * The key of the picked slot whose mark is nearest the picture's {@code u, v}, within a few pixels of it; null
-     * for none.
+     * The picked slot's key whose mark is nearest the picture's {@code u, v}, within {@link #PICK_PIXELS}; null for
+     * none.
      *
-     * @param width  the picture's, in pixels
-     * @param height the picture's, in pixels
+     * @param width  of the picture, in pixels
+     * @param height of the picture, in pixels
      */
     @Nullable
     PickedKey keyAt(double u, double v, double width, double height) {
@@ -631,7 +600,7 @@ final class SequenceWorldView {
         return nearest;
     }
 
-    /** The picture's {@code u, v} of the mark of {@code slot}'s key at {@code time}; null off screen. */
+    /** Picture {@code u, v}; null off screen. */
     @Nullable
     double[] markForTests(Slot slot, float time) {
         SequenceOrigin origin = preview.origin();
@@ -644,25 +613,25 @@ final class SequenceWorldView {
     }
 
     /**
-     * What is drawn in the level, for a test to count: the picked slot's name (empty with none), how many keys are
-     * marked along its path, and whether a line is drawn to what a picked track of it looks at or is focused on.
+     * What was drawn in the level: the slot's name (empty for none), key marks along its path, and whether a line was
+     * drawn to what a picked look-at / focus track aims at.
      */
     record Drawn(String slot, int keys, boolean aimed) {}
 
     private static final Drawn NOTHING = new Drawn("", 0, false);
 
-    /** How many times the level has been drawn over, and what the last of them drew of this view. */
+    /** Level draw pass counter; {@link #drawnPass} says whether {@link #drawnLast} is from the latest pass. */
     private static int passes;
 
     private int drawnPass = -1;
     private Drawn drawnLast = NOTHING;
 
-    /** What the last pass over the level drew of this view — noted as it was drawn, not worked out from what is picked. */
+    /** Recorded as the last pass drew it, not worked out from what is picked. */
     Drawn drawnForTests() {
         return drawnPass == passes ? drawnLast : NOTHING;
     }
 
-    /** Which way the camera of {@code slot} is drawn looking, as a yaw and a pitch in the level; null when not drawn. */
+    /** The drawn camera frame's level yaw, pitch and roll; null when not drawn. */
     @Nullable
     float[] framedForTests(Slot slot) {
         Vec3 at = standing(slot);
@@ -674,14 +643,11 @@ final class SequenceWorldView {
         return new float[] {angles.x, angles.y, angles.z};
     }
 
-    // ---- drawn into the level ----
-
     private final CameraView lens = new CameraView();
 
     /**
-     * The lens of a camera as the playing last had it, and whose it was: what is drawn of it between the moment the
-     * sequence is changed and the moment the playing of it as changed arrives — a fifth of a second and more, while
-     * an edit goes on — when for a frame or two nothing is playing it at all.
+     * The camera lens as the playback last had it, and whose it was: drawn while an edit's new playback has not
+     * arrived yet (a fifth of a second or more during an edit, with a frame or two of nothing playing at all).
      */
     private final CameraView played = new CameraView();
 
@@ -691,13 +657,12 @@ final class SequenceWorldView {
     /**
      * The lens of the camera in {@code slot} at the playhead.
      *
-     * <p>Which way it looks is read from its keys, like where it stands: a ring dragged is seen turning the frame as
-     * it is dragged, not a moment later when the playing has caught up. But for a camera a look-at keeps turned,
-     * whose keys say nothing of which way it looks: that one is drawn as it really is in the level.
+     * <p>Its rotation is read from keys, like its position, so a dragged ring turns the frame at once rather than when
+     * playback catches up. Except when a look-at keeps it turned: the keys then say nothing of where it looks, so the
+     * played rotation is drawn.
      *
-     * <p>Its angle and the shape of its film are the lens's own as the playing has them — several properties' doing
-     * between them (a field of view or a focal length, a film's width and height) — and its keys' with nothing ever
-     * played.
+     * <p>Field of view and aspect come from playback (several properties combine into them: field of view or focal
+     * length, film width and height); from keys only when nothing was ever played.
      */
     private CameraView lens(Slot slot) {
         SequenceTarget target = playing(slot);
@@ -711,7 +676,7 @@ final class SequenceWorldView {
         } else {
             SequenceOrigin origin = preview.origin();
             SequencePoses.Track track = poses.of(slot);
-            // the lens's own roll, a property of the camera, is on top of whichever way the transform leans it
+            // the camera's own lens roll property adds to the transform's roll
             CameraView.lensRotation(
                     (origin == null ? 0f : origin.yaw()) + (track == null ? 0f : track.yaw(playhead)),
                     track == null ? 0f : track.pitch(playhead),
@@ -723,13 +688,11 @@ final class SequenceWorldView {
         return lens;
     }
 
-    /** What a picked track of {@code slot} is about, somewhere else in the level: where, and in what colour. */
     private record Aim(Vec3 at, int colour) {}
 
     /**
-     * Where the track picked in the timeline has {@code slot} look or focus, when it is a look-at or a focus of that
-     * slot's: the point itself as the playing has it, or where the sequence keys the other slot with nothing playing.
-     * Null for any other row, and for one that names nothing that is anywhere.
+     * Where the picked look-at / focus track of {@code slot} aims: the target point as played, or where the sequence
+     * keys the target slot when nothing plays it. Null for any other row or a target that is nowhere.
      */
     @Nullable
     private Aim aimedAt(Slot slot) {
@@ -754,12 +717,10 @@ final class SequenceWorldView {
     }
 
     /**
-     * The path, the keys and — for a camera — the frame of the slot picked in the sequence whose picture is on the
-     * screen in free view, into the level.
+     * The picked slot's path, keys and (for a camera) frame, for the sequence whose picture is on screen in free view.
      *
-     * <p>Heavy lines, and through whatever is in front of them: the picture they are looked at in is the game's frame
-     * drawn small, where a line of the game's own weight is a hair; and a path that goes behind a wall or under the
-     * ground is the one its author most needs to see.
+     * <p>Heavy lines drawn through walls: the picture is the game frame drawn small, where a normal-weight line is a
+     * hair, and a path behind a wall or underground is the one its author most needs to see.
      *
      * @param cameraAt where the frame is drawn from
      */
@@ -801,7 +762,6 @@ final class SequenceWorldView {
                 frame(pose, lines, cameraAt, at, view.lens(slot), colour);
             } else if (slot.kind == SequenceBinding.Kind.LIGHT) {
                 mark(pose, lines, cameraAt, at, KEY_AT_PLAYHEAD, colour);
-                // which way a spot shines
                 line(
                         pose,
                         lines,
@@ -810,7 +770,7 @@ final class SequenceWorldView {
                         at.add(Vec3.directionFromRotation(pitch, yaw).scale(FACING)),
                         colour);
             } else {
-                // which way a body faces, along the ground from its feet: as it is, when something else turns it
+                // a body's facing along the ground; its real yaw when a look-at turns it
                 SequenceTarget target = view.isKeptTurned(slot) ? view.playing(slot) : null;
                 Entity body = target == null ? null : target.entity();
                 Vec3 ahead = at.add(Vec3.directionFromRotation(0f, body != null ? body.getYRot() : yaw)
@@ -829,7 +789,7 @@ final class SequenceWorldView {
         view.drawnPass = passes;
     }
 
-    /** The handles, after the level: drawn over it, as the Game view's are. */
+    /** Drawn after the level, over it, as the Game view's handles are. */
     public static void drawHandles(
             Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers, float partialTicks) {
         SequenceWorldView view = drawn();
@@ -862,7 +822,7 @@ final class SequenceWorldView {
         }
     }
 
-    /** A camera at {@code at} looking as {@code lens} does: its eye, and the frame it sees a little way out. */
+    /** Lines from the eye to the frame corners {@link #FRAME_AT} ahead, and the frame itself. */
     private static void frame(
             PoseStack pose, VertexConsumer lines, Vec3 cameraAt, Vec3 at, CameraView lens, int colour) {
         Vec3 forward = of(lens.rotation.transform(new Vector3f(0f, 0f, -1f)));
@@ -886,7 +846,7 @@ final class SequenceWorldView {
             line(pose, lines, cameraAt, at, corners[i], colour);
             line(pose, lines, cameraAt, corners[i], corners[(i + 1) % 4], colour);
         }
-        // which edge is up: a tick over the top one
+        // a tick over the top edge shows which way is up
         Vec3 top = centre.add(along);
         line(pose, lines, cameraAt, top, top.add(along.scale(0.25)), colour);
     }

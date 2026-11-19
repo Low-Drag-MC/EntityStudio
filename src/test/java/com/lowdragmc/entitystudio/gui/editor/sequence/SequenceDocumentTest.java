@@ -46,10 +46,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
-/**
- * A sequence taken apart to be edited and put back together is the sequence it was: opening one and saving it must
- * lose nothing, whatever kinds of track it holds. And an edit to the rows is an edit to the sequence they make.
- */
+/** The editor's document: opening and saving a sequence loses nothing, and an edit to the rows edits the sequence. */
 class SequenceDocumentTest {
 
     private static Sequence everyKind() {
@@ -136,9 +133,8 @@ class SequenceDocumentTest {
     }
 
     /**
-     * What a row cannot hold, a track nobody touched keeps: curves shaped a key at a time, axes keyed at different
-     * moments, a colour off the grid a picker has. Curves made as a file or another mod's code makes them, where the
-     * builders only ever make them one way.
+     * Curves a row cannot hold (interpolation per key, axes keyed at different moments, a colour off the picker's
+     * grid), built as a file or another mod might: the builders only ever make them one way.
      */
     private static Sequence shapedByHand() {
         RichCurve stepped = new RichCurve();
@@ -204,7 +200,7 @@ class SequenceDocumentTest {
         assertEquals(2, made.curve().numKeys(), "⭐ the jump is still two keys, not merged into one");
         assertEquals(5f, made.curve().key(1).value);
         assertEquals(written.binding("lamp"), edited.binding("lamp"), "the colour, off the picker's grid");
-        // and an undo's snapshot carries the same: back through it, nothing has been reshaped
+        // an undo's snapshot reshapes nothing either
         document.restore(SequenceDocument.of(written).snapshot());
         assertEquals(written, document.toSequence());
     }
@@ -226,7 +222,7 @@ class SequenceDocumentTest {
         assertEquals(2, SequenceRowTypes.drivesOf(section).size());
         assertTrue(SequenceRowTypes.drivesOf(effects.points.get(1)).isEmpty(), "a burst animates nothing");
 
-        // the section edited in some other way: its track is made again from the row, and what it animates with it
+        // another edit to the section remakes its track from the row, and what it animates with it
         section.values.put("fxOffset", new org.joml.Vector3f(1f, 0.5f, 0.25f));
         document.touch();
         FxTrack before = effectsOf(written);
@@ -237,8 +233,7 @@ class SequenceDocumentTest {
                 after.sections().get(0).drives(),
                 "⭐ every curve as it was: stepped, cubic with its tangents, a key a quarter of the way through");
 
-        // the timeline's view of the first animation's x: the section is 0.5 s to 2 s, and its keys at 0, a quarter
-        // and the end of that are at 0.5 s, 0.875 s and 2 s
+        // the section is 0.5 s to 2 s, so x's keys at 0, a quarter and the end of it are at 0.5, 0.875 and 2 s
         SequenceTracks.DriveRow row = firstDriveRow(document);
         assertNotNull(row, "a row for it under the effects row");
         var x = SequenceDriveRowEditor.channelsOf(document, row).get(0);
@@ -247,23 +242,21 @@ class SequenceDocumentTest {
         assertEquals(0.875f, x.key(1).time(), 1e-5f);
         assertEquals(2f, x.key(2).time(), 1e-5f);
 
-        // a key dragged on the timeline is a key moved along the section's own length
+        // timeline seconds map back onto the section's own length
         document.curveKeys().moveKey(x, x.key(1), 1.25f);
         FxPropertyDrive moved =
                 (FxPropertyDrive) SequenceRowTypes.drivesOf(section).get(0);
         assertEquals(0.5f, moved.channel(0).copyTimes()[1], 1e-5f, "⭐ half-way through the section");
         assertEquals(3f, moved.channel(0).copyValues()[1], "and worth what it was");
 
-        // the section moved and stretched takes its curves with it: the same key is still half-way through
         section.time = 1f;
         section.duration = 2f;
         document.touch();
         x = SequenceDriveRowEditor.channelsOf(document, row).get(0);
         assertEquals(2f, x.key(1).time(), 1e-5f, "⭐ half-way through where the section is now");
 
-        // Aimed at another object, the animation keeps its curves and gets a row of another name — and that row's view
-        // of the curves is the one view there is of them. With a second, the first was told of every edit too and
-        // wrote its own older keys back over it.
+        // Retargeted, the drive keeps its curves under a row of a new name, and that row reuses the one existing view:
+        // with a new view, the old one, still told of every edit, wrote its older keys back over it.
         List<FxDrive> aimed = new ArrayList<>(SequenceRowTypes.drivesOf(section));
         aimed.set(0, aimed.get(0).retargeted("flare", FxProperties.SCALE));
         section.values.put(SequenceRowTypes.DRIVES, List.copyOf(aimed));
@@ -279,7 +272,7 @@ class SequenceDocumentTest {
         assertEquals("flare", afterAim.object());
         assertEquals(0.25f, afterAim.channel(0).copyTimes()[1], 1e-5f, "⭐ and an edit through it lands");
 
-        // and an undo's snapshot carries all of it: back through one, the section animates what it did
+        // an undo's snapshot carries what the section animates too
         ListTag kept = effectsOf(document.toSequence()).sections().get(0).drives();
         assertEquals(2, kept.size());
         document.restore(document.snapshot());
@@ -287,10 +280,8 @@ class SequenceDocumentTest {
     }
 
     /**
-     * A row of keys has its curves in a row under it, and what the curve box does to a key there is done to the row:
-     * a key dragged up is its point's number, one dragged along past its neighbour is still its point, one added or
-     * taken away is a point added or taken away. What the box draws is the sequence's own curve, and a change made
-     * to the row from anywhere else is what the box has the next time it looks.
+     * A key dragged past its neighbour is still its point. The box draws the sequence's own curve, and a change made
+     * to the row from elsewhere is what the box has the next time it looks.
      */
     @Test
     void aRowOfKeysIsEditedAsCurvesAndWhatIsDoneThereIsDoneToTheRow() {
@@ -309,8 +300,8 @@ class SequenceDocumentTest {
         keys.setKeyValue(channel, channel.key(2), 1, 0.75f);
         assertEquals(0.75f, position.points.get(2).number("y"), "⭐ a key dragged up is its point's number");
         assertNotEquals(before, document.version(), "and the sequence is changed by it");
-        // y: 0 at 1.2 s, 0.75 at 1.5 s. The key at 1.2 s holds: a channel that went one way from key to key for all
-        // its keys would draw a straight line up between the two, and half way along it be at 0.375
+        // y: 0 at 1.2 s, 0.75 at 1.5 s, and the 1.2 s key holds. A channel with one shape for all its keys would draw
+        // a straight line between them and be at 0.375 half way.
         position.points.get(1).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.STEP);
         document.touch();
         channel.sync();
@@ -358,16 +349,15 @@ class SequenceDocumentTest {
     }
 
     /**
-     * The curve box undoes a drag, steps a group drag and remembers every edit by copying a channel's keys out and
-     * putting the copy back. A key put back is the point it was — with how it goes on to the next, which a key of
-     * the box does not carry: not its neighbour's, whatever was added, taken away or moved past in between.
+     * The curve box undoes and steps drags by copying a channel's keys out and putting the copy back. A key put back
+     * must be its own point with its own shape (which a box key does not carry), not its neighbour's.
      */
     @Test
     void aCopyOfTheKeysPutBackIsEachKeyOnThePointItWas() {
         SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
         SequenceTracks.CurveRow curves = curvesOf(document, SequenceDemo.ATTACKER, SequenceRowTypes.POSITION);
         Row position = curves.row(document);
-        // five keys, each going on its own way
+        // a different shape per neighbour, so a shape that moves onto the next key shows
         String[] shapes = {
             SequenceRowTypes.LINEAR,
             SequenceRowTypes.SMOOTH,
@@ -383,7 +373,7 @@ class SequenceDocumentTest {
         var keys = document.curveKeys();
         List<Point> were = List.copyOf(position.points);
 
-        // a key added, as the box remembers it: the keys before, the keys after, and each put back in turn
+        // a key added
         var before = keys.snapshotKeys(channel);
         assertNotNull(keys.insertKey(channel, 0.6f, new float[] {0f, 0f, 0f}));
         var after = keys.snapshotKeys(channel);
@@ -400,7 +390,7 @@ class SequenceDocumentTest {
                 "⭐ and nobody's way of going on moved onto its neighbour");
         keys.restoreKeys(channel, before);
 
-        // a key taken away and put back: its own point, with what it carried
+        // a key taken away
         before = keys.snapshotKeys(channel);
         assertTrue(keys.removeKey(channel, channel.key(1)));
         assertEquals(List.of(shapes[0], shapes[2], shapes[3], shapes[4]), shapesOf(position));
@@ -408,7 +398,7 @@ class SequenceDocumentTest {
         assertEquals(were, position.points, "⭐ a key taken away and put back is the point it was");
         assertEquals(List.of(shapes), shapesOf(position));
 
-        // one dragged past its neighbour, and the drag put back
+        // a key dragged past its neighbour
         before = keys.snapshotKeys(channel);
         assertTrue(keys.moveKey(channel, channel.key(2), 2.3f));
         assertTrue(position.points.get(3) == were.get(2));
@@ -419,9 +409,8 @@ class SequenceDocumentTest {
     }
 
     /**
-     * A view nobody is looking at is not read again — and a key edited in any curve box tells every view. One that
-     * has not seen what its row has become since must not answer by writing what the row was over it: a key put from
-     * the level into a row whose curves are folded away is not to vanish when a key of another row is dragged.
+     * A view nobody looks at is not re-read, yet every curve edit tells every view: a key put from the level into a
+     * folded row must not vanish when a key of another row is dragged.
      */
     @Test
     void aViewThatHasNotSeenItsRowChangeDoesNotWriteWhatItWasOverIt() {
@@ -434,10 +423,10 @@ class SequenceDocumentTest {
         Row position = attackers.row(document);
         assertEquals(5, position.points.size());
 
-        // put from the level, with the attacker's curves not looked at since
+        // put from the level while the attacker's view has not looked since
         document.keyPosition(document.slot(SequenceDemo.ATTACKER), 0.7f, 9f, 8f, 7f);
         assertEquals(6, position.points.size());
-        // and a key of another row dragged in its own box, which is open and so was drawn — read again — since
+        // the victim's box is open, so it has been drawn (re-read) since
         victim.sync();
         keys.setKeyValue(victim, victim.key(0), 0, 0.5f);
 
@@ -448,10 +437,7 @@ class SequenceDocumentTest {
         assertEquals(6, attacker.keyCount(), "the view has the row as it is the next time it looks");
     }
 
-    /**
-     * A key added in the box to a row that eases is a new key: the slope the box gives it as it makes it is the
-     * box's working, not a tangent anybody set, and nothing of it is kept as the key's own.
-     */
+    /** In a row that eases, the slope the box works out for a new key is not kept as a tangent of the key's own. */
     @Test
     void aKeyAddedInTheBoxHasNoTangentsOfItsOwn() {
         SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
@@ -481,9 +467,8 @@ class SequenceDocumentTest {
     }
 
     /**
-     * A key that eases has its tangents worked out from its neighbours — moved with them — until one of its handles is
-     * dragged; from then on they are its own, kept through the neighbours' moves, saved with the sequence and there
-     * when it is opened again.
+     * Until a handle is dragged, an easing key's tangents follow its neighbours; from then on they are its own, kept
+     * through the neighbours' moves and through a save and reopen.
      */
     @Test
     void aTangentDraggedIsTheKeysOwnFromThenOnAndIsSavedWithTheSequence() {
@@ -497,7 +482,7 @@ class SequenceDocumentTest {
         channel.sync();
         assertEquals(Interpolation.CUBIC, channel.interp(), "a key that eases has handles");
         var keys = document.curveKeys();
-        // z: 0 at 1.2 s, 1.1 at 1.5 s, 1.1 at 2.1 s — the slope through the middle key from its neighbours
+        // z: 0 at 1.2 s, 1.1 at 1.5 s, 1.1 at 2.1 s; the middle key's slope comes from its neighbours
         float worked = (1.1f - 0f) / (2.1f - 1.2f);
         assertEquals(worked, channel.key(2).outTangent()[2], 1e-4f, "worked out from its neighbours");
         keys.setKeyValue(channel, channel.key(3), 2, 2f);
@@ -533,7 +518,7 @@ class SequenceDocumentTest {
                 "and the key's own when opened again");
     }
 
-    /** The row of curves under the row of {@code type} keys of the slot called {@code slot}; null for none. */
+    /** The curve row under {@code slot}'s row of {@code type}; null for none. */
     private static SequenceTracks.CurveRow curvesOf(SequenceDocument document, String slot, SequenceRowType type) {
         for (var header : SequenceTracks.of(document)) {
             if (!(header instanceof SequenceTracks.Header named)
@@ -552,7 +537,7 @@ class SequenceDocumentTest {
         return null;
     }
 
-    /** The timeline's row for the first animation of the actor's first effect section; null for none. */
+    /** The row of the first effect section's first animation; null for none. */
     private static SequenceTracks.DriveRow firstDriveRow(SequenceDocument document) {
         for (var track : SequenceTracks.of(document)) {
             for (var under : track.children()) {
@@ -594,7 +579,7 @@ class SequenceDocumentTest {
                 "a curve keyed smooth in code is smooth keys here");
     }
 
-    /** Every kind of row there is: the tracks, and the channels a track has under it. */
+    /** The tracks' row types and the channel types under them. */
     private static List<SequenceRowType> everyRowType() {
         List<SequenceRowType> types = new ArrayList<>(SequenceRowTypes.TRACKS);
         types.add(SequenceRowTypes.POSITION);
@@ -606,11 +591,7 @@ class SequenceDocumentTest {
         return types;
     }
 
-    /**
-     * Nothing an author reads of a sequence is a word with no explanation: every kind of row says what it is and what
-     * it does, and so does every field of it — each by a key the language file has. A field added with no name would
-     * be drawn as an empty label, and one with no tips is the row nobody knows what to put in.
-     */
+    /** A field with no name is drawn as an empty label, and one with no tips leaves the author guessing. */
     @Test
     void everyKindOfRowAndEveryFieldOfItHasANameAndSaysWhatItDoes() throws Exception {
         JsonObject lang;
@@ -643,10 +624,7 @@ class SequenceDocumentTest {
         assertTrue(wrong.isEmpty(), String.join("; ", wrong));
     }
 
-    /**
-     * A track is offered where it means something: what is a camera's under what can be looked through, an animation
-     * under a body, the cuts among the sequence's own — and where one is all there can be, one.
-     */
+    /** Also: a kind there can be only one of per owner ({@code single()}) is not offered again once there. */
     @Test
     void aKindOfTrackIsOfferedOnlyWhereItMeansSomething() {
         SequenceDocument document = SequenceDocument.of(everyKind());
@@ -671,7 +649,6 @@ class SequenceDocumentTest {
         assertFalse(SequenceRowTypes.FX.single() || SequenceRowTypes.PROPERTY.single());
     }
 
-    /** A camera's own shakes are a track under the camera, kept there through an edit and a save. */
     @Test
     void aShakeUnderACameraIsThatCamerasAndIsWrittenBackUnderIt() {
         Sequence written = Sequence.builder()
@@ -704,7 +681,6 @@ class SequenceDocumentTest {
         assertTrue(edited.tracks().stream().noneMatch(each -> each instanceof ShakeTrack));
     }
 
-    /** What stands in the level by itself is turned any way: its roll is keyed with the rest, and is what is played. */
     @Test
     void aRollKeyedIsTheTransformsRoll() {
         SequenceDocument document = SequenceDocument.of(everyKind());
@@ -718,10 +694,7 @@ class SequenceDocumentTest {
         assertEquals(25f, made.roll().eval(1f), 1e-5f);
     }
 
-    /**
-     * A post effect's row has a channel for each number its effect has, there to be keyed; one nothing is keyed on is
-     * nothing of the sequence — not saved, and not a change to a track nobody touched.
-     */
+    /** An unkeyed parameter channel is not saved and does not count as an edit. */
     @Test
     void aNumberOfAnEffectThatNothingKeysIsNothingOfTheSequence() {
         Sequence written = everyKind();
@@ -753,9 +726,8 @@ class SequenceDocumentTest {
     }
 
     /**
-     * A number of an effect is the same row down whether or not it is keyed. Taken apart from its track, a post
-     * effect's row has only the numbers that are keyed, by name; the rest are given it in the effect's order — and the
-     * timeline knows a row by where it is, so a number that moved for having been keyed would be handed another's
+     * Read from its track, a post effect row has only the keyed parameters; the rest are filled in in the effect's
+     * order. The timeline knows a row by its position, so a parameter that moved when keyed would be handed another's
      * open curves and picked keys.
      */
     @Test
@@ -773,8 +745,8 @@ class SequenceDocumentTest {
         assertEquals(SequenceRowTypes.WEIGHT, effect.children.get(0).type, "after its weight");
         assertEquals(written, document.toSequence(), "and nothing of the sequence is changed by it");
         assertFalse(SequencePostEffects.order(effect, effects, false), "already so: nothing to do");
-        // a number keyed for an effect that has not got it stays to be seen as a sequence is opened, after the rest —
-        // and goes when another effect is picked
+        // a keyed parameter the effect lacks stays, after the rest, when a sequence is opened; it goes when another
+        // effect is picked
         Row stray = SequenceRowTypes.parameter("Darkness");
         effect.children.add(1, stray);
         SequencePostEffects.order(effect, effects, false);
@@ -783,7 +755,6 @@ class SequenceDocumentTest {
         assertEquals(effects, labels(effect));
     }
 
-    /** What the channels of a post effect's row that are its effect's numbers are called, in their order. */
     private static List<String> labels(Row effect) {
         List<String> labels = new ArrayList<>();
         for (Row channel : effect.children) {
@@ -804,7 +775,7 @@ class SequenceDocumentTest {
             }
         }
         assertNotNull(property);
-        // 70 at 0 s, 40 at 2 s: held at 70 until the second key, where it steps
+        // 70 at 0 s, 40 at 2 s, the first key stepping
         property.points.get(0).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.STEP);
         property.points.get(1).values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.LINEAR);
         Point third = property.type.newPoint(property, 3f);
@@ -821,7 +792,7 @@ class SequenceDocumentTest {
         assertEquals(70f, track.curve().eval(1.9f), 1e-5f, "⭐ a step holds its value up to the next key");
         assertEquals(40f, track.curve().eval(2f), 1e-5f);
         assertEquals(45f, track.curve().eval(2.5f), 1e-5f, "and a straight key goes straight on");
-        // taken apart again, each key is the shape it was given
+        // and read back into a row, each key keeps its shape
         Row again = (Row) SequenceRowTypes.PROPERTY.fromTrack(track);
         assertEquals(SequenceRowTypes.STEP, again.points.get(0).text(SequenceRowTypes.SHAPE));
         assertEquals(SequenceRowTypes.LINEAR, again.points.get(1).text(SequenceRowTypes.SHAPE));
@@ -840,7 +811,7 @@ class SequenceDocumentTest {
         assertEquals(3f, at.number("y"));
         assertEquals(
                 90f, transform.children.get(1).points.get(0).number("pitch"), "a pitch is kept within straight up");
-        // and again at the same moment: the key is moved, not doubled
+        // keyed again at the same moment: moved, not doubled
         document.keyTransform(light, 1f, 5f, 3f, 4f, 45f, 0f);
         assertEquals(1, transform.children.get(0).points.size());
         assertEquals(5f, transform.children.get(0).points.get(0).number("x"));
@@ -924,14 +895,13 @@ class SequenceDocumentTest {
         assertFalse(document.renameSlot(actor, "wide"));
         assertFalse(document.renameSlot(actor, "  "));
         assertTrue(document.renameSlot(actor, "hero"));
-        // its id is what a shot or a look-at names it by: renamed, it is still looked at
+        // shots and look-ats name a slot by id, so a rename breaks none of them
         assertEquals(actor.id, document.toSequence().binding("hero").id());
     }
 
     /**
-     * A row made again from what it holds is the track it was read from, for every kind of track as the builders make
-     * them. The whole-sequence test at the top cannot say so: a track nobody touched is written back as the object it
-     * was read from, however wrong its row — and what a row loses is then lost the first time anything of it is edited.
+     * The whole-sequence round trip cannot catch this: a track nobody touched is written back as the object it was read
+     * from, however wrong its row, so what a row loses is only lost on the first edit.
      */
     @Test
     void everyRowMadeAgainIsTheTrackItWasReadFrom() {
@@ -950,9 +920,8 @@ class SequenceDocumentTest {
     }
 
     /**
-     * A key edited in one row's curves is no edit to what an effect section animates beside it. Every view the
-     * document keeps is told of every edit; one that wrote its untouched curves back said the sequence had changed,
-     * which the row being edited took for its own keys gone stale — and read them again over the edit.
+     * Every view is told of every edit. A drive view that wrote its untouched curves back would mark the sequence
+     * changed, and the row being edited would take that for its keys gone stale and read them again over the edit.
      */
     @Test
     void aCurveEditedBesideAnEffectsAnimationIsKeptAndTheAnimationLeftAlone() {
@@ -964,7 +933,7 @@ class SequenceDocumentTest {
             }
         }
         assertNotNull(section);
-        // every view there is of what the section animates: made as its rows are first drawn
+        // make every view of what the section animates, as drawing its rows would, so each is told of the edit
         int views = 0;
         for (var track : SequenceTracks.of(document)) {
             for (var under : track.children()) {
@@ -1016,8 +985,8 @@ class SequenceDocumentTest {
     }
 
     /**
-     * Rows of sections and rows of keys are served by two instances of one editor, and a selection across both is one
-     * selection: dragged together, deleted as one step. Told apart, a drag moved one kind and left the other behind.
+     * Section rows and key rows are served by two instances of one editor; unless they are siblings, a drag across both
+     * moves one kind and leaves the other behind.
      */
     @Test
     void aSelectionAcrossSectionsAndKeysIsOneSelection() {

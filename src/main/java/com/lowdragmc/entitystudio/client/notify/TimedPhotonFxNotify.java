@@ -339,7 +339,6 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     public void buildConfigurator(ConfiguratorGroup father) {
         FxPickers.addPhotonFxPicker(father, "es.notify.fx", () -> fx, this::setFx);
         ConfiguratorParser.createConfigurators(father, this);
-        // what the window animates: the list of targets, and for a colour the colour itself
         father.addConfigurator(FxDriveRows.build(() -> fx, this::drives, this::setDrives));
     }
 

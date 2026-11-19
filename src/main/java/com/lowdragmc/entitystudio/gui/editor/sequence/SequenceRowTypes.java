@@ -42,8 +42,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The kinds of row the sequence editor has: one for each kind of track ours, the channels under the tracks that have
- * several, and the row a track nothing here understands is kept as.
+ * The sequence editor's row kinds: one per track kind, the channels under multi-channel tracks, and the row that keeps
+ * a track nothing here understands.
  */
 public final class SequenceRowTypes {
 
@@ -52,15 +52,13 @@ public final class SequenceRowTypes {
     private static final String WHEN_FINISHED = "whenFinished";
     private static final String VALUE = "value";
 
-    /** What a property's row keeps the kind of component under, and the property's name as a script knows it. */
+    /** Row setting holding the component type of a property row; {@link #PROPERTY_NAME} holds the script name. */
     static final String COMPONENT = "component";
 
     static final String PROPERTY_NAME = "property";
     private static final List<String> KEEP_OR_RESTORE = List.of(WhenFinished.KEEP.name(), WhenFinished.RESTORE.name());
 
-    // ---- curves and points ----
-
-    /** The times any of {@code curves} has a key at, each once. */
+    /** Distinct key times across {@code curves}, sorted. */
     private static List<Float> times(RichCurve... curves) {
         TreeSet<Float> times = new TreeSet<>();
         for (RichCurve curve : curves) {
@@ -71,7 +69,7 @@ public final class SequenceRowTypes {
         return new ArrayList<>(times);
     }
 
-    /** How a key goes on to the next: each key's own. */
+    /** Per-key interpolation to the next key. */
     static final String SHAPE = "shape";
 
     static final String LINEAR = RichCurveInterpMode.LINEAR.name();
@@ -80,8 +78,6 @@ public final class SequenceRowTypes {
 
     private static final Field SHAPE_FIELD = Field.choice(SHAPE, LINEAR, List.of(LINEAR, STEP, SMOOTH))
             .named("es.sequence.field.shape", "es.sequence.tip.shape");
-
-    // ---- the colours the kinds of row are told apart by ----
 
     private static final int WHITE = 0xFFD8DEE9;
     private static final int BLUE = 0xFF5B8DD9;
@@ -95,7 +91,6 @@ public final class SequenceRowTypes {
     private static final int RUST = 0xFFD07050;
     private static final int GREY = 0xFF9E9E9E;
 
-    /** How {@code key} goes on to the next, as a point says it: straight, held, or eased. */
     private static String shapeOf(RichCurveKey key) {
         return switch (key.interpMode) {
             case LINEAR -> LINEAR;
@@ -104,7 +99,7 @@ public final class SequenceRowTypes {
         };
     }
 
-    /** The shape of whichever of {@code curves} has a key at {@code time}; straight when none has. */
+    /** The shape of the first of {@code curves} with a key at {@code time}; linear when none has. */
     private static String shapeAt(float time, RichCurve... curves) {
         for (RichCurve curve : curves) {
             for (RichCurveKey key : curve.keys()) {
@@ -117,16 +112,16 @@ public final class SequenceRowTypes {
     }
 
     /**
-     * What a point keeps a number's tangents under, once they have been set by hand in the curve box: the number's
-     * own key and one of these after it. A point with neither has them worked out from its neighbours.
+     * Suffixes on a number's field key under which a point stores tangents set by hand in the curve box. A point
+     * without them has its tangents worked out from its neighbours.
      */
     static final String ARRIVE = "~in";
 
     static final String LEAVE = "~out";
 
     /**
-     * The numbers each point of a keyed row carries, in the order its kind lists them: what the row's curves are of.
-     * None for a row that is not keys with a shape — sections, events, shots.
+     * The numbers a keyed row's curves are of, in the kind's order. Empty for a row that is not shaped keys (sections,
+     * events, shots).
      */
     public static List<String> curveFields(SequenceRowType type) {
         if (type.windows()) {
@@ -144,7 +139,7 @@ public final class SequenceRowTypes {
         return keyed ? fields : List.of();
     }
 
-    /** The key of what the field {@code key} of a point of a row of {@code type} is called; empty for one it has not. */
+    /** Lang key of a point field's name; empty when {@code type} has no such field. */
     static String labelOf(SequenceRowType type, String key) {
         for (Field field : type.values()) {
             if (field.key().equals(key)) {
@@ -154,7 +149,7 @@ public final class SequenceRowTypes {
         return "";
     }
 
-    /** Keeps on {@code point} the tangents {@code key} was given by hand, for the number {@code field}. */
+    /** Stores on {@code point} the tangents of {@code key} if they were set by hand. */
     private static void keepTangents(Point point, String field, RichCurveKey key) {
         if (key.tangentMode == RichCurveTangentMode.USER || key.tangentMode == RichCurveTangentMode.BREAK) {
             point.values.put(field + ARRIVE, key.arriveTangent);
@@ -162,7 +157,6 @@ public final class SequenceRowTypes {
         }
     }
 
-    /** {@link #keepTangents} for whichever key {@code curve} has at {@code time}. */
     private static void keepTangentsAt(Point point, String field, RichCurve curve, float time) {
         for (RichCurveKey key : curve.keys()) {
             if (key.time == time) {
@@ -173,14 +167,13 @@ public final class SequenceRowTypes {
     }
 
     /**
-     * A curve through one number of every point of a row, each key shaped as its point says. The eased keys' tangents
-     * are worked out from their neighbours, as a curve keyed in code and told to be smooth has them — but for a key
-     * whose tangents were set by hand, which keeps them.
+     * The played curve of one number of a row, each key interpolated as its point says. Eased keys get auto tangents,
+     * except a key with tangents set by hand, which keeps them.
      */
     static RichCurve curve(Row row, String key) {
         RichCurve curve = new RichCurve();
-        // Each point a key of its own, in the row's order: two at one moment are a jump, which merging would lose
-        // and adding one at a time would turn round (a key added at a moment goes before the one already there).
+        // One key per point in row order: two at one moment are a jump, which merging would lose and adding keys one
+        // at a time would reverse (a key added at a moment goes before the one already there).
         List<RichCurveKey> keys = new ArrayList<>();
         boolean eased = false;
         for (Point point : row.points) {
@@ -192,7 +185,7 @@ public final class SequenceRowTypes {
                 made.interpMode = RichCurveInterpMode.CUBIC;
                 eased = true;
             }
-            // whatever its own shape: the tangent a key is arrived at with is the eased key before it's to use
+            // whatever this key's shape: its arrive tangent is used by an eased key before it
             if (point.values.get(key + ARRIVE) instanceof Float in
                     && point.values.get(key + LEAVE) instanceof Float out) {
                 made.tangentMode = in.equals(out) ? RichCurveTangentMode.USER : RichCurveTangentMode.BREAK;
@@ -220,14 +213,12 @@ public final class SequenceRowTypes {
         }
     }
 
-    // ---- one number over time: the channel most tracks come down to ----
-
-    /** A row of keys with one number each. */
+    /** A channel of keys with one number each, which most tracks come down to. */
     private static class NumberChannel extends SequenceRowType {
 
         private final Field value;
 
-        /** @param value the channel's one number: under {@link #VALUE}, with its own name and what it does */
+        /** @param value keyed under {@link #VALUE} */
         NumberChannel(String id, String nameKey, String tipsKey, int tint, Field value) {
             super(id, nameKey, tipsKey, Where.CHANNEL, tint);
             this.value = value;
@@ -267,9 +258,6 @@ public final class SequenceRowTypes {
         }
     }
 
-    // ---- transform ----
-
-    /** Where a transform has its body: three numbers a key. */
     public static final SequenceRowType POSITION =
             new SequenceRowType(
                     "position", "es.sequence.row.position", "es.sequence.row.position.tips", Where.CHANNEL, WHITE) {
@@ -293,7 +281,6 @@ public final class SequenceRowTypes {
                 }
             };
 
-    /** Which way it faces: yaw and pitch a key. */
     public static final SequenceRowType FACING =
             new SequenceRowType(
                     "facing", "es.sequence.row.facing", "es.sequence.row.facing.tips", Where.CHANNEL, WHITE) {
@@ -327,7 +314,7 @@ public final class SequenceRowTypes {
     public static final SequenceRowType TRANSFORM =
             new SequenceRowType(
                     "transform", "es.sequence.row.transform", "es.sequence.row.transform.tips", Where.SLOT, WHITE) {
-                /** One an object: two would each put it somewhere, and the second would win. */
+                /** Two per object would each place it, and the second would win. */
                 @Override
                 public boolean single() {
                     return true;
@@ -393,7 +380,7 @@ public final class SequenceRowTypes {
                 }
             };
 
-    /** A transform row with its three channels and nothing on them. */
+    /** A transform row with its three empty channels. */
     private static Row blank() {
         Row row = new Row(TRANSFORM);
         row.children.add(new Row(POSITION));
@@ -401,8 +388,6 @@ public final class SequenceRowTypes {
         row.children.add(new Row(ROLL));
         return row;
     }
-
-    // ---- property, colour ----
 
     public static final SequenceRowType PROPERTY =
             new SequenceRowType(
@@ -512,12 +497,10 @@ public final class SequenceRowTypes {
                 }
             };
 
-    // ---- animation ----
-
     public static final SequenceRowType ANIMATION =
             new SequenceRowType(
                     "animation", "es.sequence.row.animation", "es.sequence.row.animation.tips", Where.SLOT, BLUE) {
-                /** A body's: a camera and a light of the sequence's own have nothing that plays one. */
+                /** Bodies only: the sequence's own cameras and lights have nothing that plays an animation. */
                 @Override
                 public boolean fits(@Nullable SequenceDocument.Slot slot) {
                     return slot != null && !slot.kind.isBuiltIn();
@@ -591,8 +574,6 @@ public final class SequenceRowTypes {
                 }
             };
 
-    // ---- events, cues ----
-
     public static final SequenceRowType EVENT =
             new SequenceRowType("event", "es.sequence.row.event", "es.sequence.row.event.tips", Where.ANYWHERE, AMBER) {
                 @Override
@@ -643,7 +624,7 @@ public final class SequenceRowTypes {
                 }
             };
 
-    /** What an event carries, as it is typed: nothing for text that is not a compound. */
+    /** Empty for text that does not parse as a compound. */
     private static CompoundTag payload(String text) {
         if (text.isBlank()) {
             return new CompoundTag();
@@ -656,15 +637,15 @@ public final class SequenceRowTypes {
     }
 
     /**
-     * Photon effects on a slot's body: a stretch for one that is there for a length, and one whose length is set to
-     * nothing in Details for a burst that is begun and left to live out its own time.
+     * Photon effects on a slot's body: a section for an effect that lasts a length, or a zero-length point (set in
+     * Details) for a burst started and left to run its own time.
      */
     public static final SequenceRowType FX =
             new SequenceRowType("fx", "es.sequence.row.fx", "es.sequence.row.fx.tips", Where.SLOT, PURPLE) {
                 @Override
                 public List<Field> values() {
                     return List.of(
-                            // the picker's own rule: what an effect row does is under its name and ".tips"
+                            // the effect picker's rule: its tips key is the name key plus ".tips"
                             Field.fx("fx").named("es.sequence.field.fx", "es.sequence.field.fx.tips"),
                             Field.text("at", "").named("es.sequence.field.attach_point", "es.sequence.tip.fx.at"),
                             Field.vector("fxOffset", 0f).named("es.sequence.field.offset", "es.sequence.tip.fx.offset"),
@@ -680,7 +661,7 @@ public final class SequenceRowTypes {
                             Field.fxDrives(DRIVES));
                 }
 
-                /** With the effect and the place of the section before it, and nothing of what that one animates. */
+                /** Copies the previous section's effect and placement, but not its drives. */
                 @Override
                 public Point newPoint(Row row, float time) {
                     Point point = super.newPoint(row, time);
@@ -747,15 +728,14 @@ public final class SequenceRowTypes {
                 }
             };
 
-    /** The field of an effect section that holds what it animates. */
+    /** The effect section field holding what it animates on the effect's own properties. */
     public static final String DRIVES = "drives";
 
-    /** What an effect section does to its effect's own properties over its length; none for any other point. */
+    /** Empty for any point that is not an effect section. */
     public static List<FxDrive> drivesOf(Point point) {
         return drivesOf(point.values);
     }
 
-    /** The same, of a point's values. */
     @SuppressWarnings("unchecked")
     static List<FxDrive> drivesOf(Map<String, Object> values) {
         return values.get(DRIVES) instanceof List<?> drives ? (List<FxDrive>) drives : List.of();
@@ -815,8 +795,6 @@ public final class SequenceRowTypes {
                 }
             };
 
-    // ---- camera: cuts, shakes, fades, look-at, focus ----
-
     private static final List<String> BLENDS = blends();
 
     private static List<String> blends() {
@@ -836,7 +814,7 @@ public final class SequenceRowTypes {
                     "es.sequence.row.camera_cut.tips",
                     Where.SEQUENCE,
                     TEAL) {
-                /** One a sequence: there is one view to say whose it is. */
+                /** One per sequence: there is one view to cut. */
                 @Override
                 public boolean single() {
                     return true;
@@ -868,13 +846,12 @@ public final class SequenceRowTypes {
                     return true;
                 }
 
-                /** A shot laid over the view in a colour of its own: it does not take the view, and is to be seen not to. */
+                /** An additive shot gets its own colour: it does not take the view, and that should be visible. */
                 @Override
                 public int colour(Row row, Point point) {
                     return point.flag("additive") ? 0xFF8A6FD0 : tint();
                 }
 
-                /** The camera it looks through, by its slot's name. */
                 @Override
                 public String labelOf(Row row, Point point) {
                     SequenceDocument document = row.document;
@@ -926,9 +903,9 @@ public final class SequenceRowTypes {
             };
 
     /**
-     * The shakes of a camera: under what is looked through, and seen by as much as the view is that camera's. One that
-     * a sequence made in code put among its own tracks — over whatever is looked through — is shown and edited where
-     * it is, and not offered there.
+     * Camera shakes, under something that can be looked through; felt as much as the view is that camera's. One that a
+     * code-built sequence put among its own tracks (over whatever is looked through) is shown and edited there, but not
+     * offered there.
      */
     public static final SequenceRowType SHAKE =
             new SequenceRowType("shake", "es.sequence.row.shake", "es.sequence.row.shake.tips", Where.SLOT, RUST) {
@@ -1011,8 +988,7 @@ public final class SequenceRowTypes {
                 public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
                     List<ShakeTrack.Section> sections = new ArrayList<>();
                     for (Point point : row.points) {
-                        // the shake is as long as its section: one length to drag, and its blend out at the section's
-                        // end
+                        // the shake lasts exactly its section: one length to drag, blending out at the section's end
                         CameraShake shake = new CameraShake(
                                 point.duration,
                                 point.number("blendIn"),
@@ -1116,7 +1092,7 @@ public final class SequenceRowTypes {
 
     public static final SequenceRowType FOCUS =
             new SequenceRowType("focus", "es.sequence.row.focus", "es.sequence.row.focus.tips", Where.SLOT, CYAN) {
-                /** A camera's: what is kept sharp is what its lens is focused on. */
+                /** Only what can be looked through has a lens to focus. */
                 @Override
                 public boolean fits(@Nullable SequenceDocument.Slot slot) {
                     return canBeLookedThrough(slot);
@@ -1155,9 +1131,7 @@ public final class SequenceRowTypes {
                 }
             };
 
-    // ---- post effect ----
-
-    /** A post effect's weight: its first channel. */
+    /** A post effect's weight, always its first channel. */
     public static final SequenceRowType WEIGHT = new NumberChannel(
             "weight",
             "es.sequence.row.weight",
@@ -1166,8 +1140,8 @@ public final class SequenceRowTypes {
             Field.number(VALUE, 1f, 0f, 1f).named("es.sequence.field.weight", "es.sequence.tip.weight.value"));
 
     /**
-     * One of a post effect's numbers: a channel named after the effect's own parameter. One for each number the effect
-     * has, there from when the effect is picked; with no key on it the effect's own value stands.
+     * A post effect parameter channel, labelled with the parameter's name. One per number the effect has, present from
+     * when the effect is picked; with no key on it the effect's own value stands.
      */
     public static final SequenceRowType PARAMETER = new NumberChannel(
             "parameter",
@@ -1215,9 +1189,7 @@ public final class SequenceRowTypes {
                         if (child.type == WEIGHT) {
                             weight = curve(child, VALUE);
                         } else if (!child.label.isBlank() && !child.points.isEmpty()) {
-                            // a number nothing keys is the effect's own to say: its channel is there to be keyed, and
-                            // is
-                            // nothing of the track until it is
+                            // an unkeyed channel is left out so the effect's own value stands
                             params.put(child.label, curve(child, VALUE));
                         }
                     }
@@ -1225,9 +1197,7 @@ public final class SequenceRowTypes {
                 }
             };
 
-    // ---- what nothing here understands ----
-
-    /** A track of a kind nobody here wrote: kept as it is, shown, and not edited. */
+    /** A track of a kind this editor does not know: kept opaque, shown, and not edited. */
     public static final SequenceRowType UNKNOWN =
             new SequenceRowType(
                     "unknown", "es.sequence.row.unknown", "es.sequence.row.unknown.tips", Where.CHANNEL, 0xFF808080) {
@@ -1250,7 +1220,7 @@ public final class SequenceRowTypes {
                 }
             };
 
-    /** The kinds a track may be, in the order the Add Track menu lists them. */
+    /** In Add Track menu order. */
     public static final List<SequenceRowType> TRACKS = List.of(
             TRANSFORM,
             ANIMATION,
@@ -1266,7 +1236,6 @@ public final class SequenceRowTypes {
             FADE,
             POST_EFFECT);
 
-    /** The row {@code track} is edited as. */
     public static Row rowOf(SequenceTrack track) {
         for (SequenceRowType type : TRACKS) {
             Row row = type.fromTrack(track);
@@ -1277,7 +1246,7 @@ public final class SequenceRowTypes {
         return UNKNOWN.fromTrack(track);
     }
 
-    /** A new, empty row of {@code type}, with the channels a track of that kind always has. */
+    /** An empty row of {@code type} with the channels that kind always has. */
     public static Row create(SequenceRowType type) {
         if (type == TRANSFORM) {
             return blank();
@@ -1289,16 +1258,14 @@ public final class SequenceRowTypes {
         return row;
     }
 
-    /** A new channel of a post effect, for its parameter {@code name}. */
+    /** A new post effect channel for parameter {@code name}. */
     public static Row parameter(String name) {
         Row row = new Row(PARAMETER);
         row.label = name;
         return row;
     }
 
-    // ---- labels ----
-
-    /** A number as a label has room for: three places at most, no trailing zeros. */
+    /** At most three decimals, no trailing zeros. */
     static String trim(float value) {
         String text = String.format(java.util.Locale.ROOT, "%.3f", value);
         if (text.contains(".")) {
@@ -1307,15 +1274,15 @@ public final class SequenceRowTypes {
         return text;
     }
 
-    /** The last part of a path or an id: what fits on a lane. */
+    /** The last part of a path or id, to fit on a lane. */
     static String shortName(String ref) {
         int cut = Math.max(ref.lastIndexOf('/'), ref.lastIndexOf(':'));
         return cut >= 0 && cut < ref.length() - 1 ? ref.substring(cut + 1) : ref;
     }
 
     /**
-     * Whether a shot can be of {@code slot}: a camera of the sequence's own, or a body, which is looked through by the
-     * camera it wears or by its eyes. Not a light — and not the sequence itself, for null.
+     * Whether {@code slot} can be looked through: a sequence camera, or a body (through the camera it wears or its
+     * eyes). Not a light, and not the sequence itself (null).
      */
     static boolean canBeLookedThrough(@Nullable SequenceDocument.Slot slot) {
         return slot != null && slot.kind != SequenceBinding.Kind.LIGHT;

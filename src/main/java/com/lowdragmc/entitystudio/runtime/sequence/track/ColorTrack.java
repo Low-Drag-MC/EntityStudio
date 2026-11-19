@@ -8,9 +8,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 
 /**
- * A colour on one of a binding's components, keyed: a light going from white to red. Three curves, one a channel, each
- * 0..1, blended a channel at a time; the property is one that holds a colour as a whole number ({@code 0xAARRGGBB}), and
- * is written opaque.
+ * A keyed colour on one of a binding's components, e.g. a light going from white to red. Three 0..1 curves blended per
+ * channel; the property holds the colour as an int ({@code 0xAARRGGBB}) and is written opaque.
  *
  * @param component the kind of component, as the Add Component menu lists it ({@code light})
  * @param property  the property, as a script names it ({@code color})
@@ -32,7 +31,6 @@ public record ColorTrack(
         return TYPE;
     }
 
-    /** The colour at {@code time}, opaque: {@code 0xFFRRGGBB}. */
     public int colorAt(float time) {
         return 0xFF000000 | channel(red, time) << 16 | channel(green, time) << 8 | channel(blue, time);
     }
@@ -64,7 +62,6 @@ public record ColorTrack(
                 "KEEP".equals(tag.getString("whenFinished")) ? WhenFinished.KEEP : WhenFinished.RESTORE);
     }
 
-    /** Keys written out in code. */
     public static final class Builder {
 
         private final String component;
@@ -79,7 +76,7 @@ public record ColorTrack(
             this.property = property;
         }
 
-        /** {@code color} ({@code 0xRRGGBB}) at {@code time}. */
+        /** @param color {@code 0xRRGGBB} */
         public Builder key(float time, int color) {
             red.addKey(time, (color >> 16 & 0xFF) / 255f);
             green.addKey(time, (color >> 8 & 0xFF) / 255f);

@@ -10,9 +10,8 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The sequence editor's timeline: {@link TimelineView} with a sequence's rows — the sequence's own tracks, then each
- * slot with its tracks under it, each track's channels under the track (doc 69 §6, on the timeline the clip and montage
- * editors share).
+ * The sequence editor's timeline (the one shared with the clip and montage editors): the sequence's own tracks, then
+ * each slot with its tracks and their channels (doc 69 §6).
  */
 public class SequenceTimelineView extends TimelineView {
 
@@ -25,7 +24,7 @@ public class SequenceTimelineView extends TimelineView {
         this.view = view;
     }
 
-    /** What shows the sequence in the level: a row that keys from where the author stands asks it where that is. */
+    /** Rows that key from where the author stands ask the preview where that is. */
     public SequenceEditorPreview preview() {
         return view.preview();
     }
@@ -36,17 +35,15 @@ public class SequenceTimelineView extends TimelineView {
     }
 
     /**
-     * The slot of the row last worked in — picked whole, or something on it picked: a key on its lane, a key in its
-     * curves. By its id and not by the row: the rows are made again whenever the sequence's structure changes or an
-     * edit is undone, and the slot being worked on is still the slot being worked on.
+     * The slot of the row last worked in (the row, or a key on its lane or curves). Kept by id, not row: rows are
+     * rebuilt on every structural change and undo, and the slot is still the one being worked on.
      */
     @Nullable
     private UUID pickedSlot;
 
     /**
-     * The kind of the track last worked in, when it is a kind there is one of where it is: the camera cuts, an
-     * object's look-at or its focus. By its kind and not by the row: one of a kind is found again by being that
-     * kind, whatever has been made again or folded away since.
+     * The kind of the track last worked in, when that kind is {@link SequenceRowType#single() single} (camera cuts, a
+     * look-at, a focus). Kept by kind, not row: a single kind is found again by kind after rebuilds or folding.
      */
     @Nullable
     private SequenceRowType pickedKind;
@@ -72,10 +69,8 @@ public class SequenceTimelineView extends TimelineView {
     }
 
     /**
-     * The track last worked in — picked whole, or a key on it picked — when it is one there is one of where it is:
-     * the sequence's camera cuts, the picked slot's look-at or its focus. Null for any other row, and once the track
-     * is gone. What is drawn of the sequence in the level is of the slot being worked on, and for a track that is
-     * about something else in the level (what a camera looks at) of that too.
+     * The single-kind track last worked in (camera cuts, the picked slot's look-at or focus); null for any other row
+     * or once the track is gone. The level view also draws what such a track is about (what a camera looks at).
      */
     @Nullable
     public Row selectedRow() {
@@ -110,10 +105,9 @@ public class SequenceTimelineView extends TimelineView {
     }
 
     /**
-     * The slot being worked on in the timeline — its header, a track of it, a channel, its curves, or a key on any of
-     * them: the one the picture's handles move, and the one drawn in the level. With the camera cuts worked on, the
-     * camera of the shot the playhead is in: the cuts are about cameras, and that one is the one in question. Null
-     * with nothing picked yet, with another row of the sequence's own picked last, or once the slot is gone.
+     * The slot being worked on (its header, a track, channel, curves, or a key on any of them): the one the handles
+     * move and the level view draws. With the camera cuts worked on, the camera of the shot under the playhead. Null
+     * with nothing picked, another sequence-level row picked last, or once the slot is gone.
      */
     @Nullable
     public SequenceDocument.Slot selectedSlot() {
@@ -138,7 +132,7 @@ public class SequenceTimelineView extends TimelineView {
         return camera;
     }
 
-    /** Picks {@code slot}, and its header in the timeline: what a key of it clicked in the picture does. */
+    /** Picks {@code slot} and its header, as a click on its body in the picture does. */
     public void selectSlot(SequenceDocument.Slot slot) {
         for (ClipTrack row : rows()) {
             if (row instanceof SequenceTracks.Header header
@@ -148,12 +142,12 @@ public class SequenceTimelineView extends TimelineView {
                 break;
             }
         }
-        // whether or not its header is a row just now: folded away under nothing, it is still the slot picked
+        // even when its header is not a visible row just now
         pickedSlot = slot.id;
         pickedKind = null;
     }
 
-    /** Every other key, and both ends of every stretch: what lines one track up with another. */
+    /** Snaps to every key and both ends of every section, across all rows. */
     @Override
     protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable Set<?> exclude) {
         for (Row row : sequenceState.document.allRows()) {

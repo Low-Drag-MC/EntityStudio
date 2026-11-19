@@ -46,46 +46,40 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * A sequence played from a script (doc 69 §17): the nodes that set a playback up, the one that plays it and says how
- * it ended, and what the sequence's events say to the scripts of the bodies in its slots.
+ * Sequences played from a script (doc 69 §17): the playback setup nodes, Play Sequence and its outcomes, and events
+ * delivered to the scripts of slotted bodies.
  *
- * <p>Every body runs one script, which has both halves: {@code go(who)} plays the sequence with {@code who} in its
- * slot, and {@code struck(damage, label)} is what a body in the slot hears. Two tests' bodies are handed a playback of
- * the test's own making instead ({@code go(playback)}), and the last test's runs the example's script
- * ({@link SequenceExample}). Bodies stay within two blocks of the structure's corner: further along x they would stand
- * in the next test's block, and be discarded when that test succeeds.
+ * <p>Bodies stay within two blocks of the structure's corner: further along x they would stand in the next test's box
+ * and be discarded when that test succeeds.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class SequenceScriptGameTest {
 
-    /** Its own batch: each body's tree is built over assets installed for the whole server. */
+    /** Own batch: each body's tree is built over assets installed for the whole server. */
     private static final String BATCH = "sequence_script";
 
     private static final String SCRIPT_REF = "estest:sequence_script";
     private static final String GO = "go";
     private static final String STRUCK = "struck";
     private static final String SLOT = "victim";
-    /** A slot of a sequence that only holds a body where it stands: no slot of the example's finisher. */
+    /** Not a slot of the example's finisher, so the sequence holding the body here is not counted as one. */
     private static final String HOLDS = "held";
 
     private SequenceScriptGameTest() {}
 
     /**
-     * <b>Create Sequence Playback → Bind Sequence Slot → Set Sequence Origin → Play Sequence</b>: the body handed in
-     * fills the slot and is put where the sequence has it from the script's own body; Then goes on with the playback
-     * under way; what its event tracks say is heard at On Event, and by the script of the body in the slot as a custom
-     * event with the event's payload as its parameters; On Finished is said when it has played out, and On Stopped
-     * never.
+     * Create Sequence Playback → Bind Sequence Slot → Set Sequence Origin → Play Sequence. The slotted body hears its
+     * track's events as a custom event with the payload as parameters; On Finished fires, On Stopped never.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aScriptPlaysASequenceWithABodyInItsSlotAndHearsWhatItSays(GameTestHelper helper) {
         String ref = "estest:scripted_finisher";
         CompoundTag payload = new CompoundTag();
-        // a whole number for a parameter that is not one, and a text
+        // an int for a float parameter, to check the conversion
         payload.putInt("damage", 7);
         payload.putString("label", "heavy");
-        // here and in every test below: a run that failed before taking its own back out has left it registered
+        // here and below: a failed earlier run may have left it registered
         Sequences.undefine(ref);
         Sequences.define(
                 ref,
@@ -103,7 +97,7 @@ public final class SequenceScriptGameTest {
                     assertTrue(helper, "the victim's script not running yet", victim.script.runner() != null);
                 })
                 .thenExecute(() -> {
-                    // two blocks along the way the script's body faces, wherever it happens to face
+                    // two blocks along the script body's facing, whatever it is
                     Vec3 mark = SequenceOrigin.of(player.entity).toLevel(0f, 0f, 2f);
                     assertTrue(
                             helper,
@@ -151,10 +145,7 @@ public final class SequenceScriptGameTest {
                 .thenSucceed();
     }
 
-    /**
-     * A sequence there is none of cannot begin: Then goes on, with no playback to steer, and On Stopped is said a
-     * moment later — not inside the node, and On Finished never.
-     */
+    /** Then still runs, with no playback; On Stopped comes a moment later, not inside the node; On Finished never. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aSequenceThereIsNoneOfSaysStoppedAfterThen(GameTestHelper helper) {
@@ -177,10 +168,7 @@ public final class SequenceScriptGameTest {
                 .thenSucceed();
     }
 
-    /**
-     * The sequence goes with the script that played it: its body gone part-way through, the playback is stopped and
-     * the body in its slot let go — unless Stop When Owner Ends is off, and then it plays on by itself.
-     */
+    /** "Told to play on" is Play Sequence's Stop When Owner Ends switched off. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void theSequenceIsStoppedWithTheScriptThatPlayedItUnlessToldToPlayOn(GameTestHelper helper) {
@@ -236,11 +224,7 @@ public final class SequenceScriptGameTest {
                 .thenSucceed();
     }
 
-    /**
-     * The playback's own nodes, each handing the same playback on: a start part-way in says nothing of what came
-     * before; and the handle Play Sequence hands back steers it — sought, paused, resumed and stopped, with On Stopped
-     * said for a playback stopped before its end.
-     */
+    /** Also: each setup node returns the same playback, and a stop before the end fires On Stopped. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aPlaybackBegunPartWayInSaysNothingOfWhatCameBeforeAndIsSteeredByItsHandle(
@@ -273,7 +257,7 @@ public final class SequenceScriptGameTest {
                     assertTrue(helper, "under way", playing != null && playing.isPlaying());
                     assertEq(helper, "⭐ begun a second in", 1f, playing.time(), 1e-4f);
                     assertTrue(helper, "⭐ and what was said before that is not said", player.var("event") == null);
-                    // the handle's own nodes are the Java API's: steered from here as a script would
+                    // the handle's nodes are its Java methods, so steering from here is what a script does
                     playing.pause();
                     assertTrue(helper, "paused", playing.isPaused() && !playing.isPlaying());
                     playing.seek(4.9f);
@@ -298,9 +282,8 @@ public final class SequenceScriptGameTest {
     }
 
     /**
-     * A playback is a handle that can be played again, and each Play Sequence waits on the playing it began: what is
-     * said at that playing's very first moment is heard with its handle already there to steer by, and a second
-     * playing of the same playback — begun by somebody else, and stopped — says nothing to the first's script.
+     * A time-0 event already sees the task's Player set; another start of the same playback, stopped, says nothing to
+     * this script.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -322,7 +305,6 @@ public final class SequenceScriptGameTest {
                             helper,
                             "⭐ with the playing already there to steer by: " + player.var("steerable"),
                             player.var("steerable") == mine);
-                    // the same playback, begun again by somebody else
                     SequencePlayer other = playback.start();
                     assertTrue(helper, "a playing of its own", other != null && other != mine && other.isPlaying());
                     other.stop();
@@ -339,9 +321,8 @@ public final class SequenceScriptGameTest {
     }
 
     /**
-     * What plays a sequence can go at the sequence's very first moment — something heard there switches the script
-     * off — before Play Sequence has its playing back to stop: the playing is stopped all the same, not left to play
-     * on with nothing to end it.
+     * The script ends at time 0, before Play Sequence has its player back to stop; the playback must still be stopped,
+     * not left running with nothing to end it.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -355,7 +336,7 @@ public final class SequenceScriptGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "the script not running yet", player.script.runner() != null))
                 .thenExecute(() -> {
-                    // given before the script plays it, so heard before the script's own node hears anything
+                    // registered before the script plays it, so it runs before the script's node hears anything
                     SequencePlayback playback = Sequences.play(helper.getLevel(), ref)
                             .onEvent(event -> {
                                 began[0] = event.player();
@@ -375,10 +356,8 @@ public final class SequenceScriptGameTest {
     }
 
     /**
-     * The example's script as its command installs it ({@link SequenceExample#script}): its body hurt by another, the
-     * finisher is under way with the one that hurt it in the attacker's slot and itself in the victim's; hurt again
-     * while the sequence has it, the blow lands and no second finisher is played, nor is one while a sequence the
-     * script did not play has it; let go and hurt once more, one is.
+     * Runs {@link SequenceExample#script}. No finisher starts while any sequence holds the body, whether this script
+     * played it or not.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -387,7 +366,6 @@ public final class SequenceScriptGameTest {
         Sequences.undefine(ref);
         Sequences.define(ref, SequenceDemo.build("", ""));
         Body victim = Body.at(helper, SequenceExample.script(ref));
-        // nothing on it: the one that does the hurting needs no script
         StudioLivingEntity attacker = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(0, 2, 0));
         SequencePlayer[] playing = new SequencePlayer[2];
         helper.startSequence()
@@ -426,8 +404,8 @@ public final class SequenceScriptGameTest {
                             now.size() == 1 && now.getFirst() == playing[0] && playing[0].isPlaying());
                     playing[0].stop();
                     assertTrue(helper, "let go once stopped", !Sequences.holds(victim.entity));
-                    // held where it stands by a sequence its script did not play, with no run of the script's own
-                    // under way: what keeps it from playing is the question it asks, and nothing else
+                    // held by a sequence the script did not play, with no run of the script's own under way: only the
+                    // script's is-held check can keep it from playing
                     playing[1] = Sequences.play(
                                     helper.getLevel(),
                                     Sequence.builder()
@@ -471,7 +449,6 @@ public final class SequenceScriptGameTest {
                 .thenSucceed();
     }
 
-    /** The playbacks under way in {@code body}'s level that have it in the finisher's victim slot. */
     private static List<SequencePlayer> finishersOn(Entity body) {
         List<SequencePlayer> found = new ArrayList<>();
         for (SequencePlayer player : Sequences.playing(body.level())) {
@@ -482,22 +459,19 @@ public final class SequenceScriptGameTest {
         return found;
     }
 
-    /** One blow of {@code attacker}'s on {@code victim}: whether it got through and took health. */
     private static boolean strike(LivingEntity attacker, LivingEntity victim) {
-        // a body just hurt takes nothing more for half a second
+        // clear the half-second hurt cooldown, or a repeated blow does nothing
         victim.invulnerableTime = 0;
         float before = victim.getHealth();
         return victim.hurt(victim.damageSources().mobAttack(attacker), 1f) && victim.getHealth() < before;
     }
-
-    // ---- the graphs ----
 
     /**
      * <pre>
      * go(who) → Create Sequence Playback(ref) → Bind Sequence Slot("victim", who) → Set Sequence Origin(self)
      *         → Play Sequence(stopWhenOwnerEnds) → Then: playing = its Player, then = true
      *                                            → On Finished: finished    → On Stopped: stopped
-     *                                            → On Event: event / slot, and slotEvent / eventSlot for a slot's
+     *                                            → On Event: event, slot
      * struck(damage, label) → damage, label
      * </pre>
      */
@@ -520,7 +494,6 @@ public final class SequenceScriptGameTest {
         GraphAuthoring.wire(model, bind, MemberNodes.RESULT, origin, ScriptTargets.PORT);
         GraphAuthoring.wire(model, origin, MemberNodes.RESULT, play, "playback");
         outcomes(model, play);
-        // On Event: what was said last, and whose track said it
         NodeModel event = ESGameTestHelpers.setFrom(model, "event", play, "eventName", 1600, 600);
         NodeModel slot = ESGameTestHelpers.setFrom(model, "slot", play, "object", 1900, 600);
         GraphAuthoring.wire(model, play, "onEvent", event, "trigger");
@@ -554,8 +527,8 @@ public final class SequenceScriptGameTest {
     }
 
     /**
-     * {@code go(playback) → Play Sequence(playback)}, with its outcomes: the playback is the test's to make, and to
-     * play again. On Event: {@code event}, and {@code steerable} = the task's Player as it is at that moment.
+     * {@code go(playback) → Play Sequence(playback)} with its outcomes; the test makes the playback. On Event:
+     * {@code event}, and {@code steerable} = the task's Player at that moment.
      */
     private static CompoundTag handedScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -598,7 +571,6 @@ public final class SequenceScriptGameTest {
         return create;
     }
 
-    /** Each node's {@code next} into the one after's {@code trigger}. */
     private static void chain(CustomGraphModelImpl model, NodeModel... nodes) {
         for (int i = 0; i + 1 < nodes.length; i++) {
             GraphAuthoring.wire(model, nodes[i], "next", nodes[i + 1], "trigger");
@@ -611,7 +583,7 @@ public final class SequenceScriptGameTest {
         GraphAuthoring.wire(model, play, MemberNodes.RESULT, player, ScriptTargets.PORT);
         NodeModel playing = ESGameTestHelpers.setFrom(model, "playing", player, MemberNodes.VALUE, 1600, 0);
         GraphAuthoring.wire(model, play, "next", playing, "trigger");
-        // the task itself: there whether or not anything could be played
+        // the task, not its Player: non-null even when nothing could be played
         NodeModel then = ESGameTestHelpers.setFrom(model, "then", play, MemberNodes.RESULT, 1900, 0);
         GraphAuthoring.wire(model, playing, "next", then, "trigger");
         GraphAuthoring.wire(
@@ -644,7 +616,7 @@ public final class SequenceScriptGameTest {
         GraphAuthoring.wire(model, damage, "next", label, "trigger");
     }
 
-    /** A body with nothing but the script, standing at the structure's own corner. */
+    /** A body with only the script, at the structure's corner. */
     private record Body(StudioLivingEntity entity, ScriptComponent script) {
 
         static Body at(GameTestHelper helper, CompoundTag script) {

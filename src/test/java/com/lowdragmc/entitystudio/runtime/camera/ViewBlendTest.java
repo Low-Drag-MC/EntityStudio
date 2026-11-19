@@ -9,8 +9,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * A view between two views: where it is, which way it looks, its bars, its angle and its focus, each blended as its
- * kind is blended. Numbers only; that a client's frame is drawn from them is {@code es_sequence}'s to say.
+ * A view blended between two: position, facing, bars, angle and focus, each as its kind blends. Numbers only; that a
+ * client's frame is drawn from them is {@code es_sequence}'s to say.
  */
 class ViewBlendTest {
 
@@ -73,7 +73,7 @@ class ViewBlendTest {
         assertEquals(6f, blend.focusDistance, 1e-6f);
         assertEquals(0.25f, blend.blur(), 1e-6f, "and a quarter of its blur shows");
         assertEquals(24f, blend.sensorHeight(), 1e-6f);
-        // the other way round: going out to a view with none
+        // the other way: out to a view with no aperture
         ViewBlend out = new ViewBlend();
         out.from.aperture = 2f;
         out.from.focusDistance = 6f;

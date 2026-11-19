@@ -6,17 +6,15 @@ import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 
 /**
- * The camera a sequence brings with it ({@link SequenceBinding.Kind#CAMERA}): a tree of two objects, made in code by
- * each client that plays the sequence. The root is what the transform track moves and turns, facing the way an entity
- * faces; the lens below it carries an ordinary {@link CameraComponent}, and is what the property tracks key
- * ({@code camera.fieldOfView}, {@code camera.roll}).
+ * The camera a sequence brings with it ({@link SequenceBinding.Kind#CAMERA}): a two-object tree made in code by each
+ * playing client. The transform track moves the root, which faces the way an entity faces; the lens below it carries an
+ * ordinary {@link CameraComponent} keyed by the property tracks ({@code camera.fieldOfView}, {@code camera.roll}).
  *
- * <p>The lens is not turned: a lens looks down its own −Z, a prefab's own −Z is the way its body faces (a tree in the
- * level is given the model's half turn, {@code PrefabInstance.hostToWorld}), so a lens left as it is looks where the
- * root faces.
+ * <p>The lens is not turned: a lens looks down its own −Z, and a prefab's −Z is the way its body faces (a tree in the
+ * level gets the model's half turn, {@code PrefabInstance.hostToWorld}), so it already looks where the root faces.
  *
- * <p>A sequence that wants more of a rig spawns a prefab of its own on the client instead
- * ({@code Sequence.Builder.spawnOnClient}): anything with a camera on it can be cut to.
+ * <p>A sequence that wants more of a rig spawns its own prefab on the client ({@code Sequence.Builder.spawnOnClient}):
+ * anything with a camera on it can be cut to.
  */
 public final class SequenceCamera {
 
@@ -34,9 +32,8 @@ public final class SequenceCamera {
     }
 
     /**
-     * The light a sequence brings with it ({@link SequenceBinding.Kind#LIGHT}): one object with a {@code light}
-     * component, off until a property track gives it an intensity. A spot shines the way its transform track faces
-     * it, as the camera looks the way its own does.
+     * The light a sequence brings with it ({@link SequenceBinding.Kind#LIGHT}): off until a property track gives it an
+     * intensity. A spot shines the way its transform track faces it.
      */
     public static ESObject light() {
         ESObject root = new ESObject("Light");

@@ -287,7 +287,7 @@ public final class ESCameraDriver {
                     CameraView.pictureHeight(pose.aspect(), ViewScreen.windowAspect()));
         }
         if (pose.aspect() > 0f) {
-            // a picture held to its film's shape: the window sees more than the film, above and below its bars
+            // letterboxed: the window shows more than the film, above and below the bars
             fov = CameraView.windowFov((float) fov, CameraView.pictureHeight(pose.aspect(), ViewScreen.windowAspect()));
         }
         if (fov != event.getFOV()) {
@@ -295,11 +295,7 @@ public final class ESCameraDriver {
         }
     }
 
-    /**
-     * Where this client's camera would be, were it looking through {@code entity} the way {@code type} looks: by the
-     * camera the body wears for that perspective, or as Minecraft itself would with none. For a view being blended to
-     * or from while something else is looked through; a lagging arm is asked where it would be and not moved along.
-     */
+    /** {@link CameraComponent#viewOf} for {@code type}, with this client's sweep. */
     public static CameraView viewOf(Entity entity, CameraType type, float partialTicks, CameraView dest) {
         ESAnimParallel.await();
         return CameraComponent.viewOf(

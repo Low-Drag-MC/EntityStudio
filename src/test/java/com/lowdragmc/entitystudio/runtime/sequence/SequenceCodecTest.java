@@ -9,7 +9,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
-/** A sequence read from a file that is not what this version wrote: whatever of it can be played still is. */
+/** Reading a file this version did not write: whatever of it can be played still is. */
 class SequenceCodecTest {
 
     @Test

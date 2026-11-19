@@ -15,10 +15,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 
 /**
- * A sequence played on a real server to real clients: what is said of it crosses a wire, which in single player it
- * never does — a packet there is handed over as the object it is. The viewer is sent the sequence whole and looks
- * through it; a player out of hearing is told nothing until they come near, and then of it as it is by then; both
- * follow the server where it sends it, and are told when it stops.
+ * A sequence played on a real server to real clients, so its packets are really encoded (single player hands them over
+ * as objects). A player out of range is told nothing until they come near, and then of the playback as it is by then.
  */
 @LDLRegister(
         name = "es_mp_sequence",
@@ -31,7 +29,7 @@ public class MpSequenceScenario implements MPScenario {
     private static final String ATTACKER = "es.mp.sequence.attacker";
     private static final String VICTIM = "es.mp.sequence.victim";
 
-    /** Further than a playback is told of: from its origin, and from its bodies. */
+    /** Out of a playback's range, both from its origin and from its bodies. */
     private static final double FAR = 400;
 
     private static final float HELD_AT = 1.0f;
@@ -55,7 +53,7 @@ public class MpSequenceScenario implements MPScenario {
             ServerLevel level = sc.server().overworld();
             Pig attacker = pig(level, EsMpStage.Z + 3);
             Pig victim = pig(level, EsMpStage.Z + 5);
-            // with no name: sent to each client whole
+            // unnamed, so it is sent to each client whole
             SequencePlayer playing = Sequences.play(level, SequenceDemo.build("", ""))
                     .bind(SequenceDemo.ATTACKER, attacker)
                     .bind(SequenceDemo.VICTIM, victim)

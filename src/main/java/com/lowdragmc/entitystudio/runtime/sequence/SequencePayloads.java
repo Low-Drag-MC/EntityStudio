@@ -14,21 +14,18 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * A server telling the clients near a playback about it (doc 69 §4.4): that it began, where it is whenever that is not
- * where a client would have got to by itself, and that it is over. The time, never what the tracks did with it.
+ * A server telling the clients near a playback about it (doc 69 §4.4): that it began, where it is whenever a client
+ * could not have got there by itself, and that it is over. Only the time is sent, never what the tracks did with it.
  */
 public final class SequencePayloads {
 
     private SequencePayloads() {}
 
-    /**
-     * @param binding the slot
-     * @param entity  the network id of the entity it stands for
-     */
+    /** @param entity the network id of the entity the slot stands for */
     public record Bound(UUID binding, int entity) {}
 
     /**
-     * @param id       the playback, as both sides name it from here on
+     * @param id       the playback's id on both sides from here on
      * @param ref      the sequence, as the library names it; empty for one sent whole
      * @param inline   the sequence itself, when it has no name a client could look it up by
      * @param viewer   whether the receiving player looks through its cameras
@@ -127,11 +124,7 @@ public final class SequencePayloads {
         }
     }
 
-    /**
-     * The server's playback is over.
-     *
-     * @param completed whether it played to its end, rather than being stopped on the way
-     */
+    /** @param completed it played to its end, rather than being stopped on the way */
     public record Stop(int id, boolean completed) implements CustomPacketPayload {
 
         public static final Type<Stop> TYPE =

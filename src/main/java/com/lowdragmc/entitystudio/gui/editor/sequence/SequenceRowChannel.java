@@ -15,24 +15,19 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A keyed row's numbers as the curve box edits them: one key a point of the row, one component a number the point
- * carries (a position's three, a facing's two, a property's one). The row is where they are kept — what is saved,
- * played and undone — and this is a view of it: read again whenever the row has been changed by anything else, and
- * written back to it whenever the curve box changes a key ({@link #push}).
+ * A keyed row as the curve box edits it: one key per point, one component per number the point carries. The row is
+ * the source of truth (saved, played, undone); this is a view, read again whenever something else has changed the row
+ * and written back whenever the curve box changes a key ({@link #push}).
  *
- * <p>The curve the box draws is not this channel's own. A channel goes from key to key one way for all of them, and a
- * sequence's keys each say how they go on to the next; so the box is handed the row's curves as they are played
- * ({@link #sample}), and what it draws is what is seen in the level.
+ * <p>The box draws the row's played curves ({@link #sample}), not this channel's own interpolation, because each
+ * sequence key says how it goes on to the next while a channel has one mode for all keys.
  *
- * <p>A key's tangents are worked out from its neighbours until its handle is dragged, and from then on are the
- * point's own ({@link SequenceRowTypes#ARRIVE}): a key moved after that keeps the slope it was given.
+ * <p>A key's tangents are worked out from its neighbours until its handle is dragged; from then on they are stored on
+ * the point ({@link SequenceRowTypes#ARRIVE}) and kept when the key moves.
  */
 public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
 
-    /**
-     * Closer than this for each unit of their size, two slopes are the same slope: what a float loses through the
-     * curve's own arithmetic, which is more the steeper the slope.
-     */
+    /** Relative tolerance for float loss in the curve's arithmetic, which grows with the slope. */
     private static final float SAME_SLOPE = 1e-4f;
 
     private static boolean sameSlope(float one, float other) {
@@ -41,30 +36,29 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
 
     private final SequenceDocument document;
 
-    /** Finds the row again each time, or null when it is gone: an undo makes every row of the document afresh. */
+    /** Looked up each time (null when gone): an undo rebuilds every row of the document. */
     private final Supplier<Row> where;
 
     private final List<String> fields;
     private final String label;
 
-    /** The row the keys were last read from or written to, and the document as it then was. */
+    /** The row the keys were last read from or written to, and the document version at that time. */
     @Nullable
     private Row readRow;
 
     private int readVersion = -1;
 
-    /** Which point each key is. */
     private final IdentityHashMap<KeyedDocument.Key, Point> points = new IdentityHashMap<>();
 
-    /** The tangents each key was last left with here, arriving then leaving: one that differs has been dragged. */
+    /** Tangents each key was last left with (arrive then leave); a key whose tangents differ has been dragged. */
     private final IdentityHashMap<KeyedDocument.Key, float[]> shown = new IdentityHashMap<>();
 
-    /** The row's curves as they are played, one a number; made again when the document has moved. */
+    /** The row's played curves, one per component; rebuilt when the document version moves. */
     private RichCurve @Nullable [] curves;
 
     private int curvesVersion = -1;
 
-    /** Inside {@link #push}: the document's own notice of the write is not another edit to write back. */
+    /** Inside {@link #push}: the document's notice of our own write is not another edit to write back. */
     private boolean writing;
 
     SequenceRowChannel(SequenceDocument document, Supplier<Row> where, List<String> fields, String label) {
@@ -85,20 +79,18 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
         return label;
     }
 
-    /** The number component {@code index} is, as the row's kind names it. */
     public String field(int index) {
         return fields.get(index);
     }
 
-    /** The point key {@code index} is; null for a key the row has none for. */
     @Nullable
     public Point pointOf(int index) {
         return index < 0 || index >= keyCount() ? null : points.get(key(index));
     }
 
     /**
-     * Reads the row again if anything but this has changed it since it was read: an undo, a key dragged on the lane,
-     * a number typed in Details, a key put from the level. Asked before every use, as the row is drawn.
+     * Reads the row again if anything else changed it since (an undo, a lane drag, Details, a key put from the level).
+     * Called before every use, as the row is drawn.
      */
     public void sync() {
         Row row = where.get();
@@ -129,7 +121,7 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
                 keys.add(new KeyedDocument.KeySnapshot(point.time, value, in, out));
             }
         }
-        // handles for a key are the box's to offer on a channel that eases: any key of the row that does
+        // the box offers tangent handles only on a cubic channel: cubic when any key of the row eases
         load(row != null && eases(row) ? Interpolation.CUBIC : Interpolation.LINEAR, keys);
         if (row != null && played != null) {
             for (int i = 0; i < keyCount(); i++) {
@@ -148,7 +140,7 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
         return false;
     }
 
-    /** One curve a number, a key a point in the row's order; null when a curve came out with other keys than that. */
+    /** One curve per component; null when a curve's keys do not match the row's points one to one. */
     private RichCurve @Nullable [] curvesOf(Row row) {
         RichCurve[] made = new RichCurve[fields.size()];
         for (int c = 0; c < made.length; c++) {
@@ -167,10 +159,7 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
         return both;
     }
 
-    /**
-     * What number {@code component} is at {@code time}, as the sequence plays it: each key going on to the next as
-     * its own point says.
-     */
+    /** The value at {@code time} as the sequence plays it, each key interpolated as its own point says. */
     public float sample(int component, float time) {
         Row row = where.get();
         if (row == null || component < 0 || component >= fields.size()) {
@@ -184,12 +173,9 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
     }
 
     /**
-     * Writes the keys back to the row, when the curve box has changed any of them: each key's time and numbers to its
-     * point, a point made for a key added and one taken away for a key removed, and the tangents of a key whose handle
-     * was dragged kept on its point as set by hand.
-     *
-     * <p>Called for every edit of every channel the document keeps, so it first asks whether anything of this one is
-     * other than the row it was read from, and does nothing when nothing is.
+     * Writes the keys back to the row: times and values to their points, points added / removed with keys, and the
+     * tangents of a dragged key stored as set by hand. Called for every edit of every channel the document keeps, so
+     * it does nothing when this channel matches the row it was read from.
      */
     @Override
     protected void push() {
@@ -198,9 +184,9 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
             return;
         }
         if (row == null || row != readRow || document.version() != readVersion) {
-            // The row has been changed by something else since the keys were read — made again by an undo, or keyed
-            // from the level, or another row's curves written — and a view not on the screen is read by nobody in
-            // between. What is here is then what the row was: read again, never written over what it has become.
+            // Something else changed the document since the keys were read (an undo, a key from the level, another
+            // channel's write; a view off screen is not synced in between): these keys may be stale, so read again,
+            // never write over the row.
             restoring = null;
             read(row);
             return;
@@ -218,30 +204,25 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
         }
     }
 
-    // ---- a snapshot of the keys, taken by the curve box and put back by it ----
-    //
-    // The box undoes a drag, steps a group drag and remembers an edit by copying a channel's keys out and putting the
-    // copy back, as new key objects. A copy of numbers says nothing of which point each key was — and a point carries
-    // what a key of the box does not (how it goes on to the next), so a key put back onto its neighbour's point is a
-    // different curve. So a copy taken here remembers its points, and is put back onto them.
+    // The curve box undoes a drag, steps a group drag and remembers an edit by copying a channel's keys out and putting
+    // the copy back as new key objects. A point carries what a box key does not (how it goes on to the next), so a key
+    // put back onto its neighbour's point would be a different curve: a copy taken here remembers its points.
 
-    /** A copy of the keys that knows which point each was. */
     private static final class Remembered extends ArrayList<KeyedDocument.KeySnapshot> {
         private final List<Point> points = new ArrayList<>();
     }
 
-    /** The points of the copy being put back, in its keys' order; null for one that remembers none. */
+    /** The points of the copy being put back, in key order; null when the copy remembers none. */
     @Nullable
     private List<Point> restoring;
 
-    /** {@code keys}, as copied out of this channel just now, remembering the point of each. */
+    /** {@code keys}, just copied out of this channel, remembering the point of each. */
     List<KeyedDocument.KeySnapshot> remembering(List<KeyedDocument.KeySnapshot> keys) {
         Remembered remembered = new Remembered();
         remembered.addAll(keys);
         for (int i = 0; i < keys.size() && i < keyCount(); i++) {
             Point point = points.get(key(i));
             if (point == null) {
-                // a key the row has no point for: nothing to remember of any of them
                 return keys;
             }
             remembered.points.add(point);
@@ -279,8 +260,7 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
         List<Point> before = new ArrayList<>(row.points);
         Set<Point> taken = Collections.newSetFromMap(new IdentityHashMap<>());
         IdentityHashMap<KeyedDocument.Key, Point> next = new IdentityHashMap<>();
-        // put back from a copy that remembers its points: each key the point it was, whether or not the row still
-        // has it — a key taken away and put back is its own point again, with all it carried
+        // a remembered copy: each key gets its own point back, even one the row has since lost
         List<KeyedDocument.Key> putBack = new ArrayList<>();
         List<Point> remembered = restoring;
         if (remembered != null && remembered.size() == keyCount()) {
@@ -292,15 +272,14 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
                 }
             }
         }
-        // the keys that are still the objects they were read as: each its own point
         for (KeyedDocument.Key key : keys()) {
             Point point = points.get(key);
             if (!next.containsKey(key) && point != null && before.contains(point) && taken.add(point)) {
                 next.put(key, point);
             }
         }
-        // The rest are new: a key added — or a copy put back that remembers nothing, for which the best that can be
-        // said is that a key at a moment a point is still at is that point, and failing that the point in its place.
+        // The rest are new keys, or from a copy that remembers nothing: match a free point at the same time, else the
+        // point at the same index, else make one.
         for (int i = 0; i < keyCount(); i++) {
             KeyedDocument.Key key = key(i);
             if (next.containsKey(key)) {
@@ -317,14 +296,14 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
                 point = before.get(i);
             }
             if (point == null) {
-                // with what the key before it has that a key of the box does not: how it goes on to the next
+                // newPoint copies the previous point's values, including its interpolation, which a box key lacks
                 point = row.type.newPoint(row, key.time());
                 point.owner = row;
             }
             taken.add(point);
             next.put(key, point);
         }
-        // a key whose tangents are not what it was left with has had a handle dragged: its own from now on
+        // tangents that differ from what the key was left with were dragged: store them on the point from now on
         for (KeyedDocument.Key key : keys()) {
             Point point = next.get(key);
             float[] were = shown.get(key);
@@ -342,9 +321,9 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
         for (KeyedDocument.Key key : keys()) {
             row.points.add(next.get(key));
         }
-        // A key put back from a copy says nothing of whether its tangents were set by hand. They were if they are not
-        // what its neighbours make them: asked with the point's own taken off, and put on again if so. Not asked of
-        // a key just added — the box gives a new key a slope of its own working, which is no author's.
+        // A key put back from a copy does not say whether its tangents were set by hand: they were if they differ from
+        // what the neighbours make them with the stored ones taken off. Not asked of a new key, whose slope the box
+        // worked out itself.
         if (!putBack.isEmpty()) {
             for (KeyedDocument.Key key : putBack) {
                 for (String field : fields) {
@@ -366,7 +345,7 @@ public final class SequenceRowChannel extends KeyedDocument.ExternalChannel {
             }
         }
         document.touch();
-        // and the keys as the row now plays them: a key moved changes the slope of its neighbours that are worked out
+        // re-read the played tangents: a moved key changes the worked-out slope of its neighbours
         RichCurve[] played = curvesOf(row);
         points.clear();
         shown.clear();

@@ -24,36 +24,32 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A stretch of time in which several things are moved, animated, looked through and told things, together: a cutscene,
- * a finisher, a camera move. It names nobody — its {@link SequenceBinding bindings} are slots, filled when it is
- * played ({@link Sequences#play}) — and it is laid out from an origin given then, so the same sequence plays wherever
- * and on whoever it is asked to.
+ * An authored stretch of time that moves, animates and films several things together: a cutscene, a finisher, a camera
+ * move. It names nobody — its {@link SequenceBinding bindings} are slots filled when it is played
+ * ({@link Sequences#play}) — and is laid out from an origin given then, so the same sequence plays anywhere on anyone.
  *
- * <p>Plain data, built the same way by code ({@link #builder}) and by a file ({@link SequenceCodec}).
+ * <p>Plain data, built by code ({@link #builder}) or read from a file ({@link SequenceCodec}).
  *
  * @param duration  seconds
  * @param frameRate what an editor snaps and counts by; nothing is evaluated by it
  * @param bindings  the slots, each with its tracks
  * @param tracks    the tracks that belong to no slot: camera cuts, events of the sequence itself
- * @implNote Unreal's {@code UMovieSceneSequence} and Unity's {@code TimelineAsset}. Time is seconds, as every other
- *     timeline here, where Unreal counts integer ticks of a 24000th.
+ * @implNote Unreal's {@code UMovieSceneSequence}, Unity's {@code TimelineAsset}. Time is in seconds like every other
+ *     timeline here, where Unreal counts integer ticks of 1/24000 s.
  */
 public record Sequence(float duration, float frameRate, List<SequenceBinding> bindings, List<SequenceTrack> tracks) {
 
     public static final float DEFAULT_FRAME_RATE = 30f;
 
     public Sequence {
-        // a length that is no number (a garbled file) would be a playback no time ever reaches the end of
+        // a NaN length (garbled file) would be a playback that never reaches its end
         duration = Float.isFinite(duration) ? Math.max(0f, duration) : 0f;
         frameRate = Float.isFinite(frameRate) && frameRate > 0f ? frameRate : DEFAULT_FRAME_RATE;
         bindings = List.copyOf(bindings);
         tracks = oneCameraCut(tracks);
     }
 
-    /**
-     * {@code tracks} with the first of its camera cut tracks and no other: there is one view, and two tracks saying
-     * whose it is would take it from each other frame by frame.
-     */
+    /** Keeps only the first camera cut track: two would take the one view from each other every frame. */
     private static List<SequenceTrack> oneCameraCut(List<SequenceTrack> tracks) {
         List<SequenceTrack> kept = new ArrayList<>(tracks.size());
         boolean cut = false;
@@ -72,7 +68,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         return List.copyOf(kept);
     }
 
-    /** Which camera the viewers look through, and when; null for a sequence that leaves the view alone. */
+    /** Null for a sequence that leaves the view alone. */
     @Nullable
     public CameraCutTrack cameraCut() {
         for (SequenceTrack track : tracks) {
@@ -107,7 +103,6 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         return new Builder();
     }
 
-    /** A sequence written out in code, a slot and a track at a time. */
     public static final class Builder {
 
         private float duration = 1f;
@@ -133,12 +128,12 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return binding(name, SequenceBinding.Kind.ROLE, "", false, false, tracks);
         }
 
-        /** The same, with a prefab an editor stands in the slot to preview with. */
+        /** The same, with a prefab an editor puts in the slot to preview with. */
         public Builder role(String name, String previewPrefab, Consumer<BindingBuilder> tracks) {
             return binding(name, SequenceBinding.Kind.ROLE, previewPrefab, false, false, tracks);
         }
 
-        /** A prefab the server spawns for the playback, seen by everyone near, and taken away when it ends. */
+        /** A prefab the server spawns for the playback (seen by everyone near) and removes when it ends. */
         public Builder spawn(String name, String prefab, Consumer<BindingBuilder> tracks) {
             return binding(name, SequenceBinding.Kind.SPAWN, prefab, false, false, tracks);
         }
@@ -149,25 +144,25 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
 
         /**
-         * A prefab each client playing the sequence spawns for itself, with no entity under it: evaluated on that
-         * client's frames rather than the server's ticks, which is what a camera wants.
+         * A prefab each playing client spawns for itself, with no entity under it: evaluated on client frames rather
+         * than server ticks, which is what a camera wants.
          */
         public Builder spawnOnClient(String name, String prefab, Consumer<BindingBuilder> tracks) {
             return binding(name, SequenceBinding.Kind.SPAWN, prefab, true, false, tracks);
         }
 
         /**
-         * A camera of the sequence's own, on each client: where it is and where it looks are its transform track, its
-         * lens the {@code camera} component's properties ({@code fieldOfView}).
+         * A client-side camera of the sequence's own: placed and aimed by its transform track, its lens keyed through
+         * the {@code camera} component ({@code fieldOfView}).
          */
         public Builder camera(String name, Consumer<BindingBuilder> tracks) {
             return binding(name, SequenceBinding.Kind.CAMERA, "", true, false, tracks);
         }
 
         /**
-         * A light of the sequence's own, on each client: where it is and which way a spot shines are its transform
-         * track, the rest the {@code light} component's properties ({@code intensity}, {@code range}, {@code color}).
-         * Off until a track gives it an intensity.
+         * A client-side light of the sequence's own: placed and aimed by its transform track, the rest keyed through
+         * the {@code light} component ({@code intensity}, {@code range}, {@code color}). Off until a track gives it an
+         * intensity.
          */
         public Builder light(String name, Consumer<BindingBuilder> tracks) {
             return binding(name, SequenceBinding.Kind.LIGHT, "", true, false, tracks);
@@ -187,7 +182,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /** Which camera the viewers look through, and when: every shot of the sequence, said once. */
+        /** Which camera the viewers look through, and when. Every shot goes in this one call. */
         public Builder cameraCut(Consumer<CameraCutTrack.Builder> shots) {
             if (cut) {
                 throw new IllegalStateException("a sequence has one camera cut track: say every shot in the one");
@@ -200,9 +195,8 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
 
         /**
-         * Camera shakes at moments of the sequence, over whatever its viewers are looking through — the game's own
-         * camera too, for a sequence with no shot. A shake that is one camera's is said under that camera
-         * ({@link BindingBuilder#shake}).
+         * Camera shakes over whatever the viewers look through, the game's own camera included when there is no shot.
+         * A shake that belongs to one camera goes under it ({@link BindingBuilder#shake}).
          */
         public Builder shake(Consumer<ShakeTrack.Builder> shakes) {
             ShakeTrack.Builder builder = new ShakeTrack.Builder();
@@ -220,7 +214,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
 
         /**
-         * A post-processing effect over the viewers' picture, its weight and its numbers keyed.
+         * A post-processing effect over the viewers' picture, its weight and parameters keyed.
          *
          * @param effect one of Photon's: a built-in by its bare name ({@code vignette}), or a post effect by its path
          */
@@ -231,7 +225,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /** A sound the viewers hear at a moment, from no direction: music, a sting. */
+        /** A non-positional sound for the viewers at a moment: music, a sting. */
         public Builder sound(float time, String sound) {
             tracks.sound(SoundTrack.Key.of(time, sound));
             return this;
@@ -302,10 +296,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /**
-         * Kept turned towards the binding named {@code target}, wherever its transform track takes it: a camera
-         * holding a body in its picture.
-         */
+        /** Keeps it turned towards the binding named {@code target}, as a camera holding a body in frame. */
         public BindingBuilder lookAt(String target) {
             tracks.add(LookAtTrack.at(target));
             return this;
@@ -322,10 +313,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /**
-         * A camera kept focused on the binding named {@code target}: with an aperture on it, that one stays sharp
-         * while what is nearer and further blurs.
-         */
+        /** Keeps a camera focused on the binding named {@code target}; with an aperture set, the rest blurs. */
         public BindingBuilder focusOn(String target) {
             tracks.add(FocusTrack.on(target));
             return this;
@@ -338,8 +326,8 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
 
         /**
-         * Shakes of this camera, at moments of the sequence: seen by as much as the view is this camera's — all of
-         * them through a shot of it, part of them as the view blends to or from it, none through another camera.
+         * Shakes of this camera, weighted by how much the view is this camera's: fully through its shot, partly while
+         * blending to or from it, not at all through another camera.
          */
         public BindingBuilder shake(Consumer<ShakeTrack.Builder> shakes) {
             ShakeTrack.Builder builder = new ShakeTrack.Builder();
@@ -367,16 +355,13 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /** A Photon effect on it from {@code start} for {@code duration} seconds, ended when that is over. */
+        /** A Photon effect on it from {@code start} for {@code duration} seconds, then ended. */
         public BindingBuilder fx(float start, float duration, String fx) {
             tracks.fx(FxTrack.Section.of(start, duration, fx));
             return this;
         }
 
-        /**
-         * An effect with everything about it said:
-         * {@code FxTrack.Section.of(1f, 0.5f, "mymod:trail").at("hand").offset(0, 0.2f, 0).scale(2)}.
-         */
+        /** {@code FxTrack.Section.of(1f, 0.5f, "mymod:trail").at("hand").offset(0, 0.2f, 0).scale(2)}. */
         public BindingBuilder fx(FxTrack.Section section) {
             tracks.fx(section);
             return this;
@@ -388,7 +373,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             return this;
         }
 
-        /** A sound with everything about it said ({@code SoundTrack.Key.of(1f, "mymod:thud").volume(2).pitch(0.8f)}). */
+        /** {@code SoundTrack.Key.of(1f, "mymod:thud").volume(2).pitch(0.8f)}. */
         public BindingBuilder sound(SoundTrack.Key key) {
             tracks.sound(key);
             return this;
@@ -412,10 +397,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
     }
 
-    /**
-     * Tracks in the order they were added, with what is said one at a time — events, effects, sounds — gathered into
-     * one track of each.
-     */
+    /** Tracks in insertion order, with one-shot keys (events, effects, sounds) gathered into one track of each. */
     private static final class TrackList {
 
         private final List<SequenceTrack> tracks = new ArrayList<>();

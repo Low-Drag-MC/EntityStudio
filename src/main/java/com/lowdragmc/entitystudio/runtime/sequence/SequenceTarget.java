@@ -13,9 +13,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Who a binding stands for in one playback, on one side: an entity, or a prefab this client spawned for itself.
  *
- * <p>A client is told of an entity by its network id, and may be told before the entity itself has arrived (a body
- * the server spawned for the playback in the same tick), so the entity is looked up each time it is asked for until
- * it is there.
+ * <p>A client is told of an entity by its network id, possibly before the entity has arrived (a body the server spawned
+ * for the playback in the same tick), so it is looked up on every ask until found.
  */
 public final class SequenceTarget {
 
@@ -59,8 +58,8 @@ public final class SequenceTarget {
         }
         Entity known = entity;
         if (known != null && !known.isRemoved()) {
-            // in the level it was bound in: a player gone to another dimension is the same body in another level, and
-            // the sequence's marks are nowhere there
+            // only in the level it was bound in: a player gone to another dimension is the same body, but the
+            // sequence's marks are not there
             return known.level() == level ? known : null;
         }
         if (level != null && level.isClientSide()) {
@@ -83,17 +82,16 @@ public final class SequenceTarget {
     }
 
     /**
-     * Whether what a track writes to it is written on this side: a prefab only this client has, here; an entity, on
-     * the server, whose copies hear of it as they hear of anything else that happens to it.
+     * Whether tracks write to it on this side: here for a prefab only this client has; on the server for an entity,
+     * whose client copies follow as they follow anything else.
      */
     public boolean isAuthority(boolean clientSide) {
         return local != null || !clientSide;
     }
 
     /**
-     * Where it is in the level, for something that looks at it: the object of its called {@code object} (a name, or a
-     * path of names), or with none named — or none found — an entity's eyes, a prefab's own place. Null when it is not
-     * here.
+     * Where something looking at it aims: its object named {@code object} (a name or a path of names), else an
+     * entity's eyes or a prefab's own place. Null when it is not on this side.
      */
     @Nullable
     public Vec3 point(String object, float partialTicks) {

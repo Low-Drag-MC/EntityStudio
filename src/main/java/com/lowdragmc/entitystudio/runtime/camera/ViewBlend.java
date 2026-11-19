@@ -4,40 +4,37 @@ import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 /**
- * A view part of the way between two others: what is looked through while one shot blends to the next, or to and from
- * the game's own camera. Everything about a view that can be blended is blended here and nowhere else — where it is,
- * which way it looks, how much of the window its picture keeps, its angle, its focus — so a game's frame and an
- * editor's preview of the same moment are the same picture.
+ * A view part of the way between two others: what is seen while one shot blends to the next, or to and from the
+ * game's camera. Every blendable part of a view (position, facing, picture size, angle, focus) is blended here and
+ * nowhere else, so a game frame and an editor preview of the same moment are the same picture.
  *
- * <p>Filled in place: the two ends are written by whoever knows where they are ({@link #from}, {@link #to}), then
- * {@link #blend} works out the rest.
+ * <p>Filled in place: whoever knows the ends writes {@link #from} and {@link #to}, then {@link #blend} works out the
+ * rest.
  *
  * @implNote Unreal's {@code FMinimalViewInfo::BlendViewInfo}, between a camera manager's view target and its pending
  *     one.
  */
 public final class ViewBlend {
 
-    /** The end blended from; not read at weight 1, or when there is none. */
+    /** Not read at weight 1, or when there is none. */
     public final CameraView from = new CameraView();
 
-    /** The end blended to. */
     public final CameraView to = new CameraView();
 
-    /** Where the blended view is. */
     public final Vector3d position = new Vector3d();
 
-    /** Which way it looks, as {@link CameraView#rotation}. */
+    /** As {@link CameraView#rotation}. */
     public final Quaternionf rotation = new Quaternionf();
 
-    /** How much of the window's width and height the picture keeps, each 0..1. */
+    /** Fractions of the window's width and height the picture keeps, 0..1. */
     public float pictureWidth = 1f;
 
     public float pictureHeight = 1f;
 
-    /** How far in front of the lens the picture is sharp, in blocks; meaningful while {@link #aperture} is above 0. */
+    /** Blocks; meaningful while {@link #aperture} is above 0. */
     public float focusDistance;
 
-    /** The lens's f-number; 0 for a picture sharp at every distance. */
+    /** The f-number; 0 for a picture sharp at every distance. */
     public float aperture;
 
     private boolean blended;
@@ -45,22 +42,19 @@ public final class ViewBlend {
     private float fromHeight = 1f;
     private float toHeight = 1f;
 
-    /** How far from {@link #from} towards {@link #to}, 0..1; 1 for a view that is {@link #to} alone. */
+    /** 0..1 from {@link #from} towards {@link #to}; 1 when the view is {@link #to} alone. */
     public float weight() {
         return weight;
     }
 
-    /** Whether the view is between two, rather than {@link #to} alone. */
     public boolean isBlended() {
         return blended;
     }
 
     /**
-     * Works the view out from its ends.
-     *
-     * @param hasFrom      whether {@link #from} was filled: with none the view is {@link #to}
-     * @param weight       how far towards {@link #to}
-     * @param windowAspect the window's shape, width over height
+     * @param hasFrom      whether {@link #from} was filled; without it the view is {@link #to}
+     * @param weight       0..1 towards {@link #to}
+     * @param windowAspect width over height
      */
     public ViewBlend blend(boolean hasFrom, float weight, float windowAspect) {
         this.blended = hasFrom && weight < 1f;
@@ -82,8 +76,7 @@ public final class ViewBlend {
         fromHeight = CameraView.pictureHeight(from.aspect, windowAspect);
         pictureWidth = lerp(w, CameraView.pictureWidth(from.aspect, windowAspect), toWidth);
         pictureHeight = lerp(w, fromHeight, toHeight);
-        // an end with no aperture is sharp everywhere: the blur comes in from, or goes out to, nothing, at the
-        // other end's focus
+        // an end with no aperture is sharp everywhere: the blur fades in or out at the other end's focus
         boolean fromFocused = from.aperture > 0f;
         boolean toFocused = to.aperture > 0f;
         if (fromFocused && toFocused) {
@@ -109,9 +102,9 @@ public final class ViewBlend {
     }
 
     /**
-     * The angle the window is drawn at, up it: each end's own angle, widened for its own bars, then blended.
+     * Vertical fov the window is drawn at: each end's own, widened for its own bars, then blended.
      *
-     * @param playersOwn the angle a view that names none (0) is drawn at
+     * @param playersOwn degrees, for a view whose fov is 0
      */
     public float windowFov(float playersOwn) {
         float fov = CameraView.windowFov(to.fov > 0f ? to.fov : playersOwn, toHeight);
@@ -122,15 +115,15 @@ public final class ViewBlend {
     }
 
     /**
-     * The angle the film itself sees, up it: {@link #windowFov} before any widening for bars. With the film's height,
-     * how long the lens is.
+     * Vertical fov the film itself sees: {@link #windowFov} before widening for bars. With the film height it gives
+     * the focal length.
      */
     public float filmFov(float playersOwn) {
         float fov = to.fov > 0f ? to.fov : playersOwn;
         return blended ? lerp(weight, from.fov > 0f ? from.fov : playersOwn, fov) : fov;
     }
 
-    /** The height of the film the lens that blurs throws its picture on, in millimetres. */
+    /** Millimetres; that of the end that blurs when only one does. */
     public float sensorHeight() {
         if (!blended) {
             return to.sensorHeight;

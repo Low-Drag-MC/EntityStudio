@@ -3,17 +3,16 @@ package com.lowdragmc.entitystudio.runtime.camera;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * A camera shake: how hard the view is thrown about along and about each of its own axes, how fast, for how long, and
- * how it comes in and dies away. Plain data — played on a player's view by {@link CameraShakes}, or keyed in a sequence.
+ * A camera shake: amplitudes along and about each of the view's own axes, frequency, length and blends. Plain data,
+ * played on a player's view by {@link CameraShakes} or keyed in a sequence.
  *
- * <p>Where the view is at a moment of the shake depends on that moment alone ({@link #sample}), so a sequence held or
- * dragged back to it shows the same frame again.
+ * <p>The offset at a moment depends on that moment alone ({@link #sample}), so a sequence held or dragged back to it
+ * shows the same frame again.
  *
- * @param duration  seconds; 0 or less goes on for as long as whoever plays it holds it (a section of a sequence)
- * @param blendIn   seconds it takes to come up to strength
- * @param blendOut  seconds it takes to die away, at its end
- * @param frequency how many times a second it goes back and forth
- * @param pattern   the shape of the going back and forth
+ * @param duration  seconds; 0 or less lasts as long as whoever plays it holds it (a section of a sequence)
+ * @param blendIn   seconds to come up to strength
+ * @param blendOut  seconds to die away, at its end
+ * @param frequency cycles per second
  * @param right     blocks, to the view's right and left
  * @param up        blocks, up and down the view
  * @param forward   blocks, along the way it looks
@@ -46,7 +45,6 @@ public record CameraShake(
         WAVE
     }
 
-    /** A blow landing: short, sharp, mostly turning. */
     public static final CameraShake IMPACT = builder()
             .duration(0.45f)
             .blend(0.02f, 0.3f)
@@ -55,7 +53,7 @@ public record CameraShake(
             .rotation(1.6f, 1.2f, 1.4f)
             .build();
 
-    /** The amplitudes all at once: how hard it shakes at its hardest. */
+    /** Sum of all amplitudes: how hard it shakes at its hardest. */
     public float strength() {
         return Math.abs(right)
                 + Math.abs(up)
@@ -66,7 +64,7 @@ public record CameraShake(
                 + Math.abs(fov);
     }
 
-    /** How much of its strength it has at {@code time} seconds in: up over the blend in, down over the blend out. */
+    /** 0..1 at {@code time} seconds in, ramped over the blends. */
     public float envelope(float time) {
         if (time < 0f || duration > 0f && time > duration) {
             return 0f;
@@ -77,9 +75,9 @@ public record CameraShake(
     }
 
     /**
-     * Adds where the shake has the view at {@code time} seconds in to {@code dest}.
+     * Adds the shake's offset at {@code time} seconds in to {@code dest}.
      *
-     * @param scale how hard, on top of its own amplitudes: 1 as authored
+     * @param scale multiplies its amplitudes; 1 as authored
      */
     public void sample(float time, float scale, ViewOffset dest) {
         float strength = envelope(time) * scale;
@@ -97,7 +95,7 @@ public record CameraShake(
         if (pattern == Pattern.WAVE) {
             return (float) Math.sin((at + axis * 0.173f) * Math.PI * 2.0);
         }
-        // value noise: a number of its own at every half cycle, eased between
+        // value noise: a random value every half cycle, smoothstepped between
         float x = at * 2f;
         int cell = (int) Math.floor(x);
         float t = x - cell;
@@ -203,7 +201,6 @@ public record CameraShake(
             return this;
         }
 
-        /** Degrees. */
         public Builder fov(float degrees) {
             this.fov = degrees;
             return this;

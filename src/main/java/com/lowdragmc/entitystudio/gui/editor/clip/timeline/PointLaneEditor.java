@@ -287,8 +287,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     // ---- lane ----------------------------------------------------------------------------------
 
     /**
-     * What a lane draws behind its points, over its own fill: nothing, for most. A row whose points are keys of
-     * numbers draws what the numbers do between them (a sequence's), which the points alone do not say.
+     * Drawn behind the points, over the lane's fill; nothing by default. For a row of numeric keys (a sequence's) to
+     * show what the value does between them.
      */
     protected void drawBackdrop(
             ClipTimelineContext ctx, ClipTrack track, GuiGraphics graphics, float x, float y, float w, float h) {}
@@ -672,8 +672,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /**
-     * Whether {@code row} is one of the rows a selection spans as one with this editor's. Its own rows; more for an
-     * editor that serves one document list through more than one instance.
+     * Whether a selection spans {@code row} together with this editor's rows. Overridden by an editor that serves one
+     * document list through more than one instance.
      */
     protected boolean isSibling(ClipTrack row) {
         return row.editor() == this;

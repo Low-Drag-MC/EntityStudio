@@ -24,21 +24,19 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
 /**
- * A lens's depth of field: what is off the focus of the camera being looked through is blurred, by how far off it is
- * and how wide the lens is open ({@code CameraComponent.aperture}, {@code focusDistance}).
+ * Depth of field for the camera being looked through: what is off the focus is blurred by how far off it is and how
+ * wide the lens is open ({@code CameraComponent.aperture}, {@code focusDistance}).
  *
- * <p>Whoever places the camera says what its lens is, every frame it has an aperture ({@link #lens}); with nobody
- * saying, nothing is drawn and nothing is paid. Drawn as one pass over the finished level, before Minecraft's hands
- * and its HUD, which stay sharp.
+ * <p>Whoever places the camera sets the lens every frame it has an aperture ({@link #lens}); otherwise nothing is drawn
+ * and nothing is paid. Drawn as one pass over the finished level, before the hands and the HUD, which stay sharp.
  *
  * <p>Under a shader pack, and with Fabulous graphics, the pass here has no depth it can trust; the lens is then handed
- * to Photon's own depth of field effect ({@link #submitToPhoton}), which Photon draws where those let it. Coarser, and
- * there.
+ * to Photon's own depth of field effect ({@link #submitToPhoton}), which is coarser but works there.
  *
- * @implNote The circle of confusion is a thin lens's: a focal length {@code f} open at {@code N}, focused at {@code S},
- *     throws a point at distance {@code d} onto a circle {@code f² / (N (S − f)) · |d − S| / d} across — on a film
- *     {@code h} high, that fraction of the picture's height. A block is a metre. Unreal computes the same from its
- *     cine camera's filmback ({@code FPostProcessSettings.DepthOfFieldFstop}, {@code DepthOfFieldFocalDistance}).
+ * @implNote Thin-lens circle of confusion: focal length {@code f} at f-number {@code N}, focused at {@code S}, throws a
+ *     point at distance {@code d} onto a circle {@code f² / (N (S − f)) · |d − S| / d} across; on a film {@code h}
+ *     high, that fraction of the picture's height. A block is a metre. Unreal computes the same from its cine camera's
+ *     filmback ({@code FPostProcessSettings.DepthOfFieldFstop}, {@code DepthOfFieldFocalDistance}).
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class DepthOfField {
@@ -48,7 +46,7 @@ public final class DepthOfField {
     private static final ResourceLocation CHAIN =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "shaders/post/depth_of_field.json");
 
-    /** The chain's one target of its own: where the blurred picture is drawn before it is copied back. */
+    /** The chain's own target: the blurred picture, copied back to the main target afterwards. */
     private static final String SWAP = "swap";
 
     /** The largest blur drawn, as a fraction of the window's height: past it the pass costs more than it shows. */
@@ -58,7 +56,6 @@ public final class DepthOfField {
     private static float focusDistance;
     private static float circleScale;
 
-    /** What the pass was last drawn with, for a test and a debugger: 0 when it was not drawn. */
     private static float drawnScale;
 
     @Nullable
@@ -69,13 +66,13 @@ public final class DepthOfField {
     private static boolean broken;
 
     /**
-     * The lens the frame being set up is looked through. Said again every frame, or the next is sharp.
+     * Sets the lens for the frame being set up. Must be called every frame, or the next one is sharp.
      *
-     * @param focus         blocks in front of the lens that are sharp
+     * @param focus         distance in front of the lens that is sharp, in blocks
      * @param aperture      the f-number; 0 or less for a sharp picture
-     * @param blur          how much of the blur shows, 0..1: a view blending in from one with none
+     * @param blur          how much of the blur shows, 0..1 (a view blending in from one with none)
      * @param sensorHeight  the film's height, in millimetres
-     * @param filmFov       the angle the film sees up it, in degrees
+     * @param filmFov       the film's vertical angle, in degrees
      * @param pictureHeight how much of the window's height the film's picture keeps, 0..1
      */
     public static void lens(
@@ -86,23 +83,23 @@ public final class DepthOfField {
         wanted = circleScale > 1e-5f;
         throughPhoton = wanted && ownPassUnusable();
         if (throughPhoton) {
-            // asked for now, while the frame is being set up: Photon runs its effects in the middle of the level
+            // submitted now, during frame setup: Photon draws its effects partway through the level
             submitToPhoton();
         }
     }
 
     /**
-     * Whether the pass here cannot be drawn: a shader pack owns the picture and its depth, or Fabulous graphics has
-     * cleared the level's depth by the time the pass would run.
+     * A shader pack owns the picture and its depth, or Fabulous graphics has cleared the level's depth by the time the
+     * pass would run.
      */
     private static boolean ownPassUnusable() {
         return IrisCompat.isUsingShaderPack() || Minecraft.useShaderTransparency();
     }
 
-    /** The widest Photon's blur is asked to go: past this its few taps come apart into copies of the picture. */
+    /** Past this Photon's few blur taps come apart into copies of the picture. */
     private static final float PHOTON_MAX_RADIUS = 3f;
 
-    /** How many pixels of the window one unit of Photon's blur radius spreads over: its kernel, at half size. */
+    /** Window pixels one unit of Photon's blur radius spreads over: its kernel, at half size. */
     private static final float PHOTON_RADIUS_PIXELS = 6.5f;
 
     @Nullable
@@ -110,11 +107,7 @@ public final class DepthOfField {
 
     private static final Map<String, Object> PHOTON_PARAMS = new HashMap<>();
 
-    /**
-     * The same lens through Photon's own depth of field effect, which Photon draws where a shader pack lets it: focused
-     * where this one is, blurring as a lens does, as wide as its blur goes. A coarser picture than the pass here — one
-     * blurred copy of the frame mixed in by how far off the focus a pixel is — and the one there is under a pack.
-     */
+    /** Coarser than the pass here: one blurred copy of the frame, mixed in by how far off the focus a pixel is. */
     private static void submitToPhoton() {
         if (photonEffect == null) {
             photonEffect = PhotonPostFX.parsePath("depth_of_field");
@@ -123,7 +116,7 @@ public final class DepthOfField {
         float pixels = Math.min(MAX_CIRCLE, circleScale) * minecraft.getMainRenderTarget().height;
         PHOTON_PARAMS.put("Radius", Math.min(PHOTON_MAX_RADIUS, pixels / PHOTON_RADIUS_PIXELS));
         PHOTON_PARAMS.put("FocusDistance", focusDistance);
-        // as a lens: a pixel's share of its own depth off the focus, the whole blur where that is all of it
+        // lens mode: blur by |d − S| / d, as a thin lens does, full blur at 1
         PHOTON_PARAMS.put("Lens", 1f);
         PHOTON_PARAMS.put("FocusRange", 1f);
         PHOTON_PARAMS.put("Near", 0.05f);
@@ -131,14 +124,13 @@ public final class DepthOfField {
         PhotonPostFX.submit(photonEffect, PHOTON_PARAMS, 1f);
     }
 
-    /** Whether the last lens was handed to Photon's effect rather than drawn by the pass here. */
     public static boolean isThroughPhoton() {
         return throughPhoton;
     }
 
     private static boolean throughPhoton;
 
-    /** What the last frame's pass was drawn with ({@code CocScale}); 0 for a frame drawn sharp. */
+    /** The last frame's {@code CocScale}, for tests and the debugger; 0 for a frame drawn sharp. */
     public static float drawnScale() {
         return drawnScale;
     }
@@ -174,9 +166,9 @@ public final class DepthOfField {
         RenderSystem.disableDepthTest();
         RenderSystem.resetTextureMatrix();
         pass.process(event.getPartialTick().getGameTimeDeltaPartialTick(false));
-        // Back onto the level's own picture by a plain copy of the colour, and not by a second pass of the chain: a
-        // pass clears what it writes to — the level's depth with it — and Minecraft's own copying pass blends by
-        // alpha, which the sky's cleared band above the horizon has none of; it came back black.
+        // Copied back with a plain colour blit, not a second chain pass: a pass clears what it writes to (the level's
+        // depth with it), and Minecraft's copy pass blends by alpha, which the sky's cleared band above the horizon
+        // has none of, so it came back black.
         RenderTarget blurred = pass.getTempTarget(SWAP);
         GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, blurred.frameBufferId);
         GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, main.frameBufferId);
@@ -191,7 +183,7 @@ public final class DepthOfField {
                 main.height,
                 GL11.GL_COLOR_BUFFER_BIT,
                 GL11.GL_NEAREST);
-        // as the level left them: what is drawn next (the hands, a later stage's listener) expects both
+        // restore the main target binding and depth test: the hands and later stage listeners expect both
         main.bindWrite(false);
         RenderSystem.enableDepthTest();
         drawnScale = circleScale;
@@ -211,7 +203,7 @@ public final class DepthOfField {
                 chainWidth = main.width;
                 chainHeight = main.height;
             } catch (Exception e) {
-                // once: a pass that cannot be built is not built again every frame
+                // not retried every frame, only after a resource reload
                 broken = true;
                 EntityStudio.LOGGER.error("[es] the depth of field pass could not be made; pictures stay sharp", e);
             }
@@ -219,7 +211,7 @@ public final class DepthOfField {
         return chain;
     }
 
-    /** Out of the world the pass and its window-sized target are let go of; the next lens makes them again. */
+    /** Frees the pass and its window-sized target; the next lens builds them again. */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         if (chain != null) {
@@ -228,7 +220,7 @@ public final class DepthOfField {
         }
     }
 
-    /** The mod bus's half: shaders are loaded again with the resources, and the pass with them. */
+    /** Mod bus: shaders reload with the resources, so the pass is rebuilt with them. */
     @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
     public static final class Reload {
 

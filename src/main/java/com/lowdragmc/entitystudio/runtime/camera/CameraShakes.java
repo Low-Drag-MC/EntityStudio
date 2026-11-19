@@ -16,8 +16,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Shaking a player's view from a server: a blow that lands, something heavy that falls nearby. The view is the
- * client's, so the server only says which shake and how hard; the client lays it over whatever it is looking through.
+ * Shakes a player's view from the server: a blow landing, something heavy falling nearby. The view is the client's,
+ * so the server only sends which shake and how hard; the client lays it over whatever it is looking through.
  *
  * @implNote Unreal's {@code APlayerController::ClientStartCameraShake} and
  *     {@code UGameplayStatics::PlayWorldCameraShake}.
@@ -27,7 +27,7 @@ public final class CameraShakes {
 
     private CameraShakes() {}
 
-    /** What shakes a view on a client; its setup installs it. */
+    /** The client side's handler, installed by its setup. */
     @FunctionalInterface
     public interface Client {
         void shake(CameraShake shake, float scale);
@@ -40,7 +40,6 @@ public final class CameraShakes {
         client = installed;
     }
 
-    /** Shakes {@code player}'s view. */
     public static void play(ServerPlayer player, CameraShake shake, float scale) {
         if (scale > 0f) {
             ESPackets.sendTo(player, new Payload(shake.write(), scale));
@@ -48,8 +47,8 @@ public final class CameraShakes {
     }
 
     /**
-     * Shakes the view of every player near {@code at}: whole within {@code innerRadius} blocks, fading to nothing at
-     * {@code outerRadius}. Measured from where each player stands.
+     * Shakes every player near {@code at}: full within {@code innerRadius} blocks, fading linearly to nothing at
+     * {@code outerRadius}, measured from where each player stands.
      */
     public static void playAt(
             ServerLevel level, Vec3 at, CameraShake shake, float innerRadius, float outerRadius, float scale) {
@@ -58,7 +57,6 @@ public final class CameraShakes {
         }
     }
 
-    /** 1 within {@code inner}, 0 from {@code outer} on, straight between. */
     public static float falloff(float distance, float inner, float outer) {
         if (distance <= inner) {
             return 1f;

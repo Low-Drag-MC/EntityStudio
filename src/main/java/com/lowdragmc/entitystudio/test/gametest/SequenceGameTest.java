@@ -45,9 +45,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * Sequences played on a server (doc 69, batch 1): the tracks a server plays — transform, animation, property, event —
- * the playback's time and what steers it, and a sequence saved and read back. On real bodies in a real level, on the
- * level's own ticks; what only a client plays (its cameras) is the uitest's.
+ * Sequences played on a server (doc 69): the server-side tracks, playback time and control, and save / read-back.
+ * Client-only playback (cameras) is covered by the uitest.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class SequenceGameTest {
@@ -56,7 +55,7 @@ public final class SequenceGameTest {
 
     private SequenceGameTest() {}
 
-    /** Every kind of track there is, written and read back the same. */
+    /** Every track kind, and every field set away from its default, survives a write and read. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSequenceSavedReadsBackTheSame(GameTestHelper helper) {
@@ -68,7 +67,7 @@ public final class SequenceGameTest {
                 helper,
                 "the camera cut names the camera by the id its binding kept",
                 read.binding(SequenceDemo.CAMERA) != null);
-        // and everything the demo leaves at its default
+        // the fields the demo leaves at their defaults
         CompoundTag payload = new CompoundTag();
         payload.putInt("damage", 7);
         Sequence other = Sequence.builder()
@@ -142,29 +141,21 @@ public final class SequenceGameTest {
         helper.succeed();
     }
 
-    /**
-     * A body with a look-at is kept turned towards another slot's body, from wherever its own transform track has just
-     * put it — though the look-at was added before the transform track.
-     */
+    /** The look-at aims from where this tick's transform put the body, though it is listed before that track. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aLookAtKeepsABodyTurnedTowardsAnotherFromWhereItsTransformPutIt(GameTestHelper helper) {
-        // From the structure's own corner, not from two blocks along as elsewhere: the two are put three blocks from
-        // here, and the tests of a batch stand six blocks apart along x with a block around each that is cleared of
-        // every entity the moment that test succeeds (GameTestInfo.succeed). From (2, 2, 2) the watched stood in the
-        // next
-        // test's block: whenever that one succeeded inside these three ticks the watched was discarded, the sequence
-        // put
-        // it nowhere from then on, and it was found "a tick behind" — one run in three or four.
+        // Spawned at the structure's corner, not (2, 2, 2): batch tests stand six blocks apart along x and each one's
+        // box is cleared of entities when it succeeds (GameTestInfo.succeed). From (2, 2, 2) the watched, moved three
+        // blocks over, stood in the neighbour's box and was discarded mid-test one run in three or four.
         Pig watcher = pig(helper, new BlockPos(0, 2, 0));
         Pig watched = pig(helper, new BlockPos(0, 2, 0));
         Vec3 from = watcher.position();
         Sequence sequence = Sequence.builder()
                 .duration(1f)
-                // the watcher 3 along the origin's facing, the watched 3 to its left: the watched is to the watcher's
-                // back left, and the facing the transform track keys (straight on) is not where it is
-                // both still moving when looked at: a transform track that has nothing new to write leaves its body
-                // alone, and a look-at played before it would then be left standing by accident
+                // The watched is behind-left of the watcher, so the keyed facing (straight on) is not the look-at's.
+                // Both keep moving: a transform track with nothing new to write leaves its body alone, which would let
+                // a look-at played before it pass by accident.
                 .role("watcher", tracks -> tracks.lookAt("watched")
                         .transform(keys ->
                                 keys.at(0f, 0f, 0f, 3f).at(1f, 0f, 0f, 3.5f).facing(0f, 0f, 0f)))
@@ -192,7 +183,7 @@ public final class SequenceGameTest {
             Vec3 to = watched.getEyePosition().subtract(watcher.getEyePosition());
             float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
             assertTrue(helper, "the watched is off to one side, or this says nothing", Math.abs(yaw) > 100f);
-            // to where the watched is this tick: a tick behind, it would be a third of a degree out
+            // a tick stale would be a third of a degree out, hence the tight tolerance
             assertEq(helper, "⭐ turned to it, not as the transform track keyed", yaw, watcher.getYRot(), 0.05f);
             playing.stop();
             helper.succeed();
@@ -200,8 +191,8 @@ public final class SequenceGameTest {
     }
 
     /**
-     * A body the sequence moves is the sequence's for the while: a mob's own AI is off until the playback ends, and a
-     * slot it protects cannot be hurt until then. One it neither moves nor animates is left as it was.
+     * A moved body has its AI off until the last playback holding it ends; a protected slot takes no damage while the
+     * playback that protects it runs. A body that is only sent events keeps its AI.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -234,7 +225,6 @@ public final class SequenceGameTest {
         float other = told.getHealth();
         told.hurt(helper.getLevel().damageSources().generic(), 3f);
         assertTrue(helper, "one not protected is hurt as ever", told.getHealth() < other);
-        // a second sequence takes the same body: it is theirs until both are over
         SequencePlayer second = Sequences.play(helper.getLevel(), sequence)
                 .bind("moved", moved)
                 .origin(moved)
@@ -250,8 +240,8 @@ public final class SequenceGameTest {
     }
 
     /**
-     * A mob saved with its AI off by a sequence that never got to give it back — the server stopped, its chunk
-     * unloaded under the playback — has it back when it is next loaded; one somebody else switched off is left off.
+     * A mob saved with AI off by a playback that never ended (server stopped, chunk unloaded) gets its AI back when
+     * loaded; one whose AI somebody else switched off stays off.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -266,7 +256,7 @@ public final class SequenceGameTest {
                 .bind("held", held)
                 .origin(held)
                 .start();
-        // as it is written to disk mid-playback, and read back into a body the playback never knew
+        // a mid-playback save, loaded into a body the playback never knew
         CompoundTag saved = held.saveWithoutId(new CompoundTag());
         assertTrue(helper, "it is saved with its AI off", saved.getBoolean("NoAI"));
         Pig loaded = EntityType.PIG.create(helper.getLevel());
@@ -277,7 +267,6 @@ public final class SequenceGameTest {
         helper.getLevel().addFreshEntity(loaded);
         assertTrue(helper, "⭐ put right as it joins the level", !loaded.isNoAi());
         assertTrue(helper, "the one the playback still has is left to it", held.isNoAi());
-        // and a mob whose AI someone else switched off is nobody's to switch back on
         Pig still = pig(helper, new BlockPos(2, 2, 4));
         still.setNoAi(true);
         SequencePlayer other = Sequences.play(helper.getLevel(), sequence)
@@ -291,10 +280,6 @@ public final class SequenceGameTest {
         helper.succeed();
     }
 
-    /**
-     * With an approach, a body is brought to its mark over the first moments instead of being put on it: part of the
-     * way at half the approach, there by its end.
-     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anApproachBringsABodyToItsMarkOverItsLength(GameTestHelper helper) {
@@ -313,6 +298,7 @@ public final class SequenceGameTest {
                 helper,
                 "⭐ not put on its mark at the start: " + body.position(),
                 body.position().distanceTo(from) < NEAR);
+        // 5 ticks = half the approach
         helper.runAfterDelay(5, () -> {
             double gone = body.position().z - from.z;
             assertTrue(helper, "⭐ part of the way at " + playing.time() + " s: " + gone, gone > 0.3 && gone < 1.7);
@@ -327,14 +313,13 @@ public final class SequenceGameTest {
         });
     }
 
-    /** A sequence for two is laid out from the attacker, facing the victim, with each in its slot. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPairedSequenceIsLaidOutFromTheAttackerTowardsTheVictim(GameTestHelper helper) {
         Pig attacker = pig(helper, new BlockPos(2, 2, 2));
         Pig victim = pig(helper, new BlockPos(2, 2, 2));
         Vec3 from = attacker.position();
-        // the victim off to the level's −X: the sequence's "ahead" is that way
+        // victim to the level's -X, so the sequence's ahead is -X
         victim.moveTo(from.x - 3, from.y, from.z, 0f, 0f);
         Sequence sequence = Sequence.builder()
                 .duration(1f)
@@ -364,7 +349,7 @@ public final class SequenceGameTest {
         helper.succeed();
     }
 
-    /** A listener may stop the playback from inside an event: nothing after it in that step is played or said. */
+    /** Stopping from inside an event listener: nothing after it in that step is played or said. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aListenerMayStopThePlaybackItIsListeningTo(GameTestHelper helper) {
@@ -389,7 +374,6 @@ public final class SequenceGameTest {
         helper.succeed();
     }
 
-    /** Played through its first moment and then held there, a playback does not say that moment again. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aFirstMomentIsSaidOnceHoweverLongItIsHeldThere(GameTestHelper helper) {
@@ -409,7 +393,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /** A named sequence is found by its name; a name nobody registered plays nothing and says so with a null. */
+    /** A name nobody registered plays nothing: {@code start()} returns null. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSequenceIsPlayedByTheNameItWasRegisteredUnder(GameTestHelper helper) {
@@ -431,10 +415,7 @@ public final class SequenceGameTest {
         helper.succeed();
     }
 
-    /**
-     * A body is where the sequence has it, measured from the origin and turned with it: keyed a block along the
-     * origin's facing, with the origin turned a quarter, it goes a block to the side.
-     */
+    /** Keys are in the origin's space: with the origin turned 90 degrees, a key along +Z moves the body sideways. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTransformTrackPutsABodyWhereTheSequenceHasItFromItsOrigin(GameTestHelper helper) {
@@ -454,7 +435,7 @@ public final class SequenceGameTest {
         helper.runAfterDelay(6, () -> {
             float time = playing.time();
             assertTrue(helper, "it has played on", time > 0.2f && time < 0.5f);
-            // yaw 90 faces −X: the origin's +Z is the level's −X
+            // yaw 90 faces -X, so the origin's +Z is the level's -X
             Vec3 expected = from.add(-time, 0, 0);
             assertTrue(
                     helper,
@@ -466,7 +447,6 @@ public final class SequenceGameTest {
         });
     }
 
-    /** Stopped, a track told to put things back puts the body back where it stood. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aStoppedSequencePutsBackWhatItsTracksWereToldTo(GameTestHelper helper) {
@@ -499,10 +479,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /**
-     * What a sequence says, it says once, in order, when it plays through the moment — the first moment included —
-     * and about the body its slot stands for.
-     */
+    /** Events fire once and in order, one keyed at time 0 included, and carry the body bound to their slot. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void eventsAreSaidOnceAsTheSequencePlaysThroughThem(GameTestHelper helper) {
@@ -531,7 +508,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /** A seek plays nothing: what it passes over is never said. Held from the start, the first moment waits too. */
+    /** Started paused, even the time-0 event waits; a seek then skips what it passes over. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSeekSaysNothingOfWhatItPassesOver(GameTestHelper helper) {
@@ -555,7 +532,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /** The server's ticks are its clock: a tick's worth a tick at its rate, none while it is paused. */
+    /** Each level tick advances one tick times the rate, and none while paused. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPlaybackKeepsTimeByItsLevelsTicks(GameTestHelper helper) {
@@ -581,10 +558,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /**
-     * A clip on an animation track is played as a montage on the body's blueprint for as long as the sequence is in
-     * its section, where the sequence has it, and let go when the sequence leaves.
-     */
+    /** The montage follows the sequence's time, seeks included, and is stopped when the sequence leaves the section. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAnimationTrackPlaysItsClipAsAMontageWhileTheSequenceIsInIt(GameTestHelper helper) {
@@ -601,7 +575,7 @@ public final class SequenceGameTest {
                         "body",
                         tracks -> tracks.animation(
                                 "",
-                                // no blend out: let go is gone, not on its way out
+                                // no blend out, so a montage let go is gone at once rather than blending out
                                 sections -> sections.section(AnimationTrack.Section.of("swing", 0.1f, 1.5f)
                                         .withBlend(0f, 0f))))
                 .build();
@@ -619,10 +593,9 @@ public final class SequenceGameTest {
                     "the clip, as a montage of it: " + live.assetRef(),
                     "swing".equals(DynamicMontage.clipOf(live.assetRef())));
             assertEq(helper, "where the sequence has it", playing.time() - 0.1f, live.position(), 0.11f);
-            // moved by the sequence, which the montage could not know of: put where the sequence now has it
             playing.seek(1f);
             assertEq(helper, "⭐ a seek takes the montage with it", 0.9f, live.position(), 1e-3f);
-            // and out of its section, with the clip itself not yet over: the sequence lets go, not the clip running out
+            // past the section but before the clip's own end: the sequence lets go, not the clip running out
             playing.seek(1.9f);
             assertTrue(helper, "⭐ let go once the sequence has left its section", playing(blueprint) == null);
             playing.stop();
@@ -639,7 +612,6 @@ public final class SequenceGameTest {
         return null;
     }
 
-    /** A keyed number is written to the component's property as the sequence goes, and put back when it ends. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPropertyTrackWritesAComponentsNumberAndPutsItBack(GameTestHelper helper) {
@@ -667,8 +639,8 @@ public final class SequenceGameTest {
     }
 
     /**
-     * A listener of a sequence's last moment may send it somewhere else or hold it there, and it is not ended over
-     * that: sent back to its start it plays again (which is how a script loops one), held it waits to be resumed.
+     * Seeking or pausing from the last moment's listener keeps the playback alive; seeking back to 0 is how a script
+     * loops a sequence.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -709,7 +681,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /** A track that throws, as it starts or as it plays; never registered — it is only ever played here, not saved. */
+    /** A track that throws as it starts or as it plays. Not registered: it is never saved. */
     private record Faulty(boolean asItStarts) implements SequenceTrack {
 
         static final SequenceTrackType<Faulty> TYPE = new SequenceTrackType<>(
@@ -729,10 +701,7 @@ public final class SequenceGameTest {
         }
     }
 
-    /**
-     * A track that throws ends the playback there and then, whenever it throws: nothing is left half begun, ticking
-     * on with a body held, and what the tracks before it had done is undone.
-     */
+    /** Whether it throws as it starts or as it plays; what the tracks before it did is restored too. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTrackThatThrowsEndsThePlaybackAndLeavesNothingHeld(GameTestHelper helper) {
@@ -771,8 +740,8 @@ public final class SequenceGameTest {
     }
 
     /**
-     * Two sequences that each put a body back, playing on it at once: when both are over it is as it was before the
-     * first — not as the second found it, which was as the first had just made it.
+     * The restore goes back to the state before the first sequence, not what the second found (the first one's
+     * writes), in either stop order.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -805,7 +774,7 @@ public final class SequenceGameTest {
                 "⭐ and the body where it stood before either: " + body.position(),
                 body.position().distanceTo(from) < NEAR);
 
-        // and the other way about: the second to start ends first
+        // reverse stop order
         first = Sequences.play(helper.getLevel(), putAndPutBack(1f, 70f))
                 .bind("body", body)
                 .origin(from, 0f)
@@ -821,7 +790,6 @@ public final class SequenceGameTest {
         helper.succeed();
     }
 
-    /** Puts its body {@code along} blocks ahead and its camera's angle at {@code fov}, and puts both back. */
     private static Sequence putAndPutBack(float along, float fov) {
         return Sequence.builder()
                 .duration(5f)
@@ -833,10 +801,7 @@ public final class SequenceGameTest {
 
     private static final ResourceLocation PROP = ResourceLocation.fromNamespaceAndPath("estest", "sequence_prop");
 
-    /**
-     * What a sequence spawns is there, and the sequence's, for as long as it plays: taken away with it however it
-     * ends, unless it was spawned to be kept — and then left as its own.
-     */
+    /** Spawned bodies are removed whether the playback is stopped or plays out; a kept one is released instead. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void whatASequenceSpawnsGoesWithItUnlessItIsKept(GameTestHelper helper) {
@@ -875,7 +840,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /** The ends of a playback's time: no length at all, started past its end, a rate from the start, no numbers. */
+    /** Edge cases of playback time: zero length, started past the end, a rate set before start, NaN inputs. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aPlaybackWithNoLengthOrStartedPastItsEndIsOverAtOnceAndSaysSo(GameTestHelper helper) {
@@ -935,7 +900,7 @@ public final class SequenceGameTest {
         });
     }
 
-    /** A body taken out of the level under a sequence: the sequence plays on without it, and nothing is left held. */
+    /** A body removed mid-playback: the sequence plays on, and nothing is left held. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aBodyGoneFromUnderASequenceIsPlayedOnWithout(GameTestHelper helper) {
@@ -967,7 +932,7 @@ public final class SequenceGameTest {
                     "what it said of the body gone, it said of nobody",
                     about.size() == 1 && about.get(0) == null);
             assertTrue(helper, "⭐ and the other body is its own again", !other.isNoAi() && !Sequences.holds(other));
-            // nothing of the gone body is still counted: the next sequence on the other takes and gives back as ever
+            // no stale hold count left behind: a new playback still takes and releases the other body
             SequencePlayer next = Sequences.play(helper.getLevel(), sequence)
                     .bind("other", other)
                     .origin(from, 0f)
@@ -980,9 +945,8 @@ public final class SequenceGameTest {
     }
 
     /**
-     * An animation that is gone while the sequence is still in its section — ended by something else — stays gone as
-     * the sequence plays on, and is begun again where the sequence is sent: a playhead dragged back into the section
-     * shows the animation there.
+     * A montage ended by something else stays ended as the sequence plays on, and a seek starts it again (a playhead
+     * dragged back into the section shows it). Its rate follows the sequence's pause and rate.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1036,7 +1000,6 @@ public final class SequenceGameTest {
         });
     }
 
-    /** The origin's own arithmetic: a point and a facing of the sequence, in the level. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anOriginLaysTheSequenceOutInTheLevel(GameTestHelper helper) {

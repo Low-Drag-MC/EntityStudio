@@ -19,16 +19,16 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * Keeps a binding turned towards another, wherever either goes: a camera that holds a body in the middle of its
- * picture while its transform track only moves it. Played after the binding's other tracks, so it turns its target
- * from where they have just put it; what a transform track keys of the facing is then overridden.
+ * Keeps a binding turned towards another wherever either goes, e.g. a camera holding a body in frame while its
+ * transform track only moves it. Played after the binding's other tracks, so it turns from where they have just put
+ * it; any facing a transform track keys is overridden.
  *
- * <p>A roll the transform track gave a camera is lost with the rest of its facing: lean the picture with the camera's
- * own {@code roll} property instead.
+ * <p>A roll keyed on a camera's transform is lost with the rest of its facing; lean the picture with the camera's own
+ * {@code roll} property instead.
  *
- * @param target what is looked at: another binding
- * @param object the object of it looked at — a name or a path of names, a bone's object included; empty for an entity's
- *               eyes, a prefab's own place
+ * @param target another binding, looked at
+ * @param object the object on it looked at, a name or a path of names (a bone's object included); empty for an
+ *               entity's eyes or a prefab's own place
  * @param height blocks above that point
  * @implNote Unreal's {@code FCameraLookatTrackingSettings} on a cine camera, as a track: here the thing looked at is a
  *     slot of the sequence, which a component on the camera could not name.
@@ -40,7 +40,6 @@ public record LookAtTrack(UUID target, String object, float height) implements S
                     .playedBy(Runtime::start)
                     .playedLate());
 
-    /** Looks at the binding named {@code target}. */
     public static LookAtTrack at(String target) {
         return new LookAtTrack(SequenceBinding.idOf(target), "", 0f);
     }
@@ -54,10 +53,7 @@ public record LookAtTrack(UUID target, String object, float height) implements S
         return TYPE;
     }
 
-    /**
-     * The yaw and pitch, as an entity's, of something at {@code from} facing {@code to}; null for two points too close
-     * to say.
-     */
+    /** {yaw, pitch} in entity degrees for something at {@code from} facing {@code to}; null if the points coincide. */
     @Nullable
     public static float[] facing(Vec3 from, Vec3 to) {
         double dx = to.x - from.x;

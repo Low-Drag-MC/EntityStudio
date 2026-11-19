@@ -10,20 +10,19 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.network.chat.Component;
 
 /**
- * The marks the sequence editor's rows carry before their names, so that a kind of row is known at a glance and not
- * by reading down a column of words: one for each kind of object a sequence has, one for each kind of track and
- * channel, each in its kind's colour.
+ * The icons before the sequence editor's row names, one per kind of object, track and channel, each in its kind's
+ * colour, so a row's kind is known at a glance.
  *
- * <p>Drawn by {@code tools/make_sequence_icons.py}, white, as {@code textures/gui/icon/seq_<name>.png}; tinted here.
+ * <p>Drawn white by {@code tools/make_sequence_icons.py} as {@code textures/gui/icon/seq_<name>.png}; tinted here.
  */
 final class SequenceIcons {
 
     private SequenceIcons() {}
 
-    /** The side of a mark in a row's header, in GUI units: the size it is drawn for. */
+    /** In GUI units: the size the art is drawn for. */
     static final float SIZE = 10;
 
-    /** The colours the kinds of object are told apart by; a row under one is drawn in its own kind's. */
+    /** Object kind colours. A row under an object is tinted by its own kind, not the object's. */
     private static final int ROLE = 0xFF4FC3F7;
 
     private static final int SPAWN = 0xFFFFB74D;
@@ -35,7 +34,7 @@ final class SequenceIcons {
 
     private static final Map<String, IGuiTexture> MARKS = new ConcurrentHashMap<>();
 
-    /** The colour of a kind of object, {@code 0xAARRGGBB}: its mark's, and what is drawn of it in the level. */
+    /** {@code 0xAARRGGBB}; also the colour the object is drawn with in the level. */
     static int colourOf(SequenceBinding.Kind kind) {
         return switch (kind) {
             case ROLE -> ROLE;
@@ -54,23 +53,22 @@ final class SequenceIcons {
         };
     }
 
-    /** The mark of a kind of row, in the kind's colour; the mark of a row nothing knows for a kind with none drawn. */
+    /** The unknown-row icon for a kind with none drawn. */
     static IGuiTexture of(SequenceRowType type) {
         return mark(DRAWN.contains(type.id()) ? type.id() : "unknown", type.tint());
     }
 
-    /** The mark of a row of curves, in the colour of the row whose curves they are. */
+    /** In the colour of the row whose curves they are. */
     static IGuiTexture curves(int colour) {
         return mark("curve", colour);
     }
 
-    /** The mark of the sequence's own header. */
     static IGuiTexture sequence() {
         return MARKS.computeIfAbsent(
                 "sequence", key -> Icons.icon(EntityStudio.MODID, "sequence").copy());
     }
 
-    /** The kinds a mark is drawn for: what {@code tools/make_sequence_icons.py} writes. */
+    /** Must match what {@code tools/make_sequence_icons.py} writes. */
     private static final java.util.Set<String> DRAWN = java.util.Set.of(
             "transform",
             "position",
@@ -98,10 +96,7 @@ final class SequenceIcons {
                 key -> Icons.icon(EntityStudio.MODID, "seq_" + name).copy().setColor(colour));
     }
 
-    /**
-     * Puts {@code icon} before everything else in a row's header, saying {@code tips} when it is pointed at: what the
-     * kind of row is called, and what it does.
-     */
+    /** Puts {@code icon} first in a row header, with {@code tips} (the kind's name and what it does) as its tooltip. */
     static void lead(UIElement header, IGuiTexture icon, Component... tips) {
         UIElement mark = new UIElement();
         mark.addClass("es-sequence-mark");

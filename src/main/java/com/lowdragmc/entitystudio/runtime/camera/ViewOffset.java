@@ -5,11 +5,11 @@ import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /**
- * What is laid over a view once it has been placed: a shake, a camera move played on top of the game's camera. Measured
- * from the lens itself, so it reads the same whichever camera is being looked through and wherever that one points.
+ * What is laid over a view once it has been placed: a shake, a camera move on top of the game's camera. In the lens's
+ * own space, so it reads the same whichever camera is looked through and wherever it points.
  *
- * <p>Several are gathered into one a frame: positions and turns add up, and of the fields of view asked for the one
- * asked for hardest is taken.
+ * <p>Several are gathered into one per frame: positions and turns add up, and of the fields of view asked for, the one
+ * with the highest weight wins.
  *
  * @implNote What Unreal's camera modifiers ({@code UCameraModifier::ModifyCamera}) do to the view once the view target
  *     has made it.
@@ -46,26 +46,25 @@ public final class ViewOffset {
                 && fovWeight <= 0f;
     }
 
-    /** Moved by ({@code right}, {@code up}, {@code forward}) blocks. */
+    /** Blocks. */
     public ViewOffset move(float right, float up, float forward) {
         position.add(right, up, -forward);
         return this;
     }
 
-    /** Turned as Minecraft turns a view: {@code yaw} to the right, {@code pitch} down, {@code roll} leaning right. */
+    /** Degrees, signed as Minecraft turns a view: yaw to the right, pitch down, roll leaning right. */
     public ViewOffset turn(float yaw, float pitch, float roll) {
         rotation.rotateYXZ((float) Math.toRadians(-yaw), (float) Math.toRadians(-pitch), (float) Math.toRadians(-roll));
         return this;
     }
 
-    /** A whole pose measured from the lens, taken by {@code weight} of the way. */
+    /** A pose in lens space, applied by {@code weight} of the way. */
     public ViewOffset add(Vector3f offset, Quaternionfc turn, float weight) {
         position.add(offset.x * weight, offset.y * weight, offset.z * weight);
         rotation.mul(new Quaternionf().slerp(turn, weight));
         return this;
     }
 
-    /** Asks for a field of view; the hardest asked for wins. */
     public ViewOffset fovTowards(float target, float weight) {
         if (target > 0f && weight > fovWeight) {
             fovTarget = target;

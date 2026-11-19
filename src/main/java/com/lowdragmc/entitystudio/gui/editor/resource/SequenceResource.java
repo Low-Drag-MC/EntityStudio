@@ -14,12 +14,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Library container for {@link Sequence} assets: {@code .es_sequence.nbt} files (doc 69), the extension derived from
- * {@link #getName()} by {@link Resource#getFileExtension()} and the same word {@code SequenceCodec.TYPE} files a
- * sequence under for the game.
+ * Library container for {@link Sequence} assets: {@code .es_sequence.nbt} files (doc 69). The extension is derived
+ * from {@link #getName()} by {@link Resource#getFileExtension()}; the name is {@code SequenceCodec.TYPE}, the word the
+ * game files a sequence under too.
  *
- * <p>A sequence is authored, never imported, so every one under a file provider is writable; "new" makes one with a
- * camera of its own looked through from start to end, which is what most begin as.
+ * <p>A sequence is authored, never imported, so every one under a file provider is writable.
  */
 public class SequenceResource extends Resource<Sequence> {
 
@@ -48,15 +47,15 @@ public class SequenceResource extends Resource<Sequence> {
             try {
                 return SequenceCodec.read(compound);
             } catch (RuntimeException malformed) {
-                // anything walking the library's values reads every file of a folder: one that cannot be read is
-                // listed as an empty sequence rather than throwing out of the walk
+                // whatever walks the library reads every file in a folder: an unreadable one is listed as an empty
+                // sequence rather than aborting the walk
                 EntityStudio.LOGGER.warn("sequence: a file could not be read and is listed as empty", malformed);
             }
         }
         return Sequence.builder().duration(NEW_DURATION).build();
     }
 
-    /** What a new sequence is: a camera of its own, at the origin, looked through for the whole of it. */
+    /** A new sequence: its own camera at the origin, looked through for the whole length, as most begin. */
     public static Sequence empty() {
         return Sequence.builder()
                 .duration(NEW_DURATION)

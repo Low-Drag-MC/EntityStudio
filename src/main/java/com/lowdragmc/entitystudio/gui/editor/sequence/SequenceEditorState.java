@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineState;
 
-/** What the panels of one open sequence agree on: the document, and the timeline's playhead and snapping. */
+/** What the panels of one open sequence share: the document, and the timeline's playhead and snapping. */
 public final class SequenceEditorState extends TimelineState {
 
     public final SequenceDocument document;
@@ -20,7 +20,6 @@ public final class SequenceEditorState extends TimelineState {
         return document;
     }
 
-    /** The sequence a timeline's row is part of. */
     public static SequenceDocument documentOf(ClipTimelineContext ctx) {
         return ((SequenceEditorState) ctx.state()).document;
     }

@@ -15,13 +15,12 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * The bar of a picture of the level that has handles in it: the Scene's own gizmo bar — move, turn, scale, and whether
- * the handles lie along the world's axes or the thing's own — down the picture's top left. The tools it sets are
- * handed to it, and are the Scene's gizmo wherever there is one: a tool chosen in one view is the tool in every other,
- * and the keys that choose one in the Scene choose it here.
+ * The Scene's gizmo bar (move, rotate, scale, world or local axes) for any view of the level with handles in it. It
+ * drives the gizmo it is handed, which is the Scene's wherever there is one, so a tool chosen in one view or by the
+ * Scene's keys is the tool in every other.
  *
- * <p>Laid over whatever it is added to, down its left side from under a header a row high, where the theme puts the
- * Scene's own; whoever adds it to something with no header over it says where it goes instead.
+ * <p>Laid over its parent's left side under a header one row high, where the theme puts the Scene's own; a caller
+ * adding it where there is no header positions it itself.
  */
 public final class GizmoBar extends UIElement {
 
@@ -30,13 +29,12 @@ public final class GizmoBar extends UIElement {
     private final Toggle spaceTool;
 
     /**
-     * @param id    what its elements' ids begin with: the bar is {@code <id>_tools}, a tool {@code <id>_tool_<mode>},
-     *              the space {@code <id>_tool_space}
-     * @param tools the gizmo whose tool and space the bar shows and sets
+     * @param id prefix of its elements' ids: the bar is {@code <id>_tools}, a tool {@code <id>_tool_<mode>}, the space
+     *           {@code <id>_tool_space}
      */
     public GizmoBar(String id, Supplier<TransformGizmo> tools) {
         this.tools = tools;
-        // as the Scene's own bar is laid out, and left to the theme as that one is: under a header a row high
+        // laid out as the Scene's own bar, and overridable by the theme as that one is
         layout(l -> {
                     l.positionType(TaffyPosition.ABSOLUTE);
                     l.top(18);
@@ -57,12 +55,11 @@ public final class GizmoBar extends UIElement {
                 spaceTool);
     }
 
-    /** The toggle of one tool: for whoever has nothing a tool can do to say so (a body is not scaled). */
+    /** For a caller to disable a tool that does nothing to its subject (a body is not scaled). */
     public Toggle tool(TransformGizmo.Mode mode) {
         return modeTools.get(mode);
     }
 
-    /** The toggle between the world's axes and the thing's own. */
     public Toggle space() {
         return spaceTool;
     }
@@ -122,9 +119,10 @@ public final class GizmoBar extends UIElement {
     }
 
     /**
-     * Shows the tools as they are, set by a key or by another view's bar. From its owner's tick: a bar with nothing to
-     * work on is inactive, and an inactive element is not ticked. Off before on, quietly: turned on over another, the
-     * group turns that one off out loud, and its listener sets no tool at all.
+     * Syncs the toggles to the gizmo, which a key or another view's bar may have changed. Called from the owner's tick:
+     * a bar with nothing to work on is inactive, and an inactive element is not ticked. Turns off before on, without
+     * notifying: turning one on over another makes the group turn that one off with notification, and its listener
+     * would set no tool at all.
      */
     public void mirror() {
         TransformGizmo.Mode mode = tools.get().getMode();

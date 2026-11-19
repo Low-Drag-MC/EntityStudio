@@ -25,11 +25,11 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The library panel's behaviour for sequences: "new" makes one with a camera, double-click opens it in the sequence
- * editor, and a save writes the document back. As the montage's, which this follows row for row.
+ * editor, and a save writes the document back. Follows the montage's container row for row.
  */
 public class SequenceProviderContainer extends ResourceProviderContainer<Sequence> {
 
-    /** Open editors, keyed by the file they edit. Static for the reason {@code ClipProviderContainer}'s is. */
+    /** Open editor tabs, each with the file it edits. Static for the reason {@code ClipProviderContainer}'s is. */
     private static final Map<UUID, Tuple<IResourcePath, SequenceEditorView>> OPEN_VIEWS = Maps.newHashMap();
 
     public SequenceProviderContainer(IResourceProvider<Sequence> provider) {
@@ -50,7 +50,7 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
         return path instanceof FilePath;
     }
 
-    /** Opens a sequence in an editor tab, or brings the one that is already open to the front. */
+    /** Or brings the tab already open on it to the front. */
     public void openForEdit(IResourcePath path) {
         if (bringOpenToFront(path)) {
             return;
@@ -115,7 +115,6 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
         return false;
     }
 
-    /** @return true when the sequence reached disk; the view keeps its dirty flag when it did not. */
     private boolean save(IResourcePath path, SequenceDocument document) {
         if (!(path instanceof FilePath filePath) || !write(filePath.file, document.toSequence())) {
             return false;
@@ -124,7 +123,7 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
         return true;
     }
 
-    /** A sequence as the library files one: its own tag under {@code data}, beside what kind of file it is. */
+    /** The library's file layout: the sequence's tag under {@code data}, the resource type under {@code type}. */
     static boolean write(File file, Sequence sequence) {
         try {
             File parent = file.getParentFile();
@@ -136,8 +135,8 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
             nbt.put("data", SequenceCodec.write(sequence));
             nbt.putString("type", SequenceResource.INSTANCE.getName());
             NbtIo.write(nbt, file.toPath());
-            // the panel's provider polls lastModified, but the instance memoises by path and would otherwise keep
-            // handing out the sequence as it was before this save
+            // the provider polls lastModified, but the instance memoises by path and would keep handing out the
+            // sequence as it was before this save
             SequenceResource.INSTANCE.getResourceInstance().clearCache();
             return true;
         } catch (Exception e) {
@@ -146,7 +145,7 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
         }
     }
 
-    /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */
+    /** A rename (and its undo / redo) carries the open tab along: its title and where its Save writes. */
     @Override
     protected void onResourceMoved(IResourcePath from, IResourcePath to) {
         for (var opened : OPEN_VIEWS.values()) {

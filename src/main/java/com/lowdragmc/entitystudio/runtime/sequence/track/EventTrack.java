@@ -16,23 +16,22 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Things said at moments of the sequence: a finisher's kill, a door told to open. Each is said once, when the
- * playback plays through its moment — never by a seek, and never by the evaluation of a paused playback, so scrubbing a
- * finisher in an editor kills nobody.
+ * Named events fired at moments of the sequence: a finisher's kill, a door told to open. Each fires once, when the
+ * playback plays through its moment; never on a seek or while paused, so scrubbing a finisher in an editor kills
+ * nobody.
  *
- * <p>Said where the sequence is the authority: on the server, or, for a track marked {@code cosmetic}, on each client
- * playing it instead. On a binding it is said about that binding's target; on the sequence itself, about nobody.
+ * <p>Fired where the sequence is the authority: on the server, or for a {@code cosmetic} track on each client playing
+ * it. On a binding it is about that binding's target; on the sequence itself, about nobody.
  *
  * @implNote Unreal's event track with trigger keys: fired only for time played through, forwards. Its events call
- *     functions of a Sequence Director blueprint; ours are named, and heard by whoever listens to the playback and by
- *     the target's own scripts.
+ *     Sequence Director blueprint functions; ours are named, and heard by the playback's listeners and the target's
+ *     own scripts.
  */
 public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTrack {
 
     /**
      * @param time    seconds into the sequence
-     * @param name    what is said
-     * @param payload what is said with it; never null
+     * @param payload never null
      */
     public record Key(float time, String name, CompoundTag payload) {}
 
@@ -86,8 +85,8 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
         private final TrackContext context;
 
         /**
-         * By a mark of its own and not by where the last evaluation was: a client put back in step with its server
-         * would say again what it steps back over, and never say what it steps forward over.
+         * Its own mark rather than the last evaluated time: otherwise a client put back in step with its server would
+         * refire what it steps back over and skip what it steps forward over.
          */
         private final Begun begun = new Begun();
 
@@ -107,7 +106,7 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
                 return null;
             }
             if (context.binding() != null && !track.cosmetic) {
-                // about a target only this client has: nobody on the server to say it about
+                // a target only this client has: the server has nobody to fire it about
                 SequenceTarget target = context.target();
                 if (target != null && target.local() != null) {
                     return null;
@@ -127,11 +126,11 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
                     break;
                 }
                 if (context.player().isFinished()) {
-                    // a listener stopped the playback: what came after in the same step is not said
+                    // a listener stopped the playback: later keys in the same step are not fired
                     break;
                 }
                 if (begun.reaches(key.time, time)) {
-                    // a copy: the key's own is the asset's, shared by every playback and, in single player, both sides
+                    // copied: the payload is the asset's, shared by every playback and in single player by both sides
                     context.fire(key.name, key.payload.copy());
                 }
             }

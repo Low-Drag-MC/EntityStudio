@@ -17,14 +17,13 @@ import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 
 /**
  * What a view puts on the screen besides the level: the black bars of a picture held to a film's shape
- * ({@code CameraComponent.constrainAspectRatio}), a fade to a colour, and the HUD taken away for a cutscene.
+ * ({@code CameraComponent.constrainAspectRatio}), a fade to a colour, and the HUD hidden for a cutscene.
  *
- * <p>The bars are laid over a level drawn across the whole window; the field of view is widened to match
- * ({@code CameraView.windowFov}), so what shows between them is what the film frames. Whoever places the camera says
- * how much of the window the picture keeps, every frame ({@link #picture}); fades and the hidden HUD are held by
- * whoever asked, and let go of by them.
+ * <p>The bars are laid over a level drawn across the whole window, and the field of view is widened to match
+ * ({@code CameraView.windowFov}), so what shows between them is what the film frames. Whoever places the camera sets
+ * the picture size every frame ({@link #picture}); fades and the hidden HUD are held per requester until it lets go.
  *
- * <p>Drawn as one layer above every other, the HUD's included: a fade to black covers the hotbar too.
+ * <p>Fades are drawn above every layer, the HUD's included: a fade to black covers the hotbar too.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ViewScreen {
@@ -59,15 +58,14 @@ public final class ViewScreen {
         return pictureHeight;
     }
 
-    /** The window's shape, width over height. */
     public static float windowAspect() {
         var window = Minecraft.getInstance().getWindow();
         return window.getHeight() <= 0 ? 0f : (float) window.getWidth() / window.getHeight();
     }
 
     /**
-     * Covers the screen with {@code color} by {@code amount} (0 not at all, 1 wholly), for {@code by}, until it says
-     * otherwise or {@linkplain #release lets go}.
+     * Covers the screen with {@code color} by {@code amount} (0..1), held for {@code by} until changed or
+     * {@linkplain #release released}.
      *
      * @param color {@code 0xRRGGBB}
      */
@@ -79,7 +77,6 @@ public final class ViewScreen {
         }
     }
 
-    /** Takes the HUD away for as long as {@code by} holds it away. */
     public static void hideHud(Object by, boolean hidden) {
         if (hidden) {
             HUD_HIDDEN.put(by, Boolean.TRUE);
@@ -88,7 +85,6 @@ public final class ViewScreen {
         }
     }
 
-    /** Everything {@code by} put on the screen comes off. */
     public static void release(Object by) {
         FADES.remove(by);
         HUD_HIDDEN.remove(by);
@@ -98,7 +94,7 @@ public final class ViewScreen {
         return !HUD_HIDDEN.isEmpty();
     }
 
-    /** How much the screen is covered now, 0..1: the most any fade asks for. */
+    /** 0..1: the strongest of the current fades. */
     public static float fadeAmount() {
         float most = 0f;
         for (Fade fade : FADES.values()) {
@@ -114,7 +110,7 @@ public final class ViewScreen {
         picture(1f, 1f);
     }
 
-    /** With the HUD hidden every layer but ours goes, another mod's too: a cutscene shows the picture and nothing else. */
+    /** With the HUD hidden every layer but ours goes, other mods' too: a cutscene shows only the picture. */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderGuiLayer(RenderGuiLayerEvent.Pre event) {
         if (isHudHidden() && !event.getName().equals(LAYER) && !event.getName().equals(BARS)) {
@@ -122,7 +118,7 @@ public final class ViewScreen {
         }
     }
 
-    /** The bars: part of the picture, so under the HUD — a hotbar kept through a shot is drawn over them. */
+    /** The bars are part of the picture, so below the HUD: a hotbar kept through a shot is drawn over them. */
     private static void renderBars(GuiGraphics graphics, DeltaTracker delta) {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
@@ -138,7 +134,7 @@ public final class ViewScreen {
         }
     }
 
-    /** The fades: over everything, the HUD too. */
+    /** Draws the fades. */
     private static void render(GuiGraphics graphics, DeltaTracker delta) {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
@@ -150,7 +146,7 @@ public final class ViewScreen {
         }
     }
 
-    /** The mod bus's half: the layer itself. */
+    /** Mod bus: registers the bars and fade layers. */
     @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
     public static final class Registration {
 

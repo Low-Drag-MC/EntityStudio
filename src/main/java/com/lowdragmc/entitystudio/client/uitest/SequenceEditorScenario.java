@@ -66,12 +66,11 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The sequence editor (doc 69, batch 5): a sequence opens as a tab with its slots and tracks as the timeline's rows,
- * an edit made through the editor is in the sequence it saves, and the preview plays the sequence being edited in the
- * level — held where the playhead is, following it, and started again when the sequence is changed.</b>
+ * The sequence editor (doc 69): a sequence opens as a tab with its slots and tracks as timeline rows, edits made in
+ * the editor reach the saved sequence, and the level preview follows the playhead and restarts when the sequence
+ * changes.
  *
- * <p>The document itself — every kind of track taken apart and put back the same — is {@code SequenceDocumentTest}'s.
- * Here it is the window: that the rows are drawn, read by the screenshots, and that the game follows the editor.
+ * <p>The document model is {@code SequenceDocumentTest}'s; here it is the window and the game following the editor.
  */
 @LDLRegisterClient(
         name = "es_sequence_editor",
@@ -90,7 +89,7 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String PERSPECTIVE = "es.sequence_editor_perspective";
     private static final String PATH = "es.sequence_editor_path";
     private static final String ROWS_BEFORE = "es.sequence_editor_rows_before";
-    /** A prefab of this scenario's own for the roles to be previewed with: the example's dummy, with no script. */
+    /** The example's dummy without its script, to preview the roles with. */
     private static final ResourceLocation STAND_IN = PrefabLoader.defaultId("ui_test_sequence_stand_in");
 
     private static final String KEY_WAS = "es.sequence_editor_key_was";
@@ -203,7 +202,7 @@ public class SequenceEditorScenario implements UIScenario {
                             ctx -> ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_4")
                                     && !ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_5")
                                     && !ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_3_0"));
-            // in a small window the box is rows below what the timeline's pane shows: wheeled into it, over the names
+            // in a small window the box is below the pane's visible rows: scroll over the names until it shows
             g.timeoutMs(10_000).waitUntil("the box is in the timeline's pane", ctx -> {
                 var key = ElementBounds.of(ctx.el("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_2")
                         .as(UIElement.class));
@@ -217,7 +216,7 @@ public class SequenceEditorScenario implements UIScenario {
                 return false;
             });
             g.settleMs(300).screenshot("sequence_editor_01b_curves");
-            // z, the third curve: 1.1 at its third key, the lunge. Dragged up by a real hand
+            // z is the third curve; its third key (1.1) is the lunge
             float[] at = new float[2];
             g.step("press the lunge's key on the z curve", ctx -> {
                 var bounds = ElementBounds.of(ctx.el("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_2")
@@ -314,7 +313,7 @@ public class SequenceEditorScenario implements UIScenario {
                                         && picker(ctx) == null;
                             })
                     .step("note the order its numbers are in", ctx -> ctx.put(NUMBERS_WERE, effectNumbers(ctx)))
-                    // as a double click on the row's lane adds one
+                    // what a double click on the row's lane does
                     .step("key the bloom's threshold", ctx -> {
                         var timeline = view(ctx).timeline();
                         for (ClipTrack row : timeline.rows()) {
@@ -341,9 +340,9 @@ public class SequenceEditorScenario implements UIScenario {
                             })
                     .settleMs(300)
                     .screenshot("sequence_editor_02c_post_effect")
-                    // An undo makes every row again from the sequence, which has the keyed numbers alone, by name:
-                    // the keyed one came back first of them, and whatever the timeline knew of the rows by where
-                    // they were was another number's.
+                    // An undo rebuilds the rows from the sequence, which stores only the keyed numbers, by name. Out
+                    // of order, the keyed one comes back first and the timeline's per-position row state lands on
+                    // another number.
                     .step("make another edit and take it back", ctx -> {
                         SequenceDocument document = view(ctx).state().document;
                         view(ctx)
@@ -396,8 +395,8 @@ public class SequenceEditorScenario implements UIScenario {
                         ctx.log("offered " + leaves + " and " + branches);
                         return leaves.contains("Camera Shakes")
                                 && leaves.contains("Effects")
-                                // it has a transform, a look-at and a focus already; an animation is a body's, the
-                                // cuts the sequence's; and a property is added by what it keys, not as "Property"
+                                // already has transform, look-at and focus; animation is a body's, cuts the
+                                // sequence's; a property is listed by what it keys, not as "Property"
                                 && !leaves.contains("Transform")
                                 && !leaves.contains("Look At")
                                 && !leaves.contains("Focus")
@@ -447,7 +446,6 @@ public class SequenceEditorScenario implements UIScenario {
                                 && !leaves.contains("Camera Cuts")
                                 && !leaves.contains("Camera Shakes");
                     });
-            // shut by a click somewhere else, as a hand shuts a menu it wants nothing of
             EsUiTest.clickPoint(g, "the picture, away from the menu", ctx -> {
                 var bounds = ElementBounds.of(
                         ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class));
@@ -479,7 +477,7 @@ public class SequenceEditorScenario implements UIScenario {
                     }
                 });
             });
-            // the rows are built again on the timeline's next tick: a row handed another kind's state threw there
+            // the rows are rebuilt on the timeline's next tick; a row handed another kind's state would throw there
             g.timeoutMs(20_000)
                     .waitUntil(
                             "⭐ the timeline is built again, a row shorter",
@@ -511,10 +509,9 @@ public class SequenceEditorScenario implements UIScenario {
                     throw new IllegalStateException("the sequence could not be saved");
                 }
             });
-            // waited for: the library reads a file again when its next scan of the folder sees it changed
             g.check("⭐ the file holds the sequence as edited", ctx -> {
-                // the file itself, and not the library's copy of it: that one is read again when the library next
-                // scans the folder, which with no Resources panel showing sequences nobody asks it to
+                // the file, not the library's copy: that is only reread on the library's next folder scan, which
+                // nothing asks for while no Resources panel shows sequences
                 Sequence saved = null;
                 if (view(ctx).assetPath() instanceof FilePath path) {
                     try {
@@ -527,8 +524,8 @@ public class SequenceEditorScenario implements UIScenario {
                 if (saved == null) {
                     return false;
                 }
-                // against the sequence it was made from and the three edits, not against what the editor itself
-                // would write: what was not touched is to be what it was
+                // compared with the source sequence plus the three edits, not with what the editor would write:
+                // whatever was not touched must come back unchanged
                 Sequence demo = SequenceDemo.build("", "");
                 List<SequenceTrack> camera =
                         new ArrayList<>(demo.binding(SequenceDemo.CAMERA).tracks());
@@ -580,7 +577,7 @@ public class SequenceEditorScenario implements UIScenario {
                     });
             g.step("pick the section, and open the row's curves", ctx -> {
                 var timeline = view(ctx).timeline();
-                // the key picked earlier let go of: with two things picked, Details shows neither
+                // drop the earlier pick: with two things picked, Details shows neither
                 timeline.dropSelections();
                 for (ClipTrack row : timeline.rows()) {
                     if (row instanceof SequenceTracks.TrackRow track && track.row().type == SequenceRowTypes.FX) {
@@ -592,7 +589,7 @@ public class SequenceEditorScenario implements UIScenario {
                 timeline.stateOf(driveRow(ctx)).expanded = true;
                 timeline.requestRebuild();
             });
-            // the list is the one a montage's effect notify has, and is made when Details is, a tick after the pick
+            // the montage effect notify's list, built with Details a tick after the pick
             g.timeoutMs(20_000)
                     .waitUntil(
                             "⭐ Details has the section's list of what it animates, with its add button",
@@ -684,7 +681,7 @@ public class SequenceEditorScenario implements UIScenario {
                 return true;
             });
             g.step("leave the shots", ctx -> view(ctx).preview().setFreeView(true));
-            // not waited for: the flight takes over in the same step, with no frame of the player's own view between
+            // not waited for: the flight takes over in the same step, with no frame of the player's view between
             g.check("⭐ the sequence still shows, and the view is flown — from where the shot's camera stood", ctx -> {
                 if (shown(ctx) == null
                         || SequenceEye.isHeld()
@@ -700,7 +697,7 @@ public class SequenceEditorScenario implements UIScenario {
                     .check(
                             "and the shot, still playing held, does not take the view back from the flight",
                             ctx -> FreeCamera.active() && !SequenceEye.isHeld());
-            // flown as the Game view's is, with what a hand would do: the right button held over the picture
+            // same controls as the Game view: the right button held over the picture
             float[] at = new float[2];
             g.step("the right button down in the tab's picture", ctx -> {
                 ctx.put(FLOWN_TO, FreeCamera.position());
@@ -816,17 +813,17 @@ public class SequenceEditorScenario implements UIScenario {
                     }));
                 }
             });
-            // wherever the shot looks by now: the groups before this one have keyed its camera elsewhere
+            // found, not fixed: the groups before this one have keyed the shot's camera elsewhere
             g.timeoutMs(10_000).waitUntil("find the ground the shot looks at", ctx -> {
                 Vec3 met = GameSelection.dropAt(0.5, 0.7);
                 if (met == null) {
                     return false;
                 }
-                // a point half a block off the face the ray met: the top of the ground is under it
+                // half a block off the face the ray met: floor() puts it on the ground's top
                 ctx.put(STAGE, new Vec3(met.x, Math.floor(met.y), met.z));
                 return true;
             });
-            // an armour stand: a body that stays where it is put, and the only one of its kind about
+            // an armour stand stays where it is put, and is the only one about for stand() to find
             g.server("a body stands there", sc -> {
                 Vec3 at = sc.get(STAGE);
                 ArmorStand stand = EntityType.ARMOR_STAND.create(sc.level());
@@ -840,7 +837,7 @@ public class SequenceEditorScenario implements UIScenario {
                 double[] at = stand == null ? null : GameSelection.toPicture(middleOf(stand));
                 return at != null && at[0] > 0.05 && at[0] < 0.95 && at[1] > 0.05 && at[1] < 0.95;
             });
-            // half the tab is the picture: the victim's slot is rows below what the timeline's pane shows
+            // half the tab is the picture, so the victim's slot is below the pane's visible rows
             g.step("fold every group, so that the slots' headers are all on the screen", ctx -> {
                 var timeline = view(ctx).timeline();
                 for (ClipTrack row : timeline.rows()) {
@@ -891,7 +888,7 @@ public class SequenceEditorScenario implements UIScenario {
                                 && !view(ctx).preview().isCastMissing(victim(ctx));
                     })
                     .waitUntil("⭐ which the sequence has moved onto its mark", ctx -> {
-                        // the victim's, two blocks ahead of where the sequence is laid out from
+                        // the victim's mark: two blocks ahead of the origin
                         Vec3 mark = shown(ctx).origin().toLevel(0f, 0f, 2f);
                         double off = stand(ctx).position().distanceTo(mark);
                         double moved = stand(ctx).position().distanceTo(ctx.<Vec3>get(STOOD_AT));
@@ -910,7 +907,7 @@ public class SequenceEditorScenario implements UIScenario {
                     ctx -> ctx.exists("#es_sequence_slot_cast")
                             && shownAt(ctx, "#es_sequence_slot_cast_clear") != null);
             g.settleMs(300).screenshot("sequence_editor_06_cast");
-            // by where it is, not by what it is: pressed, the button is gone before the harness lets go of it
+            // clicked by position: the button is gone on press, before the harness lets go of it
             EsUiTest.clickPoint(g, "Use the Stand-In", ctx -> shownAt(ctx, "#es_sequence_slot_cast_clear"));
             g.timeoutMs(20_000)
                     .waitUntil("⭐ cast no more", ctx -> !view(ctx).preview().isCast(victim(ctx)))
@@ -965,7 +962,6 @@ public class SequenceEditorScenario implements UIScenario {
         s.group("in free view the sequence is drawn in the level, and a slot is moved there by its handles", g -> {
             g.teardown("take the stand-in's prefab back out", ctx -> PrefabLoader.fileFor(STAND_IN)
                     .delete());
-            // the example's dummy, so that the two roles are bodies to look at and to see moved
             g.step("give the two roles a prefab to be previewed with", ctx -> {
                 if (!PrefabLoader.write(STAND_IN, SequenceExample.look("StandIn"))) {
                     throw new IllegalStateException("could not write the stand-in's prefab");
@@ -999,7 +995,7 @@ public class SequenceEditorScenario implements UIScenario {
                         -Math.toDegrees(Math.atan2(to.y, Math.sqrt(to.x * to.x + to.z * to.z))));
                 ctx.put(SHOWN_FIRST, shown(ctx).id());
             });
-            // the tools are the Scene's own, whatever was last out there: Move, to begin with
+            // the tool is shared with the Scene, so set it rather than trust whatever was last used
             g.step("the Move tool out", ctx -> EsUiTest.editor(ctx)
                     .sceneView
                     .sceneEditor
@@ -1009,8 +1005,8 @@ public class SequenceEditorScenario implements UIScenario {
                     "pick the sequence's own header: no slot is being worked on",
                     ctx -> view(ctx).timeline().selectTrack(header(ctx, null)));
             g.timeoutMs(10_000)
-                    // in free view, with the sequence laid out: nothing is drawn out of free view either, and that
-                    // would be no answer
+                    // in free view with the sequence laid out: outside free view nothing is drawn either, which would
+                    // prove nothing
                     .waitUntil(
                             "⭐ with no slot picked, nothing of the sequence is drawn in the level",
                             ctx -> view(ctx).preview().isFreeView()
@@ -1018,8 +1014,8 @@ public class SequenceEditorScenario implements UIScenario {
                                     && view(ctx).preview().origin() != null
                                     && scene(ctx).drawnSlotForTests().isEmpty())
                     .settleMs(300)
-                    // the stand-ins' own pumpkins are near the camera's colour: what is counted once the camera is
-                    // picked is counted over what the picture has of it with nothing drawn
+                    // baseline: the stand-ins' pumpkins are near the camera's colour, so the count after the pick is
+                    // compared with the picture's own with nothing drawn
                     .step("count the picture's own pixels of the camera's colour", ctx -> {
                         int pixels = EsUiTest.countPixels(
                                 ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class), 0xFFE8C840, 24);
@@ -1052,8 +1048,8 @@ public class SequenceEditorScenario implements UIScenario {
                                     && !ctx.el("#" + SequenceScenePanel.ID + "_tool_scale")
                                             .as(UIElement.class)
                                             .isActive());
-            // The frame is the camera as it really looks. Its facing is keyed nowhere: a look-at turns it, and the
-            // frame drawn from the keys alone looked the way the sequence faces whatever the camera did.
+            // The frame must show where the camera really looks. With a look-at the facing is keyed nowhere, and a
+            // frame drawn from the keys alone faces the sequence's way whatever the camera does.
             g.step("have the camera look at the victim", ctx -> view(ctx).edit("es.sequence.edit.add_track", () -> {
                 SequenceDocument document = view(ctx).state().document;
                 SequenceDocument.Row look = SequenceRowTypes.create(SequenceRowTypes.LOOK_AT);
@@ -1070,7 +1066,7 @@ public class SequenceEditorScenario implements UIScenario {
                 if (body == null || from == null || framed == null) {
                     return false;
                 }
-                // worked out from where the two stand, not asked of the camera: the way from the one to the other
+                // worked out from where the two stand, not asked of the camera
                 float[] towards = LookAtTrack.facing(from, body.getEyePosition());
                 float off = towards == null ? 180f : Mth.degreesDifferenceAbs(framed[0], towards[0]);
                 float tipped = towards == null ? 180f : Math.abs(framed[1] - towards[1]);
@@ -1115,8 +1111,8 @@ public class SequenceEditorScenario implements UIScenario {
                     .step(
                             "undo the look-at",
                             ctx -> EsUiTest.editor(ctx).historyView.undo());
-            // Which way a camera looks is read from its keys, as where it stands is: a turn of it is seen in its
-            // frame as it is made, not a fifth of a second later when the playing of the sequence has caught up.
+            // The frame's facing is read from the keys, like its position, so a turn shows at once, not a fifth of a
+            // second later when the playback catches up.
             g.timeoutMs(10_000)
                     .waitUntil(
                             "the camera is as it was, turned by nothing",
@@ -1155,7 +1151,6 @@ public class SequenceEditorScenario implements UIScenario {
                         && scene(ctx).arrowForTests(0, 0.9) != null;
             });
             g.settleMs(400).screenshot("sequence_editor_07_paths_and_handles");
-            // moved as a hand moves it: the arrow pressed and dragged along the way it points on the screen
             float[] at = new float[4];
             g.step("press the arrow", ctx -> {
                 float[] near = scene(ctx).arrowForTests(0, 0.7);
@@ -1217,7 +1212,6 @@ public class SequenceEditorScenario implements UIScenario {
                             "back to before the drag",
                             ctx -> positionKeyAt(ctx, 1.0f) == null
                                     && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS));
-            // a drag given up with the right button is as if it had not been: no key, and nothing to undo
             g.timeoutMs(10_000)
                     .waitUntil(
                             "⭐ the handles are on the attacker still: an undo makes its slot afresh, and it is the slot picked",
@@ -1260,7 +1254,6 @@ public class SequenceEditorScenario implements UIScenario {
                         var handled = scene(ctx).handledForTests();
                         return handled != null && handled.name.equals(SequenceDemo.ATTACKER);
                     });
-            // and turned, with the other tool: the ring about up, dragged a little way round
             EsUiTest.clickPoint(g, "the Turn tool", ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_rotate"));
             g.timeoutMs(10_000).waitUntil("the ring about up is on the attacker, in the picture", ctx -> {
                 var handled = scene(ctx).handledForTests();
@@ -1314,8 +1307,8 @@ public class SequenceEditorScenario implements UIScenario {
                     })
                     .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                     .waitUntil("and an undo takes the turn back", ctx -> facingKeyAt(ctx, 1.0f) == null);
-            // What stands in the level by itself is turned any way at all, its roll with the rest: the light, looked
-            // at along the way it shines, by the ring about that way. In its own space, which the Scene's bar says.
+            // A free-standing object turns any way, roll included: the light, seen along its beam, is turned by the
+            // ring about that axis, in local space as set on the Scene's bar.
             g.step("pick the light, and look along the way it shines", ctx -> {
                 view(ctx).timeline().selectSlot(view(ctx).state().document.slot(SequenceDemo.LIGHT));
                 EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().setSpace(TransformGizmo.Space.LOCAL);
@@ -1369,8 +1362,6 @@ public class SequenceEditorScenario implements UIScenario {
                     });
             EsUiTest.clickPoint(
                     g, "the Move tool again", ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_translate"));
-            // a body clicked in the picture is its slot picked, here as in the timeline — and then a key of its
-            // path clicked is the playhead sent to it
             g.step("back to the side of the stage, the light still the slot picked", ctx -> {
                 var origin = shown(ctx).origin();
                 Vec3 from = origin.toLevel(4.5f, 2.6f, 0.8f);
@@ -1444,9 +1435,8 @@ public class SequenceEditorScenario implements UIScenario {
                                     && ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK);
         });
 
-        // An editor minimised is neither closed nor drawn: its tabs are not told they are gone, and are not ticked.
-        // Left to its tab, a preview holding a shot would hold it on, with the player back in the game and unable to
-        // walk or look.
+        // A minimised editor is neither closed nor drawn, so its tabs are not told and not ticked. Left to its tab, a
+        // preview would keep holding the shot, with the player back in the game and unable to walk or look.
         s.group("an editor put away with its preview on gives the game back to its player", g -> {
             g.step("preview again, inside the shot", ctx -> {
                 view(ctx).state().setPlayhead(1.0f);
@@ -1482,7 +1472,7 @@ public class SequenceEditorScenario implements UIScenario {
         });
     }
 
-    /** The tool the Scene's gizmo is on, which the editor's bare keys change. */
+    /** The Scene gizmo's tool, which the editor's bare keys change. */
     private static TransformGizmo.Mode sceneGizmo(TestContext ctx) {
         return EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().getMode();
     }
@@ -1501,7 +1491,7 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The names of the rows under the post effect's row that are the effect's own numbers, in their order. */
+    /** The post effect's parameter rows by label, in timeline order. */
     private static List<String> effectNumbers(TestContext ctx) {
         List<String> names = new ArrayList<>();
         SequenceDocument.Row effect = row(ctx, SequenceRowTypes.POST_EFFECT);
@@ -1515,7 +1505,7 @@ public class SequenceEditorScenario implements UIScenario {
         return names;
     }
 
-    /** The box Details shows a reference to an asset in: what is clicked to pick another. Null while there is none. */
+    /** Details' asset reference box, clicked to pick another. */
     @Nullable
     private static UIElement effectBox(TestContext ctx) {
         List<UIElement> boxes =
@@ -1523,7 +1513,7 @@ public class SequenceEditorScenario implements UIScenario {
         return boxes.isEmpty() ? null : boxes.get(0);
     }
 
-    /** The library's picker open in a dialog, or null: the Resources panel is a resource container too. */
+    /** The picker open in a dialog. Found by its dialog because the Resources panel is a resource container too. */
     @Nullable
     private static ResourceContainer<?> picker(TestContext ctx) {
         for (var ref : ctx.query().type(ResourceContainer.class).list()) {
@@ -1536,7 +1526,7 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** Picks Photon's own post effect {@code name} in the picker that is open, as a click on its cell does. */
+    /** Picks Photon's built-in post effect {@code name} in the open picker, as a click on its cell does. */
     @SuppressWarnings("unchecked")
     private static void pickEffect(TestContext ctx, String name) {
         var picker = (ResourceContainer<CompoundTag>) picker(ctx);
@@ -1550,7 +1540,6 @@ public class SequenceEditorScenario implements UIScenario {
         ctx.require("a post effect called " + name, false);
     }
 
-    /** What each entry of the open menus that is of the class {@code selector} says. */
     private static List<String> menuSays(TestContext ctx, String selector) {
         List<String> said = new ArrayList<>();
         for (var ref : ctx.query().select(selector).list()) {
@@ -1559,7 +1548,6 @@ public class SequenceEditorScenario implements UIScenario {
         return said;
     }
 
-    /** The demo's one effect section: on the victim, at the blow. */
     private static SequenceDocument.Point effectSection(TestContext ctx) {
         for (SequenceDocument.Row row : view(ctx).state().document.slot(SequenceDemo.VICTIM).rows) {
             if (row.type == SequenceRowTypes.FX) {
@@ -1569,7 +1557,6 @@ public class SequenceEditorScenario implements UIScenario {
         throw new IllegalStateException("the demo's victim has no effects row");
     }
 
-    /** The timeline's row for what the effect section animates; null while there is none. */
     @Nullable
     private static SequenceTracks.DriveRow driveRow(TestContext ctx) {
         for (ClipTrack row : view(ctx).timeline().rows()) {
@@ -1580,7 +1567,7 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The x curve of that row as the timeline edits it; null while there is no such row. */
+    /** The drive row's x curve, as the timeline edits it. */
     @Nullable
     private static FxDriveChannel driveChannel(TestContext ctx) {
         SequenceTracks.DriveRow row = driveRow(ctx);
@@ -1594,7 +1581,7 @@ public class SequenceEditorScenario implements UIScenario {
         return view(ctx).state().document.slot(SequenceDemo.VICTIM);
     }
 
-    /** The timeline's header row of the slot called {@code slot}. */
+    /** The header row of {@code slot}, or of the sequence's own tracks when null. */
     private static ClipTrack header(TestContext ctx, @Nullable String slot) {
         for (ClipTrack row : view(ctx).timeline().rows()) {
             if (row instanceof SequenceTracks.Header header
@@ -1611,14 +1598,12 @@ public class SequenceEditorScenario implements UIScenario {
         return ctx.el("#" + SequenceScenePanel.ID).as(SequenceScenePanel.class);
     }
 
-    /** The keys of the attacker's position, as the document has them. */
     private static List<SequenceDocument.Point> positionKeys(TestContext ctx) {
         SequenceDocument.Row transform =
                 SequenceDocument.transform(view(ctx).state().document.slot(SequenceDemo.ATTACKER));
         return transform == null ? List.of() : transform.children.get(0).points;
     }
 
-    /** The attacker's facing key at {@code time}; null with none there. */
     @Nullable
     private static SequenceDocument.Point facingKeyAt(TestContext ctx, float time) {
         SequenceDocument.Row transform =
@@ -1632,7 +1617,6 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The point of {@code row} at {@code time}; null with none there. */
     @Nullable
     private static SequenceDocument.Point keyAt(SequenceDocument.Row row, float time) {
         for (SequenceDocument.Point point : row.points) {
@@ -1643,7 +1627,6 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The attacker's position key at {@code time}; null with none there. */
     @Nullable
     private static SequenceDocument.Point positionKeyAt(TestContext ctx, float time) {
         for (SequenceDocument.Point point : positionKeys(ctx)) {
@@ -1654,7 +1637,7 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The attacker's row of position keys, as the timeline lists it; null while it is not on the screen. */
+    /** The attacker's position row in the timeline; null while it is not shown. */
     @Nullable
     private static SequenceTracks.TrackRow keysRow(TestContext ctx) {
         for (ClipTrack row : view(ctx).timeline().rows()) {
@@ -1668,7 +1651,7 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The row of curves under it; null while that is not on the screen. */
+    /** The curve row under the attacker's position row; null while it is not shown. */
     @Nullable
     private static SequenceTracks.CurveRow curvesRow(TestContext ctx) {
         SequenceTracks.TrackRow keys = keysRow(ctx);
@@ -1676,17 +1659,17 @@ public class SequenceEditorScenario implements UIScenario {
         return curves != null && view(ctx).timeline().rows().contains(curves) ? curves : null;
     }
 
-    /** The id of something the curve box of a row of curves has: the box ({@code _curve_box_}), a key. */
+    /** An element id in a curve row's box; {@code what} is e.g. {@code _curve_box_} or {@code _key_}. */
     private static String curveId(TestContext ctx, String what, SequenceTracks.CurveRow curves) {
         return view(ctx).timeline().idPrefix() + what + ClipTimelineContext.safeKey(curves);
     }
 
-    /** The id of something a slot's header row has: its label ({@code _group_header_}), its buttons. */
+    /** An element id in a slot's header row; {@code what} is e.g. {@code _group_header_} or a button's. */
     private static String headerId(TestContext ctx, String what, String slot) {
         return view(ctx).timeline().idPrefix() + what + ClipTimelineContext.safeKey(header(ctx, slot));
     }
 
-    /** The middle of the element {@code selector} names, when it is laid out and shown; null when it is not. */
+    /** The element's centre; null while it is not laid out and displayed. */
     private static float @Nullable [] shownAt(TestContext ctx, String selector) {
         if (!ctx.exists(selector)) {
             return null;
@@ -1696,7 +1679,6 @@ public class SequenceEditorScenario implements UIScenario {
         return bounds.isEmpty() || !element.isDisplayed() ? null : new float[] {bounds.centerX(), bounds.centerY()};
     }
 
-    /** The one armour stand this client sees; null with none. */
     @Nullable
     private static ArmorStand stand(TestContext ctx) {
         if (ctx.mc().level == null) {
@@ -1710,12 +1692,12 @@ public class SequenceEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The middle of a body: of its box, or — for the stand-in, a prop with no box — of the dummy as it is drawn. */
+    /** The middle of a body's box; the stand-in is a prop with no box, so 0.8 is the drawn dummy's middle. */
     private static Vec3 middleOf(Entity body) {
         return body.position().add(0, body.getBbHeight() > 0 ? body.getBbHeight() / 2 : 0.8, 0);
     }
 
-    /** Where the middle of {@code body} is on the screen, in the tab's picture. */
+    /** Screen position of the body's middle, in the tab's picture. */
     private static float[] inPicture(TestContext ctx, Entity body) {
         float[] picture = GamePicture.within(
                 ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class));
@@ -1726,7 +1708,7 @@ public class SequenceEditorScenario implements UIScenario {
         return new float[] {(float) (picture[0] + at[0] * picture[2]), (float) (picture[1] + at[1] * picture[3])};
     }
 
-    /** What the server is showing this client's editor, as this client has it; null for nothing. */
+    /** This client's copy of what the server previews for its editor; null for nothing. */
     @Nullable
     private static SequencePlayer shown(TestContext ctx) {
         if (ctx.mc().level == null) {

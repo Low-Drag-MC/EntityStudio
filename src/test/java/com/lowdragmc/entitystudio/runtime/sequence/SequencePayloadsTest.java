@@ -17,9 +17,8 @@ import org.joml.Quaternionf;
 import org.junit.jupiter.api.Test;
 
 /**
- * What a server and its clients say to each other about a playback, written and read back. In single player nothing
- * is ever written — a packet is handed across as the object it is — so only a dedicated server would find a field read
- * in another order than it was written.
+ * Playback payloads written and read back. Single player hands a packet across as the object it is, so a field read
+ * out of order would otherwise only show on a dedicated server.
  */
 class SequencePayloadsTest {
 

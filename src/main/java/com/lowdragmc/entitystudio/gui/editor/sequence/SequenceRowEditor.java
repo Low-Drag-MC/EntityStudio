@@ -26,22 +26,20 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * A row of a sequence that has something on it: keys, or stretches with a length (shots, animation sections, shakes).
- * All of the timeline's handling of them — picking, dragging, box select, copy and paste, undo — is
- * {@link PointLaneEditor}'s, as for a montage's sections and a clip's notifies; what a point of each kind of row
- * carries is the row's {@link SequenceRowType} to say.
+ * A sequence row with points on it: keys, or sections with a length (shots, animation sections, shakes). Picking,
+ * dragging, box select, copy / paste and undo are {@link PointLaneEditor}'s, as for montage sections and clip notifies;
+ * what a point carries is the row's {@link SequenceRowType} to say.
  *
- * <p>One editor for every kind of row, where the clip editor has one a kind: the kinds differ in their fields, which
- * are described, and in nothing that has to be written.
+ * <p>One editor for every kind of row (the clip editor has one per kind): the kinds differ only in their described
+ * fields.
  */
 public final class SequenceRowEditor extends PointLaneEditor<Point> {
 
     public static final SequenceRowEditor INSTANCE = new SequenceRowEditor(false);
 
     /**
-     * For a row of keys of numbers (a position, a property): the same in everything but that it starts shut, and
-     * draws what its numbers do between the keys behind them. What is under it is its curves in full
-     * ({@link SequenceCurveRowEditor}), a box an author opens for the row being worked on.
+     * For a row of numeric keys (a position, a property): starts collapsed and draws its curves faintly behind the
+     * keys. Under it are the full curves ({@link SequenceCurveRowEditor}).
      */
     public static final SequenceRowEditor KEYED = new SequenceRowEditor(true);
 
@@ -52,8 +50,8 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     }
 
     /**
-     * Either instance's rows: a selection across sections and keys is dragged and deleted as one. Told apart by
-     * instance, a drag would move the rows of one and leave the other's where they were.
+     * Both instances' rows count as siblings so a selection across sections and keys drags and deletes as one; told
+     * apart by instance, a drag would leave the other instance's rows behind.
      */
     @Override
     protected boolean isSibling(ClipTrack row) {
@@ -61,9 +59,8 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     }
 
     /**
-     * Open from the first, but for a row of keys of numbers: the only rows under any other are what an effects row's
-     * sections animate, which appear as they are added in Details — under a row that started shut they would appear to
-     * nobody.
+     * Expanded from the start except for numeric key rows: the only children of other rows are the drive rows an
+     * effect section adds from Details, which would stay unseen under a collapsed row.
      */
     @Override
     public PointUIState<Point> createState() {
@@ -72,11 +69,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         return state;
     }
 
-    /**
-     * Behind a row of keys of numbers, faintly, what the numbers do between the keys: the row's curves as the row
-     * under it draws them shut. Where the keys are is what the lane is scanned for; what happens between them is what
-     * a row of bare keys cannot say.
-     */
+    /** Faint curves behind a numeric key row: bare keys cannot show what happens between them. */
     @Override
     protected void drawBackdrop(
             ClipTimelineContext ctx, ClipTrack track, GuiGraphics graphics, float x, float y, float w, float h) {
@@ -90,7 +83,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         return ((SequenceTracks.TrackRow) track).row();
     }
 
-    /** The row a point is on, for the calls that are handed the point and no track. */
+    /** For the calls handed a point and no track. */
     @Nullable
     private static Row rowOf(SequenceDocument document, Point point) {
         return point.owner;
@@ -127,7 +120,6 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         return true;
     }
 
-    /** The row's name behind the mark of its kind. */
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         UIElement header = super.buildHeaderContent(ctx, track, state);
@@ -139,8 +131,8 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     protected Point addPoint(TimelineDocument document, ClipTrack track, float time) {
         Row row = rowOf(track);
         Point point = row.type.newPoint(row, time);
-        // the first key of one of a post effect's numbers starts from what the effect itself has the number at: a
-        // key at nothing would be a change nobody asked for
+        // the first key on a post effect parameter starts at the effect's own value: a key at zero would be an
+        // unasked-for change
         Float own = row.points.isEmpty() ? SequencePostEffects.ownValue((SequenceDocument) document, row) : null;
         if (own != null) {
             point.values.put("value", own);
@@ -192,8 +184,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         return row == null ? 0xFFE0E0E0 : row.type.colour(row, point);
     }
 
-    // ---- undo: the whole sequence, as it is saved ----
-
+    // undo snapshots the whole sequence as saved
     private record Snapshot(CompoundTag sequence, List<Float> times) {}
 
     @Override
@@ -227,17 +218,12 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         return sameFloats(((Snapshot) a).times(), ((Snapshot) b).times());
     }
 
-    // ---- details ----
-
     @Override
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, Point point, ConfiguratorGroup group) {
         inspect(ctx, rowOf(track), point, group);
     }
 
-    /**
-     * The Details rows of {@code point} of {@code row}: for the point picked on its lane, and for the same point
-     * picked as a key of the row's curves ({@link SequenceCurveRowEditor}).
-     */
+    /** Details for a point picked on its lane, or as a key of the row's curves ({@link SequenceCurveRowEditor}). */
     void inspect(ClipTimelineContext ctx, Row row, Point point, ConfiguratorGroup group) {
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
         // forceUpdate: the point is dragged on the lane, and the rows have to follow it
@@ -273,7 +259,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 change -> {
                     edit(ctx, "es.sequence.edit.value", change);
                     if (row.type == SequenceRowTypes.FX) {
-                        // what an effect section animates has rows of its own under the effects row
+                        // an effect section's drives have rows of their own under the effects row
                         ctx.requestRebuild();
                     }
                 },
@@ -288,13 +274,12 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 });
     }
 
-    /** The row itself selected: what is said once for all of it. */
     @Override
     @Nullable
     public IConfigurable trackConfigurator(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         return SequenceSettingsRowEditor.settingsOf(ctx, track, change -> {
             edit(ctx, "es.sequence.edit.setting", change);
-            // what the row is called is made of its settings (the component and property it keys)
+            // the row's label is made of its settings (the component and property it keys)
             ctx.requestRebuild();
         });
     }
@@ -346,8 +331,6 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         return "es.sequence.point.at";
     }
 
-    // ---- copy and paste: a point is its values ----
-
     @Override
     protected @Nullable CompoundTag extraOf(Point point) {
         CompoundTag tag = new CompoundTag();
@@ -382,13 +365,12 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         if (extra == null) {
             return;
         }
-        // only what the row it lands on has a field for, and only as that field's kind: a key copied from another
-        // kind of row brings its time and nothing else
-        // a stretch keeps a length whatever was copied: a key pasted onto a row of shots is a shot
+        // Only fields the target row has, read as that field's kind: a key from another kind of row brings only its
+        // time. A section keeps a length whatever was copied: a key pasted onto a row of shots is a shot.
         float copied = extra.getFloat("duration");
         Row onto = point.owner;
         if (onto != null && onto.type.windows() && onto.type.minDuration() <= 0f && extra.contains("duration")) {
-            // a row where no length means something: a burst copied is a burst
+            // a row where zero length means something: a copied burst stays a burst
             point.duration = Math.max(0f, copied);
         } else {
             point.duration = point.duration > 0f ? Math.max(minDuration(), copied > 0f ? copied : point.duration) : 0f;

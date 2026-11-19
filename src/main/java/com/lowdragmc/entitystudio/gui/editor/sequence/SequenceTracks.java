@@ -16,17 +16,16 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The timeline's rows for a sequence, derived from its document on every rebuild: a header for the sequence's own
- * tracks and one for each slot, each track under its header, each channel under its track.
+ * tracks and one per slot, tracks under headers, channels under tracks.
  *
- * <p>A row is keyed by where it is — its header, then its place among its siblings — and not by the object it shows:
- * an undo makes every row of the document again, and a row that is still the third under the same slot is still that
- * row to whoever had it open.
+ * <p>A row is keyed by position (header, then index among siblings), not by the object it shows: an undo rebuilds
+ * every document row, and the third row under the same slot is still that row to whoever had it open.
  */
 public final class SequenceTracks {
 
     private SequenceTracks() {}
 
-    /** The header of the sequence's own tracks ({@code slot} null) or of one slot's. */
+    /** {@code slot} null for the sequence's own tracks. */
     public record Header(@Nullable Slot slot, List<ClipTrack> children) implements ClipTrack {
 
         @Override
@@ -57,8 +56,7 @@ public final class SequenceTracks {
                 return Component.literal(row.label);
             }
             Component name = Component.translatable(row.type.nameKey());
-            // a property is known by what it keys, which the row's own name does not say: the property as its
-            // component calls it, and before it the component for a body, which has several
+            // named by what it keys: the property, prefixed with its component on a body (which has several)
             if (row.type == SequenceRowTypes.PROPERTY || row.type == SequenceRowTypes.COLOR) {
                 String kind = row.text(SequenceRowTypes.COMPONENT);
                 String property = row.text(SequenceRowTypes.PROPERTY_NAME);
@@ -73,7 +71,7 @@ public final class SequenceTracks {
                                 .append(keyed);
             }
             if (row.type == SequenceRowTypes.POST_EFFECT) {
-                // the effect's own name and nothing of where the library keeps it: there is room for little more
+                // just the effect's name, without its library path: there is little room
                 return Component.literal(name.getString() + ": "
                         + SequenceRowTypes.shortName(AssetLookup.displayName(row.text("effect"))));
             }
@@ -85,13 +83,12 @@ public final class SequenceTracks {
             if (!row.type.hasPoints()) {
                 return SequenceSettingsRowEditor.INSTANCE;
             }
-            // a row of keys of numbers has its curves in a row under it, which starts shut
             return SequenceRowTypes.curveFields(row.type).isEmpty()
                     ? SequenceRowEditor.INSTANCE
                     : SequenceRowEditor.KEYED;
         }
 
-        /** The row under this one that has its curves; null for a row that is not keys of numbers. */
+        /** The child row with this row's curves; null for a row that is not numeric keys. */
         @Nullable
         public CurveRow curves() {
             for (ClipTrack child : children) {
@@ -104,23 +101,22 @@ public final class SequenceTracks {
     }
 
     /**
-     * What one effect section does to one property of its effect: the curves, under the effects row the section is on
-     * — where a montage's timeline puts a notify's ({@code FxDriveTrack}).
+     * The curves of one effect section driving one property of its effect, under the effects row (where a montage
+     * timeline puts a notify's, {@code FxDriveTrack}).
      *
-     * <p>Told apart by where it is — which section along the row, which of the section's animations — as its row is,
-     * and by what it animates, so that a list changed in Details makes the rows again.
+     * <p>Keyed by position (section along the row, drive within the section) and by what it animates, so a list
+     * changed in Details rebuilds the rows.
      *
-     * @param slot  the slot the effects row is under
      * @param index the effects row's place among the slot's rows
      * @param point the section's place along the row
-     * @param drive which of the section's animations
+     * @param drive the drive's place within the section
      */
     public record DriveRow(String key, @Nullable Slot slot, int index, int point, int drive, String label, int depth)
             implements ClipTrack {
 
         @Override
         public Component displayName() {
-            // the author's own names for the effect, its object and the property: never a translation key
+            // author-given names of the effect, its object and the property: never a translation key
             return Component.literal(label);
         }
 
@@ -129,20 +125,19 @@ public final class SequenceTracks {
             return SequenceDriveRowEditor.INSTANCE;
         }
 
-        /** Where the row is and nothing of what it animates: the same for an animation aimed somewhere else. */
+        /** Position only, without what it animates: the same after the drive is re-aimed. */
         public String place() {
             return "drive:" + (slot == null ? "sequence" : slot.id) + ":" + index + ":" + point + ":" + drive;
         }
     }
 
     /**
-     * What the numbers of a keyed row do between its keys: the curves, in a row under the row of keys — a position's
-     * three, a facing's two, a property's one — drawn and edited as a clip's and a montage's curves are.
+     * The curves of a keyed row, in a row under it, drawn and edited as clip and montage curves are.
      *
-     * <p>Told apart by where the row of keys is, as that row is: under which header, which track of it, and which
-     * channel of the track ({@code -1} for a track that is itself the row of keys, as a property's is).
+     * <p>Keyed by the position of the keyed row: header, track, and channel of the track ({@code -1} when the track
+     * itself holds the keys, as a property's does).
      *
-     * @param type the kind of row the keys are on: a row of another kind come into its place is not its row
+     * @param type the keyed row's kind: a row of another kind that moved into its place is not its row
      */
     public record CurveRow(String key, @Nullable Slot slot, int index, int channel, String type, int depth)
             implements ClipTrack {
@@ -157,15 +152,14 @@ public final class SequenceTracks {
             return SequenceCurveRowEditor.INSTANCE;
         }
 
-        /** Where the row of keys is, and what kind it is. */
         public String place() {
             return "curve:" + (slot == null ? "sequence" : slot.id) + ":" + index + ":" + channel + ":" + type;
         }
 
-        /** The row of keys as the document has it now; null when it is gone, or another kind of row is there. */
+        /** The keyed row as the document has it now; null when gone or a row of another kind is there. */
         @Nullable
         public Row row(SequenceDocument document) {
-            // by its id: the slot object too is made again by an undo
+            // by id: an undo rebuilds the slot object too
             Slot now = slot == null ? null : document.slot(slot.id);
             List<Row> rows = slot == null ? document.rows() : now == null ? List.<Row>of() : now.rows;
             Row found = index < rows.size() ? rows.get(index) : null;
@@ -176,7 +170,6 @@ public final class SequenceTracks {
         }
     }
 
-    /** Every row of {@code document}, as the timeline lists them. */
     public static List<ClipTrack> of(SequenceDocument document) {
         List<ClipTrack> roots = new ArrayList<>();
         roots.add(new Header(null, rows("sequence", null, document.rows(), 1, -1)));
@@ -186,15 +179,13 @@ public final class SequenceTracks {
         return roots;
     }
 
-    /**
-     * @param track for the channels of a track, the track's place among its header's rows; -1 for the header's own
-     */
+    /** @param track for a track's channels, the track's index under its header; -1 for the header's own rows */
     private static List<ClipTrack> rows(String parent, @Nullable Slot slot, List<Row> rows, int depth, int track) {
         List<ClipTrack> tracks = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            // its kind too: the timeline keeps what it knows of a row (its selection, whether it is open) by this key,
-            // and a row that moves up into the place of one of another kind must not be handed that one's
+            // the kind is in the key too: the timeline keeps selection and expansion by key, and a row moving into
+            // the place of one of another kind must not inherit its state
             String key = parent + "_" + i + "_" + row.type.id();
             List<ClipTrack> under = rows(key, slot, row.children, depth + 1, track < 0 ? i : track);
             if (row.type == SequenceRowTypes.FX) {
@@ -210,8 +201,8 @@ public final class SequenceTracks {
     }
 
     /**
-     * A row for each keyframed animation of each section of an effects row. A colour has none: it is Photon's own
-     * colour or gradient, made in Details. Nor has one that names nothing yet, which has no curves.
+     * A row per keyframed drive of each effects-row section. Not for a colour (Photon's own colour or gradient, edited
+     * in Details), nor for a drive that names no property yet (no curves).
      */
     private static List<ClipTrack> drives(String parent, @Nullable Slot slot, int index, Row row, int depth) {
         List<ClipTrack> tracks = new ArrayList<>();

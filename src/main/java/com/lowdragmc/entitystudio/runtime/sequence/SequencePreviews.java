@@ -31,45 +31,44 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * A sequence being edited, played in the level in front of whoever edits it (doc 69 §6): the editor's preview is the
- * game itself, so what is seen is what a player will see — the real camera, the real lights, the real bodies.
+ * A sequence being edited, played in the level in front of its editor (doc 69 §6): the preview is the game itself, so
+ * what is seen is what a player will see — the real camera, lights and bodies.
  *
- * <p>The editor sends the sequence as it stands and where its playhead is; the server plays it held there, a few
- * blocks in front of the player, with the player as its one viewer. A role is stood in for by the prefab its slot
- * names for previewing; one with none plays empty-handed. The editor then steers it — plays it, holds it, drags it —
- * and sends the sequence again when it has been changed, which starts it afresh at the same moment on the same
- * stand-ins, in the same place.
+ * <p>The editor sends the sequence and its playhead; the server plays it held there, a few blocks in front of the
+ * player, with the player as its one viewer. A role is stood in for by the prefab its slot names for previewing, or
+ * left empty. The editor then steers it and resends the sequence when it changes, which restarts it at the same moment
+ * on the same stand-ins in the same place.
  *
- * <p>A role can be <b>cast</b> instead: filled with a body that is in the level already, which the editor names when
- * it sends the sequence. The preview then plays on that body as a game would — moved, animated, told the sequence's
- * events — and where it stood when it was cast is remembered: let go of (cast no longer, or the preview over), it is
- * put back there. A cast that cannot be found plays as if there were none, and the answer says which were.
+ * <p>A role can be <b>cast</b> instead: filled with a body already in the level, named by the editor. The preview plays
+ * on that body as a game would, and where it stood when cast is remembered: once let go of (uncast, or the preview
+ * over) it is put back there. A cast that cannot be found plays as if there were none, and the answer says which were
+ * taken.
  *
- * <p>For those who may edit: a single player's host, or an operator, as the editor's simulation and {@code /es}.
+ * <p>Only for those who may edit (a single-player host or an operator), as for the editor's simulation and
+ * {@code /es}.
  *
- * @implNote Unreal's Sequencer assigning a level actor to a binding ("Assign Actor"), and its restoring of what it
- *     animated when it closes ("pre-animated state") — of which what is restored here is where the body stood; what
- *     else a track changes is put back by the track itself, as in any playback.
+ * @implNote Unreal's Sequencer "Assign Actor" and its restoring of "pre-animated state" on close. Here only where the
+ *     body stood is restored by this class; whatever else a track changes is put back by the track, as in any
+ *     playback.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class SequencePreviews {
 
     private SequencePreviews() {}
 
-    /** How far in front of the player a preview is laid out. */
+    /** Blocks in front of the player a preview is laid out. */
     private static final double AHEAD = 4.0;
 
-    /** A body of the level cast in a role, and where it stood when it was: where it is put back when let go of. */
+    /** A level body cast in a role, with where it stood when cast: where it is put back. */
     private record Cast(Entity body, Vec3 position, float yaw, float pitch) {}
 
-    /** One player's preview: where it is laid out, who stands in for whom, and what is playing. */
     private static final class Session {
         ServerLevel level;
         SequenceOrigin origin;
         final Map<UUID, Entity> standIns = new HashMap<>();
         final Map<UUID, String> standInPrefabs = new HashMap<>();
 
-        /** By slot: the roles filled with a body of the level, in place of a stand-in. */
+        /** By slot id, like the stand-in maps. */
         final Map<UUID, Cast> cast = new HashMap<>();
 
         @Nullable
@@ -83,17 +82,15 @@ public final class SequencePreviews {
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
-    // ---- what the editor says ----
-
-    /** More casts than a sequence has roles for is not an editor's asking. */
+    /** Decoding cap: more casts than any sequence has roles is not an editor's request. */
     private static final int MAX_CAST = 256;
 
     /**
-     * Play this, held or going, from {@code time}.
+     * Play this from {@code time}, held or playing.
      *
-     * @param request  the editor's own number for this asking, said back in the answer
+     * @param request  the editor's number for this request, echoed in the answer
      * @param sequence as {@link SequenceCodec#write}
-     * @param cast     by slot, the body of the level that fills a role in place of its stand-in, by its own id
+     * @param cast     slot id to the UUID of the level body cast in that role instead of its stand-in
      */
     public record Show(int request, CompoundTag sequence, float time, boolean playing, Map<UUID, UUID> cast)
             implements CustomPacketPayload {
@@ -129,7 +126,7 @@ public final class SequencePreviews {
         }
     }
 
-    /** Steer what is showing: go to {@code time}, and play on from there or hold. */
+    /** Go to {@code time}, then play on or hold. */
     public record Steer(float time, boolean playing) implements CustomPacketPayload {
 
         public static final Type<Steer> TYPE =
@@ -148,7 +145,6 @@ public final class SequencePreviews {
         }
     }
 
-    /** The preview is over: the stand-ins go. */
     public record Close() implements CustomPacketPayload {
 
         public static final Type<Close> TYPE =
@@ -163,13 +159,11 @@ public final class SequencePreviews {
     }
 
     /**
-     * The server's answer to a {@link Show}, always given: what it is playing for it, as both sides name it; -1 for
-     * nothing — the player may not preview here, or the sequence could not be read or played.
+     * The server's answer to every {@link Show}: the playback id, or -1 when nothing plays (the player may not preview
+     * here, or the sequence could not be read or played).
      *
-     * @param cast     the slots whose cast it took and plays on; one asked for and not here, or not one a preview may
-     *                 take, plays as if it had none
-     * @param standIns the bodies it stands in for roles with, as this client numbers them: its own, which stay
-     *                 standing between showings, and are nobody to cast a role with
+     * @param cast     the slots whose cast it took; one not found or not castable plays as if it had none
+     * @param standIns the stand-ins by client entity id: kept between showings, and never castable
      */
     public record Showing(int request, int playback, Set<UUID> cast, Set<Integer> standIns)
             implements CustomPacketPayload {
@@ -198,16 +192,12 @@ public final class SequencePreviews {
         }
     }
 
-    /** What this client's editor is being shown, as the server last said; -1 for nothing. */
     private static volatile int showing = -1;
 
-    /** The last asking the server has answered. */
     private static volatile int answered = -1;
 
-    /** The slots whose cast the server took, as it last said. */
     private static volatile Set<UUID> castShown = Set.of();
 
-    /** The server's stand-ins, as it last said. */
     private static volatile Set<Integer> standInsShown = Set.of();
 
     /** The playback the server is showing this client's editor; -1 when it shows none. */
@@ -220,20 +210,17 @@ public final class SequencePreviews {
         return answered;
     }
 
-    /** The slots the server plays on the body they were cast with, of the last {@link Show} it answered. */
+    /** The slots whose cast the server took, in the last {@link Show} it answered. */
     public static Set<UUID> castShown() {
         return castShown;
     }
 
-    /**
-     * Whether a body of this client's level is one the server stands in for a role with, in what it last showed this
-     * client's editor: there for the preview alone, and so nobody to cast a role with.
-     */
+    /** Whether {@code body} is one of the server's stand-ins in what it last showed, and so not castable. */
     public static boolean isStandIn(Entity body) {
         return standInsShown.contains(body.getId());
     }
 
-    /** This client has left its server: what it was being shown is nobody's any more. */
+    /** Called when this client leaves its server. */
     public static void forgetShown() {
         showing = -1;
         answered = -1;
@@ -259,8 +246,6 @@ public final class SequencePreviews {
         });
     }
 
-    // ---- the server's side ----
-
     private static void show(Show show, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
@@ -273,13 +258,11 @@ public final class SequencePreviews {
     }
 
     /**
-     * What an editor's asking comes to: the sequence played for {@code player} if they may preview and it can be
-     * read and played, and otherwise nothing — <b>and nothing left of what they were shown before</b>. The editor
-     * takes "nothing" as its preview being over and says no more about it, so a playing left running here would hold
-     * its bodies — a mob's wits, a cast player's own feet — with nobody to let them go.
+     * Plays the sequence for {@code player} if they may preview and it can be read and played; otherwise returns null
+     * <b>and closes what they were shown before</b>. The editor takes null as its preview being over and says no more,
+     * so a playback left running here would hold its bodies (a mob's AI, a cast player's feet) with nobody to let go.
      *
      * @param sequence as {@link SequenceCodec#write}
-     * @return what is playing for it; null when nothing is
      */
     @Nullable
     public static SequencePlayer ask(
@@ -298,7 +281,7 @@ public final class SequencePreviews {
         return shown;
     }
 
-    /** The stand-ins of {@code player}'s preview, as their client numbers them; none with no preview. */
+    /** Entity ids of {@code player}'s stand-ins; empty with no preview. */
     public static Set<Integer> standInsOf(ServerPlayer player) {
         Session session = SESSIONS.get(player.getUUID());
         Set<Integer> ids = new HashSet<>();
@@ -308,23 +291,21 @@ public final class SequencePreviews {
         return ids;
     }
 
-    /** {@link #show(ServerPlayer, Sequence, float, boolean, Map)} with nobody cast: every role by its stand-in. */
     @Nullable
     public static SequencePlayer show(ServerPlayer player, Sequence sequence, float time, boolean playing) {
         return show(player, sequence, time, playing, Map.of());
     }
 
-    /** The slots of {@code player}'s preview that play on a body cast for them; none with no preview. */
+    /** Slots of {@code player}'s preview that play on a cast body; empty with no preview. */
     public static Set<UUID> castOf(ServerPlayer player) {
         Session session = SESSIONS.get(player.getUUID());
         return session == null ? Set.of() : Set.copyOf(session.cast.keySet());
     }
 
     /**
-     * Plays {@code sequence} in front of {@code player} as their editor's preview, in place of whatever it was
-     * showing them.
+     * Plays {@code sequence} in front of {@code player} as their editor's preview, replacing whatever it showed.
      *
-     * @param cast by slot, the body of the level that fills a role in place of its stand-in, by its own id
+     * @param cast slot id to the UUID of the level body cast in that role instead of its stand-in
      */
     @Nullable
     public static SequencePlayer show(
@@ -374,10 +355,10 @@ public final class SequencePreviews {
     }
 
     /**
-     * Who is cast, brought in line with what the editor now asks for: a body no longer wanted in its role — or gone,
-     * or its role gone — is let go of and put back where it stood; one newly asked for is looked for in the level and,
-     * found, remembered with where it stands. One still wanted is kept as it is, and with it where it first stood: a
-     * sequence sent again is the same casting, not a new one from wherever the last playing left the body.
+     * Brings the cast in line with what the editor now asks: a body no longer wanted (or gone, or its role gone) is put
+     * back where it stood; a newly asked one is found in the level and remembered with where it stands. One still
+     * wanted keeps where it first stood: a sequence sent again is the same casting, not a new one from wherever the
+     * last playing left the body.
      */
     private static void cast(Session session, ServerPlayer player, Sequence sequence, Map<UUID, UUID> wanted) {
         Iterator<Map.Entry<UUID, Cast>> held = session.cast.entrySet().iterator();
@@ -402,7 +383,7 @@ public final class SequencePreviews {
             }
             Entity body = session.level.getEntity(who);
             if (body != null && body.isAlive() && mayCast(player, body)) {
-                // facing as the putting back reads it: a mover's own, where one drives the body
+                // facing as putBack reads it: the mover's own where one drives the body
                 session.cast.put(
                         binding.id(),
                         new Cast(body, body.position(), Simulations.yawOf(body), Simulations.pitchOf(body)));
@@ -411,10 +392,8 @@ public final class SequencePreviews {
     }
 
     /**
-     * Whether {@code body} may fill a role of {@code player}'s preview: not another player, who is nobody's to move
-     * about for an editor; not a stand-in, this preview's or anybody's; and not a body already in a role — of this
-     * preview or of another's. A body is in one preview at a time: two would each move it, and each put it back where
-     * the other had it.
+     * Not another player (nobody's to move about for an editor), not any preview's stand-in, and not a body already
+     * cast in any preview: two previews would each move it and each put it back where the other had it.
      */
     private static boolean mayCast(ServerPlayer player, Entity body) {
         if (body instanceof Player && body != player) {
@@ -433,7 +412,7 @@ public final class SequencePreviews {
         return true;
     }
 
-    /** Back where it stood when it was cast, if it is still there to be put: not one dead, or gone to another level. */
+    /** Back where it stood when cast, unless it is dead or gone to another level. */
     private static void putBack(Session session, Cast cast) {
         Entity body = cast.body();
         if (body.isAlive() && body.level() == session.level) {
@@ -441,10 +420,7 @@ public final class SequencePreviews {
         }
     }
 
-    /**
-     * A body for each role that names a prefab to be previewed with and has nobody cast: the ones already standing
-     * are kept.
-     */
+    /** A stand-in for each uncast role that names a preview prefab; those already standing are kept. */
     private static void standIn(Session session, Sequence sequence) {
         Iterator<Map.Entry<UUID, Entity>> standing = session.standIns.entrySet().iterator();
         while (standing.hasNext()) {
@@ -506,10 +482,7 @@ public final class SequencePreviews {
         }
     }
 
-    /**
-     * Ends {@code player}'s preview: what plays is stopped, its stand-ins are taken away, and the bodies cast in it
-     * are put back where they stood.
-     */
+    /** Stops {@code player}'s preview, removes its stand-ins and puts cast bodies back where they stood. */
     public static void close(ServerPlayer player) {
         Session session = SESSIONS.remove(player.getUUID());
         if (session != null) {
@@ -527,8 +500,8 @@ public final class SequencePreviews {
     }
 
     /**
-     * Before the level is saved: a stand-in is nobody's to find in the world next time, and a body cast is to be
-     * saved where it stood, not where a preview left it.
+     * Before the level is saved: a stand-in must not be found in the world next time, and a cast body is saved where
+     * it stood, not where a preview left it.
      */
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
@@ -536,7 +509,6 @@ public final class SequencePreviews {
         SESSIONS.clear();
     }
 
-    /** In another level a preview laid out in this one is nowhere the player can see: over, stand-ins and all. */
     @SubscribeEvent
     public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -545,8 +517,8 @@ public final class SequencePreviews {
     }
 
     /**
-     * Respawned in another level than the preview's: a change of dimension that is not said as one
-     * ({@code PlayerChangedDimensionEvent} is a portal's and a command's only).
+     * Respawning into another level is a change of dimension that does not fire as one
+     * ({@code PlayerChangedDimensionEvent} is for portals and commands only).
      */
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
@@ -558,7 +530,6 @@ public final class SequencePreviews {
         }
     }
 
-    /** A preview does not outlive the player it is shown to. */
     @SubscribeEvent
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {

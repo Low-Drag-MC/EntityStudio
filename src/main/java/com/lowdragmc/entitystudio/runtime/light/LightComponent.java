@@ -15,11 +15,11 @@ import org.joml.Vector3f;
 
 /**
  * A light where its object is: a point light shining every way, or a spot light shining down its object's −Z (the way
- * a camera on the same object would look). It lights the level and everything in it as it is drawn, on each client,
- * and changes nothing a server knows of: no mob spawns or fails to by it, no crop grows.
+ * a camera on the same object would look). Drawn on each client only; it changes nothing a server knows of (no mob
+ * spawning, no crop growth).
  *
- * <p>Moved, turned and dimmed every frame from what its fields are then, so a script, an animation of its object or
- * a sequence's property track changes it by changing them.
+ * <p>Placed and set every frame from its fields, so a script, an animation of its object or a sequence's property
+ * track changes it by changing them.
  *
  * @implNote Unreal's {@code UPointLightComponent} and {@code USpotLightComponent} as one component with a type, as
  *     Unity's {@code Light}. Drawn by Photon's dynamic lights ({@code PhotonLights}), reached through {@link Lights} so
@@ -99,7 +99,7 @@ public class LightComponent extends ESComponent {
     @ScriptProperty(keywords = {"haze", "beam", "god rays", "fog"})
     public float volumetric = 0f;
 
-    /** What draws it on this client, while it runs here; null on a server and while it is off. */
+    /** Null on a server and while it is off. */
     @Nullable
     private Lights.Light drawn;
 
@@ -108,7 +108,7 @@ public class LightComponent extends ESComponent {
         return TYPE;
     }
 
-    /** Whether this client is drawing it: it runs here, and a frame has come round since it began to. */
+    /** True once a frame has come round since it became active on this client. */
     public boolean isDrawn() {
         return drawn != null;
     }
@@ -121,7 +121,7 @@ public class LightComponent extends ESComponent {
         }
     }
 
-    /** The frame's clock, which only a client has: where the light is put for what is about to be drawn. */
+    /** Only a client has a frame clock: the light is placed here for the frame about to be drawn. */
     @Override
     public void updateFrame(float deltaSeconds) {
         ESObject object = owner();

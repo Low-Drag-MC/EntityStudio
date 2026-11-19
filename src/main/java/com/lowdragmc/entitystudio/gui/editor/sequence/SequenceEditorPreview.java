@@ -38,51 +38,47 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The sequence editor's preview: the game itself. Switched on, the sequence being edited is played by the server in
- * front of the player ({@link SequencePreviews}) and steered from the timeline — held where the playhead is, dragged
- * with it, played by the transport, and sent again whenever it has been changed. So what is looked at while editing is
- * the real camera on the real level, with the editor in its own window beside it.
+ * The sequence editor's preview is the game itself: the server plays the edited sequence in front of the player
+ * ({@link SequencePreviews}), steered from the timeline (held at the playhead, dragged with it, played by the
+ * transport) and sent again whenever it changes.
  *
- * <p>Nothing is predicted here: the playhead while playing is where this client's copy of the playback is, which is
- * what is on the screen.
+ * <p>Nothing is predicted: while playing, the playhead is where this client's copy of the playback is, which is what is
+ * on the screen.
  *
- * <p>One at a time. The server shows a player one sequence, so the tab that switches its preview on switches off
- * whichever tab had it.
+ * <p>One at a time: the server shows a player one sequence, so a tab switching its preview on switches off whichever
+ * tab had it.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class SequenceEditorPreview implements TimelineHost.Preview {
 
-    /** The preview that is on, of every open tab's. */
+    /** The one preview that is on, across all open tabs. */
     @Nullable
     private static SequenceEditorPreview active;
 
-    /** What numbers this client's askings: each is answered by its number. */
+    /** Request counter: the server answers each request by its number. */
     private static int requests;
 
-    /** A changed sequence is sent again no sooner than this many ticks after the last: a drag is many changes. */
+    /** A changed sequence is resent no sooner than this many ticks after the last: a drag is many changes. */
     private static final int RESEND_TICKS = 4;
 
     private final SequenceEditorState state;
 
     private boolean on;
 
-    /** The server would not show it: said on the toolbar until the preview is tried again. */
+    /** Shown on the toolbar until the preview is tried again. */
     private boolean refused;
 
-    /** The document and the moment the server was last sent. */
+    /** The document version and playhead last sent. */
     private int sentVersion = -1;
 
     private float sentPlayhead = -1f;
 
-    /** The asking not yet answered; -1 when every one has been. */
+    /** The unanswered request; -1 when none. */
     private int awaiting = -1;
 
     private static final WeakReference<Level> NOWHERE = new WeakReference<>(null);
 
-    /**
-     * The level the preview was switched on in: it is of that level and no other. Weakly — a tab left open is not to
-     * keep a level the player has left.
-     */
+    /** The level the preview was switched on in; weak, so a tab left open does not keep a level the player left. */
     private WeakReference<Level> shownIn = NOWHERE;
 
     private int sinceSent;
@@ -95,12 +91,11 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return on;
     }
 
-    /** Whether the server refused the last try: this player may not preview here, or the sequence could not be played. */
+    /** The server refused the last try: this player may not preview here, or the sequence could not be played. */
     public boolean wasRefused() {
         return refused;
     }
 
-    /** Shows the sequence in the level, held where the playhead is; or stops showing it. */
     public void setOn(boolean value) {
         if (value == on) {
             return;
@@ -119,28 +114,25 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
     }
 
-    /** To the server, while there is one: a tab can outlive the world it was opened in (an editor in its own window). */
+    /** Only while connected: a tab can outlive the world it was opened in (an editor in its own window). */
     private static void send(CustomPacketPayload payload) {
         if (Minecraft.getInstance().getConnection() != null) {
             PacketDistributor.sendToServer(payload);
         }
     }
 
-    // ---- looked after whether or not its tab is ----
-    //
-    // A preview that is on holds things that are not the tab's: the player's view (a shot), their walking, a session
-    // on the server with its stand-ins. The tab's own tick is run only while the tab is drawn — and an editor
-    // minimised is neither drawn nor closed, so left to the tab the player would be back in the game looking through
-    // a held shot, unable to move. So the one preview that is on is watched every tick of the client itself.
+    // Watched by a client tick, not the tab's: a preview that is on holds the player's view (a shot), their movement
+    // and a server session, but the tab ticks only while drawn, and a minimised editor is neither drawn nor closed.
+    // Left to the tab, the player would be back in the game looking through a held shot, unable to move.
 
-    /** Whether the editor the tab is in is on the screen; said by the tab. */
+    /** Whether the tab's editor is on the screen; supplied by the tab. */
     private BooleanSupplier editorShown = () -> true;
 
     private int hiddenFor;
 
     /**
-     * An editor may be off the screen for a tick or two on its way from one host to another (out to its own window
-     * and back); longer than this and it has been put away.
+     * An editor moving between hosts (out to its own window and back) is off screen for a tick or two; longer than
+     * this and it has been put away.
      */
     private static final int HIDDEN_TICKS = 5;
 
@@ -161,10 +153,9 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * Whether the preview is out of the level it was shown in — another dimension, a simulation's sandbox, no world at
-     * all — and so over: left on, it would take the fly camera again in the new level, at the old one's coordinates.
-     * The server is told all the same: most ways out end its side too, but not every one (a respawn into another
-     * dimension is no change of dimension to it).
+     * Ends the preview once out of the level it was shown in (another dimension, a simulation's sandbox, no world):
+     * left on, it would take the fly camera again in the new level at the old one's coordinates. The server is told
+     * anyway, since not every way out ends its side: a respawn into another dimension is no dimension change to it.
      */
     private boolean leftItsLevel() {
         Level level = Minecraft.getInstance().level;
@@ -176,7 +167,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return true;
     }
 
-    /** Off, with nothing said to the server: another tab has taken the preview, or the server would not give one. */
+    /** Off without telling the server: another tab took the preview, or the server refused one. */
     private void dropped() {
         land();
         flyFrom = null;
@@ -194,17 +185,14 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
     }
 
-    /**
-     * Whether the preview's shots leave the view alone: the sequence still plays in the level, and it is looked at
-     * from wherever a camera might go — flown there in the tab's picture ({@link #isFlying}).
-     */
+    /** The sequence still plays, but its shots leave the view alone: it is looked at from the fly camera. */
     public boolean isFreeView() {
         return on && SequenceEye.isSuspended();
     }
 
     /**
-     * Into free view from where the shot's camera stands, so a shot is flown on from and not looked for again; and
-     * back to the shots with the game's own view given back first, which is what the shots take theirs from.
+     * Free view starts where the shot's camera stands. Going back, the game's own view is restored first, since the
+     * shots take theirs from it.
      */
     public void setFreeView(boolean free) {
         if (!on || free == SequenceEye.isSuspended()) {
@@ -221,7 +209,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
                 flyFrom = null;
             }
             SequenceEye.setSuspended(true);
-            // at once, not at the next tick: a frame between would be drawn from the player's own eyes
+            // now, not next tick: a frame in between would be drawn from the player's own eyes
             takeOff();
         } else {
             land();
@@ -229,22 +217,18 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
     }
 
-    // ---- free view is flown ----
-    //
-    // With the editor up the player cannot walk, so "the player's own view" was a view nobody could move. Free view is
-    // the fly camera the Game view's Edit Mode has (FreeCamera): one for the game window, whoever flies it.
-    //
-    // So it is taken only when nobody has it, given back only while it is still this preview's (FreeCamera.isWantedBy
-    // — Edit Mode switched on over a flight takes the flight over, and is not to be ended from here), and while it is
-    // on no shot takes the view at all (SequenceEye), whoever's it is.
+    // Free view is the Game view's Edit Mode fly camera (FreeCamera), since the player cannot walk with the editor up.
+    // There is one for the game window, so it is taken only when nobody has it and given back only while it is still
+    // this preview's (FreeCamera.isWantedBy): Edit Mode switched on over a flight takes it over and must not be ended
+    // from here. While free view is on no shot takes the view (SequenceEye), whoever flies.
 
-    /** Whether the picture the flight is seen in is on the screen; said by the scene pane. */
+    /** Whether the scene pane the flight is seen in is on the screen; supplied by the pane. */
     private BooleanSupplier sceneShown = () -> true;
 
-    /** What this preview asks the fly camera with: the one object the camera knows the flight as this preview's by. */
+    /** The one object FreeCamera knows this preview's flight by. */
     private final BooleanSupplier flight = this::wantsFlight;
 
-    /** Where the flight was, to be taken up from again: last flown, or the shot's camera as free view came on. */
+    /** Where to resume flying: last flown, or the shot's camera as free view came on. */
     @Nullable
     private Vec3 flyFrom;
 
@@ -255,15 +239,12 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         this.sceneShown = shown;
     }
 
-    /** Whether the fly camera that is on is this preview's own, and not one somebody else began or took over. */
+    /** The fly camera that is on is this preview's, not one somebody else began or took over. */
     public boolean isFlying() {
         return FreeCamera.isWantedBy(flight);
     }
 
-    /**
-     * Once a tick: notes where the flight is, and takes it up again when it was given up with free view still on — the
-     * picture was off the screen and is back.
-     */
+    /** Notes where the flight is, and resumes one given up while free view stayed on (the pane was hidden). */
     private void fly() {
         if (FreeCamera.isWantedBy(flight)) {
             flyFrom = FreeCamera.position();
@@ -275,9 +256,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * Takes the fly camera, if nobody has it, from where the flight last was. The shots let go first: what the fly
-     * camera comes back to when it is given up is whatever was looked through as it was taken, and that is to be the
-     * game's own view and not a shot's stand-in.
+     * Takes the fly camera if nobody has it. The shots let go first: on exit the fly camera returns to whatever was
+     * looked through when it was taken, which must be the game's own view, not a shot's stand-in.
      */
     private void takeOff() {
         if (!wantsFlight() || FreeCamera.active()) {
@@ -315,12 +295,11 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     private static final double DROP = 16;
 
     /**
-     * Keys {@code slot} from the view, at the playhead, measured from where the preview is laid out. From a flown view:
-     * a camera or a light where the view is and looking as it looks; a body where the middle of the picture meets the
-     * level, facing as the view faces. Not flown, from this client's player: at their eyes, or at their feet. Nothing
-     * with no preview showing — there is then nowhere to measure from.
+     * Keys {@code slot} at the playhead from the view, measured from the preview's origin. Flying: a camera or light
+     * where the view is, looking as it looks; a body where the middle of the picture meets the level, facing as the
+     * view faces. Not flying: from this client's player, at their eyes or at their feet.
      *
-     * @return whether anything was keyed
+     * @return false with no preview showing, as there is nowhere to measure from
      */
     public boolean keyFromView(SequenceDocument.Slot slot) {
         SequencePlayer playback = playback();
@@ -343,8 +322,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             where = eyes ? player.getEyePosition() : player.position();
         }
         Vector3f at = origin.fromLevel(where);
-        // The short way round from how it is keyed to face here: a facing is a curve, and a number the other side of
-        // ±180 from its neighbours is a turn the long way round between them
+        // unwound to the short way round from the keyed facing: facing is a curve, and a value across ±180 from its
+        // neighbours would turn the long way round between them
         SequencePoses.Track keyed = new SequencePoses(state.document).of(slot);
         float facing = keyed == null ? 0f : keyed.yaw(state.playhead());
         float local = facing + Mth.wrapDegrees(yaw - origin.yaw() - facing);
@@ -353,9 +332,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * Where a body goes that is keyed from a view at {@code from}: on the floor the middle of the picture meets. Met
-     * on a wall or under a ceiling, or with nothing met and a little way out along the view, it is stood on the floor
-     * below that point — half in a wall or hung in the air is where no body is wanted.
+     * Where the view's centre meets a floor. A wall or ceiling hit, or a miss (taken a little way out along the view),
+     * is dropped to the floor below, so a body is neither half in a wall nor hanging in the air.
      */
     private static Vec3 ahead(Level level, Vec3 from, float yaw, float pitch) {
         Vec3 look = Vec3.directionFromRotation(pitch, yaw);
@@ -383,33 +361,27 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return floor.getType() == HitResult.Type.MISS ? point : floor.getLocation();
     }
 
-    // ---- who is cast ----
-    //
-    // A role's slot says nothing of who fills it: that is decided where the sequence is played, and in the preview
-    // it is a stand-in made from the slot's prefab. A slot can be cast instead — filled, for this tab's preview, with a
-    // body that is in the level already, picked in the picture (SequenceScenePanel) — and then what is previewed is
-    // the sequence on that body. It is the tab's and not the sequence's: nothing of it is saved.
+    // Casting. Who fills a role is decided where the sequence is played; the preview uses a stand-in made from the
+    // slot's prefab, unless the slot is cast with a body already in the level, picked in the picture
+    // (SequenceScenePanel). A cast is the tab's, not the sequence's: nothing of it is saved.
 
-    /** One slot's cast: the body by its own id, and what it was called when it was picked. */
+    /** The body by its id, and what it was called when picked. */
     private record Cast(UUID body, Component name) {}
 
     private final Map<UUID, Cast> cast = new LinkedHashMap<>();
 
-    /** Counts every change to {@link #cast}: what the server was last sent is compared by it, as the document is. */
+    /** Bumped on every change to {@link #cast}; compared with what was last sent, like the document version. */
     private int castVersion;
 
     private int sentCast = -1;
 
-    /** The slot a body is being picked for in the picture; null when none is. */
     @Nullable
     private SequenceDocument.Slot casting;
 
-    /** Begins picking a body for {@code slot} in the picture, or gives it up when that slot is being picked for. */
     public void toggleCasting(SequenceDocument.Slot slot) {
         casting = casting == slot ? null : slot;
     }
 
-    /** Begins picking a body for {@code slot} in the picture, in place of whichever slot one was being picked for. */
     public void beginCasting(SequenceDocument.Slot slot) {
         casting = slot;
     }
@@ -418,7 +390,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         casting = null;
     }
 
-    /** The slot a body is being picked for; null when none is, or the slot is no longer one that takes a body. */
+    /** The slot a body is being picked for; null when none is, or the slot no longer takes a body. */
     @Nullable
     public SequenceDocument.Slot casting() {
         SequenceDocument.Slot slot = casting;
@@ -431,10 +403,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return slot;
     }
 
-    /**
-     * Fills {@code slot} with {@code body} for this tab's preview. A body is in one role at a time: cast in another
-     * slot before, it leaves that one.
-     */
+    /** A body is in one role at a time: cast here, it leaves any slot it was cast in before. */
     public void cast(SequenceDocument.Slot slot, Entity body) {
         cast.values().removeIf(other -> other.body().equals(body.getUUID()));
         cast.put(slot.id, new Cast(body.getUUID(), body.getDisplayName()));
@@ -453,7 +422,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return cast.containsKey(slot.id);
     }
 
-    /** What the body cast in {@code slot} was called when it was picked; null for a slot with none. */
+    /** The cast body's name when it was picked; null for a slot with none. */
     @Nullable
     public Component castName(SequenceDocument.Slot slot) {
         Cast who = cast.get(slot.id);
@@ -461,9 +430,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * Whether the body cast in {@code slot} is not the one being previewed: the server showing the sequence could not
-     * find it — dead, or somewhere not loaded — and plays the slot as if nobody were cast. False while nothing is
-     * shown, when there is nothing to have missed it.
+     * The server could not find the cast body (dead, or not loaded) and plays the slot as if nobody were cast. False
+     * with the preview off, or until the server has answered for the current cast.
      */
     public boolean isCastMissing(SequenceDocument.Slot slot) {
         return on
@@ -474,9 +442,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * Whether {@code body} is one a slot can be cast with from the picture: not what a preview itself put in the
-     * level — a stand-in, which the server names as it answers and which stays standing once the sequence has played
-     * out, or what the sequence spawns, which is there only while it plays.
+     * Not what the preview itself put in the level: a stand-in (named by the server, still standing after the sequence
+     * has played out), or what the sequence spawns while it plays.
      */
     public boolean mayCast(Entity body) {
         if (SequencePreviews.isStandIn(body)) {
@@ -496,10 +463,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return true;
     }
 
-    /**
-     * The slot the preview plays on {@code body}: what a body clicked in the picture is. Null for a body that is none
-     * of the sequence's, and with nothing playing.
-     */
+    /** Null for a body that is none of the sequence's, and with nothing playing. */
     @Nullable
     public SequenceDocument.Slot slotOf(Entity body) {
         SequencePlayer playback = playback();
@@ -515,8 +479,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * The roles nobody plays in this preview, by name and comma between: one with no prefab to stand in for it and no
-     * body cast — or cast with one the server could not take. Empty when every role has somebody.
+     * Comma-separated names of roles nobody plays: no prefab to stand in and no cast body the server could take. Empty
+     * when every role has somebody.
      */
     public String rolesWithNobody() {
         StringBuilder names = new StringBuilder();
@@ -530,7 +494,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return names.toString();
     }
 
-    /** The casts of the roles the sequence has now, as the server is sent them. */
+    /** Only roles the sequence still has. */
     private Map<UUID, UUID> castNow() {
         Map<UUID, UUID> now = new HashMap<>();
         for (SequenceDocument.Slot slot : state.document.slots()) {
@@ -542,7 +506,6 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return now;
     }
 
-    /** Whether the server has yet to be sent the sequence as it stands, or who is cast in it. */
     private boolean unsent() {
         return sentVersion != state.document.version() || sentCast != castVersion;
     }
@@ -564,14 +527,14 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         send(new SequencePreviews.Steer(state.playhead(), playing));
     }
 
-    /** Where the preview was last seen laid out; kept past the playing's end, for as long as the preview is on. */
+    /** Last seen origin; kept past the end of playback for as long as the preview is on. */
     @Nullable
     private SequenceOrigin origin;
 
     /**
-     * Where the preview is laid out in the level: what its numbers are measured from, for whoever draws them there or
-     * moves them. Still known once the sequence has played out — its bodies stand where it left them, and may be
-     * moved. Null with the preview off, or before the server has shown anything.
+     * What the preview's numbers are measured from in the level. Still known once the sequence has played out, since
+     * its bodies stay where it left them and may be moved. Null with the preview off, or before the server has shown
+     * anything.
      */
     @Nullable
     public SequenceOrigin origin() {
@@ -587,10 +550,9 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     /**
-     * What plays {@code slot} in the level just now, on this client: the body it is played on, or the camera or the
-     * light this client made for it. For whoever draws the sequence in the level and wants what is really there —
-     * which way a camera kept turned towards something looks is not in its keys. Null with nothing playing, and for a
-     * slot nobody fills.
+     * What plays {@code slot} on this client now (the body, or the camera or light this client made for it), for
+     * drawing what is really there: where a look-at camera looks is not in its keys. Null with nothing playing, and
+     * for a slot nobody fills.
      */
     @Nullable
     public SequenceTarget target(SequenceDocument.Slot slot) {
@@ -598,7 +560,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return playback == null ? null : playback.target(slot.id);
     }
 
-    /** This client's copy of what the server is showing; null before it is told of it, and once it is over. */
+    /** This client's copy of what the server is showing; null before it is told of it, and once it is finished. */
     @Nullable
     private SequencePlayer playback() {
         Minecraft minecraft = Minecraft.getInstance();
@@ -619,7 +581,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             on = true;
             refused = false;
         }
-        // from the top, when it is sitting at its end
+        // from the top when sitting at the end
         if (state.playhead() >= state.document.duration() - 1e-3f) {
             state.setPlayhead(0f);
         }
@@ -641,7 +603,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             return;
         }
         if (awaiting >= 0) {
-            // asked to play and not yet answered: asked again, held
+            // the play request is unanswered: ask again, held
             show(false);
         } else if (playback() != null) {
             steer(false);
@@ -654,11 +616,11 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         state.setPlayhead(0f);
     }
 
-    /** The document changed under the preview: sent again by {@link #tick}, which compares versions. */
+    /** Nothing to do: {@link #tick} resends by comparing versions. */
     @Override
     public void refresh() {}
 
-    /** Once a tick of the editor's interface. */
+    /** The tab's UI tick. */
     public void tick() {
         if (!on || leftItsLevel()) {
             return;
@@ -679,7 +641,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         SequencePlayer playback = playback();
         boolean changed = unsent();
         if (changed && sinceSent < RESEND_TICKS) {
-            // in the middle of a drag, or of typing: once it settles
+            // mid-drag or mid-typing: once it settles
             return;
         }
         if (state.isPlaying()) {
@@ -704,7 +666,6 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
     }
 
-    /** The tab is gone: whatever it was showing goes with it. */
     public void detach() {
         setOn(false);
     }

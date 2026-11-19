@@ -99,14 +99,14 @@ public final class GameSelection {
         // what a prefab dragged over the picture would be put on: a colour of its own, the selection's may be there too
         Entity target = editor == null || !editor.isShown() ? null : editor.gameView.dropTarget();
         if (target == null && editor != null && editor.isShown()) {
-            // or what a click in a sequence's picture would cast in a role: the same question, asked of another view
+            // or what a click in a sequence's picture would cast in a role
             target = SequenceScenePanel.castTarget();
         }
         if (target != null) {
             box(event, minecraft.renderBuffers().bufferSource(), target, 0.2f, 0.8f, 1f);
         }
         if (editor != null && editor.isShown()) {
-            // a sequence being edited, in free view: where its slots go over its length, and its keys along the way
+            // a sequence being edited, in free view: its slots' paths and keys
             SequenceScenePanel.drawInLevel(
                     event.getPoseStack(), minecraft.renderBuffers().bufferSource(), cameraAt);
         }
@@ -149,11 +149,7 @@ public final class GameSelection {
         return bodyAt(u, v, entity -> true);
     }
 
-    /**
-     * The body at the picture's {@code (u, v)} that {@code takes} too: any living body or one the Runtime pane lists,
-     * the player themselves and never another — what a prefab can be put on, and what a sequence's role can be cast
-     * with.
-     */
+    /** {@link #wearerAt}, narrowed by {@code takes}: also what a sequence's role can be cast with. */
     @Nullable
     public static Entity bodyAt(double u, double v, Predicate<Entity> takes) {
         Player self = Minecraft.getInstance().player;
@@ -195,7 +191,7 @@ public final class GameSelection {
                 continue;
             }
             if (entity instanceof StudioEntity prop && !prop.hasBox()) {
-                // a prop has no box of its own to meet: where it is drawn, then, which is what is clicked on
+                // a prop has no box of its own: picked by what it draws
                 AABB drawn = RenderBounds.cullingBox(entity);
                 Optional<Vec3> hit = drawn.hasNaN() || drawn.getSize() <= 0.0 ? Optional.empty() : drawn.clip(from, to);
                 if (hit.isPresent() && from.distanceToSqr(hit.get()) < bestProp) {
@@ -211,8 +207,8 @@ public final class GameSelection {
                 nearest = entity;
             }
         }
-        // A body with a box of its own before any prop: all a prop draws is one box round the lot — an effect a room
-        // wide with it — and a body standing anywhere inside that would never be the one clicked.
+        // A boxed body wins over any prop: a prop's drawn box spans all it draws (a room-wide effect too), and a body
+        // inside it could otherwise never be clicked.
         return nearest != null ? nearest : nearestProp;
     }
 

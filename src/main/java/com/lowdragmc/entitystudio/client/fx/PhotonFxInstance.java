@@ -143,9 +143,9 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /**
-     * Emits the FX again from its start with its randomness begun from {@code seed}: the same picture each time it is
-     * asked for with the same seed. For a moment being put back together ({@link #advance}), which is looked at again
-     * and again and should not be a new draw each time; a world's own effects are never seeded.
+     * Restarts the FX with its randomness seeded, so the same seed draws the same picture. For a moment rebuilt with
+     * {@link #advance} again and again, which should not be a new draw each time; a world's own effects are never
+     * seeded.
      */
     public void restartSeeded(long seed) {
         if (executor != null) {
@@ -155,22 +155,18 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /**
-     * Runs this one FX on by {@code ticks} now, without waiting for the game to: how an effect that should already be
-     * some way through its life is put there. Photon's clock only moves forward, so a moment is reached by emitting
-     * again and running up to it — its own timeline does the same for a dragged playhead ({@code SceneView.simulateTo})
-     * for a whole scene at once; this is that for one effect among a world's others, which must not be run on with it.
+     * Runs this one FX on by {@code ticks} now, to put an effect some way through its life. Photon's clock only moves
+     * forward, so a moment is reached by restarting and running up to it; Photon's {@code SceneView.simulateTo} does
+     * this for a whole scene, this does it for one effect without running the world's others along.
      *
-     * <p>Every object of an FX is a particle the engine ticks, and an emitter ticks what it has emitted itself, so
-     * ticking the runtime's objects is the FX's own particles. At the rate the playback is set to: one held still
-     * ({@link #setPlayRate} 0) goes nowhere.
+     * <p>Ticking the runtime's objects covers the whole FX, since an emitter ticks what it emitted. Runs at the play
+     * rate: one held still ({@link #setPlayRate} 0) goes nowhere.
      *
-     * <p>Not what its particles spawn as effects of their own (Photon's sub-emitters): each of those is a runtime of
-     * its own, handed straight to the engine and known to nothing here, so the ones begun on the way are all left new
-     * at the end, at once. Running them on too needs Photon to say what a runtime has spawned (doc 69 §15.4).
+     * <p>Sub-emitters are not run on: each is a runtime of its own handed straight to the engine, so the ones begun on
+     * the way are all left new at the end. Needs Photon to report what a runtime spawned (doc 69 §15.4).
      *
-     * @param before run ahead of each tick with its number from 0, for what has to be written as the FX goes rather
-     *               than once it is there (a particle takes its colour and speed at the tick it is emitted); null for
-     *               nothing
+     * @param before run ahead of each tick with its index from 0, for what must be written as the FX goes (a particle
+     *               takes its colour and speed at the tick it is emitted); null for nothing
      */
     public void advance(int ticks, @Nullable IntConsumer before) {
         FXRuntime runtime = executor == null ? null : executor.getRuntime();
@@ -178,9 +174,8 @@ public final class PhotonFxInstance implements FxHandle {
             return;
         }
         List<IFXObject> objects = new ArrayList<>();
-        // What the FX's own timeline would be heard and told of on the way is not: a sound each clip run over, every
-        // signal of the stretch at once. Photon's seek silences both (SceneView.simulateTo), and a signal run over
-        // while silenced is not fired late.
+        // Silence the FX timeline's sounds and signals on the way, as Photon's seek does (SceneView.simulateTo); a
+        // signal run over while silenced is not fired late.
         runtime.timelinePlayer.setAudioDispatch(false);
         runtime.timelinePlayer.setSignalDispatch(false);
         try {
@@ -188,9 +183,9 @@ public final class PhotonFxInstance implements FxHandle {
                 if (before != null) {
                     before.accept(tick);
                 }
-                // Photon's own seek: the ticks nobody sees skip what is only looked at, the last two run in full
+                // as Photon's seek: unseen ticks skip visual-only work, the last two run in full
                 PhotonParticleManager.setFastSimulation(tick < ticks - 2);
-                // a copy, taken each tick: an object's tick may add to the runtime's own (an FX placed inside this one)
+                // copied each tick: an object's tick may add to the runtime's objects (an FX nested in this one)
                 objects.clear();
                 objects.addAll(runtime.objects.values());
                 for (IFXObject object : objects) {

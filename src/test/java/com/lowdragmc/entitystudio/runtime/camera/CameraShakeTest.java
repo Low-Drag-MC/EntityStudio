@@ -8,9 +8,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
- * A shake is a function of how far into it the view is, and nothing else; and the film a camera is given decides its
- * angle and its bars by plain trigonometry. Both are checked as numbers here; that a client's view really moves by
- * them is {@code es_sequence}'s to say.
+ * A shake as a function of time alone, and a camera's film and lens trigonometry, checked as numbers. That a client's
+ * view really moves by them is {@code es_sequence}'s to say.
  */
 class CameraShakeTest {
 

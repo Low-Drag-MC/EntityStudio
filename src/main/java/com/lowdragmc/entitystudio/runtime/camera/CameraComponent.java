@@ -112,8 +112,7 @@ public class CameraComponent extends ESComponent {
      * 60°.
      *
      * @implNote Unreal's {@code UCineCameraComponent.CurrentFocalLength}. Unreal's angle is across the film and
-     *           Minecraft's is up it, so the height is what is read here and the same lens on the same film frames
-     *           the same picture.
+     *           Minecraft's up it, so the height is read here: the same lens on the same film frames the same picture.
      */
     @Configurable(name = "es.camera.focal_length", tips = "es.camera.focal_length.tip")
     @ConfigNumber(
@@ -185,7 +184,7 @@ public class CameraComponent extends ESComponent {
     @ScriptProperty(keywords = {"focus", "depth of field", "dof"})
     public float focusDistance = 5f;
 
-    /** The angle the lens sees up the picture, in degrees: from the focal length when there is one; 0 for the player's own. */
+    /** Vertical angle in degrees: from the focal length when set, else Field Of View (0 for the player's own). */
     public float lensFov() {
         if (focalLength > 0f && sensorHeight > 0f) {
             return (float) Math.toDegrees(2.0 * Math.atan(sensorHeight / (2.0 * focalLength)));
@@ -193,7 +192,7 @@ public class CameraComponent extends ESComponent {
         return fov;
     }
 
-    /** The shape the picture is held to, width over height; 0 for whatever the window's is. */
+    /** Picture aspect (width over height) when constrained; 0 for the window's own. */
     public float filmAspect() {
         return constrainAspectRatio && sensorHeight > 0f && sensorWidth > 0f ? sensorWidth / sensorHeight : 0f;
     }
@@ -437,9 +436,8 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * The view of the camera on {@code tree}, a prefab standing in the level by itself (a sequence's camera): where
-     * its object is and the way its −Z looks, with nobody's eyes or view under it. False when the tree is gone or
-     * carries no camera.
+     * The view of the camera on {@code tree}, a prefab standing in the level by itself (a sequence's camera): at its
+     * object, looking down its −Z, with no body's eyes under it. False when the tree is gone or has no camera.
      */
     public static boolean standingView(@Nullable PrefabInstance tree, float partialTicks, CameraView dest) {
         if (tree == null || tree.isDestroyed()) {
@@ -463,7 +461,6 @@ public class CameraComponent extends ESComponent {
         return true;
     }
 
-    /** What the lens itself gives a view, wherever it stands: its angle, its film's shape, its focus. */
     private void lens(CameraView dest) {
         dest.fov = lensFov();
         dest.aspect = filmAspect();
@@ -472,13 +469,12 @@ public class CameraComponent extends ESComponent {
         dest.sensorHeight = sensorHeight;
     }
 
-    /** A camera as it is made, on no object: Minecraft's own view of a body, for one that wears no camera. */
+    /** Default camera on no object: vanilla's view, for a body that wears no camera. */
     private static final CameraComponent PLAIN = new CameraComponent();
 
     /**
-     * Where {@code body} would be looked from in {@code perspective}, were it the one looked through: by its camera
-     * for that perspective, by Minecraft's own view with none. Asked of a body that is not being looked through — what
-     * a shot blends to and from — so nothing of the rig is moved along by asking.
+     * Where {@code body} would be looked from in {@code perspective} (by its camera for it, else vanilla's view), for a
+     * body not being looked through, such as what a shot blends to and from. Asking moves nothing of the rig along.
      *
      * @param firstPerson whether the perspective is first person: arms fold away
      * @param reversed    third person from the front

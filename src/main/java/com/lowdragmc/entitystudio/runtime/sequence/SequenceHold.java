@@ -21,39 +21,39 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A body the sequence has: while the sequence moves or animates it, it does not move itself and is not steered. Made
- * on the server for every slot with a transform or an animation track, when the playback begins; everything it took is
+ * Holds a body for the sequence: while the sequence moves or animates it, it does not move itself and is not steered.
+ * Made on the server for every slot with a transform or animation track when the playback begins; everything taken is
  * given back when the playback ends, however it ends.
  *
  * <ul>
- *   <li>a player's body takes no move and no look input ({@code ControllerComponent.clientIgnoreMoveInput}): told to
- *       its own client, which is where its input is read</li>
- *   <li>a body with a brain of ours has it paused ({@code BrainComponent.pauseLogic}) and whatever move it was on
+ *   <li>a player's body ignores move and look input ({@code ControllerComponent.clientIgnoreMoveInput}), told to its
+ *       own client, where its input is read</li>
+ *   <li>a body with one of our brains has it paused ({@code BrainComponent.pauseLogic}) and its current move
  *       stopped</li>
- *   <li>a mob of Minecraft's own has its AI switched off</li>
+ *   <li>a vanilla mob has its AI switched off</li>
  *   <li>a slot the playback {@linkplain SequencePlayback#protect protects} cannot be hurt</li>
  * </ul>
  *
- * <p>Counted by body, not by playback: two sequences that have the same body have it until both are over.
+ * <p>Counted by body, not by playback: two sequences holding the same body hold it until both are over.
  *
- * <p>Nothing here may outlast the playback, and a playback can end without being told — the server stopped, the body's
- * chunk unloaded with it inside, its player gone. So what is taken is taken in ways that are not saved: a blow is
- * refused as it lands rather than by the saved invulnerable flag, and the one thing that is saved, a mob's AI switch,
- * is written beside a mark in the body's own data that puts it right when the body is next seen ({@link #onJoin}).
+ * <p>Nothing here may outlast the playback, and a playback can end unannounced (server stopped, the body's chunk
+ * unloaded, its player gone). So what is taken stays out of saved state: a blow is refused as it lands rather than
+ * through the saved invulnerable flag, and the one saved change, a mob's AI switch, is written beside a mark in the
+ * body's own data that undoes it when the body is next loaded ({@link #onJoin}).
  *
  * @implNote Unreal's {@code FMovieSceneSequencePlaybackSettings} ({@code bDisableMovementInput},
- *     {@code bDisableLookAtInput}) for the player, and what Contextual Animation does to its actors for the length of
- *     a scene (movement mode off, collision between the pair ignored): the first half of that here.
+ *     {@code bDisableLookAtInput}) for the player, and what Contextual Animation does to its actors for a scene
+ *     (movement mode off, collision between the pair ignored), of which only the first is done here.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 final class SequenceHold implements TrackRuntime {
 
     static final String REASON = "sequence";
 
-    /** In a mob's own data while a sequence has its AI off: found again on a body that was saved that way. */
+    /** In a mob's persistent data while a sequence has its AI off, so a body saved that way is put right on load. */
     static final String AI_OFF_MARK = "es:sequence_ai_off";
 
-    /** What is held of one body, by however many playbacks. */
+    /** One body's holds, across however many playbacks. */
     private static final class Held {
         int holds;
         int protects;
@@ -64,8 +64,8 @@ final class SequenceHold implements TrackRuntime {
     }
 
     /**
-     * By identity, not {@code equals}: an entity equals any other of its network id, and a player who respawns is a new
-     * body with the old one's id — which would be found here as protected by a playback that no longer has it.
+     * By identity, not {@code equals}: an entity equals any other with its network id, and a respawned player is a new
+     * body with the old id, which would be found here as protected by a playback that no longer has it.
      */
     private static final Map<Entity, Held> HELD = new MapMaker().weakKeys().makeMap();
 
@@ -85,7 +85,7 @@ final class SequenceHold implements TrackRuntime {
         this.protect = protect;
     }
 
-    /** Whether the sequence moves or animates the slot: only then is its body the sequence's for the while. */
+    /** Only a slot the sequence moves or animates has its body held. */
     static boolean controls(SequenceBinding binding) {
         for (SequenceTrack track : binding.tracks()) {
             if (track instanceof TransformTrack || track instanceof AnimationTrack) {
@@ -95,7 +95,7 @@ final class SequenceHold implements TrackRuntime {
         return false;
     }
 
-    /** What holds the slot's body on a server; null on a client, and for a slot the sequence does not move. */
+    /** Null on a client, and for a slot the sequence neither moves, animates nor protects. */
     @Nullable
     static SequenceHold start(TrackContext context, boolean protect) {
         SequenceBinding binding = context.binding();
@@ -105,7 +105,6 @@ final class SequenceHold implements TrackRuntime {
         return new SequenceHold(context, protect);
     }
 
-    /** Whether a blow to {@code entity} is refused: some playback protects it. */
     static boolean isProtected(Entity entity) {
         synchronized (HELD) {
             Held state = HELD.get(entity);
@@ -117,7 +116,7 @@ final class SequenceHold implements TrackRuntime {
     public void evaluate(float time, float previous, boolean played) {
         if (held != null) {
             if (held.level() != context.player().level()) {
-                // gone to another level (a player through a portal): its own there, and taken again if it comes back
+                // gone to another level (a player through a portal): released, and taken again if it comes back
                 finish();
             }
             return;
@@ -140,7 +139,7 @@ final class SequenceHold implements TrackRuntime {
             }
         }
         if (took) {
-            // a controller's locks are counted by the controller itself: one taken a playback, one given back
+            // the controller counts its own locks, one per playback, so this is outside the per-body count
             ControllerComponent driving = ESEntityRuntime.drivingController(entity);
             if (driving != null) {
                 driving.clientIgnoreMoveInput(true);
@@ -210,7 +209,7 @@ final class SequenceHold implements TrackRuntime {
         }
     }
 
-    /** A blow to a protected body does not land; what is meant to kill whatever stands in its way still does. */
+    /** Damage that bypasses invulnerability (a kill) still lands on a protected body. */
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (isProtected(event.getEntity()) && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
@@ -219,8 +218,8 @@ final class SequenceHold implements TrackRuntime {
     }
 
     /**
-     * A mob saved with its AI off by a sequence that never got to give it back (the server stopped, its chunk
-     * unloaded under the playback) has it back when it is next loaded.
+     * A mob saved with its AI off by a sequence that never gave it back (server stopped, chunk unloaded under the
+     * playback) gets it back when next loaded.
      */
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent event) {
@@ -231,14 +230,14 @@ final class SequenceHold implements TrackRuntime {
         synchronized (HELD) {
             Held state = HELD.get(entity);
             if (state != null && state.aiOff) {
-                // the very body a playback has now: joining again, not loaded again
+                // the body a playback holds right now, rejoining rather than loaded from disk
                 return;
             }
         }
         giveBackAi(entity);
     }
 
-    /** Gone from the server, or to another level: their client has lost every playback it was told of. */
+    /** Logged out or changed level: the client has lost every playback it was told of. */
     @SubscribeEvent
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -253,7 +252,7 @@ final class SequenceHold implements TrackRuntime {
         }
     }
 
-    /** Respawned, perhaps into another level — which is not said as a change of dimension. */
+    /** Respawned, perhaps into another level, which does not fire a change of dimension. */
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {

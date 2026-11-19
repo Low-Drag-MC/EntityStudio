@@ -6,11 +6,11 @@ import com.lowdragmc.photon.client.light.DynamicLight;
 import com.lowdragmc.photon.client.light.PhotonLights;
 
 /**
- * A {@link LightComponent} drawn as one of Photon's dynamic lights: added once, and its fields written every frame the
+ * Draws a {@link LightComponent} as one of Photon's dynamic lights: added once, its fields written every frame the
  * component runs.
  *
- * <p>Photon keeps a light until it is removed, so every light added here is removed by its component going off
- * ({@code LightComponent.onDisable}), which a tree being destroyed is too.
+ * <p>Photon keeps a light until it is removed, so each one is removed when its component is disabled
+ * ({@code LightComponent.onDisable}), which destroying the tree also does.
  */
 public final class PhotonLightBackend implements Lights.Backend {
 
@@ -33,7 +33,7 @@ public final class PhotonLightBackend implements Lights.Backend {
             light.type = component.type == LightComponent.Type.SPOT ? DynamicLight.Type.SPOT : DynamicLight.Type.POINT;
             light.position.set(x, y, z);
             int color = component.color;
-            // the picker's colour is what a screen shows; Photon's is linear light
+            // the picker's colour is sRGB; Photon's is linear
             light.color.set(linear(color >> 16 & 0xFF), linear(color >> 8 & 0xFF), linear(color & 0xFF));
             light.intensity = Math.max(0f, component.intensity);
             light.range = Math.max(0f, component.range);

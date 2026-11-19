@@ -24,15 +24,12 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The row that draws and edits what an effect section does to one property of its effect: the curve box the clip and
- * montage timelines have, graph and tangents and all ({@link CurveRowEditor}), over curves kept on the section.
+ * The curve row for what an effect section does to one property of its effect, in the shared curve box
+ * ({@link CurveRowEditor}); the sequence counterpart of the montage's {@code FxDriveTrackEditor}. Curves are kept over
+ * the section's own 0 to 1, so a section moved or stretched takes them along, and drawn in sequence seconds
+ * ({@link FxDriveChannel}).
  *
- * <p>What a montage's timeline has under a Timed Photon FX notify ({@code FxDriveTrackEditor}), with a section's
- * length where that has the notify's window: the curves are kept over the section's own 0 to 1, so a section moved or
- * stretched takes them with it, and drawn in the sequence's seconds ({@link FxDriveChannel}).
- *
- * <p>No add and no remove on the row: which properties a section animates is chosen in Details, where the effect's
- * objects and properties can be browsed, and a row is there because an entry of that list is.
+ * <p>No add or remove on the row: the animated properties are chosen in Details, where the effect can be browsed.
  */
 public final class SequenceDriveRowEditor extends CurveRowEditor {
 
@@ -46,9 +43,8 @@ public final class SequenceDriveRowEditor extends CurveRowEditor {
     }
 
     /**
-     * As the whole sequence before and after, which is how every other edit of a sequence is remembered: a step that
-     * put keys back into a view would find the view standing for nothing once another step had made the document's
-     * rows again.
+     * Whole-document snapshots, like every other sequence edit: a step that put keys back into a view would find the
+     * view standing for nothing once another step had made the document's rows again.
      */
     @Override
     protected void recordKeyEdit(ClipTimelineContext ctx, String nameKey, Runnable redo, Runnable undo) {
@@ -79,18 +75,14 @@ public final class SequenceDriveRowEditor extends CurveRowEditor {
             curves.add(new CurveRef(
                     channels.get(c),
                     0,
-                    // from the animation as it is now, not the view's own name: aimed at another property as wide, the
-                    // view is the one it was
+                    // from the animation now, not the view's name: re-aimed at another property as wide, the view stays
                     Component.literal(channelLabel(drive, c)),
                     channels.size() <= 1 ? FLOAT_COLOR : AXIS_COLORS[Math.min(c, AXIS_COLORS.length - 1)]));
         }
         return curves;
     }
 
-    /**
-     * The curves of what {@code row} stands for as the timeline edits them, one a channel of the property, read again
-     * from the section if it has changed under them; none when the section or its animation is gone.
-     */
+    /** One view per channel of the property, synced from the section; empty when the section or animation is gone. */
     public static List<FxDriveChannel> channelsOf(SequenceDocument document, SequenceTracks.DriveRow row) {
         FxPropertyDrive drive = driveOf(document, row);
         if (drive == null) {
@@ -100,13 +92,9 @@ public final class SequenceDriveRowEditor extends CurveRowEditor {
         for (int c = 0; c < drive.channelCount(); c++) {
             final int channel = c;
             String label = channelLabel(drive, c);
-            // Kept by the document, not made here: a row is made again with the timeline, and a channel is identity to
-            // whatever edits keys.
-            //
-            // And kept under where the row is and nothing of what it animates, though the row's own key has both.
-            // An animation aimed at another object keeps its curves (FxDriveRows.rebound), and a second view of the
-            // same curves would be told of every edit too and write its own, older keys back over them: whichever of
-            // the two the document came to first won, and the edit was lost half the time.
+            // Kept by the document: rows are made again with the timeline, and key editors hold a channel by identity.
+            // Keyed by the row's place only, not what it animates: an animation re-aimed at another object keeps its
+            // curves (FxDriveRows.rebound), and a second view of them would write its older keys back over each edit.
             FxDriveChannel view = document.curveKeys()
                     .externalChannel(
                             row.place() + ":" + c,
@@ -117,7 +105,7 @@ public final class SequenceDriveRowEditor extends CurveRowEditor {
         return channels;
     }
 
-    /** The keyframed animation {@code row} stands for as it is now; null when it, or its section, is gone. */
+    /** Null when the animation or its section is gone. */
     @Nullable
     private static FxPropertyDrive driveOf(SequenceDocument document, SequenceTracks.DriveRow row) {
         SectionWindow window = new SectionWindow(document, row);
@@ -139,8 +127,8 @@ public final class SequenceDriveRowEditor extends CurveRowEditor {
     }
 
     /**
-     * An effect section as what a curve is measured across, found again by where it is each time it is wanted: an undo
-     * makes every row and point of the document again.
+     * An effect section as a curve's time window, found again by position on every {@link #get}: an undo makes every
+     * row and point of the document again.
      */
     private static final class SectionWindow implements Supplier<FxDriveChannel.Window>, FxDriveChannel.Window {
 
@@ -169,7 +157,7 @@ public final class SequenceDriveRowEditor extends CurveRowEditor {
         @Nullable
         public FxDriveChannel.Window get() {
             point = null;
-            // by its id: the slot object too is made again by an undo
+            // by id: an undo makes the slot object again too
             Slot now = slot == null ? null : document.slot(slot.id);
             List<Row> rows = slot == null ? document.rows() : now == null ? List.of() : now.rows;
             if (index < rows.size() && rows.get(index).type == SequenceRowTypes.FX) {

@@ -25,36 +25,32 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What of an object can be keyed: the numbers and the colours of its components that a script can set
- * ({@code @ScriptProperty}), which are what a property track and a colour track write. Listed by name, so an author
- * picks "Camera, Field Of View" and never types {@code camera} and {@code fieldOfView}.
+ * What of an object can be keyed: the numbers and colours of its components a script can set
+ * ({@code @ScriptProperty}), which property and colour tracks write. Listed by display name, so an author picks
+ * "Camera, Field Of View" and never types {@code camera} and {@code fieldOfView}.
  *
- * <p>A property is known to its track by the kind of its component and its own script name, which is what is kept;
- * what is shown is what the component and the property are called.
+ * <p>A track keeps the component kind and the property's script name; the display names are only shown.
  */
 final class SequenceProperties {
 
     private SequenceProperties() {}
 
     /**
-     * One property that can be keyed.
-     *
-     * @param component the kind of component it is on, as the Add Component menu lists kinds
-     * @param colour    a colour, keyed on a colour track; else a number or a switch, on a property track
+     * @param component the component kind it is on, as the Add Component menu lists kinds
+     * @param colour    keyed on a colour track; else a number or a switch, on a property track
      */
     record Keyable(String component, MemberProperty member, boolean colour) {
 
-        /** The property's name as a script knows it: what its track keeps. */
+        /** The script name: what its track keeps. */
         String property() {
             return member.name();
         }
 
-        /** What it is called. */
         Component name() {
             return MemberDocs.name(member);
         }
 
-        /** What it does, as its component says it; empty when it says nothing. */
+        /** Empty when the component documents nothing. */
         String says() {
             return MemberDocs.summary(MemberDocs.desc(member));
         }
@@ -62,17 +58,20 @@ final class SequenceProperties {
 
     private static final Map<String, List<Keyable>> BY_KIND = new ConcurrentHashMap<>();
 
-    /** Every property of the kind of component {@code kind} that can be keyed; none for a kind nothing registered. */
+    /** Empty for a kind nothing registered. */
     static List<Keyable> of(String kind) {
         return BY_KIND.computeIfAbsent(kind, SequenceProperties::find);
     }
 
     private static List<Keyable> find(String kind) {
+        // a kind is registered by its factory: only an instance tells its class
         ESComponent sample = kind.isEmpty() ? null : ESComponents.create(kind);
         if (sample == null) {
             return List.of();
         }
-        // a class's own after what it inherits, each once: the nearest declaration of a name is the one a track finds
+        // Base classes first, so what is inherited lists before a class's own; each name once, from its base-most
+        // writable declaration. (PropertyTrack.find resolves a name nearest class first: for a name a subclass
+        // declares again the two could differ — no component does.)
         List<Class<?>> chain = new ArrayList<>();
         for (Class<?> each = sample.getClass(); each != null && each != Object.class; each = each.getSuperclass()) {
             chain.add(0, each);
@@ -93,13 +92,13 @@ final class SequenceProperties {
         return List.copyOf(found);
     }
 
-    /** A whole number that is a packed colour: what its pin says it is. */
+    /** An int whose pin says it is a packed colour. */
     private static boolean isColour(MemberProperty member) {
         return (member.type() == int.class || member.type() == Integer.class)
                 && TypeHandles.HDR_COLOR.equals(member.pin().handle());
     }
 
-    /** The property {@code name} of the kind {@code kind}; empty for one that cannot be keyed, or is not there. */
+    /** Matches former names too; empty for one that cannot be keyed, or is not there. */
     static Optional<Keyable> find(String kind, String name) {
         for (Keyable each : of(kind)) {
             if (each.property().equals(name) || each.member().formerNames().contains(name)) {
@@ -109,16 +108,16 @@ final class SequenceProperties {
         return Optional.empty();
     }
 
-    /** What the kind of component {@code kind} is called. */
+    /** The raw id for an unregistered kind. */
     static Component componentName(String kind) {
         ESComponentType type = ESComponents.of(kind);
         return type.isRegistered() ? Component.translatable(type.displayName()) : Component.literal(kind);
     }
 
     /**
-     * The kinds of component of {@code slot}'s body that have something to key, in the order the body has them: a
-     * camera's or a light's own, those of the prefab a body is spawned from or stood in by — and, for a role that
-     * names no prefab, every kind there is, since who fills it is not known until it is played.
+     * The component kinds of {@code slot}'s body that have something to key, in the body's order: a camera's or a
+     * light's own, or its prefab's. For a role that names no prefab, every kind there is, since who fills it is not
+     * known until it is played.
      */
     static List<String> componentsOf(@Nullable Slot slot) {
         ESObject body = slot == null ? null : bodyOf(slot);
@@ -143,7 +142,7 @@ final class SequenceProperties {
         }
     }
 
-    /** The tree {@code slot} stands for as far as the editor can know it; null for a role that names no prefab. */
+    /** As far as the editor can know it; null for a role that names no prefab. */
     @Nullable
     private static ESObject bodyOf(Slot slot) {
         return switch (slot.kind) {

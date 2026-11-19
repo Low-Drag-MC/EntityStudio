@@ -26,11 +26,10 @@ import org.joml.Vector3fc;
  * nodes below — each hands the same playback on — and begun by Play Sequence. The server's alone: a client makes none,
  * and every node given none does nothing.
  *
- * @implNote Unreal's {@code ALevelSequenceActor} as {@code CreateLevelSequencePlayer} hands it back, before
- *     {@code Play}: the thing its bindings are set on ({@code SetBindingByTag}) and its transform origin
- *     ({@code DefaultInstanceData}). A slot's name is what Unreal calls a binding tag. One body a slot, where Unreal's
- *     binding takes several, and nothing of it can be changed once it has begun, where Unreal's is read again at every
- *     evaluation (doc 69 §17.4).
+ * @implNote Unreal's {@code ALevelSequenceActor} from {@code CreateLevelSequencePlayer}, before {@code Play}: where
+ *     the bindings ({@code SetBindingByTag}) and transform origin ({@code DefaultInstanceData}) are set; a slot's name
+ *     is Unreal's binding tag. Unlike Unreal, one body per slot, and nothing can change once begun where Unreal reads
+ *     it again every evaluation (doc 69 §17.4).
  */
 @ScriptClass(category = "es_sequence")
 public final class SequencePlayback {
@@ -139,7 +138,7 @@ public final class SequencePlayback {
                 : Sequences.pair(this, attackerRole, attacker, victimRole, victim);
     }
 
-    /** Who looks through the sequence's cameras. Everyone else near sees it from where they stand. */
+    /** Who looks through the sequence's cameras. */
     public SequencePlayback viewers(ServerPlayer... players) {
         viewers.addAll(List.of(players));
         return this;
@@ -175,7 +174,7 @@ public final class SequencePlayback {
      */
     @ScriptCallable(name = "setSequenceStartRate")
     public SequencePlayback rate(float rate) {
-        // a number that is none (a script's 0 / 0) would be a time that never reaches the end
+        // NaN (a script's 0 / 0) would be a time that never reaches the end
         this.rate = Float.isFinite(rate) ? Math.max(0f, rate) : 1f;
         return this;
     }
@@ -186,8 +185,8 @@ public final class SequencePlayback {
      *
      * @param seconds how far in to begin
      * @return the same playback
-     * @implNote Unreal's {@code StartTime} of its playback settings ("Start Offset"). Not as Unreal's: there a key
-     *     exactly at the start time is still said (doc 69 §17.4).
+     * @implNote Unreal's playback-settings {@code StartTime} ("Start Offset"). Unlike Unreal, a key exactly at the
+     *     start time is not said (doc 69 §17.4).
      */
     @ScriptCallable(name = "setSequenceStartTime")
     public SequencePlayback startAt(float seconds) {
@@ -243,7 +242,6 @@ public final class SequencePlayback {
         return this;
     }
 
-    /** Hears everything its event tracks say. */
     public SequencePlayback onEvent(Consumer<SequenceEvent> listener) {
         everyEvent.add(listener);
         return this;
@@ -256,9 +254,9 @@ public final class SequencePlayback {
     }
 
     /**
-     * Starts it: slots filled, spawns made, its first moment evaluated, and the clients near told.
+     * Fills the slots, makes the spawns, evaluates the first moment and tells the clients near.
      *
-     * @return the playback, or null when there was no such sequence to play
+     * @return null when there was no such sequence to play
      */
     @Nullable
     public SequencePlayer start() {
@@ -266,9 +264,9 @@ public final class SequencePlayback {
     }
 
     /**
-     * Starts it with two listeners that are this start's alone: there from its first moment, as the ones given before
-     * are, and not kept for a later start of the same playback. For whoever waits on one playing of it (a script's
-     * task); taken off the player again with {@link SequencePlayer#stopHearing} and {@link SequencePlayer#stopAwaiting}.
+     * Starts it with two listeners for this start alone: there from its first moment like the others, but not kept for
+     * a later start of the same playback. For whoever waits on one playing (a script task); taken off the player again
+     * with {@link SequencePlayer#stopHearing} and {@link SequencePlayer#stopAwaiting}.
      */
     @Nullable
     SequencePlayer start(Consumer<SequenceEvent> hears, Consumer<Boolean> awaits) {

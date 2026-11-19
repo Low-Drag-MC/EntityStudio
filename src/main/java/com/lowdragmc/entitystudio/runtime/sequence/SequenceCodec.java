@@ -8,15 +8,15 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * NBT codec for {@link Sequence} — the payload of an {@code .es_sequence} asset, and what a server sends a client of a
- * sequence that has no name to be sent by (doc 69).
+ * NBT codec for {@link Sequence}: the payload of an {@code .es_sequence} asset, and what a server sends a client for a
+ * sequence played without a name ({@code Sequences.play(ServerLevel, Sequence)}), which the client could not look up
+ * (doc 69).
  *
- * <p>A track is {@code {type, data}}; one whose type nobody here registered is dropped with a warning, and the rest of
- * the sequence still plays.
+ * <p>A track is {@code {type, data}}; one of an unregistered type is dropped with a warning and the rest still plays.
  */
 public final class SequenceCodec {
 
-    /** The type an asset file of one is written as. */
+    /** The asset type of a sequence file. */
     public static final String TYPE = "es_sequence";
 
     private SequenceCodec() {}

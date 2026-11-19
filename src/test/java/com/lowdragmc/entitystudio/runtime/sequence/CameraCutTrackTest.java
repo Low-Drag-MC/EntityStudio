@@ -15,9 +15,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Which camera a viewer looks through at a moment of a sequence, and how far through a blend: {@code viewAt} is all a
- * client has to go on, so what it says at the seams — the first moment of a blend, the last, a shot that follows
- * another — is what is seen there.
+ * Which camera is looked through, and how far through a blend. {@code viewAt} is all a client has to go on, so what it
+ * says at the seams (a blend's first and last moment, a shot following another) is what is seen there.
  */
 class CameraCutTrackTest {
 
@@ -106,7 +105,7 @@ class CameraCutTrackTest {
         assertNull(in.from());
         assertNull(out.to());
         assertEquals(0.975f, in.weight(), 1e-3f);
-        // how much of the shot is left is one less the weight towards the game's camera
+        // blending out, the shot's share is one less the weight towards the game's camera
         assertEquals(
                 0.983f, 1f - out.weight(), 1e-3f, "the same view either side of where one blend hands to the other");
     }
@@ -131,10 +130,7 @@ class CameraCutTrackTest {
         assertEquals(0f, CameraCutTrack.weightAt(move, 3.1f));
     }
 
-    /**
-     * What is a camera's own — a shake under it — is seen by as much as the view is that camera's: none of it before
-     * its shot or through another camera, its part of a blend, all of it through its shot.
-     */
+    /** What is a camera's own (a shake under it) is seen by as much as the view is that camera's. */
     @Test
     void aCamerasShareOfTheViewIsItsPartOfWhateverIsLookedThrough() {
         CameraCutTrack track = new CameraCutTrack.Builder()

@@ -63,7 +63,7 @@ public abstract class ClipTrackEditor {
         return labelHeader(id, styleClass, label -> label.setValue(text), textColor);
     }
 
-    /** As the other, for a name that is asked for as it is shown: one that says something the row's state decides. */
+    /** As the other, with a name read again each time it is shown, for one the row's state decides. */
     protected static UIElement labelHeader(String id, String styleClass, Supplier<Component> text, int textColor) {
         return labelHeader(id, styleClass, label -> label.bindDataSource(SupplierDataSource.of(text)), textColor);
     }

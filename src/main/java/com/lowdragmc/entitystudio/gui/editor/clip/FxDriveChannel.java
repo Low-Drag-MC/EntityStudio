@@ -37,10 +37,7 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
      */
     private static final float MIN_WINDOW = KeyedDocument.TIME_EPSILON;
 
-    /**
-     * What a channel's curve belongs to and is measured across: a notify's window, or anything else with a length
-     * that animates an FX over it (a sequence's effect section).
-     */
+    /** What a channel's curve is measured across: a notify's window, or a sequence's effect section. */
     public interface Window {
 
         /** Seconds into the document. */
@@ -49,18 +46,16 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
         /** Seconds. */
         float length();
 
-        /** The keyframed animation the channel is one curve of, or null — gone, or a colour now. */
+        /** Null when gone, or now a colour (which has no curves to edit). */
         @Nullable
         FxPropertyDrive drive();
 
-        /** Puts {@code drive} where {@link #drive()} was read from. */
         void write(FxPropertyDrive drive);
     }
 
     /**
-     * Finds the window again each time it is wanted, or null while there is none. Looked up rather than held: an undo
-     * of anything structural rebuilds what a document holds, so a held reference would write into an object the
-     * document no longer contains, with no exception, just edits going nowhere.
+     * Looked up on each use (null while there is none), not held: an undo of anything structural rebuilds what a
+     * document holds, and a held reference would silently write into an object the document no longer contains.
      */
     private final Supplier<Window> window;
 
@@ -74,16 +69,14 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
     private float builtStart;
     private float builtLength = 1f;
 
-    /** What the keys make as last read or written: built again the same, nothing of them has been edited. */
+    /** The curve the keys built when last read or written: building the same again means nothing was edited. */
     @Nullable
     private ClipCurve unedited;
 
-    /** A channel of a notify's property animation. */
     public FxDriveChannel(NotifyDocument document, int notifyId, int driveIndex, int channelIndex, String label) {
         this(new NotifyWindow(document, notifyId, driveIndex), channelIndex, label);
     }
 
-    /** A channel of whatever {@code window} finds. */
     public FxDriveChannel(Supplier<Window> window, int channelIndex, String label) {
         super(Interpolation.LINEAR);
         this.window = window;
@@ -165,9 +158,9 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
         }
         ClipCurve built = write(builtStart, builtLength);
         if (built.equals(unedited)) {
-            // Asked of every channel for every edit anywhere in the document. One whose keys are as they were writes
-            // nothing: written all the same, it would tell the document it changed — and a document that hears that
-            // in the middle of somebody else's edit takes the edit for stale and throws it away (a sequence's rows)
+            // Called on every channel for any edit in the document, so unchanged keys write nothing: a write marks the
+            // document changed, and a document told so mid-way through another edit (a sequence's rows) drops that
+            // edit as stale
             return;
         }
         unedited = built;
@@ -221,9 +214,8 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
     // ------------------------------------------------------------------ the far side
 
     /**
-     * A notify's window, looked up by the notify's id: an undo of anything structural (a notify deleted, replaced, a
-     * whole-document restore) rebuilds the items and their notify objects. By id, a channel whose notify is
-     * momentarily gone writes nowhere and finds it again when a redo brings it back.
+     * A notify's window, looked up by the notify's id: a channel whose notify is momentarily gone (a notify deleted,
+     * replaced, a whole-document restore) writes nowhere and finds it again when a redo brings it back.
      */
     private static final class NotifyWindow implements Supplier<Window>, Window {
 
@@ -264,7 +256,6 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
             return item == null ? 0f : item.duration();
         }
 
-        /** The keyframed animation behind this channel, or null — a colour one has no curves to edit. */
         @Override
         @Nullable
         public FxPropertyDrive drive() {

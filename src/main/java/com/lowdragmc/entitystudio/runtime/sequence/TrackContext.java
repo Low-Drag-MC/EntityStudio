@@ -6,7 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-/** What a track is handed to play with: the playback it is part of, and the binding it belongs to, if any. */
+/** What a track plays with: its playback, and its binding if it has one. */
 public final class TrackContext {
 
     private final SequencePlayer player;
@@ -37,7 +37,7 @@ public final class TrackContext {
         return binding;
     }
 
-    /** Who that slot stands for in this playback; null for a slot nobody filled, or filled on the other side only. */
+    /** Null for a track of the sequence itself, or a slot not filled on this side. */
     @Nullable
     public SequenceTarget target() {
         return binding == null ? null : player.target(binding.id());
@@ -61,12 +61,11 @@ public final class TrackContext {
         return player.isClient() ? FrameTime.partialTicks() : 1f;
     }
 
-    /** On a client: whether the camera of this playback is this player's to look through. */
     public boolean isViewer() {
         return player.isViewer();
     }
 
-    /** Says {@code name} to whoever listens to the playback. */
+    /** To the playback's listeners and to the binding's own scripts. */
     public void fire(String name, CompoundTag payload) {
         player.fire(name, binding, payload);
     }

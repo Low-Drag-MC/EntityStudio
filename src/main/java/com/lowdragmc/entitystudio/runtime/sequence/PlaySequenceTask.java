@@ -30,10 +30,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Each Play Sequence is a playing of its own: the same playback played twice plays twice, side by side.
  *
- * @implNote Unreal has no such node: its Blueprint creates a player, calls {@code Play} and binds the player's
- *     {@code OnFinished} / {@code OnStop} delegates. This is those three as the one async node the rest of our scripts
- *     use for "do it and tell me how it ended" (AI MoveTo, Play Montage). Not as Unreal's: there a playback that plays
- *     out says {@code OnStop} and then {@code OnFinished}, here one or the other (doc 69 §17.4).
+ * @implNote Unreal has no such node: Blueprint creates a player, calls {@code Play} and binds {@code OnFinished} /
+ *     {@code OnStop}. Here that is one async node, like AI MoveTo and Play Montage. Unlike Unreal, a playback that
+ *     plays out says only On Finished, not {@code OnStop} then {@code OnFinished} (doc 69 §17.4).
  */
 @ScriptClass(category = "es_sequence")
 public final class PlaySequenceTask implements ScriptTask {
@@ -66,7 +65,7 @@ public final class PlaySequenceTask implements ScriptTask {
     @ScriptDelegate
     public final MulticastDelegate<SequenceNotice> onEvent = new MulticastDelegate<>();
 
-    /** How much later an end known at once is said, seconds: as AI MoveTo's. */
+    /** Delay before an end known at once is announced, seconds; the same as AI MoveTo's. */
     private static final float SOON = 0.1f;
 
     private final ScriptTaskHost host;
@@ -84,7 +83,7 @@ public final class PlaySequenceTask implements ScriptTask {
 
     private boolean ended;
 
-    /** Inside {@link #activate}: an end heard there is kept for after it. */
+    /** Inside {@link #activate}: an end heard there is deferred until it returns. */
     private boolean starting;
 
     @Nullable
@@ -147,8 +146,8 @@ public final class PlaySequenceTask implements ScriptTask {
             endSoon(false);
             return;
         }
-        // Listening as it begins, so what it says at its very first moment is heard — and as this playing's alone: the
-        // playback is a handle a script may keep and play again, and listeners left on it would hear that playing too.
+        // Listeners go to start() rather than onto the playback: events at the first moment are heard, and a playback
+        // the script keeps and plays again would otherwise reach these listeners too.
         starting = true;
         try {
             player = playback.start(hears, awaits);
@@ -156,8 +155,7 @@ public final class PlaySequenceTask implements ScriptTask {
             starting = false;
         }
         if (ended) {
-            // what plays it went while it was beginning (its first moment said something that ended the owner): the
-            // cancel had no playing to stop yet
+            // the owner ended during start (a first-moment event ended it): cancel had nothing to stop yet
             detach();
             if (stopWhenOwnerEnds && player != null && !player.isFinished()) {
                 player.stop();
@@ -171,7 +169,7 @@ public final class PlaySequenceTask implements ScriptTask {
 
     private void heard(SequenceEvent event) {
         if (player == null) {
-            // said at its first moment, before the start has handed the playing back: steered from here all the same
+            // an event at the first moment arrives before start() has returned the player
             player = event.player();
         }
         if (!ended) {
@@ -188,7 +186,7 @@ public final class PlaySequenceTask implements ScriptTask {
         }
     }
 
-    /** An end known at once, said {@link #SOON} later on the script's timers — at once with none to wait on. */
+    /** Announces an end {@link #SOON} later on the script's timers, or at once when there are none. */
     private void endSoon(boolean completed) {
         PrefabInstance tree = context == null ? null : context.tree();
         if (tree == null) {
@@ -209,7 +207,6 @@ public final class PlaySequenceTask implements ScriptTask {
         host.endTask(this);
     }
 
-    /** Lets go of the playback, and stops it when it was asked to end with its owner. */
     @Override
     public void cancel() {
         boolean was = ended;

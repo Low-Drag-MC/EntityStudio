@@ -8,11 +8,11 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * What a thing was before any playback changed it, for the tracks that put it back when they finish. Kept from the
- * first playback that changes it until the last one is over: playbacks that overlap on one thing each remembering what
- * they found would have the second remember what the first had just written, and leave that behind for good.
+ * first playback that changes it until the last is over: if overlapping playbacks each remembered what they found, the
+ * second would remember what the first had just written and leave that behind for good.
  *
- * <p>Things are told apart by identity, not {@code equals}: an entity equals any other of its network id, which in
- * single player is its own copy on the other side.
+ * <p>Keyed by identity, not {@code equals}: an entity equals any other with its network id, which in single player is
+ * its own copy on the other side.
  *
  * @implNote Unreal's pre-animated state ({@code FPreAnimatedStateStorage}): captured once, restored when the last
  *     thing animating it lets go.

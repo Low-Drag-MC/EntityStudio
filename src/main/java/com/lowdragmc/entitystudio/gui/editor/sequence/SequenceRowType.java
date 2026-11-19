@@ -9,61 +9,51 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * A kind of row in the sequence editor: what a track of one kind looks like taken apart — what is said once for the
- * whole row, what each of its points carries — and how it is put back together. One for each kind of track
- * ({@link SequenceRowTypes}), and one for each kind of channel under a track that has several.
+ * A kind of row in the sequence editor: a track of one kind taken apart into row settings and per-point values, and
+ * put back together. One per kind of track ({@link SequenceRowTypes}), and one per kind of channel under a track that
+ * has several.
  *
- * <p>The fields are described rather than drawn: the Details pane makes a row of its own for each from its
- * {@link FieldKind}, so a kind of track added here needs no interface written for it.
- *
- * <p>Everything an author reads of a kind is said here with it, each by its own key written out: what the kind is
- * called and what it does, what each field is called and what it does. A kind is also told apart at a glance: by its
- * colour, which its row's header and what is on its lane are drawn in, and by the mark before its name
- * ({@code SequenceIcons}).
+ * <p>Fields are described, not drawn: Details builds an editor for each from its {@link FieldKind}, so a new kind of
+ * track needs no UI of its own. Its name, tips and per-field labels are lang keys, each written out as a string literal
+ * where the kind is defined: the lang check only finds literals.
  */
 public abstract class SequenceRowType {
 
-    /** What a field holds, which is how it is edited. */
+    /** What a field holds, which decides how Details edits it. */
     public enum FieldKind {
         NUMBER,
         SWITCH,
         TEXT,
         /** {@code 0xRRGGBB}. */
         COLOR,
-        /** One of the sequence's objects, by its id. */
+        /** One of the sequence's objects, by id. */
         SLOT,
-        /** One of the sequence's objects that can be looked through, by its id. */
+        /** One of the sequence's objects that can be looked through, by id. */
         CAMERA_SLOT,
         /** One of {@link Field#choices}. */
         CHOICE,
-        /** A Photon effect, picked from the ones there are. */
         FX,
-        /** A Photon post-processing effect, picked from the library. */
+        /** A Photon post-processing effect from the library. */
         POST_EFFECT,
-        /** A clip or a montage, picked from the library. */
+        /** A clip or a montage from the library. */
         ANIMATION,
-        /** A sound, picked from the ones the game has. */
         SOUND,
-        /** A kind of component, picked from the ones the row's object has. */
+        /** A component type the row's object has. */
         COMPONENT,
-        /** A number of the component the row's {@code component} names, picked from the ones that can be keyed. */
+        /** A keyable number property of the component named by the row's {@code component} field. */
         NUMBER_PROPERTY,
-        /** A colour of that component, picked the same way. */
+        /** A colour property of that component. */
         COLOR_PROPERTY,
-        /** Three numbers on one row — an offset, a rotation, a scale: a {@code Vector3f}, never changed in place. */
+        /** A {@code Vector3f} (offset, rotation, scale), never changed in place. */
         VECTOR,
-        /**
-         * What a Photon effect's own properties do over a point's length: a list of {@code FxDrive}s, for the effect
-         * the point's {@code fx} field names.
-         */
+        /** A list of {@code FxDrive}s over a point's length, for the effect named by the point's {@code fx} field. */
         FX_DRIVES
     }
 
     /**
-     * @param key     what it is kept under
-     * @param label   the key of what it is called
-     * @param tips    the key of what Details says it does, when it is pointed at
-     * @param initial what a new row or point has
+     * @param label   lang key of the name
+     * @param tips    lang key of the Details hover text
+     * @param initial the value of a new row or point
      * @param choices for a {@link FieldKind#CHOICE}
      */
     public record Field(
@@ -81,10 +71,7 @@ public abstract class SequenceRowType {
             return new Field(key, "", "", kind, initial, min, max, choices);
         }
 
-        /**
-         * The same field under its name and with what it does: both keys written out where the field is, so that
-         * what checks the language files finds them.
-         */
+        /** Both keys must be string literals at the call site, or the lang check does not find them. */
         public Field named(String label, String tips) {
             return new Field(key, label, tips, kind, initial, min, max, choices);
         }
@@ -113,7 +100,7 @@ public abstract class SequenceRowType {
             return of(key, FieldKind.SLOT, "", 0f, 0f, List.of());
         }
 
-        /** One of the sequence's objects that can be looked through: its cameras first, and never a light. */
+        /** Offers cameras first, and never a light. */
         public static Field camera(String key) {
             return of(key, FieldKind.CAMERA_SLOT, "", 0f, 0f, List.of());
         }
@@ -142,12 +129,11 @@ public abstract class SequenceRowType {
             return of(key, FieldKind.COMPONENT, initial, 0f, 0f, List.of());
         }
 
-        /** A property of the component the same row names, by its script name: a number's, or a colour's. */
+        /** A property of the component the same row names, by its script name. */
         public static Field property(String key, String initial, boolean colour) {
             return of(key, colour ? FieldKind.COLOR_PROPERTY : FieldKind.NUMBER_PROPERTY, initial, 0f, 0f, List.of());
         }
 
-        /** Three numbers that all start at {@code initial}. */
         public static Field vector(String key, float initial) {
             return of(key, FieldKind.VECTOR, new Vector3f(initial), 0f, 0f, List.of());
         }
@@ -163,9 +149,8 @@ public abstract class SequenceRowType {
         SLOT,
         /** Among the sequence's own rows. */
         SEQUENCE,
-        /** Either. */
         ANYWHERE,
-        /** Only as a channel of another row: never added by itself. */
+        /** Only as a channel of another row, never added by itself. */
         CHANNEL
     }
 
@@ -176,9 +161,8 @@ public abstract class SequenceRowType {
     private final int tint;
 
     /**
-     * @param nameKey the key of what the kind is called
-     * @param tipsKey the key of what it does, said where the kind is offered and where its row is pointed at
-     * @param tint    the kind's colour, {@code 0xAARRGGBB}
+     * @param tipsKey shown where the kind is offered and when its row is hovered
+     * @param tint    {@code 0xAARRGGBB}; the row header, icon and lane contents are drawn in it
      */
     protected SequenceRowType(String id, String nameKey, String tipsKey, Where where, int tint) {
         this.id = id;
@@ -188,7 +172,7 @@ public abstract class SequenceRowType {
         this.tint = tint;
     }
 
-    /** The kind's colour, {@code 0xAARRGGBB}: its mark's, and what is on its lane. */
+    /** {@code 0xAARRGGBB}. */
     public final int tint() {
         return tint;
     }
@@ -201,19 +185,17 @@ public abstract class SequenceRowType {
         return where;
     }
 
-    /** The key of what the row is called. */
     public final String nameKey() {
         return nameKey;
     }
 
-    /** The key of what a row of this kind does. */
     public final String tipsKey() {
         return tipsKey;
     }
 
     /**
-     * Whether a row of this kind may be added under {@code slot} — or, for null, among the sequence's own rows. By
-     * {@link #where}, unless a kind is some objects' alone (a look-at turns a camera or a body, not the sequence).
+     * Whether a row of this kind may be added under {@code slot}, or among the sequence's own rows for null. By
+     * {@link #where}, unless a kind suits only some objects (a look-at turns a camera or a body, not the sequence).
      */
     public boolean fits(@Nullable Slot slot) {
         return switch (where) {
@@ -225,65 +207,64 @@ public abstract class SequenceRowType {
     }
 
     /**
-     * Whether there is one row of this kind at most where it is put — one a sequence for a kind of the sequence's own
-     * (there is one view to cut), one an object for an object's (it stands in one place, looks at one thing): a second
-     * would only take from the first what the first had set.
+     * At most one row of this kind per place: per sequence for a sequence kind (there is one view to cut), per object
+     * for an object kind (it stands in one place, looks at one thing). A second would only override the first.
      */
     public boolean single() {
         return false;
     }
 
-    /** What is said once for the whole row. */
+    /** Set once for the whole row. */
     public List<Field> settings() {
         return List.of();
     }
 
-    /** What each point carries besides its time. */
+    /** Carried by each point besides its time. */
     public List<Field> values() {
         return List.of();
     }
 
-    /** Whether its points have a length: sections, shots, rather than keys. */
+    /** Whether its points have a length (sections, shots) rather than being keys. */
     public boolean windows() {
         return false;
     }
 
-    /** Whether anything can be put on the row at all: a look-at is all settings. */
+    /** False for a row that is all settings, such as a look-at. */
     public boolean hasPoints() {
         return !values().isEmpty() || windows();
     }
 
-    /** How long a new window is, in seconds. */
+    /** In seconds. */
     public float newDuration() {
         return 1f;
     }
 
     /**
-     * The shortest a window's length may be set to. Zero where a window with no length means something of its own (an
-     * effect begun and left to itself): such a point shows as a key, and is given a length again from Details.
+     * Zero where a window with no length means something of its own (an effect started and left to run): such a point
+     * shows as a key and gets a length back from Details.
      */
     public float minDuration() {
         return 0.05f;
     }
 
-    /** Whether its settings may be changed and it may be removed: not a track nothing here understands. */
+    /** False for a track nothing here understands: its settings cannot change and it cannot be removed. */
     public boolean editable() {
         return true;
     }
 
-    /** What a point is labelled with on the lane; empty for a bare key. */
+    /** Empty for a bare key. */
     public String labelOf(Row row, Point point) {
         return "";
     }
 
-    /** A point's colour on the lane, {@code 0xAARRGGBB}: the kind's own, unless a point says something by its colour. */
+    /** {@code 0xAARRGGBB}: the kind's tint unless the point's colour means something. */
     public int colour(Row row, Point point) {
         return tint;
     }
 
     /**
-     * A new point at {@code time}: with what the one before it has, so that a key added between two holds the row
-     * where it was rather than snapping it to nothing; with each field's initial value on an empty row.
+     * Copies the previous point's values, so a key added between two holds the row where it was instead of snapping to
+     * defaults; on an empty row each field starts at its initial value.
      */
     public Point newPoint(Row row, float time) {
         Point point = new Point(time);
@@ -295,7 +276,7 @@ public abstract class SequenceRowType {
         }
         if (before != null) {
             point.values.putAll(before.values);
-            // but not its tangents: those were set for the key it is, and a new one's are its neighbours' to say
+            // but not hand-set tangents: those belong to that key; a new key's are worked out from its neighbours
             point.values
                     .keySet()
                     .removeIf(key -> key.endsWith(SequenceRowTypes.ARRIVE) || key.endsWith(SequenceRowTypes.LEAVE));
@@ -310,11 +291,11 @@ public abstract class SequenceRowType {
         return point;
     }
 
-    /** The row for {@code track}, or null when the track is not of this kind. */
+    /** Null when the track is not of this kind. */
     @Nullable
     public abstract Row fromTrack(SequenceTrack track);
 
-    /** The track the row stands for; null for a row that stands for none (a channel, or one with nothing in it). */
+    /** Null for a row that stands for no track (a channel, or an empty row). */
     @Nullable
     public abstract SequenceTrack toTrack(Row row, SequenceDocument document);
 }

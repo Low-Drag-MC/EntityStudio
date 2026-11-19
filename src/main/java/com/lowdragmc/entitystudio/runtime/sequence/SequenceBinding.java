@@ -5,9 +5,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A slot of a {@link Sequence}: somebody it moves, animates or looks through, without saying who. Who is decided when
- * it plays — handed in by whoever plays it, or spawned by the playback itself — so one sequence serves every pair of
- * fighters and every place it is played at.
+ * A slot of a {@link Sequence}: somebody it moves, animates or looks through, without saying who. Who is decided at
+ * play time — handed in by the caller or spawned by the playback — so one sequence serves any cast in any place.
  *
  * @param id         what the rest of the sequence names it by (a camera cut's shot); stable across renames
  * @param name       what code and the editor name it by; unique within its sequence
@@ -17,9 +16,8 @@ import java.util.UUID;
  * @param clientOnly for {@link Kind#SPAWN}: spawned by each client that plays the sequence, for itself, with no
  *                   entity under it — a camera, a prop nobody collides with. Never on a server
  * @param keep       for {@link Kind#SPAWN} on a server: left standing when the sequence ends rather than taken away
- * @param tracks     what happens to it
- * @implNote Unreal's object binding. {@link Kind#ROLE} is its replaceable binding resolved by the player's binding
- *     overrides ({@code ALevelSequenceActor::SetBinding}), {@link Kind#SPAWN} its spawnable, {@link Kind#CAMERA} a
+ * @implNote Unreal's object binding: {@link Kind#ROLE} is a replaceable binding resolved by the player's binding
+ *     overrides ({@code ALevelSequenceActor::SetBinding}), {@link Kind#SPAWN} a spawnable, {@link Kind#CAMERA} a
  *     spawnable camera actor.
  */
 public record SequenceBinding(
@@ -31,17 +29,14 @@ public record SequenceBinding(
         /** Spawned for the playback, at its origin, and taken away with it. */
         SPAWN,
         /**
-         * A camera of the sequence's own ({@link SequenceCamera}): made by each client playing it, for itself, and
-         * evaluated on that client's frames. Needs no prefab.
+         * A camera of the sequence's own ({@link SequenceCamera}), made by each playing client for itself and
+         * evaluated on its frames. Needs no prefab.
          */
         CAMERA,
-        /**
-         * A light of the sequence's own: an object with a {@code light} component and nothing else, made by each
-         * client playing it, as its cameras are. Needs no prefab.
-         */
+        /** A light of the sequence's own (a lone {@code light} component), made per client like a camera. */
         LIGHT;
 
-        /** Made in code by each client, for itself: no prefab, no entity. */
+        /** Made in code by each client for itself: no prefab, no entity. */
         public boolean isBuiltIn() {
             return this == CAMERA || this == LIGHT;
         }
@@ -69,14 +64,14 @@ public record SequenceBinding(
         }
     }
 
-    /** Whether each client makes its target for itself, and no server ever has one. */
+    /** Each client makes its target for itself; no server ever has one. */
     public boolean isLocal() {
         return clientOnly;
     }
 
     /**
-     * The id a binding of {@code name} has when nothing gave it another: the same on every side that builds the same
-     * sequence in code, which is what lets a server name a binding to a client that built its own copy.
+     * The id of a binding named {@code name} when nothing gave it another. Deterministic, so a server can name a
+     * binding to a client that built its own copy of the sequence in code.
      */
     public static UUID idOf(String name) {
         return UUID.nameUUIDFromBytes(("es:sequence_binding:" + name).getBytes(StandardCharsets.UTF_8));

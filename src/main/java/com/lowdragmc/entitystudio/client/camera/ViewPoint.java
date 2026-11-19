@@ -95,12 +95,12 @@ public final class ViewPoint {
         return view.fov;
     }
 
-    /** The whole view the rig was placed at: its lens's focus, beside what the accessors here hand out. */
+    /** The whole view, for the lens settings the accessors here leave out. */
     public CameraView view() {
         return view;
     }
 
-    /** The shape the picture is held to, width over height, or 0 for the window's own. */
+    /** Picture aspect (width over height), or 0 for the window's own. */
     public float aspect() {
         return view.aspect;
     }

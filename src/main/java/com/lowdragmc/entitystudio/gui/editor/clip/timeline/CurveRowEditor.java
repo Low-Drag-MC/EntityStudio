@@ -103,16 +103,16 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     /**
-     * The document whose key machinery this row edits through: the open one, for a clip or a montage. A timeline whose
-     * document is no {@link KeyedDocument} (a sequence's) hands over one it keeps beside its own.
+     * The key document this row edits through. A timeline whose document is no {@link KeyedDocument} (a sequence's)
+     * hands over one it keeps beside its own.
      */
     protected KeyedDocument keysOf(ClipTimelineContext ctx) {
         return ClipTimelineContext.curveDocument(ctx);
     }
 
     /**
-     * Remembers a key edit that has already been applied, as one step of History. A timeline that keeps its history
-     * another way (a sequence's, as whole snapshots) turns the two into its own kind of step.
+     * Records an already-applied key edit as one History step. A timeline that keeps history another way (a
+     * sequence's, as whole snapshots) turns it into its own kind of step.
      */
     protected void recordKeyEdit(ClipTimelineContext ctx, String nameKey, Runnable redo, Runnable undo) {
         ctx.pushApplied(nameKey, redo, undo);
@@ -1544,9 +1544,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     /**
-     * Whether a channel of this row goes from key to key one way for all of them, chosen for the channel: so for a
-     * clip's and a montage's. A row whose keys each say how they go on to the next (a sequence's) says no, and offers
-     * the choice a key at a time, in its own {@link #keyConfigurator}.
+     * Whether interpolation is chosen per channel (a clip's, a montage's). False for a row whose keys each carry their
+     * own (a sequence's), which offers it per key in its own {@link #keyConfigurator}.
      */
     protected boolean interpolatesByChannel() {
         return true;

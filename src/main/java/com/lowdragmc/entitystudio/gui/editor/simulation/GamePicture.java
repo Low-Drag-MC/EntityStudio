@@ -12,14 +12,14 @@ import net.minecraft.client.renderer.GameRenderer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The game's frame as an editor view draws it ({@link GameFrame}): for the Game view, and for any other view that shows
- * the level as it is — the sequence editor's preview. There is one frame, the game window's, whoever draws it.
+ * The game window's frame ({@link GameFrame}) drawn in an editor view: the Game view and the sequence editor's preview
+ * share the one frame.
  */
 public final class GamePicture {
 
     private GamePicture() {}
 
-    /** The frame, over whatever rectangle it is drawn into; nothing while there is none. */
+    /** Draws nothing while there is no frame. */
     public static final IGuiTexture FRAME = (graphics, mouseX, mouseY, x, y, width, height, partialTicks) -> {
         int texture = GameFrame.texture();
         if (texture < 0) {

@@ -18,16 +18,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
 /**
- * {@code /es sequence …}: playing a sequence by hand.
- *
- * <ul>
- *   <li>{@code play <sequence> [targets]} — the targets fill its roles in the order the sequence lists them; laid out
- *       from the first target, or from whoever ran the command; watched by the player who ran it</li>
- *   <li>{@code demo [targets] [attackerAnimation] [victimAnimation]} — {@link SequenceDemo}</li>
- *   <li>{@code clip} — {@link SequenceDemo#clip}: a camera move laid over the player's own camera</li>
- *   <li>{@code pause}, {@code resume}, {@code seek <seconds>}, {@code rate <rate>}, {@code stop} — everything playing
- *       in the level</li>
- * </ul>
+ * {@code /es sequence …}: playing a sequence by hand. {@code play <sequence> [targets]} fills the roles with the
+ * targets in the order the sequence lists them and lays it out from the first target (or the sender); {@code demo} and
+ * {@code clip} play {@link SequenceDemo}; {@code pause}, {@code resume}, {@code seek}, {@code rate} and {@code stop}
+ * act on everything playing in the level.
  */
 public final class SequenceCommands {
 
@@ -36,7 +30,7 @@ public final class SequenceCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("sequence")
                 .then(Commands.literal("play")
-                        // a resource location, not a string: a string argument stops at the colon of mymod:finisher
+                        // not a string argument: that stops at the colon of mymod:finisher
                         .then(Commands.argument("sequence", ResourceLocationArgument.id())
                                 .executes(context -> play(context, List.of()))
                                 .then(Commands.argument("targets", EntityArgument.entities())

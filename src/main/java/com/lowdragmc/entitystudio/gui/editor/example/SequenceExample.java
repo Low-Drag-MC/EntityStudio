@@ -34,8 +34,8 @@ import org.joml.Vector2f;
 
 /**
  * A finisher played from a script (doc 69 §17): the worked example for the sequence nodes. A dummy that, hurt by
- * somebody, plays a sequence on the two of them: the one who hurt it in the attacker's slot, itself in the victim's,
- * and the attacker looking through the sequence's camera when it is a player.
+ * somebody, plays a sequence on the two of them: the attacker in the attacker's slot, itself in the victim's, and the
+ * attacker looking through the sequence's camera when it is a player.
  *
  * <pre>
  * Sequence  &lt;name&gt;         {@link SequenceDemo}'s finisher, with no animation on either slot
@@ -46,26 +46,24 @@ import org.joml.Vector2f;
  * Prefab    &lt;name&gt;         two blocks drawn as a body and a head, and the script
  * </pre>
  *
- * <p>No imported model, so it builds in an empty project: the sequence plays no animation, and a rig would be there
- * for nothing. The head is a carved pumpkin for its face: the sequence turns its victim to face the attacker, and a
- * body the same from every side would not show it.
+ * <p>No imported model, so it builds in an empty project (the sequence plays no animation anyway). The head is a
+ * carved pumpkin so its face shows the sequence turning the victim towards the attacker.
  *
- * <p>Spawned alive, not worn and not as a plain studio entity: the script waits to be damaged, and only a living body
- * is.
+ * <p>Spawned as a living entity, not worn and not as a plain studio entity: the script waits to be damaged, and only a
+ * living body is.
  *
  * <p>What the sequence says at the blow ({@link SequenceDemo#KILL}) is heard by nobody here. The dummy outlives its
- * finisher and can be hit again; each hit still takes its health as any hit does.
+ * finisher and can be hit again; each hit still takes health as usual.
  */
 public final class SequenceExample {
 
-    /** How tall the dummy's body is under its head, and how wide its head is: a living studio entity is 0.8 by 1.9. */
+    /** Body height under the head, and head size; a living studio entity is 0.8 by 1.9. */
     static final float BODY_HEIGHT = 1.2f;
 
     static final float HEAD_SIZE = 0.6f;
 
     private SequenceExample() {}
 
-    /** What {@link #install} produced. */
     public record Installed(ResourceLocation prefabRef, String sequenceRef, String scriptRef) {}
 
     /**
@@ -74,9 +72,8 @@ public final class SequenceExample {
      * @param name the prefab's name; the sequence takes it too, and the script is named after it
      */
     public static Installed install(String name) {
-        // The dummy stands in for both in the editor's preview, so the sequence opened there has two bodies to look
-        // at: a role with no prefab is previewed with nobody. Named before it is written — the prefab needs the
-        // script, and the script the sequence.
+        // The dummy stands in for both roles in the editor's preview, which shows nobody for a role with no prefab.
+        // Its id is worked out before it is written: the prefab needs the script, and the script the sequence.
         String path = PrefabLoader.nameFrom(name);
         String standIn = path == null ? "" : PrefabLoader.defaultId(path).toString();
         String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, SequenceDemo.build("", "", standIn, standIn));
@@ -86,15 +83,14 @@ public final class SequenceExample {
     }
 
     /**
-     * The script (see the class comment), playing the sequence {@code sequenceRef} names: one with an
-     * {@link SequenceDemo#ATTACKER} and a {@link SequenceDemo#VICTIM} slot.
+     * The script from the class comment; {@code sequenceRef} must have {@link SequenceDemo#ATTACKER} and
+     * {@link SequenceDemo#VICTIM} slots.
      *
-     * <p>Two things are asked before anything is played. Whether somebody did it: the world's damage (a fall, a
-     * cactus) has no attacker, and Lay Out Sequence Between given none fills no slot, so the sequence would play on
-     * nobody from the level's origin. And whether a sequence has this body already: it is not protected while it
-     * plays, so a second hit lands, and would play a second finisher over the first.
+     * <p>Two checks come first. Somebody did it: world damage (a fall, a cactus) has no attacker, and Lay Out Sequence
+     * Between given none fills no slot, so the sequence would play on nobody from the level's origin. No sequence holds
+     * this body yet: it is not protected while one plays, so a second hit would start a second finisher over the first.
      *
-     * <p>Every node here runs on the server: damage is the server's, and so is a playback.
+     * <p>Every node runs on the server, where damage and playbacks are.
      */
     public static CompoundTag script(String sequenceRef) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -125,7 +121,7 @@ public final class SequenceExample {
         wire(model, damaged, "attacker", between, "attacker");
         wire(model, self, MemberNodes.RESULT, between, "victim");
 
-        // anything but a player is ignored by the node itself: a mob that hurt it plays the finisher with no shots
+        // the node ignores anything but a player: a mob that hurt it gets the finisher with no shots
         NodeModel viewer = addFunction(model, SequencePlayback.class, "addSequenceViewer", new Vector2f(1500, 0));
         wire(model, between, "next", viewer, "trigger");
         wire(model, between, MemberNodes.RESULT, viewer, ScriptTargets.PORT);
@@ -137,10 +133,7 @@ public final class SequenceExample {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /**
-     * The dummy's tree, unwritten: a hay bale for a body and a carved pumpkin for a head, standing on the entity's
-     * feet, and a script running {@code scriptRef} ({@link #script}).
-     */
+    /** The dummy's tree, not yet written: {@link #look} plus a script running {@code scriptRef}. */
     public static ESObject body(String name, String scriptRef) {
         ESObject root = look(name);
         ScriptComponent script = new ScriptComponent();
@@ -150,8 +143,8 @@ public final class SequenceExample {
     }
 
     /**
-     * What the dummy looks like, and nothing it does: a hay bale for a body and a carved pumpkin for a head. Enough
-     * to stand in for a role wherever one has to be looked at.
+     * The dummy's looks only, a hay bale body and a carved pumpkin head standing on the entity's feet: enough to stand
+     * in for a role wherever one has to be seen.
      */
     public static ESObject look(String name) {
         ESObject root = new ESObject(name);

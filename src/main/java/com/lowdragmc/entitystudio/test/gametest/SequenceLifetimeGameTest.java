@@ -22,17 +22,14 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/**
- * What becomes of a playback when the things it plays on come and go under it: a player who leaves its level, who is
- * told of it, and the level itself going.
- */
+/** A playback whose surroundings change: a player leaving its level, who is told of it, and the level unloading. */
 @GameTestHolder(EntityStudio.MODID)
 public final class SequenceLifetimeGameTest {
 
-    /** Its own batch: a mock player in the level is somebody for every other test's mobs to look at. */
+    /** Own batch: a mock player in the level would be a target for every other test's mobs. */
     private static final String BATCH = "sequence_lifetime";
 
-    /** And one more of its own: it ends everything that plays in the level, whoever started it. */
+    /** Own batch: unloading ends every playback in the level, other tests' included. */
     private static final String UNLOAD_BATCH = "sequence_unload";
 
     private static final double NEAR = 1e-3;
@@ -49,10 +46,7 @@ public final class SequenceLifetimeGameTest {
         helper.getLevel().getServer().getPlayerList().remove(player);
     }
 
-    /**
-     * A player a sequence moves who goes to another dimension is the same body in another level, where the sequence's
-     * marks are nowhere: the sequence lets go of them, moves them no more, and does not put them "back" there.
-     */
+    /** The sequence's marks mean nothing in another level: it lets go of the player and does not restore it there. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPlayerGoneToAnotherDimensionIsLeftAloneThere(GameTestHelper helper) {
@@ -97,9 +91,8 @@ public final class SequenceLifetimeGameTest {
     }
 
     /**
-     * Whoever stands by a body a sequence plays on is told of it, wherever the sequence is laid out from — played on a
-     * body with no origin said, that is the level's own zero, near nobody. And one who leaves is told again on coming
-     * back: forgotten as told.
+     * Nearness is judged by the bound bodies, not the origin (with none given, the level's zero, near nobody). A player
+     * who leaves is forgotten, so is told again on return.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -131,8 +124,8 @@ public final class SequenceLifetimeGameTest {
     }
 
     /**
-     * A level going ends everything that plays in it, as stopped: bodies put back and their own again. And whatever a
-     * listener plays on being told so is ended too — it would hold its bodies in a level that is gone.
+     * Unloading a level stops every playback in it, including ones a stop listener starts in response, which would
+     * otherwise hold bodies in a level that is gone.
      */
     @GameTest(template = "empty", batch = UNLOAD_BATCH)
     @PrefixGameTestTemplate(false)
@@ -171,7 +164,6 @@ public final class SequenceLifetimeGameTest {
         helper.succeed();
     }
 
-    /** Plays {@code sequence}, and when told it was stopped plays it again — twice over, then lets it be. */
     private static void playAgainWhenStopped(
             GameTestHelper helper,
             Sequence sequence,

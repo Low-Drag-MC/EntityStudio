@@ -26,28 +26,26 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Animations a binding plays over the sequence, on one slot of its animation blueprint: each section a clip or a
- * montage, started when the sequence reaches it and blended out when the sequence leaves it. The blueprint goes on
- * running underneath and has the body back when a section ends, as it does after any montage.
+ * Animations a binding plays on one slot of its animation blueprint: each section a clip or a montage, started when
+ * the sequence reaches it and blended out when it leaves. The blueprint keeps running underneath and gets the body
+ * back when a section ends.
  *
- * <p>Played as a montage, so everything a montage brings comes with it: its notifies, its root motion, and its
- * replication — a server plays it and its copies follow. The sequence owns the playhead: paused with it, moved with
- * it, and put back where it should be when the two drift apart.
+ * <p>Played as a montage, so notifies, root motion and replication come with it (a server plays it, its copies
+ * follow). The sequence owns the playhead: the montage is paused and moved with it, and put back when they drift apart.
  *
- * @param slot     the slot a clip is played on; a montage plays on its own
- * @param sections what plays when; where two overlap, the later one takes over
- * @implNote Unreal's skeletal animation track, which, on a mesh driven by an animation blueprint, plays each section
- *     as a dynamic montage on the section's slot ({@code MovieSceneSkeletalAnimationSystem}).
+ * @param slot the slot a clip is played on; a montage plays on its own
+ * @implNote Unreal's skeletal animation track, which on a mesh driven by an animation blueprint plays each section as
+ *     a dynamic montage on its slot ({@code MovieSceneSkeletalAnimationSystem}).
  */
 public record AnimationTrack(String slot, List<Section> sections) implements SequenceTrack {
 
     /**
-     * @param animation a clip or a montage, as the library names it
+     * @param animation a clip or a montage
      * @param start     seconds into the sequence
-     * @param duration  seconds it plays for; a clip shorter than this loops
+     * @param duration  seconds; a clip shorter than this loops
      * @param offset    seconds into the animation it starts from
-     * @param rate      how fast it plays against the sequence
-     * @param blendIn   seconds; for a clip — a montage brings its own
+     * @param rate      play rate relative to the sequence
+     * @param blendIn   seconds; clips only, a montage brings its own
      * @param blendOut  seconds; for a clip, and for a montage cut short
      */
     public record Section(
@@ -75,7 +73,6 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             return new Section(animation, start, duration, offset, rate, blendIn, blendOut);
         }
 
-        /** Where its animation should be when the sequence is at {@code time}. */
         float positionAt(float time) {
             return offset + (time - start) * rate;
         }
@@ -97,7 +94,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         return TYPE;
     }
 
-    /** The section playing at {@code time}: the latest that has started and not ended. */
+    /** Where sections overlap, the later one takes over. */
     @Nullable
     public Section sectionAt(float time) {
         Section found = null;
@@ -149,7 +146,6 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         return new AnimationTrack(tag.getString("slot"), sections);
     }
 
-    /** Sections written out in code. */
     public static final class Builder {
 
         private final String slot;
@@ -159,7 +155,6 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             this.slot = slot;
         }
 
-        /** Plays {@code animation} (a clip or a montage) from {@code start} for {@code duration} seconds. */
         public Builder play(String animation, float start, float duration) {
             sections.add(Section.of(animation, start, duration));
             return this;
@@ -177,7 +172,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
 
     private static final class Runtime implements TrackRuntime {
 
-        /** Further than this from where the sequence has it, a playing animation is put back: Unreal's replication uses the same. */
+        /** Seconds of drift before a playing animation is put back; Unreal's replication uses the same. */
         private static final float DRIFT = 0.1f;
 
         private final AnimationTrack track;
@@ -192,7 +187,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         private int instance = -1;
         private boolean paused;
 
-        /** Where the section's animation, gone, was last tried again: once for each place the sequence is sent. */
+        /** Sequence time a gone animation was last restarted at: one retry per place the sequence is sent to. */
         private float retried = Float.NaN;
 
         private Runtime(AnimationTrack track, TrackContext context) {
@@ -226,8 +221,8 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 return;
             }
             if (live == null) {
-                // Played out before its section did, or taken over by another montage. Begun again only where the
-                // sequence is sent (a seek, a playhead dragged back into it): playing on, what ended it stands
+                // Ended before its section did, or taken over by another montage. Restarted only on a jump (a seek,
+                // the playhead dragged back into it); while playing on, whatever ended it stands
                 if (!played && time != retried) {
                     retried = time;
                     begin(section, time, true);
@@ -235,8 +230,8 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 return;
             }
             float wanted = section.positionAt(time);
-            // a montage plays itself between evaluations; only what the sequence did that it could not know of — a
-            // seek, a change of rate — leaves it somewhere else. Not while it loops: its position wraps there
+            // the montage advances on its own between evaluations; only a jump or a rate change leaves it elsewhere.
+            // Not past its length: a looping clip's position wraps there
             if (!played
                     || (Math.abs(live.position() - wanted) > DRIFT
                             && wanted <= live.montage().length())) {
@@ -248,7 +243,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             }
         }
 
-        /** @param again whether the section's animation was begun before and is gone: not begun past its own end */
+        /** @param again restarting an animation that is gone: then not restarted past its own end */
         private void begin(Section section, float time, boolean again) {
             SequenceTarget target = context.target();
             AnimationBlueprintComponent blueprint =
@@ -276,7 +271,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                             ref);
                     return;
                 }
-                // as many times round as the section is long: a clip shorter than its section loops
+                // enough loops to fill the section
                 float loops = Math.max((section.offset + section.duration * section.rate) / clip.duration(), 0.01f);
                 DynamicMontage recipe = new DynamicMontage(ref, track.slot, section.blendIn, section.blendOut, loops);
                 ref = recipe.ref();

@@ -33,28 +33,24 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * The editor's preview played on bodies of the level (doc 69 §18): a role cast with one is previewed on it, and the
- * body is put back where it stood when the preview lets go of it.
+ * The server side of the editor's preview on bodies of the level (doc 69 §18): a role cast with a body is previewed on
+ * it, and the body is put back when the preview lets go.
  *
- * <p>The server's half, asked as the editor's packet asks it. Everything stays within two blocks of the structure's
- * corner — the player faces along z, so the preview is laid out four blocks that way, and the keys bring the bodies
- * back towards the corner from there: further out they would stand in the next test's block, and be discarded when
- * that test succeeds.
+ * <p>Everything stays within two blocks of the structure's corner: the preview is laid out four blocks along the
+ * player's facing (z) and the keys bring bodies back towards the corner. Further out they would stand in the next
+ * test's box and be discarded when that test succeeds.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class SequencePreviewGameTest {
 
-    /** Its own batch: a mock player in the level is somebody for every other test's mobs to look at. */
+    /** Own batch: a mock player in the level would be a target for every other test's mobs. */
     private static final String BATCH = "sequence_preview";
 
     private static final double NEAR = 1e-3;
 
     private SequencePreviewGameTest() {}
 
-    /**
-     * A role with a key that puts its body {@code back} blocks short of where the preview is laid out, turned a
-     * quarter from the way the preview faces.
-     */
+    /** A role keyed {@code back} blocks short of the preview's origin, turned 90 degrees from its facing. */
     private static Sequence.Builder role(Sequence.Builder builder, String name, float back) {
         return builder.role(name, tracks -> tracks.transform(keys -> at(keys, back)));
     }
@@ -64,9 +60,8 @@ public final class SequencePreviewGameTest {
     }
 
     /**
-     * A role cast with a body of the level is previewed on that body: it fills the slot and is moved where the
-     * sequence has it. Shown again — an edit, the same cast — it is the same casting; and with the preview closed the
-     * body is back where it stood before it was ever cast, not where the last showing found it.
+     * Shown again after an edit, the cast holds; closed, the body returns to where it stood before the first showing,
+     * not the last.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -118,10 +113,6 @@ public final class SequencePreviewGameTest {
         helper.succeed();
     }
 
-    /**
-     * Cast no longer — the editor sends the sequence again without it — a body is let go of and put back at once,
-     * with the preview still showing and its slot now nobody's.
-     */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aBodyCastNoLongerIsPutBackWhileThePreviewGoesOn(GameTestHelper helper) {
@@ -151,9 +142,8 @@ public final class SequencePreviewGameTest {
     }
 
     /**
-     * Who may be cast: a body that is not there is not, and its slot plays as if nobody were asked for; a body fills
-     * one role only, the first that asks for it; the player whose preview it is may be cast, and is put back as any
-     * body is; another player may not.
+     * Missing bodies, a body already taken by an earlier role, and other players are not cast; the previewing player
+     * may be, and is put back like any body.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -163,7 +153,7 @@ public final class SequencePreviewGameTest {
         Vec3 stoodPlayer = player.position();
         Pig body = pig(helper, 1, 1);
         Sequence.Builder builder = Sequence.builder().duration(2f);
-        // in the order they are asked: the sequence's own
+        // "first" is by the sequence's role order, not the cast map's
         role(builder, "gone", 1f);
         role(builder, "first", 2f);
         role(builder, "second", 3f);
@@ -204,9 +194,8 @@ public final class SequencePreviewGameTest {
     }
 
     /**
-     * An asking that comes to nothing — here a player who may not preview, as one whose operator's rights were taken
-     * mid-edit; a sequence that cannot be read comes to the same — ends what the player was being shown: the editor
-     * takes the refusal as its preview being over and says no more, so nothing else would let the bodies go.
+     * A refused request (no permission, or an unreadable sequence) ends the current preview: the editor treats a
+     * refusal as the preview being over and sends nothing more, so nothing else would release the bodies.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -217,7 +206,7 @@ public final class SequencePreviewGameTest {
         Sequence sequence = role(Sequence.builder().duration(2f), "body", 2f).build();
         Map<UUID, UUID> cast = Map.of(sequence.binding("body").id(), body.getUUID());
 
-        // shown by the server's own hand: a test's player is no operator, and could not ask for it
+        // shown directly: the mock player is not an operator, so asking would be refused
         SequencePlayer shown = SequencePreviews.show(player, sequence, 0.5f, false, cast);
         assertTrue(helper, "cast and moved", shown != null && body.position().distanceTo(stood) > 0.5);
 
@@ -236,10 +225,7 @@ public final class SequencePreviewGameTest {
         helper.succeed();
     }
 
-    /**
-     * A body is in one preview at a time: cast in one player's, it is refused another's — two would each move it, and
-     * each put it back where the other had it.
-     */
+    /** Two previews on one body would each move it and put it back where the other had it. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aBodyCastInOnePreviewIsRefusedAnother(GameTestHelper helper) {
@@ -277,9 +263,8 @@ public final class SequencePreviewGameTest {
     }
 
     /**
-     * A role that names a prefab is stood in for until it is cast: cast, its stand-in is taken away and the body of
-     * the level fills the slot; cast no longer, a stand-in is there again. And a stand-in is nobody to cast a role
-     * with: it is the preview's own, there for the preview alone.
+     * Casting removes the prefab stand-in and uncasting brings a new one; a stand-in belongs to the preview and cannot
+     * itself be cast.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -335,11 +320,7 @@ public final class SequencePreviewGameTest {
         helper.succeed();
     }
 
-    /**
-     * A preview nobody closed — its player gone from the server, or gone to another dimension — is over all the same:
-     * the body cast in it is put back, and its stand-in is not left standing in the level. Respawned where the preview
-     * is, its player has it still.
-     */
+    /** Covers logging out and changing dimension; a respawn in the preview's own level keeps the preview. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPreviewNobodyClosedEndsWithItsPlayerGoingAndPutsEverythingBack(GameTestHelper helper) {
@@ -388,7 +369,6 @@ public final class SequencePreviewGameTest {
     private static final ResourceLocation STAND_IN =
             ResourceLocation.fromNamespaceAndPath("estest", "preview_stand_in");
 
-    /** At the structure's corner, facing along z: the preview is laid out four blocks that way. */
     private static ServerPlayer player(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(0, 2, 0)));

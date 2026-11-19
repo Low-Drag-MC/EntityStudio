@@ -28,10 +28,9 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The row a slot's tracks hang under, and the one the sequence's own do: its name, a button that adds a track of any
- * kind that may go there, and — picked — what the slot is (its kind, the prefab it is spawned from or previewed with).
- * A role's says too who plays it in this tab's preview, and has the button that begins picking a body of the level for
- * it ({@link SequenceEditorPreview#cast}).
+ * The header row a slot's tracks hang under, and the one for the sequence's own: its name, an add-track button and,
+ * picked, the slot's kind and prefab in Details. A role's also says who plays it in this tab's preview, with the
+ * button that begins casting a body of the level ({@link SequenceEditorPreview#cast}).
  */
 public final class SequenceHeaderEditor extends ClipTrackEditor {
 
@@ -55,14 +54,10 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         return ctx instanceof SequenceTimelineView timeline ? timeline.preview() : null;
     }
 
-    /** The colour a body cast in a role is named in: the one the level boxes it in as it is picked. */
+    /** The colour the level boxes a body in as it is picked. */
     private static final int CAST_COLOR = 0xFF33CCFF;
 
-    /**
-     * A slot's name — what kind it is, is said by the mark before it — and, for a role cast with a body of the level
-     * in this tab's preview, that body's name after it, in yellow when the server showing the preview could not find
-     * it.
-     */
+    /** The slot's name, then for a cast role the body's name, in yellow when the server could not find it. */
     private static Component nameOf(Slot slot, @Nullable SequenceEditorPreview preview) {
         boolean role = preview != null && slot.kind == SequenceBinding.Kind.ROLE;
         Component who = role ? preview.castName(slot) : null;
@@ -73,7 +68,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         return Component.literal(slot.name + "  ").append(who.copy().withStyle(style -> style.withColor(colour)));
     }
 
-    /** What the kind of object {@code kind} is, in a line: said by its mark, and where the kind is chosen. */
+    /** One line on the kind, for its icon's tooltip and the kind selector. */
     static Component kindSays(SequenceBinding.Kind kind) {
         return Component.translatable(
                 switch (kind) {
@@ -84,7 +79,6 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 });
     }
 
-    /** What the kind of object {@code kind} is called. */
     static Component kindName(SequenceBinding.Kind kind) {
         return Component.translatable(
                 switch (kind) {
@@ -95,7 +89,6 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 });
     }
 
-    /** Who a role is previewed with, as Details says it. */
     private static Component castSays(Slot slot, SequenceEditorPreview preview) {
         Component who = preview.castName(slot);
         if (who == null) {
@@ -141,10 +134,9 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     kindSays(slot.kind).copy().withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color)));
         }
         if (slot != null && slot.kind == SequenceBinding.Kind.ROLE && preview != null) {
-            // not an edit of the sequence, so there for one that cannot be written too: who fills the role in this
-            // tab's preview, picked in the picture
+            // casting is not an edit of the sequence, so it is offered on a read-only one too
             Button cast = new Button();
-            // dark, as the letters of the buttons beside it are: the icon as it comes is white, on a light button
+            // dark like the text of the buttons beside it: the icon comes white, on a light button
             cast.noText()
                     .addPreIcon(Icons.CURSOR.copy().setColor(ColorPattern.BLACK.color))
                     .setOnClick(e -> preview.toggleCasting(slot))
@@ -172,7 +164,6 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     });
             add.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.add_track")));
             if (slot != null) {
-                // "put it here": where the author stands in the level, keyed at the playhead
                 Button key = new Button();
                 key.setText("K")
                         .setOnClick(e -> keyFromView(ctx, slot))
@@ -203,10 +194,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         return lane;
     }
 
-    /**
-     * Keys the slot where the author is and looks in the level, at the playhead, as one step of History. Needs the
-     * preview showing: where it is laid out is what the place is measured from.
-     */
+    /** One step of History. Needs the preview showing: its origin is what the place is measured from. */
     public static void keyFromView(ClipTimelineContext ctx, Slot slot) {
         if (!(ctx instanceof SequenceTimelineView timeline)) {
             return;
@@ -216,9 +204,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
     }
 
     /**
-     * The kinds of track that may be added under this header: each kind that fits what the header is, but one there
-     * is to be one of and there is one already; and, for an object, each of its components' properties that can be
-     * keyed and is not yet, by name.
+     * Each track kind that fits the header, but not a single kind already there; for an object, also each keyable
+     * property of its components not keyed yet, by name.
      */
     private static void addMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track) {
         Slot slot = slotOf(track);
@@ -238,7 +225,6 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     () -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.add_track", () -> {
                         SequenceDocument.Row row = SequenceRowTypes.create(type);
                         document.addRow(slot, row);
-                        // a post effect has a channel for each of its numbers from the first
                         SequencePostEffects.sync(row, true);
                     }));
         }
@@ -258,7 +244,6 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         }
     }
 
-    /** The properties of one kind of component that can be keyed, each adding the track that keys it. */
     private static void propertyMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, Slot slot, String kind) {
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
         for (SequenceProperties.Keyable property : SequenceProperties.of(kind)) {
@@ -308,7 +293,6 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         }
     }
 
-    /** A slot picked: its name, what kind it is, and the prefab that goes with the kind. */
     @Override
     @Nullable
     public IConfigurable trackConfigurator(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
@@ -334,7 +318,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         SequenceBinding.Kind to = SequenceBinding.Kind.valueOf(value);
                         if (to != slot.kind) {
                             slot.kind = to;
-                            // made by each client for itself, as the built-in kinds always are
+                            // built-in kinds are always made by each client for itself
                             slot.clientOnly = to.isBuiltIn() || to == SequenceBinding.Kind.SPAWN && slot.clientOnly;
                             slot.keep = to == SequenceBinding.Kind.SPAWN && slot.keep;
                             document.touch();
@@ -361,7 +345,6 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                             .append(": ")
                             .append(kindSays(SequenceBinding.Kind.LIGHT)));
             group.addConfigurator(kind);
-            // picked from the prefabs there are, by searching: an id nobody is going to type from memory
             Configurator prefab = PrefabRefRow.row(
                     "es.sequence.slot.prefab",
                     () -> slot.prefab,
@@ -376,18 +359,16 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             group.addConfigurator(prefab);
             SequenceEditorPreview preview = previewOf(ctx);
             if (preview != null) {
-                // who fills the role in this tab's preview: the tab's, not the sequence's, so no step of History
+                // the tab's, not the sequence's: no step of History
                 Label who = new Label();
                 who.bindDataSource(SupplierDataSource.of(() -> castSays(slot, preview)));
                 who.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
                 who.setOverflowVisible(false);
                 who.layout(l -> l.flex(1).height(14));
-                // said by the name itself, not by a tips mark at the row's end: the mark's width is a name's last
-                // letters
+                // tooltip on the name, not a tips mark at the row's end: the mark would take the name's last letters
                 who.style(style -> style.tooltips(Component.translatable("es.sequence.slot.cast.tip")));
                 Configurator cast = new Configurator("es.sequence.slot.cast").addInlineChild(who);
                 cast.setId("es_sequence_slot_cast");
-                // a row of its own under it, with no name: the two things to do about it
                 ButtonConfigurator pick =
                         new ButtonConfigurator("", "es.sequence.slot.cast.pick", click -> preview.beginCasting(slot));
                 pick.button().setId("es_sequence_slot_cast_pick");
@@ -395,7 +376,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         new ButtonConfigurator("", "es.sequence.slot.cast.clear", click -> preview.uncast(slot));
                 clear.button().setId("es_sequence_slot_cast_clear");
                 group.addConfigurators(cast, pick, clear);
-                // a role's alone, and the kind is changed from this same pane
+                // roles only; checked every tick, as the kind is changed from this same pane
                 Runnable shown = () -> {
                     boolean role = slot.kind == SequenceBinding.Kind.ROLE;
                     cast.setDisplay(role);
@@ -430,9 +411,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     true);
             keep.setTips(Component.translatable("es.sequence.slot.keep.tips"));
             group.addConfigurators(clientOnly, keep);
-            // Each kind shows what is its own to say: a camera and a light name no prefab, and only what is spawned
-            // can be spawned by each client or left behind. Asked again as it is shown — the kind is changed from this
-            // same pane.
+            // cameras and lights name no prefab, and only a spawn can be made per client or left behind; checked every
+            // tick, as above
             Runnable ofKind = () -> {
                 prefab.setDisplay(!slot.kind.isBuiltIn());
                 clientOnly.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);

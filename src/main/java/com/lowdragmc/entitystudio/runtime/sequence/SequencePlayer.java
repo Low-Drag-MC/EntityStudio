@@ -45,10 +45,9 @@ import org.joml.Quaternionf;
  * one place it is steered — a client's copy follows its server.
  *
  * @implNote Unreal's {@code UMovieSceneSequencePlayer} with a replicated {@code ALevelSequenceActor}: the server's time
- *     is sent, never the result, and each machine evaluates every track that is its to evaluate. Of Unreal's ways of
- *     steering one, what a sequence here has: pause, resume, stop where it is ({@code StopAtCurrentTime}), jump
- *     ({@code SetPlaybackPosition} by {@code Jump}) and rate. No looping, no playing backwards, no playing to a mark
- *     (doc 69 §17.4).
+ *     is sent, never the result, and each machine evaluates the tracks that are its own. Steering kept from Unreal:
+ *     pause, resume, stop where it is ({@code StopAtCurrentTime}), jump ({@code SetPlaybackPosition} by {@code Jump})
+ *     and rate; no looping, playing backwards or playing to a mark (doc 69 §17.4).
  */
 @ScriptClass(category = "es_sequence")
 public final class SequencePlayer {
@@ -56,7 +55,6 @@ public final class SequencePlayer {
     public enum Status {
         PLAYING,
         PAUSED,
-        /** Over: played to its end or stopped. Nothing it held is held any more. */
         FINISHED
     }
 
@@ -86,15 +84,15 @@ public final class SequencePlayer {
     private float approach;
     private final java.util.Set<UUID> protect = new java.util.HashSet<>();
 
-    /** In the middle of evaluating its tracks, and where a listener asked to go from inside one; below 0 for nowhere. */
     private boolean evaluating;
 
+    /** Where a listener asked to seek from inside an evaluation; below 0 for nowhere. */
     private float pendingSeek = -1f;
 
     /** Seeks so far: sent with where the playback is, which is how a client tells a seek from being put in step. */
     private int seeks;
 
-    /** Who was told this playback began, so the same players are told what becomes of it wherever they have gone. */
+    /** Who was told this playback began: they hear its every change and its end, wherever they have gone since. */
     private final List<UUID> told = new ArrayList<>();
 
     /** A client's clock: where the server said the sequence was, and this client's tick count when it said so. */
@@ -111,9 +109,7 @@ public final class SequencePlayer {
         this.viewer = viewer;
     }
 
-    // ---- what it is ----
-
-    /** What the two sides name it by: the same number on the server and on every client it was told to. */
+    /** The same number on the server and on every client it was told to. */
     public int id() {
         return id;
     }
@@ -122,7 +118,7 @@ public final class SequencePlayer {
         return sequence;
     }
 
-    /** What the sequence is named in the library, or empty for one played without a name. */
+    /** The sequence's library name, or empty for one played without a name. */
     public String ref() {
         return ref;
     }
@@ -144,10 +140,7 @@ public final class SequencePlayer {
         return viewer;
     }
 
-    /**
-     * Seconds over which a body is brought from where it stood to where its transform track has it, at the start:
-     * 0 puts it there at once.
-     */
+    /** Seconds over which a body is brought from where it stood onto its transform track at the start; 0 = at once. */
     public float approach() {
         return approach;
     }
@@ -161,8 +154,8 @@ public final class SequencePlayer {
     }
 
     /**
-     * Whether the sequence has {@code entity}'s body for the while: it fills a slot the sequence moves or animates.
-     * Such a body does not move itself; on its own player's client it is not predicted either.
+     * Whether {@code entity} fills a slot the sequence moves or animates. Such a body does not move itself, and on its
+     * own player's client is not predicted either.
      */
     public boolean holds(Entity entity) {
         if (status == Status.FINISHED) {
@@ -207,8 +200,6 @@ public final class SequencePlayer {
         return target == null ? null : target.entity();
     }
 
-    // ---- where it is ----
-
     public Status status() {
         return status;
     }
@@ -244,8 +235,8 @@ public final class SequencePlayer {
     }
 
     /**
-     * Whether it is over by having played to its end, rather than stopped on the way: asked by a track as it finishes,
-     * for what is cut short only when the sequence is (a sound still ringing).
+     * Over by playing to its end rather than stopped: asked by a finishing track that cuts something short only on a
+     * stop (a sound still ringing).
      */
     public boolean hasPlayedOut() {
         return playedOut;
@@ -281,8 +272,6 @@ public final class SequencePlayer {
         return rate;
     }
 
-    // ---- steering it: the server's, which its clients follow ----
-
     /** Holds it where it is, and what it plays with it, until it is resumed. */
     @ScriptCallable(name = "pauseSequence", side = ScriptSide.AUTHORITY_ONLY)
     public void pause() {
@@ -311,17 +300,17 @@ public final class SequencePlayer {
      */
     @ScriptCallable(name = "seekSequence", side = ScriptSide.AUTHORITY_ONLY)
     public void seek(float seconds) {
-        // a number that is none (a script's 0 / 0) is nowhere to go
+        // NaN (a script's 0 / 0) is nowhere to go
         if (status != Status.FINISHED && authority() && Float.isFinite(seconds)) {
             float to = Mth.clamp(seconds, 0f, sequence.duration());
             if (evaluating) {
-                // asked for by a listener in the middle of an evaluation: gone to once that one is through, so
-                // every track has been at the same moment
+                // asked by a listener mid-evaluation: deferred until that is through, so every track has been at the
+                // same moment
                 pendingSeek = to;
                 return;
             }
             if (to <= 0f) {
-                // sent back to the top: its first moment is to be played again
+                // back to the top: the first moment is played again
                 evaluated = NOT_YET;
             }
             seeks++;
@@ -338,7 +327,7 @@ public final class SequencePlayer {
      */
     @ScriptCallable(name = "setSequenceRate", side = ScriptSide.AUTHORITY_ONLY)
     public void setRate(@ScriptPin(defaultValue = "1") float rate) {
-        // a number that is none would be a time that never reaches the end
+        // NaN would be a time that never reaches the end
         if (status != Status.FINISHED && authority() && Float.isFinite(rate)) {
             this.rate = Math.max(0f, rate);
             Sequences.changed(this);
@@ -361,15 +350,11 @@ public final class SequencePlayer {
         return !level.isClientSide();
     }
 
-    // ---- listening to it ----
-
-    /** Hears {@code name} said by the sequence's event tracks. */
     public SequencePlayer onEvent(String name, Consumer<SequenceEvent> listener) {
         listeners.computeIfAbsent(name, key -> new ArrayList<>()).add(listener);
         return this;
     }
 
-    /** Hears everything its event tracks say. */
     public SequencePlayer onEvent(Consumer<SequenceEvent> listener) {
         everyEvent.add(listener);
         return this;
@@ -381,16 +366,11 @@ public final class SequencePlayer {
         return this;
     }
 
-    /**
-     * No longer hears the sequence's events: whoever listened and is going before the sequence is (a script's task
-     * cancelled with its owner).
-     */
     public void stopHearing(Consumer<SequenceEvent> listener) {
         everyEvent.remove(listener);
         listeners.values().forEach(named -> named.remove(listener));
     }
 
-    /** No longer told when it is over. */
     public void stopAwaiting(Consumer<Boolean> listener) {
         finished.remove(listener);
     }
@@ -407,8 +387,7 @@ public final class SequencePlayer {
                 hear(listener, event);
             }
         }
-        // and the target's own scripts, as a Custom Script Event of that name, with what the event carries as its
-        // parameters
+        // also to the target's own scripts, as a Custom Script Event of that name with the payload as its parameters
         Entity entity = target == null ? null : target.entity();
         if (entity != null) {
             for (ScriptComponent script : ESEntityRuntime.findAll(entity, ScriptComponent.class, new ArrayList<>())) {
@@ -418,10 +397,9 @@ public final class SequencePlayer {
     }
 
     /**
-     * What a sequence's event carries, as the arguments of the script event it is said as: for each parameter the
-     * script's event declares, the payload's entry of the same name, read as that parameter's kind — a number, a
-     * switch, a text. A parameter the payload has nothing for, or of a kind a payload cannot say (a body, a vector),
-     * keeps its own default.
+     * The payload as the script event's arguments: each parameter the script's event declares takes the payload entry
+     * of the same name, read as that parameter's kind (number, switch, text). A parameter with no entry, or of a kind a
+     * payload cannot carry (a body, a vector), keeps its default.
      *
      * @implNote Unreal's event payload: variables bound to the endpoint's parameters by name.
      */
@@ -454,12 +432,10 @@ public final class SequencePlayer {
         try {
             listener.accept(event);
         } catch (RuntimeException e) {
-            // a listener is the caller's code: what it throws must not leave the sequence half evaluated
+            // the caller's code: a throw must not leave the sequence half evaluated
             EntityStudio.LOGGER.error("[es] a listener of sequence event '{}' threw", event.name(), e);
         }
     }
-
-    // ---- the playback itself ----
 
     void bind(UUID binding, SequenceTarget target) {
         targets.put(binding, target);
@@ -475,7 +451,6 @@ public final class SequencePlayer {
         return viewers;
     }
 
-    /** Whether {@code player}'s client was told this playback began; for a test. */
     public boolean wasToldForTests(UUID player) {
         return told.contains(player);
     }
@@ -492,7 +467,6 @@ public final class SequencePlayer {
      * Fills the slots this side fills for itself, makes what plays each track here, and evaluates where it starts.
      *
      * @param startAt  seconds; above 0 for a client told of a playback already under way
-     * @param paused   whether it starts held
      * @param nowTicks a client's tick count now ({@link #frame}); 0 on a server
      */
     void begin(float startAt, float startRate, boolean paused, double nowTicks) {
@@ -514,8 +488,8 @@ public final class SequencePlayer {
                 }
             }
         }
-        // then the ones that read what those write, after every binding's: a look-at reads where another binding
-        // has just been put, whichever of the two the sequence lists first
+        // late tracks after every binding's others: a look-at reads where another binding has just been put,
+        // whichever of the two the sequence lists first
         for (SequenceBinding binding : sequence.bindings()) {
             TrackContext context = new TrackContext(this, binding);
             for (SequenceTrack track : binding.tracks()) {
@@ -551,7 +525,7 @@ public final class SequencePlayer {
                 continue;
             }
             if (targets.containsKey(binding.id())) {
-                // handed in by whoever plays it, in place of what would be spawned
+                // the caller handed in a body in place of the spawn
                 continue;
             }
             Quaternionf rotation = new Quaternionf(origin.rotation());
@@ -586,7 +560,7 @@ public final class SequencePlayer {
         }
     }
 
-    /** A server's tick: on by a tick's worth while it plays, held where it is while it does not. */
+    /** A server tick: on by a tick while playing; evaluated in place while paused or the level is frozen. */
     void tick(boolean levelRuns) {
         if (status == Status.FINISHED) {
             return;
@@ -610,9 +584,8 @@ public final class SequencePlayer {
     /**
      * A client's frame.
      *
-     * @param nowTicks this client's count of the ticks its level has run, and how far into the next one the frame
-     *                 is: a clock that stops with the game and never steps back, unlike the level's own time, which
-     *                 the server corrects every second
+     * @param nowTicks ticks this client's level has run, plus the partial tick: a clock that stops with the game and
+     *                 never steps back, unlike the level's own time, which the server corrects every second
      */
     void frame(double nowTicks) {
         if (status == Status.FINISHED) {
@@ -626,15 +599,14 @@ public final class SequencePlayer {
         evaluate(now, now >= evaluated);
     }
 
-    /** Further than this from its server, a client's playback is put where the server's is: Unreal's 200 ms. */
+    /** Seconds of drift past which a client's playback is put where the server's is: Unreal's 200 ms. */
     private static final float RESYNC = 0.2f;
 
-    /** How many times it has been sent somewhere by a seek. */
     int seeks() {
         return seeks;
     }
 
-    /** A client joining a playback that has been sought already: where its server's count stands. */
+    /** For a client joining a playback already sought: the server's count. */
     void seeks(int known) {
         this.seeks = known;
     }
@@ -648,8 +620,8 @@ public final class SequencePlayer {
     /**
      * A client told where its server's playback is.
      *
-     * @param serverSeeks the server's count of its seeks: one more than this client knew of is a seek, and the same a
-     *                    regular word or a pause
+     * @param serverSeeks the server's count of its seeks: a different count from this client's means a seek, the same
+     *                    a regular update or a pause
      */
     void sync(float serverTime, float serverRate, boolean paused, int serverSeeks, double nowTicks) {
         if (status == Status.FINISHED) {
@@ -665,8 +637,8 @@ public final class SequencePlayer {
         }
         boolean wasPaused = status == Status.PAUSED;
         if (!seek && wasPaused == paused && !paused && serverRate == rate) {
-            // the server's regular word of where it is: followed only when this client has drifted, so a playback in
-            // step is not jerked about by a packet that took a little longer than the last
+            // a regular update: followed only past RESYNC of drift, so a playback in step is not jerked about by a
+            // packet that took a little longer than the last
             float here = syncedTime + (float) ((nowTicks - syncedTick) / 20.0) * rate;
             if (Math.abs(here - serverTime) <= RESYNC) {
                 return;
@@ -685,15 +657,15 @@ public final class SequencePlayer {
 
     private void evaluate(float to, boolean played) {
         float previous = played ? evaluated : to;
-        // held at the top before anything of it was played (started paused, or frozen): its first moment is still to
-        // come. Once played, a pause there does not bring it back
+        // held at the top before anything was played (started paused or frozen): the first moment is still to come.
+        // Once played, a pause there does not bring it back
         if (played || evaluated != NOT_YET || to > 0f) {
             evaluated = to;
         }
         time = to;
         evaluating = true;
         try {
-            // by index, and looked at again each time round: a listener may stop the playback from inside a track
+            // by index, re-checking each round: a listener may stop the playback from inside a track
             for (int i = 0; i < runtimes.size() && status != Status.FINISHED; i++) {
                 try {
                     runtimes.get(i).evaluate(to, previous, played);
@@ -734,13 +706,13 @@ public final class SequencePlayer {
         }
         status = Status.FINISHED;
         playedOut = completed;
-        // in the reverse of the order they began, as what was written last is put back first
+        // reverse order: what was written last is put back first
         for (int i = runtimes.size() - 1; i >= 0; i--) {
             TrackRuntime runtime = runtimes.get(i);
             undo(runtime::finish);
         }
         runtimes.clear();
-        // each step on its own: one that throws is not to leave the rest undone, nor the clients and listeners untold
+        // each step guarded: one that throws must not leave the rest undone, nor clients and listeners untold
         for (PrefabInstance local : localSpawns) {
             undo(() -> LocalPrefabs.destroy(local));
         }

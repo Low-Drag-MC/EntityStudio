@@ -179,9 +179,8 @@ public abstract class KeyedDocument {
         protected abstract void push();
 
         /**
-         * Takes the far side's keys in, in place of the ones here, as new {@link Key} objects — and says nothing of it
-         * to the document: reading what is there is no edit. For a view kept in another package, which can reach
-         * neither the key list nor a key's constructor.
+         * Replaces the keys with copies of {@code from} without telling the document: reading is no edit. For a channel
+         * in another package, which can reach neither the key list nor {@link Key}'s constructor.
          */
         protected final void load(Interpolation interp, List<KeySnapshot> from) {
             this.interp = interp;

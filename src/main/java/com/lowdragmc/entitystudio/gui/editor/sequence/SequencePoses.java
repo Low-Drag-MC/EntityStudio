@@ -13,19 +13,18 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Where a sequence's slots are over its length, read from the document being edited: what is drawn of them in the
- * level — the path each takes, its keys along it — and what the handle that moves one starts from. In the sequence's
- * own numbers, measured from its origin; whoever draws puts them in the level.
+ * Where a sequence's slots are over its length: what draws their paths and keys in the level, and what the handle that
+ * moves one starts from. In the sequence's own numbers, measured from its origin; whoever draws puts them in the level.
  *
- * <p>Read from the document and not from what is playing: a key dragged is seen where it is dragged to at once, and
- * the playing follows when the sequence is next sent.
+ * <p>Read from the document, not from what is playing, so a dragged key is seen where it is at once; the playing
+ * follows when the sequence is next sent.
  */
 final class SequencePoses {
 
     /**
      * One slot's transform, as the curves it plays.
      *
-     * @param keys the moments its position is keyed at
+     * @param keys the times its position is keyed at
      */
     record Track(
             Slot slot,
@@ -37,7 +36,7 @@ final class SequencePoses {
             @Nullable RichCurve roll,
             List<Float> keys) {
 
-        /** Whether anything says where it stands: one with no position key stands where it is put when played. */
+        /** False with no position key: the slot then stands wherever it is put when played. */
         boolean placed() {
             return x != null && y != null && z != null;
         }
@@ -58,12 +57,12 @@ final class SequencePoses {
             return roll == null ? 0f : roll.eval(time, 0f);
         }
 
-        /** Whether its roll is keyed at all: one that is not is left out of what a turn of it writes. */
+        /** An unkeyed roll is left out of what turning the slot writes. */
         boolean rolled() {
             return roll != null;
         }
 
-        /** The first and the last moment its position is keyed at: between them it moves, outside them it stands. */
+        /** The first and last position keys: it moves between them and stands still outside them. */
         float firstKey() {
             return keys.isEmpty() ? 0f : keys.get(0);
         }
@@ -81,13 +80,13 @@ final class SequencePoses {
         this.document = document;
     }
 
-    /** Every slot with a transform, as the document has them now. */
+    /** Every slot with a transform track. */
     List<Track> all() {
         refresh();
         return List.copyOf(tracks.values());
     }
 
-    /** The transform of {@code slot}; null for a slot nothing has placed or turned. */
+    /** Null for a slot with no transform track. */
     @Nullable
     Track of(Slot slot) {
         refresh();
@@ -129,8 +128,8 @@ final class SequencePoses {
     }
 
     /**
-     * What the number {@code property} of the camera in {@code slot} is keyed at at {@code time} — its field of
-     * view, the roll of its lens: its property track's, or {@code otherwise} with none.
+     * A camera's keyed lens number at {@code time} (field of view, lens roll), or {@code otherwise} with no property
+     * track keying it.
      */
     float lens(Slot slot, String property, float time, float otherwise) {
         for (Row row : slot.rows) {

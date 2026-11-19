@@ -9,10 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * The Details pane: whatever a timeline row pushed — a key, a shot, a track's settings, a slot — or, with nothing
- * picked, what the sequence itself is: how long, and at what frame rate its timeline counts.
- */
+/** The Details pane: whatever a timeline row pushed, or with nothing picked the sequence's length and frame rate. */
 public class SequenceDetailsPanel extends UIElement implements TimelineHost.Details {
 
     private final SequenceEditorState state;

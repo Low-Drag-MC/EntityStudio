@@ -118,9 +118,9 @@ public final class FreeCamera {
     }
 
     /**
-     * Whether the flight is {@code by}'s: on, and {@code by} the last to have asked for it ({@link #enter}). There is
-     * one fly camera for the game window and more than one thing that flies it (the Game view's Edit Mode, a sequence's
-     * free view); whoever gives it up asks this first, so as not to end a flight somebody else has taken over.
+     * Whether the flight is on and {@code by} was the last to {@link #enter} it. Several things fly the one camera (the
+     * Game view's Edit Mode, a sequence's free view): check this before giving it up, so as not to end a flight someone
+     * else has taken over.
      */
     public static boolean isWantedBy(BooleanSupplier by) {
         return eye != null && wanted == by;
@@ -251,8 +251,8 @@ public final class FreeCamera {
     }
 
     /**
-     * Put somewhere and turned some way at once, a framing's glide stopped: for a view that takes over from another
-     * camera exactly where that one is (a sequence's shot, flown on from), not from behind the player. Only while on.
+     * Places and turns the camera at once, cancelling any glide: for taking over exactly where another camera is
+     * (flying on from a sequence's shot). Only while on.
      */
     public static void put(Vec3 position, float toYaw, float toPitch) {
         if (eye == null) {
@@ -452,7 +452,7 @@ public final class FreeCamera {
         }
     }
 
-    /** Nor what is over the player's own eyes — fire, water, the block their head is in: the view is not from there. */
+    /** Nor the overlays on the player's eyes (fire, water, the block their head is in): the view is not from there. */
     @SubscribeEvent
     public static void onRenderScreenEffect(RenderBlockScreenEffectEvent event) {
         if (lookingThrough()) {

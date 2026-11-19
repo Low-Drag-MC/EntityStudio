@@ -239,9 +239,9 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(SpringArmComponent.TYPE, SpringArmComponent::new)
                 .category(ESComponentType.RENDERING)
                 .disallowMultiple());
-        // A point or spot light where its object is: data here, drawn on a client through runtime/light/Lights.
-        // Frame visibility ALWAYS: what a light draws is the level around it, not its owner — skipped while the owner
-        // is not drawn (the local player in first person never is) it would never come on, or be left where it was
+        // A point or spot light at its object, drawn on a client through runtime/light/Lights. Frame visibility ALWAYS:
+        // a light draws the level around it, not its owner; skipped while the owner is not drawn (the local player in
+        // first person) it would never come on, or be left where it was
         shipped(ESComponentType.of(LightComponent.TYPE, LightComponent::new)
                 .category(ESComponentType.RENDERING)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));

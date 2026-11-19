@@ -128,10 +128,7 @@ public abstract class CameraMixin {
         return pose != null && pose.armPlaced();
     }
 
-    /**
-     * The camera is placed: what is laid over it (a shake, a camera move on top of the game's camera) moves and turns
-     * it from there.
-     */
+    /** Once the camera is placed, overlays (a shake, a move on top of the game's camera) move and turn it further. */
     @Inject(method = "setup", at = @At("TAIL"))
     private void entitystudio$overlays(
             BlockGetter level,

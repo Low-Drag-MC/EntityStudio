@@ -16,17 +16,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Keeps a camera focused on another binding, wherever either goes: its Focus Distance is how far in front of the lens
- * that one is, every frame. With an Aperture on the camera, the body it follows stays sharp while what is nearer and further
- * blurs.
+ * Keeps a camera focused on another binding wherever either goes: every frame its Focus Distance is set to how far in
+ * front of the lens that binding is. With an Aperture on the camera, the followed body stays sharp while nearer and
+ * further things blur.
  *
- * <p>For a camera of the sequence's own (one each client has for itself). Played after every other track, so it
- * measures from where they have just put both; the distance the camera had is put back when the sequence ends.
+ * <p>For a camera of the sequence's own (each client has its own). Played after every other track, so it measures
+ * from where they have just put both; the camera's previous distance is put back when the sequence ends.
  *
- * @param target what is kept sharp: another binding
- * @param object the object of it measured to — a name or a path of names; empty for an entity's eyes, a prefab's own
+ * @param target another binding, kept sharp
+ * @param object the object on it measured to, a name or a path of names; empty for an entity's eyes or a prefab's own
  *               place
- * @param offset blocks added to the distance: below 0 to focus in front of it
+ * @param offset blocks added to the distance; below 0 focuses in front of it
  * @implNote Unreal's {@code FCameraTrackingFocusSettings} ({@code ActorToTrack}) on a cine camera, as a track for the
  *     reason {@link LookAtTrack} is one.
  */
@@ -37,7 +37,6 @@ public record FocusTrack(UUID target, String object, float offset) implements Se
                     .playedBy(Runtime::start)
                     .playedLate());
 
-    /** Focused on the binding named {@code target}. */
     public static FocusTrack on(String target) {
         return new FocusTrack(SequenceBinding.idOf(target), "", 0f);
     }
@@ -109,8 +108,8 @@ public record FocusTrack(UUID target, String object, float offset) implements Se
                 focused = camera;
                 before = camera.focusDistance;
             }
-            // how far in front of the lens, along the way it looks: what a lens focuses by, and not how far away —
-            // something off to the side of the picture is nearer the film's plane than it is to the camera
+            // depth along the view axis, not distance: a lens focuses by depth, and something off to the side of the
+            // picture is nearer the film plane than it is to the camera
             Vector3f forward = lens.forward(new Vector3f());
             double depth = (to.x - lens.position.x) * forward.x
                     + (to.y - lens.position.y) * forward.y

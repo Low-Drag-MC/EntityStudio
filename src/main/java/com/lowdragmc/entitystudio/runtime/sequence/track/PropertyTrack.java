@@ -17,17 +17,17 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A number on one of a binding's components, keyed: a camera's field of view, a light's brightness — any property a
- * script can set ({@code @ScriptProperty}) whose value is a number or a switch.
+ * A keyed number on one of a binding's components, e.g. a camera's field of view or a light's brightness: any property
+ * a script can set ({@code @ScriptProperty}) whose value is a number or a switch.
  *
  * <p>Written on every side that has the component: a server's write reaches its copies the way the property always
  * does, and a property that never crosses the wire (a camera's lens) is written by each client for itself.
  *
  * @param component the kind of component, as the Add Component menu lists it; the binding's first of that kind
  * @param property  the property, as a script names it
- * @param curve     its value over the sequence; a switch is on above a half, a whole number is rounded
- * @implNote Unreal's property tracks (float, integer, bool), found by name as its {@code FTrackInstancePropertyBindings}
- *     find theirs, through the generated script tables rather than reflection.
+ * @param curve     a switch is on above 0.5, a whole number is rounded
+ * @implNote Unreal's property tracks (float, integer, bool), bound by name like its
+ *     {@code FTrackInstancePropertyBindings}, but through the generated script tables rather than reflection.
  */
 public record PropertyTrack(String component, String property, RichCurve curve, WhenFinished whenFinished)
         implements SequenceTrack {
@@ -60,7 +60,6 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
                 "KEEP".equals(tag.getString("whenFinished")) ? WhenFinished.KEEP : WhenFinished.RESTORE);
     }
 
-    /** Whether a property of {@code type} can be keyed. */
     public static boolean canKey(Class<?> type) {
         return type == float.class
                 || type == double.class
@@ -72,7 +71,6 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
                 || type == Boolean.class;
     }
 
-    /** Keys written out in code. */
     public static final class Builder {
 
         private final String component;
@@ -91,7 +89,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
             return this;
         }
 
-        /** Eased through its keys rather than going straight from one to the next. */
+        /** Eased through its keys instead of linear. */
         public Builder smooth() {
             this.smooth = true;
             return this;
@@ -110,17 +108,15 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
         }
     }
 
-    /** The number a keyed property has at a moment. */
     @FunctionalInterface
     interface Sampler {
         double at(float time);
     }
 
     /**
-     * What plays a property for the tracks of this package: {@code sampler} gives the number, which is written through
-     * the property's generated setter.
+     * Shared by this package's property-writing tracks; writes through the property's generated setter.
      *
-     * @param whole only a whole-number property will do (a colour packed in one)
+     * @param whole only an int property qualifies (a packed colour)
      */
     @Nullable
     static TrackRuntime runtime(
@@ -144,14 +140,14 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
         private final TrackContext context;
         private final Value value = new Value();
 
-        /** The component being written, and the property found on it: found again when the component is another. */
+        /** With {@link #member}, resolved again when the binding's component changes. */
         @Nullable
         private ESComponent bound;
 
         @Nullable
         private MemberProperty member;
 
-        /** The component whose number this is to put back: the one it was first written on. */
+        /** The component first written, whose value is put back. */
         @Nullable
         private ESComponent capturedOn;
 
@@ -194,7 +190,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
             if (capturedOn == null) {
                 return;
             }
-            // what it was before any playback wrote it, once the last of them is over (SequenceRestores)
+            // the value from before any playback wrote it, once the last of them is over (SequenceRestores)
             Double before = SequenceRestores.release(capturedOn, restoreKey());
             capturedOn = null;
             ESComponent component = resolve();
@@ -232,7 +228,6 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
             return component;
         }
 
-        /** The property on the component's class or the nearest class above it that declares it. */
         @Nullable
         private MemberProperty find(Class<?> owner) {
             for (Class<?> each = owner; each != null && each != Object.class; each = each.getSuperclass()) {
@@ -248,7 +243,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
         }
     }
 
-    /** One number, handed to a generated setter as its argument and taken from a generated getter as its result. */
+    /** One number passed to a generated setter and taken back from a generated getter. */
     private static final class Value implements ScriptCall {
 
         double number;

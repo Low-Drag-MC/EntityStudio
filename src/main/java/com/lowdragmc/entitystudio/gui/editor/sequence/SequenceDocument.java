@@ -18,22 +18,20 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * A sequence being edited (doc 69 §6). A {@link Sequence} is plain data made to be played — immutable lists, curves a
- * track owns outright — and what an editor needs is the other shape: things with an identity that can be picked up,
- * dragged and put down. So an open sequence is taken apart into slots, rows and points, edited as those, and put back
- * together as a {@link Sequence} whenever it is saved, played or remembered for undo ({@link #toSequence}).
+ * A sequence being edited (doc 69 §6). A {@link Sequence} is immutable data made to be played; the editor needs things
+ * with an identity that can be dragged, so an open sequence is taken apart into slots, rows and points and put back
+ * together ({@link #toSequence}) whenever it is saved, played or remembered for undo.
  *
- * <p>One row a track, each of a {@link SequenceRowType kind} that knows how to make it from its track and its track
- * from it; a track with several channels (a transform, a post effect) has a row under it for each. A track of a kind
- * nothing here knows (an add-on's) is carried through untouched as a row that cannot be edited, so that opening a
- * sequence and saving it loses nothing of it.
+ * <p>One row a track, of a {@link SequenceRowType kind} that converts both ways; a track with several channels (a
+ * transform, a post effect) has a child row for each. A track of a kind nothing here knows (an add-on's) is carried
+ * through as a row that cannot be edited, so opening and saving a sequence loses nothing.
  *
- * <p>Every change bumps {@link #version()}, which is what "is there anything to save" and "did that edit do anything"
- * both compare.
+ * <p>Every change bumps {@link #version()}, which both "is there anything to save" and "did that edit do anything"
+ * compare.
  */
 public final class SequenceDocument implements TimelineDocument {
 
-    /** A slot: who something stands for, and its rows. */
+    /** An object of the sequence: who it stands for, and its rows. */
     public static final class Slot {
         public final UUID id;
         public String name;
@@ -57,15 +55,14 @@ public final class SequenceDocument implements TimelineDocument {
     public static final class Row {
         public final SequenceRowType type;
 
-        /** What is said once for the whole row: the component a property is on, the slot a look-at looks at. */
+        /** Said once for the whole row: the component a property is on, the slot a look-at looks at. */
         public final Map<String, Object> settings = new LinkedHashMap<>();
 
         public final List<Point> points = new ArrayList<>();
 
-        /** The channels of a track that has several. */
         public final List<Row> children = new ArrayList<>();
 
-        /** What a channel made by the author is called: a post effect's parameter. */
+        /** Name of a channel the author made (a post effect's parameter). */
         public String label = "";
 
         /** The track itself, for a kind nothing here can take apart: written back as it was read. */
@@ -73,10 +70,10 @@ public final class SequenceDocument implements TimelineDocument {
         public SequenceTrack opaque;
 
         /**
-         * The track the row was made from, and the track the row as it was then makes: while the row still makes that
-         * one, nothing of it has been edited, and the track it was made from is what is written back. A row holds less
-         * than a track can — one shape for all its keys, where a curve has one a key — so a track rebuilt from its
-         * row is not always the track it was; one nobody touched must be.
+         * The track the row was read from, and what the row made right after reading. While the row still makes
+         * {@code unedited}, nobody edited it and {@code source} is written back: a row holds less than a track (one
+         * shape per point for all its numbers, where each curve has its own per key), so a rebuilt track is not always
+         * the one that was read.
          */
         @Nullable
         SequenceTrack source;
@@ -84,11 +81,10 @@ public final class SequenceDocument implements TimelineDocument {
         @Nullable
         SequenceTrack unedited;
 
-        /** The document it is in; set as the document takes it in ({@link SequenceDocument#adopt}). */
+        /** Set by {@link SequenceDocument#adopt}. */
         @Nullable
         public SequenceDocument document;
 
-        /** Puts {@code point} on the row, in time order. */
         public void add(Point point) {
             point.owner = this;
             points.add(point);
@@ -116,7 +112,7 @@ public final class SequenceDocument implements TimelineDocument {
             return Boolean.TRUE.equals(settings.get(key));
         }
 
-        /** The latest moment anything on the row, or under it, reaches. */
+        /** The latest moment reached by anything on the row or its channels. */
         public float end() {
             float end = 0f;
             for (Point point : points) {
@@ -129,7 +125,7 @@ public final class SequenceDocument implements TimelineDocument {
         }
     }
 
-    /** A key, or a stretch of time with a length: what is picked up and dragged. */
+    /** A key, or a section with a length. */
     public static final class Point {
         public float time;
 
@@ -138,7 +134,7 @@ public final class SequenceDocument implements TimelineDocument {
 
         public final Map<String, Object> values = new LinkedHashMap<>();
 
-        /** The row it is on; set as the document takes the row in ({@link SequenceDocument#adopt}). */
+        /** Set by {@link SequenceDocument#adopt}. */
         @Nullable
         public Row owner;
 
@@ -158,7 +154,7 @@ public final class SequenceDocument implements TimelineDocument {
             return Boolean.TRUE.equals(values.get(key));
         }
 
-        /** A copy: what is kept is replaced when it changes, never changed in place. */
+        /** A copy: stored vectors are replaced when they change, never changed in place. */
         public Vector3f vector(String key) {
             return values.get(key) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
         }
@@ -180,13 +176,13 @@ public final class SequenceDocument implements TimelineDocument {
     private final List<Row> rows = new ArrayList<>();
 
     /**
-     * The key machinery a sequence's curves are edited through: the curve rows the clip and montage timelines share
-     * work on a {@link KeyedDocument}, which a sequence is not. It holds no curves of its own — only the views onto
-     * what an effect section animates ({@code SequenceDriveRowEditor}) and onto the rows of keys
-     * ({@link SequenceRowChannel}), kept across the timeline's rebuilds.
+     * The curve rows shared with the clip and montage timelines work on a {@link KeyedDocument}, which a sequence is
+     * not. This one holds no curves of its own, only the views onto what an effect section animates
+     * ({@code SequenceDriveRowEditor}) and onto rows of keys ({@link SequenceRowChannel}); they live here so they
+     * survive the timeline's rebuilds.
      *
-     * <p>A row of keys is drawn as it is played, not as a channel of one way from key to key would have it: each of a
-     * sequence's keys says how it goes on to the next.
+     * <p>A row of keys is sampled as it plays, not with one interpolation for the whole channel: each sequence key
+     * says how it goes on to the next.
      */
     private final KeyedDocument curveKeys = new KeyedDocument() {
         @Override
@@ -196,7 +192,7 @@ public final class SequenceDocument implements TimelineDocument {
                     : super.sampleComponent(channel, component, time);
         }
 
-        /** A copy of a row's keys remembers which point each was, and is put back onto them. */
+        /** A copy of a row's keys remembers which point each was, so a restore puts it back onto them. */
         @Override
         public List<KeySnapshot> snapshotKeys(KeyChannel channel) {
             List<KeySnapshot> keys = super.snapshotKeys(channel);
@@ -246,7 +242,7 @@ public final class SequenceDocument implements TimelineDocument {
             rows.add(SequenceRowTypes.rowOf(track));
         }
         allRows().forEach(this::adopt);
-        // once every row knows its document: what a row makes may depend on it
+        // only after adopt: what a row makes may depend on its document
         int next = 0;
         List<Row> all = allRows();
         for (SequenceBinding binding : sequence.bindings()) {
@@ -266,7 +262,6 @@ public final class SequenceDocument implements TimelineDocument {
         }
     }
 
-    /** Tells a row, its channels and their points whose they are. */
     private void adopt(Row row) {
         row.document = this;
         for (Point point : row.points) {
@@ -275,7 +270,7 @@ public final class SequenceDocument implements TimelineDocument {
         row.children.forEach(this::adopt);
     }
 
-    /** The sequence as it stands: what is saved, what is played, what an undo goes back to. */
+    /** What is saved, played, and remembered for undo. */
     public Sequence toSequence() {
         List<SequenceBinding> bindings = new ArrayList<>();
         for (Slot slot : slots) {
@@ -290,7 +285,7 @@ public final class SequenceDocument implements TimelineDocument {
         for (Row row : from) {
             SequenceTrack track = row.opaque != null ? row.opaque : row.type.toTrack(row, this);
             if (track != null && row.source != null && track.equals(row.unedited)) {
-                // nothing of it was edited: the track it was made from, with everything a row cannot hold
+                // unedited: the source keeps what a row cannot hold
                 track = row.source;
             }
             if (track != null) {
@@ -304,7 +299,10 @@ public final class SequenceDocument implements TimelineDocument {
         return SequenceCodec.write(toSequence());
     }
 
-    /** Back to {@code snapshot}: every slot, row and point is made again, and none of the old ones is in it. */
+    /**
+     * Makes every slot, row and point anew; none of the old objects is in the document afterwards, so whoever held one
+     * must find it again by id, kind or position.
+     */
     public void restore(CompoundTag snapshot) {
         load(SequenceCodec.read(snapshot));
         version++;
@@ -340,7 +338,7 @@ public final class SequenceDocument implements TimelineDocument {
         return version;
     }
 
-    /** Something of the document was changed in place. */
+    /** Bumps the version after a change made in place. */
     public void touch() {
         version++;
     }
@@ -373,7 +371,7 @@ public final class SequenceDocument implements TimelineDocument {
         return null;
     }
 
-    /** A slot of {@code kind} under a name no other has, starting from {@code wanted}. */
+    /** Under a name no other slot has, starting from {@code wanted}. */
     public Slot addSlot(SequenceBinding.Kind kind, String wanted) {
         Set<String> taken = new HashSet<>();
         for (Slot slot : slots) {
@@ -383,7 +381,7 @@ public final class SequenceDocument implements TimelineDocument {
         for (int n = 2; taken.contains(name); n++) {
             name = wanted + " " + n;
         }
-        // not the id a name implies: a slot renamed keeps its id, and another may take the old name
+        // random, not derived from the name: a renamed slot keeps its id, and another may take the old name
         Slot slot = new Slot(UUID.randomUUID(), name, kind, "", kind.isBuiltIn(), false);
         slots.add(slot);
         version++;
@@ -396,7 +394,7 @@ public final class SequenceDocument implements TimelineDocument {
         }
     }
 
-    /** Renames a slot, to a name no other has; nothing for one that is taken or empty. */
+    /** False, changing nothing, for an empty name or one another slot has. */
     public boolean renameSlot(Slot slot, String name) {
         String wanted = name == null ? "" : name.trim();
         if (wanted.isEmpty() || wanted.equals(slot.name) || slot(wanted) != null) {
@@ -408,19 +406,15 @@ public final class SequenceDocument implements TimelineDocument {
     }
 
     /**
-     * Keys where a slot stands and which way it faces at {@code time}: on its transform track, which it is given
-     * when it has none; over the key already at that moment, when there is one. What "put it here" writes — the
-     * numbers are the sequence's own, measured from its origin.
+     * Keys position and facing on the slot's transform track (made when missing), over any key already at
+     * {@code time}. Numbers are in the sequence's space, measured from its origin.
      */
     public void keyTransform(Slot slot, float time, float x, float y, float z, float yaw, float pitch) {
         keyPosition(slot, time, x, y, z);
         keyFacing(slot, time, yaw, pitch);
     }
 
-    /**
-     * Keys where a slot stands at {@code time} and nothing of which way it faces: what a move of it in the level
-     * writes ({@link #keyTransform}, for the rest).
-     */
+    /** Keys position only: what moving the slot in the level writes. */
     public void keyPosition(Slot slot, float time, float x, float y, float z) {
         Point at = keyAt(transformOf(slot).children.get(0), time);
         at.values.put("x", x);
@@ -429,7 +423,7 @@ public final class SequenceDocument implements TimelineDocument {
         version++;
     }
 
-    /** Keys which way a slot faces at {@code time} and nothing of where it stands: what a turn of it writes. */
+    /** Keys facing only: what turning the slot writes. */
     public void keyFacing(Slot slot, float time, float yaw, float pitch) {
         Point facing = keyAt(transformOf(slot).children.get(1), time);
         facing.values.put("yaw", yaw);
@@ -437,17 +431,14 @@ public final class SequenceDocument implements TimelineDocument {
         version++;
     }
 
-    /**
-     * Keys how far a slot is tilted about the way it faces at {@code time}, in degrees, and nothing else of it: the
-     * third part of a turn of something that can be turned any way (a camera, a light).
-     */
+    /** Keys roll only, in degrees: for things that turn any way (a camera, a light). */
     public void keyRoll(Slot slot, float time, float roll) {
         Point at = keyAt(transformOf(slot).children.get(2), time);
         at.values.put("value", roll);
         version++;
     }
 
-    /** A slot's transform track, which it is given, first of its tracks, when it has none. */
+    /** Made as the slot's first track when it has none. */
     private Row transformOf(Slot slot) {
         Row transform = transform(slot);
         if (transform == null) {
@@ -458,7 +449,7 @@ public final class SequenceDocument implements TimelineDocument {
         return transform;
     }
 
-    /** A slot's transform track; null for a slot nothing has placed. */
+    /** Null for a slot with no transform track. */
     @Nullable
     public static Row transform(Slot slot) {
         Row transform = null;
@@ -470,10 +461,7 @@ public final class SequenceDocument implements TimelineDocument {
         return transform;
     }
 
-    /**
-     * The key of {@code row} at {@code time}, made when there is none within a thousandth of a second — as a key
-     * added on the lane is, going on to the next as the key before it does.
-     */
+    /** The key within 1 ms of {@code time}, else a new one made as a key added on the lane is. */
     private static Point keyAt(Row row, float time) {
         for (Point point : row.points) {
             if (Math.abs(point.time - time) < 1e-3f) {
@@ -485,7 +473,7 @@ public final class SequenceDocument implements TimelineDocument {
         return point;
     }
 
-    /** The rows a row is one of: its slot's, or the sequence's own. Null for a channel, which is its track's. */
+    /** The list a track row is in: its slot's, or the sequence's own. Null for a channel. */
     @Nullable
     public List<Row> siblingsOf(Row row) {
         if (rows.contains(row)) {
@@ -499,7 +487,7 @@ public final class SequenceDocument implements TimelineDocument {
         return null;
     }
 
-    /** The slot a row is under, as a track of it or as a channel of one; null for a row of the sequence's own. */
+    /** For a track or a channel of one; null for a row of the sequence's own. */
     @Nullable
     public Slot slotOf(Row row) {
         for (Slot slot : slots) {
@@ -512,7 +500,7 @@ public final class SequenceDocument implements TimelineDocument {
         return null;
     }
 
-    /** The track a channel is under; null for a row that is a track itself, or is in the document no longer. */
+    /** Null for a row that is a track itself, or is no longer in the document. */
     @Nullable
     public Row trackOf(Row channel) {
         for (Row track : allRows()) {
@@ -523,7 +511,6 @@ public final class SequenceDocument implements TimelineDocument {
         return null;
     }
 
-    /** Whether the sequence has a row of {@code type} among its own or under any slot. */
     public boolean has(SequenceRowType type) {
         for (Row row : allRows()) {
             if (row.type == type) {
@@ -539,7 +526,6 @@ public final class SequenceDocument implements TimelineDocument {
         version++;
     }
 
-    /** A channel added under a track: a post effect's parameter. */
     public void addChannel(Row track, Row channel) {
         track.children.add(channel);
         adopt(channel);
@@ -561,7 +547,7 @@ public final class SequenceDocument implements TimelineDocument {
         }
     }
 
-    /** Every track's row, the sequence's own first; channels not included. */
+    /** Every track row, the sequence's own first ({@code load} relies on the order); no channels. */
     public List<Row> allRows() {
         List<Row> all = new ArrayList<>(rows);
         for (Slot slot : slots) {
@@ -570,7 +556,7 @@ public final class SequenceDocument implements TimelineDocument {
         return all;
     }
 
-    /** The latest moment anything is keyed at: what the timeline scrolls to, whatever the length is set to. */
+    /** The latest moment anything is keyed at; the timeline scrolls this far whatever the length is set to. */
     public float contentEnd() {
         float end = 0f;
         for (Row row : allRows()) {

@@ -38,13 +38,10 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The sequence editor's window (doc 69 §6): a toolbar over a picture of the level and the timeline, with Details on
- * the right. The slots and their tracks are the timeline's rows; a key, a shot or a track picked there is edited in
- * Details. The preview is the game ({@link SequenceEditorPreview}), switched on from the toolbar, and the picture is
- * the game's own frame ({@link SequenceScenePanel}).
+ * The sequence editor's window (doc 69 §6): a toolbar over the level picture ({@link SequenceScenePanel}) and the
+ * timeline, with Details on the right. The preview is the game itself ({@link SequenceEditorPreview}).
  *
- * <p>The same frame as the montage editor's, with the same undo bracket, because an author moving between the two
- * should find nothing moved.
+ * <p>Same layout and undo bracket as the montage editor, so an author moving between the two finds nothing moved.
  */
 public class SequenceEditorView extends View implements TimelineHost {
 
@@ -52,7 +49,7 @@ public class SequenceEditorView extends View implements TimelineHost {
 
     private final SequenceEditorState state;
 
-    /** @return true when the sequence reached disk — a failed save must not clear the dirty flag. */
+    /** True when the sequence reached disk: a failed save must not clear the dirty flag. */
     private final Predicate<SequenceDocument> onSave;
 
     private final SequenceEditorPreview preview;
@@ -70,8 +67,7 @@ public class SequenceEditorView extends View implements TimelineHost {
         super(VIEW_NAME, Icons.FILE);
         this.state = state;
         this.onSave = onSave;
-        // a post effect is shown with a channel for each of its numbers, keyed or not: not an edit, and nothing of an
-        // unkeyed one is saved
+        // before savedVersion: the unkeyed post-effect channels this adds are not an edit
         SequencePostEffects.syncAll(state.document);
         this.savedVersion = state.document.version();
         this.preview = new SequenceEditorPreview(state);
@@ -93,7 +89,7 @@ public class SequenceEditorView extends View implements TimelineHost {
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow centreColumn = columns.getFirst().setImmortal(true);
         SplittableWindow detailsWindow = columns.getSecond().setImmortal(true);
-        // the picture over the timeline, as a montage's preview is over its own: half each, a sequence has many rows
+        // picture over timeline as in the montage editor; half each, since a sequence has many rows
         var centreRows = centreColumn
                 .splitStyle(style -> style.percentage(50).minPercentage(15).maxPercentage(85))
                 .splitNew(YogaEdge.TOP);
@@ -109,28 +105,28 @@ public class SequenceEditorView extends View implements TimelineHost {
             }
         });
         addEventListener(UIEvents.TICK, e -> preview.tick());
-        // Esc gives up picking a body for a role. Heard here and not in the picture: the picking is begun from the
-        // timeline or from Details, and whichever of the tab's panes has the keys, its keys come up through this
+        // Esc cancels casting. Heard here, not in the picture: casting is begun from the timeline or Details, and the
+        // keys of whichever pane has focus come up through this view
         addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ESCAPE && preview.casting() != null) {
                 preview.stopCasting();
                 e.stopPropagation();
             }
         });
-        // however the tab goes — its own close button, or the whole editor closing over it — what it was showing in
-        // the level goes with it: a preview left running holds the player's view
+        // however the tab goes (its close button, or the whole editor closing): a preview left running holds the
+        // player's view
         addEventListener(UIEvents.REMOVED, e -> preview.detach());
-        // So the editor's transport shortcuts can tell this tab is the one being worked in.
+        // so the editor's transport shortcuts can tell this tab is the one being worked in
         DocumentFocus.claimFor(this);
         setDynamicName(this::tabName);
     }
 
-    /** The tools the picture's handles take until the tab is in an editor with a Scene: move, along the world's axes. */
+    /** Used until the tab is in an editor with a Scene: move, along the world's axes. */
     private final TransformGizmo ownTools = new TransformGizmo();
 
     /**
-     * The gizmo whose tool and space the picture's handles take: the Scene's, as the Game view's are — a tool chosen
-     * in one view is the tool in every other, and the keys that choose one in the Scene choose it here.
+     * The Scene's gizmo, as the Game view uses: a tool chosen in one view is the tool in every other, and the keys that
+     * choose one in the Scene choose it here.
      */
     private TransformGizmo gizmoTools() {
         return getEditor() instanceof ESEditor editor ? editor.sceneView.sceneEditor.getTransformGizmo() : ownTools;
@@ -196,7 +192,6 @@ public class SequenceEditorView extends View implements TimelineHost {
                 e -> show.setText(preview.isOn() ? "es.sequence.preview.on" : "es.sequence.preview.off"));
         show.setText("es.sequence.preview.off");
 
-        // only while the preview shows: the author's own view of the sequence, to walk about it and key from
         Button free = new Button();
         free.setOnClick(e -> preview.setFreeView(!preview.isFreeView())).setId("es_sequence_free_view");
         free.style(style -> style.tooltips(Component.translatable("es.sequence.free_view.tips")));
@@ -231,8 +226,6 @@ public class SequenceEditorView extends View implements TimelineHost {
         };
     }
 
-    // ------------------------------------------------------------------ document lifecycle
-
     public SequenceEditorState state() {
         return state;
     }
@@ -265,7 +258,7 @@ public class SequenceEditorView extends View implements TimelineHost {
             return false;
         }
         if (!isDirty()) {
-            // nothing to write: a file is not rewritten for having been looked at
+            // a file is not rewritten for having been looked at
             return true;
         }
         if (!onSave.test(state.document)) {
@@ -280,11 +273,9 @@ public class SequenceEditorView extends View implements TimelineHost {
         return true;
     }
 
-    // ------------------------------------------------------------------ undo-aware editing
-
     /**
-     * One change to the document made outside the timeline's rows (the toolbar, the sequence's own settings), as one
-     * step of History; nothing when it changed nothing, or the sequence cannot be written.
+     * One History step for a change made outside the timeline's rows (toolbar, the sequence's own settings); none when
+     * nothing changed or the sequence is read-only.
      */
     public void edit(String nameKey, Runnable mutation) {
         if (!state.writable) {
@@ -313,14 +304,11 @@ public class SequenceEditorView extends View implements TimelineHost {
         state.document.restore(snapshot);
         SequencePostEffects.syncAll(state.document);
         state.setFrameRate(Math.round(state.document.frameRate()));
-        // before the panels are told: the restore makes every slot, row and point again, so a row's selection or the
-        // Details pane's rows would edit objects the document no longer has
+        // before the panels are told: selections and Details rows still hold the objects the restore replaced
         timeline.dropSelections();
         state.notifyReloaded();
         timeline.requestRebuild();
     }
-
-    // ------------------------------------------------------------------ closing
 
     @Override
     protected void onClose() {
@@ -342,8 +330,6 @@ public class SequenceEditorView extends View implements TimelineHost {
                         () -> {})
                 .show(this);
     }
-
-    // ------------------------------------------------------------------ TimelineHost / test hooks
 
     @Override
     public SequenceEditorPreview preview() {

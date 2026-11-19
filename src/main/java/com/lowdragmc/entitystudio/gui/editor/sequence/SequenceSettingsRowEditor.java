@@ -20,9 +20,8 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A row of a sequence with nothing on it to drag: a track that is all settings (a look-at, a focus), one whose keys
- * are on the channels under it (a transform, a post effect), or one of a kind nothing here can take apart. Its lane is
- * a plain band; picking the row shows its settings in the Details pane.
+ * A sequence row with nothing to drag: a track that is all settings (look-at, focus), one whose keys are on its
+ * channels (transform, post effect), or an unknown kind. Its lane is a plain band; picking it shows its settings.
  */
 public final class SequenceSettingsRowEditor extends ClipTrackEditor {
 
@@ -30,7 +29,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
 
     private SequenceSettingsRowEditor() {}
 
-    /** A track with channels under it starts open: the channels are where its keys are. */
+    /** Starts expanded: a track's keys are on the channels under it. */
     @Override
     public ClipTrackUIState createState() {
         ClipTrackUIState state = new ClipTrackUIState();
@@ -50,7 +49,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         return header;
     }
 
-    /** Puts the mark of {@code row}'s kind before its name, saying what the kind is and does when pointed at. */
+    /** Puts the kind's icon before the row name, with the kind's name and tips on hover. */
     static void marked(UIElement header, Row row) {
         SequenceIcons.lead(
                 header,
@@ -92,7 +91,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         rowMenu(menu, ctx, track, change -> edit(ctx, "es.sequence.edit.remove_track", change));
     }
 
-    /** One change to the document as one step of History; nothing on a sequence that cannot be written. */
+    /** One change as one History step; a no-op on a read-only sequence or when nothing changed. */
     static void edit(ClipTimelineContext ctx, String key, Runnable change) {
         if (!ctx.writable()) {
             return;
@@ -112,26 +111,22 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
 
     static void restore(ClipTimelineContext ctx, SequenceDocument document, net.minecraft.nbt.CompoundTag snapshot) {
         document.restore(snapshot);
-        // a post effect has a channel for each of its numbers, keyed or not, and only the keyed ones are saved
+        // a post effect has a channel per parameter, keyed or not, but only keyed ones are saved
         SequencePostEffects.syncAll(document);
-        // the restore makes every row again: what is selected and what the Details pane shows are rows the
-        // document no longer has
+        // the restore rebuilds every row: the selection and Details point at rows the document no longer has
         ctx.dropSelections();
         ctx.state().notifyReloaded();
         ctx.requestRebuild();
         ctx.refreshPreview();
     }
 
-    /**
-     * What the Details pane shows for a row picked whole: what a row of its kind does, said in a line or two, and
-     * under that its kind's settings.
-     */
+    /** Details for a whole row: the kind's description, then its settings. */
     @Nullable
     static IConfigurable settingsOf(ClipTimelineContext ctx, ClipTrack track, Consumer<Runnable> edit) {
         Row row = SequenceRowEditor.rowOf(track);
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
         Slot slot = track instanceof SequenceTracks.TrackRow at ? at.slot() : null;
-        // an effect picked is another effect's numbers: the channels under the row are made over with it
+        // another effect has other parameters: rebuild the channels under the row with it
         Consumer<Runnable> change = row.type != SequenceRowTypes.POST_EFFECT
                 ? edit
                 : each -> {
@@ -149,10 +144,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         });
     }
 
-    /**
-     * What a row of {@code row}'s kind does, across the top of Details — and for one of a post effect's numbers with
-     * no key on it, what the effect itself has the number at.
-     */
+    /** The kind's description; for an unkeyed post effect parameter, also the effect's own value. */
     private static void describe(ConfiguratorGroup group, SequenceDocument document, Row row) {
         Label says = new Label();
         Float own = row.points.isEmpty() ? SequencePostEffects.ownValue(document, row) : null;
@@ -171,16 +163,16 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         group.addConfigurator(new PanelConfigurator(says));
     }
 
-    /** The entries every row's menu has: take the row away, where a row of its kind can be. */
+    /** The menu entries every row has: Remove, unless the row is a fixed channel. */
     static void rowMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, Consumer<Runnable> edit) {
         if (!ctx.writable()) {
             return;
         }
         Row row = SequenceRowEditor.rowOf(track);
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
-        // A channel is its track's, there for as long as the track is — a transform's three, a post effect's weight
-        // and each of its effect's numbers. But one for a number the effect has not got (keyed for another effect,
-        // or for one this client cannot find) keys nothing, and may go.
+        // A channel lives as long as its track (a transform's three, a post effect's weight and parameters). But a
+        // parameter the effect does not have (keyed for another effect, or one this client cannot find) keys nothing
+        // and may be removed.
         boolean fixedChannel = row.type.where() == SequenceRowType.Where.CHANNEL
                 && row.type != SequenceRowTypes.UNKNOWN
                 && !(row.type == SequenceRowTypes.PARAMETER && SequencePostEffects.ownValue(document, row) == null);

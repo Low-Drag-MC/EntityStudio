@@ -53,12 +53,12 @@ import org.joml.Quaternionf;
 @ScriptClass(category = "es_sequence")
 public final class Sequences {
 
-    /** How far from a playback's origin a player is still told of it. */
+    /** Blocks from a playback's origin or from a body it has within which a player is told of it. */
     private static final double AUDIENCE_RANGE = 128;
 
     private static final Map<String, Sequence> DEFINED = new ConcurrentHashMap<>();
 
-    /** The playbacks of each level, on either side. The level is the key and nothing here keeps it alive. */
+    /** Per level, on either side; weak keys, so nothing here keeps a level alive. */
     private static final Map<Level, List<SequencePlayer>> PLAYING = new WeakHashMap<>();
 
     private static final AtomicInteger NEXT_ID = new AtomicInteger(1);
@@ -67,8 +67,6 @@ public final class Sequences {
     private static volatile DoubleSupplier clientClock = () -> 0;
 
     private Sequences() {}
-
-    // ---- naming ----
 
     /**
      * Registers a sequence built in code under {@code ref}. From common setup, so both sides have it: a server names
@@ -82,7 +80,7 @@ public final class Sequences {
         return sequence;
     }
 
-    /** The sequence {@code ref} names on this side: one registered from code first, else an asset. Null for none. */
+    /** One registered from code first, else an asset; null for none. */
     @Nullable
     public static Sequence find(@Nullable String ref, boolean clientSide) {
         if (ref == null || ref.isEmpty()) {
@@ -91,8 +89,6 @@ public final class Sequences {
         Sequence defined = DEFINED.get(ref.toLowerCase(Locale.ROOT));
         return defined != null ? defined : ESAssets.installed(clientSide).get(ESAssetKinds.SEQUENCE, ref);
     }
-
-    // ---- playing ----
 
     /** Sets up a playing of the sequence {@code ref} names; nothing happens until {@link SequencePlayback#start}. */
     public static SequencePlayback play(ServerLevel level, String ref) {
@@ -108,7 +104,7 @@ public final class Sequences {
         return new SequencePlayback(level, sequence, "");
     }
 
-    /** What is playing in {@code level} on this side — a copy. */
+    /** A copy of what is playing in {@code level} on this side. */
     public static List<SequencePlayer> playing(Level level) {
         synchronized (PLAYING) {
             List<SequencePlayer> players = PLAYING.get(level);
@@ -142,8 +138,6 @@ public final class Sequences {
         }
     }
 
-    // ---- the server's side ----
-
     static SequencePlayer start(SequencePlayback playback, Sequence sequence) {
         ServerLevel level = playback.level;
         SequencePlayer player =
@@ -157,7 +151,7 @@ public final class Sequences {
                         playback.ref,
                         name);
             } else if (entity.level() != level) {
-                // its marks are places of this level: a body of another would be put at them there
+                // its marks are places in this level; a body of another level would be put at them there
                 WarnOnce.warn(
                         "sequence-bind-level:" + playback.ref + ":" + name,
                         "[es] sequence '{}' is played in one level and '{}' bound to a body of another; left unbound",
@@ -190,9 +184,9 @@ public final class Sequences {
     }
 
     /**
-     * Begins {@code player}, or ends it at once if it cannot be begun: a track that throws as it starts (another mod's,
-     * a spawned prefab's own script) must not leave a playback half made, ticking on and holding its bodies with
-     * nobody left who knows to stop it.
+     * Begins {@code player}, or ends it at once if that throws: a track that throws as it starts (another mod's, a
+     * spawned prefab's script) must not leave a half-made playback ticking on and holding its bodies with nobody who
+     * knows to stop it.
      */
     private static void begin(SequencePlayer player, float startAt, float rate, boolean paused, double nowTicks) {
         try {
@@ -204,16 +198,15 @@ public final class Sequences {
     }
 
     /**
-     * A sequence for two, laid out between them: from where {@code attacker} stands, facing {@code victim}, with
-     * each in its slot. What every finisher needs worked out before it can be played; the rest is said on what comes
-     * back — who watches, what the kill does, {@link SequencePlayback#approach} to have the two step onto their marks
-     * rather than be put on them, {@link SequencePlayback#protect} for whoever is not to be hurt meanwhile.
+     * A sequence for two, laid out from where {@code attacker} stands facing {@code victim}, each in its slot. The rest
+     * is set on what comes back: viewers, what the kill does, {@link SequencePlayback#approach} to have the two step
+     * onto their marks, {@link SequencePlayback#protect} for whoever must not be hurt meanwhile.
      *
-     * <p>Whether the two may be played on at all — near enough, the right way round, room to stand — is the caller's
-     * to say, before calling.
+     * <p>Whether the two may be played on at all (near enough, the right way round, room to stand) is the caller's to
+     * check first.
      *
      * @implNote The thin half of Unreal's Contextual Animation (doc 69 §7): no asset of roles and variants, and no
-     *     selection of one by distance and angle.
+     *     selection by distance and angle.
      */
     public static SequencePlayback playPaired(
             ServerLevel level,
@@ -225,7 +218,7 @@ public final class Sequences {
         return pair(play(level, sequence), attackerSlot, attacker, victimSlot, victim);
     }
 
-    /** The same, for a sequence by the name it is registered or filed under. */
+    /** The same, for a sequence by name. */
     public static SequencePlayback playPaired(
             ServerLevel level, String ref, String attackerSlot, Entity attacker, String victimSlot, Entity victim) {
         return pair(play(level, ref), attackerSlot, attacker, victimSlot, victim);
@@ -249,7 +242,7 @@ public final class Sequences {
      * @param run      the run
      * @param sequence the sequence to play
      * @return the playback, not yet begun
-     * @implNote Unreal's {@code CreateLevelSequencePlayer}, for what it hands back before {@code Play}.
+     * @implNote Unreal's {@code CreateLevelSequencePlayer}, before {@code Play}.
      */
     @Nullable
     @ScriptCallable(
@@ -258,7 +251,7 @@ public final class Sequences {
             keywords = {"cutscene", "cinematic", "finisher", "play", "sequence"})
     public static SequencePlayback createPlayback(
             ScriptContext run, @ScriptPin(kind = "asset:" + ESAssetKinds.SEQUENCE_ID) String sequence) {
-        // the run's own word for "server" counts a client-only prefab with no host as one: the level is what says
+        // the run's own notion of "server" counts a client-only prefab with no host as one; the level is what tells
         return run.level() instanceof ServerLevel level && sequence != null && !sequence.isEmpty()
                 ? play(level, sequence)
                 : null;
@@ -288,17 +281,17 @@ public final class Sequences {
     }
 
     /**
-     * {@code player}'s client no longer has any playback it was told of (it left the server, or the level): forgotten
-     * as told, so that one who comes back is told again of what is still playing.
+     * {@code player}'s client has lost every playback it was told of (it left the server or the level): no longer
+     * marked as told, so on coming back it is told again of what still plays.
      */
     static void forget(ServerPlayer player) {
         forget(player, false);
     }
 
     /**
-     * As {@link #forget}, of the playbacks of every level but the one {@code player} is in now: a respawn, which takes
-     * a client's level from it only when it is into another. One still in its level has its playbacks still, and
-     * forgotten here would not be told when they stop.
+     * As {@link #forget}, but only for levels other than the one {@code player} is in now: a respawn takes a client's
+     * level only when it is into another. The current level's playbacks are still on the client, and forgotten here
+     * they would never be told to stop.
      */
     static void forgetElsewhere(ServerPlayer player) {
         forget(player, true);
@@ -322,8 +315,8 @@ public final class Sequences {
             return;
         }
         boolean runs = level.tickRateManager().runsNormally();
-        // once a second its clients hear where it is: one whose ticks ran faster or slower than the server's is put
-        // right, and one in step ignores it (SequencePlayer.sync)
+        // once a second clients hear where it is: one that drifted is put right, one in step ignores it
+        // (SequencePlayer.sync)
         boolean say = level.getGameTime() % SAY_EVERY == 0;
         for (SequencePlayer player : playing(level)) {
             player.tick(runs);
@@ -331,8 +324,8 @@ public final class Sequences {
                 changed(player);
             }
             if (say && !player.isFinished()) {
-                // and whoever has come near since it began is told of it as it is now: a client told part of the
-                // way through goes to where it is without playing what it missed
+                // and anyone come near since is told of it as it is now, joining part-way without playing what it
+                // missed
                 tell(player);
             }
         }
@@ -355,9 +348,8 @@ public final class Sequences {
     }
 
     /**
-     * Whoever should hear of {@code player}: its viewers wherever they are in the level, and anyone near its origin or
-     * near a body it has. The bodies as well as the origin: a sequence played on a body with no origin said is laid
-     * out from the level's own zero, which is near nobody.
+     * Whoever should hear of {@code player}: its viewers anywhere in the level, and anyone near its origin or a body it
+     * has. Bodies too, because a sequence played with no origin given is laid out from the level's zero, near nobody.
      */
     private static List<ServerPlayer> audience(SequencePlayer player) {
         List<ServerPlayer> audience = new ArrayList<>();
@@ -455,9 +447,8 @@ public final class Sequences {
     private static final int UNLOAD_ROUNDS = 8;
 
     /**
-     * A level is going: what played in it is over, with nobody left to tell. Round again while there is anything: a
-     * listener told its playback stopped may play another, and that one too would hold its bodies in a level that is
-     * gone.
+     * A level is going: everything played in it ends, with nobody left to tell. Repeated while anything is left: a
+     * listener told its playback stopped may start another, which would also hold its bodies in a level that is gone.
      */
     public static void unload(Level level) {
         for (int round = 0; round < UNLOAD_ROUNDS; round++) {
@@ -474,9 +465,6 @@ public final class Sequences {
         }
     }
 
-    // ---- a client's side ----
-
-    /** How a client counts the ticks its level has run; the client's setup installs it. */
     public static void installClientClock(DoubleSupplier clock) {
         clientClock = clock;
     }
@@ -531,7 +519,7 @@ public final class Sequences {
         }
     }
 
-    /** For a test that registers a sequence of its own and must leave the registry as it found it. */
+    /** For a test that must leave the registry as it found it. */
     public static void undefine(String ref) {
         DEFINED.remove(ref.toLowerCase(Locale.ROOT));
     }

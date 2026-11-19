@@ -1,29 +1,27 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 /**
- * What a played-through moment is measured from, for the tracks whose keys begin something once (an event, a sound, an
- * effect): up to where their keys have been begun.
+ * How far the tracks whose keys begin something once (an event, a sound, an effect) have begun their keys.
  *
- * <p>Not simply "where the last evaluation was": a client put back in step with its server is moved a fraction of a
- * second either way, and that is neither a seek nor playing — the moments it steps back over have been played, and
- * the ones it steps forward over have not. Only a seek ({@link TrackRuntime#sought}) moves the mark.
+ * <p>Not "where the last evaluation was": a client put back in step with its server moves a fraction of a second
+ * either way, which is neither a seek nor play — moments it steps back over were played, ones it steps forward over
+ * were not. Only a seek ({@link TrackRuntime#sought}) moves the mark.
  */
 public final class Begun {
 
     private float upTo = -1f;
     private boolean anywhere;
 
-    /** The sequence was sent to {@code time} by a seek. */
     public void sought(float time) {
         anywhere = true;
-        // sent to the top: its first moment is still to come
+        // at the top, the moment at 0 is still to come
         upTo = time <= 0f ? -1f : time;
     }
 
     /**
-     * The sequence is at {@code time} without having played there: where a playback joined part-way begins.
+     * The sequence is at {@code time} without having played there, as a playback joined part-way is.
      *
-     * @return whether this is where it begins, rather than somewhere it was already
+     * @return true when this is its first position, false when it has been somewhere already
      */
     public boolean arrivedAt(float time) {
         if (anywhere) {
@@ -33,12 +31,10 @@ public final class Begun {
         return true;
     }
 
-    /** Whether a moment at {@code at} is behind where the sequence has been begun up to. */
     public boolean isPast(float at) {
         return at <= upTo;
     }
 
-    /** Whether a moment at {@code at} is played through as the sequence plays on to {@code time}. */
     public boolean reaches(float at, float time) {
         return at > upTo && at <= time;
     }

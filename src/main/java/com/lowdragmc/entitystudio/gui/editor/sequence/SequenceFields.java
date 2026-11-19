@@ -41,27 +41,24 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The Details rows for a row's settings or a point's values: one for each {@link Field}, made from what kind of
- * thing the field holds, under the field's own name and saying what the field does when it is pointed at. Every
- * change goes through the {@code edit} it is handed — which is what makes it one step of History, and refuses it on a
+ * The Details rows for a row's settings or a point's values, one per {@link Field} by its kind, with the field's tips.
+ * Every change goes through the {@code edit} handed in, which makes it one step of History and refuses it on a
  * sequence that cannot be written.
  *
- * <p>What is picked is picked from what there is: an asset in the library's own dialog, as every other reference to
- * one is; a sound, a component, a property from a list of those the game and the object have. Nothing is a name to be
- * typed from memory.
+ * <p>Nothing is a name typed from memory: an asset is picked in its library's dialog, a sound, a component or a
+ * property from a list of what the game and the object have.
  */
 final class SequenceFields {
 
     private SequenceFields() {}
 
-    /** LDLib2's own row for three numbers, which is what an annotated {@code Vector3f} field gets. */
+    /** LDLib2's row for three numbers, as an annotated {@code Vector3f} field gets. */
     private static final Vector3fAccessor VECTOR_ROWS = new Vector3fAccessor();
 
     /**
-     * @param values what the fields read and write
-     * @param slot   the object the row is under: what a field that picks one of its components picks from; null for a
-     *               row of the sequence's own
-     * @param edit   runs a change as one edit; the change bumps the document's version itself when it changed anything
+     * @param slot the object the row is under, whose components a component field lists; null for a row of the
+     *             sequence's own
+     * @param edit runs a change as one edit; the change itself bumps the document's version when it changed anything
      */
     static void add(
             ConfiguratorGroup group,
@@ -74,8 +71,8 @@ final class SequenceFields {
     }
 
     /**
-     * @param applied remembers a change that was made in place before anything could be asked, from the sequence as it
-     *                was before and as it is after: Photon's colour control edits the colour it was built on
+     * @param applied records a change already made in place, from snapshots before and after: Photon's colour control
+     *                edits the colour it was built on
      */
     static void add(
             ConfiguratorGroup group,
@@ -90,7 +87,6 @@ final class SequenceFields {
             switch (field.kind()) {
                 case FX_DRIVES -> addDrives(group, key, values, document, edit, applied);
                 case VECTOR ->
-                    // the row a montage's effect notify has for its offsets: three numbers side by side
                     said(
                             group,
                             field,
@@ -149,7 +145,7 @@ final class SequenceFields {
                                     0xFF000000 | (Integer) field.initial(),
                                     true));
                 case FX ->
-                    // says what it does itself, from its name
+                    // not said(): the picker gives its own tips
                     FxPickers.addPhotonFxPicker(
                             group,
                             field.label(),
@@ -185,7 +181,7 @@ final class SequenceFields {
                     List<String> ids = new ArrayList<>();
                     ids.add("");
                     if (field.kind() == FieldKind.CAMERA_SLOT) {
-                        // what a shot is most often of comes first: the sequence's own cameras
+                        // the sequence's own cameras first: what a shot is most often of
                         for (Slot each : document.slots()) {
                             if (each.kind == SequenceBinding.Kind.CAMERA) {
                                 ids.add(each.id.toString());
@@ -222,7 +218,7 @@ final class SequenceFields {
         }
     }
 
-    /** Adds {@code row} to {@code group}, saying what {@code field} does when it is pointed at. */
+    /** Adds {@code row} with the field's tips. */
     private static void said(ConfiguratorGroup group, Field field, Configurator row) {
         if (!field.tips().isEmpty()) {
             row.setTips(Component.translatable(field.tips()));
@@ -230,11 +226,9 @@ final class SequenceFields {
         group.addConfigurator(row);
     }
 
-    // ---- a clip or a montage ----
-
     /**
-     * What a section plays: a clip or a montage, each picked in its own library's dialog — two rows of one value, the
-     * one whose library has it showing it and the other empty. Picking in either is the section's animation.
+     * A clip or a montage: two rows over one value, each picking in its own library's dialog. The row whose library
+     * has the value shows it, the other is empty.
      */
     private static void addAnimation(
             ConfiguratorGroup group,
@@ -245,7 +239,7 @@ final class SequenceFields {
         String key = field.key();
         boolean[] montage = {false};
         String[] asked = {null};
-        // which library a reference is of is asked once for each reference, not once a frame
+        // looked up once per reference, not once a frame
         Runnable sort = () -> {
             String ref = values.get(key) instanceof String text ? text : "";
             if (!ref.equals(asked[0])) {
@@ -262,7 +256,7 @@ final class SequenceFields {
                     return montage[0] ? "" : asked[0];
                 },
                 value -> {
-                    // cleared in this row while the other has it: nothing of this row's to clear
+                    // clearing this row while the other holds the value must not clear it
                     if (!(value.isEmpty() && montage[0])) {
                         set(values, key, value, document, edit);
                     }
@@ -285,9 +279,6 @@ final class SequenceFields {
         said(group, field, other);
     }
 
-    // ---- a sound ----
-
-    /** A search over every sound the game has, by its id. */
     private static Configurator soundRow(
             Field field, Map<String, Object> values, SequenceDocument document, Consumer<Runnable> edit) {
         String key = field.key();
@@ -313,11 +304,9 @@ final class SequenceFields {
                 UIElementProvider.text(value -> Component.literal(value == null || value.isEmpty() ? "---" : value)));
     }
 
-    // ---- a component of the row's object, and a property of it ----
-
     /**
-     * One of the kinds of component the row's object has that have something to key. Changed, the property the row
-     * names goes with it: to the new component's first that is the row's sort, a number's or a colour's.
+     * The component kinds of the row's object that have something to key. Changing it moves the row's property to the
+     * new component's first of the same sort (number or colour) when the new one has not got it.
      */
     private static Configurator componentRow(
             Field field,
@@ -330,7 +319,7 @@ final class SequenceFields {
         String now = values.get(key) instanceof String text ? text : "";
         List<String> kinds = new ArrayList<>(SequenceProperties.componentsOf(slot));
         if (!now.isEmpty() && !kinds.contains(now)) {
-            kinds.add(0, now); // one the object has not got still shows what was chosen, not a blank
+            kinds.add(0, now); // a choice the object has not got still shows, not a blank
         }
         SelectorConfigurator<String> row = new SelectorConfigurator<>(
                 field.label(),
@@ -365,7 +354,7 @@ final class SequenceFields {
         return row;
     }
 
-    /** The properties of the kind of component {@code kind} of one sort: the colours, or the numbers and switches. */
+    /** The colours, or the numbers and switches, of component kind {@code kind}. */
     private static List<SequenceProperties.Keyable> offered(String kind, boolean colour) {
         List<SequenceProperties.Keyable> offered = new ArrayList<>();
         for (SequenceProperties.Keyable each : SequenceProperties.of(kind)) {
@@ -376,10 +365,7 @@ final class SequenceFields {
         return offered;
     }
 
-    /**
-     * One of the properties of the component the row names: listed again whenever that component is another, which
-     * the row before this one changes.
-     */
+    /** Listed again whenever the component row above changes the component. */
     private static Configurator propertyRow(
             Field field, Map<String, Object> values, SequenceDocument document, Consumer<Runnable> edit) {
         String key = field.key();
@@ -417,7 +403,7 @@ final class SequenceFields {
         return row;
     }
 
-    /** What the property {@code name} of the component {@code values} names is called; its script name for one not there. */
+    /** The display name; the script name for a property the component has not got. */
     private static String propertyName(Map<String, Object> values, String name) {
         String kind = values.get(SequenceRowTypes.COMPONENT) instanceof String text ? text : "";
         return SequenceProperties.find(kind, name)
@@ -426,9 +412,8 @@ final class SequenceFields {
     }
 
     /**
-     * What an effect does to its own properties over the point's length: the list a Timed Photon FX notify has
-     * ({@link FxDriveRows}), for the effect the point's {@code fx} names. The curves of an entry are drawn on the
-     * timeline, in a row under the effects row ({@code SequenceDriveRowEditor}).
+     * The property animations of the point's effect, the list a Timed Photon FX notify has ({@link FxDriveRows}); an
+     * entry's curves are drawn in a timeline row ({@code SequenceDriveRowEditor}).
      */
     private static void addDrives(
             ConfiguratorGroup group,
@@ -448,9 +433,8 @@ final class SequenceFields {
                         });
                     }
                 });
-        // A colour is the one thing here changed without being asked: Photon's control edits the colour it was built
-        // on, and says so afterwards. So the sequence as it was is kept ready while there is a colour to change, and
-        // a change that came by no edit of ours is remembered against it.
+        // Photon's colour control edits its colour in place and reports afterwards, so while there is a colour a
+        // snapshot is kept ready, and a change that came by no edit of ours is recorded against it.
         CompoundTag[] before = {null};
         int[] seen = {-1};
         rows.addEventListener(UIEvents.TICK, event -> {
@@ -489,7 +473,7 @@ final class SequenceFields {
         return Math.max(field.min(), Math.min(field.max(), value));
     }
 
-    /** The name of the object {@code id} names; said as missing for one the sequence no longer has (taken out since). */
+    /** Shown as missing for an id the sequence no longer has. */
     static String slotName(SequenceDocument document, String id) {
         for (Slot slot : document.slots()) {
             if (slot.id.toString().equals(id)) {
@@ -500,7 +484,7 @@ final class SequenceFields {
                 .getString();
     }
 
-    /** One field changed, as one edit; nothing at all for a value it already had. */
+    /** No edit at all for a value it already had. */
     private static void set(
             Map<String, Object> values, String key, Object value, SequenceDocument document, Consumer<Runnable> edit) {
         if (Objects.equals(values.get(key), value)) {

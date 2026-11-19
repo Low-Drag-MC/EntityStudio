@@ -57,12 +57,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * <b>A sequence's client half (doc 69, batch 1): the server plays the demo finisher, and this client — its viewer —
- * is told of it, makes the sequence's camera for itself, looks through it where the keys have it, and gets its own
- * view back when the sequence ends.</b>
+ * The client side of a sequence (doc 69), through the real {@code /es sequence} commands: the viewer builds the
+ * sequence's camera, looks through it, and gets its own view back when the sequence ends.
  *
- * <p>Through the real {@code /es sequence} commands. What a server plays (bodies moved, the kill said) is
- * {@code SequenceGameTest}'s; here it is only checked that it reached this side too.
+ * <p>Server-side playback is {@code SequenceGameTest}'s; here it is only checked that it reached the client.
  */
 @LDLRegisterClient(
         name = "es_sequence",
@@ -81,22 +79,19 @@ public class SequenceScenario implements UIScenario {
     private static final String FINISHER_CAMERA = "es.sequence_finisher_camera";
     private static final String FINISHER_LIGHT = "es.sequence_finisher_light";
 
-    /** Half way through the blend in from the player's camera. */
     private static final float BLENDING_IN_AT = SequenceDemo.BLEND_IN / 2f;
 
-    /** Held here for the picture and the measurements: just before the blow, the camera pushed in. */
+    /** Just before the blow, with the camera pushed in. */
     private static final float HELD_AT = 1.4f;
 
-    /** In the middle of the shake at the blow. */
     private static final float SHAKEN_AT = SequenceDemo.KILL_TIME + 0.1f;
 
-    /** Half way through the blend back out. */
     private static final float BLENDING_OUT_AT = SequenceDemo.DURATION - SequenceDemo.BLEND_OUT / 2f;
 
-    /** The clip's furthest moment. */
+    /** Past the clip's blend in and before its blend out. */
     private static final float CLIP_AT = 0.15f;
 
-    /** The demo camera's film, width over height. */
+    /** The demo camera's film aspect, width over height. */
     private static final float FILM = SequenceDemo.FILM_WIDTH / 14f;
 
     @Override
@@ -114,7 +109,7 @@ public class SequenceScenario implements UIScenario {
                 .step(
                         "remember how the player was looking",
                         ctx -> ctx.put(TYPE_BEFORE, ctx.mc().options.getCameraType()));
-        // however it ends: a playback left running would hold the next scenario's view
+        // a playback left running would hold the next scenario's view
         s.teardown("stop whatever sequence is still playing", ctx -> {
             var server = ctx.mc().getSingleplayerServer();
             if (server != null) {
@@ -131,7 +126,7 @@ public class SequenceScenario implements UIScenario {
             if (playing == null) {
                 return false;
             }
-            // on the first frame that knows of it: where the victim stands then is what the player sees it start from
+            // measured on the first frame that knows of it: that is where the player sees the victim start from
             Villager victim = villager(ctx);
             Vec3 mark = playing.origin().toLevel(0f, 0f, 2f);
             ctx.put(
@@ -148,7 +143,7 @@ public class SequenceScenario implements UIScenario {
                             ctx.log("the victim was " + off + " from its mark");
                             return off >= 0.0 && off < 0.05;
                         }));
-        // held first, then moved: a playback moved first plays on for the ticks before it is held
+        // pause before seeking: seeked first, it would play on for the ticks before the pause lands
         EsUiTest.esCommand(s, "sequence pause");
         EsUiTest.esCommand(s, "sequence seek " + BLENDING_IN_AT);
         held(s, BLENDING_IN_AT);
@@ -178,8 +173,8 @@ public class SequenceScenario implements UIScenario {
                             return at.distanceTo(tree.placedPosition()) < 0.01;
                         })
                 .check("which is where the keys have it from the origin: beside the pair, at head height", ctx -> {
-                    // between the demo's keys either side of this moment: (2.6, 1.6, 1) at 1.2 s, (1.6, 1.5, 1.4) at
-                    // 1.5 s — and not at either of them, which a tree held at the wrong moment would be
+                    // between the keys either side, (2.6, 1.6, 1) at 1.2 s and (1.6, 1.5, 1.4) at 1.5 s, and on
+                    // neither: a tree held at the wrong moment would sit on one
                     SequencePlayer playing = playing(ctx);
                     Vector3f keyed = new Vector3f();
                     for (SequenceTrack track :
@@ -277,7 +272,7 @@ public class SequenceScenario implements UIScenario {
                                                 .distanceTo(ctx.mc().player.position())
                                         > 1.0));
         s.screenshot("10_sequence_camera_before_the_blow");
-        // a cutscene is not to be walked out of: the key that walks does nothing while a shot has the view
+        // movement keys do nothing while a shot has the view
         s.step("the player holds the key that walks", ctx -> {
             ctx.put(STOOD_AT, ctx.mc().player.position());
             ctx.put(TICKS_BEFORE, ctx.mc().player.tickCount);
@@ -331,7 +326,7 @@ public class SequenceScenario implements UIScenario {
                 .check("⭐ on the line between the sequence's camera and the player's eyes", SequenceScenario::between));
         s.screenshot("15_blending_out");
 
-        // back to before the blow: a seek says nothing of what it passes over, and the kill is to be played through
+        // back before the blow: a seek skips events, and the kill must be played through for the victim to die
         EsUiTest.esCommand(s, "sequence seek " + HELD_AT);
         held(s, HELD_AT);
         EsUiTest.esCommand(s, "sequence resume");
@@ -353,7 +348,7 @@ public class SequenceScenario implements UIScenario {
                         "⭐ and the kill it said was heard: the victim is dead",
                         ctx -> ctx.get(VICTIM) instanceof Villager victim && !victim.isAlive()));
         s.screenshot("20_view_given_back");
-        // and the key that walked them nowhere walks them now: or holding it through the shot said nothing
+        // control: the same key walks once the view is back, or the check during the shot proved nothing
         s.step("the key that walks, held again", ctx -> {
             ctx.put(STOOD_AT, ctx.mc().player.position());
             ctx.mc().options.keyUp.setDown(true);
@@ -369,11 +364,10 @@ public class SequenceScenario implements UIScenario {
         s.timeoutMs(20_000)
                 .waitUntil(
                         "there",
-                        // standing: a body on the ground is always falling a little
+                        // horizontal only: a body on the ground always falls a little
                         ctx -> ctx.mc().player.position().distanceTo(ctx.<Vec3>get(STOOD_AT)) < 0.05
                                 && ctx.mc().player.getDeltaMovement().horizontalDistanceSqr() < 1e-6);
 
-        // a camera move laid over the player's own camera: nothing takes the view
         EsUiTest.esCommand(s, "sequence clip");
         s.timeoutMs(20_000).waitUntil("this client is told of the clip", ctx -> playing(ctx) != null);
         EsUiTest.esCommand(s, "sequence pause");
@@ -383,7 +377,7 @@ public class SequenceScenario implements UIScenario {
                         "nothing takes the view: still through the player",
                         ctx -> !SequenceEye.isHeld() && ctx.mc().getCameraEntity() == ctx.mc().player)
                 .check("⭐ the camera is moved off the player's eyes by what the clip keys", ctx -> {
-                    // (0, −0.18, 0.4) at this moment, the whole of it: past its blend in and before its blend out
+                    // keyed (0, -0.18, 0.4) here, at full weight
                     Vec3 eyes = ctx.mc().player.getEyePosition(1f);
                     Camera camera = ctx.mc().gameRenderer.getMainCamera();
                     Vec3 moved = camera.getPosition().subtract(eyes);
@@ -413,7 +407,6 @@ public class SequenceScenario implements UIScenario {
         throughPhoton(s);
         fromAScript(s);
 
-        // and a shake asked for by itself
         EsUiTest.esCommand(s, "shake 2");
         s.timeoutMs(10_000)
                 .waitUntil("⭐ a shake a server asks for reaches this client's view", ctx -> !ViewOverlays.last()
@@ -423,10 +416,10 @@ public class SequenceScenario implements UIScenario {
 
     private static final String LAMP = "lamp";
 
-    /** How far above the lamp the stretch's effect is put, which is what tells it from the burst's. */
+    /** The stretch's effect is put this far above the lamp, which tells it from the burst's. */
     private static final float STRETCH_ABOVE = 3f;
 
-    /** Photon effects on a slot: a burst begun by playing through its moment, a stretch there while the time is in it. */
+    /** Effects on a slot: a burst fired by playing through its moment, a stretch present while time is inside it. */
     private static void effects(ScenarioBuilder s) {
         s.step("find an emitter of the effect to animate", ctx -> {
             drivenObject = "";
@@ -444,7 +437,7 @@ public class SequenceScenario implements UIScenario {
             }
         });
         s.server("play a sequence with a burst at 1 s and an effect from 2 s to 3 s on a lamp", sc -> {
-            // over its length the stretch grows its emitter from its own size to three times it
+            // scales the emitter from 1x to 3x over the stretch
             ClipCurve grow = new ClipCurve("", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 3f});
             Sequence sequence = Sequence.builder()
                     .duration(4f)
@@ -511,7 +504,7 @@ public class SequenceScenario implements UIScenario {
         s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
     }
 
-    /** The demo again with the level drawn as Fabulous draws it, where our own blur cannot be: Photon's is asked. */
+    /** The demo under Fabulous graphics, where our own blur cannot draw and Photon's is used instead. */
     private static void throughPhoton(ScenarioBuilder s) {
         s.step("draw the level as Fabulous does", ctx -> {
             ctx.put(GRAPHICS_BEFORE, ctx.mc().options.graphicsMode().get());
@@ -533,7 +526,7 @@ public class SequenceScenario implements UIScenario {
         s.timeoutMs(10_000).waitUntil("⭐ the blur is drawn, and by Photon's effect", ctx -> {
             ctx.log("fabulous " + Minecraft.useShaderTransparency() + ", through Photon "
                     + DepthOfField.isThroughPhoton() + ", scale " + DepthOfField.drawnScale());
-            // and Photon has the effect it is asked for: asking for one it has not draws nothing and says nothing
+            // Photon must have the effect: asking for a missing one draws nothing, silently
             boolean has = PostEffectStack.resolveEffect(PhotonPostFX.parsePath("depth_of_field")) != null;
             return Minecraft.useShaderTransparency()
                     && DepthOfField.isThroughPhoton()
@@ -551,15 +544,15 @@ public class SequenceScenario implements UIScenario {
 
     private static final String GRAPHICS_BEFORE = "es.sequence_graphics_before";
 
-    /** The example, built under a name of this scenario's own: what its command builds is the user's to keep. */
+    /** A name of this scenario's own: what the example command builds is the user's to keep. */
     private static final String EXAMPLE_NAME = "UiTestFinisher";
 
     private static final String EXAMPLE_PREFAB = "es.sequence_example_prefab";
     private static final String DUMMY_ID = "es.sequence_example_dummy";
 
     /**
-     * A sequence played from a script, as a player meets it: the example's dummy ({@link SequenceExample}), hit by the
-     * player, plays the finisher on the two of them — the player in the attacker's slot and behind its camera.
+     * The example's dummy ({@link SequenceExample}), hit by the player, plays the finisher from its script with the
+     * player in the attacker's slot.
      */
     private static void fromAScript(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
@@ -611,7 +604,7 @@ public class SequenceScenario implements UIScenario {
         s.step(
                 "the player looking from behind, as one may be when a finisher takes their view",
                 ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
-        // as the server does for a player's swing that lands
+        // what the server does for a swing that lands
         s.server("the player hits it", sc -> {
             Integer id = sc.get(DUMMY_ID);
             if (sc.level().getEntity(id) instanceof StudioLivingEntity dummy) {
@@ -684,7 +677,6 @@ public class SequenceScenario implements UIScenario {
         return null;
     }
 
-    /** The effects alive on the lamp's tree. */
     private static List<PhotonFxInstance> effectsOn(TestContext ctx) {
         SequencePlayer playing = playing(ctx);
         SequenceTarget target = playing == null ? null : playing.target(LAMP);
@@ -695,12 +687,11 @@ public class SequenceScenario implements UIScenario {
                 : live.all().stream().filter(PhotonFxInstance::isAlive).toList();
     }
 
-    /** Whether one of the lamp's effects stands where the stretch puts its own. */
     private static boolean stretchShown(TestContext ctx) {
         return stretch(ctx) != null;
     }
 
-    /** The lamp's effect that stands where the stretch puts its own. */
+    /** Told from the burst by its height above the lamp. */
     @Nullable
     private static PhotonFxInstance stretch(TestContext ctx) {
         SequencePlayer playing = playing(ctx);
@@ -718,10 +709,10 @@ public class SequenceScenario implements UIScenario {
         return null;
     }
 
-    /** The emitter of the effect that the stretch animates; set by the client, read by the server's step. */
+    /** The emitter the stretch animates. Set by a client step, read by a server step, hence volatile. */
     private static volatile String drivenObject = "";
 
-    /** How many ticks the stretch's animated emitter has lived; -1 for none. */
+    /** Age in ticks of the stretch's animated emitter; -1 for none. */
     private static float stretchAge(TestContext ctx) {
         PhotonFxInstance effect = stretch(ctx);
         return effect != null && effect.object(drivenObject) instanceof IParticleEmitter emitter
@@ -729,7 +720,7 @@ public class SequenceScenario implements UIScenario {
                 : -1f;
     }
 
-    /** How large the stretch's animated emitter is set, along x; -1 for none. */
+    /** Local x scale of the stretch's animated emitter; -1 for none. */
     private static float stretchScale(TestContext ctx) {
         PhotonFxInstance effect = stretch(ctx);
         IFXObject object = effect == null ? null : effect.object(drivenObject);
@@ -737,8 +728,8 @@ public class SequenceScenario implements UIScenario {
     }
 
     /**
-     * The angle the level was last drawn at, up the window: read back from the projection it was drawn with
-     * ({@code GameRenderer.getFov} is private). For a window wider than it is high, which the harness's is.
+     * The vertical fov the level was last drawn at, read back from the projection ({@code GameRenderer.getFov} is
+     * private). Assumes a window wider than it is high, as the harness's is.
      */
     private static double drawnFov() {
         return Math.toDegrees(2.0 * Math.atan(0.5 / ESViewMetrics.screenMultiple()));
@@ -755,7 +746,7 @@ public class SequenceScenario implements UIScenario {
                 .settleMs(400);
     }
 
-    /** Whether the camera is on the line from the player's eyes to the sequence's camera, and at neither end. */
+    /** The view is on the line from the player's eyes to the sequence's camera, at neither end. */
     private static boolean between(TestContext ctx) {
         Vec3 eyes = ctx.mc().player.getEyePosition(1f);
         Vec3 tree = cameraTree(ctx).placedPosition();
@@ -795,7 +786,7 @@ public class SequenceScenario implements UIScenario {
         return tree;
     }
 
-    /** The demo's victim: the one the playback names, or before it names any the one villager there is. */
+    /** The playback's victim, or before there is one, the only villager. */
     @Nullable
     private static Villager villager(TestContext ctx) {
         if (ctx.mc().level == null) {

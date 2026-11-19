@@ -12,35 +12,33 @@ import net.minecraft.nbt.Tag;
 import org.joml.Vector3f;
 
 /**
- * Photon effects on a binding, laid out along the sequence: sparks where a blade lands, a trail for the length of a
- * swing, an aura that is there while a shot is. Each is a section — which effect, where on the body, moved, turned and
- * scaled how — and what is seen and nothing more, so every client near plays it for itself.
+ * Photon effects on a binding along the sequence: sparks where a blade lands, a trail for a swing, an aura for a shot.
+ * Purely visual, so every client nearby plays it for itself.
  *
- * <p>A section with a length is there for its length: begun when the sequence comes into it, however it comes — played
- * or dragged to — and ended when it leaves, so a sequence held in the middle of one shows it. A section with no length
- * is a burst: begun as the sequence plays through its moment, and left to live out its own time.
+ * <p>A section with a length is there for its length: begun when the sequence enters it however it gets there (played
+ * or dragged), ended when it leaves, so a sequence held in the middle of one shows it. A section with no length is a
+ * burst: begun as the sequence plays through its moment, then left to live out its own time.
  *
- * @implNote The two effect notifies of a montage as sections of a track: {@code PlayPhotonFxNotify} (Unreal's
+ * @implNote The two effect notifies of a montage as sections: {@code PlayPhotonFxNotify} (Unreal's
  *     {@code AnimNotify_PlayNiagaraEffect}) for a burst, {@code TimedPhotonFxNotify}
- *     ({@code AnimNotifyState_TimedNiagaraEffect}) for one with a length; and Unreal's own way of laying a Niagara
- *     system along a Level Sequence, its life-cycle track.
+ *     ({@code AnimNotifyState_TimedNiagaraEffect}) for one with a length; and Unreal's Niagara life-cycle track in a
+ *     Level Sequence.
  */
 public record FxTrack(List<Section> sections) implements SequenceTrack {
 
     /**
      * @param start        seconds into the sequence
-     * @param duration     seconds it is there for; 0 for a burst left to live out its own time
+     * @param duration     seconds; 0 for a burst left to live out its own time
      * @param fx           the Photon effect, {@code namespace:path}
      * @param at           an object of the body (a name or a path of names) or a bone of it; empty for the body itself
      * @param offset       from there, in blocks
      * @param rotation     Euler degrees, XYZ
-     * @param scale        how large
      * @param attached     follows the body once begun, rather than staying where it began
-     * @param playRate     how fast the effect runs: 1 as made
-     * @param destroyAtEnd at the end of its length, taken away at once rather than left to fade out
-     * @param drives       what the section does to the effect's own properties over its length: a size that grows, a
-     *                     colour that fades. As a client keeps them ({@code FxDrive.saveAll}) and carried untouched by
-     *                     a server, which has no effects to know them by; nothing on a burst, which has no length
+     * @param playRate     1 = as authored
+     * @param destroyAtEnd at the end of its length, removed at once rather than left to fade out
+     * @param drives       the effect's own properties driven over the section (a size that grows, a colour that
+     *                     fades), as a client saves them ({@code FxDrive.saveAll}). A server carries them untouched,
+     *                     having no effects to read them by; unused on a burst
      */
     public record Section(
             float start,
@@ -63,13 +61,11 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
             drives = drives.copy();
         }
 
-        /** A burst of {@code fx} at {@code time}. */
         public static Section burst(float time, String fx) {
             return new Section(
                     time, 0f, fx, "", new Vector3f(), new Vector3f(), new Vector3f(1f), true, 1f, false, new ListTag());
         }
 
-        /** {@code fx} from {@code start} for {@code duration} seconds. */
         public static Section of(float start, float duration, String fx) {
             return new Section(
                     start,
@@ -85,15 +81,10 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
                     new ListTag());
         }
 
-        /** How far through its length {@code time} is, from 0 to 1. */
         public float progressAt(float time) {
             return duration <= 0f ? 0f : Math.max(0f, Math.min(1f, (time - start) / duration));
         }
 
-        /**
-         * What the section does to the effect's own properties over its length, as a client keeps them:
-         * {@code FxDrive.saveAll}.
-         */
         public Section drives(ListTag drives) {
             return new Section(
                     start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd, drives);
@@ -103,12 +94,11 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
             return duration <= 0f;
         }
 
-        /** Whether a section with a length is there at {@code time}. */
+        /** Never true for a burst. */
         public boolean covers(float time) {
             return duration > 0f && start <= time && time < start + duration;
         }
 
-        /** At an object, or a bone, of the body. */
         public Section at(String at) {
             return new Section(
                     start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd, drives);
@@ -160,7 +150,6 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
                     drives);
         }
 
-        /** Left where it began rather than following the body. */
         public Section detached() {
             return new Section(start, duration, fx, at, offset, rotation, scale, false, playRate, destroyAtEnd, drives);
         }
@@ -170,13 +159,12 @@ public record FxTrack(List<Section> sections) implements SequenceTrack {
                     start, duration, fx, at, offset, rotation, scale, attached, playRate, destroyAtEnd, drives);
         }
 
-        /** Taken away at once at the end of its length, rather than left to fade out. */
         public Section destroyedAtEnd() {
             return new Section(start, duration, fx, at, offset, rotation, scale, attached, playRate, true, drives);
         }
     }
 
-    /** Played by a client alone: what plays it is set from the client's setup. */
+    /** Played by a client alone, so its runtime is set from the client's setup. */
     public static final SequenceTrackType<FxTrack> TYPE =
             SequenceTrackTypes.register(new SequenceTrackType<>("es:fx", FxTrack.class, FxTrack::write, FxTrack::read));
 

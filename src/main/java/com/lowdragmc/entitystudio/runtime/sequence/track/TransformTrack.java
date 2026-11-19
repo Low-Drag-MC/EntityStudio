@@ -29,12 +29,12 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Where a binding stands and which way it faces over the sequence, measured from the playback's origin: blocks along
- * the origin's axes (its facing is +Z, its left +X), and the three angles an entity is turned by (yaw, pitch, roll, in
- * degrees; yaw 0 faces the way the origin does).
+ * Where a binding stands and which way it faces over the sequence, relative to the playback's origin: blocks along the
+ * origin's axes (its facing +Z, its left +X), and yaw, pitch, roll in degrees as an entity is turned (yaw 0 faces the
+ * origin's way).
  *
- * <p>A part with no keys is left alone: a track of positions only does not turn its target, and one of angles only
- * does not move it. An entity takes the yaw and the pitch; roll is for what stands in the level by itself (a camera).
+ * <p>A part with no keys is left alone: a position-only track does not turn its target, an angle-only one does not
+ * move it. An entity takes yaw and pitch; roll is for what stands in the level by itself (a camera).
  *
  * @implNote Unreal's 3D transform track on an Absolute section under a Transform Origin. No scale: nothing here scales
  *     an entity.
@@ -97,7 +97,6 @@ public record TransformTrack(
         return tag.contains(key) ? RichCurveCodec.readCurve(tag.getCompound(key)) : new RichCurve();
     }
 
-    /** Turns every key of {@code curve} into a smooth one: cubic, its tangents set from its neighbours. */
     public static void smooth(RichCurve curve) {
         for (RichCurveKey key : curve.keys()) {
             curve.setKeyInterpMode(key, RichCurveInterpMode.CUBIC, false);
@@ -105,7 +104,6 @@ public record TransformTrack(
         curve.autoSetTangents();
     }
 
-    /** Keys written out in code. */
     public static final class Builder {
 
         private final VectorCurve position = new VectorCurve();
@@ -115,7 +113,6 @@ public record TransformTrack(
         private WhenFinished whenFinished = WhenFinished.KEEP;
         private boolean smooth;
 
-        /** Stands at ({@code x}, {@code y}, {@code z}) from the origin at {@code time}. */
         public Builder at(float time, float x, float y, float z) {
             position.x.addKey(time, x);
             position.y.addKey(time, y);
@@ -123,25 +120,23 @@ public record TransformTrack(
             return this;
         }
 
-        /** Faces {@code yaw}, looking up or down by {@code pitch}, at {@code time}. */
         public Builder facing(float time, float yaw, float pitch) {
             this.yaw.addKey(time, yaw);
             this.pitch.addKey(time, pitch);
             return this;
         }
 
-        /** Both at once. */
         public Builder key(float time, float x, float y, float z, float yaw, float pitch) {
             return at(time, x, y, z).facing(time, yaw, pitch);
         }
 
-        /** Tilted about the way it faces by {@code degrees} at {@code time}: a camera's Dutch angle. */
+        /** A camera's Dutch angle. */
         public Builder roll(float time, float degrees) {
             roll.addKey(time, degrees);
             return this;
         }
 
-        /** Eased through its keys rather than going straight from one to the next. */
+        /** Eased through its keys instead of linear. */
         public Builder smooth() {
             this.smooth = true;
             return this;
@@ -167,7 +162,7 @@ public record TransformTrack(
 
     private static final class Runtime implements TrackRuntime {
 
-        /** Less than this from where it was last put, and it is not put again: a body held still is not teleported every tick. */
+        /** Below this change it is not put again, so a body held still is not teleported every tick. */
         private static final double MOVED = 1e-4;
 
         private final TransformTrack track;
@@ -182,7 +177,7 @@ public record TransformTrack(
         @Nullable
         private Quaternionf beforeRotation;
 
-        /** The entity this is to put back where it stood before any playback moved it ({@link SequenceRestores}). */
+        /** Put back where it stood before any playback moved it ({@link SequenceRestores}). */
         @Nullable
         private Entity restoring;
 
@@ -276,7 +271,7 @@ public record TransformTrack(
             }
             float approach = context.player().approach();
             if (approach > 0f && time < approach) {
-                // brought there from where it stood, eased: stepping onto its mark rather than put on it
+                // eased from where it stood: stepping onto its mark rather than snapped to it
                 float w = time / approach;
                 w = w * w * (3f - 2f * w);
                 position = beforePosition.lerp(position, w);
@@ -310,13 +305,13 @@ public record TransformTrack(
             }
             PrefabInstance local = target.local();
             if (local != null) {
-                // a tree of this playback's own: nobody else's to have moved
+                // a tree of this playback's own: nobody else can have moved it
                 if (!local.isDestroyed() && beforeRotation != null) {
                     local.place(beforePosition, beforeRotation);
                 }
                 return;
             }
-            // not there for a player gone to another dimension, where the place it stood is nowhere
+            // skipped for a player gone to another dimension, where the place it stood means nothing
             Entity entity = target.entity();
             if (stood != null && entity != null) {
                 Simulations.moveTo(entity, stood.position, stood.yaw, stood.pitch);
@@ -326,7 +321,6 @@ public record TransformTrack(
 
     private static final String STOOD = "transform";
 
-    /** Where a body stood, and how it was turned, before a sequence moved it. */
     private record Stood(Vec3 position, float yaw, float pitch) {
 
         static Stood of(Entity entity) {
@@ -335,12 +329,12 @@ public record TransformTrack(
     }
 
     /**
-     * A client's copy of an entity its server moves. While the sequence plays the copy follows the server as any
-     * entity does; where the sequence jumps (its start, a seek, being put back in step) the copy is put there at once.
-     * Left to the server's word alone it would ease across over three ticks, as Minecraft eases every move it is told
-     * of: a body brought to its mark at the start would be seen sliding there.
+     * A client's copy of an entity its server moves. While playing, the copy follows the server like any entity; where
+     * the sequence jumps (its start, a seek, being put back in step) the copy is put there at once. Left to the server,
+     * Minecraft would ease it across over three ticks, and a body brought to its mark at the start would be seen
+     * sliding there.
      *
-     * <p>Not a body its mover drives (told of a placement by the mover's own correction), nor a player.
+     * <p>Not for a body its mover drives (the mover's own correction places it), nor a player.
      */
     private static final class Copy implements TrackRuntime {
 
@@ -349,7 +343,6 @@ public record TransformTrack(
         private boolean placed;
         private float last = Float.NaN;
 
-        /** The copy this is to put back where it was before any playback put it anywhere. */
         @Nullable
         private Entity restoring;
 
@@ -368,7 +361,7 @@ public record TransformTrack(
             SequenceTarget target = context.target();
             Entity entity = target == null ? null : target.entity();
             if (entity == null) {
-                // not arrived yet: put when it has
+                // not arrived yet: placed when it does
                 return;
             }
             if (!ours(entity)) {
@@ -383,7 +376,7 @@ public record TransformTrack(
                 }
             }
             if (time < context.player().approach()) {
-                // being brought to its mark over these moments, by the server: followed as any move is
+                // the server is easing it onto its mark: followed as any move is
                 return;
             }
             SequenceOrigin origin = context.origin();
@@ -405,7 +398,7 @@ public record TransformTrack(
             put(entity, position, yaw, pitch, turned);
         }
 
-        /** Put back at once too, where the server's track puts its body back. */
+        /** Snapped back too, where the server's track restores its body. */
         @Override
         public void finish() {
             Stood stood = restoring == null ? null : SequenceRestores.release(restoring, STOOD);
@@ -422,8 +415,8 @@ public record TransformTrack(
         }
 
         /**
-         * Whether a look-at turns this binding: what the transform track keys of its facing is then overridden on the
-         * server, and putting the copy to the keyed facing would have it seen turning from there to where it looks.
+         * Whether a look-at turns this binding. The server then overrides the keyed facing, so putting the copy at it
+         * would show it turning from there to where it looks.
          */
         private boolean lookedElsewhere() {
             SequenceBinding binding = context.binding();
@@ -439,7 +432,7 @@ public record TransformTrack(
 
         private static void put(Entity entity, Vec3 position, float yaw, float pitch, boolean turned) {
             entity.moveTo(position.x, position.y, position.z, yaw, pitch);
-            // and where it is easing to, or the next tick takes it back towards where the server last said
+            // its lerp target too, or the next tick eases it back towards the server's last position
             entity.lerpTo(position.x, position.y, position.z, yaw, pitch, 1);
             if (turned && entity instanceof LivingEntity living) {
                 living.yBodyRot = yaw;

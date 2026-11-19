@@ -612,7 +612,7 @@ public final class EsMpClient {
 
     // ---- sequences ----
 
-    /** The playback this client was told of — the first of its level's — or null with none. */
+    /** The first playback in this client's level, or null. */
     @Nullable
     public static SequencePlayer sequence(TestContext ctx) {
         var level = ctx.mc().level;
@@ -620,7 +620,6 @@ public final class EsMpClient {
         return playing.isEmpty() ? null : playing.get(0);
     }
 
-    /** Whether a sequence's shot has this client's view. */
     public static boolean sequenceHasView(TestContext ctx) {
         return SequenceEye.isHeld();
     }

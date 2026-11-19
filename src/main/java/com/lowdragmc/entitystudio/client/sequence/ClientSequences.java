@@ -33,32 +33,31 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * The client's half of playing sequences (doc 69): the clock its playbacks run on, their evaluation once a frame, and
- * the one track only a client plays — the camera cut.
+ * The client side of playing sequences (doc 69): the playback clock, per-frame evaluation, and the camera cut, shake
+ * and fade tracks.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ClientSequences {
 
     private ClientSequences() {}
 
-    /** The ticks this client's level has run while the game was neither paused nor frozen. */
+    /** Ticks the client level has run while neither paused nor frozen. */
     private static long ticks;
 
-    /** From the client's setup. */
     public static void install() {
         Sequences.installClientClock(ClientSequences::clock);
         CameraCutTrack.TYPE.playedOnClientBy(CameraCut::start);
         ShakeTrack.TYPE.playedOnClientBy(Shake::start);
         FadeTrack.TYPE.playedOnClientBy(Fade::start);
         ClientSequenceTracks.install();
-        // a body this client predicts that a sequence has taken is not predicted: where it is, is the server's to say
+        // a body a sequence has taken is not client-predicted: its position is the server's to say
         MovementHolds.register(Sequences::holds);
         CameraShakes.installClient(ViewOverlays::shake);
     }
 
     /**
-     * Ticks run, and how far the frame is into the next: what a playback measures time by between two things its
-     * server tells it. Not the level's game time — the server sets that every second, and a camera on it would jump.
+     * Client ticks plus the partial tick: what playbacks measure time by between server updates. Not the level's game
+     * time: the server sends that again every second and the client snaps to it, so a camera driven by it would jump.
      */
     private static double clock() {
         return ticks + Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
@@ -74,13 +73,13 @@ public final class ClientSequences {
         }
     }
 
-    /** Off the server: what its editor was being shown there is nobody's on the next one. */
+    /** Editor previews shown on this server mean nothing on the next one. */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         SequencePreviews.forgetShown();
     }
 
-    /** Before anything of the frame is posed or drawn: what a sequence moves is where it is for the whole frame. */
+    /** Before anything of the frame is posed or drawn, so what a sequence moves stays put for the whole frame. */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -89,7 +88,6 @@ public final class ClientSequences {
         }
     }
 
-    /** A camera cut track being played for a viewer. */
     private static final class CameraCut implements TrackRuntime, ViewOverlays.Overlay {
 
         private final CameraCutTrack track;
@@ -123,16 +121,16 @@ public final class ClientSequences {
             boolean fromGone = view.from() != null && from == null;
             boolean toGone = view.to() != null && to == null;
             if (toGone && (fromGone || view.from() == null && view.weight() >= 1f)) {
-                // nothing of it is here yet: whatever is looked through stays until it is
+                // the shot's camera has not arrived yet: keep the current view until it does
                 return;
             }
-            // one end of a blend not here (not arrived, or taken away since): the other, wholly, rather than a view
-            // left hanging where the last frame had it
+            // one end of a blend missing (not arrived, or removed since): show the other end wholly rather than leave
+            // the view hanging where the last frame had it
             float weight = toGone ? 0f : fromGone ? 1f : view.weight();
             SequenceEye.show(this, fromGone ? null : from, toGone ? null : to, weight, track.hideHud());
         }
 
-        /** What a shot looks through, here and now; null for the game's camera, and for one that is not here. */
+        /** Null for the game's camera, and for a camera that is not here. */
         @Nullable
         private SequenceEye.Source source(@Nullable CameraCutTrack.Shot shot) {
             SequenceTarget target = shot == null ? null : context.target(shot.camera());
@@ -147,10 +145,7 @@ public final class ClientSequences {
             return entity == null ? null : SequenceEye.Source.of(entity);
         }
 
-        /**
-         * The additive shots: where each one's camera is from the sequence's origin is where the view is put from
-         * wherever it already is.
-         */
+        /** Additive shots: each camera's offset from the sequence's origin is applied on top of the current view. */
         @Override
         public boolean add(float partialTicks, ViewOffset dest) {
             SequenceOrigin origin = context.origin();
@@ -181,8 +176,8 @@ public final class ClientSequences {
     }
 
     /**
-     * A shake track being played for a viewer: laid over the view by where the sequence is — a camera's own by as
-     * much as the view is that camera's, the sequence's own whatever is looked through.
+     * A camera's shake is weighted by how much of the view that camera has; the sequence's own shake applies whatever
+     * is looked through.
      */
     private static final class Shake implements TrackRuntime, ViewOverlays.Overlay {
 
@@ -212,11 +207,7 @@ public final class ClientSequences {
             return true;
         }
 
-        /**
-         * How much of the view the shakes are seen by: all of it for the sequence's own, a camera's by its shots —
-         * and none of either while the shots are kept off the view, which is then its author's own, flown about the
-         * sequence to look at it.
-         */
+        /** None while shots are suspended: the view is then the author's own, flown around the sequence. */
         private float share() {
             if (SequenceEye.isSuspended()) {
                 return 0f;
@@ -235,7 +226,6 @@ public final class ClientSequences {
         }
     }
 
-    /** A fade track being played for a viewer. */
     private static final class Fade implements TrackRuntime {
 
         private final FadeTrack track;

@@ -30,14 +30,14 @@ public final class SequenceTrackTypes {
         return type;
     }
 
-    /** The type written as {@code id}, or null for one nobody here registered. */
+    /** Null for an id nobody here registered. */
     @Nullable
     public static SequenceTrackType<?> byId(String id) {
         builtins();
         return TYPES.get(id);
     }
 
-    /** Ours: named here so that reading a file finds them whether or not anything has played one yet. */
+    /** Ours, named here so reading a file finds them (their classes loaded) even before any has played. */
     public static List<SequenceTrackType<?>> builtins() {
         return List.of(
                 TransformTrack.TYPE,
