@@ -230,7 +230,9 @@ class ControlRigTest {
                     RigBoneElement bone = h.addBone("arm", null, move(0f, 1f, 0f));
                     h.addControl("hand", bone, new RigControlSettings(RigControlType.POSITION), null, null, null);
                 })
-                .variables(v -> v.input("Reach", RigType.FLOAT, 0.5f).output("Solves", RigType.INT))
+                .variables(v -> v.input("Reach", RigType.FLOAT, 0.5f)
+                        .output("Solves", RigType.INT)
+                        .local("Remembered", RigType.FLOAT, 7f))
                 .logic(() -> made[0] = new Counting())
                 .build();
         ControlRig rig = new ControlRig(definition);
@@ -263,12 +265,14 @@ class ControlRigTest {
         assertSame(first, made[0], "the logic and what it remembers outlive a construction");
         assertEquals(0.9f, rig.variables().getFloat(rig.variables().index("Reach")), EPS);
 
-        // an init starts everything over
+        // an init starts the rig over: its logic, its clock and its own variables. What a host set stays set.
+        rig.variables().setFloat(rig.variables().index("Remembered"), 99f);
         rig.requestInit();
         rig.evaluate();
         assertNotSame(first, made[0]);
         assertEquals(1, made[0].solves);
-        assertEquals(0.5f, rig.variables().getFloat(rig.variables().index("Reach")), EPS);
+        assertEquals(7f, rig.variables().getFloat(rig.variables().index("Remembered")), EPS, "the rig's own");
+        assertEquals(0.9f, rig.variables().getFloat(rig.variables().index("Reach")), EPS, "the host's");
         assertEquals(0f, rig.absoluteTime());
     }
 

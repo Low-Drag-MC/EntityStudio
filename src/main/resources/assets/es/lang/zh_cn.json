@@ -2523,6 +2523,8 @@
   "es.control_rig_node.reset_input_pose_to_initial.tips": "写入姿势之前，先把绑定里的每根骨骼放回初始变换。这样输入姿势里没有的骨骼每帧都从静止位置开始，而不是停在绑定上一帧留下的位置。",
   "es.control_rig_node.transfer_input_pose": "传入输入姿势",
   "es.control_rig_node.transfer_input_pose.tips": "运行之前把输入姿势写进绑定的骨骼。关掉后，绑定从自己骨骼的初始变换出发，不看下面的动画。",
+  "es.control_rig_node.transfer_input_curves": "传入曲线",
+  "es.control_rig_node.transfer_input_curves.tips": "运行之前，把下面动画里同名曲线的值交给绑定的每条曲线。关掉后，绑定的曲线每帧从没有值开始。不管开关，绑定写过的曲线都会从这个节点继续往后传，晚一帧。",
   "es.control_rig_node.set_initial_transforms_from_skeleton": "初始变换取自骨架",
   "es.control_rig_node.set_initial_transforms_from_skeleton.tips": "每根骨骼的初始变换取这个角色的骨架，而不是绑定自己的。给在一个角色上做好、用到另一个比例不同的角色上的绑定用。",
   "es.node.two_bone_ik": "双骨骼 IK",

@@ -642,6 +642,7 @@ public final class AnimGraphCompiler {
                         yield new ControlRigNode(
                                 skeletalControlLinks(index, node, visited, building),
                                 settings,
+                                controlRigBindings(index, node, visited),
                                 rigLane >= 0 ? "" : node.stringOption("controlRig", ""),
                                 rigLane,
                                 nextStateSlot());
@@ -1417,6 +1418,31 @@ public final class AnimGraphCompiler {
      * error rather than a vector with one component filled, as the vector nodes rule for their own
      * pins.
      */
+    /**
+     * What a Control Rig node carries across besides the pose: a pin for each variable or control it declares
+     * ({@link ControlRigBindings#OPTION_PINS}, in port order), the curve mappings, and its event queue. Which rig
+     * they are for is not known here, and need not be: they are found by name in whatever rig the node runs.
+     */
+    private ControlRigBindings controlRigBindings(GraphIndex index, IRNode node, Set<UUID> visited) {
+        List<ControlRigBindings.Input> inputs = new ArrayList<>();
+        List<ControlRigBindings.PinSpec> pins =
+                ControlRigBindings.parsePins(node.stringOption(ControlRigBindings.OPTION_PINS, ""));
+        for (ControlRigBindings.PinSpec pin : pins) {
+            String port = ControlRigBindings.pinPort(pin);
+            inputs.add(
+                    pin.vector()
+                            ? new ControlRigBindings.Input(
+                                    pin.target(), pin.name(), null, vectorPin(index, node, port, 0f, 0f, 0f, visited))
+                            : new ControlRigBindings.Input(
+                                    pin.target(), pin.name(), valuePin(index, node, port, 0f, visited), null));
+        }
+        return new ControlRigBindings(
+                inputs,
+                ControlRigBindings.parseCurveInputs(node.stringOption(ControlRigBindings.OPTION_CURVE_INPUTS, "")),
+                ControlRigBindings.parseCurveOutputs(node.stringOption(ControlRigBindings.OPTION_CURVE_OUTPUTS, "")),
+                ControlRigBindings.parseEventQueue(node.stringOption(ControlRigBindings.OPTION_EVENT_QUEUE, "")));
+    }
+
     private VectorPin vectorPin(
             GraphIndex index, IRNode node, String port, float x, float y, float z, Set<UUID> visited) {
         IRWire wire = index.singleIncoming(node.id(), port, report);

@@ -106,10 +106,29 @@ public final class RigVariables {
     }
 
     /** Puts every variable back to its default. */
-    @SuppressWarnings({"unchecked", "rawtypes"})
     public void reset() {
+        reset(true);
+    }
+
+    /**
+     * Puts the rig's own variables back to their defaults and leaves the public ones as they are: what a rig
+     * starting over does. A public variable is the host's to set, and a host that set it once (a script, a pin
+     * that is not wired every frame) set it for as long as the rig is there.
+     *
+     * @implNote Unreal's {@code InitializeVM} likewise starts the VM's own memory over and leaves the external
+     *     variables alone.
+     */
+    public void resetLocals() {
+        reset(false);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void reset(boolean publicToo) {
         for (int i = 0; i < layout.variables.size(); i++) {
             Variable variable = layout.variables.get(i);
+            if (variable.isPublic() && !publicToo) {
+                continue;
+            }
             RigType type = variable.type();
             Object value = variable.defaultValue();
             int slot = layout.slots[i];

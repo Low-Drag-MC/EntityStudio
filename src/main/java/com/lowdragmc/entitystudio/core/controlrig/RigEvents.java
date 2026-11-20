@@ -31,4 +31,11 @@ public final class RigEvents {
     public static final String BACKWARDS_SOLVE = "Backwards Solve";
     /** Runs while a control is being dragged, before the solve. */
     public static final String INTERACTION = "Interaction";
+
+    /**
+     * The events a host may put in a rig's queue: the solves, and a construction for a rig that is to be rebuilt
+     * every frame. The pre and post events and the interaction are run around the forwards solve by the rig itself.
+     */
+    public static final java.util.List<String> QUEUEABLE =
+            java.util.List.of(FORWARDS_SOLVE, BACKWARDS_SOLVE, CONSTRUCTION);
 }

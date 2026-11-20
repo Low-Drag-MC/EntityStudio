@@ -181,8 +181,9 @@ public final class ControlRig {
     }
 
     /**
-     * Starts the rig over at the next evaluation: variables back to their defaults, the clock to zero, the logic
-     * made anew (so everything it remembered is gone), and a construction.
+     * Starts the rig over at the next evaluation: its own variables back to their defaults, the clock to zero, the
+     * logic made anew (so everything it remembered is gone), and a construction. The public variables keep what the
+     * host set them to ({@link RigVariables#resetLocals}).
      */
     public void requestInit() {
         initRequired = true;
@@ -302,7 +303,7 @@ public final class ControlRig {
         initRequired = false;
         failed = false;
         absoluteTime = 0f;
-        variables.reset();
+        variables.resetLocals();
         logic = definition.newLogic();
         context.clearMessages();
     }

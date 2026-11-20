@@ -2535,6 +2535,8 @@
   "es.control_rig_node.reset_input_pose_to_initial.tips": "Put every bone of the rig back to its initial transform before the pose is written in, so a bone the incoming pose does not have starts each frame from rest rather than from where the rig left it.",
   "es.control_rig_node.transfer_input_pose": "Transfer Input Pose",
   "es.control_rig_node.transfer_input_pose.tips": "Write the incoming pose into the rig's bones before it runs. Off, the rig works from its own bones' initial transforms and ignores the animation below it.",
+  "es.control_rig_node.transfer_input_curves": "Transfer Input Curves",
+  "es.control_rig_node.transfer_input_curves.tips": "Give each curve of the rig the value the animation below has for a curve of the same name before the rig runs. Off, the rig's curves start each frame with no value. Either way a curve the rig writes goes on from this node, a frame later.",
   "es.control_rig_node.set_initial_transforms_from_skeleton": "Set Initial Transforms from Skeleton",
   "es.control_rig_node.set_initial_transforms_from_skeleton.tips": "Take the initial transform of every bone from this character's skeleton instead of the rig's own, for a rig made on one character and used on another of different proportions.",
   "es.node.two_bone_ik": "Two Bone IK",

@@ -35,8 +35,8 @@ public class ControlRigEditorNode extends SkeletalControlEditorNode {
     public static final String OPTION_RIG = "controlRig";
     public static final String SETTINGS_CATEGORY = "es.control_rig_node.category.settings";
 
-    static final List<String> SETTINGS_FIELDS =
-            List.of("resetInputPoseToInitial", "transferInputPose", "setInitialTransformsFromSkeleton");
+    static final List<String> SETTINGS_FIELDS = List.of(
+            "resetInputPoseToInitial", "transferInputPose", "transferInputCurves", "setInitialTransformsFromSkeleton");
 
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
 

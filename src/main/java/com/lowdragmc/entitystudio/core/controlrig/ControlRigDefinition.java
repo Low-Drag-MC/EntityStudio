@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.controlrig;
 
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchyController;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -29,8 +31,10 @@ public final class ControlRigDefinition {
     private final Supplier<? extends RigLogic> logic;
     private final boolean importBonesOnBind;
     private final int proceduralElementLimit;
+    private final List<String> userEvents;
 
     private ControlRigDefinition(Builder builder) {
+        userEvents = List.copyOf(builder.userEvents);
         hierarchy = builder.hierarchy;
         // nobody adds to the shared hierarchy after this; an instance works on its own copy
         hierarchy.setControllerEnabled(false);
@@ -71,6 +75,15 @@ public final class ControlRigDefinition {
         return proceduralElementLimit;
     }
 
+    /**
+     * The events of its own naming this rig answers ({@link RigLogic#userEvent}), besides the built-in ones: what an
+     * editor offers when a host's event queue is being chosen. Declared, because a logic written in Java cannot be
+     * asked which names it would answer.
+     */
+    public List<String> userEvents() {
+        return userEvents;
+    }
+
     public static final class Builder {
 
         private final RigHierarchy hierarchy = new RigHierarchy();
@@ -78,8 +91,15 @@ public final class ControlRigDefinition {
         private Supplier<? extends RigLogic> logic = () -> RigLogic.NONE;
         private boolean importBonesOnBind;
         private int proceduralElementLimit = 2000;
+        private final List<String> userEvents = new ArrayList<>();
 
         private Builder() {}
+
+        /** See {@link ControlRigDefinition#userEvents}. */
+        public Builder userEvents(String... names) {
+            userEvents.addAll(List.of(names));
+            return this;
+        }
 
         /** Adds elements to the authored hierarchy. */
         public Builder hierarchy(Consumer<RigHierarchyController> build) {
