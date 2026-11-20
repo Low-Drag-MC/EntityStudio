@@ -135,6 +135,94 @@ public final class Trs {
         return mul(scratch, child);
     }
 
+    /**
+     * {@code this = child} in {@code parent}'s frame, as the exact undoing of {@link #mul}:
+     * {@code mul(parent, relativeTo(child, parent))} gives {@code child} back under any scale, where
+     * {@link #relative} only does under a uniform one (it goes through {@link #invert}, which scales before it
+     * un-rotates). What a hierarchy needs to derive a local transform from a global one and get the same global back.
+     *
+     * @implNote Unreal's {@code FTransform::GetRelativeTransform}, without its matrix path for negative scales.
+     */
+    public Trs relativeTo(Trs child, Trs parent) {
+        float isx = safeReciprocal(parent.scale.x);
+        float isy = safeReciprocal(parent.scale.y);
+        float isz = safeReciprocal(parent.scale.z);
+        float px = -parent.rotation.x;
+        float py = -parent.rotation.y;
+        float pz = -parent.rotation.z;
+        float pw = parent.rotation.w;
+        float tx = child.translation.x - parent.translation.x;
+        float ty = child.translation.y - parent.translation.y;
+        float tz = child.translation.z - parent.translation.z;
+        float sx = child.scale.x * isx;
+        float sy = child.scale.y * isy;
+        float sz = child.scale.z * isz;
+        float cx = child.rotation.x;
+        float cy = child.rotation.y;
+        float cz = child.rotation.z;
+        float cw = child.rotation.w;
+        // (tx, ty, tz) rotated by the parent's inverse rotation: v + 2w(q×v) + 2q×(q×v)
+        float ux = py * tz - pz * ty;
+        float uy = pz * tx - px * tz;
+        float uz = px * ty - py * tx;
+        float ox = tx + 2f * (pw * ux + (py * uz - pz * uy));
+        float oy = ty + 2f * (pw * uy + (pz * ux - px * uz));
+        float oz = tz + 2f * (pw * uz + (px * uy - py * ux));
+        rotation.set(
+                        pw * cx + px * cw + py * cz - pz * cy,
+                        pw * cy - px * cz + py * cw + pz * cx,
+                        pw * cz + px * cy - py * cx + pz * cw,
+                        pw * cw - px * cx - py * cy - pz * cz)
+                .normalize();
+        translation.set(ox * isx, oy * isy, oz * isz);
+        scale.set(sx, sy, sz);
+        return this;
+    }
+
+    /**
+     * {@code a} at 0 and {@code b} at 1 with the rotation on the great arc between them: Unreal's
+     * {@code FRigVMMathLibrary::LerpTransform}, where {@link #blend} is its faster {@code FTransform::Blend}.
+     */
+    public Trs lerp(Trs a, Trs b, float alpha) {
+        float wa = 1f - alpha;
+        float tx = a.translation.x * wa + b.translation.x * alpha;
+        float ty = a.translation.y * wa + b.translation.y * alpha;
+        float tz = a.translation.z * wa + b.translation.z * alpha;
+        float sx = a.scale.x * wa + b.scale.x * alpha;
+        float sy = a.scale.y * wa + b.scale.y * alpha;
+        float sz = a.scale.z * wa + b.scale.z * alpha;
+        a.rotation.slerp(b.rotation, alpha, rotation).normalize();
+        translation.set(tx, ty, tz);
+        scale.set(sx, sy, sz);
+        return this;
+    }
+
+    /**
+     * Whether {@code other} is this within {@code tolerance} on every component, a rotation and its negation counting
+     * as the same: Unreal's {@code FTransform::Equals}.
+     */
+    public boolean nearlyEquals(Trs other, float tolerance) {
+        if (Math.abs(translation.x - other.translation.x) > tolerance
+                || Math.abs(translation.y - other.translation.y) > tolerance
+                || Math.abs(translation.z - other.translation.z) > tolerance
+                || Math.abs(scale.x - other.scale.x) > tolerance
+                || Math.abs(scale.y - other.scale.y) > tolerance
+                || Math.abs(scale.z - other.scale.z) > tolerance) {
+            return false;
+        }
+        Quaternionf q = rotation;
+        Quaternionf o = other.rotation;
+        boolean same = Math.abs(q.x - o.x) <= tolerance
+                && Math.abs(q.y - o.y) <= tolerance
+                && Math.abs(q.z - o.z) <= tolerance
+                && Math.abs(q.w - o.w) <= tolerance;
+        return same
+                || (Math.abs(q.x + o.x) <= tolerance
+                        && Math.abs(q.y + o.y) <= tolerance
+                        && Math.abs(q.z + o.z) <= tolerance
+                        && Math.abs(q.w + o.w) <= tolerance);
+    }
+
     public Vector3f transformPosition(Vector3f p) {
         p.mul(scale);
         rotation.transform(p);
