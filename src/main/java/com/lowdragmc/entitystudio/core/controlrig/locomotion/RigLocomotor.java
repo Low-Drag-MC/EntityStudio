@@ -219,8 +219,10 @@ public final class RigLocomotor {
 
     // ---- what one step is given
     private Settings settings;
-    /** Whether this call puts the feet at their homes: the settings' flag or the caller's. */
+    /** Whether the step being made puts the feet at their homes. */
     private boolean teleport;
+    /** A teleport asked for, the settings' flag or the caller's, that no step has been made with yet. */
+    private boolean pendingTeleport;
 
     private final Trs rootGoal = new Trs();
     private float dt;
@@ -256,6 +258,7 @@ public final class RigLocomotor {
         fullyAtRest = true;
         accelerating = true;
         accumulatedTimeToSimulate = 0f;
+        pendingTeleport = false;
         postInitialized = false;
     }
 
@@ -390,19 +393,32 @@ public final class RigLocomotor {
             return;
         }
         this.settings = settings;
-        this.teleport = teleport || settings.movement.teleport;
+        pendingTeleport |= teleport || settings.movement.teleport;
         this.world = world == null ? RigWorld.NONE : world;
         rootGoal.set(currentWorldRootGoal);
         accumulatedTimeToSimulate += deltaTime;
-        while (accumulatedTimeToSimulate > MIN_TIME_STEP) {
-            dt = Math.min(accumulatedTimeToSimulate, MAX_TIME_STEP);
-            accumulatedTimeToSimulate -= dt;
-            updateWorldSpeedAndPhase();
-            updateFeetTargets();
-            animateFeet();
-            updateBody();
-            animatePelvis();
+        if (pendingTeleport && accumulatedTimeToSimulate <= MIN_TIME_STEP) {
+            // A teleport does not wait for a step to be due. A call may be too short for one (a paused frame,
+            // more frames a second than steps), and the caller says "teleport" on the one call the walker
+            // moved in: dropped there, the feet would walk the whole way back. One short step, on time
+            // borrowed from the calls that follow.
+            step(MIN_TIME_STEP);
         }
+        while (accumulatedTimeToSimulate > MIN_TIME_STEP) {
+            step(Math.min(accumulatedTimeToSimulate, MAX_TIME_STEP));
+        }
+    }
+
+    private void step(float seconds) {
+        dt = seconds;
+        accumulatedTimeToSimulate -= seconds;
+        teleport = pendingTeleport;
+        pendingTeleport = false;
+        updateWorldSpeedAndPhase();
+        updateFeetTargets();
+        animateFeet();
+        updateBody();
+        animatePelvis();
     }
 
     private boolean initialize() {
@@ -515,14 +531,16 @@ public final class RigLocomotor {
                     furthestFoot = i;
                 }
             }
-            // Each foot starts where its turn is, its group's offset included. Unreal leaves the group's offset out
-            // here and has the phase catch up afterwards, which for a group half a stride off is a foot standing
-            // a whole stride before it first lifts: nothing to see where the body waits for its feet, and a leg
-            // pulled straight where the body is carried on without them.
-            currentGlobalPhase = wrapPhase(-phaseOffsetOf(feet.get(furthestFoot)));
+            // Each foot starts by where its turn is as the furthest lifts, its group's offset included. Unreal leaves
+            // the group's offset out here and has the phase catch up afterwards, which for a group half a stride
+            // off is a foot standing a whole stride before it first lifts: nothing to see where the body waits for
+            // its feet, and a leg pulled straight where the body is carried on without them.
+            float first = phaseOffsetOf(feet.get(furthestFoot));
+            currentGlobalPhase = wrapPhase(-first);
             for (int i = 0; i < n; i++) {
                 Foot foot = feet.get(i);
-                foot.currentPhase = foot.targetPhase = wrapPhase(currentGlobalPhase + phaseOffsetOf(foot));
+                foot.targetPhase = wrapPhase(phaseOffsetOf(foot) - first);
+                foot.currentPhase = startingPhase(foot.targetPhase);
                 foot.footPhaseWhenSwingEnds = 0.5f;
             }
         }
@@ -631,6 +649,25 @@ public final class RigLocomotor {
             }
             fullyAtRest &= foot.atRest;
         }
+    }
+
+    /**
+     * The phase a foot starts a walk at, given how far into the stride its turn is as the first foot lifts. A phase
+     * below a half is a foot in the air that far through its step, which a foot standing still is not, so a turn
+     * that falls there cannot simply be taken as the phase:
+     * <ul>
+     *   <li>its turn is now, or began less than the quarter stride a phase catches up
+     *       ({@link #blendTowardsTargetPhase}): it lifts with the first;
+     *   <li>its turn began longer ago than that: it stands, at the phase a resting foot has, until its turn comes
+     *       round again;
+     *   <li>its turn is still to come: it stands until then.
+     * </ul>
+     */
+    private static float startingPhase(float turn) {
+        if (turn <= 0.25f) {
+            return 0f;
+        }
+        return turn < 0.5f ? 1f : turn;
     }
 
     /** How far into the stride a foot's turn is: its own half stride or none, and its group's offset. */

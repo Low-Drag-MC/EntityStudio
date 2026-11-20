@@ -17,21 +17,32 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -247,6 +258,90 @@ public final class ControlRigGameTest {
         other.instance().evaluate(untouched);
         assertEq(helper, "with no such rig the animation is all there is", 0f, untouched.ty(SPINE), EPS);
         assertEq(helper, "untouched", 1f, untouched.tx(SPINE), EPS);
+        helper.succeed();
+    }
+
+    private static final String OVERLAY = "estest:rig_overlay";
+
+    /**
+     * Main: {@code Linked Anim Layer("Body") → Output}; the layer plays clip a, through a Control Rig node when
+     * {@code rigged}. One of these linked into another serves its call site, which is what a layer overlay is.
+     */
+    private static AnimationBlueprint layered(boolean rigged) {
+        AnimationBlueprint blueprint = blueprint(new AnimGraph());
+        AbpLayer layer = blueprint.addLayer();
+        blueprint.renameLayer(layer, "Body");
+        blueprint.setLayerInputs(layer, List.of("Base"));
+        var body = layer.graph().graphModel;
+        NodeModel player = addNode(body, SequencePlayerEditorNode.class, new Vector2f(0, 0));
+        setOption(player, "clip", "a");
+        NodeModel last = player;
+        if (rigged) {
+            NodeModel rig = addNode(body, ControlRigEditorNode.class, new Vector2f(200, 0));
+            setOption(rig, ControlRigEditorNode.OPTION_RIG, RIG.toString());
+            wire(body, player, "pose", rig, "source");
+            last = rig;
+        }
+        wire(body, last, "pose", findCustom(body, OutputPoseEditorNode.class), "result");
+        var main = blueprint.mainGraph().graphModel;
+        NodeModel call = addNode(main, LinkedAnimLayerEditorNode.class, new Vector2f(0, 0));
+        setOption(call, LinkedAnimLayerEditorNode.OPTION_LAYER, "Body");
+        wire(main, call, "pose", findCustom(main, OutputPoseEditorNode.class), "result");
+        return blueprint;
+    }
+
+    /**
+     * A Control Rig node in a blueprint linked in as a layer is handed its rig like one in the blueprint itself. A
+     * linked layer is a graph instance of its own, and what is handed over on the game thread is handed per
+     * instance: one that was left out would pass its pose through and say nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRigInsideALinkedLayerIsHandedItsRigToo(GameTestHelper helper) {
+        BuiltInControlRigs.register(RIG, lifting());
+        AnimationBlueprint overlay = layered(true);
+        CompoundTag overlayIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(overlay));
+        CompoundTag overlayEvent = overlay.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
+        ESAssets assets = clipAssets(ref -> constX("a", "spine", 1f, 1f, true), ref -> null, ref -> null)
+                .source(AssetSource.of(ESAssetKinds.BLUEPRINT_IR, ref -> OVERLAY.equals(ref) ? overlayIr : null))
+                .source(AssetSource.of(
+                        ESAssetKinds.BLUEPRINT_EVENT_GRAPH, ref -> OVERLAY.equals(ref) ? overlayEvent : null))
+                .build();
+        AnimationBlueprint base = layered(false);
+        CompoundTag baseIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(base));
+        CompoundTag baseEvent = base.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
+        ESObject root = new ESObject();
+        PrefabInstance.in(assets).editor(true).adopt(root);
+        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
+        component.setSkeletonRef("s");
+        component.setLiveIr(() -> baseIr);
+        component.setLiveEventGraph(() -> baseEvent);
+        component.setLayers(List.of(new AssetRef(OVERLAY)));
+        root.addComponent(component);
+        component.resolveNow();
+
+        // the frame pass, in its two halves
+        component.updateFrame(1f / 60f);
+        component.evaluateFrame();
+        AnimGraphInstance layer = component.linkedInstances().get(OVERLAY);
+        assertTrue(helper, "the overlay was linked", layer != null);
+        assertTrue(
+                helper,
+                "the base has no Control Rig node of its own",
+                component.instance().nodesOf(ControlRigNode.class).isEmpty());
+        // one per place the layer's body is compiled into the overlay, so not counted: each of them is handed its rig
+        var nodes = layer.nodesOf(ControlRigNode.class);
+        assertTrue(helper, "the overlay has its Control Rig node", !nodes.isEmpty());
+        boolean ran = false;
+        for (ControlRigNode node : nodes) {
+            assertTrue(helper, "and it was handed its rig", node.rig(layer) != null);
+            ran |= node.hasEvaluated(layer);
+        }
+        assertTrue(helper, "which ran", ran);
+        LocalPose pose = new LocalPose(component.instance().binding().skeleton().jointCount());
+        component.instance().evaluate(pose);
+        assertEq(helper, "the pose the body is drawn with has the rig's work in it", LIFT, pose.ty(SPINE), EPS);
+        assertEq(helper, "over the layer's animation", 1f, pose.tx(SPINE), EPS);
         helper.succeed();
     }
 }

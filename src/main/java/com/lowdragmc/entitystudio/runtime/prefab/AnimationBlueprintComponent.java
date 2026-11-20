@@ -3597,11 +3597,24 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * the rig stands, and the world as this instance's ground probe sees it (doc 70 §6.11).
      */
     private void feedControlRigs(AnimGraphInstance instance) {
+        feedControlRigNodes(instance, instance);
+        // a linked layer is an instance of its own with nodes of its own, posing the same body in the same place
+        List<AnimGraphInstance> linked = instance.linkedInstances();
+        for (int i = 0, n = linked.size(); i < n; i++) {
+            feedControlRigNodes(linked.get(i), instance);
+        }
+    }
+
+    /**
+     * @param instance the graph instance whose nodes are fed: this component's own, or a linked layer's
+     * @param base     this component's own, whose ground probe every one of them asks
+     */
+    private void feedControlRigNodes(AnimGraphInstance instance, AnimGraphInstance base) {
         List<ControlRigNode> nodes = instance.nodesOf(ControlRigNode.class);
         if (nodes.isEmpty()) {
             return;
         }
-        GroundProbe probe = instance.groundProbe();
+        GroundProbe probe = base.groundProbe();
         if (controlRigWorld == null || controlRigWorldProbe != probe) {
             controlRigWorldProbe = probe;
             controlRigWorld = RigWorld.of(probe);

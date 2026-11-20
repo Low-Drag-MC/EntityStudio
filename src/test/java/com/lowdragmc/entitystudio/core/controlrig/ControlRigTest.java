@@ -298,10 +298,12 @@ class ControlRigTest {
 
     @Test
     void aRigThatThrowsStopsWithoutTakingTheFrameWithIt() {
+        int[] solves = {0};
         ControlRig rig = new ControlRig(ControlRigDefinition.builder()
                 .logic(() -> new RigLogic() {
                     @Override
                     public void forwardsSolve(RigContext context) {
+                        solves[0]++;
                         throw new IllegalStateException("boom");
                     }
                 })
@@ -310,12 +312,17 @@ class ControlRigTest {
         assertTrue(rig.hasFailed());
         rig.evaluate();
         rig.evaluate();
+        assertEquals(1, solves[0], "stopped: not run again to throw again");
         assertEquals(1, rig.context().messages().size(), "said once, not every frame");
         assertEquals(RigContext.Severity.ERROR, rig.context().messages().get(0).severity());
         assertTrue(rig.context().messages().get(0).text().contains("boom"));
         rig.requestInit();
+        assertFalse(rig.hasFailed(), "asked to start over, it is not stopped");
         rig.evaluate();
-        assertEquals(1, rig.context().messages().size(), "an init clears the complaint and tries again");
+        // counted, because the message alone cannot tell: the same complaint said again is still one message
+        assertEquals(2, solves[0], "an init tries again");
+        assertTrue(rig.hasFailed());
+        assertEquals(1, rig.context().messages().size(), "and the old complaint was cleared for the new one");
     }
 
     // ------------------------------------------------------------------------------------------------- poses
@@ -431,6 +438,55 @@ class ControlRigTest {
         mapping.output(out);
         assertMatrix(legIn, new Trs().set(model(skeleton, out, 3)));
         assertEquals(0.5f, out.tx(3), EPS, "back in the skeleton's parent's frame, not the rig's");
+    }
+
+    /**
+     * The skeleton's root has no parent joint and may still have a parent in the rig: a root bone under a control
+     * is the first thing a rig is given. It crosses in rig space like any other bone hung elsewhere.
+     */
+    @Test
+    void aRootBoneHungUnderSomethingInTheRigCrossesInRigSpaceToo() {
+        Skeleton skeleton = skeleton();
+        ControlRig rig = new ControlRig(ControlRigDefinition.builder()
+                .importBonesOnBind()
+                .logic(() -> new RigLogic() {
+                    private final Trs scratch = new Trs();
+
+                    @Override
+                    public void construction(RigContext context) {
+                        Trs raised = move(0f, 5f, 0f);
+                        RigNullElement mover = context.controller().addNull("mover", null, raised, false);
+                        context.controller().setParent(context.hierarchy().findBone("pelvis"), mover, true);
+                    }
+
+                    @Override
+                    public void forwardsSolve(RigContext context) {
+                        RigNullElement mover = context.hierarchy().findNull("mover");
+                        context.hierarchy().getGlobalTransform(mover, scratch);
+                        scratch.translation.x = 10f;
+                        context.hierarchy().setGlobalTransform(mover, scratch, true);
+                    }
+                })
+                .build());
+        rig.bind(skeleton);
+        rig.constructIfRequired();
+        RigPoseMapping mapping = new RigPoseMapping();
+        mapping.rebuild(rig.hierarchy(), skeleton);
+
+        LocalPose in = pose(skeleton);
+        in.setTranslation(0, 0f, 2f, 0f);
+        Matrix4f pelvisIn = model(skeleton, in, 0);
+        Matrix4f headIn = model(skeleton, in, 2);
+        mapping.input(in, true);
+        RigHierarchy h = rig.hierarchy();
+        assertMatrix(pelvisIn, h.getGlobalTransform(h.findBone("pelvis"), new Trs()));
+        rig.evaluate();
+        LocalPose out = pose(skeleton);
+        mapping.output(out);
+        // the mover went ten along x from where it was, and took the root and everything under it along
+        Matrix4f carried = new Matrix4f().translation(10f, 0f, 0f);
+        assertMatrix(new Matrix4f(carried).mul(pelvisIn), new Trs().set(model(skeleton, out, 0)));
+        assertMatrix(new Matrix4f(carried).mul(headIn), new Trs().set(model(skeleton, out, 2)));
     }
 
     @Test

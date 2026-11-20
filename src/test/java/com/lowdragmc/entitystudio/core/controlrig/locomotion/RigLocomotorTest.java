@@ -166,6 +166,89 @@ class RigLocomotorTest {
         assertTrue(firstTripod < secondTripod, "one tripod, then the other");
     }
 
+    /**
+     * Groups a third of a stride apart, which is a turn that falls in the middle of a step for some feet as the walk
+     * starts. A foot standing still is not in the middle of a step: each lifts from the start of its own.
+     */
+    @Test
+    void fromAStandstillNoFootStartsPartwayThroughAStepWhateverTheGroupsOffsets() {
+        for (float[] offsets : new float[][] {{0f, 1f / 3f, 2f / 3f}, {0f, 0.25f, 0.4f}, {0.1f, 0.45f, 0.8f}}) {
+            RigLocomotor locomotor = new RigLocomotor();
+            RigLocomotor.Settings settings = new RigLocomotor.Settings();
+            Trs goal = new Trs();
+            goal.translation.set(0f, FLOOR, 0f);
+            Trs pelvis = new Trs();
+            pelvis.translation.set(0f, FLOOR + 0.5f, 0f);
+            locomotor.reset(goal, pelvis);
+            int[] pairs = new int[offsets.length];
+            for (int i = 0; i < offsets.length; i++) {
+                pairs[i] = locomotor.addFootSet(offsets[i]);
+            }
+            Trs at = new Trs();
+            for (int i = 0; i < HOMES.length; i++) {
+                at.translation.set(HOMES[i][0], FLOOR, HOMES[i][1]);
+                locomotor.addFoot(pairs[i / 2], at, 0.05f, new Vector3f());
+            }
+            RigWorld world = RigWorld.flat(FLOOR);
+            int feet = locomotor.footCount();
+            boolean[] lifted = new boolean[feet];
+            Vector3f[] before = new Vector3f[feet];
+            for (int i = 0; i < feet; i++) {
+                before[i] = new Vector3f(locomotor.foot(i).currentWorld().translation);
+            }
+            for (int frame = 0; frame < 360; frame++) {
+                goal.translation.z -= 0.6f * DT;
+                locomotor.simulate(settings, goal, DT, world);
+                for (int i = 0; i < feet; i++) {
+                    RigLocomotor.Foot foot = locomotor.foot(i);
+                    Vector3f now = foot.currentWorld().translation;
+                    if (foot.isInSwingPhase() && !lifted[i]) {
+                        lifted[i] = true;
+                        float through = foot.phase() / foot.phaseWhenSwingEnds();
+                        String which = "offsets " + java.util.Arrays.toString(offsets) + ", foot " + i;
+                        assertTrue(through < 0.5f, which + " began its first step " + through + " of the way through");
+                    }
+                    // and nothing crosses a step's worth of ground in a frame, lifting or landing
+                    assertTrue(
+                            now.distance(before[i]) < 0.12f,
+                            "foot " + i + " moved " + now.distance(before[i]) + " in one frame");
+                    before[i].set(now);
+                }
+            }
+            for (int i = 0; i < feet; i++) {
+                assertTrue(
+                        lifted[i], "offsets " + java.util.Arrays.toString(offsets) + ": foot " + i + " never lifted");
+            }
+        }
+    }
+
+    /**
+     * A walker moved on a call too short for a step to be due (a paused frame hands no time at all; a fast display
+     * hands less than a step) is still moved: the caller says "teleport" on the one call it happened in.
+     */
+    @Test
+    void aTeleportOnACallTooShortToStepStillHappens() {
+        for (float shortCall : new float[] {0f, 0.001f}) {
+            Walker w = new Walker();
+            for (int i = 0; i < 30; i++) {
+                w.step();
+            }
+            w.goal.translation.set(100f, FLOOR, -40f);
+            w.locomotor.simulate(w.settings, w.goal, shortCall, w.world, true);
+            for (int frame = 0; frame < 3; frame++) {
+                for (int i = 0; i < HOMES.length; i++) {
+                    Vector3f p = w.locomotor.foot(i).currentWorld().translation;
+                    assertEquals(100f + HOMES[i][0], p.x, 1e-3f, "after a call of " + shortCall + " s, frame " + frame);
+                    assertEquals(-40f + HOMES[i][1], p.z, 1e-3f);
+                    assertFalse(w.locomotor.foot(i).isInSwingPhase());
+                }
+                assertTrue(w.locomotor.isFullyAtRest());
+                // said once, on the call it moved in, as a host says it
+                w.step();
+            }
+        }
+    }
+
     @Test
     void theWalkerComesToRestWithEveryFootNearHome() {
         Walker w = new Walker();

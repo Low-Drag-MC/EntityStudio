@@ -35,8 +35,13 @@ public final class RigPoseMapping {
 
     private RigBoneElement[] bones = new RigBoneElement[0];
     private int[] joints = new int[0];
-    /** For a bone whose parent in the rig is not its joint's parent's bone: the parent joint; else {@code -1}. */
-    private int[] reparentedUnder = new int[0];
+    /**
+     * Whether a bone's parent in the rig is something other than its joint's parent's bone, so that its local
+     * transform there is not the pose's and it crosses in rig space instead.
+     */
+    private boolean[] reparented = new boolean[0];
+    /** The joint each bone's joint hangs under, or {@code -1} for a root: what a reparented bone is read back from. */
+    private int[] parentJoints = new int[0];
 
     private int count;
     private boolean anyReparented;
@@ -64,7 +69,8 @@ public final class RigPoseMapping {
         if (bones.length < all.size()) {
             bones = new RigBoneElement[all.size()];
             joints = new int[all.size()];
-            reparentedUnder = new int[all.size()];
+            reparented = new boolean[all.size()];
+            parentJoints = new int[all.size()];
         }
         boneOfJoint = new RigBoneElement[skeleton.jointCount()];
         count = 0;
@@ -87,7 +93,10 @@ public final class RigPoseMapping {
             boolean same = parent == expected && (parentJoint < 0 || expected != null);
             bones[count] = bone;
             joints[count] = joint;
-            reparentedUnder[count] = same ? -1 : parentJoint;
+            // kept apart from the parent joint: a root joint has none, and its bone may still hang under a null
+            // or a control in the rig
+            reparented[count] = !same;
+            parentJoints[count] = parentJoint;
             anyReparented |= !same;
             count++;
         }
@@ -125,7 +134,7 @@ public final class RigPoseMapping {
         }
         h.beginPoseWrite();
         for (int i = 0; i < count; i++) {
-            if (reparentedUnder[i] >= 0) {
+            if (reparented[i]) {
                 continue;
             }
             int j = joints[i];
@@ -146,7 +155,7 @@ public final class RigPoseMapping {
         if (anyReparented) {
             composeModel(pose);
             for (int i = 0; i < count; i++) {
-                if (reparentedUnder[i] >= 0) {
+                if (reparented[i]) {
                     h.setGlobalTransform(bones[i], model[joints[i]], true);
                 }
             }
@@ -158,8 +167,7 @@ public final class RigPoseMapping {
         RigHierarchy h = hierarchy;
         for (int i = 0; i < count; i++) {
             int j = joints[i];
-            int under = reparentedUnder[i];
-            if (under < 0) {
+            if (!reparented[i]) {
                 h.readLocal(bones[i], floats, 0);
                 pose.setTranslation(j, floats[0], floats[1], floats[2]);
                 pose.setRotation(j, floats[3], floats[4], floats[5], floats[6]);
@@ -168,8 +176,12 @@ public final class RigPoseMapping {
             }
             // where the bone is, as seen from where its joint's parent is
             h.getGlobalTransform(bones[i], global);
-            RigBoneElement parentBone = boneOfJoint[under];
-            if (parentBone != null) {
+            int under = parentJoints[i];
+            RigBoneElement parentBone = under < 0 ? null : boneOfJoint[under];
+            if (under < 0) {
+                // a root joint: its local transform is where it is
+                parentGlobal.identity();
+            } else if (parentBone != null) {
                 h.getGlobalTransform(parentBone, parentGlobal);
             } else {
                 // a parent joint the rig has no bone for: where the pose puts it, which is final by now, since
