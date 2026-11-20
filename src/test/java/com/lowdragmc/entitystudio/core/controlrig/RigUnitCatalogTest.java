@@ -56,11 +56,28 @@ class RigUnitCatalogTest {
                     || factory.doc().isBlank()) {
                 wrong.add(factory.id() + ": a family needs a title, a category and a description");
             }
-            // and it has a member for a type of each lane
-            for (RigType<?> type : List.of(RigType.FLOAT, RigType.BOOL, RigType.VECTOR3, RigType.STRING)) {
-                RigUnitInfo member = RigUnits.resolve(factory.id(), List.of(type));
-                assertNotNull(member);
-                assertEquals(factory.id(), member.id());
+            // and it has a member for a type of each lane it is for: every one of them, unless it is a family for
+            // enums only or for types that can be written as text
+            int members = 0;
+            for (RigType<?> type : List.of(
+                    RigType.FLOAT,
+                    RigType.BOOL,
+                    RigType.VECTOR3,
+                    RigType.STRING,
+                    RigType.enumOf(RigContext.Severity.class),
+                    RigType.arrayOf(RigType.FLOAT))) {
+                try {
+                    RigUnitInfo member = RigUnits.resolve(factory.id(), List.of(type));
+                    assertNotNull(member);
+                    assertEquals(factory.id(), member.id());
+                    assertFalse(member.doc().isBlank(), factory.id() + " of " + type);
+                    members++;
+                } catch (IllegalArgumentException refused) {
+                    assertFalse(refused.getMessage().isBlank(), "a family that has no member for a type says why");
+                }
+            }
+            if (members == 0) {
+                wrong.add(factory.id() + ": a family with no member for any type");
             }
         }
         assertEquals(List.of(), wrong);

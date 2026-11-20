@@ -25,6 +25,7 @@ public final class RigVm {
      */
     public static void run(RigProgram program, RigMemory memory, int entry, Object context) {
         memory.backJumpsLeft = program.backJumpLimit();
+        memory.run++;
         execute(program, memory, entry, context);
     }
 
@@ -106,6 +107,7 @@ public final class RigVm {
      */
     public static boolean runDebug(RigProgram program, RigMemory memory, int entry, Object context, RigVmDebug debug) {
         memory.backJumpsLeft = program.backJumpLimit();
+        memory.run++;
         debug.halted = false;
         debug.haltedAt = -1;
         debug.haltVisits = 0;

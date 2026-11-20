@@ -37,6 +37,10 @@ public final class RigMemory {
     public final IntRef[] ir = new IntRef[REFS];
     public final BoolRef[] br = new BoolRef[REFS];
 
+    /** The same for values that are neither numbers nor a register's own: text, keys. */
+    @SuppressWarnings("rawtypes")
+    public final ValueRef[] vr = new ValueRef[REFS];
+
     /**
      * What stateful nodes inside loops remember: for each such node, one state a turn of the loops it is in.
      * Grown as turns are first reached.
@@ -45,6 +49,12 @@ public final class RigMemory {
 
     /** How many more times this run may jump backwards before it is stopped: see {@link RigProgram#backJumpLimit}. */
     int backJumpsLeft;
+
+    /**
+     * Which run this is: another number each time an event is run from outside, the same through whatever events
+     * that one runs in turn. A node that is worked out once a run knows by it whether it has been.
+     */
+    int run;
 
     RigMemory(float[] f, int[] i, Object[] o, int sliceSlots) {
         this.f = f;
@@ -55,6 +65,7 @@ public final class RigMemory {
             fr[k] = new FloatRef();
             ir[k] = new IntRef();
             br[k] = new BoolRef();
+            vr[k] = new ValueRef<>();
         }
     }
 

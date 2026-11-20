@@ -20,14 +20,16 @@ import java.lang.annotation.Target;
  *   <li>plain: an input. Numbers and enums by value; a vector, a transform, an array or any other object is the
  *       graph's own and must not be written to or kept.</li>
  *   <li>{@link Out}: an output. An object the node writes its answer into, which the graph owns and hands in; or,
- *       for a node with more than one number to give, a {@link FloatRef}, {@link IntRef} or {@link BoolRef}.</li>
+ *       for a node with more than one number to give, a {@link FloatRef}, {@link IntRef} or {@link BoolRef}; or, for
+ *       more than one value of a type whose values are shared (text, a key), a {@link ValueRef}.</li>
  *   <li>{@link InOut}: an object the node changes: an array it adds to. The graph hands it a copy of what is wired
  *       to the pin, and what the node leaves in it is what the pin gives.</li>
  *   <li>{@link State}: what the node remembers from one run to the next. One object for each place the node stands
  *       in a graph, and inside a loop one for each turn of it; made with the class's no-argument constructor. A
- *       {@link #pure} node is worked out once for each block that reads it, which may be more than once a run: what
- *       it keeps is something found and kept to save finding it again, never something that moves on each time it
- *       runs. A node that eases, counts or integrates is a step.</li>
+ *       {@link #pure} node is worked out once for each block that reads it, which may be more than once a run: so
+ *       either what it keeps is something found and kept to save finding it again, or the node moves on each time
+ *       it is worked out (it eases, counts, integrates) and says so with {@link #varying}, which has it worked out
+ *       once a run.</li>
  *   <li>{@link Context}: what the graph runs in (for a rig, its {@code RigContext}); not a pin.</li>
  * </ul>
  *
@@ -67,9 +69,18 @@ public @interface RigUnit {
     boolean pure() default false;
 
     /**
-     * For a pure node: whether the same inputs can give another answer another time (a random number, the time).
-     * One that reads a {@link Context} or keeps a {@link State} already counts as such. A pure node that does not
-     * vary and is given nothing but constants is worked out once, when the graph is compiled.
+     * For a pure node: whether working it out again, with nothing changed in between, would give another answer. It
+     * draws a random number; or it moves on what it remembers each time it is worked out: it counts, eases,
+     * integrates, keeps the value it was last given.
+     *
+     * <p>Such a node is worked out <b>once a run</b>, the first time anything reads it, and whatever else reads it
+     * in that run has the same answer; when nothing reads it, it is not worked out and does not move on. Inside a
+     * loop it is one node a turn, each with its own {@link State}, worked out once in that turn. (Any other pure
+     * node is worked out in each block that reads it, which costs nothing to check.)
+     *
+     * <p>Reading the {@link Context}, or keeping in a {@link State} something found to save finding it again, does
+     * not make a node varying: its answer is the same until something else changes. Neither is ever worked out when
+     * the graph is compiled, as a pure node given nothing but constants otherwise is.
      */
     boolean varying() default false;
 

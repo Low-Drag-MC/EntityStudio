@@ -48,6 +48,26 @@ final class RigBuiltinOps {
      */
     static final RigOp TURNS_USED = (m, a, c) -> m.i[a[0]] += Math.max(0, Math.min(m.i[a[1]] + 1, m.i[a[2]]));
 
+    /**
+     * For a node worked out once a run: whether it has been in this one, into {@code i[a0]}, and from now on it has.
+     * {@code i[a1]} is the run it was last worked out in.
+     */
+    static final RigOp ONCE_A_RUN = (m, a, c) -> {
+        m.i[a[0]] = m.i[a[1]] == m.run ? 1 : 0;
+        m.i[a[1]] = m.run;
+    };
+
+    /**
+     * The same inside a loop, where the node is worked out once each turn: {@code i[a1]} and {@code i[a2]} are the
+     * turn it was last worked out in, as the number of times the outermost loop had started ({@code i[a3]}) and the
+     * turn's number among all the turns since ({@code i[a4]}).
+     */
+    static final RigOp ONCE_A_TURN = (m, a, c) -> {
+        m.i[a[0]] = m.i[a[1]] == m.i[a[3]] && m.i[a[2]] == m.i[a[4]] ? 1 : 0;
+        m.i[a[1]] = m.i[a[3]];
+        m.i[a[2]] = m.i[a[4]];
+    };
+
     /** Puts in {@code o[a0]} the state of slot {@code a1} for the turn {@code i[a2]}. */
     static RigOp selectSlice(Supplier<?> factory) {
         return (m, a, c) -> m.o[a[0]] = m.slice(a[1], m.i[a[2]], factory);

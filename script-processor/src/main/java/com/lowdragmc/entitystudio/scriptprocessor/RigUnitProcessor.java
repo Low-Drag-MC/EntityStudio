@@ -68,6 +68,7 @@ public final class RigUnitProcessor extends AbstractProcessor {
     private static final String FLOAT_REF = PKG + "FloatRef";
     private static final String INT_REF = PKG + "IntRef";
     private static final String BOOL_REF = PKG + "BoolRef";
+    private static final String VALUE_REF = PKG + "ValueRef";
     private static final String ARRAY = PKG + "RigArray";
     private static final String SUFFIX = "_RigUnits";
     private static final String TEXT_SUFFIX = "_RigUnitText";
@@ -438,7 +439,9 @@ public final class RigUnitProcessor extends AbstractProcessor {
 
             // the call's arguments, and what has to happen after it for numbers given through refs
             List<String> arguments = new ArrayList<>();
+            List<String> before = new ArrayList<>();
             List<String> after = new ArrayList<>();
+            int valueRefs = 0;
             Set<String> pins = new LinkedHashSet<>();
             int pinIndex = 0;
             int floatRefs = 0;
@@ -534,6 +537,32 @@ public final class RigUnitProcessor extends AbstractProcessor {
                         arguments.add("m.br[" + boolRefs + "]");
                         after.add("m.i[" + register + "] = m.br[" + boolRefs++ + "].value ? 1 : 0;");
                         declare.append(pinLine("out", pinName, "boolean.class", "null", null, pinDoc));
+                    } else if (is(type, VALUE_REF)) {
+                        if (valueRefs == REFS) {
+                            fail(parameter, "a rig unit gives no more than " + REFS + " values through refs");
+                            return;
+                        }
+                        List<? extends TypeMirror> held = ((DeclaredType) type).getTypeArguments();
+                        if (held.size() != 1 || held.get(0).getKind() != TypeKind.DECLARED || isEnum(held.get(0))) {
+                            fail(
+                                    parameter,
+                                    "a ValueRef says what it holds, a type whose values are shared:"
+                                            + " ValueRef<String>");
+                            return;
+                        }
+                        String ref = "m.vr[" + valueRefs++ + "]";
+                        // unset by the unit, the pin goes on giving what it gave
+                        before.add(ref + ".value = null;");
+                        arguments.add(ref);
+                        after.add("if (" + ref + ".value != null) { m.o[" + register + "] = " + ref + ".value; }");
+                        // declared as a result is: a value handed over, of a type no register owns
+                        declare.append("                .result(")
+                                .append(pinName)
+                                .append(", ")
+                                .append(erased(held.get(0)))
+                                .append(".class, ")
+                                .append(pinDoc)
+                                .append(")\n");
                     } else if (type.getKind() == TypeKind.DECLARED && !isEnum(type)) {
                         String[] classes = pinClasses(parameter, type, pin);
                         arguments.add("(" + erased(type) + ") m.o[" + register + "]");
@@ -541,8 +570,8 @@ public final class RigUnitProcessor extends AbstractProcessor {
                     } else {
                         fail(
                                 parameter,
-                                "an output is an object the unit writes into, or a FloatRef, IntRef or BoolRef; a"
-                                        + " single number or enum is the method's return value");
+                                "an output is an object the unit writes into, or a FloatRef, IntRef, BoolRef or"
+                                        + " ValueRef; a single number or enum is the method's return value");
                         return;
                     }
                     continue;
@@ -666,7 +695,11 @@ public final class RigUnitProcessor extends AbstractProcessor {
             } else if (after.isEmpty()) {
                 declare.append(call);
             } else {
-                declare.append("{\n                    ").append(statement).append('\n');
+                declare.append("{\n");
+                for (String line : before) {
+                    declare.append("                    ").append(line).append('\n');
+                }
+                declare.append("                    ").append(statement).append('\n');
                 for (String line : after) {
                     declare.append("                    ").append(line).append('\n');
                 }

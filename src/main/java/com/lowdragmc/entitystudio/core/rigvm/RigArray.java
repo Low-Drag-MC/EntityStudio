@@ -184,6 +184,124 @@ public final class RigArray {
         size--;
     }
 
+    // ---- whatever the elements are
+
+    /**
+     * Makes room for an element at a place, the ones from there on moving up; what is in the room is the type's
+     * nothing until something is written there.
+     *
+     * @param at where, from 0 to the array's length
+     * @return false, having done nothing, when the array is as long as an array may be
+     */
+    public boolean insertDefault(int at) {
+        if (!grow()) {
+            return false;
+        }
+        switch (lane) {
+            case FLOAT -> {
+                System.arraycopy(floats, at, floats, at + 1, size - 1 - at);
+                floats[at] = 0f;
+            }
+            case INT -> {
+                System.arraycopy(ints, at, ints, at + 1, size - 1 - at);
+                ints[at] = 0;
+            }
+            case OBJECT -> {
+                // the object past the old end comes down to be the new element
+                Object spare = objects[size - 1];
+                System.arraycopy(objects, at, objects, at + 1, size - 1 - at);
+                objects[at] = spare;
+                resetObject(at);
+            }
+        }
+        return true;
+    }
+
+    /** Turns the array end for end. */
+    public void reverse() {
+        for (int low = 0, high = size - 1; low < high; low++, high--) {
+            switch (lane) {
+                case FLOAT -> {
+                    float value = floats[low];
+                    floats[low] = floats[high];
+                    floats[high] = value;
+                }
+                case INT -> {
+                    int value = ints[low];
+                    ints[low] = ints[high];
+                    ints[high] = value;
+                }
+                case OBJECT -> {
+                    Object value = objects[low];
+                    objects[low] = objects[high];
+                    objects[high] = value;
+                }
+            }
+        }
+    }
+
+    /** Whether an element of this array is the same value as an element of another of the same element type. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public boolean same(int at, RigArray other, int otherAt) {
+        return switch (lane) {
+            case FLOAT -> floats[at] == other.floats[otherAt];
+            case INT -> ints[at] == other.ints[otherAt];
+            case OBJECT -> ((RigType) elementType).same(objects[at], other.objects[otherAt]);
+        };
+    }
+
+    /** Where the first element is that is the same value as an element of another array, or {@code -1}. */
+    public int find(RigArray other, int otherAt) {
+        for (int i = 0; i < size; i++) {
+            if (same(i, other, otherAt)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Adds a copy of an element of another array of the same element type.
+     *
+     * @return false, having done nothing, when the array is as long as an array may be
+     */
+    public boolean addFrom(RigArray other, int otherAt) {
+        return switch (lane) {
+            case FLOAT -> addFloat(other.floats[otherAt]);
+            case INT -> addInt(other.ints[otherAt]);
+            case OBJECT -> add(other.objects[otherAt]);
+        };
+    }
+
+    /**
+     * Adds copies of every element of another array of the same element type.
+     *
+     * @return false, having done nothing, when the two together are longer than an array may be
+     */
+    public boolean append(RigArray other) {
+        int count = other.size;
+        if (size + count > MAX_SIZE) {
+            return false;
+        }
+        for (int i = 0; i < count; i++) {
+            addFrom(other, i);
+        }
+        return true;
+    }
+
+    /** Whether another array of the same element type has the same values in the same order. */
+    public boolean sameAs(RigArray other) {
+        if (other.size != size) {
+            return false;
+        }
+        for (int i = 0; i < size; i++) {
+            if (!same(i, other, i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Makes this array a copy of another of the same element type. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void set(RigArray other) {

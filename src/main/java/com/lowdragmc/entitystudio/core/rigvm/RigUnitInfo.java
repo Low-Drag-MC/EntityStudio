@@ -122,6 +122,15 @@ public final class RigUnitInfo {
         return deprecated;
     }
 
+    /**
+     * Whether a pure node would give another answer if it were worked out again with nothing changed: it draws a
+     * random number, or moves on what it remembers. Such a node is worked out once a run: see
+     * {@link RigUnit#varying}.
+     */
+    public boolean isVarying() {
+        return pure && varying;
+    }
+
     /** What the node needs the program to be running in, or null for a node that asks for nothing. */
     @Nullable
     public Class<?> contextClass() {

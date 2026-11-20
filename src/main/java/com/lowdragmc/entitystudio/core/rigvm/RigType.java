@@ -390,6 +390,27 @@ public final class RigType<T> {
     }
 
     /**
+     * Whether two values of this type are the same value: what "equals" and an array's "find" go by. Two arrays are
+     * when they have the same elements in the same order; two transforms when their parts are; anything else when
+     * its class says so with {@code equals}, which for a class that says nothing is only itself.
+     */
+    public boolean same(T a, T b) {
+        if (a == b) {
+            return true;
+        }
+        if (a == null || b == null) {
+            return false;
+        }
+        if (a instanceof RigArray x && b instanceof RigArray y) {
+            return x.elementType() == y.elementType() && x.sameAs(y);
+        }
+        if (a instanceof Trs x && b instanceof Trs y) {
+            return x.translation.equals(y.translation) && x.rotation.equals(y.rotation) && x.scale.equals(y.scale);
+        }
+        return a.equals(b);
+    }
+
+    /**
      * The value nothing has been given to yet: zero, false, an enum's first constant, a fresh object, an immutable
      * type's default.
      */

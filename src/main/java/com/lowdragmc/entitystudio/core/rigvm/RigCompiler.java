@@ -24,7 +24,11 @@ import org.jetbrains.annotations.Nullable;
  *   <li><b>Order.</b> A node that is a step runs where the execution wire puts it. A node that only works a value
  *       out runs just before the first node of a block that reads it, once for each run of that block: a block being
  *       an event's body, one side of a branch, one turn of a loop, or one side of a lazy choice. Blocks do not share
- *       such a value, so one read both outside a loop and inside it is worked out in both places.</li>
+ *       such a value, so one read both outside a loop and inside it is worked out in both places. The one kind of
+ *       value that is not left to each block is one that would be another each time it was worked out
+ *       ({@link RigUnit#varying}: it counts, eases, draws a random number): every block that reads it checks
+ *       whether it has been worked out in this run, or in this turn of the loop it is in, and they share the
+ *       answer.</li>
  *   <li><b>Registers.</b> Every output gets a register of its type's lane, and a wire is both ends naming the same
  *       register: handing a value on costs nothing. A value typed on a pin is a register that starts with it.</li>
  *   <li><b>Constants.</b> A node that depends on nothing but its inputs, given nothing but constants, is run here and
@@ -41,7 +45,7 @@ import org.jetbrains.annotations.Nullable;
  * @implNote Unreal's {@code URigVMCompiler}, without its AST in between: a graph is walked along its execution wires
  *     and its instructions written as it goes. Two things differ on purpose. Unreal works a value read in several
  *     blocks out once and remembers it per run; here each block works it out for itself, which needs no remembering
- *     while running. And Unreal folds no constants.
+ *     while running, and only a node that says it varies is remembered Unreal's way. And Unreal folds no constants.
  */
 public final class RigCompiler {
 
@@ -142,6 +146,15 @@ public final class RigCompiler {
 
     private record PinKey(int inst, String pin) {}
 
+    /** A node worked out once a run, and the loop it is read in: inside a loop it is another node, once a turn. */
+    private record OnceKey(int inst, @Nullable Loop loop) {}
+
+    /**
+     * What every place that reads such a node shares: the registers its answer is in, and those that say which run
+     * (or, in a loop, which turn) it was last worked out in.
+     */
+    private record Once(Map<String, Reg> regs, int stamp, int turn) {}
+
     private static final String PASS = "pass";
 
     // ---------------------------------------------------------------------------------------------- registers
@@ -224,6 +237,7 @@ public final class RigCompiler {
     private final Map<Integer, Map<String, Reg>> folded = new HashMap<>();
     private final Map<PinKey, Reg> states = new HashMap<>();
     private final Map<PinKey, Integer> sliceSlotOf = new HashMap<>();
+    private final Map<OnceKey, Once> onces = new HashMap<>();
     private final Set<Integer> evaluating = new HashSet<>();
     private final Set<Integer> onPath = new HashSet<>();
     private final Set<Integer> reached = new HashSet<>();
@@ -789,6 +803,10 @@ public final class RigCompiler {
         if (!unit.isPure()) {
             throw error(inst.origin, "this node is a step and has not run where its value is read");
         }
+        if (unit.isVarying()) {
+            regs.putAll(onceARun(inst, unit, scope));
+            return false;
+        }
         int[] arguments = new int[unit.pins().size()];
         boolean allConstant = unit.isFoldable();
         List<Reg> outputs = new ArrayList<>();
@@ -821,6 +839,55 @@ public final class RigCompiler {
         }
         call(unit.op(), unit.id(), arguments);
         return false;
+    }
+
+    /**
+     * A node that would give another answer each time it was worked out ({@link RigUnit#varying}): worked out here
+     * unless it already has been in this run, or inside a loop in this turn. Every block that reads it has these
+     * instructions, and they all share its registers and what it remembers, so whichever is reached first works it
+     * out and the rest find the answer there. What it reads is worked out only when it is, so in a block of its own.
+     */
+    private Map<String, Reg> onceARun(Inst inst, RigUnitInfo unit, Scope scope) {
+        Once once = onces.get(new OnceKey(inst.id, scope.loop));
+        if (once == null) {
+            Map<String, Reg> outputs = new HashMap<>();
+            for (RigUnitInfo.Pin pin : unit.pins()) {
+                if (pin.direction() == RigUnitInfo.Direction.OUTPUT) {
+                    outputs.put(pin.name(), fresh(pin.type()));
+                }
+            }
+            once = new Once(outputs, freshInt(), freshInt());
+            onces.put(new OnceKey(inst.id, scope.loop), once);
+        }
+        int done = freshInt();
+        if (scope.loop == null) {
+            call(RigBuiltinOps.ONCE_A_RUN, "once a run", done, once.stamp);
+        } else {
+            call(
+                    RigBuiltinOps.ONCE_A_TURN,
+                    "once a turn",
+                    done,
+                    once.stamp,
+                    once.turn,
+                    scope.loop.startsReg,
+                    scope.loop.sliceReg);
+        }
+        int skip = emitJump(RigProgram.JUMP_IF_NOT_ZERO, new int[] {done, 0});
+        Scope own = new Scope(scope.loop);
+        int[] arguments = new int[unit.pins().size()];
+        for (int k = 0; k < arguments.length; k++) {
+            RigUnitInfo.Pin pin = unit.pins().get(k);
+            arguments[k] = switch (pin.direction()) {
+                case INPUT -> input(inst, pin.name(), pin.type(), pin.defaultValue(), own).index;
+                case OUTPUT -> once.regs.get(pin.name()).index;
+                case IN_OUT ->
+                    throw error(inst.origin, "a node that only gives values cannot have a pin it changes in place");
+                case STATE -> state(inst, pin, scope);
+            };
+        }
+        call(unit.op(), unit.id(), arguments);
+        aim(skip);
+        return once.regs;
     }
 
     /** Runs a node now, on the values the registers start with, and makes its answer what they start with. */

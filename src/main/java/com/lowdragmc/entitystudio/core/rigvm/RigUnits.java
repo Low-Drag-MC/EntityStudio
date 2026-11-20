@@ -212,6 +212,11 @@ public final class RigUnits {
         @Override
         public RigUnitTable.Unit out(String pin, Class<?> valueClass, Class<?> elementOf, String doc) {
             RigType<?> type = type(pin, valueClass, elementOf);
+            if (type.lane() == RigType.Lane.OBJECT && type.isImmutable()) {
+                throw new IllegalStateException(owner.getName() + ": " + id + " has an @Out " + type + " called "
+                        + pin + ", which is not an object it can write into: return it, or take a ValueRef<"
+                        + valueClass.getSimpleName() + ">");
+            }
             builder.out(pin, type, doc);
             return this;
         }

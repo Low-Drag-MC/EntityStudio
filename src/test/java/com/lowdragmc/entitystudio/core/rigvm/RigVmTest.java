@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
 import com.lowdragmc.entitystudio.core.rigvm.units.RigArrayUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigGenericUnits;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
@@ -62,6 +63,11 @@ class RigVmTest {
         int runs;
     }
 
+    /** What {@code test.tally} remembers. */
+    static final class Tallied {
+        float total;
+    }
+
     @BeforeAll
     static void nodes() {
         if (RigUnits.get("test.trace") != null) {
@@ -87,6 +93,26 @@ class RigVmTest {
                 .op((m, a, c) -> {
                     ((Host) c).worked++;
                     m.f[a[1]] = m.f[a[0]];
+                })
+                .build());
+        // a value that moves on each time it is worked out: what it has been given so far, added up
+        RigUnits.register(RigUnitInfo.builder("test.tally")
+                .pure()
+                .varying()
+                .in("by", RigType.FLOAT)
+                .state("state", Tallied::new)
+                .out("total", RigType.FLOAT)
+                .op((m, a, c) -> m.f[a[2]] = ((Tallied) m.o[a[1]]).total += m.f[a[0]])
+                .build());
+        // a step that follows a number, half of what is left each time it runs
+        RigUnits.register(RigUnitInfo.builder("test.ease")
+                .in("target", RigType.FLOAT)
+                .state("state", Tallied::new)
+                .out("value", RigType.FLOAT)
+                .op((m, a, c) -> {
+                    Tallied state = (Tallied) m.o[a[1]];
+                    state.total += (m.f[a[0]] - state.total) * 0.5f;
+                    m.f[a[2]] = state.total;
                 })
                 .build());
         RigUnits.register(RigUnitInfo.builder("test.fail")
@@ -241,7 +267,7 @@ class RigVmTest {
                                 "value",
                                 g.unit("math.float.round")
                                         .in("value", scaled.out("result"))
-                                        .out("result")));
+                                        .out("int")));
         loop.on("completed", trace(g, 100));
         assertEquals(List.of(0, 0, 1, 5, 2, 10, 100), run(compile(g), "Run").trace);
     }
@@ -266,8 +292,12 @@ class RigVmTest {
         var loop = g.forLoop().set("count", 6);
         g.event("Run").then(loop);
         // turn 1 is skipped, and the loop is left at turn 4
-        var isOne = g.unit("math.int.equals").in("a", loop.out("index")).set("b", 1);
-        var isFour = g.unit("math.int.equals").in("a", loop.out("index")).set("b", 4);
+        var isOne = g.unit(RigGenericUnits.EQUALS, RigType.INT)
+                .in("a", loop.out("index"))
+                .set("b", 1);
+        var isFour = g.unit(RigGenericUnits.EQUALS, RigType.INT)
+                .in("a", loop.out("index"))
+                .set("b", 4);
         var skip = g.branch().in("condition", isOne.out("result"));
         var leave = g.branch().in("condition", isFour.out("result"));
         loop.on("body", skip);
@@ -369,6 +399,164 @@ class RigVmTest {
             RigVm.run(program, program.newMemory(), program.entry("Run"), host);
             assertEquals(expected[1], host.out(), EPS, "for " + expected[0]);
         }
+    }
+
+    // --------------------------------------------------------------------- a value that moves on each time
+
+    private static float sum(Host host) {
+        return host.variables.getFloat(LAYOUT.index("Sum"));
+    }
+
+    /**
+     * A node that adds up what it is given is one tally however many blocks read it: read in the event's block, in a
+     * side of a branch and after the branch, it has moved on once, and what it was given was worked out once.
+     */
+    @Test
+    void aNodeThatMovesOnIsWorkedOutOnceARunWhoeverReadsIt() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var given = g.unit("test.worked").in("value", g.getVariable("In").out("value"));
+        var tally = g.unit("test.tally").in("by", given.out("result"));
+        var branch = g.branch().in("condition", g.getVariable("Flag").out("value"));
+        g.event("Run").then(setOut(g, tally.out("total"))).then(branch);
+        branch.on("true", g.setVariable("Sum").in("value", tally.out("total")));
+        branch.on(
+                "completed",
+                g.setVariable("Point")
+                        .in(
+                                "value",
+                                g.unit("math.vector.make")
+                                        .in("x", tally.out("total"))
+                                        .out("result")));
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        for (int run = 1; run <= 3; run++) {
+            RigVm.run(program, memory, program.entry("Run"), host);
+            assertEquals(2f * run, host.out(), EPS, "run " + run);
+            assertEquals(2f * run, sum(host), EPS, "the side of the branch has the same answer");
+            assertEquals(
+                    2f * run,
+                    host.variables.<Vector3f>get(LAYOUT.index("Point")).x,
+                    EPS,
+                    "and so has what follows the branch");
+            assertEquals(run, host.worked, "what it is given is worked out when it is");
+        }
+    }
+
+    /**
+     * And it is the same tally when the first to read it is one side of a branch one run and the other side the
+     * next: whichever block is reached first works it out.
+     */
+    @Test
+    void aNodeThatMovesOnIsOneNodeToTheTwoSidesOfABranch() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var tally = g.unit("test.tally").set("by", 2f);
+        var branch = g.branch().in("condition", g.getVariable("Flag").out("value"));
+        g.event("Run").then(branch);
+        branch.on("true", setOut(g, tally.out("total")));
+        branch.on("false", g.setVariable("Sum").in("value", tally.out("total")));
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(2f, host.out(), EPS);
+        host.variables.setBool(LAYOUT.index("Flag"), false);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(4f, sum(host), EPS, "the other side goes on from where the first left it");
+        host.variables.setBool(LAYOUT.index("Flag"), true);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(6f, host.out(), EPS);
+    }
+
+    @Test
+    void aNodeThatMovesOnDoesNotWhenNothingReadsIt() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var tally = g.unit("test.tally").set("by", 2f);
+        var branch = g.branch().in("condition", g.getVariable("Flag").out("value"));
+        g.event("Run").then(branch);
+        branch.on("true", setOut(g, tally.out("total")));
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        host.variables.setBool(LAYOUT.index("Flag"), false);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        host.variables.setBool(LAYOUT.index("Flag"), true);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(2f, host.out(), EPS, "two runs went by without it");
+    }
+
+    /**
+     * An event run from inside another is the same run: a tally both read has moved on once. Run by itself
+     * afterwards, it is another run.
+     */
+    @Test
+    void aNodeThatMovesOnIsWorkedOutOnceThroughTheEventsARunRuns() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var tally = g.unit("test.tally").set("by", 2f);
+        g.event("Run").then(setOut(g, tally.out("total"))).then(g.invoke("Other"));
+        g.event("Other").then(g.setVariable("Sum").in("value", tally.out("total")));
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(2f, host.out(), EPS);
+        assertEquals(2f, sum(host), EPS);
+        RigVm.run(program, memory, program.entry("Other"), host);
+        assertEquals(4f, sum(host), EPS);
+    }
+
+    /**
+     * Inside a loop it is one tally a turn, each going its own way from run to run, and in a turn it is worked out
+     * once: here it is read by the body's own block and again by a side of a branch in the body.
+     */
+    @Test
+    void insideALoopANodeThatMovesOnIsOneATurnAndWorkedOutOnceInIt() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 3);
+        var by = g.unit("math.float.add")
+                .in(
+                        "a",
+                        g.unit("math.int.to_float")
+                                .in("value", loop.out("index"))
+                                .out("result"))
+                .set("b", 1f);
+        var tally = g.unit("test.tally").in("by", by.out("result"));
+        var first = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
+                .in("array", g.getVariable("Numbers").out("value"))
+                .in("element", tally.out("total"));
+        var second = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
+                .in("array", g.getVariable("Numbers").out("value"))
+                .in("element", tally.out("total"));
+        var branch = g.branch().in("condition", g.getVariable("Flag").out("value"));
+        g.event("Run")
+                .then(g.setVariable("Numbers")
+                        .in("value", g.makeArray(RigType.FLOAT, 0).out("array")))
+                .then(loop);
+        loop.on("body", first)
+                .then(g.setVariable("Numbers").in("value", first.out("array")))
+                .then(branch);
+        branch.on("true", second).then(g.setVariable("Numbers").in("value", second.out("array")));
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        RigArray numbers = host.variables.get(LAYOUT.index("Numbers"));
+        assertArrayEquals(new float[] {1f, 1f, 2f, 2f, 3f, 3f}, floats(numbers), EPS);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertArrayEquals(
+                new float[] {2f, 2f, 4f, 4f, 6f, 6f},
+                floats(host.variables.get(LAYOUT.index("Numbers"))),
+                EPS,
+                "each turn's tally went on from its own");
+    }
+
+    private static float[] floats(RigArray array) {
+        float[] values = new float[array.size()];
+        for (int k = 0; k < values.length; k++) {
+            values[k] = array.getFloat(k);
+        }
+        return values;
     }
 
     // ------------------------------------------------------------------------------------------------- state
@@ -762,7 +950,7 @@ class RigVmTest {
                     .in("vector", added.out("result"))
                     .out("result");
         }
-        var eased = g.unit("math.float.ease_to").in("target", number).set("deltaSeconds", 0.016f);
+        var eased = g.unit("test.ease").in("target", number);
         var sum = g.unit("math.float.add")
                 .in("a", g.getVariable("Sum").out("value"))
                 .in("b", eased.out("value"));
@@ -931,7 +1119,7 @@ class RigVmTest {
         var leave = g.branch()
                 .in(
                         "condition",
-                        g.unit("math.int.equals")
+                        g.unit(RigGenericUnits.EQUALS, RigType.INT)
                                 .in("a", inner.out("index"))
                                 .set("b", 1)
                                 .out("result"));
