@@ -15,9 +15,12 @@ public final class TrackContext {
     @Nullable
     private final SequenceBinding binding;
 
-    /** The frame last followed, kept while what is followed is not here. */
+    /** The frame last followed, kept while what is followed is not here, and the section it was followed in. */
     @Nullable
     private SequenceOrigin followed;
+
+    @Nullable
+    private AttachTrack.Section followedIn;
 
     TrackContext(SequencePlayer player, @Nullable SequenceBinding binding) {
         this.player = player;
@@ -82,7 +85,13 @@ public final class TrackContext {
         AttachTrack.Section section = binding == null ? null : AttachTrack.followedAt(player.sequence(), binding, time);
         if (section == null) {
             followed = null;
+            followedIn = null;
             return new Frame(origin(), false, false, false);
+        }
+        if (!section.equals(followedIn)) {
+            // another section, of something else: where the last one's stood is not where this one's does
+            followed = null;
+            followedIn = section;
         }
         SequenceTarget target = player.target(section.target());
         SequenceOrigin frame = target == null ? null : target.frame(section.object(), partialTicks());

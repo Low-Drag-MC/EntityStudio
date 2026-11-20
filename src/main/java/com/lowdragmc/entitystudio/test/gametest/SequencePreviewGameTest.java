@@ -366,6 +366,72 @@ public final class SequencePreviewGameTest {
         helper.succeed();
     }
 
+    /**
+     * A preview is laid out where its editor asks, its stand-ins made again there; asked for again as it was, it stays
+     * as it is. A place that is no place (in no loaded part of the level, not a number) is not taken: the preview is
+     * laid out in front of the player, as with none asked for.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewIsLaidOutWhereItsEditorAsks(GameTestHelper helper) {
+        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        ServerPlayer player = player(helper);
+        // no keys: it stands where the sequence is laid out
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .role("body", STAND_IN.toString(), tracks -> {})
+                .build();
+        // the player faces +Z (yaw 0), and a preview left to itself is 4 blocks on from them
+        Vec3 inFront = player.position().add(0, 0, 4);
+
+        SequencePlayer left = SequencePreviews.show(player, sequence, 0.5f, false, Map.of());
+        Entity first = left == null ? null : left.entity("body");
+        assertTrue(
+                helper,
+                "asked for nowhere, in front of the player",
+                first != null && left.origin().position().distanceTo(inFront) < NEAR);
+
+        Vec3 there = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+        SequencePreviews.Placed asked = new SequencePreviews.Placed(there, 90f);
+        SequencePlayer placed = SequencePreviews.show(player, sequence, 0.5f, false, Map.of(), asked);
+        Entity second = placed == null ? null : placed.entity("body");
+        assertTrue(
+                helper,
+                "⭐ laid out where it is asked for, facing as asked",
+                placed != null
+                        && placed.origin().position().distanceTo(there) < NEAR
+                        && Mth.degreesDifferenceAbs(placed.origin().yaw(), 90f) < 0.01f);
+        assertTrue(
+                helper,
+                "⭐ and its stand-in is made again there, the one left behind taken away",
+                first.isRemoved() && second != null && second.position().distanceTo(there) < NEAR);
+
+        SequencePlayer again = SequencePreviews.show(player, sequence, 1f, false, Map.of(), asked);
+        assertTrue(
+                helper,
+                "asked for again as it was, nothing of it is made again",
+                again != null
+                        && again.entity("body") == second
+                        && again.origin().position().distanceTo(there) < NEAR);
+
+        SequencePlayer unloaded = SequencePreviews.show(
+                player, sequence, 0.5f, false, Map.of(), new SequencePreviews.Placed(there.add(500_000, 0, 0), 0f));
+        assertTrue(
+                helper,
+                "⭐ a place in no loaded part of the level is not taken: in front of the player",
+                unloaded != null && unloaded.origin().position().distanceTo(inFront) < NEAR);
+        SequencePlayer broken = SequencePreviews.show(
+                player, sequence, 0.5f, false, Map.of(), new SequencePreviews.Placed(new Vec3(Double.NaN, 0, 0), 0f));
+        assertTrue(
+                helper,
+                "⭐ nor one that is not a number",
+                broken != null && broken.origin().position().distanceTo(inFront) < NEAR);
+
+        SequencePreviews.close(player);
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        helper.succeed();
+    }
+
     private static final ResourceLocation STAND_IN =
             ResourceLocation.fromNamespaceAndPath("estest", "preview_stand_in");
 

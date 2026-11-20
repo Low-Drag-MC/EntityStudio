@@ -104,6 +104,8 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String STOOD_AT = "es.sequence_editor_stood_at";
     private static final String DRAGGED_TO = "es.sequence_editor_dragged_to";
     private static final String TICKS_BEFORE = "es.sequence_editor_ticks_before";
+    private static final String PLACED_ON = "es.sequence_editor_placed_on";
+    private static final String FLEW_TO = "es.sequence_editor_flew_to";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -1594,6 +1596,268 @@ public class SequenceEditorScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
         });
 
+        // The view flown as a camera is the camera's own: where a flight takes it the camera is keyed at the playhead,
+        // the whole flight one step of History, and wherever the playhead goes the view is put where its keys have it.
+        s.group(
+                "a camera that is flown is keyed where the flight takes it, and looked through as the playhead goes",
+                g -> {
+                    g.step(
+                            "to the blow, with no preview on",
+                            ctx -> view(ctx).state().setPlayhead(SequenceDemo.KILL_TIME));
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "the plane on the camera's row is in the timeline's pane",
+                                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_pilot_", SequenceDemo.CAMERA)) != null);
+                    EsUiTest.clickPoint(
+                            g,
+                            "the plane on the camera's row",
+                            ctx -> shownAt(ctx, "#" + headerId(ctx, "_pilot_", SequenceDemo.CAMERA)));
+                    // 1.6, 1.5, 1.4 is the demo's own key for its camera at the blow
+                    g.timeoutMs(20_000)
+                            .waitUntil(
+                                    "⭐ the preview and free view come on with it, and the view is where the camera's key has"
+                                            + " it",
+                                    ctx -> {
+                                        SequencePlayer shown = shown(ctx);
+                                        var preview = view(ctx).preview();
+                                        if (shown == null
+                                                || !preview.isFlying()
+                                                || !preview.isPiloting(view(ctx)
+                                                        .state()
+                                                        .document
+                                                        .slot(SequenceDemo.CAMERA))) {
+                                            return false;
+                                        }
+                                        double off = FreeCamera.position()
+                                                .distanceTo(shown.origin().toLevel(1.6f, 1.5f, 1.4f));
+                                        ctx.log("the view is " + off + " from the camera's key at the blow");
+                                        return off < 0.02;
+                                    });
+                    g.step("the playhead to the top", ctx -> view(ctx).state().setPlayhead(0f));
+                    // asked of the camera the preview plays, held at that moment: not of the keys the view is put from
+                    g.timeoutMs(20_000).waitUntil("⭐ the view goes where the camera is at that moment", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        SequenceTarget camera = shown == null ? null : shown.target(SequenceDemo.CAMERA);
+                        if (camera == null || camera.local() == null || Math.abs(shown.time()) > 1e-3f) {
+                            return false;
+                        }
+                        Vec3 placed = camera.local().placedPosition();
+                        double off = FreeCamera.position().distanceTo(placed);
+                        double moved = placed.distanceTo(shown.origin().toLevel(1.6f, 1.5f, 1.4f));
+                        ctx.log("the view is " + off + " from the camera, which is " + moved
+                                + " from where it is at the blow");
+                        // somewhere else than at the blow, or the view staying put would pass for following
+                        return off < 0.02 && moved > 0.1;
+                    });
+                    // The view has no roll, so a flight says nothing of the camera's: a Dutch angle is the author's,
+                    // and flying through its key must leave it.
+                    g.step("give the camera a Dutch angle at this moment", ctx -> view(ctx)
+                            .edit("es.sequence.edit.value", () -> {
+                                SequenceDocument document = view(ctx).state().document;
+                                document.keyRoll(document.slot(SequenceDemo.CAMERA), 0f, 12f);
+                            }));
+                    float[] at = new float[2];
+                    g.step("the right button down in the picture", ctx -> {
+                        ctx.put(FLOWN_TO, FreeCamera.position());
+                        ctx.put(KEYS_WAS, cameraKeys(ctx).points.size());
+                        var bounds = ElementBounds.of(
+                                ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class));
+                        at[0] = bounds.centerX();
+                        at[1] = bounds.centerY();
+                        ctx.input().moveTo(at[0], at[1]);
+                        ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_RIGHT);
+                    });
+                    g.step("nudge", ctx -> ctx.input().dragTo(at[0] + 1, at[1], Keys.MOUSE_RIGHT));
+                    g.step("twenty pixels right", ctx -> ctx.input().dragTo(at[0] + 20, at[1], Keys.MOUSE_RIGHT));
+                    g.step("hold W", ctx -> ctx.input().keyDown(GLFW.GLFW_KEY_W, 0));
+                    g.timeoutMs(20_000)
+                            .waitUntil(
+                                    "flown on, a block and more",
+                                    ctx -> FreeCamera.position().distanceTo(ctx.<Vec3>get(FLOWN_TO)) > 1.0)
+                            // the transport's keys work with the right button down: a flight keys where it began,
+                            // not at every moment a playhead moved under it passes
+                            .step(
+                                    "the playhead is moved on under the flight",
+                                    ctx -> view(ctx).state().setPlayhead(0.5f))
+                            .waitUntil(
+                                    "flown on further, with the playhead elsewhere",
+                                    ctx -> FreeCamera.position().distanceTo(ctx.<Vec3>get(FLOWN_TO)) > 2.0)
+                            .step("the playhead back", ctx -> view(ctx).state().setPlayhead(0f))
+                            // noted with the right button still down: once it is up the view is put where the keys
+                            // have it, and a key compared with the view then could not differ from it
+                            .step(
+                                    "let go of W, note where the flight has got to, and let go of the right button",
+                                    ctx -> {
+                                        ctx.input().keyUp(GLFW.GLFW_KEY_W, 0);
+                                        ctx.put(FLEW_TO, FreeCamera.position());
+                                        ctx.put(TURNED, new float[] {FreeCamera.yaw(), FreeCamera.pitch()});
+                                        ctx.input().mouseUp(at[0] + 20, at[1], Keys.MOUSE_RIGHT);
+                                    })
+                            .waitUntil("flying no more", ctx -> !SequenceScenePanel.isCameraMoving());
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "⭐ the camera is keyed at the playhead where the flight got to, looking as it looked",
+                                    ctx -> {
+                                        SequenceDocument.Row transform = SequenceDocument.transform(
+                                                view(ctx).state().document.slot(SequenceDemo.CAMERA));
+                                        SequenceDocument.Point key = keyAt(cameraKeys(ctx), 0f);
+                                        SequenceDocument.Point facing =
+                                                transform == null ? null : keyAt(transform.children.get(1), 0f);
+                                        var origin = view(ctx).preview().origin();
+                                        if (key == null || facing == null || origin == null) {
+                                            return false;
+                                        }
+                                        Vec3 flewTo = ctx.get(FLEW_TO);
+                                        float[] looked = ctx.get(TURNED);
+                                        Vec3 keyed = origin.toLevel(key.number("x"), key.number("y"), key.number("z"));
+                                        double off = keyed.distanceTo(flewTo);
+                                        float yawOff = Mth.degreesDifferenceAbs(
+                                                origin.yaw() + facing.number("yaw"), looked[0]);
+                                        float pitchOff = Math.abs(facing.number("pitch") - looked[1]);
+                                        ctx.log("keyed " + off + " from where the flight got to, turned " + yawOff
+                                                + " and " + pitchOff + " degrees from how it looked");
+                                        return off < 0.01
+                                                && yawOff < 0.05f
+                                                && pitchOff < 0.05f
+                                                && flewTo.distanceTo(ctx.<Vec3>get(FLOWN_TO)) > 1.0;
+                                    })
+                            .settleMs(300)
+                            .check(
+                                    "and let go of, the view stays where it was flown to",
+                                    ctx -> FreeCamera.position().distanceTo(ctx.<Vec3>get(FLEW_TO)) < 0.01)
+                            .check(
+                                    "⭐ keyed where the flight began and at no moment the playhead passed, and the"
+                                            + " Dutch angle is as it was given",
+                                    ctx -> {
+                                        SequenceDocument.Point roll = keyAt(cameraRoll(ctx), 0f);
+                                        return keyAt(cameraKeys(ctx), 0.5f) == null
+                                                && roll != null
+                                                && Math.abs(roll.number("value") - 12f) < 1e-3f;
+                                    })
+                            .step(
+                                    "undo",
+                                    ctx -> EsUiTest.editor(ctx).historyView.undo())
+                            .waitUntil(
+                                    "⭐ one step of History takes the whole flight back, and the view with it",
+                                    ctx -> FreeCamera.position().distanceTo(ctx.<Vec3>get(FLOWN_TO)) < 0.02
+                                            && cameraKeys(ctx).points.size() == ctx.<Integer>get(KEYS_WAS))
+                            .step(
+                                    "undo the Dutch angle",
+                                    ctx -> EsUiTest.editor(ctx).historyView.undo())
+                            .waitUntil("the camera is as it was before any of this", ctx -> {
+                                SequenceDocument.Point roll = keyAt(cameraRoll(ctx), 0f);
+                                return roll == null || Math.abs(roll.number("value") - 12f) > 1e-3f;
+                            });
+                    EsUiTest.clickPoint(
+                            g,
+                            "the plane again",
+                            ctx -> shownAt(ctx, "#" + headerId(ctx, "_pilot_", SequenceDemo.CAMERA)));
+                    g.timeoutMs(10_000)
+                            .waitUntil("⭐ let go of: the camera is flown no more, and free view is as it was", ctx -> {
+                                var preview = view(ctx).preview();
+                                return preview.piloted() == null && preview.isFreeView() && preview.isFlying();
+                            });
+                    g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+                    g.timeoutMs(20_000)
+                            .waitUntil("nothing is shown", ctx -> shown(ctx) == null && !FreeCamera.active());
+                });
+
+        // Where the preview is laid out is the tab's to say: where its author stands, or on a body picked in the
+        // picture; and in front of them again when it is asked for no more.
+        s.group("the preview is laid out where its tab asks", g -> {
+            g.teardown("take the body away", ctx -> {
+                var server = ctx.mc().getSingleplayerServer();
+                Integer id = ctx.get(PLACED_ON);
+                if (server != null && id != null) {
+                    server.execute(() -> server.getAllLevels().forEach(level -> {
+                        if (level.getEntity(id) instanceof ArmorStand stand) {
+                            stand.discard();
+                        }
+                    }));
+                }
+            });
+            g.step("preview again", ctx -> {
+                view(ctx).state().setPlayhead(1.0f);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("left to itself, laid out four blocks in front of the player", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && shown.origin().position().distanceTo(inFrontOfThePlayer(ctx)) < 0.05;
+            });
+            EsUiTest.clickPoint(g, "Lay Out At, on the toolbar", ctx -> shownAt(ctx, "#es_sequence_place"));
+            g.waitUntil("its menu: here or on a body, and nothing to go back from yet", ctx -> {
+                List<String> leaves = menuSays(ctx, ".__menu_leaf-node__");
+                return leaves.contains("Here")
+                        && leaves.contains("On a Body...")
+                        && !leaves.contains("In Front of Me Again");
+            });
+            EsUiTest.clickMenuLeaf(g, "Here", "Here");
+            g.timeoutMs(20_000).waitUntil("⭐ laid out where the player stands, facing as they face", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                var player = ctx.mc().player;
+                return shown != null
+                        && shown.origin().position().distanceTo(player.position()) < 0.05
+                        && Mth.degreesDifferenceAbs(shown.origin().yaw(), player.getYRot()) < 0.5f;
+            });
+            g.server("a body stands a few blocks off", sc -> {
+                Vec3 at = sc.player().position().add(3, 0, 3);
+                ArmorStand stand = EntityType.ARMOR_STAND.create(sc.level());
+                // a quarter turn: a client is sent a body's yaw in 256ths of a turn, which a quarter is whole of
+                stand.moveTo(at.x, at.y, at.z, 90f, 0f);
+                sc.level().addFreshEntity(stand);
+                sc.put(PLACED_ON, stand.getId());
+                sc.put(STOOD_AT, stand.position());
+            });
+            g.step("into free view, looking down at it from a few blocks off", ctx -> {
+                view(ctx).preview().setFreeView(true);
+                Vec3 to = ctx.<Vec3>get(STOOD_AT).add(0, 1, 0);
+                Vec3 from = to.add(-3, 2, -3);
+                Vec3 look = to.subtract(from);
+                FreeCamera.put(from, (float) Math.toDegrees(Math.atan2(-look.x, look.z)), (float)
+                        -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z))));
+            });
+            g.timeoutMs(20_000).waitUntil("this client has it, and it is in the picture", ctx -> {
+                Entity stand = ctx.mc().level.getEntity(ctx.<Integer>get(PLACED_ON));
+                double[] at = stand == null ? null : GameSelection.toPicture(middleOf(stand));
+                return at != null && at[0] > 0.05 && at[0] < 0.95 && at[1] > 0.05 && at[1] < 0.95;
+            });
+            EsUiTest.clickPoint(g, "Lay Out At", ctx -> shownAt(ctx, "#es_sequence_place"));
+            g.waitUntil("its menu", ctx -> menuSays(ctx, ".__menu_leaf-node__").contains("On a Body..."));
+            EsUiTest.clickMenuLeaf(g, "On a Body...", "On a Body...");
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ a body is being picked for it, and the picture says so",
+                            ctx -> view(ctx).preview().isPlacing()
+                                    && EsUiTest.textOf(ctx.el("#" + SequenceScenePanel.ID + "_status")
+                                                    .as(UIElement.class))
+                                            .contains("lay the sequence out"));
+            g.settleMs(300);
+            EsUiTest.clickPoint(
+                    g,
+                    "the armour stand in the picture",
+                    ctx -> inPicture(ctx, ctx.mc().level.getEntity(ctx.<Integer>get(PLACED_ON))));
+            g.timeoutMs(20_000).waitUntil("⭐ laid out where that body stands, facing as it faces", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                if (shown == null || view(ctx).preview().isPlacing()) {
+                    return false;
+                }
+                double off = shown.origin().position().distanceTo(ctx.<Vec3>get(STOOD_AT));
+                ctx.log("laid out " + off + " from the body, facing "
+                        + shown.origin().yaw());
+                return off < 0.05 && Mth.degreesDifferenceAbs(shown.origin().yaw(), 90f) < 0.5f;
+            });
+            EsUiTest.clickPoint(g, "Lay Out At once more", ctx -> shownAt(ctx, "#es_sequence_place"));
+            g.waitUntil("its menu offers the way back now", ctx -> menuSays(ctx, ".__menu_leaf-node__")
+                    .contains("In Front of Me Again"));
+            EsUiTest.clickMenuLeaf(g, "In Front of Me Again", "In Front of Me Again");
+            g.timeoutMs(20_000).waitUntil("⭐ and it is laid out in front of the player again", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && shown.origin().position().distanceTo(inFrontOfThePlayer(ctx)) < 0.05;
+            });
+            g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !FreeCamera.active());
+        });
+
         // A tab dragged to another pane, or out to a window of its own, is taken out of its place and put in again in
         // the same breath. That is no closing, and its preview stays as it is.
         s.group("a tab moved to another place keeps its preview", g -> {
@@ -1799,6 +2063,33 @@ public class SequenceEditorScenario implements UIScenario {
 
     private static SequenceScenePanel scene(TestContext ctx) {
         return ctx.el("#" + SequenceScenePanel.ID).as(SequenceScenePanel.class);
+    }
+
+    /** The camera's position keys. */
+    private static SequenceDocument.Row cameraKeys(TestContext ctx) {
+        SequenceDocument.Row transform =
+                SequenceDocument.transform(view(ctx).state().document.slot(SequenceDemo.CAMERA));
+        if (transform == null) {
+            throw new IllegalStateException("the camera has no transform");
+        }
+        return transform.children.get(0);
+    }
+
+    /** The camera's roll keys. */
+    private static SequenceDocument.Row cameraRoll(TestContext ctx) {
+        SequenceDocument.Row transform =
+                SequenceDocument.transform(view(ctx).state().document.slot(SequenceDemo.CAMERA));
+        if (transform == null) {
+            throw new IllegalStateException("the camera has no transform");
+        }
+        return transform.children.get(2);
+    }
+
+    /** Where a preview left to itself is laid out: {@code SequencePreviews.AHEAD} blocks on from the player. */
+    private static Vec3 inFrontOfThePlayer(TestContext ctx) {
+        var player = ctx.mc().player;
+        return player.position()
+                .add(Vec3.directionFromRotation(0f, player.getYRot()).scale(4));
     }
 
     private static List<SequenceDocument.Point> positionKeys(TestContext ctx) {

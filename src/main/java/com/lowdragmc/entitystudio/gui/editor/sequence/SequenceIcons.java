@@ -63,6 +63,11 @@ final class SequenceIcons {
         return mark("curve", colour);
     }
 
+    /** On the button that has the view flown as a camera. */
+    static IGuiTexture pilot(int colour) {
+        return mark("pilot", colour);
+    }
+
     static IGuiTexture sequence() {
         return MARKS.computeIfAbsent(
                 "sequence", key -> Icons.icon(EntityStudio.MODID, "sequence").copy());

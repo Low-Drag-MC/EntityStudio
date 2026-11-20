@@ -109,8 +109,9 @@ public class SequenceEditorView extends View implements TimelineHost {
         // Esc cancels casting. Heard here, not in the picture: casting is begun from the timeline or Details, and the
         // keys of whichever pane has focus come up through this view
         addEventListener(UIEvents.KEY_DOWN, e -> {
-            if (e.keyCode == GLFW.GLFW_KEY_ESCAPE && preview.casting() != null) {
+            if (e.keyCode == GLFW.GLFW_KEY_ESCAPE && (preview.casting() != null || preview.isPlacing())) {
                 preview.stopCasting();
+                preview.stopPlacing();
                 e.stopPropagation();
             }
         });
@@ -202,6 +203,23 @@ public class SequenceEditorView extends View implements TimelineHost {
             free.setText(preview.isFreeView() ? "es.sequence.free_view.on" : "es.sequence.free_view.off");
         });
 
+        Button place = new Button();
+        place.setText("es.sequence.place")
+                .setOnClick(e -> {
+                    TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+                    menu.leaf(Component.translatable("es.sequence.place.here"), preview::layOutHere);
+                    menu.leaf(Component.translatable("es.sequence.place.pick"), preview::beginPlacing);
+                    if (preview.place() != null) {
+                        menu.leaf(Component.translatable("es.sequence.place.front"), preview::layOutInFront);
+                    }
+                    Editor editor = getEditor();
+                    if (editor != null) {
+                        editor.openMenu(this, e.x, e.y, menu);
+                    }
+                })
+                .setId("es_sequence_place");
+        place.style(style -> style.tooltips(Component.translatable("es.sequence.place.tips")));
+
         Label status = new Label();
         status.setId("es_sequence_status");
         status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
@@ -214,7 +232,7 @@ public class SequenceEditorView extends View implements TimelineHost {
                 style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                         .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
-        row.addChildren(save, addSlot, show, free, status);
+        row.addChildren(save, addSlot, show, free, place, status);
         return row;
     }
 

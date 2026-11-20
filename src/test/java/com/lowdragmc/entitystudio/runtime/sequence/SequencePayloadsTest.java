@@ -70,9 +70,13 @@ class SequencePayloadsTest {
     void anEditorsPreviewIsAskedForAndAnsweredAsWritten() {
         Map<UUID, UUID> cast = new HashMap<>();
         cast.put(SequenceBinding.idOf("victim"), UUID.randomUUID());
-        SequencePreviews.Show show = new SequencePreviews.Show(
-                5, SequenceCodec.write(SequenceDemo.build("estest:lunge", "estest:fall")), 1.25f, true, cast);
+        CompoundTag sequence = SequenceCodec.write(SequenceDemo.build("estest:lunge", "estest:fall"));
+        SequencePreviews.Show show = new SequencePreviews.Show(5, sequence, 1.25f, true, cast, null);
         assertEquals(show, sent(SequencePreviews.Show.STREAM_CODEC, show));
+        // laid out at a place of the editor's choosing, which is sent only when there is one
+        SequencePreviews.Show placed = new SequencePreviews.Show(
+                6, sequence, 0f, false, cast, new SequencePreviews.Placed(new Vec3(-12.5, 70.25, 3000.125), 135f));
+        assertEquals(placed, sent(SequencePreviews.Show.STREAM_CODEC, placed));
 
         SequencePreviews.Steer steer = new SequencePreviews.Steer(0.5f, false);
         assertEquals(steer, sent(SequencePreviews.Steer.STREAM_CODEC, steer));
@@ -89,7 +93,7 @@ class SequencePayloadsTest {
         for (int i = 0; i < 257; i++) {
             cast.put(UUID.randomUUID(), UUID.randomUUID());
         }
-        SequencePreviews.Show show = new SequencePreviews.Show(1, new CompoundTag(), 0f, false, cast);
+        SequencePreviews.Show show = new SequencePreviews.Show(1, new CompoundTag(), 0f, false, cast, null);
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         SequencePreviews.Show.STREAM_CODEC.encode(buffer, show);
         assertThrows(RuntimeException.class, () -> SequencePreviews.Show.STREAM_CODEC.decode(buffer));

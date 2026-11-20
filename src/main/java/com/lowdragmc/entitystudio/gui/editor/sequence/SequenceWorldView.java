@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.client.simulation.GameFrame;
 import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
 import com.lowdragmc.entitystudio.client.simulation.GameSelection;
@@ -113,14 +114,19 @@ final class SequenceWorldView {
         return preview.isFreeView() && preview.origin() != null;
     }
 
-    /** Called once a frame by the picture as it is drawn. */
-    void frame(boolean pictureShown, double u, double v) {
+    /**
+     * Called once a frame by the picture as it is drawn.
+     *
+     * @param flying the right button is held over the picture, and the view flown
+     */
+    void frame(boolean pictureShown, double u, double v, boolean flying) {
         if (pictureShown && isShown()) {
             shown = new WeakReference<>(this);
             framed = Util.getMillis();
         } else if (shown.get() == this) {
             shown = new WeakReference<>(null);
         }
+        pilot(flying);
         aim();
         if (keyDrag != null && pictureShown) {
             keyDrag.to(u, v);
@@ -128,9 +134,101 @@ final class SequenceWorldView {
         gizmo.frame(tools.get(), u, v, 0);
     }
 
+    /** The sequence as the flight under way began, which makes one History step of it; null between flights. */
+    @Nullable
+    private CompoundTag flightBefore;
+
+    private int flightVersion;
+
+    private float flightTime;
+
+    /** The view as it was last keyed from: a view held still keys nothing. */
+    private Vec3 flownAt = Vec3.ZERO;
+
+    private float flownYaw;
+    private float flownPitch;
+
     /**
-     * Not a view whose picture has stopped being drawn: a tab behind another stops calling
-     * {@link #frame(boolean, double, double)}, and its paths would otherwise stay in the level for the Game view.
+     * The camera or light the view is flown as ({@link SequenceEditorPreview#piloted}). While the right button flies
+     * the view, it is keyed at the playhead where the view is, the whole flight one History step; between flights the
+     * view is put where its keys have it at the playhead, so a scrub or an undo is looked at through it.
+     *
+     * @implNote Unreal's Sequencer locking the viewport to a camera with auto-key on. Unlike there, only where the
+     *     camera is and which way it looks: the view is the fly camera's, with the game's field of view and no roll,
+     *     and the camera's own lens is seen through the shots.
+     */
+    private void pilot(boolean flying) {
+        Slot slot = preview.piloted();
+        if (slot == null || !preview.state().writable || !preview.isFlying()) {
+            // not flying it, or the flight is somebody else's for now (the Game view's Edit Mode)
+            endFlight();
+            return;
+        }
+        if (flying) {
+            if (flightBefore == null) {
+                flightBefore = preview.state().document.snapshot();
+                flightVersion = preview.state().document.version();
+                flightTime = preview.state().playhead();
+                flownFrom();
+            }
+            // Keyed at the playhead as the flight began, and held: the transport's keys still work with the right
+            // button down, and keyed at a playhead that plays on, a flight would leave a key at every moment it passes
+            preview.pause();
+            boolean moved = FreeCamera.position().distanceToSqr(flownAt) > 1e-8
+                    || Math.abs(Mth.wrapDegrees(FreeCamera.yaw() - flownYaw)) > 1e-3f
+                    || Math.abs(FreeCamera.pitch() - flownPitch) > 1e-3f;
+            // one that could not be keyed (nowhere laid out yet) is tried again the next frame
+            if (moved && preview.keyFromView(slot, flightTime)) {
+                flownFrom();
+            }
+            return;
+        }
+        endFlight();
+        Vec3 at = standing(slot);
+        // Not while something is dragged: the pointer's ray is from the view, and a view that moves with what the drag
+        // moves (a body it follows) would take the drag along with it
+        if (at == null || isDragging()) {
+            return;
+        }
+        CameraView keyed = lens(slot);
+        // played, the camera itself is followed, each frame; held, its keys at the playhead, which a drag shows at once
+        boolean live = preview.state().isPlaying() && slot.id.equals(playedOf) && playing(slot) != null;
+        Vector3f angles = CameraView.lensAngles(live ? played.rotation : keyed.rotation, new Vector3f());
+        FreeCamera.put(
+                live ? new Vec3(played.position.x, played.position.y, played.position.z) : at, angles.x, angles.y);
+    }
+
+    /** The view is {@code slot}'s own: what is drawn at where it stands would be drawn in the eye. */
+    private boolean isFlown(Slot slot) {
+        Slot flown = preview.piloted();
+        return flown != null && flown.id.equals(slot.id) && preview.isFlying();
+    }
+
+    private void flownFrom() {
+        flownAt = FreeCamera.position();
+        flownYaw = FreeCamera.yaw();
+        flownPitch = FreeCamera.pitch();
+    }
+
+    private void endFlight() {
+        CompoundTag before = flightBefore;
+        flightBefore = null;
+        SequenceDocument document = preview.state().document;
+        if (before == null || document.version() == flightVersion) {
+            return;
+        }
+        SequenceTimelineView rows = timeline.get();
+        CompoundTag after = document.snapshot();
+        rows.pushApplied(
+                "es.sequence.edit.key_from_view",
+                () -> SequenceSettingsRowEditor.restore(rows, document, after),
+                () -> SequenceSettingsRowEditor.restore(rows, document, before));
+        rows.requestRebuild();
+    }
+
+    /**
+     * Not a view whose picture has stopped being drawn: a tab behind another stops calling {@link #frame}, and its
+     * paths would otherwise stay in the level for the Game view.
      */
     @Nullable
     private static SequenceWorldView drawn() {
@@ -260,6 +358,10 @@ final class SequenceWorldView {
             return;
         }
         Slot slot = preview.state().writable ? picked() : null;
+        if (slot != null && isFlown(slot)) {
+            // its handles would be in the eye
+            slot = null;
+        }
         if (slot == null) {
             pose = null;
             gizmo.aimAt(null);
@@ -787,7 +889,9 @@ final class SequenceWorldView {
         Vector3f look = GameSelection.look();
         Vec3 facing = new Vec3(look.x, look.y, look.z);
         Vec3 pressed = ray == null || mark == null ? null : onPlane(ray, mark, facing);
-        boolean held = preview.state().writable && pressed != null;
+        // Not the camera the view is flown as: pressed, the playhead goes to the key and the view with it, so the
+        // pointer's ray would start from the key it is dragging. A click still goes to the key
+        boolean held = preview.state().writable && pressed != null && !isFlown(key.slot());
         if (held) {
             // a playback running on would take the playhead off the key again
             preview.pause();
@@ -979,11 +1083,16 @@ final class SequenceWorldView {
         float playhead = view.preview.state().playhead();
         int colour = SequenceIcons.colourOf(slot.kind);
         SequencePoses.Track track = view.poses.of(slot);
+        boolean flown = view.isFlown(slot);
         if (track != null && track.placed()) {
             path(pose, lines, cameraAt, origin, track, colour);
             for (float time : track.keys()) {
                 Vector3f local = track.position(time);
                 boolean here = Math.abs(time - playhead) < 1e-3f;
+                if (here && flown) {
+                    // a box round the eye
+                    continue;
+                }
                 mark(
                         pose,
                         lines,
@@ -1000,7 +1109,9 @@ final class SequenceWorldView {
             if (slot.kind == SequenceBinding.Kind.CAMERA) {
                 frame(pose, lines, cameraAt, at, view.lens(slot), colour);
             } else if (slot.kind == SequenceBinding.Kind.LIGHT) {
-                mark(pose, lines, cameraAt, at, KEY_AT_PLAYHEAD, colour);
+                if (!flown) {
+                    mark(pose, lines, cameraAt, at, KEY_AT_PLAYHEAD, colour);
+                }
                 reach = view.reach(pose, lines, cameraAt, at, slot, colour);
             } else {
                 // a body's facing along the ground; its real yaw when a look-at turns it

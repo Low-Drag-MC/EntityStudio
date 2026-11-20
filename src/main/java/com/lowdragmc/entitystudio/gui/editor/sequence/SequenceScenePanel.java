@@ -89,7 +89,7 @@ public class SequenceScenePanel extends UIElement {
                     context.drawTexture(GamePicture.FRAME, picture[0], picture[1], picture[2], picture[3]);
                 }
                 fly();
-                boolean casting = preview.casting() != null;
+                boolean casting = isPicking();
                 if (casting && !wasCasting) {
                     // Esc cancels casting (SequenceEditorView) via the focus chain; the button that started casting may
                     // not keep focus, so the picture takes it
@@ -107,7 +107,7 @@ public class SequenceScenePanel extends UIElement {
                 double v = picture == null ? -1 : (pointerY - picture[1]) / picture[3];
                 boolean within = u >= 0 && u <= 1 && v >= 0 && v <= 1;
                 boolean pointed = picture != null && (within || world.isDragging());
-                world.frame(picture != null && onScreen(), pointed ? u : -1, pointed ? v : -1);
+                world.frame(picture != null && onScreen(), pointed ? u : -1, pointed ? v : -1, flying);
                 String readout = world.readout();
                 if (readout != null) {
                     context.graphics.drawString(
@@ -135,13 +135,15 @@ public class SequenceScenePanel extends UIElement {
         });
         frame.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             SequenceDocument.Slot casting = preview.casting();
-            if (e.button == 0 && casting != null) {
+            if (e.button == 0 && (casting != null || preview.isPlacing())) {
                 // the click position, not the last mouse move
                 pointerX = e.x;
                 pointerY = e.y;
                 Entity body = bodyAt(bodyUnder(e.x, e.y));
-                if (body != null) {
+                if (body != null && casting != null) {
                     preview.cast(casting, body);
+                } else if (body != null) {
+                    preview.layOutOn(body);
                 }
                 e.stopPropagation();
                 return;
@@ -382,7 +384,7 @@ public class SequenceScenePanel extends UIElement {
      */
     private int bodyUnder(float x, float y) {
         float[] picture = GamePicture.within(frame);
-        if (preview.casting() == null || picture == null || flying || !frame.isSelfOrChildHover()) {
+        if (!isPicking() || picture == null || flying || !frame.isSelfOrChildHover()) {
             return -1;
         }
         double u = (x - picture[0]) / picture[2];
@@ -390,7 +392,7 @@ public class SequenceScenePanel extends UIElement {
         if (u < 0 || u > 1 || v < 0 || v > 1) {
             return -1;
         }
-        Entity body = GameSelection.bodyAt(u, v, preview::mayCast);
+        Entity body = GameSelection.bodyAt(u, v, preview.casting() != null ? preview::mayCast : preview::mayPlaceOn);
         if (body == null) {
             return -1;
         }
@@ -415,13 +417,15 @@ public class SequenceScenePanel extends UIElement {
     @Nullable
     public static Entity castTarget() {
         SequenceScenePanel panel = picked.get();
-        if (panel == null
-                || panel.getModularUI() == null
-                || panel.preview.casting() == null
-                || !panel.frame.isSelfOrChildHover()) {
+        if (panel == null || panel.getModularUI() == null || !panel.isPicking() || !panel.frame.isSelfOrChildHover()) {
             return null;
         }
         return bodyAt(panel.bodyOver);
+    }
+
+    /** A body is being picked in the picture: for a role, or to lay the preview out on. */
+    private boolean isPicking() {
+        return preview.casting() != null || preview.isPlacing();
     }
 
     /** The status line under the picture. */
@@ -433,11 +437,21 @@ public class SequenceScenePanel extends UIElement {
                     ? Component.translatable("es.sequence.scene.cast", casting.name)
                     : Component.translatable("es.sequence.scene.cast.over", body.getDisplayName(), casting.name);
         }
+        if (preview.isPlacing()) {
+            Entity body = bodyAt(bodyOver);
+            return body == null
+                    ? Component.translatable("es.sequence.scene.place")
+                    : Component.translatable("es.sequence.scene.place.over", body.getDisplayName());
+        }
         // an uncast role is the first thing to fix, so it comes before any usage hint
         String nobody = preview.isOn() ? preview.rolesWithNobody() : "";
         if (!nobody.isEmpty()) {
             return Component.translatable("es.sequence.scene.nobody", nobody)
                     .withStyle(style -> style.withColor(ColorPattern.YELLOW.color));
+        }
+        SequenceDocument.Slot flown = preview.isFlying() ? preview.piloted() : null;
+        if (flown != null) {
+            return Component.translatable("es.sequence.scene.piloting", flown.name);
         }
         SequenceDocument.Slot handled = world.handled();
         if (handled != null) {

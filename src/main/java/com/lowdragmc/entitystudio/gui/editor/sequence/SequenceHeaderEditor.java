@@ -167,6 +167,10 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         l.height(11);
                     });
             add.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.add_track")));
+            if (slot != null && slot.kind.isBuiltIn() && preview != null) {
+                row.addChild(
+                        pilotButton(ctx.idPrefix() + "_pilot_" + ClipTimelineContext.safeKey(track), slot, preview));
+            }
             if (slot != null) {
                 Button key = new Button();
                 key.setText("K")
@@ -182,6 +186,38 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             row.addChild(add);
         }
         return row;
+    }
+
+    /** Drawn on the button while its camera is the one flown: the red of something being recorded. */
+    private static final int FLOWN = 0xFFE53935;
+
+    /**
+     * The button that has the view flown as {@code slot} ({@link SequenceEditorPreview#togglePilot}); its mark is red
+     * while it is.
+     */
+    private static Button pilotButton(String id, Slot slot, SequenceEditorPreview preview) {
+        UIElement plane = new UIElement();
+        plane.layout(l -> l.heightPercent(100).setAspectRatio(1f));
+        Button pilot = new Button();
+        pilot.noText().setOnClick(e -> preview.togglePilot(slot)).setId(id).layout(l -> {
+            l.width(11);
+            l.height(11);
+            l.paddingAll(0);
+        });
+        pilot.addChildAt(plane, 0);
+        pilot.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.pilot")));
+        boolean[] flown = {false};
+        // dark like the text of the buttons beside it, on a light button
+        plane.style(style -> style.backgroundTexture(SequenceIcons.pilot(ColorPattern.BLACK.color)));
+        pilot.addEventListener(UIEvents.TICK, e -> {
+            boolean now = preview.isPiloting(slot);
+            if (now != flown[0]) {
+                flown[0] = now;
+                plane.style(
+                        style -> style.backgroundTexture(SequenceIcons.pilot(now ? FLOWN : ColorPattern.BLACK.color)));
+            }
+        });
+        return pilot;
     }
 
     @Override

@@ -14,10 +14,12 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Camera;
@@ -183,7 +185,9 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         awaiting = -1;
         sentVersion = -1;
         sentCast = -1;
+        sentPlace = -1;
         origin = null;
+        piloted = null;
         if (active == this) {
             active = null;
             SequenceEye.setSuspended(false);
@@ -289,6 +293,50 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
     }
 
+    // Flying a camera: the view is the camera's. Where a flight takes the view the camera (or light) is keyed at the
+    // playhead, and wherever the playhead goes the view is put where its keys have it (SequenceWorldView does both,
+    // once a frame). The tab's, as a cast is: nothing of it is saved.
+
+    @Nullable
+    private UUID piloted;
+
+    /**
+     * Flies {@code slot}, a camera or a light, or with that one flown already stops flying it. The preview and free
+     * view come on with it: the view flown is free view's.
+     */
+    public void togglePilot(SequenceDocument.Slot slot) {
+        if (slot.id.equals(piloted)) {
+            piloted = null;
+            return;
+        }
+        if (!slot.kind.isBuiltIn() || !state.writable) {
+            return;
+        }
+        if (!on) {
+            setOn(true);
+        }
+        setFreeView(true);
+        piloted = slot.id;
+    }
+
+    public boolean isPiloting(SequenceDocument.Slot slot) {
+        return slot.id.equals(piloted) && piloted() != null;
+    }
+
+    /**
+     * The camera or light the view is flown as; null for none. Over once free view is left, or the slot is gone or
+     * made something that is not looked along.
+     */
+    @Nullable
+    public SequenceDocument.Slot piloted() {
+        SequenceDocument.Slot slot = piloted == null ? null : state.document.slot(piloted);
+        if (slot == null || !slot.kind.isBuiltIn() || !isFreeView()) {
+            piloted = null;
+            return null;
+        }
+        return slot;
+    }
+
     /** How far ahead a body keyed from a flown view is looked for, and where it is put with nothing met. */
     private static final double REACH = 64;
 
@@ -304,17 +352,21 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
      * where the view is, looking as it looks; a body where the middle of the picture meets the level, facing as the
      * view faces. Not flying: from this client's player, at their eyes or at their feet.
      *
-     * @return false with no preview showing, as there is nowhere to measure from
+     * @return false with no preview laid out, as there is nowhere to measure from
      */
     public boolean keyFromView(SequenceDocument.Slot slot) {
-        SequencePlayer playback = playback();
+        return keyFromView(slot, state.playhead());
+    }
+
+    /** @param time where the key goes: the playhead, or for a flight where the playhead was as it began */
+    public boolean keyFromView(SequenceDocument.Slot slot, float time) {
         var player = Minecraft.getInstance().player;
-        if (playback == null || player == null) {
+        // From what it follows, when it follows something at this moment. Laid out is enough, with nothing playing
+        // just now: an edited sequence is between its playbacks for a few ticks, and a key asked for then is still one
+        SequenceOrigin origin = frameOf(slot);
+        if (origin == null || player == null) {
             return false;
         }
-        // from what it follows, when it follows something at this moment
-        SequenceOrigin followed = frameOf(slot);
-        SequenceOrigin origin = followed != null ? followed : playback.origin();
         boolean eyes = slot.kind.isBuiltIn();
         Vec3 where;
         float yaw;
@@ -335,12 +387,14 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         // unwound to the short way round from the keyed facing: facing is a curve, and a value across ±180 from its
         // neighbours would turn the long way round between them
         SequencePoses.Track keyed = new SequencePoses(state.document).of(slot);
-        float facing = keyed == null ? 0f : keyed.yaw(state.playhead());
+        float facing = keyed == null ? 0f : keyed.yaw(time);
         float local = facing + Mth.wrapDegrees(angles.x - facing);
-        state.document.keyTransform(
-                slot, state.playhead(), at.x, at.y, at.z, local, eyes ? Mth.clamp(angles.y, -90f, 90f) : 0f);
-        if (eyes && (keyed != null && keyed.rolled() || Math.abs(angles.z) > SequencePoses.NO_ROLL)) {
-            state.document.keyRoll(slot, state.playhead(), angles.z);
+        state.document.keyTransform(slot, time, at.x, at.y, at.z, local, eyes ? Mth.clamp(angles.y, -90f, 90f) : 0f);
+        // A roll only where what it is measured from is itself tipped or rolled, and the view would not be level
+        // without one. Measured from the level, the view says nothing of roll (it has none), and a roll that is keyed
+        // is the author's: writing the view's zero over it would flatten a Dutch angle at every key flown through
+        if (eyes && Math.abs(angles.z) > SequencePoses.NO_ROLL) {
+            state.document.keyRoll(slot, time, angles.z);
         }
         return true;
     }
@@ -375,6 +429,85 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return floor.getType() == HitResult.Type.MISS ? point : floor.getLocation();
     }
 
+    // Where the preview is laid out. Left to the server, a few blocks in front of the player as they stood when it was
+    // first shown; the tab can ask for a place of its own. The tab's, as a cast is: where a sequence is played is
+    // decided where it is played, and nothing of this is saved with it. Kept while the preview is off, so that
+    // switched on again it is laid out in the same place.
+
+    @Nullable
+    private SequencePreviews.Placed place;
+
+    /** Bumped on every change to {@link #place}; compared with what was last sent, like the document version. */
+    private int placeVersion;
+
+    private int sentPlace = -1;
+
+    /** A body is being picked in the picture to lay the preview out on. */
+    private boolean placing;
+
+    /** Where this tab asks its preview to be laid out; null for in front of the player. */
+    @Nullable
+    public SequencePreviews.Placed place() {
+        return place;
+    }
+
+    /**
+     * Lays the preview out where the view is: flying, where the middle of the picture meets the level, facing as the
+     * view faces; else where this client's player stands.
+     */
+    public void layOutHere() {
+        var player = Minecraft.getInstance().player;
+        if (player == null) {
+            return;
+        }
+        lay(
+                FreeCamera.active()
+                        ? new SequencePreviews.Placed(
+                                ahead(player.level(), FreeCamera.position(), FreeCamera.yaw(), FreeCamera.pitch()),
+                                FreeCamera.yaw())
+                        : new SequencePreviews.Placed(player.position(), player.getYRot()));
+    }
+
+    /** Where {@code body} stands at this moment, facing as it faces; it is not followed after. */
+    public void layOutOn(Entity body) {
+        placing = false;
+        lay(new SequencePreviews.Placed(body.position(), Simulations.yawOf(body)));
+    }
+
+    /** Back in front of the player, from where they stand when it is next shown. */
+    public void layOutInFront() {
+        lay(null);
+    }
+
+    /** The level {@link #place} is a place of; weak, as {@link #shownIn} is. */
+    private WeakReference<Level> placedIn = NOWHERE;
+
+    private void lay(@Nullable SequencePreviews.Placed to) {
+        placedIn = to == null ? NOWHERE : new WeakReference<>(Minecraft.getInstance().level);
+        if (!Objects.equals(place, to)) {
+            place = to;
+            placeVersion++;
+        }
+    }
+
+    public void beginPlacing() {
+        casting = null;
+        placing = true;
+    }
+
+    public void stopPlacing() {
+        placing = false;
+    }
+
+    public boolean isPlacing() {
+        return placing;
+    }
+
+    /** Any body but one the preview itself stands in the level: that is where the sequence is laid out already. */
+    public boolean mayPlaceOn(Entity body) {
+        return !SequencePreviews.isStandIn(body);
+    }
+
     // Casting. Who fills a role is decided where the sequence is played; the preview uses a stand-in made from the
     // slot's prefab, unless the slot is cast with a body already in the level, picked in the picture
     // (SequenceScenePanel). A cast is the tab's, not the sequence's: nothing of it is saved.
@@ -393,10 +526,12 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     private SequenceDocument.Slot casting;
 
     public void toggleCasting(SequenceDocument.Slot slot) {
+        placing = false;
         casting = casting == slot ? null : slot;
     }
 
     public void beginCasting(SequenceDocument.Slot slot) {
+        placing = false;
         casting = slot;
     }
 
@@ -521,7 +656,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     }
 
     private boolean unsent() {
-        return sentVersion != state.document.version() || sentCast != castVersion;
+        return sentVersion != state.document.version() || sentCast != castVersion || sentPlace != placeVersion;
     }
 
     private void show(boolean playing) {
@@ -530,10 +665,16 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
         sentVersion = state.document.version();
         sentCast = castVersion;
+        if (place != null && placedIn.get() != Minecraft.getInstance().level) {
+            // asked for in another level (a tab outlives the one it was opened in): those numbers are no place here
+            lay(null);
+        }
+        sentPlace = placeVersion;
         sentPlayhead = state.playhead();
         sinceSent = 0;
         awaiting = ++requests;
-        send(new SequencePreviews.Show(awaiting, state.document.snapshot(), state.playhead(), playing, castNow()));
+        send(new SequencePreviews.Show(
+                awaiting, state.document.snapshot(), state.playhead(), playing, castNow(), place));
     }
 
     private void steer(boolean playing) {

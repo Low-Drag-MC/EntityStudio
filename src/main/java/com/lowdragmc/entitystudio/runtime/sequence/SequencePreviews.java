@@ -9,8 +9,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -62,9 +64,21 @@ public final class SequencePreviews {
     /** A level body cast in a role, with where it stood when cast: where it is put back. */
     private record Cast(Entity body, Vec3 position, float yaw, float pitch) {}
 
+    /**
+     * Where an editor asks its preview to be laid out: a place in the level and the way the sequence faces there.
+     *
+     * @param yaw degrees, as an entity's
+     */
+    public record Placed(Vec3 at, float yaw) {}
+
     private static final class Session {
         ServerLevel level;
         SequenceOrigin origin;
+
+        /** What the editor last asked for; null for in front of the player, as they stood when it was laid out. */
+        @Nullable
+        Placed asked;
+
         final Map<UUID, Entity> standIns = new HashMap<>();
         final Map<UUID, String> standInPrefabs = new HashMap<>();
 
@@ -91,8 +105,15 @@ public final class SequencePreviews {
      * @param request  the editor's number for this request, echoed in the answer
      * @param sequence as {@link SequenceCodec#write}
      * @param cast     slot id to the UUID of the level body cast in that role instead of its stand-in
+     * @param place    where to lay it out; null for in front of the player
      */
-    public record Show(int request, CompoundTag sequence, float time, boolean playing, Map<UUID, UUID> cast)
+    public record Show(
+            int request,
+            CompoundTag sequence,
+            float time,
+            boolean playing,
+            Map<UUID, UUID> cast,
+            @Nullable Placed place)
             implements CustomPacketPayload {
 
         public static final Type<Show> TYPE =
@@ -105,6 +126,11 @@ public final class SequencePreviews {
                     buffer.writeFloat(show.time);
                     buffer.writeBoolean(show.playing);
                     buffer.writeMap(show.cast, (to, slot) -> to.writeUUID(slot), (to, body) -> to.writeUUID(body));
+                    buffer.writeBoolean(show.place != null);
+                    if (show.place != null) {
+                        buffer.writeVec3(show.place.at());
+                        buffer.writeFloat(show.place.yaw());
+                    }
                 },
                 buffer -> {
                     int request = buffer.readVarInt();
@@ -117,7 +143,8 @@ public final class SequencePreviews {
                             buffer.readMap(
                                     FriendlyByteBuf.limitValue(HashMap::new, MAX_CAST),
                                     from -> from.readUUID(),
-                                    from -> from.readUUID()));
+                                    from -> from.readUUID()),
+                            buffer.readBoolean() ? new Placed(buffer.readVec3(), buffer.readFloat()) : null);
                 });
 
         @Override
@@ -251,7 +278,7 @@ public final class SequencePreviews {
             return;
         }
         // answered whatever comes of it: an editor left with no answer would wait for one for ever
-        SequencePlayer playing = ask(player, show.sequence(), show.time(), show.playing(), show.cast());
+        SequencePlayer playing = ask(player, show.sequence(), show.time(), show.playing(), show.cast(), show.place());
         ESPackets.sendTo(
                 player,
                 new Showing(show.request(), playing == null ? -1 : playing.id(), castOf(player), standInsOf(player)));
@@ -267,10 +294,22 @@ public final class SequencePreviews {
     @Nullable
     public static SequencePlayer ask(
             ServerPlayer player, CompoundTag sequence, float time, boolean playing, Map<UUID, UUID> cast) {
+        return ask(player, sequence, time, playing, cast, null);
+    }
+
+    /** @param place where it is laid out; null for in front of {@code player} */
+    @Nullable
+    public static SequencePlayer ask(
+            ServerPlayer player,
+            CompoundTag sequence,
+            float time,
+            boolean playing,
+            Map<UUID, UUID> cast,
+            @Nullable Placed place) {
         SequencePlayer shown = null;
         if (SimulationNetwork.mayUse(player)) {
             try {
-                shown = show(player, SequenceCodec.read(sequence), time, playing, cast);
+                shown = show(player, SequenceCodec.read(sequence), time, playing, cast, place);
             } catch (RuntimeException e) {
                 EntityStudio.LOGGER.warn("[es] a sequence sent to be previewed could not be played", e);
             }
@@ -296,6 +335,26 @@ public final class SequencePreviews {
         return show(player, sequence, time, playing, Map.of());
     }
 
+    /**
+     * Where {@code player}'s preview is laid out: where their editor asks, when that is a place in a part of the level
+     * that is loaded; else a few blocks in front of them, facing as they face.
+     */
+    private static SequenceOrigin laidOut(ServerPlayer player, @Nullable Placed place) {
+        if (place != null
+                && Double.isFinite(place.at().x)
+                && Double.isFinite(place.at().y)
+                && Double.isFinite(place.at().z)
+                && Float.isFinite(place.yaw())) {
+            BlockPos at = BlockPos.containing(place.at());
+            if (player.serverLevel().isInWorldBounds(at) && player.serverLevel().isLoaded(at)) {
+                return SequenceOrigin.at(place.at(), place.yaw());
+            }
+        }
+        Vec3 ahead = player.position()
+                .add(Vec3.directionFromRotation(0f, player.getYRot()).scale(AHEAD));
+        return SequenceOrigin.at(ahead, player.getYRot());
+    }
+
     /** Slots of {@code player}'s preview that play on a cast body; empty with no preview. */
     public static Set<UUID> castOf(ServerPlayer player) {
         Session session = SESSIONS.get(player.getUUID());
@@ -310,22 +369,45 @@ public final class SequencePreviews {
     @Nullable
     public static SequencePlayer show(
             ServerPlayer player, Sequence sequence, float time, boolean playing, Map<UUID, UUID> cast) {
+        return show(player, sequence, time, playing, cast, null);
+    }
+
+    /**
+     * @param place where it is laid out; null for in front of {@code player}. Asked for again as it was, the preview
+     *              stays where it is laid out: in front of the player is where they stood when it was first shown
+     */
+    @Nullable
+    public static SequencePlayer show(
+            ServerPlayer player,
+            Sequence sequence,
+            float time,
+            boolean playing,
+            Map<UUID, UUID> cast,
+            @Nullable Placed place) {
         ServerLevel level = player.serverLevel();
         Session session = SESSIONS.get(player.getUUID());
         if (session != null && session.level != level) {
             close(player);
             session = null;
         }
+        boolean laidAfresh = session != null && !Objects.equals(session.asked, place);
         if (session == null) {
-            Vec3 ahead = player.position()
-                    .add(Vec3.directionFromRotation(0f, player.getYRot()).scale(AHEAD));
-            session = new Session(level, SequenceOrigin.at(ahead, player.getYRot()));
+            session = new Session(level, laidOut(player, place));
+            session.asked = place;
             SESSIONS.put(player.getUUID(), session);
         }
         // stopped first: what it spawned is gone before anybody is cast, and a body is put back by nothing but this
         if (session.playing != null) {
             session.playing.stop();
             session.playing = null;
+        }
+        if (laidAfresh) {
+            // the stand-ins are made again there: one no track moves would stay where the sequence was
+            session.asked = place;
+            session.origin = laidOut(player, place);
+            session.standIns.values().forEach(Entity::discard);
+            session.standIns.clear();
+            session.standInPrefabs.clear();
         }
         cast(session, player, sequence, cast);
         standIn(session, sequence);
