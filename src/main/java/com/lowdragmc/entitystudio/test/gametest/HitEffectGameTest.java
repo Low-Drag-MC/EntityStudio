@@ -65,6 +65,11 @@ public class HitEffectGameTest {
     private static final String CALLED_SHOVE = "estest:hit_called_shove";
     /** Four more damage, but only from a blow tagged {@link #HEAVY}. */
     private static final String HEAVY_ONLY = "estest:hit_heavy_only";
+    /**
+     * A second effect of one blow that reads {@code data.damage} too — into the victim's armour, where what it read
+     * stays to be looked at (a second hurt in the same tick would be lost to Minecraft's invulnerability frames).
+     */
+    private static final String SECOND_READER = "estest:hit_second_reader";
 
     /** The tag the shipped formula reads its damage under. */
     private static final GameplayTag DAMAGE = DamageExecution.DAMAGE_CALLER;
@@ -137,6 +142,10 @@ public class HitEffectGameTest {
             case PLANTED -> withShove(PLANTED, 0f);
             case CALLED_SHOVE -> calledShove();
             case HEAVY_ONLY -> heavyOnly();
+            case SECOND_READER ->
+                EffectDef.instant(
+                        SECOND_READER,
+                        EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(DAMAGE)));
             default -> null;
         });
         var component = giveBlueprintUnresolved(
@@ -186,6 +195,44 @@ public class HitEffectGameTest {
     /** Delivers it the way an attack does: both sides, the bus, then the attacker's receiver. */
     private static void land(Hit hit) {
         HitEvents.dispatch(hit);
+    }
+
+    /**
+     * An effect's own number wins for it alone (doc 71 §5): one blow, two effects reading {@code data.damage} — the
+     * strike the hit's seven, the second its own two. A poisoned blade is this shape: the blow's damage and the poison's
+     * bite, under the one name.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEffectsOwnNumberWinsForItAlone(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        victim.system.attributes().setBase(AttributeSets.ARMOR, 0f);
+        float before = ((LivingEntity) victim.pig).getHealth();
+        AttackActions actions = doing(STRIKE, 7f).effect(SECOND_READER).effectSetByCaller(DAMAGE, 2f);
+
+        land(hit(attacker, victim.pig, actions));
+
+        assertEq(helper, "the strike read the hit's seven", 7f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(
+                helper,
+                "⭐ the second read its own two, not the hit's seven",
+                2f,
+                victim.system.attributes().base(AttributeSets.ARMOR),
+                EPS);
+        assertEq(helper, "the hit's own number is unchanged", 7f, actions.setByCallerMagnitude(DAMAGE, -1f), EPS);
+        AttackActions copy = actions.copy();
+        assertEq(
+                helper,
+                "an effect's numbers survive a save",
+                1,
+                copy.effects.get(1).setByCaller.size());
+        assertEq(helper, "and are its own", 2f, copy.effects.get(1).setByCaller.get(0).value, EPS);
+        assertTrue(
+                helper,
+                "the first effect has none",
+                copy.effects.get(0).setByCaller.isEmpty());
+        helper.succeed();
     }
 
     /**

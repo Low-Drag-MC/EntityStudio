@@ -13,7 +13,7 @@ public final class IncomingHealingExecution implements Executions.Execution {
     public static final String ID = "es:incoming_healing_execution";
 
     /** The Set By Caller tag the caller — Minecraft, through the bridge — passes the amount under. */
-    public static final GameplayTag HEALING_CALLER = GameplayTag.of("healing");
+    public static final GameplayTag HEALING_CALLER = GameplayTag.of("data.healing");
 
     @Override
     public void run(ExecutionContext context, ExecutionOutput output) {

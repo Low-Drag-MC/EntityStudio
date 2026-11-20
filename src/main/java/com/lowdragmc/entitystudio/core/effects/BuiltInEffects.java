@@ -19,10 +19,13 @@ public final class BuiltInEffects {
      * What the two are, as asset tags: every one of Minecraft's own hits and heals on a body with an ability
      * system is one of these applied, and everything that hears effects applied hears them — a Wait Gameplay Effect
      * Applied with no filter finishes on a regeneration tick. These are what it filters them out by.
+     *
+     * <p>Under {@code effect.damage} and {@code effect.healing}: Minecraft's fall, lava or arrow is damage like any
+     * other to a query that asks for damage — an immunity to {@code effect.damage} takes them too.
      */
-    public static final GameplayTag VANILLA_DAMAGE = GameplayTag.of("effect.vanilla.damage");
+    public static final GameplayTag VANILLA_DAMAGE = GameplayTag.of("effect.damage.vanilla");
 
-    public static final GameplayTag VANILLA_HEALING = GameplayTag.of("effect.vanilla.healing");
+    public static final GameplayTag VANILLA_HEALING = GameplayTag.of("effect.healing.vanilla");
 
     private static final EffectDef DAMAGE = EffectDef.builder(INCOMING_DAMAGE)
             .execution(IncomingDamageExecution.ID)

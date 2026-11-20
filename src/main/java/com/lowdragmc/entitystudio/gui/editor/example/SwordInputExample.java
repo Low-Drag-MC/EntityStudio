@@ -96,7 +96,7 @@ import org.joml.Vector3f;
  *
  * <pre>
  * R            draw the blade, or sheathe it
- * left mouse   light attack; pressed again while the body holds {@code state.combo_window}, the next
+ * left mouse   light attack; pressed again while the body holds {@code state.sword.combo_window}, the next
  *              stage — and a press up to 0.2 s EARLY is remembered until the window opens
  * right mouse  heavy attack; inside the first light stage's window, the finisher; inside the
  *              HEAVY's own window, the finisher is QUEUED so the heavy plays its recovery out
@@ -116,13 +116,13 @@ import org.joml.Vector3f;
  * authored with the sword in hand; played over a sheathed body the blade would appear in the hand
  * from nowhere. So a combat key on a sheathed body does what a player would do first, and the next
  * press attacks. Nothing interrupts a montage that is playing except a combo continuation, or, while the body holds
- * {@code state.cancelable} (a montage's cancel window), a combat key or a move; inside the heavy's own combo window
+ * {@code state.sword.cancelable} (a montage's cancel window), a combat key or a move; inside the heavy's own combo window
  * its key queues the finisher instead.
  *
  * <p>The graph, in the same shape as {@link InputExample}:
  *
  * <pre>
- * blocked = any montage playing AND NOT Has Tag(state.cancelable)
+ * blocked = any montage playing AND NOT Has Tag(state.sword.cancelable)
  *
  * [R].Started ─► Branch(blocked) ─no─► Branch(Armed?)
  *        yes ─► Play Montage(Sheathe) ─► Set Anim Variable(Armed = false) ─► Call Server RPC "sheathe"{key}
@@ -138,7 +138,7 @@ import org.joml.Vector3f;
  *                               ─► Add Switch Off Condition("target", Distance &gt; 6 → cancel warping)
  *                  ─3─► (the play)
  *         the light stages' Motion Warping windows lunge onto "target" and turn the body to face it
- *        yes ─► Branch(Light playing AND Has Tag(state.combo_window) AND stage &lt; last)
+ *        yes ─► Branch(Light playing AND Has Tag(state.sword.combo_window) AND stage &lt; last)
  *               ─yes─► [advance the chain]
  *               ─no──► attackBuffer = 0.2      (the press was too early, or something else is playing)
  *
@@ -155,10 +155,10 @@ import org.joml.Vector3f;
  * Server RPC "heavy"/"dodge"  ─► Play Montage(section, key)
  * Server RPC "heavy_next"     ─► Montage Set Next Section(Heavy → section)   (no key: nothing was started)
  *
- * On Tag Changed(state.combo_window) ─► Branch(held)
+ * On Tag Changed(state.sword.combo_window) ─► Branch(held)
  *        └─yes─► Branch(Is Locally Controlled) ─yes─► Branch(attackBuffer &gt; 0 AND Light playing AND stage &lt; last)
  *                                                    ─yes─► attackBuffer = 0 ─► [advance the chain]
- * On Tag Changed(state.cancelable) ─► Branch(held) ─yes─► the same, starting the chain instead
+ * On Tag Changed(state.sword.cancelable) ─► Branch(held) ─yes─► the same, starting the chain instead
  * On Hit("DamageWindow") ─► Branch(launch height &gt; 0) ─yes─► Queue Layered Move(knock-up)   (the damage is the
  *                           window's effect, not the script's)
  * Tick ─► attackBuffer = max(0, attackBuffer − dt)
@@ -978,7 +978,7 @@ public final class SwordInputExample {
     }
 
     /**
-     * {@code Has Tag(state.cancelable)} — whether whatever is playing has reached the part of
+     * {@code Has Tag(state.sword.cancelable)} — whether whatever is playing has reached the part of
      * itself it is willing to be cut short in: the tag a {@code Tag Window} on the montage holds.
      *
      * <p>One node per reader on purpose: a pure node is pulled by whoever reads it, so each handler gets the answer
@@ -989,7 +989,7 @@ public final class SwordInputExample {
         return hasTag(model, SwordCharacterExample.CANCEL_WINDOW, x, y);
     }
 
-    /** {@code Has Tag(state.combo_window)} — a light stage, or the heavy, is inside its combo window. */
+    /** {@code Has Tag(state.sword.combo_window)} — a light stage, or the heavy, is inside its combo window. */
     private static NodeModel comboWindowOpen(CustomGraphModelImpl model, float x, float y) {
         return hasTag(model, COMBO_WINDOW, x, y);
     }

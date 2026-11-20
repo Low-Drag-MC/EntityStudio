@@ -23,45 +23,57 @@ public final class AbilitySystemSettings {
 
     // ---- why an activation failed: the tags its relevant tags are given ----
     //
-    // None by default, as in Unreal: the engine sets none of them, a project names them in its ini, and a tag left
+    // The standard ability.activate_fail.* names by default, where Unreal sets none and a project names them in its
+    // ini (Lyra names its own Ability.ActivateFail.*): a refusal that says why is what a prompt, a sound or an AI
+    // picking another move reads, and every project would otherwise name its own. Null switches one off — a tag left
     // unset is simply not added (FGameplayTagContainer::AddTag ignores an invalid one).
+
+    public static final GameplayTag ACTIVATE_FAIL = GameplayTag.of("ability.activate_fail");
+    public static final GameplayTag ACTIVATE_FAIL_CAN_ACTIVATE = GameplayTag.of("ability.activate_fail.can_activate");
+    public static final GameplayTag ACTIVATE_FAIL_COOLDOWN = GameplayTag.of("ability.activate_fail.cooldown");
+    public static final GameplayTag ACTIVATE_FAIL_COST = GameplayTag.of("ability.activate_fail.cost");
+    public static final GameplayTag ACTIVATE_FAIL_NETWORKING = GameplayTag.of("ability.activate_fail.networking");
+    public static final GameplayTag ACTIVATE_FAIL_TAGS_BLOCKED = GameplayTag.of("ability.activate_fail.tags_blocked");
+    public static final GameplayTag ACTIVATE_FAIL_TAGS_MISSING = GameplayTag.of("ability.activate_fail.tags_missing");
+    public static final GameplayTag ACTIVATE_FAIL_INTERRUPT_WINDOW =
+            GameplayTag.of("ability.activate_fail.interrupt_window");
 
     /**
      * Added when the ability's own Can Activate Ability said no — a graph's entry or a Java override — and, by the
      * start that was refused, when nothing else said why — Unreal's {@code ActivateFailCanActivateAbilityTag}.
      */
     @Nullable
-    public static GameplayTag activateFailCanActivateAbilityTag;
+    public static GameplayTag activateFailCanActivateAbilityTag = ACTIVATE_FAIL_CAN_ACTIVATE;
 
     /** Added when it is cooling down, with the cooldown tags the body holds — {@code ActivateFailCooldownTag}. */
     @Nullable
-    public static GameplayTag activateFailCooldownTag;
+    public static GameplayTag activateFailCooldownTag = ACTIVATE_FAIL_COOLDOWN;
 
     /** Added when the body cannot pay — {@code ActivateFailCostTag}. */
     @Nullable
-    public static GameplayTag activateFailCostTag;
+    public static GameplayTag activateFailCostTag = ACTIVATE_FAIL_COST;
 
     /**
      * Added when the copy asked is not where it runs — a locally run one off its player's client, a server-run one off
      * the server — {@code ActivateFailNetworkingTag}. Those two refusals are told only when this is set, as in Unreal.
      */
     @Nullable
-    public static GameplayTag activateFailNetworkingTag;
+    public static GameplayTag activateFailNetworkingTag = ACTIVATE_FAIL_NETWORKING;
 
     /** Added when a tag blocks it, with the tags that did — {@code ActivateFailTagsBlockedTag}. */
     @Nullable
-    public static GameplayTag activateFailTagsBlockedTag;
+    public static GameplayTag activateFailTagsBlockedTag = ACTIVATE_FAIL_TAGS_BLOCKED;
 
     /** Added when a tag it requires is missing, with the ones missing — {@code ActivateFailTagsMissingTag}. */
     @Nullable
-    public static GameplayTag activateFailTagsMissingTag;
+    public static GameplayTag activateFailTagsMissingTag = ACTIVATE_FAIL_TAGS_MISSING;
 
     /**
      * Ours: added when what it would cancel is playing a montage whose interruptible windows do not let it, now
-     * ({@link InterruptWindows}). None by default, as Unreal's are.
+     * ({@link InterruptWindows}).
      */
     @Nullable
-    public static GameplayTag activateFailInterruptWindowTag;
+    public static GameplayTag activateFailInterruptWindowTag = ACTIVATE_FAIL_INTERRUPT_WINDOW;
 
     /**
      * Ours: how far outside an interruptible window the server still counts a client's start as inside it, seconds — the

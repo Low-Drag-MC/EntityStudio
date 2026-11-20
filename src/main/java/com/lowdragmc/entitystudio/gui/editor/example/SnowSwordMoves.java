@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -86,18 +87,18 @@ public final class SnowSwordMoves {
     // ---- what the guard tells the reactions ----
 
     /** A blow the block took: the block plays its hit. */
-    public static final String BLOCKED_EVENT = "event.snow.blocked";
+    public static final String BLOCKED_EVENT = EsGameplayTags.EVENT_GUARD_BLOCKED.name();
     /** A blow in the block's opening: a parry; its magnitude is which of the two, 0 or 1 ({@link #PARRY_SECTIONS}). */
-    public static final String PARRIED_EVENT = "event.snow.parried";
-    /** A blow of {@link #BIG_IMPACT} or more on the raised block: thrown back. */
-    public static final String KNOCKED_EVENT = "event.snow.knocked";
+    public static final String PARRIED_EVENT = EsGameplayTags.EVENT_GUARD_PARRIED.name();
+    /** A blow of {@link #BIG_IMPACT} or more on the raised block: the guard broken, thrown back. */
+    public static final String KNOCKED_EVENT = EsGameplayTags.EVENT_GUARD_BROKEN.name();
 
     // ---- the tags ----
 
-    /** Held while the moves run — a combo going — and by a parry and a knock back. */
-    public static final String ACTING = "state.snow.acting";
-    /** Every committed window is under this. */
-    public static final String COMMITTED = "state.snow.committed";
+    /** Held while the moves run — a combo going. The standard {@code state.acting}. */
+    public static final String ACTING = EsGameplayTags.STATE_ACTING.name();
+    /** Every committed window is under this — the sword's own part of the standard {@code state.committed}. */
+    public static final String COMMITTED = EsGameplayTags.STATE_COMMITTED.name() + ".snow";
     /** What the block waits for instead of cutting: a parry's committed part, a knock back's. */
     public static final String FIRM_COMMITTED = COMMITTED + ".firm";
 
@@ -148,20 +149,24 @@ public final class SnowSwordMoves {
     public static final float HOT_BLOOD_SECONDS = 30f;
 
     /** Held for as long as the block is up — not while it waits behind something, and not while it comes down. */
-    public static final String BLOCKING = "state.snow.blocking";
+    public static final String BLOCKING = EsGameplayTags.STATE_GUARD_BLOCKING.name();
     /** The block's opening: a blow landing now is parried rather than blocked. */
-    public static final String PARRY_WINDOW = "state.snow.parry";
+    public static final String PARRY_WINDOW = EsGameplayTags.STATE_GUARD_PARRY_WINDOW.name();
 
     /** The ability that runs the combo graph — every move. */
-    public static final String MOVES_ABILITY = "ability.snow.moves";
+    public static final String MOVES_ABILITY = EsGameplayTags.ABILITY_ATTACK.name();
 
-    public static final String BLOCK_ABILITY = "ability.snow.block";
-    /** The block raised again by the key still held — under the block's tag, so what cuts the one cuts the other. */
-    public static final String BLOCK_HELD_ABILITY = BLOCK_ABILITY + ".held";
+    public static final String BLOCK_ABILITY = EsGameplayTags.ABILITY_BLOCK.name();
+    /**
+     * The block raised again by the key still held — under the block's tag, so what cuts the one cuts the other; the
+     * sword's own part of it.
+     */
+    public static final String BLOCK_HELD_ABILITY = BLOCK_ABILITY + ".snow.held";
 
-    public static final String BLOCKED_ABILITY = "ability.snow.reaction.blocked";
-    public static final String PARRY_ABILITY = "ability.snow.reaction.parry";
-    public static final String KNOCKED_ABILITY = "ability.snow.reaction.knocked";
+    public static final String BLOCKED_ABILITY = EsGameplayTags.ABILITY_REACTION_BLOCKED.name();
+    public static final String PARRY_ABILITY = EsGameplayTags.ABILITY_REACTION_PARRY.name();
+    /** Thrown back off a broken guard — a hit reaction, as every flinch and knock back is. */
+    public static final String KNOCKED_ABILITY = EsGameplayTags.ABILITY_REACTION_HIT.name();
 
     // ---- the combo windows ----
 
@@ -841,8 +846,8 @@ public final class SnowSwordMoves {
     public static final float KNOCKED_SLIDE = 0.6f;
 
     /**
-     * Every tag above, declared — the example's tag table, so the editor's tag pickers and the Tags panel list them
-     * with what each one means.
+     * Every tag above that is the sword's alone, declared — the example's tag table, so the editor's tag pickers and
+     * the Tags panel list them with what each one means. The standard ones it uses are the framework's to declare.
      */
     public static List<GameplayTagTable.Entry> tagTable() {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();
@@ -854,11 +859,7 @@ public final class SnowSwordMoves {
         row.accept(SKILL, "The back side button, tapped: the war arts");
         row.accept(SPECIAL, "The back side button, held: the special");
         row.accept(MOVE, "The player asks to move, every frame the move keys are held");
-        row.accept(BLOCKED_EVENT, "The block took a blow: it plays its hit");
-        row.accept(PARRIED_EVENT, "A blow in the block's opening: a parry; its magnitude is which, 0 or 1");
-        row.accept(KNOCKED_EVENT, "A heavy blow on the raised block: thrown back");
 
-        row.accept(ACTING, "The moves, a parry or a knock back are running");
         row.accept(COMMITTED, "Something is in the part nothing may cut into");
         row.accept(FIRM_COMMITTED, "What the block waits for instead of cutting: a parry, a knock back");
         row.accept(PARRY_COMMITTED, "A parry's deflection, or its start");
@@ -877,16 +878,9 @@ public final class SnowSwordMoves {
         row.accept(R1_FROM_CHARGE, "The light charge's wind-up: R now is the slash, cutting it");
         row.accept(R1_FROM_PARRY, "Just after a parry: R now is the slash");
         row.accept(HOT_BLOOD, "Hot blood (热血难凉), left by the special: the third war art is s3s");
-        row.accept(BLOCKING, "The block is up");
-        row.accept(PARRY_WINDOW, "The block's opening: a blow landing now is parried");
 
-        row.accept(MOVES_ABILITY, "The moves: the combo graph's ability");
-        row.accept(BLOCK_ABILITY, "The block");
         row.accept(
                 BLOCK_HELD_ABILITY, "The block raised again by the key still held: straight into the loop, no parry");
-        row.accept(BLOCKED_ABILITY, "The block's reaction to a blow it took");
-        row.accept(PARRY_ABILITY, "A parry");
-        row.accept(KNOCKED_ABILITY, "A knock back");
         return rows;
     }
 

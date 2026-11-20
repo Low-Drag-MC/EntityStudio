@@ -515,8 +515,8 @@ public class ClientCommands {
                 next = List.of(
                         "worn, press {k:K}: each press spends 2 of {n:esjava:vigour} and takes attack power minus "
                                 + "armour off your health — and NONE of that is a file",
-                        "{c:/es attr @s} shows the attribute set, the ability and the {n:state.swung} tag, all of them "
-                                + "registered from Java",
+                        "{c:/es attr @s} shows the attribute set and the ability, both registered from Java, and the "
+                                + "standard {n:ability.attack} tag the swing carries",
                         "open the {n:Resources} panel and look: no es_effect, no es_ability, no es_calculation and no "
                                 + "es_attribute_set for this prefab, only an input action, a context and a two-block "
                                 + "script — and that script's {n:Activate Ability} pin names something that exists "

@@ -134,6 +134,7 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
@@ -640,7 +641,8 @@ public final class SnowSwordExample {
                         SnowSwordMoves.KNOCKED_EVENT,
                         List.of(),
                         List.of(SnowSwordMoves.BLOCK_ABILITY),
-                        null,
+                        // knocked back is staggered, as anything staggered is
+                        EsGameplayTags.STATE_CC_STAGGERED.name(),
                         true));
         abilities.put(KNOCKED, knocked);
         rows.add(new AbilitySetDef.Entry(knocked, AbilitySpec.NO_INPUT));

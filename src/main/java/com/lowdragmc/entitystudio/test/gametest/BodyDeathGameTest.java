@@ -223,6 +223,39 @@ public class BodyDeathGameTest {
         helper.succeed();
     }
 
+    /**
+     * The killer is told it killed — {@code event.kill} to its ability system, the same event as the death: the killer
+     * as instigator, the body as target, the killing blow as magnitude. The body that died is told no kill, and the
+     * killer no death.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theKillerIsToldItKilled(GameTestHelper helper) {
+        buildFloor(helper);
+        Fixture f = body(helper, 1, 1, false);
+        Fixture killer = body(helper, 5, 5, false);
+        List<GameplayEventData> deaths = listen(f);
+        List<GameplayEventData> kills = new ArrayList<>();
+        killer.system.addEventListener(EsGameplayTags.EVENT_KILL, kills::add);
+        List<GameplayEventData> victimKills = new ArrayList<>();
+        f.system.addEventListener(EsGameplayTags.EVENT_KILL, victimKills::add);
+        List<GameplayEventData> killerDeaths = new ArrayList<>();
+        killer.system.addEventListener(EsGameplayTags.EVENT_DEATH, killerDeaths::add);
+
+        kill(f, killer.pig);
+
+        assertEq(helper, "the body was told its death", 1, deaths.size());
+        assertEq(helper, "⭐ the killer is told once", 1, kills.size());
+        GameplayEventData kill = kills.get(0);
+        assertEq(helper, "under event.kill", EsGameplayTags.EVENT_KILL, kill.tag());
+        assertTrue(helper, "⭐ by itself", kill.instigator() == killer.pig);
+        assertTrue(helper, "⭐ about the body it killed", kill.target() == f.pig);
+        assertEq(helper, "the killing blow", deaths.get(0).magnitude(), kill.magnitude(), EPS);
+        assertTrue(helper, "the body is told no kill", victimKills.isEmpty());
+        assertTrue(helper, "and the killer no death", killerDeaths.isEmpty());
+        helper.succeed();
+    }
+
     /** A death nobody caused — a fall, the void, {@code /kill} — is told all the same, with no instigator. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

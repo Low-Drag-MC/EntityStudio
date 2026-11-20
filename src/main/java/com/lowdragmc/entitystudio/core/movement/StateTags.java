@@ -73,7 +73,8 @@ public final class StateTags {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         return legs != null
                 && (legs.crouching && held(MoverTags.IS_CROUCHING, tag, exact)
-                        || legs.prone && held(MoverTags.IS_PRONE, tag, exact));
+                        || legs.prone && held(MoverTags.IS_PRONE, tag, exact)
+                        || legs.sprinting && held(MoverTags.IS_SPRINTING, tag, exact));
     }
 
     /** Whether a tag the body holds answers for {@code asked} — it, or one under it unless {@code exact}. */
@@ -95,6 +96,9 @@ public final class StateTags {
         }
         if (legs != null && legs.prone) {
             into.add(MoverTags.IS_PRONE);
+        }
+        if (legs != null && legs.sprinting) {
+            into.add(MoverTags.IS_SPRINTING);
         }
     }
 

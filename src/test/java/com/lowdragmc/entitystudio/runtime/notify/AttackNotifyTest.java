@@ -131,7 +131,9 @@ class AttackNotifyTest {
         assertTrue(read.rules().hitVehicle);
         assertTrue(read.rules().hitAllies);
         assertFalse(read.rules().lineOfSight);
-        assertEquals(List.of(AssetRef.of("estest:strike"), AssetRef.of("estest:ignite")), read.actions().effects);
+        assertEquals(
+                List.of(AssetRef.of("estest:strike"), AssetRef.of("estest:ignite")),
+                read.actions().effects.stream().map(entry -> entry.effect).toList());
         assertEquals(12f, read.actions().setByCallerMagnitude(DAMAGE, -1f), 1e-6f);
         assertTrue(read.actions().attackTags.hasTag(HEAVY));
         assertEquals(GameplayTag.of("event.hit.landed"), read.actions().eventToInstigator);

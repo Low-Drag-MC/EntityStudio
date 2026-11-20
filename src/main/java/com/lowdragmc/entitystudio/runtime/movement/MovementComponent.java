@@ -2829,6 +2829,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Override
     public void onDisable() {
         super.onDisable();
+        tellWatchers(false);
         BasedRiders.untrack(this);
         basedToldKind = BaseRef.NO_KIND;
         forgetUntoldBasedMovement();
@@ -2840,6 +2841,44 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             endPhysics(physical);
             // the entity's own again, as it was before the body was made
             target = new EntityMovementTarget(physical.entity());
+        }
+    }
+
+    @Override
+    public void onEnable() {
+        super.onEnable();
+        tellWatchers(true);
+    }
+
+    /**
+     * Tells the running {@link MoverWatcher}s on this body — every tree on its entity, and its own tree, which a tree
+     * not yet on an entity is all of — that this mover started or stopped.
+     */
+    private void tellWatchers(boolean started) {
+        ESObject self = owner();
+        if (self == null) {
+            return;
+        }
+        List<MoverWatcher> watchers = new ArrayList<>(1);
+        self.root().getComponentsInChildren(MoverWatcher.class, watchers);
+        PrefabInstance tree = self.tree();
+        ESEntityRuntime entity = tree == null ? null : tree.entity();
+        if (entity != null) {
+            for (MoverWatcher other : entity.findAll(MoverWatcher.class, new ArrayList<>(1))) {
+                if (!watchers.contains(other)) {
+                    watchers.add(other);
+                }
+            }
+        }
+        for (MoverWatcher watcher : watchers) {
+            if (watcher instanceof ESComponent component && !component.isActive()) {
+                continue;
+            }
+            if (started) {
+                watcher.moverStarted(this);
+            } else {
+                watcher.moverStopped(this);
+            }
         }
     }
 
@@ -5707,6 +5746,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     public void removeGameplayTagListener(GameplayTagListener listener) {
         tagListeners.remove(listener);
+    }
+
+    /**
+     * What the listeners have been told the body holds — the simulation's tags as last dispatched, and the outside
+     * ones. Where a listener that mirrors the tags starts from: the next change it hears is a change from exactly this,
+     * whereas {@link #getGameplayTags} may already hold what the tick about to be dispatched will announce.
+     */
+    public void announcedGameplayTags(GameplayTagContainer into) {
+        into.addAll(dispatchedTags);
+        into.addAll(externalTags);
     }
 
     private final List<GameplayTagListener> tagListeners = new ArrayList<>(1);

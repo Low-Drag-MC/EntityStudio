@@ -1,0 +1,296 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * The standard tags at work (doc 71): the mover's tags held by the ability system beside its own, so every rule that
+ * reads a body's tags reads them; and a crowd-control block that lets an ability marked usable while crowd-controlled
+ * through.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class StandardTagsGameTest {
+
+    /** A tag added to the mover from outside the simulation — what a script putting one on the mover does. */
+    private static final GameplayTag OUTSIDE = GameplayTag.of("mover.estest.standard_outside");
+
+    private static final GameplayTag SKILL_TEST = GameplayTag.of("ability.skill.estest_std");
+    private static final GameplayTag CLEANSE_TEST = GameplayTag.of("ability.skill.estest_std_cleanse");
+    private static final GameplayTag STUN_EFFECT = GameplayTag.of("effect.debuff.estest_std_stun");
+    private static final GameplayTag PLAIN_EFFECT = GameplayTag.of("effect.debuff.estest_std_plain");
+
+    private StandardTagsGameTest() {}
+
+    // ---- fixtures ----
+
+    /** A body with a mover and an ability system on it, settled on the floor. */
+    private static AbilitySystemComponent moverBody(GameTestHelper helper) {
+        buildFloor(helper);
+        Entity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
+        PrefabInstance tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, () -> {
+            ESObject root = new ESObject("Mover");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new ControllerComponent());
+            root.addComponent(new AbilitySystemComponent());
+            return root;
+        });
+        assertTrue(helper, "the body built", tree != null);
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(entity);
+        }
+        return tree.root().getComponent(AbilitySystemComponent.class);
+    }
+
+    private static MovementComponent mover(AbilitySystemComponent system) {
+        return system.owner().getComponent(MovementComponent.class);
+    }
+
+    private static void ticks(AbilitySystemComponent system, int count) {
+        for (int i = 0; i < count; i++) {
+            frameThenTick(system.hostEntity());
+        }
+    }
+
+    /** Whether any layer the ability system tells others about holds {@code tag}. */
+    private static boolean told(AbilitySystemComponent system, GameplayTag tag) {
+        for (TagReplicationState state : TagReplicationState.values()) {
+            if (state != TagReplicationState.NONE && system.tagsForDebug(state).hasTag(tag)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<GameplayTag> why(AbilitySystemComponent system, int handle) {
+        GameplayTagContainer why = new GameplayTagContainer();
+        system.canActivateAbility(handle, null, null, why);
+        return why.explicit();
+    }
+
+    // ---- the mover's tags ----
+
+    /**
+     * The mover's tags are the body's: settled on the floor it holds {@code mover.is_on_ground}, its parent with it,
+     * in its owned tags as every rule reads them — once, and told to nobody: each copy's mover says its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theMoversTagsAreTheBodysTags(GameTestHelper helper) {
+        AbilitySystemComponent system = moverBody(helper);
+
+        assertTrue(helper, "⭐ on the ground", system.hasTag(MoverTags.IS_ON_GROUND));
+        assertTrue(helper, "its parent with it", system.hasTag(MoverTags.MOVER));
+        assertTrue(helper, "in the owned tags", system.ownedTags().hasTagExact(MoverTags.IS_ON_GROUND));
+        assertTrue(helper, "not in the air", !system.hasTag(MoverTags.IS_IN_AIR));
+        assertEq(helper, "held once", 1, system.tagCount(MoverTags.IS_ON_GROUND));
+        assertTrue(helper, "⭐ told to nobody", !told(system, MoverTags.IS_ON_GROUND));
+        helper.succeed();
+    }
+
+    /**
+     * An ability that may not start in the air says so with the mover's own tag, as any other tag — the rule Lyra needs
+     * a copied {@code Movement.Mode} tag for. Launched, the body holds {@code mover.is_in_air} and not
+     * {@code mover.is_on_ground}, and the ability is refused, the tag named; landed, it may start again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityRefusedInTheAirReadsTheMoversTag(GameTestHelper helper) {
+        AbilitySystemComponent system = moverBody(helper);
+        AbilityDef grounded = GameplayAbilities.define(
+                "estest:std_grounded",
+                new AbilitySettings(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(MoverTags.IS_IN_AIR), null),
+                        null,
+                        null,
+                        null,
+                        "",
+                        "",
+                        null,
+                        List.of()),
+                () -> run -> run.end(false, false));
+        int handle = system.grantAbility(grounded, 1);
+        assertTrue(helper, "on the ground it may start", system.whyNotActivate(handle) == null);
+
+        mover(system).queueInstantEffect(ApplyVelocityEffect.of(0f, 10f, 0f).forcing(MovementModes.FALLING));
+        ticks(system, 2);
+
+        assertTrue(helper, "⭐ in the air", system.hasTag(MoverTags.IS_IN_AIR));
+        assertTrue(helper, "and off the ground", !system.hasTag(MoverTags.IS_ON_GROUND));
+        assertTrue(helper, "⭐ refused", system.whyNotActivate(handle) != null);
+        assertTrue(
+                helper,
+                "the refusal names the mover's tag, as one that blocks it: " + why(system, handle),
+                why(system, handle).contains(MoverTags.IS_IN_AIR)
+                        && why(system, handle).contains(AbilitySystemSettings.ACTIVATE_FAIL_TAGS_BLOCKED));
+        helper.succeedWhen(() -> {
+            frameThenTick(system.hostEntity());
+            assertTrue(helper, "landed", system.hasTag(MoverTags.IS_ON_GROUND));
+            assertTrue(helper, "⭐ and it may start again", system.whyNotActivate(handle) == null);
+        });
+    }
+
+    /**
+     * A mover's tag starts an ability as any held tag does — {@code While Tag Present}: put on the mover, the ability
+     * runs; taken off, it is cancelled. A tag put on the mover from outside counts as one the simulation gives it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverTagStartsAndStopsAnAbility(GameTestHelper helper) {
+        AbilitySystemComponent system = moverBody(helper);
+        AbilityDef whileOutside = GameplayAbilities.define(
+                "estest:std_while_outside",
+                new AbilitySettings(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "",
+                        "",
+                        null,
+                        List.of(AbilityTrigger.whileTagPresent(OUTSIDE.name()))),
+                () -> run -> {});
+        int handle = system.grantAbility(whileOutside, 1);
+        assertTrue(helper, "not running", !system.ability(handle).isActive());
+
+        mover(system).addGameplayTag(OUTSIDE);
+        assertTrue(helper, "the body holds it", system.hasTag(OUTSIDE));
+        assertTrue(helper, "⭐ running", system.ability(handle).isActive());
+
+        mover(system).removeGameplayTag(OUTSIDE);
+        assertTrue(helper, "the body lets go of it", !system.hasTag(OUTSIDE));
+        assertTrue(helper, "⭐ cancelled", !system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * A mover switched off says nothing of the body — its tags go; switched on again, they come back. The ability
+     * system switched off holds none either, and takes them up again as it comes back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverSwitchedOffTakesItsTagsWithIt(GameTestHelper helper) {
+        AbilitySystemComponent system = moverBody(helper);
+        MovementComponent mover = mover(system);
+
+        mover.setEnabled(false);
+        assertTrue(helper, "⭐ off: not on the ground", !system.hasTag(MoverTags.IS_ON_GROUND));
+        assertTrue(helper, "nothing of the mover's", !system.hasTag(MoverTags.MOVER));
+
+        mover.setEnabled(true);
+        assertTrue(helper, "⭐ on again: on the ground", system.hasTag(MoverTags.IS_ON_GROUND));
+
+        system.setEnabled(false);
+        system.setEnabled(true);
+        assertTrue(helper, "the ability system back on takes them up again", system.hasTag(MoverTags.IS_ON_GROUND));
+        helper.succeed();
+    }
+
+    // ---- a block with an exception ----
+
+    private static EffectDef blocking(String id, GameplayTag assetTag, GameplayTagContainer except) {
+        return EffectDef.builder(id)
+                .lasting(60f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(assetTag)))
+                .component(new EffectComponents.BlockAbilityTags(
+                        GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), except))
+                .build();
+    }
+
+    /**
+     * A stun blocks every skill except one marked usable while crowd-controlled — a cleanse that is a skill all the
+     * same (doc 71 §4). The exception is that effect's alone: a second effect blocking skills without it stops the
+     * cleanse too, until it goes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockLetsItsExceptionThrough(GameTestHelper helper) {
+        AbilitySystemComponent system = AbilityCopies.loaded(new AbilitySystemComponent());
+        int skill = system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:std_skill",
+                        new AbilitySettings(
+                                GameplayTagContainer.of(SKILL_TEST), null, null, null, null, "", "", null, List.of()),
+                        () -> run -> run.end(false, false)),
+                1);
+        int cleanse = system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:std_cleanse",
+                        new AbilitySettings(
+                                GameplayTagContainer.of(CLEANSE_TEST, EsGameplayTags.ABILITY_BEHAVIOR_USABLE_WHILE_CC),
+                                null,
+                                null,
+                                null,
+                                null,
+                                "",
+                                "",
+                                null,
+                                List.of()),
+                        () -> run -> run.end(false, false)),
+                1);
+
+        system.applyEffectToSelf(blocking(
+                "estest:std_stun",
+                STUN_EFFECT,
+                GameplayTagContainer.of(EsGameplayTags.ABILITY_BEHAVIOR_USABLE_WHILE_CC)));
+        assertTrue(helper, "⭐ stunned: the skill is refused", system.whyNotActivate(skill) != null);
+        assertTrue(
+                helper,
+                "the refusal says a tag blocks it, and which of its own: " + why(system, skill),
+                why(system, skill).contains(AbilitySystemSettings.ACTIVATE_FAIL_TAGS_BLOCKED)
+                        && why(system, skill).contains(SKILL_TEST));
+        assertTrue(helper, "⭐ the cleanse is let through", system.whyNotActivate(cleanse) == null);
+        assertTrue(
+                helper,
+                "the blocked set names skills",
+                system.getBlockedAbilityTags().hasTagExact(EsGameplayTags.ABILITY_SKILL));
+
+        system.applyEffectToSelf(blocking("estest:std_plain", PLAIN_EFFECT, GameplayTagContainer.EMPTY));
+        assertTrue(helper, "⭐ a block without the exception stops the cleanse", system.whyNotActivate(cleanse) != null);
+
+        system.removeActiveEffectsWithTags(GameplayTagContainer.of(PLAIN_EFFECT));
+        assertTrue(helper, "that one gone, the cleanse is let through again", system.whyNotActivate(cleanse) == null);
+        assertTrue(helper, "the skill still refused", system.whyNotActivate(skill) != null);
+
+        system.removeActiveEffectsWithTags(GameplayTagContainer.of(STUN_EFFECT));
+        assertTrue(helper, "⭐ the stun gone, the skill may start", system.whyNotActivate(skill) == null);
+        assertTrue(helper, "nothing blocked", system.getBlockedAbilityTags().isEmpty());
+        helper.succeed();
+    }
+}

@@ -79,7 +79,7 @@ import org.joml.Vector3f;
 /**
  * The Wither Queen boss's brain ({@link AresWitherQueenBoss}, doc 52 §4.18.8, §4.19.10) as the example builds it —
  * her tree with its three phases, her graph-written nodes, her senses, her bar, her own set and her toughness — on a body
- * with no model. Her moves are stood in for by abilities carrying their tags and holding {@code state.ares.acting} a
+ * with no model. Her moves are stood in for by abilities carrying their tags and holding {@code state.acting} a
  * quarter of a second (the first three light stages opening the next one's window a tenth in, her ultimate started by its
  * event as hers is); her entrance (a second and a half), her turn to phase two (half a second) and her break (a second) by
  * abilities on her own settings — what each holds, cuts, refuses and is started by — and her hit reaction by one a blow's
@@ -754,7 +754,8 @@ public final class AresWitherQueenBossGameTest {
 
     /**
      * Her tag table declares every tag of hers: each one her tree, her abilities and her team read — a row taken
-     * out of it would not have failed anything before, a tag being made on the spot by whatever names it.
+     * out of it would not have failed anything before, a tag being made on the spot by whatever names it. The standard
+     * ones she uses are the framework's to declare, and hers does not repeat them (doc 71).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -771,12 +772,15 @@ public final class AresWitherQueenBossGameTest {
                 AresWitherQueenBoss.POISE_COST,
                 AresWitherQueenBoss.BREAK_EVENT,
                 AresWitherQueenBoss.BREAK_ABILITY,
-                AresWitherQueenBoss.BROKEN,
                 AresWitherQueenBoss.TEAM,
                 AresWitherQueenBoss.ROTATING);
         List<String> missing =
                 hers.stream().filter(tag -> !declared.contains(tag)).toList();
         helper.assertTrue(missing.isEmpty(), "⭐ every tag of hers declared; missing " + missing);
+        helper.assertTrue(
+                GameplayTag.of(AresWitherQueenBoss.BROKEN).isRegistered(),
+                "her poise broken is the standard one, which the framework declares");
+        helper.assertTrue(!declared.contains(AresWitherQueenBoss.BROKEN), "⭐ and her table does not repeat it");
         helper.succeed();
     }
 
@@ -1966,7 +1970,7 @@ public final class AresWitherQueenBossGameTest {
     }
 
     /**
-     * An ability carrying {@code tag}, holding {@code state.ares.acting} for {@code seconds} — with {@code window}, that
+     * An ability carrying {@code tag}, holding {@code state.acting} for {@code seconds} — with {@code window}, that
      * window open from {@link #WINDOW_OPENS} in until it ends; started by {@code triggers} too.
      */
     private static AbilityDef standIn(

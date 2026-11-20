@@ -51,6 +51,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.kilagraph.blueprint.nodes.convert.NumberFormatNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
@@ -129,13 +130,16 @@ public final class GasExample {
      * on the two abilities, not between them: the poison says what it holds, the swing what it will not start
      * alongside, and neither names the other.
      */
-    public static final String CASTING_TAG = "state.casting";
-    /** What each ability is: nothing gates on these; they are what a cancel would match. */
-    public static final String SWING_TAG = "ability.swing";
+    public static final String CASTING_TAG = EsGameplayTags.STATE_CASTING.name();
+    /**
+     * What each ability is: nothing gates on these; they are what a cancel would match. The swing is the standard
+     * {@code ability.attack}; the rest are this example's own, under {@code gas}.
+     */
+    public static final String SWING_TAG = EsGameplayTags.ABILITY_ATTACK.name();
 
-    public static final String POISON_ABILITY_TAG = "ability.envenom";
+    public static final String POISON_ABILITY_TAG = "ability.gas.envenom";
     /** The tag the poison holds while it is on, so {@code /es attr} and any gate can see it. */
-    public static final String POISONED_TAG = "state.poisoned";
+    public static final String POISONED_TAG = EsGameplayTags.STATE_POISONED.name();
     /**
      * Seconds the poison lasts, and how often it bites: six bites, one on application and one a second after that.
      *
@@ -168,18 +172,21 @@ public final class GasExample {
     /** The bolt's wind-up, holding {@value #CHANNELING_TAG}: long enough for another player to see it. */
     public static final float CHANNEL_SECONDS = 1.5f;
     /** What the cooldown effect grants: being on cooldown is holding it. */
-    public static final String ARCANE_COOLDOWN_TAG = "cooldown.arcane";
+    public static final String ARCANE_COOLDOWN_TAG = "cooldown.gas.arcane";
     /**
      * The bolt's two cues, for whatever notify a project answers them with: the spend as it is paid, and the cooldown
      * for as long as it lasts.
      */
-    public static final String ARCANE_CAST_CUE = "gameplaycue.arcane.cast";
+    public static final String ARCANE_CAST_CUE = "cue.gas.arcane.cast";
 
-    public static final String ARCANE_COOLING_CUE = "gameplaycue.arcane.cooling";
-    /** Held while the bolt winds up: an activation-owned tag, which other players are told of. */
-    public static final String CHANNELING_TAG = "state.channeling";
+    public static final String ARCANE_COOLING_CUE = "cue.gas.arcane.cooling";
+    /**
+     * Held while the bolt winds up: an activation-owned tag, which other players are told of. Its own, not the standard
+     * {@code state.casting} the poison holds: the swing refuses that one, and does not refuse this.
+     */
+    public static final String CHANNELING_TAG = "state.gas.channeling";
 
-    public static final String ARCANE_TAG = "ability.arcane";
+    public static final String ARCANE_TAG = "ability.gas.arcane";
     /** The id of the mana readout's label in its World UI. */
     public static final String MANA_LABEL = "mana";
 
@@ -194,11 +201,11 @@ public final class GasExample {
 
     public static final String WARD_VAR = "Warded";
     public static final float WARD_SECONDS = 6f;
-    public static final String WARDED_TAG = "state.warded";
-    public static final String WARD_TAG = "ability.ward";
-    public static final String CLEANSE_TAG = "ability.cleanse";
-    /** What the poison is: what the cleanse asks for, rather than naming the asset. */
-    public static final String POISON_EFFECT_TAG = "effect.poison";
+    public static final String WARDED_TAG = "state.gas.warded";
+    public static final String WARD_TAG = "ability.gas.ward";
+    public static final String CLEANSE_TAG = "ability.gas.cleanse";
+    /** What the poison is: what the cleanse asks for, rather than naming the asset. A debuff, as every poison is. */
+    public static final String POISON_EFFECT_TAG = EsGameplayTags.EFFECT_DEBUFF.name() + ".poison";
 
     public static final String WARD_GLOW = "minecraft:glowing";
 
@@ -448,7 +455,7 @@ public final class GasExample {
 
     /**
      * <pre>
-     *   [Event Activate Ability] → Remove Active Effects Matching Query(any(effect.poison)) → End Ability
+     *   [Event Activate Ability] → Remove Active Effects Matching Query(any(effect.debuff.poison)) → End Ability
      * </pre>
      *
      * <p>It runs inside the poison's own application: the poison's tag going on is what starts it. The poison comes

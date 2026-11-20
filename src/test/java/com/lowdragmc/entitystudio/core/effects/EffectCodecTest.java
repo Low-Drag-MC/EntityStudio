@@ -91,12 +91,21 @@ class EffectCodecTest {
                 .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("ability.cast")))
                 .component(new EffectComponents.UIData("effect.empowered", "effect.empowered.desc", "es:icons/fist"))
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:strength", 2))
+                // a block with an exception (doc 71 §4)
+                .component(new EffectComponents.BlockAbilityTags(
+                        GameplayTagContainer.parse("ability.skill"),
+                        GameplayTagContainer.parse("ability.behavior.usable_while_cc")))
                 .build();
 
         EffectDef read = EffectCodec.read("es:empowered", EffectCodec.write(written));
 
         // a ClipCurve compares by identity, so the grants are compared field by field and the curve by what it gives
-        assertEquals(written.components().subList(1, 4), read.components().subList(1, 4));
+        assertEquals(written.components().subList(1, 5), read.components().subList(1, 5));
+        assertTrue(
+                ((EffectComponents.BlockAbilityTags) read.components().get(1))
+                        .except()
+                        .isEmpty(),
+                "a block without an exception reads back without one");
         var grants = EffectComponents.first(read, EffectComponents.GrantAbilities.class)
                 .abilities();
         var smite = grants.getFirst();

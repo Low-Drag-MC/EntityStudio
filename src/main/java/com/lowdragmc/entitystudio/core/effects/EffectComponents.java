@@ -153,12 +153,26 @@ public final class EffectComponents {
      *
      * <p>On every copy that holds the effect, as Unreal's: a client refuses the ability too, rather than predicting
      * one the server will not start.
+     *
+     * <p>Ours: {@code except} lets an ability through that matches it, however it matches {@code tags} — a stun blocks
+     * {@code ability.skill} except {@code ability.behavior.usable_while_cc}, so a cleanse stays a skill and still starts
+     * (doc 71 §4). Only this effect's block: another effect blocking the same tags without the exception still stops
+     * it. Unreal's component has no exception; there every ability lists what blocks it instead.
+     *
+     * @param tags   abilities matching any of these, each with its parents, may not start
+     * @param except unless they match any of these
      */
-    public record BlockAbilityTags(GameplayTagContainer tags) implements EffectComponent {
+    public record BlockAbilityTags(GameplayTagContainer tags, GameplayTagContainer except) implements EffectComponent {
         public static final String KIND = "block_abilities";
 
         public BlockAbilityTags {
             tags = tags == null ? GameplayTagContainer.EMPTY : tags;
+            except = except == null ? GameplayTagContainer.EMPTY : except;
+        }
+
+        /** A block with no exception — Unreal's. */
+        public BlockAbilityTags(GameplayTagContainer tags) {
+            this(tags, GameplayTagContainer.EMPTY);
         }
 
         @Override
@@ -168,13 +182,13 @@ public final class EffectComponents {
 
         @Override
         public void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
-            target.blockAbilitiesWithTags(tags, !inhibited);
+            target.blockAbilitiesWithTags(tags, except, !inhibited);
         }
 
         @Override
         public void onRemoved(EffectTarget target, ActiveEffect active) {
             if (!active.isInhibited()) {
-                target.blockAbilitiesWithTags(tags, false);
+                target.blockAbilitiesWithTags(tags, except, false);
             }
         }
     }

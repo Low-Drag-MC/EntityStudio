@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
  * </pre>
  *
  * <ul>
- *   <li>raw — what the ability set under the tag {@code damage} ({@link #DAMAGE_CALLER}), or else the attacker's
+ *   <li>raw — what the ability set under the tag {@code data.damage} ({@link #DAMAGE_CALLER}), or else the attacker's
  *       {@link AttributeSets#ATTACK_POWER} as it was when the spec was made: a hit is as strong as the swing that
  *       threw it.</li>
  *   <li>multiplier — a transient ({@value #MULTIPLIER}) a head shot, a crit or a finisher sets. Unset means 1.</li>
@@ -29,7 +29,7 @@ public final class DamageExecution implements Executions.Execution {
     public static final String ID = "es:damage_execution";
 
     /** The Set By Caller tag an ability passes the number under when it works the damage out itself. */
-    public static final GameplayTag DAMAGE_CALLER = GameplayTag.of("damage");
+    public static final GameplayTag DAMAGE_CALLER = GameplayTag.of("data.damage");
     /** The transient a part multiplier, crit or finisher sets. */
     public static final String MULTIPLIER = "multiplier";
 

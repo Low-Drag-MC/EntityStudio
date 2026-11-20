@@ -165,6 +165,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
@@ -2182,7 +2183,8 @@ public final class AresWitherQueenExample {
      * The stagger — cuts an attack, and whatever else is only recovering: a skill or the ultimate, the dodge or a parry
      * past its committed part, and the block — which an empty guard holds up for nothing. Refused while a skill, the
      * dodge or a parry is committed — those are not interrupted, the blow simply lands. A blow during a stagger starts
-     * it again. Every montage it cuts lets it in over its recovery (or the whole of an attack's).
+     * it again. Every montage it cuts lets it in over its recovery (or the whole of an attack's). She is
+     * {@code state.cc.staggered} while it plays, as anything staggered is.
      */
     public static AbilitySettings hitSettings() {
         return reactionSettings(
@@ -2195,7 +2197,7 @@ public final class AresWitherQueenExample {
                         AresMoves.DODGE_ABILITY,
                         AresMoves.PARRY_ABILITY,
                         AresMoves.BLOCK_ABILITY),
-                null,
+                EsGameplayTags.STATE_CC_STAGGERED.name(),
                 true);
     }
 

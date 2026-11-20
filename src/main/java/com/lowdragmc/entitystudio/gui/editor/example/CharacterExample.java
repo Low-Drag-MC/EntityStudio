@@ -194,7 +194,7 @@ public final class CharacterExample {
      * the notify rather than as a branch in the script. The graph reads it with one {@code Get Hit Set By Caller} and
      * hands it to one knock-up, which is not queued for a height of zero, so every stage runs the same nodes.
      */
-    public static final GameplayTag LAUNCH_TAG = GameplayTag.of("launch");
+    public static final GameplayTag LAUNCH_TAG = GameplayTag.of("data.knockup");
     /** The sound the attack's Play Sound notify makes as the swing starts — a registered vanilla sound. */
     public static final String ATTACK_SOUND = "minecraft:entity.player.attack.sweep";
     /** The Photon FX the attack's Play Effect notify spawns at the body: the project's {@code photon/fx/test.fx}. */

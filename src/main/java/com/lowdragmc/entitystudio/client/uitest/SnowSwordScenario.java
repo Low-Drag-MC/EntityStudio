@@ -2950,7 +2950,7 @@ public class SnowSwordScenario implements UIScenario {
             int count = system.tagCount(GameplayTag.of(tag));
             if (count > 0) {
                 state.append(' ')
-                        .append(tag.substring("state.snow.".length()))
+                        .append(tag.substring("state.".length()))
                         .append('=')
                         .append(count);
             }

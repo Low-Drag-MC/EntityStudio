@@ -167,9 +167,9 @@ public interface EffectComponent {
         /**
          * Stops abilities whose asset tags match from starting — or, with {@code block} false, takes one such stop back
          * — Unreal's {@code BlockAbilitiesWithTags} / {@code UnBlockAbilitiesWithTags}, counted, what Block Ability
-         * Tags holds while its effect is awake.
+         * Tags holds while its effect is awake. An ability matching {@code except} is not stopped by this one.
          */
-        default void blockAbilitiesWithTags(GameplayTagContainer tags, boolean block) {}
+        default void blockAbilitiesWithTags(GameplayTagContainer tags, GameplayTagContainer except, boolean block) {}
 
         /**
          * Grants an ability because an effect is on — Unreal's {@code GiveAbility} of a spec whose

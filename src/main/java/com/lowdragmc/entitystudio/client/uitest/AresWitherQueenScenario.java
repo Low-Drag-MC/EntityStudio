@@ -3738,7 +3738,7 @@ public class AresWitherQueenScenario implements UIScenario {
             int count = system.tagCount(GameplayTag.of(tag));
             if (count > 0) {
                 state.append(' ')
-                        .append(tag.substring("state.ares.".length()))
+                        .append(tag.substring("state.".length()))
                         .append('=')
                         .append(count);
             }

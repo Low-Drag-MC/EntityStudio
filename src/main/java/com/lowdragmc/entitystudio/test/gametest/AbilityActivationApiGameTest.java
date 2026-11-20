@@ -110,8 +110,17 @@ public final class AbilityActivationApiGameTest {
                 .build());
     }
 
-    /** {@code test} with every failure tag set — Unreal leaves them all unset, and so does a run without this. */
+    /**
+     * {@code test} with every failure tag set to one of this test's own — what a project naming its own in place of
+     * the standard {@code ability.activate_fail.*} does — and the settings as they were afterwards.
+     */
     private static void withFailTags(Runnable test) {
+        GameplayTag canActivate = AbilitySystemSettings.activateFailCanActivateAbilityTag;
+        GameplayTag cooldown = AbilitySystemSettings.activateFailCooldownTag;
+        GameplayTag cost = AbilitySystemSettings.activateFailCostTag;
+        GameplayTag networking = AbilitySystemSettings.activateFailNetworkingTag;
+        GameplayTag blocked = AbilitySystemSettings.activateFailTagsBlockedTag;
+        GameplayTag missing = AbilitySystemSettings.activateFailTagsMissingTag;
         AbilitySystemSettings.activateFailCanActivateAbilityTag = FAIL_CAN_ACTIVATE;
         AbilitySystemSettings.activateFailCooldownTag = FAIL_COOLDOWN;
         AbilitySystemSettings.activateFailCostTag = FAIL_COST;
@@ -121,12 +130,41 @@ public final class AbilityActivationApiGameTest {
         try {
             test.run();
         } finally {
-            AbilitySystemSettings.activateFailCanActivateAbilityTag = null;
-            AbilitySystemSettings.activateFailCooldownTag = null;
-            AbilitySystemSettings.activateFailCostTag = null;
-            AbilitySystemSettings.activateFailNetworkingTag = null;
-            AbilitySystemSettings.activateFailTagsBlockedTag = null;
-            AbilitySystemSettings.activateFailTagsMissingTag = null;
+            AbilitySystemSettings.activateFailCanActivateAbilityTag = canActivate;
+            AbilitySystemSettings.activateFailCooldownTag = cooldown;
+            AbilitySystemSettings.activateFailCostTag = cost;
+            AbilitySystemSettings.activateFailNetworkingTag = networking;
+            AbilitySystemSettings.activateFailTagsBlockedTag = blocked;
+            AbilitySystemSettings.activateFailTagsMissingTag = missing;
+        }
+    }
+
+    /**
+     * {@code test} with every failure tag switched off — Unreal's defaults, which set none — and the settings as they
+     * were afterwards.
+     */
+    private static void withoutFailTags(Runnable test) {
+        GameplayTag canActivate = AbilitySystemSettings.activateFailCanActivateAbilityTag;
+        GameplayTag cooldown = AbilitySystemSettings.activateFailCooldownTag;
+        GameplayTag cost = AbilitySystemSettings.activateFailCostTag;
+        GameplayTag networking = AbilitySystemSettings.activateFailNetworkingTag;
+        GameplayTag blocked = AbilitySystemSettings.activateFailTagsBlockedTag;
+        GameplayTag missing = AbilitySystemSettings.activateFailTagsMissingTag;
+        AbilitySystemSettings.activateFailCanActivateAbilityTag = null;
+        AbilitySystemSettings.activateFailCooldownTag = null;
+        AbilitySystemSettings.activateFailCostTag = null;
+        AbilitySystemSettings.activateFailNetworkingTag = null;
+        AbilitySystemSettings.activateFailTagsBlockedTag = null;
+        AbilitySystemSettings.activateFailTagsMissingTag = null;
+        try {
+            test.run();
+        } finally {
+            AbilitySystemSettings.activateFailCanActivateAbilityTag = canActivate;
+            AbilitySystemSettings.activateFailCooldownTag = cooldown;
+            AbilitySystemSettings.activateFailCostTag = cost;
+            AbilitySystemSettings.activateFailNetworkingTag = networking;
+            AbilitySystemSettings.activateFailTagsBlockedTag = blocked;
+            AbilitySystemSettings.activateFailTagsMissingTag = missing;
         }
     }
 
@@ -153,26 +191,51 @@ public final class AbilityActivationApiGameTest {
 
     /**
      * Each gate gives its failure tag and what stopped it: Unreal's {@code CheckCooldown}, its tag and the cooldown tags
-     * the body holds; {@code CheckCost}, its tag alone. With no failure tag set (Unreal's default) a cooldown still names
-     * the tags that hold it, and a cost names nothing.
+     * the body holds; {@code CheckCost}, its tag alone. By default the tags are the standard
+     * {@code ability.activate_fail.*}; with one switched off (Unreal's default, none set) a cooldown still names the
+     * tags that hold it, and a cost names nothing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void eachGateGivesItsFailureTagAndWhatStoppedIt(GameTestHelper helper) {
         costAndCooldown();
         AbilityDef spell = idle("spell", AbilitySettings.of(null, null, null, null, null, COST, COOLDOWN));
-        AbilitySystemComponent unset = body();
-        int unsetHandle = unset.grantAbility(spell, 1);
-        unset.addLooseTag(COOLING);
+        AbilitySystemComponent standard = body();
+        int standardHandle = standard.grantAbility(spell, 1);
+        standard.addLooseTag(COOLING);
         assertEq(
                 helper,
-                "nothing set: the cooldown tag held, and nothing else",
-                tags(COOLING),
-                why(unset, unsetHandle, null, null));
-        unset.removeLooseTag(COOLING);
-        unset.attributes().setBase(AttributeSets.STAMINA, 2f);
-        assertEq(helper, "nothing set: a cost names nothing", tags(), why(unset, unsetHandle, null, null));
-        assertEq(helper, "and says why", "cannot afford the cost", unset.whyNotActivate(unsetHandle));
+                "by default: the standard cooldown tag, and the cooldown tag held",
+                tags(AbilitySystemSettings.ACTIVATE_FAIL_COOLDOWN, COOLING),
+                why(standard, standardHandle, null, null));
+        standard.removeLooseTag(COOLING);
+        standard.attributes().setBase(AttributeSets.STAMINA, 2f);
+        assertEq(
+                helper,
+                "by default: the standard cost tag",
+                tags(AbilitySystemSettings.ACTIVATE_FAIL_COST),
+                why(standard, standardHandle, null, null));
+        GameplayTag cooldownWas = AbilitySystemSettings.activateFailCooldownTag;
+        GameplayTag costWas = AbilitySystemSettings.activateFailCostTag;
+        AbilitySystemSettings.activateFailCooldownTag = null;
+        AbilitySystemSettings.activateFailCostTag = null;
+        try {
+            AbilitySystemComponent unset = body();
+            int unsetHandle = unset.grantAbility(spell, 1);
+            unset.addLooseTag(COOLING);
+            assertEq(
+                    helper,
+                    "switched off: the cooldown tag held, and nothing else",
+                    tags(COOLING),
+                    why(unset, unsetHandle, null, null));
+            unset.removeLooseTag(COOLING);
+            unset.attributes().setBase(AttributeSets.STAMINA, 2f);
+            assertEq(helper, "switched off: a cost names nothing", tags(), why(unset, unsetHandle, null, null));
+            assertEq(helper, "and says why", "cannot afford the cost", unset.whyNotActivate(unsetHandle));
+        } finally {
+            AbilitySystemSettings.activateFailCooldownTag = cooldownWas;
+            AbilitySystemSettings.activateFailCostTag = costWas;
+        }
         withFailTags(() -> {
             AbilitySystemComponent system = body();
             int handle = system.grantAbility(spell, 1);
@@ -466,11 +529,13 @@ public final class AbilityActivationApiGameTest {
         List<AbilitySystemComponent.AbilityFailed> told = new ArrayList<>();
         owner.onAbilityFailed(told::add);
         assertTrue(helper, "the owner has the grant", owner.ability(handle) != null);
-        assertTrue(
-                helper,
-                "it is not the owner's to start",
-                !owner.internalTryActivateAbility(handle, PredictionKey.NONE, null));
-        assertEq(helper, "⭐ and with no networking tag nobody is told", 0, told.size());
+        withoutFailTags(() -> {
+            assertTrue(
+                    helper,
+                    "it is not the owner's to start",
+                    !owner.internalTryActivateAbility(handle, PredictionKey.NONE, null));
+            assertEq(helper, "⭐ and with no networking tag nobody is told", 0, told.size());
+        });
         withFailTags(() -> {
             owner.internalTryActivateAbility(handle, PredictionKey.NONE, null);
             assertEq(helper, "⭐ with one, told", 1, told.size());
@@ -1210,7 +1275,16 @@ public final class AbilityActivationApiGameTest {
         Picky.sayNo = true;
         GameplayTagContainer why = new GameplayTagContainer();
         assertTrue(helper, "it says no", !system.canActivateAbility(handle, null, null, why));
-        assertEq(helper, "⭐ its own tags, with no failure tag set", tags(SAYS_NO), why.explicit());
+        assertEq(
+                helper,
+                "its own tags, after the standard can-activate tag",
+                tags(AbilitySystemSettings.ACTIVATE_FAIL_CAN_ACTIVATE, SAYS_NO),
+                why.explicit());
+        withoutFailTags(() -> {
+            GameplayTagContainer bare = new GameplayTagContainer();
+            assertTrue(helper, "it says no again", !system.canActivateAbility(handle, null, null, bare));
+            assertEq(helper, "⭐ its own tags, with no failure tag set", tags(SAYS_NO), bare.explicit());
+        });
         Picky.sayNo = true;
         helper.succeed();
     }
@@ -1880,8 +1954,11 @@ public final class AbilityActivationApiGameTest {
         int handle = server.grantAbility(local, 1);
         List<AbilitySystemComponent.AbilityFailed> told = new ArrayList<>();
         server.onAbilityFailed(told::add);
-        assertTrue(helper, "not here to start", !server.internalTryActivateAbility(handle, PredictionKey.NONE, null));
-        assertEq(helper, "⭐ with no networking tag nobody is told", 0, told.size());
+        withoutFailTags(() -> {
+            assertTrue(
+                    helper, "not here to start", !server.internalTryActivateAbility(handle, PredictionKey.NONE, null));
+            assertEq(helper, "⭐ with no networking tag nobody is told", 0, told.size());
+        });
         withFailTags(() -> {
             server.internalTryActivateAbility(handle, PredictionKey.NONE, null);
             assertEq(

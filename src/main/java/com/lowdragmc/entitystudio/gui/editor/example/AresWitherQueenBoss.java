@@ -319,8 +319,8 @@ public final class AresWitherQueenBoss {
     public static final String BREAK_ABILITY = "ability.ares.boss.break";
     /** What her poise at nothing sends her: her break's trigger. */
     public static final String BREAK_EVENT = "event.ares.boss.break";
-    /** Held while she is down. */
-    public static final String BROKEN = "state.ares.boss.broken";
+    /** Held while she is down — the standard {@code state.poise_broken}. */
+    public static final String BROKEN = EsGameplayTags.STATE_POISE_BROKEN.name();
     /** How long past her death clip her body stays — a beat on the ground. */
     static final float DEATH_LINGER = 0.5f;
 
@@ -378,7 +378,7 @@ public final class AresWitherQueenBoss {
 
     static final String PRECISION = "precision";
     /** The tag her turn carries while it runs — what Rotate To Face ends it by as its state goes. */
-    public static final String ROTATING = "move.ares.rotating";
+    public static final String ROTATING = "mover.ares.rotating";
 
     /** Her nodes, by name — the light chain's task is {@link #LIGHT_CHAIN}. */
     public static final String SENSES = "Senses";
@@ -623,7 +623,7 @@ public final class AresWitherQueenBoss {
                         new GameplayTagTable.Entry(
                                 ENTERED, "The boss has made her entrance: she wakes straight into the " + "fight"),
                         new GameplayTagTable.Entry(
-                                ENTERING, "The boss is making her entrance: nothing gets through to her"),
+                                ENTERING, "The boss is making her entrance — invulnerable all the while"),
                         new GameplayTagTable.Entry(
                                 TURN_ABILITY,
                                 "The boss turns to phase two: her moves cut, two wither "
@@ -641,8 +641,6 @@ public final class AresWitherQueenBoss {
                                 BREAK_ABILITY,
                                 "The boss's poise broken: her moves cut, down five seconds, "
                                         + "her poise whole as she is up"),
-                        new GameplayTagTable.Entry(
-                                BROKEN, "The boss is down, her poise broken: no move, no stagger, no poise " + "lost"),
                         new GameplayTagTable.Entry(
                                 TEAM,
                                 "The boss's side: her summons are put on it, and none of them hurts " + "another"),
@@ -679,7 +677,7 @@ public final class AresWitherQueenBoss {
 
     /**
      * Not staggered while she moves: her hit reaction refused (Unreal's Block Ability Tags component) — only while
-     * she holds {@code state.ares.acting}, as every move of hers does, and asleep otherwise (its ongoing tag requirement,
+     * she holds {@code state.acting}, as every move of hers does, and asleep otherwise (its ongoing tag requirement,
      * as Unreal's). For as long as she lives: her toughness script puts it on as she begins.
      */
     public static EffectDocument unflinching() {
@@ -774,7 +772,7 @@ public final class AresWitherQueenBoss {
         wire(model, standing, "falseExec", ComboGraphs.sendEvent(model, BREAK_EVENT, 1820, 400), "trigger");
 
         NodeModel incoming = GraphAuthoring.addEvent(model, Body.ON_DAMAGE_INCOMING, at(0, 1100));
-        NodeModel entering = ComboGraphs.hasTag(model, ENTERING, 0, 1300);
+        NodeModel entering = ComboGraphs.hasTag(model, EsGameplayTags.STATE_INVULNERABLE.name(), 0, 1300);
         NodeModel shut = addNode(model, BranchNode.class, at(260, 1100));
         wire(model, incoming, "next", shut, "in");
         wire(model, entering, MemberNodes.RESULT, shut, "cond");
@@ -940,7 +938,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * Started by the tree, holding {@code state.ares.acting} as her moves do — the tree waits that out — and cutting every
+     * Started by the tree, holding {@code state.acting} as her moves do — the tree waits that out — and cutting every
      * move of hers, the one she was in the middle of included (Unreal's Cancel Abilities With Tag); a blow while it plays
      * does not stagger her out of it, nor her poise at nothing break her (Block Abilities With Tag). Her break is cut —
      * the blow that took her to three fifths broke her too, or she was down already: she is up for her turn, which breaks
@@ -963,15 +961,16 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * Started by the tree, holding {@code state.ares.acting} as every move of hers does — the tree waits that out — and
-     * {@link #ENTERING}, which her toughness script turns every blow away for; not to be broken off (Block Abilities With
-     * Tag).
+     * Started by the tree, holding {@code state.acting} as every move of hers does — the tree waits that out —
+     * {@link #ENTERING}, and the standard {@code state.invulnerable}, which her toughness script turns every blow away
+     * for; not to be broken off (Block Abilities With Tag).
      */
     public static AbilitySettings introSettings() {
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(INTRO_ABILITY)),
                 null,
-                GameplayTagContainer.ofNames(List.of(AresMoves.ACTING, ENTERING)),
+                GameplayTagContainer.ofNames(
+                        List.of(AresMoves.ACTING, ENTERING, EsGameplayTags.STATE_INVULNERABLE.name())),
                 null,
                 GameplayTagContainer.ofNames(List.of(BREAK_ABILITY)),
                 "",
@@ -983,9 +982,9 @@ public final class AresWitherQueenBoss {
 
     /**
      * Started by her poise at nothing ({@link #BREAK_EVENT}, sent by her toughness script), holding
-     * {@code state.ares.boss.broken} — what her tree waits out, and what keeps her poise from wearing — and cutting every
+     * {@code state.poise_broken} — what her tree waits out, and what keeps her poise from wearing — and cutting every
      * move and reaction of hers, starting none of them while it plays (Unreal's Cancel and Block Abilities With Tag). Not
-     * {@code state.ares.acting}, which says a move of hers is under way and has her tree wait it out: down, her tree gives
+     * {@code state.acting}, which says a move of hers is under way and has her tree wait it out: down, her tree gives
      * up what it was doing instead (Broken).
      */
     public static AbilitySettings breakSettings() {
@@ -1139,7 +1138,7 @@ public final class AresWitherQueenBoss {
     }
 
     /**
-     * Use Move (task): Try Activate Abilities By Tag with its Move, and wait out {@code state.ares.acting} — which
+     * Use Move (task): Try Activate Abilities By Tag with its Move, and wait out {@code state.acting} — which
      * her entrance and her turn hold while they play — then finish; finish failed when nothing started.
      */
     private static CompoundTag useMoveGraph() {
@@ -1162,7 +1161,7 @@ public final class AresWitherQueenBoss {
 
     /**
      * Use Combo Move (task): Try Activate Combo At with its Move — the move of hers so named, in whichever of her
-     * two combos has it, started there — and wait out {@code state.ares.acting}, which the combo holds while it waits for
+     * two combos has it, started there — and wait out {@code state.acting}, which the combo holds while it waits for
      * what it would cut to let it in, or plays; then finish; finish failed when nothing started.
      */
     private static CompoundTag useComboMoveGraph() {
@@ -1187,7 +1186,7 @@ public final class AresWitherQueenBoss {
      * Use Move At (task): a move of hers started at the target — her {@code Event} sent to her with target data
      * from where she stands to the target's feet (Unreal's Send Gameplay Event To Actor and its payload: the move goes
      * there with nobody aiming it) — and waited out as Use Move waits. Finished failed when nothing started: asked before
-     * and after the send whether she holds {@code state.ares.acting} — every move of hers holds it, so only the move this
+     * and after the send whether she holds {@code state.acting} — every move of hers holds it, so only the move this
      * started can have brought it — and failed at once when she already did.
      */
     private static CompoundTag useMoveAtGraph() {
@@ -1237,7 +1236,7 @@ public final class AresWitherQueenBoss {
         });
     }
 
-    /** Has Matching Gameplay Tag({@code state.ares.acting}) on her own ability system. */
+    /** Has Matching Gameplay Tag({@code state.acting}) on her own ability system. */
     private static NodeModel acting(
             CustomGraphModelImpl model, VariableDeclarationModelBase abilities, float x, float y) {
         NodeModel holds = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", at(x, y));
@@ -1913,7 +1912,7 @@ public final class AresWitherQueenBoss {
         // the target more than FACES_WITHIN off where she faces: she turns to it first — to within FACED_WITHIN, or
         // for ROTATES_FOR_AT_MOST, the target circling her faster than she turns — then picks. A move plays where she
         // faces, and one picked straight after the last, the player behind her, went off at nobody. Holding what
-        // every move of hers holds (state.ares.acting), so that no blow staggers her while she turns, as none does
+        // every move of hers holds (state.acting), so that no blow staggers her while she turns, as none does
         // while she moves: a stagger holds her facing, and the second she gives a turn ran out under it and she
         // struck where she faced
         StateTreeEditorState face = moves.addChildState(FACE);

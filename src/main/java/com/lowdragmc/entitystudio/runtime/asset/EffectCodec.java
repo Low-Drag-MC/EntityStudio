@@ -423,7 +423,12 @@ public final class EffectCodec {
         switch (component) {
             case EffectComponents.AssetTags c -> tag.put("tags", writeTags(c.tags()));
             case EffectComponents.GrantTagsToTarget c -> tag.put("tags", writeTags(c.tags()));
-            case EffectComponents.BlockAbilityTags c -> tag.put("tags", writeTags(c.tags()));
+            case EffectComponents.BlockAbilityTags c -> {
+                tag.put("tags", writeTags(c.tags()));
+                if (!c.except().isEmpty()) {
+                    tag.put("except", writeTags(c.except()));
+                }
+            }
             case EffectComponents.CancelAbilityTags c -> tag.put("tags", writeTags(c.tags()));
             case EffectComponents.TargetTagRequirements c -> {
                 tag.put("application", writeRequirements(c.application()));
@@ -480,7 +485,8 @@ public final class EffectCodec {
             case EffectComponents.AssetTags.KIND -> new EffectComponents.AssetTags(readTags(tag, "tags"));
             case EffectComponents.GrantTagsToTarget.KIND ->
                 new EffectComponents.GrantTagsToTarget(readTags(tag, "tags"));
-            case EffectComponents.BlockAbilityTags.KIND -> new EffectComponents.BlockAbilityTags(readTags(tag, "tags"));
+            case EffectComponents.BlockAbilityTags.KIND ->
+                new EffectComponents.BlockAbilityTags(readTags(tag, "tags"), readTags(tag, "except"));
             case EffectComponents.CancelAbilityTags.KIND ->
                 new EffectComponents.CancelAbilityTags(readTags(tag, "tags"));
             case EffectComponents.TargetTagRequirements.KIND ->

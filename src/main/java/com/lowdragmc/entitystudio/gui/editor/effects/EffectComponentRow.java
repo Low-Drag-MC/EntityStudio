@@ -52,6 +52,8 @@ public class EffectComponentRow {
     public String kind = EffectComponents.GrantTagsToTarget.KIND;
     /** The tag list the tag-shaped kinds read, drawn as tag rows with a picker. */
     public final GameplayTagContainer tags = new GameplayTagContainer();
+    /** What the block kind lets through all the same — ours, see {@link EffectComponents.BlockAbilityTags#except}. */
+    public final GameplayTagContainer except = new GameplayTagContainer();
     /** The effect queries the immunity and removal kinds read — Unreal 5.8's arrays of {@code FGameplayEffectQuery}. */
     public final List<EffectQueryRow> queries = new ArrayList<>();
     /**
@@ -124,7 +126,10 @@ public class EffectComponentRow {
         switch (component) {
             case EffectComponents.AssetTags c -> row.tags.set(c.tags());
             case EffectComponents.GrantTagsToTarget c -> row.tags.set(c.tags());
-            case EffectComponents.BlockAbilityTags c -> row.tags.set(c.tags());
+            case EffectComponents.BlockAbilityTags c -> {
+                row.tags.set(c.tags());
+                row.except.set(c.except());
+            }
             case EffectComponents.CancelAbilityTags c -> row.tags.set(c.tags());
             case EffectComponents.TargetTagRequirements c -> {
                 if (c.application() != null) {
@@ -196,7 +201,8 @@ public class EffectComponentRow {
             // copied: the component is shared with the runtime and this row goes on being edited
             case EffectComponents.AssetTags.KIND -> new EffectComponents.AssetTags(copyOf(tags));
             case EffectComponents.GrantTagsToTarget.KIND -> new EffectComponents.GrantTagsToTarget(copyOf(tags));
-            case EffectComponents.BlockAbilityTags.KIND -> new EffectComponents.BlockAbilityTags(copyOf(tags));
+            case EffectComponents.BlockAbilityTags.KIND ->
+                new EffectComponents.BlockAbilityTags(copyOf(tags), copyOf(except));
             case EffectComponents.CancelAbilityTags.KIND -> new EffectComponents.CancelAbilityTags(copyOf(tags));
             case EffectComponents.TargetTagRequirements.KIND ->
                 new EffectComponents.TargetTagRequirements(
@@ -283,9 +289,12 @@ public class EffectComponentRow {
         switch (chosen) {
             case EffectComponents.GrantTagsToTarget.KIND,
                     EffectComponents.AssetTags.KIND,
-                    EffectComponents.BlockAbilityTags.KIND,
                     EffectComponents.CancelAbilityTags.KIND ->
                 tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
+            case EffectComponents.BlockAbilityTags.KIND -> {
+                tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
+                tagRow(rows, "es.effect.block_except", "es.effect.block_except.tips", get, set, r -> r.except);
+            }
             case EffectComponents.TargetTagRequirements.KIND -> {
                 tagRow(
                         rows,

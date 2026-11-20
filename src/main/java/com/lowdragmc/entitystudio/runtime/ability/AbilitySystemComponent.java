@@ -64,6 +64,8 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoverWatcher;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -119,7 +121,7 @@ import org.joml.Vector3f;
  */
 @ScriptClass(category = "es_abilities")
 public class AbilitySystemComponent extends ESComponent
-        implements EffectComponent.EffectTarget, HitReceiver, GameplayTagAssetInterface, BodyDeath {
+        implements EffectComponent.EffectTarget, HitReceiver, GameplayTagAssetInterface, BodyDeath, MoverWatcher {
 
     public static final String TYPE = "ability_system";
 
@@ -502,6 +504,37 @@ public class AbilitySystemComponent extends ESComponent
     private final GameplayTagCountContainer replicatedTags = tagLayers.get(TagReplicationState.TAG_AND_COUNT_TO_ALL);
 
     /**
+     * The body's mover's tags — {@code mover.is_in_air}, a crouch, a running layered move's — held here too, so every
+     * rule that reads this body's tags reads them: an ability's "not in the air", an effect paused while swimming, an
+     * ability started while gliding (doc 71 §3). Unreal's GAS cannot see its Mover's tags; Lyra copies the movement mode
+     * into the ability system under names of its own ({@code Movement.Mode.*}). Here the same names, all of them.
+     *
+     * <p>A layer of its own, kept in step by the mover's tag changes ({@link #mirroredMover}): told only when a tag comes
+     * or goes — a jump, a landing — and otherwise costing nothing, read as every other layer is. Each count is 0 or 1,
+     * set rather than added, since the mover says what it holds, not how often. Never told to anyone: each copy's
+     * mover says its own, as each copy simulates its own movement.
+     */
+    private final GameplayTagCountContainer moverTags = new GameplayTagCountContainer();
+
+    /** The mover {@link #moverTags} mirrors — the one describing this body — or null for none. */
+    @Nullable
+    private MovementComponent mirroredMover;
+
+    private final MovementComponent.GameplayTagListener moverTagListener = new MovementComponent.GameplayTagListener() {
+        @Override
+        public void onGameplayTagAdded(
+                MovementComponent mover, GameplayTag tag, MovementComponent.MoverEventContext context, boolean ext) {
+            changeTags(() -> moverTags.setCount(tag, 1));
+        }
+
+        @Override
+        public void onGameplayTagRemoved(
+                MovementComponent mover, GameplayTag tag, MovementComponent.MoverEventContext context, boolean ext) {
+            changeTags(() -> moverTags.setCount(tag, 0));
+        }
+    };
+
+    /**
      * How much of the effect list reaches clients — Unreal's {@code ReplicationMode}, Full by default. Both copies
      * load it from the prefab, and must agree.
      */
@@ -536,7 +569,7 @@ public class AbilitySystemComponent extends ESComponent
                 return true;
             }
         }
-        return false;
+        return moverTags.hasTag(tagToCheck);
     }
 
     public boolean hasTagExact(@Nullable GameplayTag tag) {
@@ -545,7 +578,7 @@ public class AbilitySystemComponent extends ESComponent
                 return true;
             }
         }
-        return false;
+        return moverTags.hasTagExact(tag);
     }
 
     /**
@@ -562,7 +595,7 @@ public class AbilitySystemComponent extends ESComponent
                 return true;
             }
         }
-        return false;
+        return moverTags.hasAny(tagContainer);
     }
 
     /**
@@ -591,7 +624,7 @@ public class AbilitySystemComponent extends ESComponent
                 return true;
             }
         }
-        return false;
+        return moverTags.hasAnyExact(tags);
     }
 
     public boolean hasAllExact(@Nullable GameplayTagContainer tags) {
@@ -615,6 +648,11 @@ public class AbilitySystemComponent extends ESComponent
         return tagLayers.get(state);
     }
 
+    /** The mover's tags as this body holds them — see {@link #moverTags}. The debugger's, as {@link #tagsForDebug}. */
+    public GameplayTagCountContainer moverTagsForDebug() {
+        return moverTags;
+    }
+
     /**
      * What may not start, counted — what running abilities block, or with {@code byEffects} what effects on the body do.
      * The debugger's: gameplay asks {@link #areAbilityTagsBlocked}, which asks both.
@@ -636,9 +674,9 @@ public class AbilitySystemComponent extends ESComponent
         return combine(ownCount(gameplayTag), replicatedTags.count(gameplayTag));
     }
 
-    /** What this copy holds of {@code tag} other than what it was told: every layer but the told one. */
+    /** What this copy holds of {@code tag} other than what it was told: every layer but the told one, the mover's too. */
     private int ownCount(@Nullable GameplayTag tag) {
-        int count = 0;
+        int count = moverTags.count(tag);
         for (var layer : tagLayers.entrySet()) {
             if (layer.getKey() != TagReplicationState.TAG_AND_COUNT_TO_ALL) {
                 count += layer.getValue().count(tag);
@@ -666,6 +704,7 @@ public class AbilitySystemComponent extends ESComponent
         for (GameplayTagCountContainer layer : tagLayers.values()) {
             owned.addAll(layer.explicitTags());
         }
+        owned.addAll(moverTags.explicitTags());
         return owned;
     }
 
@@ -1042,14 +1081,16 @@ public class AbilitySystemComponent extends ESComponent
         hooked = true;
         // what is already held is where the first change of each tag moves from — the tags and every parent,
         // which the containers tell of too
-        for (GameplayTagCountContainer layer : tagLayers.values()) {
+        List<GameplayTagCountContainer> layers = new ArrayList<>(tagLayers.values());
+        layers.add(moverTags);
+        for (GameplayTagCountContainer layer : layers) {
             layer.forEachExplicit((held, count) -> {
                 for (GameplayTag tag = held; tag != null && !tag.isNone(); tag = tag.parent()) {
                     reportedCounts.put(tag, tagCount(tag));
                 }
             });
         }
-        for (GameplayTagCountContainer layer : tagLayers.values()) {
+        for (GameplayTagCountContainer layer : layers) {
             layer.addListener(EventType.ANY_COUNT_CHANGE, (tag, now, was) -> onLayerChanged(tag));
         }
     }
@@ -1451,6 +1492,8 @@ public class AbilitySystemComponent extends ESComponent
         vanillaMobEffects.withdraw();
         // and what its cues keep playing (Unreal's EndGameplayCuesFor)
         GameplayCueManager.endCuesFor(owner());
+        // a switched-off body mirrors no mover: off, it finds none
+        mirrorMover(null);
         super.onDisable();
     }
 
@@ -1458,6 +1501,67 @@ public class AbilitySystemComponent extends ESComponent
     public void onEnable() {
         super.onEnable();
         vanillaMobEffects.restore();
+        mirrorMover(null);
+    }
+
+    @Override
+    public void moverStarted(MovementComponent mover) {
+        mirrorMover(null);
+    }
+
+    @Override
+    public void moverStopped(MovementComponent mover) {
+        mirrorMover(mover);
+    }
+
+    /**
+     * Settles {@link #moverTags} on the mover that describes this body now, {@code leaving} aside — none while this
+     * component is off. Asked as either side starts or stops ({@link MoverWatcher}), never per tick: a new mover's tags
+     * replace the old one's in one change, so a tag both hold is never seen to go.
+     */
+    private void mirrorMover(@Nullable MovementComponent leaving) {
+        MovementComponent mover = isActive() ? describingMover(leaving) : null;
+        if (mover == mirroredMover) {
+            return;
+        }
+        if (mirroredMover != null) {
+            mirroredMover.removeGameplayTagListener(moverTagListener);
+        }
+        mirroredMover = mover;
+        GameplayTagContainer held = new GameplayTagContainer();
+        if (mover != null) {
+            // the listener first: a first listener sets the baseline the mover's next changes are told against
+            mover.addGameplayTagListener(moverTagListener);
+            mover.announcedGameplayTags(held);
+        }
+        changeTags(() -> {
+            for (GameplayTag tag : List.copyOf(moverTags.explicitTags().explicit())) {
+                if (!held.hasTagExact(tag)) {
+                    moverTags.setCount(tag, 0);
+                }
+            }
+            for (GameplayTag tag : held.explicit()) {
+                moverTags.setCount(tag, 1);
+            }
+        });
+    }
+
+    /**
+     * The running mover that describes this body, {@code leaving} aside — the entity's, ranked as everything else asks
+     * it ({@link ESEntityRuntime#mover}), or this tree's own for a tree on no entity.
+     */
+    @Nullable
+    private MovementComponent describingMover(@Nullable MovementComponent leaving) {
+        ESObject self = owner();
+        if (self == null) {
+            return null;
+        }
+        PrefabInstance tree = self.tree();
+        ESEntityRuntime entity = tree == null ? null : tree.entity();
+        MovementComponent found = entity == null ? null : entity.find(MovementComponent.class, m -> m != leaving);
+        return found != null
+                ? found
+                : self.root().getComponentInChildren(MovementComponent.class, m -> m != leaving && m.isActive());
     }
 
     /** What {@link #onDisable} found this copy to be — see {@link #onDestroy}. */
@@ -1499,9 +1603,9 @@ public class AbilitySystemComponent extends ESComponent
         }
         var actions = hit.actions();
         EffectContext context = EffectContext.from(hostEntity(), hostEntity()).withHit(hit);
-        for (var ref : actions.effects) {
-            if (!ref.isEmpty()) {
-                applyHitEffect(hit, ref.ref(), context);
+        for (var entry : actions.effects) {
+            if (!entry.effect.isEmpty()) {
+                applyHitEffect(hit, entry, context);
             }
         }
         sendHitEvent(this, actions.eventToInstigator, hit, context);
@@ -1513,7 +1617,8 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    private void applyHitEffect(Hit hit, String ref, EffectContext context) {
+    private void applyHitEffect(Hit hit, AttackActions.EffectEntry entry, EffectContext context) {
+        String ref = entry.effect.ref();
         EffectDef def = resolveEffect(ref);
         if (def == null) {
             WarnOnce.warn(
@@ -1528,6 +1633,10 @@ public class AbilitySystemComponent extends ESComponent
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(ownedTags());
         for (var row : hit.actions().setByCaller) {
+            spec.setByCaller(row.tag, row.value);
+        }
+        // this effect's own after the hit's, so one under the same tag wins here alone
+        for (var row : entry.setByCaller) {
             spec.setByCaller(row.tag, row.value);
         }
         spec.addDynamicAssetTags(hit.actions().attackTags);
@@ -3167,6 +3276,11 @@ public class AbilitySystemComponent extends ESComponent
         // against what is blocked — by a running ability, or by an effect — then the body's
         check.blocked(settings.assetTags(), abilityBlockedTags.explicitTags(), "blocked by another ability");
         check.blocked(settings.assetTags(), effectBlockedAbilityTags.explicitTags(), "blocked by an effect");
+        for (ExceptedBlock block : effectExceptedBlocks) {
+            if (block.blocks(settings.assetTags())) {
+                check.blocked(settings.assetTags(), block.tags(), "blocked by an effect");
+            }
+        }
         check.blocked(owned, settings.activationRequirements().ignore(), "tag requirements not met");
         if (sourceTags != null) {
             check.blocked(
@@ -3298,19 +3412,32 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(pure = true)
     public boolean areAbilityTagsBlocked(@Nullable GameplayTagContainer tags) {
-        return tags != null
-                && (tags.hasAny(abilityBlockedTags.explicitTags())
-                        || tags.hasAny(effectBlockedAbilityTags.explicitTags()));
+        if (tags == null) {
+            return false;
+        }
+        if (tags.hasAny(abilityBlockedTags.explicitTags()) || tags.hasAny(effectBlockedAbilityTags.explicitTags())) {
+            return true;
+        }
+        for (ExceptedBlock block : effectExceptedBlocks) {
+            if (block.blocks(tags)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
      * What may not start right now, by its asset tags — Unreal's {@code GetBlockedAbilityTags}: what running abilities
-     * block and what effects on the body do, one set.
+     * block and what effects on the body do, one set. A block with an exception is in it whole: the set says what is
+     * blocked, not for whom ({@link #areAbilityTagsBlocked} asks that).
      */
     public GameplayTagContainer getBlockedAbilityTags() {
         GameplayTagContainer blocked = new GameplayTagContainer();
         blocked.addAll(abilityBlockedTags.explicitTags());
         blocked.addAll(effectBlockedAbilityTags.explicitTags());
+        for (ExceptedBlock block : effectExceptedBlocks) {
+            blocked.addAll(block.tags());
+        }
         return blocked;
     }
 
@@ -6004,8 +6131,8 @@ public class AbilitySystemComponent extends ESComponent
      * client's copy of the authority's, as in Unreal.
      *
      * <p>Minecraft's own hits and heals are applications too
-     * ({@link com.lowdragmc.entitystudio.core.effects.BuiltInEffects}), with the asset tag {@code effect.vanilla.damage}
-     * or {@code effect.vanilla.healing}.
+     * ({@link com.lowdragmc.entitystudio.core.effects.BuiltInEffects}), with the asset tag {@code effect.damage.vanilla}
+     * or {@code effect.healing.vanilla}.
      */
     public MulticastDelegate<EffectApplied> onGameplayEffectAppliedToSelf() {
         return appliedToSelf;
@@ -6877,9 +7004,35 @@ public class AbilitySystemComponent extends ESComponent
      */
     private final GameplayTagCountContainer effectBlockedAbilityTags = new GameplayTagCountContainer();
 
+    /**
+     * What effects block with an exception (ours, {@code BlockAbilityTags.except}) — one entry per awake effect, since
+     * the exception is that effect's alone and cannot be folded into the counts of {@link #effectBlockedAbilityTags}.
+     * A few at most at a time — the crowd control on a body — so a list, asked in turn.
+     */
+    private final List<ExceptedBlock> effectExceptedBlocks = new ArrayList<>(0);
+
+    /** One effect's block with an exception: abilities matching {@code tags} and not {@code except}. */
+    public record ExceptedBlock(GameplayTagContainer tags, GameplayTagContainer except) {
+        /** Whether it stops an ability with these asset tags — each matched with its parents, as every block is. */
+        public boolean blocks(GameplayTagContainer assetTags) {
+            return assetTags.hasAny(tags) && !assetTags.hasAny(except);
+        }
+    }
+
     @Override
-    public void blockAbilitiesWithTags(GameplayTagContainer tags, boolean block) {
-        effectBlockedAbilityTags.updateCounts(tags, block ? 1 : -1);
+    public void blockAbilitiesWithTags(GameplayTagContainer tags, GameplayTagContainer except, boolean block) {
+        if (except == null || except.isEmpty()) {
+            effectBlockedAbilityTags.updateCounts(tags, block ? 1 : -1);
+        } else if (block) {
+            effectExceptedBlocks.add(new ExceptedBlock(tags, except));
+        } else {
+            effectExceptedBlocks.remove(new ExceptedBlock(tags, except));
+        }
+    }
+
+    /** The blocks with an exception, for the debugger. */
+    public List<ExceptedBlock> exceptedBlocksForDebug() {
+        return effectExceptedBlocks;
     }
 
     @Override
@@ -7261,7 +7414,9 @@ public class AbilitySystemComponent extends ESComponent
      * The body died — the death every Unreal project writes for itself, as Lyra's does: with {@code es:clear_on_death} up
      * the teardown first ({@link #clearOnDeath}); then {@code state.dead}; then {@code event.death} to this body from its
      * killer, as Lyra's health component sends its {@code GameplayEvent.Death} — so a death ability that event triggers
-     * starts after the teardown, on a body already dead.
+     * starts after the teardown, on a body already dead. Last, {@code event.kill} to the killer's ability system, the
+     * same event the other way round: what Lyra broadcasts as its elimination message, here sent where an ability can
+     * be triggered by it.
      */
     @Override
     public void onBodyDied(DamageSource source) {
@@ -7275,7 +7430,12 @@ public class AbilitySystemComponent extends ESComponent
         }
         addReplicatedTag(EsGameplayTags.STATE_DEAD);
         markStateDirty();
-        handleGameplayEvent(deathEvent(source, wasTags));
+        GameplayEventData death = deathEvent(source, wasTags);
+        handleGameplayEvent(death);
+        AbilitySystemComponent killers = AbilitySystems.of(death.instigator());
+        if (killers != null && killers != this) {
+            killers.handleGameplayEvent(death.withTag(EsGameplayTags.EVENT_KILL));
+        }
     }
 
     /** While it holds {@code state.dying} — a death ability still playing — its dead body stays. */

@@ -240,6 +240,13 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
                 read.add(new AbilityDebugSnapshot.BlockedTag(tag.name(), blocked.count(tag), byEffects));
             }
         }
+        // an effect's block with an exception, one entry each, the exception beside the tags
+        for (AbilitySystemComponent.ExceptedBlock block : system.exceptedBlocksForDebug()) {
+            for (GameplayTag tag : block.tags().explicit()) {
+                read.add(new AbilityDebugSnapshot.BlockedTag(
+                        tag.name() + " (except " + block.except().write() + ")", 1, true));
+            }
+        }
         read.sort((a, b) -> a.name().compareTo(b.name()));
         return read;
     }
@@ -256,6 +263,11 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             for (GameplayTag tag : layer.explicitTags()) {
                 read.add(new AbilityDebugSnapshot.Tag(tag.name(), layer.count(tag), state != TagReplicationState.NONE));
             }
+        }
+        // the mover's, which each copy's own mover says and nobody is told
+        GameplayTagCountContainer mover = system.moverTagsForDebug();
+        for (GameplayTag tag : mover.explicitTags()) {
+            read.add(new AbilityDebugSnapshot.Tag(tag.name(), mover.count(tag), false));
         }
         read.sort((a, b) -> a.name().compareTo(b.name()));
         return read;

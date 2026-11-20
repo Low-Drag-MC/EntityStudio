@@ -229,7 +229,7 @@ public final class SwordCharacterExample {
      * keeps no boolean that has to be cleared on every path out — and the same tag is one an
      * ability's activation rules can read (doc 33 §4.8).
      */
-    public static final GameplayTag COMBO_WINDOW = GameplayTag.of("state.combo_window");
+    public static final GameplayTag COMBO_WINDOW = GameplayTag.of("state.sword.combo_window");
     /**
      * The tag the body holds while this montage may be cut short by something else — the
      * recovery of a heavy swing, the tail of a dodge.
@@ -244,7 +244,7 @@ public final class SwordCharacterExample {
      * and a stage that was cancelable as well would answer a press with the first stage again instead
      * of the next one.
      */
-    public static final GameplayTag CANCEL_WINDOW = GameplayTag.of("state.cancelable");
+    public static final GameplayTag CANCEL_WINDOW = GameplayTag.of("state.sword.cancelable");
 
     public static final String HEAVY_SECTION = "Heavy";
     public static final String FINISHER_SECTION = "Finisher";

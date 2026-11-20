@@ -64,4 +64,19 @@ public record GameplayEventData(
             GameplayTag tag, @Nullable Entity instigator, @Nullable Entity target, float magnitude) {
         return new GameplayEventData(tag, instigator, target, magnitude, null, null, null, null, null, null);
     }
+
+    /** The same event under another name — a death told to the killer as a kill. */
+    public GameplayEventData withTag(GameplayTag other) {
+        return new GameplayEventData(
+                other,
+                instigator,
+                target,
+                magnitude,
+                instigatorTags,
+                targetTags,
+                context,
+                targetData,
+                optionalObject,
+                optionalObject2);
+    }
 }

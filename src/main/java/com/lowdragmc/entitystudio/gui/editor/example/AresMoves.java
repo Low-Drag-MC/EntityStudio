@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -51,7 +52,7 @@ import org.joml.Vector3f;
  *       ({@link Move#beam}), over a box of its own, striking again for as long as something stays in it.</li>
  *   <li>VFX — the Photon FX a move shows ({@link Move#fx}).</li>
  *   <li>Cast — a Montage Notify its ability answers: a heal ({@link Move#heal}).</li>
- *   <li>Committed — from the start to {@link Move#committedUntil}, the move's own {@code state.ares.committed.*} tag:
+ *   <li>Committed — from the start to {@link Move#committedUntil}, the move's own {@code state.committed.ares.*} tag:
  *       what the dodge, the block and a parry wait out of a skill, and the ultimate out of anything. Its end is the
  *       move's cancel point, a Combo Cancel Point on the same track. For a combo's move the tag is not a window on its
  *       montage: its box holds it ({@code ComboMove.committedTags}) from the very instant it starts, and lets go of it
@@ -68,7 +69,7 @@ import org.joml.Vector3f;
  *   the other key's combo, while one plays  its recovery: the Interruptible Window from its cancel point (doc 57),
  *                                           waiting up to {@link #MOVE_BUFFER_SECONDS}
  *   either combo, while the dodge, a parry or a stagger plays — their recovery, the same way
- *   state.ares.committed                    the ultimate waits until nothing under it is held
+ *   state.committed.ares                    the ultimate waits until nothing under it is held
  *     .attack.&lt;move&gt;                       an attack's — the block cuts it; the dodge only in its recovery
  *     .firm.skill.&lt;move&gt; .firm.skill.starting a skill's — the dodge and the block wait for it
  *     .firm.dodge.travel .firm.dodge.starting the dodge's — the block waits for it too
@@ -141,8 +142,12 @@ public final class AresMoves {
     public static final String DODGE = "event.ares.dodge";
     // ---- the tags ----
 
-    /** Held by every combo, the ultimate, the dodge, the block and a parry while it runs — waiting or playing. */
-    public static final String ACTING = "state.ares.acting";
+    /**
+     * Held by every combo, the ultimate, the dodge, the block and a parry while it runs — waiting or playing. The
+     * standard {@code state.acting}, as the ability names below are the standard ones: what she is and does is said in
+     * the words every project uses, and only what is hers alone is under {@code ares}.
+     */
+    public static final String ACTING = EsGameplayTags.STATE_ACTING.name();
     /** Under which a move's cooldown is held, {@code cooldown.ares.<move>} — see {@link Move#cooling}. */
     public static final String COOLDOWN = "cooldown.ares";
     /**
@@ -151,8 +156,11 @@ public final class AresMoves {
      * {@link Move#flies}.
      */
     public static final String FLYING = "state.ares.flying";
-    /** Every committed window is under this, so "wait for whatever is committed" is one tag. */
-    public static final String COMMITTED = "state.ares.committed";
+    /**
+     * Every committed window of hers is under this, so "wait for whatever is committed" is one tag — her own part of
+     * the standard {@code state.committed}, whose parts are each move set's to name.
+     */
+    public static final String COMMITTED = EsGameplayTags.STATE_COMMITTED.name() + ".ares";
     /** An attack's committed windows — what the dodge and the block cut. */
     public static final String ATTACK_COMMITTED = COMMITTED + ".attack";
     /**
@@ -181,22 +189,22 @@ public final class AresMoves {
     }
 
     /** The attack key's combo — every attack-key move, one ability running its graph. */
-    public static final String ATTACK_ABILITY = "ability.ares.attack";
+    public static final String ATTACK_ABILITY = EsGameplayTags.ABILITY_ATTACK.name();
     /** The skill key's combo — and under it, the ultimate. */
-    public static final String SKILL_ABILITY = "ability.ares.skill";
+    public static final String SKILL_ABILITY = EsGameplayTags.ABILITY_SKILL.name();
     /** The ultimate: the skill key held, aimed on the ground, its own ability. */
-    public static final String ULTIMATE_ABILITY = SKILL_ABILITY + ".ultimate";
+    public static final String ULTIMATE_ABILITY = EsGameplayTags.ABILITY_SKILL_ULTIMATE.name();
 
-    public static final String DODGE_ABILITY = "ability.ares.dodge";
-    public static final String BLOCK_ABILITY = "ability.ares.block";
+    public static final String DODGE_ABILITY = EsGameplayTags.ABILITY_DODGE.name();
+    public static final String BLOCK_ABILITY = EsGameplayTags.ABILITY_BLOCK.name();
 
     /**
      * Held for as long as the block is up — a loose tag from the moment it is raised to the moment the key is let go;
      * not while it waits behind a skill, and not while it comes down.
      */
-    public static final String BLOCKING = "state.ares.blocking";
+    public static final String BLOCKING = EsGameplayTags.STATE_GUARD_BLOCKING.name();
     /** The opening of the block — the part a blow landing in would be parried rather than blocked. */
-    public static final String PARRY = "state.ares.parry";
+    public static final String PARRY = EsGameplayTags.STATE_GUARD_PARRY_WINDOW.name();
 
     /**
      * How long a chain window stays open past the frame the next stage starts from. Short: a stage started later than
@@ -697,9 +705,10 @@ public final class AresMoves {
      * The spark of a blow her block takes — a burst cue on the block's {@code hit} section, so it is seen wherever that
      * section plays: her own client, and everybody watching her, through the montage the server plays. A hair into the
      * section ({@link #BLOCK_HIT_FX_AT}) rather than on its first frame: the end section finishes exactly where the hit
-     * begins, and a point there would fire every time the block is lowered.
+     * begins, and a point there would fire every time the block is lowered. Her own look for the standard
+     * {@code cue.hit.blocked}, under it: a library without hers plays its blocked-hit look instead.
      */
-    public static final String BLOCK_HIT_CUE = "gameplaycue.ares.block_hit";
+    public static final String BLOCK_HIT_CUE = EsGameplayTags.CUE_HIT_BLOCKED.name() + ".ares";
     /** What it looks like: this FX, in front of her chest. */
     public static final String BLOCK_HIT_FX = "photon:ares_wither_queen/hit";
 
@@ -712,8 +721,8 @@ public final class AresMoves {
      * {@code On Notify Begin}) and answers with the heal effect, on the server.
      */
     public static final String HEAL = "Heal";
-    /** The Set By Caller name the heal effect reads how much under. */
-    public static final String HEAL_AMOUNT = "data.ares.heal";
+    /** The Set By Caller name the heal effect reads how much under — the standard one. */
+    public static final String HEAL_AMOUNT = EsGameplayTags.DATA_HEALING.name();
     /** What the summon gives back: ten, half a player's health. */
     public static final float SUMMON_HEAL = 10f;
 
@@ -1133,7 +1142,7 @@ public final class AresMoves {
      */
     public static final String PARRY_EVENT = "event.ares.parry";
 
-    public static final String PARRY_ABILITY = "ability.ares.parry";
+    public static final String PARRY_ABILITY = EsGameplayTags.ABILITY_PARRY.name();
     /**
      * The parry's committed part — the whole swing. Firm, as a skill's is: the dodge and the block wait
      * for it, and a move goes after it.
@@ -1183,9 +1192,9 @@ public final class AresMoves {
     public static final String GUARD_COST = "data.ares.guard_cost";
 
     /** A blow her block took: the block's own reaction ({@link #BLOCKED_ABILITY}). */
-    public static final String BLOCKED_EVENT = "event.ares.blocked";
+    public static final String BLOCKED_EVENT = EsGameplayTags.EVENT_GUARD_BLOCKED.name();
     /** A blow landed: the hit reaction ({@link #HIT_ABILITY}). */
-    public static final String HIT_EVENT = "event.ares.hit";
+    public static final String HIT_EVENT = EsGameplayTags.EVENT_HIT_TAKEN.name();
 
     /**
      * Held for {@link #GUARD_RECOVERY_DELAY} after every blow the block took — granted by an effect —
@@ -1203,7 +1212,7 @@ public final class AresMoves {
      * The cue the trail's effect plays — Unreal's way of hanging a look on an effect: the effect names this tag, and
      * the looping notify that answers it streams the trail while the effect is on her.
      */
-    public static final String GHOST_TRAIL_CUE = "gameplaycue.ares.ghost_trail";
+    public static final String GHOST_TRAIL_CUE = "cue.ares.ghost_trail";
     /** Its look, as the author put it on her in the editor: this FX on each of these bones. */
     public static final String GHOST_TRAIL_FX = "photon:ares_wither_queen/ghost_trail";
 
@@ -1217,10 +1226,10 @@ public final class AresMoves {
     /** The hit reaction's committed window. */
     public static final String HIT_STAGGER = HIT_COMMITTED + ".stagger";
 
-    public static final String BLOCKED_ABILITY = "ability.ares.reaction.blocked";
-    public static final String HIT_ABILITY = "ability.ares.reaction.hit";
+    public static final String BLOCKED_ABILITY = EsGameplayTags.ABILITY_REACTION_BLOCKED.name();
+    public static final String HIT_ABILITY = EsGameplayTags.ABILITY_REACTION_HIT.name();
     /** Every reaction of hers is under this: a blow taken on the block, a blow that got through. */
-    public static final String REACTION_ABILITIES = "ability.ares.reaction";
+    public static final String REACTION_ABILITIES = EsGameplayTags.ABILITY_REACTION.name();
     /** And every ability the boss adds is under this: her entrance, her turn, her break, her death. */
     public static final String BOSS_ABILITIES = "ability.ares.boss";
 
@@ -1274,9 +1283,10 @@ public final class AresMoves {
     public static final String HIT_CLIP = "stiffness";
 
     /**
-     * Every tag above, declared — what the example writes as its tag table, so the editor's tag pickers and the Tags
-     * panel list them with what each one means, as Unreal's project tag list does. A tag used without being declared
-     * still works (it is made the first time it is named), but the pickers and the panel do not list it.
+     * Every tag above that is hers alone, declared — what the example writes as its tag table, so the editor's tag
+     * pickers and the Tags panel list them with what each one means, as Unreal's project tag list does. A tag used
+     * without being declared still works (it is made the first time it is named), but the pickers and the panel do not
+     * list it. The standard ones she uses are the framework's to declare ({@link EsGameplayTags}).
      */
     public static List<GameplayTagTable.Entry> tagTable() {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();
@@ -1295,12 +1305,8 @@ public final class AresMoves {
         row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
         row.accept(PARRY_EVENT, "The block key with a side held: a parry that way; its magnitude is 2 left, 3 right");
         row.accept(ULTIMATE_AT, "The ultimate, at the point its target data ends at: no circle, nobody aiming it");
-        row.accept(BLOCKED_EVENT, "Her block took a blow: the block plays its hit");
-        row.accept(HIT_EVENT, "A blow got through to her: the hit reaction, unless something firm is playing");
         row.accept(GUARD_COST, "What a blocked blow costs her guard: the blow's damage, set on the cost effect");
-        row.accept(HEAL_AMOUNT, "How much a move's heal gives her back, set on the heal effect");
 
-        row.accept(ACTING, "A combo, the ultimate, the dodge, the block or a parry is running, waiting or playing");
         row.accept(FLYING, "A move that leaves the ground is playing; the last to let go of it lands her");
         row.accept(COMMITTED, "Something is in the part nothing may cut into; the ultimate waits for all of it");
         row.accept(ATTACK_COMMITTED, "An attack-key move's committed part: the dodge and the block cut it");
@@ -1318,8 +1324,6 @@ public final class AresMoves {
         row.accept(PARRY_COMMITTED, "A parry's swing, or its start");
         row.accept(PARRY_SWING, "A parry's committed window: the whole swing");
         row.accept(startingTag(PARRY_COMMITTED), "A parry is played and its committed window has not opened yet");
-        row.accept(BLOCKING, "The block is up");
-        row.accept(PARRY, "The opening of the block, or a parry's swing: a blow landing now would be parried");
         row.accept(GUARD_SHAKEN, "Her block took a blow a moment ago: her guard does not recover yet");
         row.accept(BLOCK_HIT_CUE, "A blow her block took, as it looks: the spark where the blade meets it");
         row.accept(GHOST_TRAIL, "Skill B's wake: the ghost trail shows behind her while this is held");
@@ -1328,14 +1332,6 @@ public final class AresMoves {
         row.accept(HIT_STAGGER, "The hit reaction's committed window: the stagger");
         row.accept(startingTag(HIT_COMMITTED), "A hit reaction is played and its committed window has not opened yet");
 
-        row.accept(ATTACK_ABILITY, "The attack key's combo: every attack-key move");
-        row.accept(SKILL_ABILITY, "The skill key's combo: every skill-key move — and under it, the ultimate");
-        row.accept(ULTIMATE_ABILITY, "The ultimate: the skill key held, aimed on the ground");
-        row.accept(DODGE_ABILITY, "The dodge");
-        row.accept(BLOCK_ABILITY, "The block");
-        row.accept(PARRY_ABILITY, "A parry to one side");
-        row.accept(BLOCKED_ABILITY, "The block's reaction to a blow it took");
-        row.accept(HIT_ABILITY, "The hit reaction");
         row.accept(COOLDOWN, "A move is cooling down");
         for (Move move : MOVES) {
             row.accept(move.committedTag(), move.name() + " (" + move.clip() + ") is committed");

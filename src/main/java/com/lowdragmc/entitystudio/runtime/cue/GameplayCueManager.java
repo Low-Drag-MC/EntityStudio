@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
  * ({@code BuildAccelerationMap_Internal}).
  *
  * <p>A tag is answered by the notify for it, or else by the notify for its nearest parent that has one: a cue tagged
- * {@code gameplaycue.hit.fire} with only a {@code gameplaycue.hit} notify plays that. A notify that is not an
+ * {@code cue.hit.fire} with only a {@code cue.hit} notify plays that. A notify that is not an
  * {@linkplain GameplayCueNotify#isOverride() override} lets the next parent's play as well.
  *
  * <p>Notifies come from two places: the library's {@code es_gameplay_cue} assets, read for their tags, and the ones

@@ -238,7 +238,7 @@ public final class ExecutionContext {
     /**
      * A number the ability that applied this effect worked out itself, or Default If Not Found. An unset one is not an
      * error: the built-in damage formula falls back to the attacker's attack power when nothing is set under the tag
-     * {@code damage}, and an incoming vanilla hit arrives under that same tag.
+     * {@code data.damage}, and an incoming vanilla hit arrives under that same tag.
      *
      * @param dataTag           what the caller set it under
      * @param defaultIfNotFound what an unset one reads

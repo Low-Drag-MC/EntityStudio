@@ -44,6 +44,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -63,7 +64,8 @@ import org.joml.Vector2f;
  *
  * <ul>
  *   <li>an attribute set: {@link AttributeSets#define}</li>
- *   <li>two tags: {@link GameplayTags#define}</li>
+ *   <li>no tags: the two it uses are standard ones ({@code ability.attack}, {@code state.burning}), which the framework
+ *       declares — a mod's own would be {@link GameplayTags#define}d here</li>
  *   <li>a damage formula: {@link Executions#define}</li>
  *   <li>three effects, by name: {@link GameplayEffects#define}</li>
  *   <li>an ability: {@link GameplayAbilities#define}, a {@link GameplayAbility} class below</li>
@@ -105,8 +107,10 @@ public final class JavaGasExample {
     public static final String BURN_EFFECT = NS + "burning";
     public static final String FORMULA = NS + "swing_formula";
 
-    public static final String SWUNG_TAG = "state.swung";
-    public static final String BURNING_TAG = "state.burning";
+    /** What the swing is — the standard {@code ability.attack}. */
+    public static final String SWUNG_TAG = EsGameplayTags.ABILITY_ATTACK.name();
+
+    public static final String BURNING_TAG = EsGameplayTags.STATE_BURNING.name();
 
     /** What one swing costs, and what {@code Commit Ability} spends. */
     public static final float COST = 2f;
@@ -148,8 +152,7 @@ public final class JavaGasExample {
      * {@code install}, because the prefab is the example's business and the registrations are the framework's.
      */
     public static void register() {
-        GameplayTags.define(SWUNG_TAG);
-        GameplayTags.define(BURNING_TAG);
+        // its two tags are standard ones, which the framework declares (EsGameplayTags): nothing to define
 
         // a set of the project's own, which Unreal cannot do without a C++ class and a recompile
         AttributeSets.define(AttributeSetDef.of(SET, AttributeDef.of(VIGOUR, 10f, 0f, 10f)));
