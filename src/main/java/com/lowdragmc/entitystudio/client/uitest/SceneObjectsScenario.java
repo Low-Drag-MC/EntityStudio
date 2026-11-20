@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.scene.SceneView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
@@ -933,15 +934,39 @@ public class SceneObjectsScenario implements UIScenario {
                     .waitUntil(
                             "the scene's spawn", ctx -> session(ctx).spawn().equals(Optional.of(ctx.<UUID>get(ANCHOR))))
                     .step("the scene's settings forward", ctx -> ESEditor.bringForward(session(ctx).view))
-                    .waitUntil("its settings naming it", ctx -> ((Label) element(ctx, "#es_scene_view_spawn"))
-                            .getText()
-                            .getString()
-                            .contains("start"))
+                    .waitUntil(
+                            "its settings naming it",
+                            ctx -> spawnSelector(ctx).getValue() != null
+                                    && spawnSelector(ctx)
+                                            .getValue()
+                                            .name()
+                                            .getString()
+                                            .contains("start"))
                     .waitUntil(
                             "a step of the History",
                             ctx -> historySays(ctx, Component.translatable("es.scene.history.spawn")))
                     .settleMs(200)
                     .screenshot("09_anchor")
+                    // set from the settings too (doc 65 §10.24): None, then the anchor picked among the scene's
+                    .step("None, from the settings' list", ctx -> spawnSelector(ctx)
+                            .setValue(spawnSelector(ctx).getCandidates().getFirst(), true))
+                    .waitUntil(
+                            "the scene has no spawn",
+                            ctx -> session(ctx).spawn().isEmpty())
+                    .waitUntil(
+                            "and the anchor's Inspector says so",
+                            ctx -> !((BooleanConfigurator) element(ctx, "#es_runtime_entity_scene_spawn")).getValue())
+                    .step("the anchor picked from the list", ctx -> spawnSelector(ctx)
+                            .setValue(
+                                    spawnSelector(ctx).getCandidates().stream()
+                                            .filter(choice -> choice.id().equals(Optional.of(ctx.<UUID>get(ANCHOR))))
+                                            .findFirst()
+                                            .orElseThrow(),
+                                    true))
+                    .waitUntil(
+                            "the scene's spawn again",
+                            ctx -> session(ctx).spawn().equals(Optional.of(ctx.<UUID>get(ANCHOR))))
+                    .screenshot("09a_spawn_list")
                     .step(
                             "arm a drag of the hero's file, as the asset browser carries it",
                             ctx -> EsUiTest.armFileDrag(ctx, PrefabLoader.fileFor(ctx.get(HERO)), "hero"));
@@ -1537,6 +1562,11 @@ public class SceneObjectsScenario implements UIScenario {
         Pig pig = pig();
         UUID id = ctx.get(PIG);
         return pig != null && pig.getUUID().equals(id);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Selector<SceneView.SpawnChoice> spawnSelector(TestContext ctx) {
+        return (Selector<SceneView.SpawnChoice>) element(ctx, "#es_scene_view_spawn");
     }
 
     @SuppressWarnings("unchecked")

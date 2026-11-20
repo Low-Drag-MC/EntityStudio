@@ -16,13 +16,17 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -217,31 +221,46 @@ public final class SceneView extends View {
         return group;
     }
 
+    /** One of the spawn row's choices: an anchor of the scene by its object id, or none. */
+    public record SpawnChoice(Optional<UUID> id, Component name) {}
+
     /**
-     * A player simulating the scene (doc 65 §10.20, §10.22): where they start — an anchor, set from its Inspector, or
-     * where they stand — and the prefab they play as. Each cleared here.
+     * A player simulating the scene (doc 65 §10.20, §10.22, §10.24): the anchor they start at — picked here among the
+     * scene's, or from an anchor's Inspector — and the prefab they play as. Each cleared here.
      */
     private ConfiguratorGroup playerRows() {
         var group = new ConfiguratorGroup("es.scene.player").setCollapse(false);
         group.setTips("es.scene.player.tips");
         var row = new Configurator("es.scene.spawn");
         row.setTips("es.scene.spawn.tips");
-        row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
-        var text = new Label();
-        text.setId(ID + "_spawn");
-        text.textStyle(
-                style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).adaptiveWidth(false));
-        text.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
-        Button clear = button("es.scene.spawn.clear", "spawn_clear", () -> session.setSpawn(Optional.empty()));
-        clear.layout(l -> l.flexShrink(0));
-        text.addEventListener(UIEvents.TICK, e -> {
-            Component now = spawnText();
-            if (!now.getString().equals(text.getText().getString())) {
-                text.setText(now);
+        Selector<SpawnChoice> spawn = new Selector<SpawnChoice>()
+                .setCandidates(spawnChoices())
+                .setOnValueChanged(picked -> {
+                    if (picked != null) {
+                        session.setSpawn(picked.id());
+                    }
+                })
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
+                        .setText(candidate == null ? Component.literal("---") : candidate.name()));
+        spawn.setId(ID + "_spawn");
+        spawn.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
+        spawn.setValue(currentSpawn(spawn.getCandidates()), false);
+        // anchors come, go and are renamed, and the spawn is set from an anchor's Inspector too: the list and the
+        // choice
+        // kept to what they are now
+        row.addEventListener(UIEvents.TICK, e -> {
+            List<SpawnChoice> now = spawnChoices();
+            if (!now.equals(spawn.getCandidates())) {
+                spawn.setCandidates(now);
             }
-            clear.setActive(session.spawn().isPresent());
+            SpawnChoice current = currentSpawn(now);
+            if (!current.equals(spawn.getValue())) {
+                spawn.setValue(current, false);
+            }
         });
-        row.inlineContainer.addChildren(text, clear);
+        row.inlineContainer.addChild(spawn);
 
         var prefab = PrefabRefRow.row(
                 "es.scene.player.prefab",
@@ -263,22 +282,48 @@ public final class SceneView extends View {
         return group;
     }
 
-    private Component spawnText() {
-        UUID id = session.spawn().orElse(null);
-        if (id == null) {
-            return Component.translatable("es.scene.spawn.none");
-        }
+    private static final SpawnChoice NO_SPAWN =
+            new SpawnChoice(Optional.empty(), Component.translatable("es.scene.spawn.none"));
+
+    /**
+     * None, then the scene's anchors the editor's level has, by name — one without by where it stands — and the one set
+     * when it is not among them: out of the level's reach, or taken out.
+     */
+    private List<SpawnChoice> spawnChoices() {
+        List<SpawnChoice> anchors = new ArrayList<>();
         var level = Minecraft.getInstance().level;
         if (level != null) {
             for (Entity entity : level.entitiesForRendering()) {
-                if (entity instanceof SceneAnchor anchor && anchor.getUUID().equals(id)) {
-                    return anchor.hasCustomName()
-                            ? Component.translatable("es.scene.spawn.at", anchor.getCustomName())
-                            : Component.translatable("es.scene.spawn.at", anchor.getName());
+                if (entity instanceof SceneAnchor anchor && !anchor.isRemoved()) {
+                    BlockPos at = anchor.blockPosition();
+                    anchors.add(new SpawnChoice(
+                            Optional.of(anchor.getUUID()),
+                            anchor.hasCustomName()
+                                    ? Component.translatable("es.scene.spawn.at", anchor.getCustomName())
+                                    : Component.translatable(
+                                            "es.scene.spawn.at_unnamed", at.getX(), at.getY(), at.getZ())));
                 }
             }
         }
-        return Component.translatable("es.scene.spawn.gone");
+        // the level's order is not the same twice: by name, then id
+        anchors.sort(Comparator.comparing((SpawnChoice choice) -> choice.name().getString())
+                .thenComparing(choice -> choice.id().orElseThrow()));
+        List<SpawnChoice> choices = new ArrayList<>();
+        choices.add(NO_SPAWN);
+        choices.addAll(anchors);
+        session.spawn()
+                .filter(id -> anchors.stream().noneMatch(choice -> choice.id().equals(Optional.of(id))))
+                .ifPresent(id ->
+                        choices.add(new SpawnChoice(Optional.of(id), Component.translatable("es.scene.spawn.away"))));
+        return choices;
+    }
+
+    private SpawnChoice currentSpawn(List<SpawnChoice> choices) {
+        Optional<UUID> set = session.spawn();
+        return choices.stream()
+                .filter(choice -> choice.id().equals(set))
+                .findFirst()
+                .orElse(NO_SPAWN);
     }
 
     /** What an export is called at first: the scene's name, or one for a scene never saved. */

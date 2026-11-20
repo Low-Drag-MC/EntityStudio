@@ -349,8 +349,8 @@ public class ESEditor extends Editor {
 
     /**
      * The Game view and the Runtime pane brought forward in their panes — a scene's settings instead of the Runtime
-     * pane, its edit level being what the Game view shows; or the open document's views and the Inspector back (doc 63
-     * §11).
+     * pane, its edit level being what the Game view shows; or, the simulation over, the open document's Hierarchy and the
+     * Inspector back, the Game view left in front as Unreal leaves its viewport (doc 63 §11, doc 65 §10.24).
      */
     public void showGameView(boolean game) {
         if (game) {
@@ -361,7 +361,7 @@ public class ESEditor extends Editor {
         }
         PrefabSession session = prefabSession();
         if (session != null) {
-            session.bringForward();
+            bringForward(session.hierarchyView);
         }
         bringForward(inspectorView);
         letGoOfRunning();

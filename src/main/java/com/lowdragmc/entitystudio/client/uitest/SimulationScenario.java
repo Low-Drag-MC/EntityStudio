@@ -584,8 +584,11 @@ public class SimulationScenario implements UIScenario {
                 .check("in the game mode they had", ctx -> ctx.mc().gameMode.getPlayerMode() == ctx.get(HOME_MODE))
                 .check("seen as they had it", ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
                 .waitUntil(
-                        "and the same editor is back on the Scene, the document in it",
-                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onSceneView(ctx) && mode(ctx) != null);
+                        "and the same editor is back, still on the Game view, the document's Hierarchy beside it",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited")
+                                && onGameView(ctx)
+                                && hierarchyInFront(ctx)
+                                && mode(ctx) != null);
 
         // ---- 2. placed, the choice remembered
         s.step("choose Place (Living)", ctx -> mode(ctx).setValue(SimulationMode.PLACE_LIVING, true))
@@ -605,6 +608,9 @@ public class SimulationScenario implements UIScenario {
                     EsUiTest.editor(ctx).saveDocument();
                 })
                 .check("saved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty())
+                .step(
+                        "the Scene in front, as its tab does",
+                        ctx -> ESEditor.bringForward(EsUiTest.prefab(ctx).sceneView))
                 .step("select the document's root, as a click on its Hierarchy row does", ctx -> EsUiTest.prefab(ctx)
                         .hierarchyView
                         .select(EsUiTest.editor(ctx).prefabRoot()))
@@ -2039,8 +2045,8 @@ public class SimulationScenario implements UIScenario {
         EsUiTest.esCommand(s, "sim stop");
         backHome(s, "stopped by the command");
         s.waitUntil(
-                        "the same editor there, on the Scene, the input given back",
-                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onSceneView(ctx) && !GameViewInput.captured())
+                        "the same editor there, still on the Game view, the input given back",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx) && !GameViewInput.captured())
                 .check(
                         "seen as they had it again",
                         ctx -> ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_FRONT)
@@ -2147,8 +2153,8 @@ public class SimulationScenario implements UIScenario {
                 .key(GLFW.GLFW_KEY_P, GLFW.GLFW_MOD_ALT);
         backHome(s, "stopped with the play key while playing in the view");
         s.waitUntil(
-                        "the same editor is back once more, on the Scene, the input given back",
-                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onSceneView(ctx) && !GameViewInput.captured())
+                        "the same editor is back once more, still on the Game view, the input given back",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx) && !GameViewInput.captured())
                 .step("the window's focus as it was again", ctx -> ctx.mc().setWindowActive(ctx.get(WINDOW_ACTIVE)))
                 .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
                 .timeoutMs(20_000)
@@ -2180,8 +2186,8 @@ public class SimulationScenario implements UIScenario {
         s.step("stop, from the Game view, still in Edit Mode", ctx -> press(ctx, "#es_game_play"));
         backHome(s, "stopped from the Game view");
         s.waitUntil(
-                        "the same editor back on the Scene",
-                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onSceneView(ctx))
+                        "the same editor back, still on the Game view",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
                 .check(
                         "Edit Mode's camera gone with the stop: the player looked through, seen as before",
                         ctx -> !FreeCamera.active()
@@ -2196,7 +2202,7 @@ public class SimulationScenario implements UIScenario {
 
         // ---- 4. an editor taken down with a live tab open lets go of it: a state tree's holds the server's recording
         // for it, breakpoints and all. Last: the editor is gone after it
-        s.step("press Play once more", ctx -> press(ctx, "#es_simulation_play"));
+        s.step("press Play once more, on the Game view the stop left in front", ctx -> press(ctx, "#es_game_play"));
         s.timeoutMs(30_000)
                 .waitUntil("in a sandbox again, the body in it", ctx -> inSandbox(ctx) && controls(ctx) != null)
                 .timeoutMs(30_000)
@@ -2796,6 +2802,12 @@ public class SimulationScenario implements UIScenario {
 
     private static boolean inFront(View view) {
         return view.getViewContainer() != null && view.getViewContainer().isViewSelected(view);
+    }
+
+    private static boolean hierarchyInFront(TestContext ctx) {
+        ESEditor editor = ESEditor.current();
+        PrefabSession session = editor == null ? null : editor.prefabSession();
+        return session != null && inFront(session.hierarchyView);
     }
 
     private static DebugHierarchyNode bodyRow(TestContext ctx) {
