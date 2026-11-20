@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -130,6 +133,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     /** Which of the script's variables replicate, and their slots of this component's state. */
     private final ReplicatedScriptVariables replicated = new ReplicatedScriptVariables();
+
+    /** Java's listeners on replicated variables, by name ({@link #onRepNotify}). */
+    private final Map<String, MulticastDelegate<Object>> repListeners = new HashMap<>();
 
     /**
      * Every event entry of the graph, subscribed, whatever class declared the event ({@code ESEvent}). Nothing about
@@ -299,6 +305,49 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
+     * What the running script holds in {@code name}, whatever the variable's scope — Java's read, as Unreal's C++ reaches
+     * a Blueprint's variables by reflection whether or not they are public; {@link #readVariable} is the scripts' own,
+     * held to exposed ones. On a client a replicated variable reads what the server sent. Null before the script
+     * resolves, and for a name it does not declare, which is said once.
+     */
+    @Nullable
+    public Object variable(String name) {
+        EsScriptRunner active = runner();
+        if (active == null) {
+            return null;
+        }
+        VariableDeclarationModelBase declaration = declaredVariable(active, name);
+        if (declaration == null) {
+            ESRpc.warnOnce(
+                    "script-variable-java-read:" + script.ref() + ":" + name,
+                    "script {} declares no variable '{}' — it reads as nothing",
+                    script.ref(),
+                    name);
+            return null;
+        }
+        return active.hasVariable(name) ? active.variable(name) : declaredDefault(declaration);
+    }
+
+    /**
+     * Hears a replicated variable whenever the script's {@code On Rep Notify} for it would run, with the value it then
+     * holds: a {@code Set} on this copy, and on a client a value from the server other than the one held, the tick after
+     * it arrived. Kept across the script resolving again; closing what this returns lets go.
+     */
+    public Subscription onRepNotify(String name, Consumer<Object> listener) {
+        EsScriptRunner active = runner;
+        if (active != null && !replicated.replicates(name)) {
+            ESRpc.warnOnce(
+                    "rep-listener-unreplicated:" + script.ref() + ":" + name,
+                    "script {}: '{}' does not replicate — a listener on it is never told",
+                    script.ref(),
+                    name);
+        }
+        return repListeners
+                .computeIfAbsent(name, k -> new MulticastDelegate<>())
+                .add(listener);
+    }
+
+    /**
      * Writes an exposed variable of the running script: what {@code Set Script Variable} does, from this script or
      * another object's. For the game, not the asset: unlike {@link #setVariable} it is not saved with the component.
      * Takes whatever the kind takes: an object or a reference for an ESObject variable, a component for an ESComponent
@@ -439,6 +488,17 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private static VariableDeclarationModelBase exposedVariable(EsScriptRunner runner, String name) {
         for (VariableDeclarationModelBase declaration : exposedVariables(runner)) {
             if (name.equals(declaration.getName())) {
+                return declaration;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static VariableDeclarationModelBase declaredVariable(EsScriptRunner runner, String name) {
+        for (VariableDeclarationModelBase declaration :
+                runner.graph().graphModel.getGraphVariableModels()) {
+            if (declaration != null && name.equals(declaration.getName())) {
                 return declaration;
             }
         }
@@ -1033,10 +1093,17 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     private void runRepNotify(String name) {
-        List<NodeModel> entries = repNotifies.get(name);
         EsScriptRunner active = runner;
-        if (entries != null && active != null && isActive() && runsHere()) {
+        if (active == null || !isActive() || !runsHere()) {
+            return;
+        }
+        List<NodeModel> entries = repNotifies.get(name);
+        if (entries != null) {
             active.executeNow(context(0f, null), entries);
+        }
+        MulticastDelegate<Object> listeners = repListeners.get(name);
+        if (listeners != null && !listeners.isEmpty() && replicated.replicates(name)) {
+            listeners.broadcast(variable(name));
         }
     }
 

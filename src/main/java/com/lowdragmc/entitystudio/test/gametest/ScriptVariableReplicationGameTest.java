@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -39,8 +40,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarat
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -682,6 +685,57 @@ public final class ScriptVariableReplicationGameTest {
         assertTrue(helper, "the copy kept its own", copy.runner().variable("Target") == copyElbow);
         assertEq(helper, "and was not told", 1f, number(copy, "TargetNotified"), EPS);
         helper.succeed();
+    }
+
+    /**
+     * <b>Java reads a replicated variable whatever its scope, and hears it when the script's On Rep Notify would</b>:
+     * Health is not exposed, so no script reaches it, but Java does. A listener hears a Set where it ran, and a copy's
+     * the server's value on the tick after it arrived, once; closed, nothing more; it outlives the script resolving
+     * again. One on a variable that does not replicate is never told.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void javaReadsAndHearsAReplicatedVariable(GameTestHelper helper) {
+        Pair pair = pair(helper, SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        List<Object> serverHeard = new ArrayList<>();
+        List<Object> copyHeard = new ArrayList<>();
+        List<Object> localHeard = new ArrayList<>();
+        server.onRepNotify("Health", serverHeard::add);
+        Subscription listening = copy.onRepNotify("Health", copyHeard::add);
+        server.onRepNotify("Local", localHeard::add);
+
+        server.callCustomScriptEvent("heal", Map.of());
+        assertEq(helper, "the server's listener heard the Set", "[42.0]", serverHeard.toString());
+        receive(server, copy, changed(server, server.stateSchema().allMask()));
+        assertEq(helper, "Java reads what arrived", 42f, asFloat(copy.variable("Health")), EPS);
+        assertTrue(helper, "where a script's read is held to exposed ones", copy.readVariable("Health") == null);
+        assertTrue(helper, "the copy's listener waits for its tick", copyHeard.isEmpty());
+        copy.updateTick(0.05f);
+        assertEq(helper, "and hears it then", "[42.0]", copyHeard.toString());
+        send(server, copy, server.stateSchema().netMask());
+        assertEq(helper, "once", 1, copyHeard.size());
+
+        listening.close();
+        server.callCustomScriptEvent("wound", Map.of());
+        send(server, copy, changed(server, server.stateSchema().allMask()));
+        assertEq(helper, "the copy took the next value", 7f, asFloat(copy.variable("Health")), EPS);
+        assertEq(helper, "and the closed listener heard nothing of it", 1, copyHeard.size());
+
+        pair.library().scripts.put(SCRIPT, script(Variant.BASE));
+        assertTrue(helper, "the server resolved the saved-over script", server.runner() != null);
+        server.callCustomScriptEvent("heal", Map.of());
+        assertEq(helper, "and its listener still hears", "[42.0, 7.0, 42.0]", serverHeard.toString());
+
+        server.callCustomScriptEvent("local", Map.of());
+        assertTrue(helper, "a variable that does not replicate is never heard", localHeard.isEmpty());
+        assertTrue(helper, "a name the script does not declare reads as nothing", copy.variable("Nope") == null);
+        helper.succeed();
+    }
+
+    private static float asFloat(@Nullable Object value) {
+        return value instanceof Number number ? number.floatValue() : Float.NaN;
     }
 
     private static int indexOf(byte[] in, byte[] part) {

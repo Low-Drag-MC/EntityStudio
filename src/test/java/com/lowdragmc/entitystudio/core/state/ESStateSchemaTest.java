@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -352,6 +354,145 @@ class ESStateSchemaTest {
                 IllegalStateException.class,
                 () -> builder.bool("one too many", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v));
         assertTrue(thrown.getMessage().contains("split the component"));
+    }
+
+    // ---- onRep ----
+
+    /**
+     * Only fields with an onRep are reported, and only when the read left them holding something else: a value the copy
+     * already held, or a quantised one moving under its quantum, is not a change. The rest are read all the same.
+     */
+    @Test
+    void readChangedReportsTheOnRepFieldsWhoseValueMoved() {
+        ESStateSchema<Subject> schema = ESStateSchema.<Subject>builder()
+                .varInt("count", ESStateField.NET, s -> s.count, (s, v) -> s.count = v)
+                .onRep(s -> {})
+                .f32q("rough", ESStateField.NET, 100f, s -> s.rough, (s, v) -> s.rough = v)
+                .onRep(s -> {})
+                .bool("flag", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v)
+                .build();
+        assertEquals(0b011L, schema.onRepMask());
+
+        Subject sent = new Subject();
+        sent.count = 4;
+        sent.flag = true;
+        Subject copy = new Subject();
+        assertEquals(0b001L, readChanged(schema, sent, copy));
+        assertEquals(4, copy.count);
+        assertTrue(copy.flag, "no onRep, still read");
+
+        assertEquals(0L, readChanged(schema, sent, copy), "the same message again");
+
+        copy.count = 9;
+        sent.count = 9;
+        assertEquals(0L, readChanged(schema, sent, copy), "the copy had set it itself");
+
+        copy.rough = 0.5f;
+        sent.rough = 0.5001f;
+        assertEquals(0L, readChanged(schema, sent, copy), "under the quantum");
+        sent.rough = 0.52f;
+        assertEquals(0b010L, readChanged(schema, sent, copy));
+    }
+
+    private static class Base {}
+
+    private static final class Derived extends Base {
+        String label = "";
+    }
+
+    @Test
+    void anOnRepThroughAViewRunsOnTheSubclass() {
+        List<String> told = new ArrayList<>();
+        ESStateSchema.Builder<Base> builder = ESStateSchema.builder();
+        builder.as(Derived.class)
+                .utf("label", ESStateField.NET, d -> d.label, (d, v) -> d.label = v)
+                .onRep(d -> told.add(d.label));
+        ESStateSchema<Base> schema = builder.build();
+        assertEquals(1L, schema.onRepMask());
+
+        Derived copy = new Derived();
+        copy.label = "boss";
+        schema.runOnRep(copy, 0);
+        assertEquals(List.of("boss"), told);
+    }
+
+    /** Two folds deep, as a mover's blocks are: the onRep is the block's, run on the block. */
+    @Test
+    void anOnRepFoldedInRunsOnTheSubObject() {
+        List<Integer> told = new ArrayList<>();
+        ESStateSchema<Inner> inner = ESStateSchema.<Inner>builder()
+                .varInt("charge", ESStateField.NET, i -> i.charge, (i, v) -> i.charge = v)
+                .onRep(i -> told.add(i.charge))
+                .bool("secret", 0, i -> i.secret, (i, v) -> i.secret = v)
+                .build();
+        ESStateSchema<Middle> middle = ESStateSchema.<Middle>builder()
+                .embed("inner", inner, ESStateField.NET, Middle::live, m -> m.inner == null ? DEFAULTS : m.inner)
+                .build();
+        ESStateSchema<Top> top = ESStateSchema.<Top>builder()
+                .embed("middle", middle, ESStateField.NET, t -> t.middle, t -> t.middle)
+                .build();
+        assertEquals(1L, top.onRepMask());
+
+        Top sent = new Top();
+        sent.live().charge = 5;
+        Top copy = new Top();
+        assertEquals(1L, readChanged(top, sent, copy));
+        top.runOnRep(copy, 0);
+        assertEquals(List.of(5), told);
+    }
+
+    /** Publishes one sub-object and reads into another, as a mover drawing the server's frames does. */
+    private static final class Buffered {
+        final Inner state = new Inner();
+        final Inner received = new Inner();
+    }
+
+    @Test
+    void anOnRepComparesWhereTheReadPutsTheValue() {
+        List<Integer> told = new ArrayList<>();
+        ESStateSchema<Inner> inner = ESStateSchema.<Inner>builder()
+                .varInt("charge", ESStateField.NET, i -> i.charge, (i, v) -> i.charge = v)
+                .onRep(i -> told.add(i.charge))
+                .build();
+        ESStateSchema<Buffered> schema = ESStateSchema.<Buffered>builder()
+                .embed("", inner, ESStateField.NET, b -> b.received, b -> b.state)
+                .build();
+        Buffered sent = new Buffered();
+        sent.state.charge = 5;
+        Buffered copy = new Buffered();
+        assertEquals(1L, readChanged(schema, sent, copy));
+        assertEquals(5, copy.received.charge);
+        assertEquals(0, copy.state.charge, "the read went into the buffer");
+        schema.runOnRep(copy, 0);
+        assertEquals(List.of(5), told, "and so is what the onRep is handed");
+        assertEquals(0L, readChanged(schema, sent, copy), "the same again");
+    }
+
+    @Test
+    void anOnRepBelongsToAFieldDeclaredRightThere() {
+        assertThrows(IllegalStateException.class, () -> ESStateSchema.<Subject>builder()
+                .onRep(s -> {}));
+        assertThrows(IllegalStateException.class, () -> ESStateSchema.<Subject>builder()
+                .bool("flag", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v)
+                .onRep(s -> {})
+                .onRep(s -> {}));
+        assertThrows(IllegalStateException.class, () -> ESStateSchema.<Outer>builder()
+                .embed("inner", innerSchema(), ESStateField.NET, Outer::live, o -> o.inner == null ? DEFAULTS : o.inner)
+                .onRep(o -> {}));
+        ESStateSchema.Builder<Base> builder = ESStateSchema.builder();
+        builder.as(Derived.class).utf("label", ESStateField.NET, d -> d.label, (d, v) -> d.label = v);
+        assertThrows(IllegalStateException.class, () -> builder.onRep(b -> {}), "only the view knows it as a Derived");
+    }
+
+    private static <T> long readChanged(ESStateSchema<T> schema, T from, T into) {
+        ESStateBytes wire = new ESStateBytes();
+        schema.write(from, schema.allMask(), wire);
+        return schema.readChanged(
+                into,
+                schema.allMask(),
+                ESStateBytes.reading(wire.toByteArray()),
+                new ESStateBytes(),
+                new ESStateBytes());
     }
 
     private static int indexOf(ESStateSchema<?> schema, String name) {

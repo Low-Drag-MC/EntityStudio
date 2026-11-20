@@ -818,6 +818,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * <p>Call {@code super} first: field order is the wire format and parents come first, so a subclass appending never
      * renumbers the base. Per class, not per instance: called once per class and cached, so it must not read instance
      * state.
+     *
+     * <p>A client that has to act when one value changes gives it an {@linkplain ESStateSchema.Builder#onRep onRep};
+     * {@link #onStateReceived} is told of every message, whatever it changed.
      */
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {}
 

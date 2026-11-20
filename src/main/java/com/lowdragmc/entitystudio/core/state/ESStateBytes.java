@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.state;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * A growable byte buffer that is both {@link ESStateOut} and {@link ESStateIn}.
@@ -128,6 +129,11 @@ public final class ESStateBytes implements ESStateOut, ESStateIn {
             }
         }
         return true;
+    }
+
+    /** Whether the two have had the same bytes written. */
+    public boolean sameBytes(ESStateBytes other) {
+        return Arrays.equals(data, 0, writer, other.data, 0, other.writer);
     }
 
     /** Appends {@code length} bytes of {@code source} starting at {@code offset}. */

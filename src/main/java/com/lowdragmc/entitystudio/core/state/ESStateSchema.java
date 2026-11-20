@@ -84,6 +84,7 @@ public final class ESStateSchema<T> {
     private final long ownerMask;
     private final long saveMask;
     private final long allMask;
+    private final long onRepMask;
     private final short[] prefixDigest;
 
     private ESStateSchema(List<ESStateField<T>> fields) {
@@ -98,6 +99,7 @@ public final class ESStateSchema<T> {
         long owner = 0L;
         long save = 0L;
         long all = 0L;
+        long onRep = 0L;
         int rolling = 17;
         for (int i = 0; i < count; i++) {
             ESStateField<T> field = fields.get(i);
@@ -115,6 +117,9 @@ public final class ESStateSchema<T> {
             if ((field.flags() & ESStateField.SAVE) != 0) {
                 save |= bit;
             }
+            if (field.hasOnRep()) {
+                onRep |= bit;
+            }
             rolling = rolling * 31 + field.name().hashCode();
             rolling = rolling * 31 + field.tag();
             prefixDigest[i + 1] = (short) (rolling ^ (rolling >>> 16));
@@ -125,6 +130,7 @@ public final class ESStateSchema<T> {
         this.ownerMask = owner;
         this.saveMask = save;
         this.allMask = all;
+        this.onRepMask = onRep;
     }
 
     public static <T> Builder<T> builder() {
@@ -157,6 +163,11 @@ public final class ESStateSchema<T> {
     /** Every field, whatever it was declared for — what a rollback correction carries. */
     public long allMask() {
         return allMask;
+    }
+
+    /** Fields declared with an {@linkplain Builder#onRep onRep}. */
+    public long onRepMask() {
+        return onRepMask;
     }
 
     public ESStateShadow newShadow() {
@@ -199,6 +210,41 @@ public final class ESStateSchema<T> {
             remaining &= remaining - 1;
             fields.get(index).read(target, in);
         }
+    }
+
+    /**
+     * {@link #read}, answering which of the fields with an {@linkplain Builder#onRep onRep} now hold something other
+     * than what they held where the read put it. Compared as encoded, as {@link #capture} compares, so a quantised field
+     * moving under its quantum has not changed. Fields without one cost what {@link #read} costs.
+     *
+     * @param before scratch, as is {@code after}
+     */
+    public long readChanged(T target, long mask, ESStateIn in, ESStateBytes before, ESStateBytes after) {
+        long changed = 0L;
+        long remaining = mask & allMask;
+        while (remaining != 0L) {
+            int index = Long.numberOfTrailingZeros(remaining);
+            remaining &= remaining - 1;
+            ESStateField<T> field = fields.get(index);
+            if ((onRepMask & (1L << index)) == 0L) {
+                field.read(target, in);
+                continue;
+            }
+            before.clear();
+            field.writeLive(target, before);
+            field.read(target, in);
+            after.clear();
+            field.writeLive(target, after);
+            if (!after.sameBytes(before)) {
+                changed |= 1L << index;
+            }
+        }
+        return changed;
+    }
+
+    /** Runs the {@linkplain Builder#onRep onRep} of the field at {@code index}. */
+    public void runOnRep(T target, int index) {
+        fields.get(index).runOnRep(target);
     }
 
     /**
@@ -292,8 +338,11 @@ public final class ESStateSchema<T> {
         private final List<ESStateField<T>> fields = new ArrayList<>();
         /** Set on a {@link #as} view: fields go to the parent instead of to this list. */
         private Consumer<ESStateField<T>> sink;
+        /** What {@link #onRep} attaches to. */
+        private ESStateField<T> last;
 
         private Builder<T> add(ESStateField<T> field) {
+            last = field;
             if (sink != null) {
                 sink.accept(field);
                 return this;
@@ -393,6 +442,30 @@ public final class ESStateSchema<T> {
                 String name = prefix.isEmpty() ? inner.name() : prefix + "." + inner.name();
                 add(inner.projectedFrom(name, inner.flags() & flags, live, peek));
             }
+            return this;
+        }
+
+        /**
+         * Runs {@code onRep} on a client once a message has changed the field declared just before — Unreal's
+         * {@code ReplicatedUsing}, with its default {@code REPNOTIFY_OnChanged}:
+         *
+         * <pre>{@code
+         * builder.as(ManaComponent.class)
+         *        .f32("mana", NET, c -> c.mana, (c, v) -> c.mana = v)
+         *        .onRep(ManaComponent::onManaReplicated);
+         * }</pre>
+         *
+         * <p>Changed against what this copy held, compared as sent: a value the client had already set itself does not
+         * call it, and a joining client's first message calls it for every value that differs from the copy's own. So
+         * the field's writer also runs on the client. Called once everything that came with it is read, so it sees the
+         * same moment of the entity's other components and of its owner-only fields, which travel separately. Not on
+         * the server, nor for a loaded save, as in Unreal.
+         */
+        public Builder<T> onRep(Consumer<T> onRep) {
+            if (last == null) {
+                throw new IllegalStateException("onRep belongs to a field: declare one first");
+            }
+            last.onRep(onRep);
             return this;
         }
 

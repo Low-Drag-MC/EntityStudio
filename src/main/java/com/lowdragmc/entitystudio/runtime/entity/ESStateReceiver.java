@@ -39,6 +39,8 @@ public final class ESStateReceiver {
         long frame = in.varLong();
         ESLevelRuntime.of(level).timeline().heard(frame);
         int count = in.varInt();
+        // run once the bundle is all read: an entity's owner-only fields are a second part of it
+        ESStateWire.OnReps owed = new ESStateWire.OnReps();
         for (int n = 0; n < count; n++) {
             int entityId = in.varInt();
             int start = in.readerIndex(); // the shape hash, then the body
@@ -52,12 +54,13 @@ public final class ESStateReceiver {
                 continue;
             }
             ESEntityRuntime handle = ESLevelRuntime.forIncomingState(entity);
-            if (handle.hasPendingMessages() || !applyOne(handle, in, start, end, frame)) {
+            if (handle.hasPendingMessages() || !applyOne(handle, in, start, end, frame, owed)) {
                 // something older is still waiting (a delta means something only after the ones before it), or this
                 // side does not describe the same tree yet
                 handle.receive(frame, Arrays.copyOfRange(message, start, end));
             }
         }
+        owed.run();
     }
 
     /**
@@ -89,13 +92,15 @@ public final class ESStateReceiver {
     public static boolean drain(ESEntityRuntime handle) {
         ESEntityRuntime.Held held;
         boolean stuck = false;
+        ESStateWire.OnReps owed = new ESStateWire.OnReps();
         while ((held = handle.pollMessage()) != null) {
             byte[] message = held.message();
             ESStateBytes in = ESStateBytes.reading(message);
-            if (!applyOne(handle, in, 0, message.length, held.frame())) {
+            if (!applyOne(handle, in, 0, message.length, held.frame(), owed)) {
                 stuck = true;
             }
         }
+        owed.run();
         return stuck;
     }
 
@@ -105,14 +110,15 @@ public final class ESStateReceiver {
      * @param frame the server frame it is true at
      * @return false when it was not applied at all — either the shape disagrees or a slot is missing
      */
-    private static boolean applyOne(ESEntityRuntime handle, ESStateBytes in, int start, int end, long frame) {
+    private static boolean applyOne(
+            ESEntityRuntime handle, ESStateBytes in, int start, int end, long frame, ESStateWire.OnReps owed) {
         in.readerIndex(start);
         short shape = (short) in.i16();
         if (shape != handle.shapeHash() || handle.replicating().isEmpty()) {
             in.readerIndex(end);
             return false;
         }
-        boolean complete = ESStateWire.apply(handle.replicating(), in, frame);
+        boolean complete = ESStateWire.apply(handle.replicating(), in, frame, owed);
         in.readerIndex(end);
         return complete;
     }

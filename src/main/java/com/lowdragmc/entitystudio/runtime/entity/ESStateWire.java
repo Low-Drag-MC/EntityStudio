@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One entity's component state, as bytes: only the parts that moved.
@@ -54,6 +57,11 @@ public final class ESStateWire {
      * back into {@link #write}; a custom field that needed to would have to bring its own buffer.
      */
     private static final ThreadLocal<ESStateBytes> BODY = ThreadLocal.withInitial(() -> new ESStateBytes(32));
+
+    /** A field with an onRep, encoded before and after it is read ({@link ESStateSchema#readChanged}). */
+    private static final ThreadLocal<ESStateBytes> BEFORE = ThreadLocal.withInitial(() -> new ESStateBytes(32));
+
+    private static final ThreadLocal<ESStateBytes> AFTER = ThreadLocal.withInitial(() -> new ESStateBytes(32));
 
     private ESStateWire() {}
 
@@ -110,11 +118,20 @@ public final class ESStateWire {
         return apply(slots, in, ProxyTimeline.NONE);
     }
 
-    /**
-     * The same, for a message the server says is true at {@code frame}; each component that took its slot is told
-     * ({@link ESComponent#stateReceived}).
-     */
+    /** The same, for a message the server says is true at {@code frame}, its onReps run once it is all read. */
     public static boolean apply(List<ESComponent> slots, ESStateBytes in, long frame) {
+        OnReps owed = new OnReps();
+        boolean complete = apply(slots, in, frame, owed);
+        owed.run();
+        return complete;
+    }
+
+    /**
+     * The same, the onReps of the fields it changed ({@link ESStateSchema.Builder#onRep}) added to {@code owed} for the
+     * caller to run once everything that came with this message is read too. Each component that took its slot is told
+     * at once ({@link ESComponent#stateReceived}).
+     */
+    public static boolean apply(List<ESComponent> slots, ESStateBytes in, long frame, OnReps owed) {
         int header = in.varInt();
         boolean full = (header & 1) != 0;
         int count = header >>> 1;
@@ -128,7 +145,17 @@ public final class ESStateWire {
                 complete = false;
             } else {
                 int limit = in.pushLimit(length);
-                if (readSlot(component, full, in, slotIndex)) {
+                ESStateSchema<ESComponent> schema = taken(component, full, in, slotIndex);
+                if (schema != null) {
+                    long mask = in.varLong();
+                    if (schema.onRepMask() == 0L) {
+                        schema.read(component, mask, in);
+                    } else {
+                        long changed = schema.readChanged(component, mask, in, BEFORE.get(), AFTER.get());
+                        if (changed != 0L) {
+                            owed.owe(component, schema, changed);
+                        }
+                    }
                     component.stateReceived(frame);
                 }
                 in.popLimit(limit);
@@ -138,6 +165,59 @@ public final class ESStateWire {
             in.readerIndex(end);
         }
         return complete;
+    }
+
+    /**
+     * The onReps owed by what has been read, run once everything that came with it is in, as Unreal calls RepNotifies
+     * once an actor's properties are all received. An entity's owner-only fields travel as a second message, so a
+     * caller applying several holds one of these across all of them.
+     */
+    public static final class OnReps {
+
+        private record Owed(ESComponent component, ESStateSchema<ESComponent> schema, long fields) {}
+
+        @Nullable
+        private List<Owed> owed;
+
+        void owe(ESComponent component, ESStateSchema<ESComponent> schema, long fields) {
+            if (owed == null) {
+                owed = new ArrayList<>(4);
+            }
+            for (int i = 0; i < owed.size(); i++) {
+                Owed earlier = owed.get(i);
+                if (earlier.component() == component) {
+                    // a schema rebuilt in between numbers its fields anew: the earlier bits no longer name them
+                    long merged = earlier.schema() == schema ? earlier.fields() | fields : fields;
+                    owed.set(i, new Owed(component, schema, merged));
+                    return;
+                }
+            }
+            owed.add(new Owed(component, schema, fields));
+        }
+
+        /** Runs each once, then forgets them. One that throws is said once and the rest still run. */
+        public void run() {
+            List<Owed> told = owed;
+            owed = null;
+            if (told == null) {
+                return;
+            }
+            for (Owed each : told) {
+                long remaining = each.fields();
+                while (remaining != 0L) {
+                    int index = Long.numberOfTrailingZeros(remaining);
+                    remaining &= remaining - 1;
+                    try {
+                        each.schema().runOnRep(each.component(), index);
+                    } catch (Exception | LinkageError e) {
+                        String field = each.schema().field(index).name();
+                        String type = each.component().getClass().getName();
+                        WarnOnce.warn(
+                                "on-rep-threw:" + type + "#" + field, e, "the onRep of {}'s '{}' threw", type, field);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -152,11 +232,16 @@ public final class ESStateWire {
         }
     }
 
-    /** @return whether the component took the slot */
-    private static boolean readSlot(ESComponent component, boolean full, ESStateBytes in, int slotIndex) {
+    /**
+     * The schema the component takes the slot with, its header read; null when it does not take it, and the slot is
+     * stepped over.
+     */
+    @Nullable
+    private static ESStateSchema<ESComponent> taken(
+            ESComponent component, boolean full, ESStateBytes in, int slotIndex) {
         if (!component.acceptsState()) {
             // predicting these values itself (ESComponent.acceptsState); stepped over by its frame
-            return false;
+            return null;
         }
         ESStateSchema<ESComponent> schema = component.stateSchema();
         if (full) {
@@ -172,10 +257,9 @@ public final class ESStateWire {
                         slotIndex,
                         component.type(),
                         fieldCount);
-                return false;
+                return null;
             }
         }
-        schema.read(component, in.varLong(), in);
-        return true;
+        return schema;
     }
 }

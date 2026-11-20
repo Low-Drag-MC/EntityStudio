@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -251,6 +252,129 @@ class ESStateWireTest {
         Probe receiver = new Probe("untouched", 0);
         ESStateWire.apply(List.of(receiver), ESStateBytes.reading(message));
         assertEquals("untouched", receiver.value, "left alone rather than misread");
+    }
+
+    // ---- onRep ----
+
+    /** Writes down what it and its neighbour hold whenever its count's onRep runs. */
+    private static final class Watcher extends ESComponent {
+        int count;
+        Probe neighbour;
+        boolean throwing;
+        boolean refusing;
+        final List<String> told = new ArrayList<>();
+
+        Watcher(int count) {
+            this.count = count;
+        }
+
+        @Override
+        public String type() {
+            return "watcher";
+        }
+
+        @Override
+        protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+            builder.as(Watcher.class)
+                    .varInt("count", ESStateField.NET, w -> w.count, (w, v) -> w.count = v)
+                    .onRep(Watcher::countArrived);
+        }
+
+        @Override
+        public boolean acceptsState() {
+            return !refusing;
+        }
+
+        private void countArrived() {
+            told.add(count + "/" + (neighbour == null ? "" : neighbour.value));
+            if (throwing) {
+                throw new IllegalStateException("on purpose");
+            }
+        }
+    }
+
+    @Test
+    void anOnRepRunsOnceTheWholeMessageIsIn() {
+        byte[] message = full(List.of(new Watcher(3), new Probe("x", 1)));
+        Watcher watcher = new Watcher(0);
+        watcher.neighbour = new Probe("", 0);
+        ESStateWire.apply(List.of(watcher, watcher.neighbour), ESStateBytes.reading(message));
+        assertEquals(List.of("3/x"), watcher.told, "the slot after its own was already read");
+    }
+
+    @Test
+    void anOnRepRunsOnlyWhenTheValueDiffersFromTheCopys() {
+        Watcher watcher = new Watcher(3);
+        ESStateWire.apply(List.of(watcher), ESStateBytes.reading(full(List.of(new Watcher(3)))));
+        assertEquals(List.of(), watcher.told, "a joining copy that already held it");
+
+        ESStateWire.apply(List.of(watcher), ESStateBytes.reading(full(List.of(new Watcher(4)))));
+        assertEquals(List.of("4/"), watcher.told);
+    }
+
+    @Test
+    void anOnRepThatThrowsLeavesTheOthersTheirs() {
+        byte[] message = full(List.of(new Watcher(1), new Watcher(2)));
+        Watcher first = new Watcher(0);
+        first.throwing = true;
+        Watcher second = new Watcher(0);
+        assertTrue(ESStateWire.apply(List.of(first, second), ESStateBytes.reading(message)));
+        assertEquals(List.of("1/"), first.told);
+        assertEquals(List.of("2/"), second.told);
+    }
+
+    /** A watched value whose onRep reads an owner-only one. */
+    private static final class Split extends ESComponent {
+        int shown;
+        int owned;
+        final List<String> told = new ArrayList<>();
+
+        Split(int shown, int owned) {
+            this.shown = shown;
+            this.owned = owned;
+        }
+
+        @Override
+        public String type() {
+            return "split";
+        }
+
+        @Override
+        protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+            builder.as(Split.class)
+                    .varInt("shown", ESStateField.NET, s -> s.shown, (s, v) -> s.shown = v)
+                    .onRep(s -> s.told.add("shown " + s.shown + "/" + s.owned))
+                    .varInt("owned", ESStateField.OWNER, s -> s.owned, (s, v) -> s.owned = v)
+                    .onRep(s -> s.told.add("owned " + s.owned));
+        }
+    }
+
+    /** The owner's part of a moment is a message of its own; the onReps wait for both, then run once each. */
+    @Test
+    void onRepsWaitForTheOwnersPartOfTheSameMoment() {
+        List<ESComponent> sent = List.of(new Split(1, 2));
+        var schema = sent.get(0).stateSchema();
+        byte[] watched = message(sent, new long[] {schema.netMask()}, false);
+        byte[] owned = message(sent, new long[] {schema.ownerMask()}, false);
+
+        Split copy = new Split(0, 0);
+        ESStateWire.OnReps owed = new ESStateWire.OnReps();
+        ESStateWire.apply(List.of(copy), ESStateBytes.reading(watched), ProxyTimeline.NONE, owed);
+        ESStateWire.apply(List.of(copy), ESStateBytes.reading(owned), ProxyTimeline.NONE, owed);
+        assertEquals(List.of(), copy.told, "nothing until the caller has read it all");
+        owed.run();
+        assertEquals(List.of("shown 1/2", "owned 2"), copy.told);
+        owed.run();
+        assertEquals(2, copy.told.size(), "and once");
+    }
+
+    @Test
+    void aComponentRefusingStateIsNotToldOfIt() {
+        Watcher watcher = new Watcher(0);
+        watcher.refusing = true;
+        ESStateWire.apply(List.of(watcher), ESStateBytes.reading(full(List.of(new Watcher(5)))));
+        assertEquals(0, watcher.count);
+        assertEquals(List.of(), watcher.told);
     }
 
     // ---- helpers ----

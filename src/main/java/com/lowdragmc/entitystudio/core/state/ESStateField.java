@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.core.state;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -32,6 +34,9 @@ public abstract class ESStateField<T> {
 
     final String name;
     final int flags;
+    /** Set while the schema is declared ({@link ESStateSchema.Builder#onRep}), never after. */
+    @Nullable
+    private Consumer<T> onRep;
 
     ESStateField(String name, int flags) {
         this.name = name;
@@ -44,6 +49,21 @@ public abstract class ESStateField<T> {
 
     public int flags() {
         return flags;
+    }
+
+    void onRep(Consumer<T> onRep) {
+        if (this.onRep != null) {
+            throw new IllegalStateException("'" + name + "' already has an onRep");
+        }
+        this.onRep = onRep;
+    }
+
+    boolean hasOnRep() {
+        return onRep != null;
+    }
+
+    void runOnRep(T target) {
+        onRep.accept(target);
     }
 
     /**
@@ -71,6 +91,14 @@ public abstract class ESStateField<T> {
     abstract void write(T target, ESStateOut out);
 
     abstract void read(T target, ESStateIn in);
+
+    /**
+     * {@link #write}, of the value where {@link #read} puts it. The same thing except through an embed whose read goes
+     * somewhere other than what it publishes: a mover drawing the server's frames reads into a buffer, not its state.
+     */
+    void writeLive(T target, ESStateOut out) {
+        write(target, out);
+    }
 
     /**
      * Writes this field into a named bag — the format half, see {@link ESStateValues}. Next to {@link #write} on
@@ -677,6 +705,11 @@ public abstract class ESStateField<T> {
         }
 
         @Override
+        void writeLive(P target, ESStateOut out) {
+            inner.writeLive(live.apply(target), out);
+        }
+
+        @Override
         void save(P target, ESStateValues values) {
             inner.save(peek.apply(target), values);
         }
@@ -705,6 +738,22 @@ public abstract class ESStateField<T> {
         @Override
         char tag() {
             return inner.tag();
+        }
+
+        @Override
+        void onRep(Consumer<P> onRep) {
+            throw new IllegalStateException(
+                    "'" + name + "' came in through as() or embed(): give it its onRep where it was declared");
+        }
+
+        @Override
+        boolean hasOnRep() {
+            return inner.hasOnRep();
+        }
+
+        @Override
+        void runOnRep(P target) {
+            inner.runOnRep(live.apply(target));
         }
 
         // peek, never live: reading a frame must not create the block it is reading. An embedded block a mover has
