@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigNullElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigIk;
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Quaternionf;
@@ -82,10 +83,20 @@ public final class WalkingRig implements RigLogic {
         public int reachIterations = 16;
     }
 
-    /** A rig definition that walks {@code config}'s legs on whatever skeleton it is bound to. */
+    /** The input variable for how high a foot is lifted in a step, in world units: the configured height to begin with. */
+    public static final String STEP_HEIGHT = "Step Height";
+    /** The input variable for how far the body is raised over where the pose has it, in world units; negative lowers. */
+    public static final String BODY_HEIGHT = "Body Height";
+
+    /**
+     * A rig definition that walks {@code config}'s legs on whatever skeleton it is bound to. It has two input
+     * variables, {@link #STEP_HEIGHT} and {@link #BODY_HEIGHT}, for whoever hosts it to set as the walk goes.
+     */
     public static ControlRigDefinition definition(Config config) {
+        float stepHeight = config.settings.stepping.stepHeight;
         return ControlRigDefinition.builder()
                 .importBonesOnBind()
+                .variables(v -> v.input(STEP_HEIGHT, RigType.FLOAT, stepHeight).input(BODY_HEIGHT, RigType.FLOAT, 0f))
                 .logic(() -> new WalkingRig(config))
                 .build();
     }
@@ -120,8 +131,18 @@ public final class WalkingRig implements RigLogic {
     private final Vector3f point = new Vector3f();
     private final Vector3f noPeel = new Vector3f();
 
+    /**
+     * This instance's own settings: the configured ones, with what its variables say over them. The configured ones
+     * are every instance's, and not this one's to write to.
+     */
+    private final RigLocomotor.Settings settings = new RigLocomotor.Settings();
+
+    private int stepHeightVariable = -1;
+    private int bodyHeightVariable = -1;
+
     public WalkingRig(Config config) {
         this.config = config;
+        settings.set(config.settings);
     }
 
     /** The simulation, for a debugger or a test. */
@@ -158,6 +179,9 @@ public final class WalkingRig implements RigLogic {
         RigHierarchy h = context.hierarchy();
         legs.clear();
         started = false;
+        // -1 on a definition made some other way than definition(), which then walks as configured
+        stepHeightVariable = floatVariable(context, STEP_HEIGHT);
+        bodyHeightVariable = floatVariable(context, BODY_HEIGHT);
         pelvis = config.pelvisBone.isEmpty() ? null : h.findBone(config.pelvisBone);
         if (pelvis == null && !config.pelvisBone.isEmpty()) {
             context.report(RigContext.Severity.WARNING, "no bone called " + config.pelvisBone + " to carry the body");
@@ -222,7 +246,7 @@ public final class WalkingRig implements RigLogic {
             // No faster than the walker can walk. After a frame that took long the time handed to an animation is
             // cut short while the body has covered all of it, and the two divided are a speed nothing moved at.
             float speed = (float) Math.sqrt(vx * vx + vz * vz);
-            float top = config.settings.movement.speedMax;
+            float top = settings.movement.speedMax;
             if (speed > top && speed > 1e-6f) {
                 vx *= top / speed;
                 vz *= top / speed;
@@ -241,14 +265,19 @@ public final class WalkingRig implements RigLogic {
         float ahead = (air + config.stepAhead * (1f - air)) * locomotor.strideSeconds();
         leadGoal.set(rootGoal);
         leadGoal.translation.add(velocity.x * ahead, 0f, velocity.z * ahead);
-        locomotor.simulate(config.settings, leadGoal, dt, context.world(), teleport);
+        if (stepHeightVariable >= 0) {
+            settings.stepping.stepHeight = Math.max(0f, context.variables().getFloat(stepHeightVariable));
+        }
+        locomotor.simulate(settings, leadGoal, dt, context.world(), teleport);
 
         if (pelvis != null) {
             // the body stays where the pose has it over the ground and takes the walk's bob and tilt: the walker's
             // own idea of where the body is trails the feet, and here the body is carried, not following
             h.getGlobalTransform(pelvis, scratch);
             float worldPerRigUnit = Math.abs(context.toWorldTransform().scale.y);
-            scratch.translation.y += locomotor.pelvisBob() / (worldPerRigUnit > 1e-6f ? worldPerRigUnit : 1f);
+            float raised = bodyHeightVariable < 0 ? 0f : context.variables().getFloat(bodyHeightVariable);
+            scratch.translation.y +=
+                    (locomotor.pelvisBob() + raised) / (worldPerRigUnit > 1e-6f ? worldPerRigUnit : 1f);
             tilt.set(rootGoal.rotation)
                     .conjugate()
                     .mul(locomotor.bodyWorld().rotation)
@@ -278,6 +307,11 @@ public final class WalkingRig implements RigLogic {
                 context.draw().point(point, locomotor.foot(i).isInSwingPhase() ? 0xFFFFC040 : 0xFF40FF80, 6f);
             }
         }
+    }
+
+    private static int floatVariable(RigContext context, String name) {
+        int index = context.variables().index(name);
+        return index >= 0 && context.variables().type(index) == RigType.FLOAT ? index : -1;
     }
 
     /** Takes the pose the rig holds now, the one that came in, as how the character stands. */

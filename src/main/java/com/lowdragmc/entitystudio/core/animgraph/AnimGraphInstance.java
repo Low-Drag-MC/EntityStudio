@@ -133,6 +133,34 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     private float[] previousCurveValues;
     /**
+     * How many shares {@link #curveValues} holds for each curve this update. A curve nothing played has no value this
+     * frame, and a sum cannot tell that from a value of nothing; a reader that minds the difference (a rig told which
+     * of its curves the animation supplies) asks this.
+     */
+    private int[] curveShares;
+    /**
+     * What the nodes that work curves out while the pose is evaluated (a Control Rig) changed each curve by at the last
+     * evaluation: this graph's own nodes, a layer keeps its own.
+     *
+     * <p>Curves are summed while the graph updates, and such a node only has its answer later, once it has the pose.
+     * It writes the table then ({@link #workCurve}), in the order the nodes evaluate: a node further on reads what
+     * the one before it made of a curve, the last to write one has it, and whatever reads curves once the pose is
+     * out reads this frame's. Unreal's curves travel with the pose and come to the same.
+     *
+     * <p>What is kept here is for the time until the next evaluation. As an update closes, the differences go back
+     * on the players' new sum, so a reader in that update, and a frame that updates without evaluating, find the
+     * curve held where the nodes left it; as the next evaluation begins they come off again, and the nodes start from
+     * what the players have. A node that has stopped writing a curve therefore lets go of it by itself.
+     */
+    private float[] curveWorked;
+    /** The shares {@link #workCurve} has added to {@link #curveShares} since the last update. */
+    private int[] curveWorkedShares;
+
+    private boolean curvesWorked;
+    /** The graph this one is a layer of: what this graph's nodes make of a curve is made of it there too. */
+    @Nullable
+    private AnimGraphInstance layerOf;
+    /**
      * The names behind {@link #curveValues}, seeded from the binding and grown on demand. Growth stops a name from
      * being silently dropped: a linked layer hands its curves up to this graph, and a reader may ask for a name before
      * any clip carrying it is bound. A fixed table would answer both with 0, with no way to tell "nothing wrote it"
@@ -253,6 +281,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         }
         this.curveValues = new float[curveCount];
         this.previousCurveValues = new float[curveCount];
+        this.curveShares = new int[curveCount];
+        this.curveWorked = new float[curveCount];
+        this.curveWorkedShares = new int[curveCount];
         this.exprRegs = new float[graph.maxExprRegs()];
         this.pool = new PosePool(binding.skeleton().jointCount());
         // group count is read off the compiled tree too (see countSyncGroups): the tree cannot
@@ -937,6 +968,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         Arrays.fill(drivenRootMotion, 0f);
         System.arraycopy(curveValues, 0, previousCurveValues, 0, curveCount);
         Arrays.fill(curveValues, 0, curveCount, 0f);
+        Arrays.fill(curveShares, 0, curveCount, 0);
+        Arrays.fill(curveWorkedShares, 0, curveCount, 0);
         // pruned branches are simply never recorded, so the arrays have to start from zero. Read once
         // into a local: a tool switching debugging off nulls the field, and two reads could straddle it
         float[] weights = debugWeights;
@@ -973,10 +1006,17 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         for (AnimGraphInstance linked : linkedInstances) {
             linked.endLinkedFrame(this);
         }
+        // last, and before a layer hands its table up (endLinkedFrame): see curveWorked
+        if (curvesWorked) {
+            for (int i = 0; i < curveCount; i++) {
+                curveValues[i] += curveWorked[i];
+            }
+        }
     }
 
     /** Produces the final local pose. {@code out} must be sized to the bound skeleton. */
     public void evaluate(LocalPose out) {
+        takeBackWorkedCurves();
         root.evaluate(this, out);
         if (pool.outstanding() != 0) {
             throw new IllegalStateException("pose pool imbalance after evaluate: " + pool.outstanding());
@@ -995,6 +1035,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         // nor do the curves of before the rewind reach its first update (a Blend's Curve alpha reads the previous
         // one), as Unreal's proxy drops its curves on Uninitialize
         Arrays.fill(curveValues, 0, curveCount, 0f);
+        Arrays.fill(curveShares, 0, curveCount, 0);
+        Arrays.fill(curveWorked, 0, curveCount, 0f);
+        Arrays.fill(curveWorkedShares, 0, curveCount, 0);
+        curvesWorked = false;
         Arrays.fill(previousCurveValues, 0, curveCount, 0f);
         CompiledAnimGraph graph = binding.graph();
         for (int i = 0; i < cachePoses.length; i++) {
@@ -1272,6 +1316,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             return;
         }
         linkedFrameOpen = true;
+        layerOf = parent;
         beginFrame(dt);
         // after: beginFrame keeps this layer's own table, and a layer reads the whole graph's
         takePreviousCurvesFrom(parent);
@@ -1318,6 +1363,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         int[] map = curveMapTo(parent);
         for (int i = 0; i < curveCount; i++) {
             parent.curveValues[map[i]] += curveValues[i];
+            parent.curveShares[map[i]] += curveShares[i];
         }
     }
 
@@ -1518,10 +1564,16 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             curveNames = Arrays.copyOf(curveNames, grown);
             curveValues = Arrays.copyOf(curveValues, grown);
             previousCurveValues = Arrays.copyOf(previousCurveValues, grown);
+            curveShares = Arrays.copyOf(curveShares, grown);
+            curveWorked = Arrays.copyOf(curveWorked, grown);
+            curveWorkedShares = Arrays.copyOf(curveWorkedShares, grown);
         }
         curveNames[curveCount] = name;
         curveValues[curveCount] = 0f;
         previousCurveValues[curveCount] = 0f;
+        curveShares[curveCount] = 0;
+        curveWorked[curveCount] = 0f;
+        curveWorkedShares[curveCount] = 0;
         return curveCount++;
     }
 
@@ -1550,11 +1602,67 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     public void accumulateCurve(int index, float weightedValue) {
         if (index >= 0 && index < curveCount) {
             curveValues[index] += weightedValue;
+            curveShares[index]++;
         }
     }
 
     public float curveValue(int index) {
         return index >= 0 && index < curveCount ? curveValues[index] : 0f;
+    }
+
+    /**
+     * How many shares this update has for that curve; none means nothing played it this frame, so it has no value
+     * rather than a value of nothing. See {@link #curveShares}.
+     */
+    public int curveShares(int index) {
+        return index >= 0 && index < curveCount ? curveShares[index] : 0;
+    }
+
+    /**
+     * Gives a curve a value in this frame's table, for a node that works it out while the pose is evaluated: here and
+     * in every graph this one is a layer of. It counts as a share, so the curve is one that was played this frame to
+     * whatever evaluates after. See {@link #curveWorked} for how long it lasts.
+     */
+    public void workCurve(int index, float value) {
+        if (index < 0 || index >= curveCount) {
+            return;
+        }
+        float by = value - curveValues[index];
+        curveWorked[index] += by;
+        curveWorkedShares[index]++;
+        curvesWorked = true;
+        shiftCurve(index, by, 1);
+    }
+
+    /** Changes a curve in this graph's table and, by its name, in the table of every graph this one is a layer of. */
+    private void shiftCurve(int index, float value, int shares) {
+        curveValues[index] += value;
+        curveShares[index] += shares;
+        AnimGraphInstance above = layerOf;
+        if (above != null) {
+            above.shiftCurve(curveMapTo(above)[index], value, shares);
+        }
+    }
+
+    /**
+     * As an evaluation begins: the tables go back to what the players summed, in this graph and its layers, for the
+     * nodes that work curves out to start from. See {@link #curveWorked}.
+     */
+    private void takeBackWorkedCurves() {
+        for (int i = 0, n = linkedInstances.size(); i < n; i++) {
+            linkedInstances.get(i).takeBackWorkedCurves();
+        }
+        if (!curvesWorked) {
+            return;
+        }
+        curvesWorked = false;
+        for (int i = 0; i < curveCount; i++) {
+            if (curveWorked[i] != 0f || curveWorkedShares[i] != 0) {
+                shiftCurve(i, -curveWorked[i], -curveWorkedShares[i]);
+                curveWorked[i] = 0f;
+                curveWorkedShares[i] = 0;
+            }
+        }
     }
 
     /** What the previous update finished with for that curve — see {@link #previousCurveValues}. */

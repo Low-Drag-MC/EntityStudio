@@ -180,6 +180,18 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | Scaled X | 缩放后的X |
 | Collision Profile Name | 碰撞预设名称 |
 
+## 控制绑定（Control Rig，doc 70）
+
+| English | 中文 |
+|---|---|
+| Control Rig / rig | 控制绑定 / 绑定（节点、资产类型、检视面板同一个词；不用「控制装配」「骨骼绑定」） |
+| control（rig 里给人拖的那个元素） | 控制器 |
+| null / bone / curve（rig 的元素） | 空节点 / 骨骼 / 曲线 |
+| variable（rig 的输入 / 输出变量） | 变量；number variable = 数值变量 |
+| Forwards Solve / Backwards Solve / Construction | 正向求解 / 反向求解 / 构造 |
+| event queue | 事件队列 |
+| initial transform / initial pose | 初始变换 / 初始姿势 |
+
 ## 物理（物理资产 / 约束 / 刚体）
 
 检视面板字段和脚本成员（Set X / Get X / 引脚）同一个词；Rigid Body 节点和 Anim Dynamics 的同名字段也同一个词。

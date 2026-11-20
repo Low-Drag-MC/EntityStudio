@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
+import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
@@ -80,15 +82,45 @@ public final class ControlRigBindings {
      */
     public record PinSpec(Target target, boolean vector, String name) {}
 
+    // ---- what a pin can drive: a number or a vector, which is all a graph's pin carries
+
+    /** Whether a variable of this type is set from a vector pin rather than a number pin. */
+    public static boolean isVector(RigType<?> type) {
+        return type == RigType.VECTOR3 || type == RigType.VECTOR2;
+    }
+
+    /** Whether a pin can set a variable of this type at all. */
+    public static boolean isPinnable(RigType<?> type) {
+        return type == RigType.FLOAT || type == RigType.INT || type == RigType.BOOL || isVector(type);
+    }
+
+    /** Whether a control of this kind is set from a vector pin rather than a number pin. */
+    public static boolean isVector(RigControlType type) {
+        return type == RigControlType.POSITION
+                || type == RigControlType.SCALE
+                || type == RigControlType.ROTATOR
+                || type == RigControlType.VECTOR2D;
+    }
+
+    /** Whether a pin can set a control of this kind at all: the transforms it cannot. */
+    public static boolean isPinnable(RigControlType type) {
+        return isVector(type)
+                || type == RigControlType.FLOAT
+                || type == RigControlType.SCALE_FLOAT
+                || type == RigControlType.INTEGER
+                || type == RigControlType.BOOL;
+    }
+
     /**
      * The port a declared pin is on. By what it drives and not by its place in the list, so that a pin taken off
      * the node leaves the wires of the others on the pins they were drawn to.
      */
     public static String pinPort(PinSpec pin) {
-        StringBuilder port = new StringBuilder(pin.target() == Target.CONTROL ? "rigControl." : "rigVariable.");
+        // letters, digits and underscores only: a graph editor reads a dot in a port's id as a port inside a port
+        StringBuilder port = new StringBuilder(pin.target() == Target.CONTROL ? "rigControl_" : "rigVariable_");
         for (int i = 0; i < pin.name().length(); i++) {
             char c = pin.name().charAt(i);
-            port.append(Character.isLetterOrDigit(c) || c == '_' || c == '-' || c == '.' ? c : '_');
+            port.append(Character.isLetterOrDigit(c) ? c : '_');
         }
         return port.toString();
     }

@@ -720,7 +720,11 @@ public final class AnimGraphGameTest {
                 Map.entry("limits", "a list; Unreal pins its AngularOffsets array, and a pin here cannot carry one"),
                 Map.entry("controlPoints", "the same, for Unreal's ControlPoints"),
                 // Unreal pins it (PinShownByDefault): a name, and a pin here is an ExprProgram over numbers
-                Map.entry("snapshotName", "a name; Unreal pins the Pose Snapshot's, and a pin here cannot carry one"));
+                Map.entry("snapshotName", "a name; Unreal pins the Pose Snapshot's, and a pin here cannot carry one"),
+                Map.entry("rigPins", "decides which input ports a Control Rig node HAS"),
+                Map.entry("curveInputs", "a list of names, found in the rig the node runs"),
+                Map.entry("curveOutputs", "the same"),
+                Map.entry("eventQueue", "a list of event names, handed to the rig when it is made"));
 
         List<String> undecided = new ArrayList<>();
         int settings = 0;

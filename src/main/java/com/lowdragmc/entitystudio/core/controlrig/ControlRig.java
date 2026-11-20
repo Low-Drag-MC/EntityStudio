@@ -61,6 +61,12 @@ public final class ControlRig {
     private boolean initRequired = true;
     private boolean constructionRequired = true;
     private boolean keepCurrentTransformsThroughConstruction;
+
+    private static final int KEPT_THROUGH_CONSTRUCTION = RigElementType.BONE.mask
+            | RigElementType.CONTROL.mask
+            | RigElementType.CURVE.mask
+            | RigElementType.SOCKET.mask;
+
     private boolean failed;
     private boolean evaluating;
     private float deltaTime;
@@ -203,8 +209,14 @@ public final class ControlRig {
     }
 
     /**
-     * Whether a construction leaves the current pose as it found it, for the elements still there afterwards. A host
-     * turns it on when it has already written this frame's pose in.
+     * Whether a construction leaves the current values of bones, controls, curves and sockets as it found them, for
+     * the ones still there afterwards: what a host or an animator has put in them. A host turns it on when it has
+     * already written this frame's pose in, or when what was set on the rig is to last through its starting over.
+     *
+     * <p>Not nulls and not a control's offset: where those are is what a construction is for.
+     *
+     * @implNote Unreal's {@code bResetCurrentTransformsAfterConstruction}, over
+     *     {@code ERigElementType::ToResetAfterConstructionEvent}.
      */
     public void setKeepCurrentTransformsThroughConstruction(boolean keep) {
         keepCurrentTransformsThroughConstruction = keep;
@@ -334,7 +346,7 @@ public final class ControlRig {
                     "the construction added more than " + definition.proceduralElementLimit() + " elements");
         }
         if (keepCurrentTransformsThroughConstruction && keptPose != null) {
-            hierarchy.copyPose(keptPose, true, false, false);
+            hierarchy.restoreCurrentValues(keptPose, KEPT_THROUGH_CONSTRUCTION);
         }
     }
 

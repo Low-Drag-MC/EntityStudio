@@ -101,6 +101,42 @@ public final class RigLocomotor {
         public final MovementSettings movement = new MovementSettings();
         public final StepSettings stepping = new StepSettings();
         public final PelvisSettings pelvis = new PelvisSettings();
+
+        /**
+         * Takes every number of {@code other}: for a walker that changes some of its settings as it goes, and so
+         * needs a set of its own rather than the one it was configured with, which other walkers hold too.
+         */
+        public Settings set(Settings other) {
+            movement.minimumStepLength = other.movement.minimumStepLength;
+            movement.speedMax = other.movement.speedMax;
+            movement.speedMin = other.movement.speedMin;
+            movement.phaseSpeedMax = other.movement.phaseSpeedMax;
+            movement.phaseSpeedMin = other.movement.phaseSpeedMin;
+            movement.acceleration = other.movement.acceleration;
+            movement.deceleration = other.movement.deceleration;
+            movement.teleport = other.movement.teleport;
+            stepping.percentOfStrideInAir = other.stepping.percentOfStrideInAir;
+            stepping.airExtensionAtMaxSpeed = other.stepping.airExtensionAtMaxSpeed;
+            stepping.stepHeight = other.stepping.stepHeight;
+            stepping.stepEaseIn = other.stepping.stepEaseIn;
+            stepping.stepEaseOut = other.stepping.stepEaseOut;
+            stepping.enableFootCollision = other.stepping.enableFootCollision;
+            stepping.footCollisionGlobalScale = other.stepping.footCollisionGlobalScale;
+            stepping.enableGroundCollision = other.stepping.enableGroundCollision;
+            stepping.maxCollisionHeight = other.stepping.maxCollisionHeight;
+            stepping.orientFootToGroundPitch = other.stepping.orientFootToGroundPitch;
+            stepping.orientFootToGroundRoll = other.stepping.orientFootToGroundRoll;
+            pelvis.rotationStiffness = other.pelvis.rotationStiffness;
+            pelvis.rotationDamping = other.pelvis.rotationDamping;
+            pelvis.leadAmount = other.pelvis.leadAmount;
+            pelvis.leadDampingHalfLife = other.pelvis.leadDampingHalfLife;
+            pelvis.bobOffset = other.pelvis.bobOffset;
+            pelvis.bobStiffness = other.pelvis.bobStiffness;
+            pelvis.bobDamping = other.pelvis.bobDamping;
+            pelvis.orientToGroundPitch = other.pelvis.orientToGroundPitch;
+            pelvis.orientToGroundRoll = other.pelvis.orientToGroundRoll;
+            return this;
+        }
     }
 
     /** One foot: what it was told when it was added, and where it is in its stride. */

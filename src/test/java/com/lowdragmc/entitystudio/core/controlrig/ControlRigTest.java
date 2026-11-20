@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigNullElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformType;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -531,6 +532,58 @@ class ControlRigTest {
         rig.requestConstruction();
         rig.evaluate();
         assertEquals(0f, h.getLocalTransform(h.findBone("arm"), new Trs()).translation.x, EPS);
+    }
+
+    /**
+     * What is left alone is what somebody put into the rig: bones, the values of controls, curves. Where a
+     * construction puts a null or a control's offset is the construction's business, and keeping the pose must not
+     * put them back where they were before it ran.
+     */
+    @Test
+    void whatAConstructionPlacesIsNotUndoneByKeepingThePose() {
+        float[] place = {1f};
+        ControlRig rig = new ControlRig(ControlRigDefinition.builder()
+                .hierarchy(h -> {
+                    h.addBone("arm", null, move(0f, 1f, 0f));
+                    h.addNull("target", null, move(0f, 0f, 0f), false);
+                    h.addControl("grip", null, new RigControlSettings(RigControlType.POSITION), null, null, null);
+                    h.addCurve("Reach", 0f);
+                })
+                .logic(() -> new RigLogic() {
+                    @Override
+                    public void construction(RigContext context) {
+                        RigHierarchy h = context.hierarchy();
+                        h.setLocalTransform(h.findNull("target"), move(place[0], 0f, 0f), true);
+                        h.setControlOffsetTransform(
+                                h.findControl("grip"), RigTransformType.CURRENT_LOCAL, move(0f, place[0], 0f), true);
+                    }
+                })
+                .build());
+        rig.setKeepCurrentTransformsThroughConstruction(true);
+        rig.evaluate();
+        RigHierarchy h = rig.hierarchy();
+        Trs read = new Trs();
+        assertEquals(1f, h.getLocalTransform(h.findNull("target"), read).translation.x, EPS);
+
+        // set from outside, as a host and an animator do
+        h.setLocalTransform(h.findBone("arm"), move(5f, 5f, 5f), true);
+        assertTrue(rig.setControlVector("grip", 0.5f, 0f, 0f));
+        h.setCurveValue(h.findCurve("Reach"), 0.25f);
+        place[0] = 2f;
+        rig.requestConstruction();
+        rig.evaluate();
+
+        assertEquals(5f, h.getLocalTransform(h.findBone("arm"), read).translation.x, EPS, "the bone is kept");
+        assertEquals(0.25f, h.getCurveValue(h.findCurve("Reach")), EPS, "and the curve");
+        assertEquals(
+                0.5f, h.getLocalTransform(h.findControl("grip"), read).translation.x, EPS, "and the control's value");
+        assertEquals(
+                2f,
+                h.getLocalTransform(h.findNull("target"), read).translation.x,
+                EPS,
+                "the null is where this construction put it, not where the last one had");
+        h.getControlOffsetTransform(h.findControl("grip"), RigTransformType.CURRENT_LOCAL, read);
+        assertEquals(2f, read.translation.y, EPS, "and so is the control's offset");
     }
 
     // --------------------------------------------------------------------------------------------- the world

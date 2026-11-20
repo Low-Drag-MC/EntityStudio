@@ -508,8 +508,12 @@ public class ClientCommands {
                                 + "ahead",
                         "turn on the spot, walk backwards, sprint, cross a step or a hole: a planted foot stays where "
                                 + "it is until it lifts, whatever the body does",
-                        "its blueprint {n:SpiderRigRig} is three nodes — the idle clip, a {n:Control Rig} node, the "
-                                + "output — and the rig is {n:" + SpiderRigExample.RIG + "}, written in Java",
+                        "its blueprint {n:SpiderRigRig} is the idle clip, a {n:Control Rig} node and the output — and "
+                                + "the rig is {n:" + SpiderRigExample.RIG + "}, written in Java",
+                        "the rig's two variables are pins on that node: {n:Step Height} has a number typed on it, and "
+                                + "{n:Body Height} is wired to the blueprint's {n:" + SpiderRigExample.BODY_HEIGHT
+                                + "} variable — set that to 0.6 or -0.3 in the blueprint and the body rides higher "
+                                + "or lower on the same legs",
                         "{c:/es example spider} is the same animal on its authored walk, for comparison",
                         "⚠ the rig is registered by this command: after a restart, run it again before spawning the "
                                 + "prefab");

@@ -45,16 +45,25 @@ import org.joml.Vector3f;
  *
  * <p>Besides the pose, the node carries across what its {@link ControlRigBindings} name: pins of the graph into
  * variables and controls of the rig, and curves both ways. The rig's own curves go both ways as well: each takes the
- * value the graph has for a curve of its name before the rig runs, and one the rig wrote goes back to the graph.
+ * value the animation is playing for a curve of its name before the rig runs (one nothing plays this frame is left
+ * with no value), and one the rig gave a value goes back to the graph.
+ *
+ * <p>The graph keeps one table of curves, summed from everything that plays as it updates, and has no curves that
+ * travel with a pose. So the value a rig is handed for a curve is the whole graph's as the pose reaches this node,
+ * with what the nodes before it have made of it this frame: a rig on a branch at half weight sees what the blend
+ * comes to, not what its own branch plays. What the rig makes of a curve is written into that table as the node
+ * evaluates ({@link AnimGraphInstance#workCurve}), by this node's weight and alpha, so a node after this one reads
+ * it and the last to write a curve has it.
  *
  * <p>At an alpha below one the rig's result is blended with the incoming pose bone by bone in local space, which for
  * a single bone is exactly what Unreal's node arrives at by turning the result into an additive pose over its input
  * and accumulating that by the alpha. At an alpha of nothing, and past the LOD threshold, the rig does not run at
  * all, so anything it simulates stands still meanwhile; Unreal's does the same and says so.
  *
- * @implNote Unreal's {@code FAnimNode_ControlRig} / {@code FAnimNode_ControlRigBase}. One difference in timing: a
- *     curve the rig writes reaches the graph on the next frame. Curves here are summed while the graph updates and
- *     the rig runs after that, while the pose is worked out; Unreal's are part of the pose and are written with it.
+ * @implNote Unreal's {@code FAnimNode_ControlRig} / {@code FAnimNode_ControlRigBase}. One difference in timing: what
+ *     reads a curve while the graph updates (a blend's alpha curve, the Event Graph) reads what the rig made of it
+ *     the frame before, because the rig runs after the update, with the pose. What reads curves from then on (a node
+ *     further along the pose, morph targets) reads this frame's.
  */
 public final class ControlRigNode extends AnimNode {
 
@@ -126,30 +135,22 @@ public final class ControlRigNode extends AnimNode {
         /** For a pin that drives a control: the control, or null. */
         final RigControlElement[] pinControl;
 
+        /** For each curve-to-variable: the graph's curve, and the rig's variable or -1. */
         final int[] curveInputCurve;
+
         final int[] curveInputVariable;
+        /** For each variable-to-curve: the graph's curve, and the rig's variable or -1. */
         final int[] curveOutputCurve;
+
         final int[] curveOutputVariable;
-        /**
-         * For each curve-from-variable: how far the variable was from what the graph has for that curve by itself,
-         * when the rig last ran. Added to the graph's sum at each update, by this node's share.
-         */
-        final float[] curveOutputOwed;
-        /** What this node added to that curve at this frame's update: taken off again to see the graph's own. */
-        final float[] curveOutputGiven;
 
-        // ---- the rig's own curves against the graph's of the same names
+        /** The rig's own curves, and the graph's curve of each one's name. */
         RigCurveElement[] rigCurves = new RigCurveElement[0];
+
         int[] rigCurveIndex = new int[0];
-        /** Whether the graph had a curve of that name before this node asked for one. */
-        boolean[] rigCurveInGraph = new boolean[0];
-
-        /** What the graph has for each of them by itself this frame, without what this node added. */
-        float[] rigCurveSeen = new float[0];
-
-        float[] rigCurveOwed = new float[0];
-        float[] rigCurveGiven = new float[0];
         int rigCurveCount;
+        /** How much of what the rig makes of a curve reaches the graph: this node's weight by its alpha. */
+        float curveShare;
 
         final RigControlValue controlValue = new RigControlValue();
         final Vector3f vector = new Vector3f();
@@ -163,8 +164,6 @@ public final class ControlRigNode extends AnimNode {
             curveInputVariable = new int[bindings.curveInputCount()];
             curveOutputCurve = new int[bindings.curveOutputCount()];
             curveOutputVariable = new int[bindings.curveOutputCount()];
-            curveOutputOwed = new float[bindings.curveOutputCount()];
-            curveOutputGiven = new float[bindings.curveOutputCount()];
         }
     }
 
@@ -185,7 +184,6 @@ public final class ControlRigNode extends AnimNode {
         for (int i = 0; i < s.curveOutputCurve.length; i++) {
             s.curveOutputCurve[i] = instance.internCurve(bindings.curveOutput(i).curve());
         }
-        forgetOwedCurves(s);
         if (s.rig != null) {
             s.rig.requestInit();
         }
@@ -251,11 +249,15 @@ public final class ControlRigNode extends AnimNode {
         source.update(instance, weight, dt);
         s.deltaSeconds = dt;
         s.actualAlpha = 0f;
+        s.curveShare = 0f;
         if (alpha.lodThreshold >= 0 && instance.lodLevel() > alpha.lodThreshold) {
-            forgetOwedCurves(s);
             return;
         }
         s.actualAlpha = clampAlpha(AlphaPins.alpha(alpha, s.alphaState, instance, alphaPin, enabledPin, false, dt));
+        // The weight this node is updated at is only known here. The pose it puts out is weighed by whatever blends
+        // it further on; the curves are not part of a pose (see the class comment), so what the rig makes of one is
+        // weighed here.
+        s.curveShare = Math.min(1f, weight * s.actualAlpha);
         // pins are read here, where every pin of the graph is read, and handed to the rig when it runs
         for (int i = 0, n = bindings.inputCount(); i < n; i++) {
             ControlRigBindings.Input input = bindings.input(i);
@@ -268,31 +270,6 @@ public final class ControlRigNode extends AnimNode {
                 s.pinValues[i * 3 + 2] = s.vector.z;
             }
         }
-        // And curves are summed here: what the rig made of each when it last ran, as a difference from what the
-        // graph has for it by itself, by this node's share. Kept from frame to frame, so a frame the rig does not
-        // run on holds the curve where it was.
-        float share = weight * s.actualAlpha;
-        for (int i = 0; i < s.rigCurveCount; i++) {
-            float given = s.rigCurveOwed[i] * share;
-            s.rigCurveGiven[i] = given;
-            if (given != 0f) {
-                instance.accumulateCurve(s.rigCurveIndex[i], given);
-            }
-        }
-        for (int i = 0; i < s.curveOutputOwed.length; i++) {
-            float given = s.curveOutputOwed[i] * share;
-            s.curveOutputGiven[i] = given;
-            if (given != 0f) {
-                instance.accumulateCurve(s.curveOutputCurve[i], given);
-            }
-        }
-    }
-
-    private static void forgetOwedCurves(State s) {
-        java.util.Arrays.fill(s.rigCurveOwed, 0f);
-        java.util.Arrays.fill(s.rigCurveGiven, 0f);
-        java.util.Arrays.fill(s.curveOutputOwed, 0f);
-        java.util.Arrays.fill(s.curveOutputGiven, 0f);
     }
 
     @Override
@@ -306,6 +283,9 @@ public final class ControlRigNode extends AnimNode {
         }
         rig.context().setToWorldTransform(s.rigToWorld);
         rig.context().setWorld(s.world);
+        if (rig.isConstructionRequired()) {
+            variablesInBeforeConstruction(s, rig, instance);
+        }
         // a construction changes which bones there are, so it has to have happened before the pose is matched to
         // them; left to the evaluation it would run after the pose went in and throw it away
         if (rig.constructIfRequired() && rig.hasFailed()) {
@@ -323,13 +303,17 @@ public final class ControlRigNode extends AnimNode {
         if (partial) {
             s.saved.copyFrom(out);
         }
+        // The controls before the pose, as Unreal sets them: a bone the rig hangs under a control is put where the
+        // animation has it in the rig's space, and a control moved after that would carry the bone off by however
+        // far the pin moved it this frame.
+        controlsIn(s, rig);
         if (settings.transferInputPose) {
             s.mapping.input(out, settings.resetInputPoseToInitial);
         } else if (settings.resetInputPoseToInitial) {
             hierarchy.resetPoseToInitial(RigElementType.BONE.mask);
         }
         curvesIn(s, hierarchy, instance);
-        pinsIn(s, rig, instance);
+        variablesIn(s, rig, instance);
         rig.setDeltaTime(s.deltaSeconds);
         rig.evaluate();
         if (rig.hasFailed()) {
@@ -370,26 +354,23 @@ public final class ControlRigNode extends AnimNode {
             s.pinVariable[i] = -1;
             s.pinControl[i] = null;
             if (input.target() == ControlRigBindings.Target.VARIABLE) {
-                int index = variables.index(input.name());
-                RigVariables.Variable variable =
-                        index < 0 ? null : variables.layout().variables().get(index);
-                if (variable == null || !variable.isPublic() || variable.readOnly()) {
-                    rig.context().report(RigContext.Severity.WARNING, "no input variable called " + input.name());
-                } else if (vector != isVector(variable.type()) || !isPinnable(variable.type())) {
+                s.pinVariable[i] = pinVariable(variables, input.name(), vector);
+                if (s.pinVariable[i] < 0) {
+                    RigVariables.Variable variable = inputVariable(variables, input.name());
                     rig.context()
                             .report(
                                     RigContext.Severity.WARNING,
-                                    "variable " + input.name() + " is a " + variable.type() + ", which a "
-                                            + (vector ? "vector" : "number") + " pin cannot set");
-                } else {
-                    s.pinVariable[i] = index;
+                                    variable == null
+                                            ? "no input variable called " + input.name()
+                                            : "variable " + input.name() + " is a " + variable.type() + ", which a "
+                                                    + (vector ? "vector" : "number") + " pin cannot set");
                 }
             } else {
                 RigControlElement control = hierarchy.findControl(input.name());
                 if (control == null) {
                     rig.context().report(RigContext.Severity.WARNING, "no control called " + input.name());
-                } else if (vector != isVector(control.settings().controlType)
-                        || !isPinnable(control.settings().controlType)) {
+                } else if (vector != ControlRigBindings.isVector(control.settings().controlType)
+                        || !ControlRigBindings.isPinnable(control.settings().controlType)) {
                     rig.context()
                             .report(
                                     RigContext.Severity.WARNING,
@@ -400,156 +381,213 @@ public final class ControlRigNode extends AnimNode {
                 }
             }
         }
-        for (int i = 0; i < s.curveInputVariable.length; i++) {
-            s.curveInputVariable[i] = numberVariable(rig, bindings.curveInput(i).variable(), false);
-        }
-        for (int i = 0; i < s.curveOutputVariable.length; i++) {
-            s.curveOutputVariable[i] =
-                    numberVariable(rig, bindings.curveOutput(i).variable(), true);
-        }
         List<RigElement> curves = hierarchy.elementsOfType(RigElementType.CURVE);
         int count = curves.size();
         if (s.rigCurves.length < count) {
             s.rigCurves = new RigCurveElement[count];
             s.rigCurveIndex = new int[count];
-            s.rigCurveInGraph = new boolean[count];
-            s.rigCurveSeen = new float[count];
-            s.rigCurveOwed = new float[count];
-            s.rigCurveGiven = new float[count];
         }
         s.rigCurveCount = count;
         for (int i = 0; i < count; i++) {
             RigCurveElement curve = (RigCurveElement) curves.get(i);
             s.rigCurves[i] = curve;
-            s.rigCurveInGraph[i] = instance.curveIndex(curve.name()) >= 0;
-            // asked for here and not when the graph starts: which curves a rig has is known once it is built
+            // asked of the graph here and not when the graph starts: which curves a rig has is known once it is built
             s.rigCurveIndex[i] = instance.internCurve(curve.name());
-            s.rigCurveSeen[i] = 0f;
-            s.rigCurveOwed[i] = 0f;
-            s.rigCurveGiven[i] = 0f;
+        }
+        for (int i = 0; i < s.curveInputVariable.length; i++) {
+            String name = bindings.curveInput(i).variable();
+            s.curveInputVariable[i] = curveVariable(variables, name, false);
+            if (s.curveInputVariable[i] < 0) {
+                rig.context()
+                        .report(
+                                RigContext.Severity.WARNING,
+                                "no number variable called " + name + " for a curve to set");
+            }
+        }
+        for (int i = 0; i < s.curveOutputVariable.length; i++) {
+            String name = bindings.curveOutput(i).variable();
+            s.curveOutputVariable[i] = curveVariable(variables, name, true);
+            if (s.curveOutputVariable[i] < 0) {
+                rig.context()
+                        .report(
+                                RigContext.Severity.WARNING,
+                                "no number variable called " + name + " for a curve to come from");
+            }
         }
     }
 
-    private static int numberVariable(ControlRig rig, String name, boolean readable) {
-        RigVariables variables = rig.variables();
+    /** A variable a host may set: there, public, and not read-only. Null for any other. */
+    @Nullable
+    private static RigVariables.Variable inputVariable(RigVariables variables, String name) {
         int index = variables.index(name);
         RigVariables.Variable variable =
                 index < 0 ? null : variables.layout().variables().get(index);
-        if (variable == null || variable.type() != RigType.FLOAT || (!readable && variable.readOnly())) {
-            rig.context()
-                    .report(
-                            RigContext.Severity.WARNING,
-                            "no number variable called " + name + " for a curve to "
-                                    + (readable ? "come from" : "set"));
-            return -1;
+        return variable == null || !variable.isPublic() || variable.readOnly() ? null : variable;
+    }
+
+    /** The variable a pin of that kind sets in this rig, or -1: an input variable of a type the pin carries. */
+    private static int pinVariable(RigVariables variables, String name, boolean vector) {
+        RigVariables.Variable variable = inputVariable(variables, name);
+        return variable != null
+                        && ControlRigBindings.isPinnable(variable.type())
+                        && vector == ControlRigBindings.isVector(variable.type())
+                ? variables.index(name)
+                : -1;
+    }
+
+    /**
+     * The number variable a curve sets or comes from, or -1. A public one, as a pin's has to be: what a rig keeps to
+     * itself is not a host's to read or set.
+     */
+    private static int curveVariable(RigVariables variables, String name, boolean readable) {
+        int index = variables.index(name);
+        RigVariables.Variable variable =
+                index < 0 ? null : variables.layout().variables().get(index);
+        return variable != null
+                        && variable.isPublic()
+                        && variable.type() == RigType.FLOAT
+                        && (readable || !variable.readOnly())
+                ? index
+                : -1;
+    }
+
+    private static void setVariable(RigVariables variables, int index, float x, float y, float z) {
+        RigType<?> type = variables.type(index);
+        if (type == RigType.FLOAT) {
+            variables.setFloat(index, x);
+        } else if (type == RigType.INT) {
+            variables.setInt(index, Math.round(x));
+        } else if (type == RigType.BOOL) {
+            variables.setBool(index, x != 0f);
+        } else if (type == RigType.VECTOR3) {
+            variables.<Vector3f>get(index).set(x, y, z);
+        } else {
+            variables.<Vector2f>get(index).set(x, y);
         }
-        return index;
     }
 
-    private static boolean isVector(RigType<?> type) {
-        return type == RigType.VECTOR3 || type == RigType.VECTOR2;
-    }
-
-    private static boolean isPinnable(RigType<?> type) {
-        return type == RigType.FLOAT || type == RigType.INT || type == RigType.BOOL || isVector(type);
-    }
-
-    private static boolean isVector(RigControlType type) {
-        return type == RigControlType.POSITION
-                || type == RigControlType.SCALE
-                || type == RigControlType.ROTATOR
-                || type == RigControlType.VECTOR2D;
-    }
-
-    private static boolean isPinnable(RigControlType type) {
-        return isVector(type)
-                || type == RigControlType.FLOAT
-                || type == RigControlType.SCALE_FLOAT
-                || type == RigControlType.INTEGER
-                || type == RigControlType.BOOL;
-    }
-
-    /** The values the pins had at this frame's update, into the rig's variables and controls. */
-    private void pinsIn(State s, ControlRig rig, AnimGraphInstance instance) {
+    /**
+     * The rig's variables as this frame's pins and curves have them, found by name and with nothing said of a name
+     * that is not there: for a construction, which may read its inputs, and runs before the pins are matched to the
+     * rig it builds ({@link #resolve}, which does the complaining).
+     */
+    private void variablesInBeforeConstruction(State s, ControlRig rig, AnimGraphInstance instance) {
         RigVariables variables = rig.variables();
         for (int i = 0, n = bindings.inputCount(); i < n; i++) {
-            float x = s.pinValues[i * 3];
-            float y = s.pinValues[i * 3 + 1];
-            float z = s.pinValues[i * 3 + 2];
-            int index = s.pinVariable[i];
-            if (index >= 0) {
-                RigType<?> type = variables.type(index);
-                if (type == RigType.FLOAT) {
-                    variables.setFloat(index, x);
-                } else if (type == RigType.INT) {
-                    variables.setInt(index, Math.round(x));
-                } else if (type == RigType.BOOL) {
-                    variables.setBool(index, x != 0f);
-                } else if (type == RigType.VECTOR3) {
-                    variables.<Vector3f>get(index).set(x, y, z);
-                } else {
-                    variables.<Vector2f>get(index).set(x, y);
-                }
+            ControlRigBindings.Input input = bindings.input(i);
+            if (input.target() != ControlRigBindings.Target.VARIABLE) {
                 continue;
             }
+            int index = pinVariable(variables, input.name(), input.vector() != null);
+            if (index >= 0) {
+                setVariable(variables, index, s.pinValues[i * 3], s.pinValues[i * 3 + 1], s.pinValues[i * 3 + 2]);
+            }
+        }
+        for (int i = 0; i < s.curveInputCurve.length; i++) {
+            int index = curveVariable(variables, bindings.curveInput(i).variable(), false);
+            if (index >= 0 && instance.curveShares(s.curveInputCurve[i]) > 0) {
+                variables.setFloat(index, instance.curveValue(s.curveInputCurve[i]));
+            }
+        }
+    }
+
+    /** The values the pins had at this frame's update into the rig's variables, and the curves read into variables. */
+    private void variablesIn(State s, ControlRig rig, AnimGraphInstance instance) {
+        RigVariables variables = rig.variables();
+        for (int i = 0, n = bindings.inputCount(); i < n; i++) {
+            int index = s.pinVariable[i];
+            if (index >= 0) {
+                setVariable(variables, index, s.pinValues[i * 3], s.pinValues[i * 3 + 1], s.pinValues[i * 3 + 2]);
+            }
+        }
+        // A curve nothing is playing this frame leaves its variable as it was, as Unreal's does: there is no value to
+        // hand over, which is not a value of nothing.
+        for (int i = 0; i < s.curveInputVariable.length; i++) {
+            if (s.curveInputVariable[i] >= 0 && instance.curveShares(s.curveInputCurve[i]) > 0) {
+                variables.setFloat(s.curveInputVariable[i], instance.curveValue(s.curveInputCurve[i]));
+            }
+        }
+    }
+
+    /** The values the pins had at this frame's update into the rig's controls. */
+    private void controlsIn(State s, ControlRig rig) {
+        for (int i = 0, n = bindings.inputCount(); i < n; i++) {
             RigControlElement control = s.pinControl[i];
             if (control == null) {
                 continue;
             }
+            float x = s.pinValues[i * 3];
             RigControlType type = control.settings().controlType;
             RigControlValue value = s.controlValue.setIdentity(type);
             switch (type) {
                 case BOOL -> value.setBool(x != 0f);
                 case INTEGER -> value.setInt(Math.round(x));
                 case FLOAT, SCALE_FLOAT -> value.setFloat(x);
-                default -> value.setVector(x, y, z);
+                default -> value.setVector(x, s.pinValues[i * 3 + 1], s.pinValues[i * 3 + 2]);
             }
             rig.setControlValue(control, value, null);
-        }
-        for (int i = 0; i < s.curveInputVariable.length; i++) {
-            if (s.curveInputVariable[i] >= 0) {
-                variables.setFloat(s.curveInputVariable[i], instance.curveValue(s.curveInputCurve[i]));
-            }
         }
     }
 
     /**
-     * Gives each of the rig's curves the value the graph has for a curve of its name, and leaves the rest with no
-     * value at all, so that after the rig has run a curve with a value is one the graph had or the rig wrote.
+     * Gives each of the rig's curves the value the graph has for a curve of its name as the pose reaches this node,
+     * and leaves one that nothing has played this frame with no value at all: after the rig has run, a curve with a
+     * value is one the animation played or the rig wrote.
      */
     private void curvesIn(State s, RigHierarchy hierarchy, AnimGraphInstance instance) {
         if (s.rigCurveCount == 0) {
             return;
         }
         hierarchy.unsetCurveValues();
+        if (!settings.transferInputCurves) {
+            return;
+        }
         for (int i = 0; i < s.rigCurveCount; i++) {
-            // the graph's own: what this node added at this frame's update is the rig's doing last time, and
-            // handing that back would have a rig that doubles a curve double it again every frame
-            float own = instance.curveValue(s.rigCurveIndex[i]) - s.rigCurveGiven[i];
-            s.rigCurveSeen[i] = own;
-            if (settings.transferInputCurves && s.rigCurveInGraph[i]) {
-                hierarchy.setCurveValue(s.rigCurves[i], own);
+            int index = s.rigCurveIndex[i];
+            if (instance.curveShares(index) > 0) {
+                hierarchy.setCurveValue(s.rigCurves[i], instance.curveValue(index));
             }
         }
     }
 
     /**
-     * Notes how far what the rig's curves and its curve variables come to is from what the graph has for them by
-     * itself. Added to the graph's sum at each update from the next one on, which is when curves are summed.
+     * Writes what the rig made of the curves into the graph's table for this frame: each variable that goes out as a
+     * curve, and each curve of the rig's own that has a value. A curve both would write is the variable's, as it is
+     * in Unreal, which writes the rig's curves and then the variables over them.
      */
     private void curvesOut(State s, ControlRig rig, AnimGraphInstance instance) {
-        RigHierarchy hierarchy = rig.hierarchy();
-        for (int i = 0; i < s.rigCurveCount; i++) {
-            RigCurveElement curve = s.rigCurves[i];
-            s.rigCurveOwed[i] =
-                    hierarchy.isCurveValueSet(curve) ? hierarchy.getCurveValue(curve) - s.rigCurveSeen[i] : 0f;
+        float share = s.curveShare;
+        if (share <= 0f) {
+            return;
         }
         RigVariables variables = rig.variables();
         for (int i = 0; i < s.curveOutputVariable.length; i++) {
-            float own = instance.curveValue(s.curveOutputCurve[i]) - s.curveOutputGiven[i];
-            s.curveOutputOwed[i] =
-                    s.curveOutputVariable[i] < 0 ? 0f : variables.getFloat(s.curveOutputVariable[i]) - own;
+            if (s.curveOutputVariable[i] >= 0) {
+                workCurve(instance, s.curveOutputCurve[i], variables.getFloat(s.curveOutputVariable[i]), share);
+            }
         }
+        RigHierarchy hierarchy = rig.hierarchy();
+        for (int i = 0; i < s.rigCurveCount; i++) {
+            RigCurveElement curve = s.rigCurves[i];
+            if (hierarchy.isCurveValueSet(curve) && !isVariablesCurve(s, s.rigCurveIndex[i])) {
+                workCurve(instance, s.rigCurveIndex[i], hierarchy.getCurveValue(curve), share);
+            }
+        }
+    }
+
+    /** The graph's curve moved towards a value by this node's share: all the way at a share of one. */
+    private static void workCurve(AnimGraphInstance instance, int index, float value, float share) {
+        float now = instance.curveValue(index);
+        instance.workCurve(index, now + (value - now) * share);
+    }
+
+    private static boolean isVariablesCurve(State s, int index) {
+        for (int i = 0; i < s.curveOutputCurve.length; i++) {
+            if (s.curveOutputCurve[i] == index && s.curveOutputVariable[i] >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // --------------------------------------------------------------------------------------------- for a host

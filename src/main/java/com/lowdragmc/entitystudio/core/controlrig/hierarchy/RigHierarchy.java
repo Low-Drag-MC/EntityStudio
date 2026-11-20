@@ -616,8 +616,10 @@ public final class RigHierarchy {
 
     /** Gives every curve a value of zero. */
     public void resetCurveValues() {
-        for (RigElement element : byType[RigElementType.CURVE.ordinal()]) {
-            RigCurveElement curve = (RigCurveElement) element;
+        // by index, here and below: these run every frame, and a loop over the list would make an iterator each time
+        ArrayList<RigElement> curves = byType[RigElementType.CURVE.ordinal()];
+        for (int i = 0, n = curves.size(); i < n; i++) {
+            RigCurveElement curve = (RigCurveElement) curves.get(i);
             curve.value = 0f;
             curve.valueSet = true;
         }
@@ -625,8 +627,9 @@ public final class RigHierarchy {
 
     /** Takes every curve's value away: what a host does before it writes the incoming animation's curves. */
     public void unsetCurveValues() {
-        for (RigElement element : byType[RigElementType.CURVE.ordinal()]) {
-            RigCurveElement curve = (RigCurveElement) element;
+        ArrayList<RigElement> curves = byType[RigElementType.CURVE.ordinal()];
+        for (int i = 0, n = curves.size(); i < n; i++) {
+            RigCurveElement curve = (RigCurveElement) curves.get(i);
             curve.value = 0f;
             curve.valueSet = false;
         }
@@ -1161,6 +1164,43 @@ public final class RigHierarchy {
                 source.getTransform(fromTransform, RigTransformType.CURRENT_LOCAL, sApi);
                 setTransform(toTransform, CL, sApi, true);
             }
+            usePreferredEulerAngles = keepEuler;
+        }
+    }
+
+    /**
+     * Puts back the current values another hierarchy has for the elements of the given types that both have: a
+     * transform's local transform, a control's preferred angles with it, and a curve's value. Nothing else of an
+     * element: a control's offset and shape stay as they are here, and so does every element of another type.
+     *
+     * @implNote Unreal's {@code URigHierarchy::SetPose(Pose, CurrentLocal)} for a pose taken of those types.
+     */
+    public void restoreCurrentValues(RigHierarchy source, int typeMask) {
+        for (int i = 0; i < size; i++) {
+            RigElement to = elements[i];
+            if ((to.type().mask & typeMask) == 0) {
+                continue;
+            }
+            RigElement from = source.byKey.get(to.key);
+            if (from == null) {
+                continue;
+            }
+            if (to instanceof RigCurveElement toCurve && from instanceof RigCurveElement fromCurve) {
+                toCurve.value = fromCurve.value;
+                toCurve.valueSet = fromCurve.valueSet;
+                continue;
+            }
+            if (!(to instanceof RigTransformElement toTransform)
+                    || !(from instanceof RigTransformElement fromTransform)) {
+                continue;
+            }
+            if (to instanceof RigControlElement toControl && from instanceof RigControlElement fromControl) {
+                toControl.preferredEuler.set(fromControl.preferredEuler);
+            }
+            boolean keepEuler = usePreferredEulerAngles;
+            usePreferredEulerAngles = false;
+            source.getTransform(fromTransform, RigTransformType.CURRENT_LOCAL, sApi);
+            setTransform(toTransform, CL, sApi, true);
             usePreferredEulerAngles = keepEuler;
         }
     }

@@ -1,0 +1,309 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.control.ControlRigBindings;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
+import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphInspector;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+/**
+ * <b>The Control Rig node in the blueprint editor.</b> The rig spider's blueprint is opened and its Control Rig node
+ * selected, for the node and its Details to be looked at: the rig row, how the pose crosses, the Pins rows the rig
+ * offers with the two the example ticks, the curve lists and the event queue.
+ *
+ * <p>What is asserted is the little a screenshot cannot say: the blueprint's own preview runs the rig (a node that
+ * was not handed its rig in a preview would draw the idle pose and look fine), and the node offers and holds the
+ * pins the example gave it. What the rows look like is what the screenshots are for.
+ */
+@LDLRegisterClient(
+        name = "es_control_rig_node",
+        group = "entitystudio_editor",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ControlRigNodeScenario implements UIScenario {
+
+    private static final String NAME = "SpiderRigUi";
+    private static final String ADD_AT = "es.control_rig_node.add_at";
+    private static final String FRESH = "es.control_rig_node.fresh";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
+        options.tags("entitystudio", "editor", "animation", "control_rig")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
+        s.settleMs(1500)
+                .step(
+                        "build the spider whose legs a rig walks",
+                        ctx -> ctx.log("prefab " + SpiderRigExample.install(NAME)));
+        s.settleMs(1500)
+                .step(
+                        "open its blueprint",
+                        ctx -> EsUiTest.openByRef(ctx, AnimationBlueprintResource.INSTANCE, NAME + "Rig"));
+        s.timeoutMs(40_000).waitUntil("the preview binds a rig and runs the Control Rig node", ctx -> {
+            ControlRig rig = previewRig(ctx);
+            return rig != null && rig.logic() instanceof WalkingRig walking && walking.legCount() == 6;
+        });
+        s.settleMs(1500).screenshot("01_blueprint_open");
+        s.step("select the Control Rig node", ctx -> {
+            if (!select(ctx)) {
+                throw new IllegalStateException("the blueprint has no Control Rig node to select");
+            }
+        });
+        s.settleMs(1200).screenshot("02_node_selected");
+        s.check("the node offers the rig's two variables and has both as pins", ctx -> {
+            ControlRigEditorNode node = node(ctx);
+            if (node == null) {
+                return false;
+            }
+            ctx.log("offered " + node.offeredPins() + ", pins " + node.pins());
+            return node.offeredPins().size() == 2 && node.pins().equals(node.offeredPins());
+        });
+        s.check("and the preview's rig has not complained", ctx -> {
+            ControlRig rig = previewRig(ctx);
+            if (rig == null) {
+                return false;
+            }
+            ctx.log("messages " + rig.context().messages());
+            return !rig.hasFailed() && rig.context().messages().isEmpty();
+        });
+        // The lists below the fold. A row is added with the button an author presses, which is also what shows
+        // whether a row lands in the option the compiler reads rather than in a list nobody saves.
+        pressAdd(s, "#es_control_rig_curve_in_add", "a curve read into a variable");
+        s.settleMs(400).check("the row is in the node's option, not filled in yet", ctx -> {
+            String option = option(ctx, ControlRigBindings.OPTION_CURVE_INPUTS);
+            ctx.log("curve inputs = '" + option + "'");
+            return ">".equals(option);
+        });
+        s.screenshot("03_curve_row");
+        pressAdd(s, "#es_control_rig_event_add", "an event of the queue");
+        s.settleMs(400).check("the queue holds the forwards solve a row starts as", ctx -> {
+            String option = option(ctx, ControlRigBindings.OPTION_EVENT_QUEUE);
+            ctx.log("event queue = '" + option + "'");
+            return RigEvents.FORWARDS_SOLVE.equals(option);
+        });
+        s.timeoutMs(20_000).waitUntil("and the preview's rig runs on with a queue of the node's own", ctx -> {
+            ControlRig rig = previewRig(ctx);
+            return rig != null && !rig.hasFailed() && rig.context().messages().isEmpty();
+        });
+        s.screenshot("04_event_row");
+
+        // The way a node is first set up: put down bare, then given its rig. Its Details were built when it was
+        // selected, with no rig to offer anything, and have to follow the rig chosen after.
+        s.step("put down a second Control Rig node", ctx -> {
+            ESAnimGraphView graph = graphView(ctx);
+            ctx.require("the blueprint's graph is open", graph != null);
+            ctx.put(
+                    FRESH,
+                    GraphAuthoring.addNode(
+                            graph.getGraph().graphModel, ControlRigEditorNode.class, new Vector2f(-200, 420)));
+        });
+        // selected a moment later, once the view has an element for it: one selected in the step that made it is
+        // marked selected with nothing there yet to fill the Details from
+        s.settleMs(600).step("select it", ctx -> {
+            ESAnimGraphView graph = graphView(ctx);
+            ctx.require("the blueprint's graph is open", graph != null);
+            graph.clearAllSelected();
+            graph.addSelected(ctx.<NodeModel>get(FRESH));
+        });
+        s.timeoutMs(10_000)
+                .waitUntil("with no rig, its Details have nothing to make a pin of", ctx -> pinBoxes(ctx) == 0);
+        s.step(
+                "choose its rig",
+                ctx -> GraphAuthoring.setOption(
+                        ctx.<NodeModel>get(FRESH), ControlRigEditorNode.OPTION_RIG, SpiderRigExample.RIG.toString()));
+        s.timeoutMs(10_000).waitUntil("the Details now offer the rig's two variables", ctx -> pinBoxes(ctx) == 2);
+        s.step("tick the first", ctx -> {
+            ControlRigEditorNode node = (ControlRigEditorNode) ((ICustomNodeModel) ctx.<NodeModel>get(FRESH)).getNode();
+            node.setPin(node.offeredPins().getFirst(), true);
+        });
+        s.timeoutMs(10_000).waitUntil("and the node has a pin for it, at the variable's own value", ctx -> {
+            NodeModel fresh = ctx.get(FRESH);
+            ControlRigEditorNode node = (ControlRigEditorNode) ((ICustomNodeModel) fresh).getNode();
+            String port = ControlRigBindings.pinPort(node.offeredPins().getFirst());
+            for (var input : fresh.getInputPorts()) {
+                if (port.equals(input.getPortId())) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        s.settleMs(800).screenshot("05_a_new_node_given_its_rig");
+    }
+
+    @Nullable
+    private static ESAnimGraphView graphView(TestContext ctx) {
+        var view = EsUiTest.blueprintView(ctx);
+        return view != null
+                        && view.graphEditor().getCurrentView() instanceof ESAnimGraphView graph
+                        && graph.getGraph() != null
+                ? graph
+                : null;
+    }
+
+    /** How many tick boxes the Pins rows of the Details have; -1 while there are no Pins rows at all. */
+    private static int pinBoxes(TestContext ctx) {
+        for (var panel : ctx.query("*").type(GraphInspector.class).list()) {
+            ConfiguratorGroup pins = pinsGroup(panel.element());
+            if (pins != null) {
+                int boxes = 0;
+                for (Configurator row : pins.getConfigurators()) {
+                    if (row instanceof BooleanConfigurator) {
+                        boxes++;
+                    }
+                }
+                return boxes;
+            }
+        }
+        return -1;
+    }
+
+    @Nullable
+    private static ConfiguratorGroup pinsGroup(UIElement element) {
+        for (UIElement child : element.getChildren()) {
+            if (child instanceof ConfiguratorGroup group
+                    && group.getLabel().getContents() instanceof TranslatableContents label
+                    && label.getKey().equals("es.control_rig_node.category.pins")) {
+                return group;
+            }
+            ConfiguratorGroup below = pinsGroup(child);
+            if (below != null) {
+                return below;
+            }
+        }
+        return null;
+    }
+
+    private static void pressAdd(ScenarioBuilder s, String button, String what) {
+        s.timeoutMs(10_000)
+                .waitUntil("the + for " + what + " is scrolled into view", ctx -> scrolledIntoView(ctx, button));
+        // Pressed at coordinates taken once, not through click(selector): the row is added on the press, the panel
+        // lays itself out again, and the button is somewhere else by the time the release looks for it by name.
+        s.settleMs(200).step("press it", ctx -> {
+            var bounds = ctx.el(button).bounds();
+            float[] at = {bounds.centerX(), bounds.centerY()};
+            ctx.put(ADD_AT, at);
+            ctx.input().moveTo(at[0], at[1]);
+            ctx.input().mouseDown(at[0], at[1], 0);
+        });
+        s.settleMs(100).step("and let go", ctx -> {
+            float[] at = ctx.get(ADD_AT);
+            ctx.input().mouseUp(at[0], at[1], 0);
+        });
+    }
+
+    /** Scrolls the panel an element sits in until the element is inside it: one notch a call, so it is polled. */
+    private static boolean scrolledIntoView(TestContext ctx, String selector) {
+        if (ctx.query(selector).count() == 0) {
+            return false;
+        }
+        UIElement control = ctx.query(selector).one().element();
+        UIElement clip = null;
+        for (var up = control.getParent(); up != null; up = up.getParent()) {
+            if (!up.getStyle().overflowVisible()) {
+                clip = up;
+                break;
+            }
+        }
+        if (clip == null) {
+            return true;
+        }
+        float top = control.getPositionY();
+        float bottom = top + control.getSizeHeight();
+        float viewTop = clip.getContentY();
+        float viewBottom = viewTop + clip.getContentHeight();
+        if (top >= viewTop && bottom <= viewBottom) {
+            return true;
+        }
+        ctx.input()
+                .scroll(
+                        clip.getContentX() + clip.getContentWidth() / 2f,
+                        clip.getContentY() + clip.getContentHeight() / 2f,
+                        bottom > viewBottom ? -1 : 1);
+        return false;
+    }
+
+    private static String option(TestContext ctx, String id) {
+        ControlRigEditorNode node = node(ctx);
+        return node == null ? "" : node.readStringOption(id, "");
+    }
+
+    @Nullable
+    private static ControlRig previewRig(TestContext ctx) {
+        AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
+        AnimGraphInstance instance = driver == null ? null : driver.instance();
+        if (instance == null) {
+            return null;
+        }
+        var nodes = instance.nodesOf(ControlRigNode.class);
+        return nodes.isEmpty() || !nodes.getFirst().hasEvaluated(instance)
+                ? null
+                : nodes.getFirst().rig(instance);
+    }
+
+    @Nullable
+    private static ControlRigEditorNode node(TestContext ctx) {
+        var view = EsUiTest.blueprintView(ctx);
+        if (view == null
+                || !(view.graphEditor().getCurrentView() instanceof ESAnimGraphView graph)
+                || graph.getGraph() == null) {
+            return null;
+        }
+        for (var model : graph.getGraph().graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof ControlRigEditorNode node) {
+                return node;
+            }
+        }
+        return null;
+    }
+
+    private static boolean select(TestContext ctx) {
+        var view = EsUiTest.blueprintView(ctx);
+        if (view == null
+                || !(view.graphEditor().getCurrentView() instanceof ESAnimGraphView graph)
+                || graph.getGraph() == null) {
+            return false;
+        }
+        graph.clearAllSelected();
+        for (var model : graph.getGraph().graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof ControlRigEditorNode) {
+                graph.addSelected(model);
+                return true;
+            }
+        }
+        return false;
+    }
+}

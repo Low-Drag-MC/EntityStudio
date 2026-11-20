@@ -2,16 +2,20 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.control.ControlRigBindings;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigLocomotor;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
@@ -29,7 +33,9 @@ import org.joml.Vector2f;
  * example is here to show running. {@link SpiderExample} is the same animal on an authored walk; install both and
  * wear them in turn.
  *
- * <p>The blueprint is three nodes: the idle clip, a Control Rig node, the output. The rig is written in Java
+ * <p>The blueprint is the idle clip, a Control Rig node and the output, with the rig's two variables as pins on the
+ * node: the step height typed on its pin, the body's height wired to a variable of the blueprint
+ * ({@link #BODY_HEIGHT}). The rig is written in Java
  * ({@link WalkingRig}, told which bones are legs by {@link #config}) and registered under {@link #RIG}, which is the
  * name the node holds.
  *
@@ -45,6 +51,8 @@ public final class SpiderRigExample {
 
     private static final String IDLE = "idle";
     private static final String BODY_BONE = "Root";
+    /** The blueprint's variable wired into the rig's body height pin. */
+    public static final String BODY_HEIGHT = "BodyHeight";
 
     /** Blocks a second: under a player's 4.317, and well over the 1.786 the authored walk is held to. */
     static final float MAX_SPEED = 3f;
@@ -133,6 +141,7 @@ public final class SpiderRigExample {
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
         blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
+        CharacterExample.declare(blueprint, VarType.FLOAT, BODY_HEIGHT, 0f);
 
         CustomGraphModelImpl model = main.graphModel;
         // the idle clip under everything: the body breathes and the arms move, and the legs' pose in it is where
@@ -142,6 +151,17 @@ public final class SpiderRigExample {
         setOption(idle, "loop", "Loop");
         NodeModel rig = addNode(model, ControlRigEditorNode.class, new Vector2f(-160, 0));
         setOption(rig, ControlRigEditorNode.OPTION_RIG, RIG.toString());
+        // the rig's two variables as pins: the step height typed on its pin, the body's height wired to a variable
+        // of the blueprint, which is where a script or the Event Graph would set it from
+        var stepHeight =
+                new ControlRigBindings.PinSpec(ControlRigBindings.Target.VARIABLE, false, WalkingRig.STEP_HEIGHT);
+        var bodyHeight =
+                new ControlRigBindings.PinSpec(ControlRigBindings.Target.VARIABLE, false, WalkingRig.BODY_HEIGHT);
+        setOption(rig, ControlRigBindings.OPTION_PINS, ControlRigBindings.writePins(List.of(stepHeight, bodyHeight)));
+        setInputConstant(rig, ControlRigBindings.pinPort(stepHeight), config().settings.stepping.stepHeight);
+        NodeModel height = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-420, 160));
+        setOption(height, "var", BODY_HEIGHT);
+        wire(model, height, "out", rig, ControlRigBindings.pinPort(bodyHeight));
         wire(model, idle, "pose", rig, "source");
         wire(model, rig, "pose", require(model, OutputPoseEditorNode.class), "result");
         return blueprint;

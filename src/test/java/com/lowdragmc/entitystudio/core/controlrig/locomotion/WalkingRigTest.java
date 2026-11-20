@@ -68,7 +68,7 @@ class WalkingRigTest {
 
     private static final class Walk {
         final Skeleton skeleton = skeleton();
-        final ControlRig rig = new ControlRig(WalkingRig.definition(config()));
+        final ControlRig rig;
         final RigPoseMapping mapping = new RigPoseMapping();
         final LocalPose bind = new LocalPose(skeleton.jointCount());
         final LocalPose pose = new LocalPose(skeleton.jointCount());
@@ -77,6 +77,12 @@ class WalkingRigTest {
         final RigWorld world = RigWorld.flat(64f);
 
         Walk() {
+            this(WalkingRig.definition(config()));
+        }
+
+        /** One instance of a definition that others may be instances of too. */
+        Walk(com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition definition) {
+            rig = new ControlRig(definition);
             skeleton.copyBindPoseTo(bind);
             stand.translation.set(0f, 64f, 0f);
             rig.bind(skeleton);
@@ -102,6 +108,46 @@ class WalkingRigTest {
             Trs global = h.getGlobalTransform(foot, new Trs());
             return rig.context().toWorldPosition(new Vector3f(global.translation));
         }
+    }
+
+    /**
+     * The rig's two input variables, set by whoever hosts it: one instance raised and stepping high, another of the
+     * same definition left alone beside it, which is the point of each having settings of its own.
+     */
+    @Test
+    void itsVariablesRaiseTheBodyAndTheStepsOfOneInstanceAndNoOther() {
+        WalkingRig.Config config = config();
+        var definition = WalkingRig.definition(config);
+        Walk changed = new Walk(definition);
+        Walk plain = new Walk(definition);
+        var variables = changed.rig.variables();
+        assertEquals(0.2f, variables.getFloat(variables.index(WalkingRig.STEP_HEIGHT)), 1e-6f, "the configured one");
+        variables.setFloat(variables.index(WalkingRig.STEP_HEIGHT), 0.5f);
+        variables.setFloat(variables.index(WalkingRig.BODY_HEIGHT), 0.3f);
+        float highestChanged = 0f;
+        float highestPlain = 0f;
+        for (int frame = 0; frame < 400; frame++) {
+            for (Walk w : new Walk[] {changed, plain}) {
+                w.stand.translation.z -= 1.2f * DT;
+                w.frame();
+            }
+            for (int i = 0; i < FEET.length; i++) {
+                highestChanged =
+                        Math.max(highestChanged, locomotor(changed).foot(i).heightOffset());
+                highestPlain = Math.max(highestPlain, locomotor(plain).foot(i).heightOffset());
+            }
+        }
+        // how high a step goes also grows with how fast the walk is, so the two are held against each other: the
+        // same walk, with two and a half times the step height
+        assertTrue(highestPlain > 0.02f && highestPlain <= 0.2f + 1e-3f, "as configured: " + highestPlain);
+        assertEquals(2.5f, highestChanged / highestPlain, 0.25f, "steps as high as it was told to");
+        assertEquals(0.2f, config.settings.stepping.stepHeight, 0f, "and what both were configured with is as it was");
+
+        // the body rides that much higher, bob and all, over the same feet
+        changed.model.computeFrom(changed.skeleton, changed.pose);
+        plain.model.computeFrom(plain.skeleton, plain.pose);
+        float difference = changed.model.matrix(1).m31() - plain.model.matrix(1).m31();
+        assertEquals(0.3f, difference, 0.08f, "raised by its Body Height");
     }
 
     @Test
