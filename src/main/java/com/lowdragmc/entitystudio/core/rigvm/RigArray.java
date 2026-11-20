@@ -131,14 +131,29 @@ public final class RigArray {
         store(at, value);
     }
 
+    /**
+     * Adds a value: an object of the element type, or for an array of numbers the number boxed (a boolean, an enum
+     * constant). The unboxed {@link #addFloat} and {@link #addInt} are what anything running every frame uses.
+     */
     public boolean add(Object value) {
-        if (!grow()) {
-            return false;
+        switch (lane) {
+            case FLOAT -> {
+                return addFloat(((Number) value).floatValue());
+            }
+            case INT -> {
+                return addInt(
+                        value instanceof Boolean flag
+                                ? (flag ? 1 : 0)
+                                : value instanceof Enum<?> constant ? constant.ordinal() : ((Number) value).intValue());
+            }
+            default -> {
+                if (!grow()) {
+                    return false;
+                }
+                store(size - 1, value);
+                return true;
+            }
         }
-        if (lane == RigType.Lane.OBJECT) {
-            store(size - 1, value);
-        }
-        return true;
     }
 
     /** Adds an element that is the type's nothing and hands it out to be written into. */

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.controlrig.locomotion;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigPoseMapping;
 import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
@@ -242,8 +243,12 @@ class WalkingRigTest {
         rig.bind(skeleton());
         rig.context().setWorld(RigWorld.flat(0f));
         rig.evaluate();
-        assertEquals(1, rig.context().messages().size());
-        assertTrue(rig.context().messages().get(0).text().contains("hip_9"));
+        // what is wrong with the leg, and what comes of it
+        List<String> said =
+                rig.context().messages().stream().map(RigContext.Message::text).toList();
+        assertEquals(2, said.size(), said.toString());
+        assertTrue(said.get(0).contains("Bone(hip_9) is not in the rig"), said.toString());
+        assertTrue(said.get(1).contains("hip_9") && said.get(1).contains("will not walk"), said.toString());
         assertFalse(rig.hasFailed());
         assertNotNull(rig.hierarchy().findNull("shin_0_foot"));
         assertNull(rig.hierarchy().findNull("shin_9_foot"));
@@ -273,5 +278,202 @@ class WalkingRigTest {
 
     private static RigLocomotor locomotor(Walk w) {
         return ((WalkingRig) w.rig.logic()).locomotor();
+    }
+
+    // ---------------------------------------------------------------------------------- the rig as a graph
+
+    /**
+     * The rig written as a graph does to every bone what the rig written in Java does, to the bit, frame after frame:
+     * standing, walking, turning, with its variables changed as it goes, put down somewhere else, and through a
+     * frame that takes no time. They are the same calls in the same order, one list made by a class and the other by
+     * a compiled program; this is what says the program is that list.
+     */
+    @Test
+    void theRigAsAGraphDoesWhatTheRigInJavaDoesToTheBit() {
+        int steps = walkBoth(config(), 4, 900);
+        assertTrue(steps > 200, "and it was walking while they were compared: " + steps + " feet-in-the-air frames");
+    }
+
+    /**
+     * And where the character is not what the rig was told to expect: a leg whose foot marker is not there, one whose
+     * last bone does not hang under its first, one with a bone missing, and no leg left at all. Each written version
+     * leaves such a leg alone and walks on the rest, the same way.
+     */
+    @Test
+    void theTwoAgreeAboutLegsThatAreNotAllThere() {
+        WalkingRig.Config noMarker = config();
+        noMarker.legs.set(1, new WalkingRig.Leg("hip_1", "shin_1", "no_such_marker", 0));
+        assertTrue(walkBoth(noMarker, 3, 300) > 50);
+
+        WalkingRig.Config notAChain = config();
+        // the other leg's shin is under the other leg's hip
+        notAChain.legs.set(2, new WalkingRig.Leg("hip_2", "shin_3", "foot_2", 1));
+        assertTrue(walkBoth(notAChain, 3, 300) > 50);
+
+        WalkingRig.Config noBone = config();
+        noBone.legs.set(0, new WalkingRig.Leg("no_such_hip", "shin_0", "foot_0", 0));
+        noBone.legs.add(new WalkingRig.Leg("hip_9", "shin_9", "foot_9", 1));
+        assertTrue(walkBoth(noBone, 3, 300) > 50);
+
+        WalkingRig.Config none = new WalkingRig.Config();
+        none.pelvisBone = "body";
+        none.legs.add(new WalkingRig.Leg("hip_9", "shin_9", "foot_9", 0));
+        assertEquals(0, walkBoth(none, 0, 60), "with no leg to walk on neither touches anything");
+
+        WalkingRig.Config noBody = config();
+        noBody.pelvisBone = "";
+        assertTrue(walkBoth(noBody, 4, 300) > 50);
+    }
+
+    /**
+     * Walks the rig written in Java and the rig written as a graph side by side through the same frames, and has
+     * every bone of the two the same at each.
+     *
+     * @param legs how many of the configured legs are all there
+     * @return how many feet were in the air, over all the frames
+     */
+    private static int walkBoth(WalkingRig.Config config, int legs, int frames) {
+        var graphDefinition = WalkingRig.graphDefinition(config);
+        assertEquals(List.of(), graphDefinition.graphMessages(), "the graph compiled clean");
+        Walk java = new Walk(WalkingRig.definition(config));
+        Walk graph = new Walk(graphDefinition);
+        assertTrue(graph.rig.logic() instanceof com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic);
+        java.rig.context().draw().setEnabled(true);
+        graph.rig.context().draw().setEnabled(true);
+        int stepHeight = java.rig.variables().index(WalkingRig.STEP_HEIGHT);
+        int bodyHeight = java.rig.variables().index(WalkingRig.BODY_HEIGHT);
+        int steps = 0;
+        for (int frame = 0; frame < frames; frame++) {
+            for (Walk w : new Walk[] {java, graph}) {
+                if (frame >= 30 && frame < 400) {
+                    w.stand.translation.z -= 1.4f * DT;
+                } else if (frame >= 400 && frame < 600) {
+                    // turning as it goes, and faster than it can walk
+                    w.stand.rotation.rotateY((float) Math.toRadians(0.6f));
+                    w.stand.translation.x += 2.6f * DT;
+                } else if (frame == 700) {
+                    w.stand.translation.add(40f, 0f, -25f);
+                }
+                if (frame == 200) {
+                    w.rig.variables().setFloat(stepHeight, 0.45f);
+                    w.rig.variables().setFloat(bodyHeight, 0.2f);
+                } else if (frame == 500) {
+                    w.rig.variables().setFloat(stepHeight, -3f);
+                    w.rig.variables().setFloat(bodyHeight, -0.1f);
+                }
+                w.rig.context().setToWorldTransform(w.stand);
+                w.pose.copyFrom(w.bind);
+                w.mapping.input(w.pose, true);
+                w.rig.setDeltaTime(frame % 97 == 50 ? 0f : frame % 13 == 0 ? DT * 3f : DT);
+                w.rig.evaluate();
+                w.mapping.output(w.pose);
+            }
+            assertFalse(java.rig.hasFailed() || graph.rig.hasFailed(), "frame " + frame);
+            for (int joint = 0; joint < java.skeleton.jointCount(); joint++) {
+                String at = "frame " + frame + ", " + java.skeleton.joint(joint).name();
+                assertTrue(java.pose.tx(joint) == graph.pose.tx(joint), at + " tx");
+                assertTrue(java.pose.ty(joint) == graph.pose.ty(joint), at + " ty");
+                assertTrue(java.pose.tz(joint) == graph.pose.tz(joint), at + " tz");
+                assertTrue(java.pose.rx(joint) == graph.pose.rx(joint), at + " rx");
+                assertTrue(java.pose.ry(joint) == graph.pose.ry(joint), at + " ry");
+                assertTrue(java.pose.rz(joint) == graph.pose.rz(joint), at + " rz");
+                assertTrue(java.pose.rw(joint) == graph.pose.rw(joint), at + " rw");
+                assertTrue(java.pose.sx(joint) == graph.pose.sx(joint), at + " sx");
+                assertTrue(java.pose.sy(joint) == graph.pose.sy(joint), at + " sy");
+                assertTrue(java.pose.sz(joint) == graph.pose.sz(joint), at + " sz");
+            }
+            // and they drew as many marks for whoever is looking
+            assertEquals(
+                    java.rig.context().draw().instructionCount(),
+                    graph.rig.context().draw().instructionCount(),
+                    "frame " + frame);
+            RigLocomotor walker = WalkingRig.walkOf(graph.rig).locomotor();
+            RigLocomotor javaWalker = WalkingRig.walkOf(java.rig).locomotor();
+            assertEquals(javaWalker.footCount(), walker.footCount(), "frame " + frame);
+            for (int foot = 0; foot < walker.footCount(); foot++) {
+                assertEquals(
+                        javaWalker.foot(foot).isInSwingPhase(),
+                        walker.foot(foot).isInSwingPhase(),
+                        "frame " + frame + ", foot " + foot);
+                steps += walker.foot(foot).isInSwingPhase() ? 1 : 0;
+            }
+        }
+        assertEquals(legs, WalkingRig.walkOf(graph.rig).footCount());
+        assertEquals(legs, ((WalkingRig) java.rig.logic()).legCount());
+        if (legs == config.legs.size()) {
+            assertEquals(List.of(), java.rig.context().messages());
+            assertEquals(List.of(), graph.rig.context().messages());
+        } else {
+            // and both say which leg they left out, in the same words
+            assertFalse(java.rig.context().messages().isEmpty());
+            assertEquals(java.rig.context().messages(), graph.rig.context().messages());
+        }
+        return steps;
+    }
+
+    /** A frame of the rig as a graph allocates nothing, as a frame of it in Java does not. */
+    @Test
+    void aFrameOfTheGraphWalkingAllocatesNothing() {
+        var threads = ManagementFactory.getThreadMXBean();
+        Assumptions.assumeTrue(threads instanceof com.sun.management.ThreadMXBean);
+        var bean = (com.sun.management.ThreadMXBean) threads;
+        Assumptions.assumeTrue(bean.isThreadAllocatedMemorySupported());
+        Walk w = new Walk(WalkingRig.graphDefinition(config()));
+        w.rig.context().draw().setEnabled(false);
+        for (int frame = 0; frame < 2000; frame++) {
+            w.stand.translation.z -= 1.2f * DT;
+            w.frame();
+        }
+        long id = Thread.currentThread().getId();
+        long before = bean.getThreadAllocatedBytes(id);
+        for (int frame = 0; frame < 2000; frame++) {
+            w.stand.translation.z -= 1.2f * DT;
+            w.frame();
+        }
+        long allocated = bean.getThreadAllocatedBytes(id) - before;
+        assertFalse(w.rig.hasFailed());
+        assertTrue(allocated < 8192, "allocated " + allocated + " bytes over 2000 frames");
+    }
+
+    /**
+     * What the two cost, for the record: the same walk a frame, in Java and as a graph. The graph's instructions are
+     * counted, so the time is also a time an instruction.
+     */
+    @Test
+    void whatAFrameOfEachCosts() {
+        Walk java = new Walk(WalkingRig.definition(config()));
+        Walk graph = new Walk(WalkingRig.graphDefinition(config()));
+        java.rig.context().draw().setEnabled(false);
+        graph.rig.context().draw().setEnabled(false);
+        var logic = (com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic) graph.rig.logic();
+        com.lowdragmc.entitystudio.core.rigvm.RigVmDebug debug =
+                new com.lowdragmc.entitystudio.core.rigvm.RigVmDebug(logic.program());
+        logic.setDebug(debug);
+        graph.stand.translation.z -= 1.2f * DT;
+        graph.frame();
+        logic.setDebug(null);
+        long instructions = 0;
+        for (long visits : debug.visits) {
+            instructions += visits;
+        }
+        double[] nanos = new double[2];
+        Walk[] walks = {java, graph};
+        for (int round = 0; round < 6; round++) {
+            for (int which = 0; which < 2; which++) {
+                Walk w = walks[which];
+                long started = System.nanoTime();
+                for (int frame = 0; frame < 5000; frame++) {
+                    w.stand.translation.z -= 1.2f * DT;
+                    w.frame();
+                }
+                // the last rounds are the ones kept: the first warm both up
+                nanos[which] = (System.nanoTime() - started) / 5000.0;
+            }
+        }
+        System.out.printf(
+                "[walking rig] a frame of four legs: %.0f ns in Java, %.0f ns as a graph of %d instructions "
+                        + "(program of %d)%n",
+                nanos[0], nanos[1], instructions, logic.program().instructionCount());
+        assertTrue(instructions > 20);
     }
 }

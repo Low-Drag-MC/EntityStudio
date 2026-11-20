@@ -239,7 +239,7 @@ class RigGraphLogicTest {
     }
 
     @Test
-    void aNodeThatThrowsStopsTheRigNamingTheNode() {
+    void aLoopThatWouldNotEndStopsTheRigNamingTheNode() {
         RigGraphBuilder g = new RigGraphBuilder();
         // a loop with no end in sight: the executor stops it, and the rig stops with it
         var loop = g.forLoop().set("count", 10_000_000);

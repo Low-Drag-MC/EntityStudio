@@ -49,7 +49,14 @@ public final class RigUnits {
                             + "processor path, and has the class a @RigUnit method?",
                     e);
         }
-        table.declare(id -> new Declared(id, owner));
+        try {
+            table.declare(id -> new Declared(id, owner));
+        } catch (RuntimeException e) {
+            // not registered, as far as asking again goes: the nodes before the one refused stay, and are said to
+            // be there already if it is tried again, which is the truth
+            OWNERS.remove(owner);
+            throw e;
+        }
     }
 
     /** Adds one node described by hand. */
@@ -133,6 +140,16 @@ public final class RigUnits {
                 throw new IllegalStateException(owner.getName() + ": " + id + "'s pin " + pin + " is of "
                         + (elementOf != null ? elementOf : valueClass).getName()
                         + ", which is no rig type: register one for it before the class's nodes");
+            }
+            if (elementOf == null
+                    && type.lane() != RigType.Lane.OBJECT
+                    && !valueClass.isPrimitive()
+                    && !valueClass.isEnum()) {
+                // The build wrote this pin's argument as an object out of the object lane, and the type keeps its
+                // values among the numbers: a Float where a float was meant. The build refuses that itself; this is
+                // for a table written by anything else.
+                throw new IllegalStateException(owner.getName() + ": " + id + "'s pin " + pin + " is a "
+                        + valueClass.getSimpleName() + ", which a node takes as the number it is, unboxed");
             }
             return elementOf != null ? RigType.arrayOf(type) : type;
         }

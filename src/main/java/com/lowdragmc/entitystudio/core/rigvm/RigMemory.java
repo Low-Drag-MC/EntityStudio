@@ -21,6 +21,12 @@ public final class RigMemory {
     /** How many number outputs one node can have through {@link FloatRef}s and the like. */
     public static final int REFS = 8;
 
+    /**
+     * How many turns of the loops around it one node can remember something for. A state is kept for every turn
+     * reached, so this is what stops a loop gone wrong from filling memory with them.
+     */
+    public static final int MAX_SLICES = 1 << 16;
+
     public final float[] f;
     public final int[] i;
     public final Object[] o;
@@ -59,6 +65,10 @@ public final class RigMemory {
      * @param index which turn, counted across every loop around the node
      */
     public Object slice(int slot, int index, Supplier<?> factory) {
+        if (index < 0 || index >= MAX_SLICES) {
+            throw new IllegalStateException("a node that remembers something for each turn of a loop ran in more than "
+                    + MAX_SLICES + " turns");
+        }
         Object[] states = slices[slot];
         if (states == null || index >= states.length) {
             int length = Math.max(index + 1, states == null ? 4 : states.length * 2);

@@ -284,6 +284,8 @@ public class ClientCommands {
                 .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)))
                 .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)))
                 .then(createLiteral("spider_rig").executes(context -> install(context.getSource(), Which.SPIDER_RIG)))
+                .then(createLiteral("spider_rig_graph")
+                        .executes(context -> install(context.getSource(), Which.SPIDER_RIG_GRAPH)))
                 .then(createLiteral("sword_strafe")
                         .executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
@@ -347,6 +349,8 @@ public class ClientCommands {
         SPIDER,
         /** The same spider with no walk animation: a Control Rig steps its legs — see {@link SpiderRigExample}. */
         SPIDER_RIG,
+        /** That spider again, its rig a graph of nodes run by the graph executor rather than a Java class. */
+        SPIDER_RIG_GRAPH,
         /**
          * The sword character with its body locked to the camera and Orientation Warping wired in —
          * the same character, strafing.
@@ -515,6 +519,20 @@ public class ClientCommands {
                                 + "} variable — set that to 0.6 or -0.3 in the blueprint and the body rides higher "
                                 + "or lower on the same legs",
                         "{c:/es example spider} is the same animal on its authored walk, for comparison",
+                        "⚠ the rig is registered by this command: after a restart, run it again before spawning the "
+                                + "prefab");
+            } else if (which == Which.SPIDER_RIG_GRAPH) {
+                prefab = SpiderRigExample.install("SpiderRigGraph", SpiderRigExample.GRAPH_RIG)
+                        .toString();
+                next = List.of(
+                        "worn, press {k:F5} and drive it with {k:WASD} — it walks exactly as {c:/es example "
+                                + "spider_rig} does, and that is the point: the rig is {n:" + SpiderRigExample.GRAPH_RIG
+                                + "}, the same walk as a graph of nodes run by the graph executor, where the other "
+                                + "is a Java class",
+                        "the graph is built in Java ({n:WalkingRig.graph}): a construction that stands a null at "
+                                + "each foot, and a solve that walks, moves the body and reaches each leg in a loop",
+                        "its blueprint {n:SpiderRigGraphRig} has the same two pins: set {n:"
+                                + SpiderRigExample.BODY_HEIGHT + "} to 0.6 or -0.3 and the body rides higher or lower",
                         "⚠ the rig is registered by this command: after a restart, run it again before spawning the "
                                 + "prefab");
             } else if (which == Which.GAS) {

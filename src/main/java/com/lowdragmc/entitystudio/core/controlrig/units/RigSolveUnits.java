@@ -137,6 +137,24 @@ public final class RigSolveUnits {
                 state.work);
     }
 
+    // ------------------------------------------------------------------------------------------------ saying
+
+    /**
+     * Says something for whoever is looking at the rig: a bone it expected and did not find, a leg it will not walk.
+     * The same text is kept once however often it is said, so a node that says the same thing every frame costs
+     * nothing but the looking.
+     *
+     * @param text     what to say
+     * @param severity how much it matters
+     */
+    @RigUnit(id = "debug.report", name = "Report", category = "Debug", keywords = "log,warn,print,message")
+    public static void report(
+            String text,
+            @RigUnit.Pin(value = "WARNING") RigContext.Severity severity,
+            @RigUnit.Context RigContext context) {
+        context.report(severity, text);
+    }
+
     // ------------------------------------------------------------------------------------------------ drawing
 
     /**

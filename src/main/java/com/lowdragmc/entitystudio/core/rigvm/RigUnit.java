@@ -21,9 +21,13 @@ import java.lang.annotation.Target;
  *       graph's own and must not be written to or kept.</li>
  *   <li>{@link Out}: an output. An object the node writes its answer into, which the graph owns and hands in; or,
  *       for a node with more than one number to give, a {@link FloatRef}, {@link IntRef} or {@link BoolRef}.</li>
- *   <li>{@link InOut}: an object the node changes in place, an array it adds to.</li>
+ *   <li>{@link InOut}: an object the node changes: an array it adds to. The graph hands it a copy of what is wired
+ *       to the pin, and what the node leaves in it is what the pin gives.</li>
  *   <li>{@link State}: what the node remembers from one run to the next. One object for each place the node stands
- *       in a graph, and inside a loop one for each turn of it; made with the class's no-argument constructor.</li>
+ *       in a graph, and inside a loop one for each turn of it; made with the class's no-argument constructor. A
+ *       {@link #pure} node is worked out once for each block that reads it, which may be more than once a run: what
+ *       it keeps is something found and kept to save finding it again, never something that moves on each time it
+ *       runs. A node that eases, counts or integrates is a step.</li>
  *   <li>{@link Context}: what the graph runs in (for a rig, its {@code RigContext}); not a pin.</li>
  * </ul>
  *
@@ -31,9 +35,13 @@ import java.lang.annotation.Target;
  * enum, or an object whose type shares its values (a string, an element's key): anything a register owns goes out
  * through an {@link Out} parameter, so that no node makes a new object each time it runs.
  *
+ * <p>Kept in the class file, and so are the parameter annotations, though nothing reads them when the game runs: an
+ * incremental compile hands a class back to the processor as it was compiled, without its source, to have its table
+ * written again, and the processor has to find these there.
+ *
  * @implNote Unreal's {@code RIGVM_METHOD} on a {@code USTRUCT} whose members are the pins.
  */
-@Retention(RetentionPolicy.SOURCE)
+@Retention(RetentionPolicy.CLASS)
 @Target(ElementType.METHOD)
 public @interface RigUnit {
 
@@ -72,27 +80,27 @@ public @interface RigUnit {
     boolean deprecated() default false;
 
     /** An output: see {@link RigUnit}. */
-    @Retention(RetentionPolicy.SOURCE)
+    @Retention(RetentionPolicy.CLASS)
     @Target(ElementType.PARAMETER)
     @interface Out {}
 
     /** An object changed in place: see {@link RigUnit}. */
-    @Retention(RetentionPolicy.SOURCE)
+    @Retention(RetentionPolicy.CLASS)
     @Target(ElementType.PARAMETER)
     @interface InOut {}
 
     /** What the node remembers: see {@link RigUnit}. */
-    @Retention(RetentionPolicy.SOURCE)
+    @Retention(RetentionPolicy.CLASS)
     @Target(ElementType.PARAMETER)
     @interface State {}
 
     /** What the graph runs in: see {@link RigUnit}. */
-    @Retention(RetentionPolicy.SOURCE)
+    @Retention(RetentionPolicy.CLASS)
     @Target(ElementType.PARAMETER)
     @interface Context {}
 
     /** More about one pin. */
-    @Retention(RetentionPolicy.SOURCE)
+    @Retention(RetentionPolicy.CLASS)
     @Target(ElementType.PARAMETER)
     @interface Pin {
 

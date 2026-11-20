@@ -293,10 +293,12 @@ public final class RigType<T> {
             return element == null ? null : arrayOf(element);
         }
         if (id.startsWith("enum:")) {
+            // The name comes out of a saved graph and may be any class's. It is looked at without being run, and
+            // only an enum goes any further.
             try {
-                Class<?> enumClass = Class.forName(id.substring("enum:".length()));
-                return enumClass.isEnum() ? forClass(enumClass) : null;
-            } catch (ClassNotFoundException e) {
+                Class<?> named = Class.forName(id.substring("enum:".length()), false, RigType.class.getClassLoader());
+                return named.isEnum() ? forClass(named) : null;
+            } catch (ClassNotFoundException | LinkageError e) {
                 return null;
             }
         }

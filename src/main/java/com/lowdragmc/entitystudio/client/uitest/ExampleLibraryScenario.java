@@ -43,6 +43,7 @@ public class ExampleLibraryScenario implements UIScenario {
             "leash",
             "spider",
             "spider_rig",
+            "spider_rig_graph",
             "gas",
             "java_gas",
             "watcher",

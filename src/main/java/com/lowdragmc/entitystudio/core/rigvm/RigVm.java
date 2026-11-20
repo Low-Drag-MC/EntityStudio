@@ -83,7 +83,8 @@ public final class RigVm {
         } catch (RigVmException stopped) {
             // said already, here or in an event this one ran
             throw stopped;
-        } catch (RuntimeException thrown) {
+        } catch (RuntimeException | StackOverflowError thrown) {
+            // a node that calls itself without end is a broken node like any other, and the rig's to stop for
             throw new RigVmException(program, pc, thrown.toString(), thrown);
         }
     }
@@ -175,7 +176,8 @@ public final class RigVm {
             }
         } catch (RigVmException stopped) {
             throw stopped;
-        } catch (RuntimeException thrown) {
+        } catch (RuntimeException | StackOverflowError thrown) {
+            // a node that calls itself without end is a broken node like any other, and the rig's to stop for
             throw new RigVmException(program, pc, thrown.toString(), thrown);
         }
     }

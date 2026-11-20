@@ -49,6 +49,13 @@ public final class SpiderRigExample {
     public static final ResourceLocation RIG =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "example/spider_walk");
 
+    /**
+     * The same rig with its logic a graph of nodes rather than a Java class ({@code WalkingRig.graphDefinition}):
+     * the same walk, run by the graph executor.
+     */
+    public static final ResourceLocation GRAPH_RIG =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "example/spider_walk_graph");
+
     private static final String IDLE = "idle";
     private static final String BODY_BONE = "Root";
     /** The blueprint's variable wired into the rig's body height pin. */
@@ -65,6 +72,7 @@ public final class SpiderRigExample {
      */
     public static void register() {
         BuiltInControlRigs.register(RIG, WalkingRig.definition(config()));
+        BuiltInControlRigs.register(GRAPH_RIG, WalkingRig.graphDefinition(config()));
     }
 
     /**
@@ -112,16 +120,28 @@ public final class SpiderRigExample {
         return config;
     }
 
-    /** Finds the {@code spider} source in the library and builds from it. */
+    /** Finds the {@code spider} source in the library and builds from it, walked by the rig written in Java. */
     public static ResourceLocation install(String name) {
+        return install(name, RIG);
+    }
+
+    /**
+     * The same, walked by whichever of the two rigs is named: {@link #RIG} or {@link #GRAPH_RIG}.
+     */
+    public static ResourceLocation install(String name, ResourceLocation rig) {
         return install(
                 name,
                 CharacterExample.findSource("spider"),
-                CharacterExample.refOf(SourceModelResource.INSTANCE, "spider"));
+                CharacterExample.refOf(SourceModelResource.INSTANCE, "spider"),
+                rig);
     }
 
     /** Registers the rig, writes the blueprint and the prefab, and hands back the prefab's id. */
     public static ResourceLocation install(String name, SourceModel source, String sourceRef) {
+        return install(name, source, sourceRef, RIG);
+    }
+
+    public static ResourceLocation install(String name, SourceModel source, String sourceRef, ResourceLocation rig) {
         register();
         // as in SpiderExample: this model is authored facing the way it walks, and is built from as such
         source = CharacterExample.authoredFacingForward(source);
@@ -132,11 +152,11 @@ public final class SpiderRigExample {
         String blueprintRef = CharacterExample.writeAsset(
                 AnimationBlueprintResource.INSTANCE,
                 name + "Rig",
-                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint(sourceRef, idle)));
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint(sourceRef, idle, rig)));
         return SpiderExample.assemble(name, source, blueprintRef, MAX_SPEED);
     }
 
-    private static AnimationBlueprint blueprint(String sourceRef, String idleRef) {
+    private static AnimationBlueprint blueprint(String sourceRef, String idleRef, ResourceLocation rigId) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
@@ -150,7 +170,7 @@ public final class SpiderRigExample {
         setOption(idle, "clip", idleRef);
         setOption(idle, "loop", "Loop");
         NodeModel rig = addNode(model, ControlRigEditorNode.class, new Vector2f(-160, 0));
-        setOption(rig, ControlRigEditorNode.OPTION_RIG, RIG.toString());
+        setOption(rig, ControlRigEditorNode.OPTION_RIG, rigId.toString());
         // the rig's two variables as pins: the step height typed on its pin, the body's height wired to a variable
         // of the blueprint, which is where a script or the Event Graph would set it from
         var stepHeight =

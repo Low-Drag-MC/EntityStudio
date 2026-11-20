@@ -1,31 +1,47 @@
 package com.lowdragmc.entitystudio.core.controlrig.locomotion;
 
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
+import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.RigLogic;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
+import com.lowdragmc.entitystudio.core.controlrig.RigSpace;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.CachedRigElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigNullElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
-import com.lowdragmc.entitystudio.core.controlrig.units.RigIk;
+import com.lowdragmc.entitystudio.core.controlrig.units.RigHierarchyUnits;
+import com.lowdragmc.entitystudio.core.controlrig.units.RigSolveUnits;
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.FloatRef;
+import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigArrayUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigMathUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigSpatialUnits;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
  * A rig that walks: legs with no walking animation at all, stepping after the body wherever it is carried.
  *
- * <p>A rig written in Java, and an example of one: a {@link RigLocomotor} decides where each foot is, and each leg
- * is reached for its foot with FABRIK. It is told which bones are legs ({@link Config}) and works on any skeleton
- * that has them, with any number of legs.
+ * <p>It is told which bones are legs ({@link Config}) and works on any skeleton that has them, with any number of
+ * legs. What it does each frame: takes where the rig stands in the world as the place the body is meant to be, lets
+ * a walk step the feet after it ({@link RigWalkUnits#locomotor}), tilts and bobs the body by what the feet are doing,
+ * and reaches each leg for its foot with FABRIK.
  *
- * <p>What it does each frame: takes where the rig stands in the world as the place the body is meant to be, lets the
- * locomotor step the feet after it, tilts and bobs the body by what the feet are doing, and bends each leg to its
- * foot.
+ * <p>Written twice, and that is the point of it as an example. {@link #definition} is the rig written in Java: its
+ * logic is this class, and what it does each frame is a list of calls to the methods that are a graph's nodes.
+ * {@link #graphDefinition} is the same rig as a graph of those nodes, built in Java ({@link #graph}) as an editor
+ * would save it. The two do the same thing to the bit, frame after frame, because they are the same calls in the same
+ * order: one made by this class, the other by a compiled program.
  *
  * <p>A foot's home, where it stands when the body is at rest, is where its marker bone is in the pose that comes in
  * when the rig first solves: the stance of whatever animation is under the rig, or the rig's initial pose when no
@@ -88,71 +104,376 @@ public final class WalkingRig implements RigLogic {
     /** The input variable for how far the body is raised over where the pose has it, in world units; negative lowers. */
     public static final String BODY_HEIGHT = "Body Height";
 
+    private static final RigElementKey NONE = new RigElementKey(RigElementType.BONE, "");
+    private static final int SWINGING_COLOR = 0xFFFFC040;
+    private static final int PLANTED_COLOR = 0xFF40FF80;
+
     /**
-     * A rig definition that walks {@code config}'s legs on whatever skeleton it is bound to. It has two input
-     * variables, {@link #STEP_HEIGHT} and {@link #BODY_HEIGHT}, for whoever hosts it to set as the walk goes.
+     * A rig definition that walks {@code config}'s legs on whatever skeleton it is bound to, written in Java. It has
+     * two input variables, {@link #STEP_HEIGHT} and {@link #BODY_HEIGHT}, for whoever hosts it to set as the walk
+     * goes.
      */
     public static ControlRigDefinition definition(Config config) {
+        return base(config).logic(() -> new WalkingRig(config)).build();
+    }
+
+    /**
+     * The same rig with its logic a compiled graph ({@link #graph}): the same two variables for a host, the same
+     * walk. It has two more of its own, which the graph keeps what its construction found in.
+     */
+    public static ControlRigDefinition graphDefinition(Config config) {
         float stepHeight = config.settings.stepping.stepHeight;
         return ControlRigDefinition.builder()
                 .importBonesOnBind()
-                .variables(v -> v.input(STEP_HEIGHT, RigType.FLOAT, stepHeight).input(BODY_HEIGHT, RigType.FLOAT, 0f))
-                .logic(() -> new WalkingRig(config))
+                .variables(v -> v.input(STEP_HEIGHT, RigType.FLOAT, stepHeight)
+                        .input(BODY_HEIGHT, RigType.FLOAT, 0f)
+                        .local(MARKERS, RigType.arrayOf(RigElementKey.TYPE), null)
+                        .local(LEGS, RigType.INT, 0))
+                .graph(graph(config))
                 .build();
     }
 
+    /** The graph's own: for each leg, its foot marker, or a key that names nothing for a leg that is not all there. */
+    private static final String MARKERS = "Walking Markers";
+    /** The graph's own: how many legs are all there. */
+    private static final String LEGS = "Walking Legs";
+
+    private static ControlRigDefinition.Builder base(Config config) {
+        float stepHeight = config.settings.stepping.stepHeight;
+        return ControlRigDefinition.builder()
+                .importBonesOnBind()
+                .variables(v -> v.input(STEP_HEIGHT, RigType.FLOAT, stepHeight).input(BODY_HEIGHT, RigType.FLOAT, 0f));
+    }
+
+    private static RigElementKey pelvisKey(Config config) {
+        return config.pelvisBone.isEmpty() ? NONE : RigElementKey.bone(config.pelvisBone);
+    }
+
+    private static String footName(Leg leg) {
+        return leg.lastBone() + "_foot";
+    }
+
+    /**
+     * The walk of {@code walk}'s rig, whichever way its logic is written: for a debugger or a test to read. Null for
+     * a rig that is not this one, or has not been constructed.
+     */
+    @Nullable
+    public static RigWalkUnits.Walk walkOf(ControlRig rig) {
+        if (rig.logic() instanceof WalkingRig walking) {
+            return walking.walk;
+        }
+        if (rig.logic() instanceof RigGraphLogic graph) {
+            for (Object value : graph.memory().o) {
+                if (value instanceof RigWalkUnits.Walk walk) {
+                    return walk;
+                }
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------------------------------ as a graph
+
+    /**
+     * The rig as a graph, as an author would wire it. A construction that stands a null at each foot; and a
+     * forwards solve that walks, moves the body, and for each leg takes its chain of bones, adds the foot's null to
+     * the end of it, and reaches the chain for where the walk has that foot.
+     */
+    public static RigGraph graph(Config config) {
+        RigGraphBuilder g = new RigGraphBuilder();
+        int count = config.legs.size();
+        RigElementKey[] first = new RigElementKey[count];
+        RigElementKey[] last = new RigElementKey[count];
+        RigElementKey[] marker = new RigElementKey[count];
+        RigElementKey[] foot = new RigElementKey[count];
+        String[] footNames = new String[count];
+        String[] leftOut = new String[count];
+        Integer[] sets = new Integer[count];
+        for (int i = 0; i < count; i++) {
+            Leg leg = config.legs.get(i);
+            first[i] = RigElementKey.bone(leg.firstBone());
+            last[i] = RigElementKey.bone(leg.lastBone());
+            marker[i] = RigElementKey.bone(leg.footMarker());
+            foot[i] = RigElementKey.nul(footName(leg));
+            footNames[i] = footName(leg);
+            leftOut[i] = leftOut(leg);
+            sets[i] = leg.footSet();
+        }
+        Float[] offsets = new Float[config.footSetPhaseOffsets.length];
+        for (int i = 0; i < offsets.length; i++) {
+            offsets[i] = config.footSetPhaseOffsets[i];
+        }
+        var firstBones = g.arrayOf(RigElementKey.TYPE, first);
+        var lastBones = g.arrayOf(RigElementKey.TYPE, last);
+        var markers = g.arrayOf(RigElementKey.TYPE, marker);
+        var feetNulls = g.arrayOf(RigElementKey.TYPE, foot);
+        var names = g.arrayOf(RigType.STRING, footNames);
+        RigElementKey pelvis = pelvisKey(config);
+
+        // ---- construction: each leg that is all there gets a null at its foot, hung from the leg's last bone where
+        // the marker starts out, and its marker is kept for the walk. A leg that is missing a bone gets neither: its
+        // place among the markers is a key that names nothing, so that the feet still line up with the legs.
+        var build = g.forLoop().set("count", count);
+        g.event(RigEvents.CONSTRUCTION)
+                .then(g.setVariable(MARKERS)
+                        .in("value", g.makeArray(RigElementKey.TYPE, 0).out("array")))
+                .then(g.setVariable(LEGS).set("value", 0))
+                .then(build);
+        var markerAt = at(g, RigElementKey.TYPE, markers, build);
+        var lastAt = at(g, RigElementKey.TYPE, lastBones, build);
+        var bones = g.unit("hierarchy.get_chain")
+                .in("first", at(g, RigElementKey.TYPE, firstBones, build))
+                .in("last", lastAt);
+        var hasBones = g.unit("math.int.greater")
+                .in(
+                        "a",
+                        g.unit(RigArrayUnits.NUM, RigElementKey.TYPE)
+                                .in("array", bones.out("items"))
+                                .out("result"))
+                .set("b", 0);
+        var hasMarker = g.unit("hierarchy.item_exists").in("item", markerAt);
+        var whole = g.branch()
+                .in(
+                        "condition",
+                        g.unit("math.bool.and")
+                                .in("a", hasBones.out("result"))
+                                .in("b", hasMarker.out("exists"))
+                                .out("result"));
+        build.on("body", whole);
+        var rest = g.unit("hierarchy.get_transform").in("item", markerAt).set("initial", true);
+        var keep = g.unit(RigArrayUnits.ADD, RigElementKey.TYPE)
+                .in("array", g.getVariable(MARKERS).out("value"))
+                .in("element", markerAt);
+        whole.on(
+                        "true",
+                        g.unit("hierarchy.spawn_null")
+                                .in("name", at(g, RigType.STRING, names, build))
+                                .in("parent", lastAt)
+                                .in("transform", rest.out("transform")))
+                .then(keep)
+                .then(g.setVariable(MARKERS).in("value", keep.out("array")))
+                .then(g.setVariable(LEGS)
+                        .in(
+                                "value",
+                                g.unit("math.int.add")
+                                        .in("a", g.getVariable(LEGS).out("value"))
+                                        .set("b", 1)
+                                        .out("result")));
+        var leaveOut = g.unit(RigArrayUnits.ADD, RigElementKey.TYPE)
+                .in("array", g.getVariable(MARKERS).out("value"))
+                .set("element", NONE);
+        whole.on("false", leaveOut)
+                .then(g.setVariable(MARKERS).in("value", leaveOut.out("array")))
+                .then(g.unit("debug.report")
+                        .in("text", at(g, RigType.STRING, g.arrayOf(RigType.STRING, leftOut), build)));
+
+        // ---- forwards solve: walk
+        RigLocomotor.Settings s = config.settings;
+        var movement = g.unit("walk.movement_settings")
+                .set("minimumStepLength", s.movement.minimumStepLength)
+                .set("speedMax", s.movement.speedMax)
+                .set("speedMin", s.movement.speedMin)
+                .set("phaseSpeedMax", s.movement.phaseSpeedMax)
+                .set("phaseSpeedMin", s.movement.phaseSpeedMin)
+                .set("acceleration", s.movement.acceleration)
+                .set("deceleration", s.movement.deceleration)
+                .set("teleport", s.movement.teleport);
+        var stepping = g.unit("walk.step_settings")
+                .set("percentOfStrideInAir", s.stepping.percentOfStrideInAir)
+                .set("airExtensionAtMaxSpeed", s.stepping.airExtensionAtMaxSpeed)
+                .set("stepHeight", s.stepping.stepHeight)
+                .set("stepEaseIn", s.stepping.stepEaseIn)
+                .set("stepEaseOut", s.stepping.stepEaseOut)
+                .set("enableFootCollision", s.stepping.enableFootCollision)
+                .set("footCollisionGlobalScale", s.stepping.footCollisionGlobalScale)
+                .set("enableGroundCollision", s.stepping.enableGroundCollision)
+                .set("maxCollisionHeight", s.stepping.maxCollisionHeight)
+                .set("orientFootToGroundPitch", s.stepping.orientFootToGroundPitch)
+                .set("orientFootToGroundRoll", s.stepping.orientFootToGroundRoll);
+        var body = g.unit("walk.pelvis_settings")
+                .set("rotationStiffness", s.pelvis.rotationStiffness)
+                .set("rotationDamping", s.pelvis.rotationDamping)
+                .set("leadAmount", s.pelvis.leadAmount)
+                .set("leadDampingHalfLife", s.pelvis.leadDampingHalfLife)
+                .set("bobOffset", s.pelvis.bobOffset)
+                .set("bobStiffness", s.pelvis.bobStiffness)
+                .set("bobDamping", s.pelvis.bobDamping)
+                .set("orientToGroundPitch", s.pelvis.orientToGroundPitch)
+                .set("orientToGroundRoll", s.pelvis.orientToGroundRoll);
+        // a step is never lifted by less than nothing, whatever the variable is set to
+        var stepHeight = g.unit("math.float.max")
+                .in("a", g.getVariable(STEP_HEIGHT).out("value"))
+                .set("b", 0f);
+        var walk = g.unit("walk.locomotor")
+                .set("pelvis", pelvis)
+                .in("footMarkers", g.getVariable(MARKERS).out("value"))
+                .in("footSets", g.arrayOf(RigType.INT, sets).out("array"))
+                .in("setPhaseOffsets", g.arrayOf(RigType.FLOAT, offsets).out("array"))
+                .in("movement", movement.out("settings"))
+                .in("stepping", stepping.out("settings"))
+                .in("pelvisSettings", body.out("settings"))
+                .set("footRadius", config.footRadius)
+                .set("footHeight", config.footHeight)
+                .set("stepAhead", config.stepAhead)
+                .set("teleportDistance", config.teleportDistance)
+                .in("stepHeight", stepHeight.out("result"))
+                .in("bodyHeight", g.getVariable(BODY_HEIGHT).out("value"));
+
+        // ---- the body: where the pose has it, lifted and tilted by the walk
+        var pose = g.unit("hierarchy.get_transform").set("item", pelvis);
+        var parts = g.unit("math.transform.break").in("transform", pose.out("transform"));
+        var raise = g.unit("math.vector.make").in("y", walk.out("lift"));
+        var raised = g.unit("math.vector.add").in("a", parts.out("translation")).in("b", raise.out("result"));
+        var tilted = g.unit("math.quat.multiply").in("a", walk.out("tilt")).in("b", parts.out("rotation"));
+        var turned = g.unit("math.quat.normalize").in("rotation", tilted.out("result"));
+        var carried = g.unit("math.transform.make")
+                .in("translation", raised.out("result"))
+                .in("rotation", turned.out("result"))
+                .in("scale", parts.out("scale"));
+        var moveBody = g.unit("hierarchy.set_transform").set("item", pelvis).in("transform", carried.out("result"));
+
+        // ---- each leg: its bones, the foot's null at the end, reached for where the walk has the foot
+        var legs = g.forLoop().set("count", count);
+        var chain = g.unit("hierarchy.get_chain")
+                .in("first", at(g, RigElementKey.TYPE, firstBones, legs))
+                .in("last", at(g, RigElementKey.TYPE, lastBones, legs));
+        var withFoot = g.unit(RigArrayUnits.ADD, RigElementKey.TYPE)
+                .in("array", chain.out("items"))
+                .in("element", at(g, RigElementKey.TYPE, feetNulls, legs));
+        var footAt = g.unit(RigArrayUnits.GET, RigType.TRANSFORM)
+                .in("array", walk.out("feet"))
+                .in("index", legs.out("index"));
+        var reach = g.unit("ik.fabrik")
+                .in("items", withFoot.out("array"))
+                .in("effector", footAt.out("element"))
+                .set("precision", config.reachPrecision)
+                .set("maxIterations", config.reachIterations);
+        var inAir = g.unit(RigArrayUnits.GET, RigType.BOOL)
+                .in("array", walk.out("swinging"))
+                .in("index", legs.out("index"));
+        var color = g.ifElse(RigType.INT)
+                .in("condition", inAir.out("element"))
+                .set("true", SWINGING_COLOR)
+                .set("false", PLANTED_COLOR);
+        var mark = g.unit("debug.draw_point")
+                .in(
+                        "position",
+                        g.unit("math.transform.break")
+                                .in("transform", footAt.out("element"))
+                                .out("translation"))
+                .in("color", color.out("result"));
+        // with no leg to walk on, nothing is touched; and a leg left out at construction kept no marker. Its marker is
+        // what says so: the null at its foot is named for its last bone, which another leg may end on too
+        var anyLegs = g.branch()
+                .in(
+                        "condition",
+                        g.unit("math.int.greater")
+                                .in("a", g.getVariable(LEGS).out("value"))
+                                .set("b", 0)
+                                .out("result"));
+        g.event(RigEvents.FORWARDS_SOLVE).then(anyLegs);
+        anyLegs.on("true", walk).then(moveBody).then(legs);
+        var legIsThere = g.branch()
+                .in(
+                        "condition",
+                        g.unit("hierarchy.item_exists")
+                                .in(
+                                        "item",
+                                        g.unit(RigArrayUnits.GET, RigElementKey.TYPE)
+                                                .in(
+                                                        "array",
+                                                        g.getVariable(MARKERS).out("value"))
+                                                .in("index", legs.out("index"))
+                                                .out("element"))
+                                .out("exists"));
+        legs.on("body", legIsThere);
+        legIsThere.on("true", withFoot).then(reach).then(mark);
+        return g.build();
+    }
+
+    /** What either form of the rig says of a leg it leaves out. */
+    private static String leftOut(Leg leg) {
+        return "leg " + leg.firstBone() + " to " + leg.lastBone() + " will not walk: it needs its bones in one chain"
+                + " and its foot marker " + leg.footMarker();
+    }
+
+    /** The element of an array at a loop's index. */
+    private static RigGraphBuilder.Pin at(
+            RigGraphBuilder g, RigType<?> type, RigGraphBuilder.Node array, RigGraphBuilder.Node loop) {
+        return g.unit(RigArrayUnits.GET, type)
+                .in("array", array.out("array"))
+                .in("index", loop.out("index"))
+                .out("element");
+    }
+
+    // -------------------------------------------------------------------------------------------- as Java
+
+    /** One leg as the Java logic holds it: what its nodes are handed, and what each of them remembers. */
     private static final class LegState {
-        RigTransformElement[] chain = new RigTransformElement[0];
-        int count;
-        final RigIk.FabrikWork work = new RigIk.FabrikWork();
-        RigBoneElement marker;
-        int footSet;
+        final RigArray items = new RigArray(RigElementKey.TYPE);
+        final RigSolveUnits.FabrikState reach = new RigSolveUnits.FabrikState();
+        RigTransformElement end;
         float reachError;
     }
 
     private final Config config;
-    private final RigLocomotor locomotor = new RigLocomotor();
+    private final RigElementKey pelvis;
     private final List<LegState> legs = new ArrayList<>();
-    private RigBoneElement pelvis;
-    private boolean started;
-    /** How long the body's speed takes to be believed. */
-    private static final float VELOCITY_EASE_SECONDS = 0.08f;
+    private final RigWalkUnits.Walk walk = new RigWalkUnits.Walk();
 
-    private final Trs rootGoal = new Trs();
-    private final Trs lastRootGoal = new Trs();
-    private final Trs leadGoal = new Trs();
-    /** How fast the body is being carried over the ground, in world units a second. */
-    private final Vector3f velocity = new Vector3f();
+    // what the nodes are handed
+    private final RigArray markers = new RigArray(RigElementKey.TYPE);
+    private final RigArray footSets = new RigArray(RigType.INT);
+    private final RigArray phaseOffsets = new RigArray(RigType.FLOAT);
 
-    private final Trs pelvisRest = new Trs();
-    private final Trs scratch = new Trs();
-    private final Trs target = new Trs();
+    // what the nodes give
+    private final RigArray feet = new RigArray(RigType.TRANSFORM);
+    private final RigArray swinging = new RigArray(RigType.BOOL);
+    private final FloatRef lift = new FloatRef();
     private final Quaternionf tilt = new Quaternionf();
-    private final Vector3f point = new Vector3f();
-    private final Vector3f noPeel = new Vector3f();
+    private final Trs pose = new Trs();
+    private final Vector3f translation = new Vector3f();
+    private final Quaternionf rotation = new Quaternionf();
+    private final Vector3f scale = new Vector3f();
+    private final Vector3f raise = new Vector3f();
+    private final Vector3f raised = new Vector3f();
+    private final Quaternionf tilted = new Quaternionf();
+    private final Quaternionf turned = new Quaternionf();
+    private final Trs carried = new Trs();
+    private final Trs scratch = new Trs();
 
-    /**
-     * This instance's own settings: the configured ones, with what its variables say over them. The configured ones
-     * are every instance's, and not this one's to write to.
-     */
-    private final RigLocomotor.Settings settings = new RigLocomotor.Settings();
+    // what the nodes remember
+    private final RigHierarchyUnits.Item readBody = new RigHierarchyUnits.Item();
+    private final RigHierarchyUnits.Item writeBody = new RigHierarchyUnits.Item();
+    private final RigHierarchyUnits.Item readMarker = new RigHierarchyUnits.Item();
 
     private int stepHeightVariable = -1;
     private int bodyHeightVariable = -1;
 
+    /**
+     * The settings as they were when this instance was made: what a graph of this rig has as constants. The
+     * configured ones are every instance's and anybody's to change later, and a walk does not change under a rig
+     * that is running.
+     */
+    private final RigLocomotor.Settings settings = new RigLocomotor.Settings();
+
     public WalkingRig(Config config) {
         this.config = config;
+        this.pelvis = pelvisKey(config);
         settings.set(config.settings);
+        for (float offset : config.footSetPhaseOffsets) {
+            phaseOffsets.addFloat(offset);
+        }
     }
 
     /** The simulation, for a debugger or a test. */
     public RigLocomotor locomotor() {
-        return locomotor;
+        return walk.locomotor();
     }
 
     /** How fast it takes the body to be carried over the ground, in world units a second: what it steps ahead by. */
     public Vector3f bodyVelocity() {
-        return velocity;
+        return walk.bodyVelocity();
     }
 
     /** How many of the legs it was told about it found; foot {@code i} of the simulation is leg {@code i}. */
@@ -178,168 +499,96 @@ public final class WalkingRig implements RigLogic {
     public void construction(RigContext context) {
         RigHierarchy h = context.hierarchy();
         legs.clear();
-        started = false;
+        markers.clear();
+        footSets.clear();
         // -1 on a definition made some other way than definition(), which then walks as configured
         stepHeightVariable = floatVariable(context, STEP_HEIGHT);
         bodyHeightVariable = floatVariable(context, BODY_HEIGHT);
-        pelvis = config.pelvisBone.isEmpty() ? null : h.findBone(config.pelvisBone);
-        if (pelvis == null && !config.pelvisBone.isEmpty()) {
-            context.report(RigContext.Severity.WARNING, "no bone called " + config.pelvisBone + " to carry the body");
-        }
-        List<RigTransformElement> chain = new ArrayList<>();
         for (Leg leg : config.legs) {
-            RigBoneElement first = h.findBone(leg.firstBone());
-            RigBoneElement last = h.findBone(leg.lastBone());
-            RigBoneElement marker = h.findBone(leg.footMarker());
-            if (first == null || last == null || marker == null) {
-                context.report(
-                        RigContext.Severity.WARNING,
-                        "leg " + leg.firstBone() + " to " + leg.lastBone() + " is missing a bone and will not walk");
-                continue;
-            }
-            chain.clear();
-            RigTransformElement at = last;
-            while (at != null && at != first) {
-                chain.add(0, at);
-                at = at.firstParent();
-            }
-            if (at == null) {
-                context.report(
-                        RigContext.Severity.WARNING,
-                        leg.lastBone() + " does not hang under " + leg.firstBone() + ", so that leg will not walk");
-                continue;
-            }
-            chain.add(0, first);
-            h.getInitialGlobalTransform(marker, scratch);
-            RigNullElement foot = context.controller().addNull(leg.lastBone() + "_foot", last, scratch, true);
-            chain.add(foot);
+            RigElementKey last = RigElementKey.bone(leg.lastBone());
+            RigElementKey marker = RigElementKey.bone(leg.footMarker());
             LegState state = new LegState();
-            state.chain = chain.toArray(new RigTransformElement[0]);
-            state.count = chain.size();
-            state.marker = marker;
-            state.footSet = leg.footSet();
+            RigHierarchyUnits.getChain(
+                    RigElementKey.bone(leg.firstBone()),
+                    last,
+                    state.items,
+                    new RigHierarchyUnits.ChainState(),
+                    context);
+            boolean hasMarker = RigHierarchyUnits.itemExists(marker, new CachedRigElement(), context);
+            if (state.items.isEmpty() || !hasMarker) {
+                // where it is the chain, the node has said what is wrong with it
+                RigSolveUnits.report(leftOut(leg), RigContext.Severity.WARNING, context);
+                continue;
+            }
+            RigHierarchyUnits.getTransform(marker, RigSpace.GLOBAL, true, scratch, readMarker, context);
+            RigElementKey foot = RigHierarchyUnits.spawnNull(footName(leg), last, scratch, RigSpace.GLOBAL, context);
+            state.items.add(foot);
+            state.end = (RigTransformElement) h.find(foot);
+            markers.add(marker);
+            footSets.addInt(leg.footSet());
             legs.add(state);
         }
     }
 
+    /**
+     * Each frame, as a list of the calls a graph of this rig makes ({@link #graph}): walk, move the body, reach each
+     * leg.
+     */
     @Override
     public void forwardsSolve(RigContext context) {
         if (legs.isEmpty()) {
             return;
         }
+        float stepHeight = stepHeightVariable < 0
+                ? -1f
+                : RigMathUnits.max(context.variables().getFloat(stepHeightVariable), 0f);
+        float bodyHeight = bodyHeightVariable < 0 ? 0f : context.variables().getFloat(bodyHeightVariable);
+        RigWalkUnits.locomotor(
+                pelvis,
+                markers,
+                footSets,
+                phaseOffsets,
+                settings.movement,
+                settings.stepping,
+                settings.pelvis,
+                config.footRadius,
+                config.footHeight,
+                config.stepAhead,
+                config.teleportDistance,
+                stepHeight,
+                bodyHeight,
+                feet,
+                swinging,
+                lift,
+                tilt,
+                walk,
+                context);
+
+        RigHierarchyUnits.getTransform(pelvis, RigSpace.GLOBAL, false, pose, readBody, context);
+        RigSpatialUnits.breakTransform(pose, translation, rotation, scale);
+        RigSpatialUnits.makeVector(0f, lift.value, 0f, raise);
+        RigSpatialUnits.addVectors(translation, raise, raised);
+        RigSpatialUnits.multiplyRotations(tilt, rotation, tilted);
+        RigSpatialUnits.normalizeRotation(tilted, turned);
+        RigSpatialUnits.makeTransform(raised, turned, scale, carried);
+        RigHierarchyUnits.setTransform(pelvis, RigSpace.GLOBAL, false, carried, 1f, true, writeBody, context);
+
         RigHierarchy h = context.hierarchy();
-        // The walker works in world units: where the rig stands and which way it faces, without the rig's own
-        // scale, which is in where its feet and its pelvis are instead.
-        rootGoal.set(context.toWorldTransform());
-        rootGoal.scale.set(1f, 1f, 1f);
-        if (!started) {
-            start(context);
-        }
-        // said per call and not written into the settings, which every instance of this rig shares
-        boolean teleport = rootGoal.translation.distance(lastRootGoal.translation) > config.teleportDistance;
-        float dt = context.deltaTime();
-        if (teleport) {
-            velocity.zero();
-        } else if (dt > 1e-5f) {
-            float vx = (rootGoal.translation.x - lastRootGoal.translation.x) / dt;
-            float vz = (rootGoal.translation.z - lastRootGoal.translation.z) / dt;
-            // No faster than the walker can walk. After a frame that took long the time handed to an animation is
-            // cut short while the body has covered all of it, and the two divided are a speed nothing moved at.
-            float speed = (float) Math.sqrt(vx * vx + vz * vz);
-            float top = settings.movement.speedMax;
-            if (speed > top && speed > 1e-6f) {
-                vx *= top / speed;
-                vz *= top / speed;
-            }
-            // eased: a body moves once a tick and is drawn between ticks, so its speed frame to frame is in steps
-            float blend = 1f - (float) Math.exp(-dt / VELOCITY_EASE_SECONDS);
-            velocity.x += (vx - velocity.x) * blend;
-            velocity.z += (vz - velocity.z) * blend;
-        }
-        lastRootGoal.set(rootGoal);
-        // The walker is told the body is ahead of where it is: by the ground it covers while a foot is in the air,
-        // which is when that foot's landing was chosen, and by part of what it covers while the foot is planted, so
-        // that the foot comes down in front of its home and is left behind it by as much. The walker this is taken
-        // from needs no such thing: its body follows its feet. Here the body is carried.
-        float air = locomotor.airFraction();
-        float ahead = (air + config.stepAhead * (1f - air)) * locomotor.strideSeconds();
-        leadGoal.set(rootGoal);
-        leadGoal.translation.add(velocity.x * ahead, 0f, velocity.z * ahead);
-        if (stepHeightVariable >= 0) {
-            settings.stepping.stepHeight = Math.max(0f, context.variables().getFloat(stepHeightVariable));
-        }
-        locomotor.simulate(settings, leadGoal, dt, context.world(), teleport);
-
-        if (pelvis != null) {
-            // the body stays where the pose has it over the ground and takes the walk's bob and tilt: the walker's
-            // own idea of where the body is trails the feet, and here the body is carried, not following
-            h.getGlobalTransform(pelvis, scratch);
-            float worldPerRigUnit = Math.abs(context.toWorldTransform().scale.y);
-            float raised = bodyHeightVariable < 0 ? 0f : context.variables().getFloat(bodyHeightVariable);
-            scratch.translation.y +=
-                    (locomotor.pelvisBob() + raised) / (worldPerRigUnit > 1e-6f ? worldPerRigUnit : 1f);
-            tilt.set(rootGoal.rotation)
-                    .conjugate()
-                    .mul(locomotor.bodyWorld().rotation)
-                    .normalize();
-            tilt.mul(scratch.rotation, scratch.rotation).normalize();
-            h.setGlobalTransform(pelvis, scratch, true);
-        }
-
         for (int i = 0, n = legs.size(); i < n; i++) {
             LegState leg = legs.get(i);
-            context.toRig(locomotor.foot(i).currentWorld(), target);
-            RigIk.fabrik(
-                    h,
-                    leg.chain,
-                    leg.count,
-                    target,
-                    config.reachPrecision,
-                    1f,
-                    true,
-                    config.reachIterations,
-                    false,
-                    leg.work);
-            h.getGlobalTransform(leg.chain[leg.count - 1], scratch);
+            Trs target = feet.get(i);
+            RigSolveUnits.fabrik(
+                    leg.items, target, config.reachPrecision, 1f, true, config.reachIterations, leg.reach, context);
+            RigSolveUnits.drawPoint(
+                    target.translation, swinging.getInt(i) != 0 ? SWINGING_COLOR : PLANTED_COLOR, 6f, context);
+            // read only, for a test or a debugger: how near the leg got
+            h.getGlobalTransform(leg.end, scratch);
             leg.reachError = scratch.translation.distance(target.translation);
-            if (context.draw().isEnabled()) {
-                point.set(target.translation);
-                context.draw().point(point, locomotor.foot(i).isInSwingPhase() ? 0xFFFFC040 : 0xFF40FF80, 6f);
-            }
         }
     }
 
     private static int floatVariable(RigContext context, String name) {
         int index = context.variables().index(name);
         return index >= 0 && context.variables().type(index) == RigType.FLOAT ? index : -1;
-    }
-
-    /** Takes the pose the rig holds now, the one that came in, as how the character stands. */
-    private void start(RigContext context) {
-        RigHierarchy h = context.hierarchy();
-        if (pelvis != null) {
-            h.getGlobalTransform(pelvis, pelvisRest);
-        } else {
-            pelvisRest.identity();
-        }
-        context.toWorld(pelvisRest, scratch);
-        locomotor.reset(rootGoal, scratch);
-        int[] sets = new int[Math.max(1, config.footSetPhaseOffsets.length)];
-        for (int i = 0; i < sets.length; i++) {
-            sets[i] = locomotor.addFootSet(i < config.footSetPhaseOffsets.length ? config.footSetPhaseOffsets[i] : 0f);
-        }
-        for (int i = 0, n = legs.size(); i < n; i++) {
-            LegState leg = legs.get(i);
-            h.getGlobalTransform(leg.marker, scratch);
-            context.toWorld(scratch, target);
-            if (!Float.isNaN(config.footHeight)) {
-                target.translation.y = rootGoal.translation.y + config.footHeight;
-            }
-            int set = sets[Math.max(0, Math.min(leg.footSet, sets.length - 1))];
-            locomotor.addFoot(set, target, config.footRadius, noPeel);
-        }
-        lastRootGoal.set(rootGoal);
-        velocity.zero();
-        started = true;
     }
 }

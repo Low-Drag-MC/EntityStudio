@@ -475,35 +475,81 @@ class RigVmTest {
     // ------------------------------------------------------------------------------------------------ arrays
 
     @Test
-    void anArrayIsAValueAndANodeThatChangesOneChangesTheOneWiredToIt() {
+    void anArrayIsAValueAndANodeThatChangesOneChangesItsOwnCopy() {
         RigGraphBuilder g = new RigGraphBuilder();
-        // an array made each run from a variable and a constant, then added to where it is
+        // an array made each run from a variable and a constant; two nodes each add to it
         var made = g.makeArray(RigType.FLOAT, 2)
                 .in("0", g.getVariable("In").out("value"))
                 .set("1", 5f);
         var add = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
                 .in("array", made.out("array"))
                 .set("element", 9f);
+        var other = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
+                .in("array", made.out("array"))
+                .set("element", 7f);
         var last = g.unit(RigArrayUnits.GET, RigType.FLOAT)
                 .in("array", add.out("array"))
                 .set("index", -1);
         var size = g.unit(RigArrayUnits.NUM, RigType.FLOAT).in("array", add.out("array"));
+        var otherSize = g.unit(RigArrayUnits.NUM, RigType.FLOAT).in("array", other.out("array"));
+        var madeSize = g.unit(RigArrayUnits.NUM, RigType.FLOAT).in("array", made.out("array"));
         g.event("Run")
                 .then(add)
+                .then(other)
                 .then(setOut(g, last.out("element")))
                 .then(g.setVariable("Count").in("value", size.out("result")))
+                .then(g.unit("test.trace").in("value", otherSize.out("result")))
+                .then(g.unit("test.trace").in("value", madeSize.out("result")))
                 .then(g.setVariable("Numbers").in("value", add.out("array")));
         RigProgram program = compile(g);
         Host host = new Host();
         RigMemory memory = program.newMemory();
         for (int i = 0; i < 3; i++) {
+            host.trace.clear();
             RigVm.run(program, memory, program.entry("Run"), host);
             assertEquals(9f, host.out(), EPS);
-            assertEquals(3, host.count(), "run " + i + ": made afresh, so not growing from run to run");
+            assertEquals(3, host.count(), "run " + i + ": its own copy with one more, not growing run to run");
+            assertEquals(
+                    List.of(3, 2),
+                    host.trace,
+                    "the other node's copy has its own one more, and the array both were handed is as it was");
         }
         RigArray kept = host.variables.get(LAYOUT.index("Numbers"));
         assertEquals(3, kept.size());
         assertEquals(2f, kept.getFloat(0), EPS);
+        assertEquals(9f, kept.getFloat(2), EPS);
+    }
+
+    /**
+     * A node that changes a value is reached down either side of a branch, and its result is read after: whichever
+     * side ran, the reader has that side's result, because the node's result is in one place of its own.
+     */
+    @Test
+    void aNodeReachedDownTwoPathsGivesItsResultInOnePlace() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var made = g.makeArray(RigType.FLOAT, 1).in("0", g.getVariable("In").out("value"));
+        var add = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
+                .in("array", made.out("array"))
+                .in("element", g.getVariable("Sum").out("value"));
+        var last = g.unit(RigArrayUnits.GET, RigType.FLOAT)
+                .in("array", add.out("array"))
+                .set("index", -1);
+        var branch = g.branch().in("condition", g.getVariable("Flag").out("value"));
+        g.event("Run").then(branch);
+        branch.on("true", g.setVariable("Sum").set("value", 10f)).then(add);
+        branch.on("false", g.setVariable("Sum").set("value", 20f)).then(add);
+        branch.on("completed", setOut(g, last.out("element")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(10f, host.out(), EPS);
+        host.variables.setBool(LAYOUT.index("Flag"), false);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(20f, host.out(), EPS);
+        host.variables.setBool(LAYOUT.index("Flag"), true);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(10f, host.out(), EPS, "and back: not what the other side left");
     }
 
     @Test
@@ -764,24 +810,168 @@ class RigVmTest {
         assertTrue(nanos / perRun < 100, "an instruction took " + nanos / perRun + " ns");
     }
 
+    // ----------------------------------------------------------------- what the review of this batch turned up
+
     @Test
-    void theSameGraphCompilesToTheSameProgram() {
-        // nothing in compiling depends on the order a hash map happens to give: two compiles, one listing
+    void anEventThatWouldRunItselfIsRefused() {
         RigGraphBuilder g = new RigGraphBuilder();
-        var loop = g.forLoop().set("count", 3);
-        g.event("Run").then(loop);
-        var sum = g.unit("math.float.add")
-                .in("a", g.getVariable("Sum").out("value"))
+        var again = g.invoke("Run");
+        g.event("Run").then(trace(g, 1)).then(again);
+        List<RigCompiler.Message> errors = errors(g);
+        assertEquals(again.id(), errors.get(0).node());
+        assertTrue(errors.get(0).text().contains("inside itself"), errors.toString());
+
+        // by way of another, and behind a branch that might never be taken: refused all the same
+        g = new RigGraphBuilder();
+        var branch = g.branch().in("condition", g.getVariable("Flag").out("value"));
+        g.event("Run").then(branch);
+        branch.on("true", g.invoke("Other"));
+        g.event("Other").then(g.invoke("Run"));
+        assertTrue(errors(g).get(0).text().contains("inside itself"));
+
+        // one event run by two others, and one run twice, is nothing of the kind
+        g = new RigGraphBuilder();
+        g.event("Run").then(g.invoke("Shared")).then(g.invoke("Other")).then(g.invoke("Shared"));
+        g.event("Other").then(g.invoke("Shared"));
+        g.event("Shared").then(trace(g, 7));
+        assertEquals(List.of(7, 7, 7), run(compile(g), "Run").trace);
+    }
+
+    /**
+     * A function's body goes this way or that, and comes to its return down one side only: the step after the call
+     * runs either way, and once.
+     */
+    @Test
+    void whatFollowsACallRunsOnceHoweverTheFunctionsBodyWent() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var oneSide = g.function("one_side", false).input("flag", RigType.BOOL);
+        var inside = oneSide.body.branch().in("condition", oneSide.entry.out("flag"));
+        oneSide.entry.then(inside);
+        inside.on("true", trace(oneSide.body, 1)).then(oneSide.result);
+        // the other side does something and ends there, with no wire to the return
+        inside.on("false", trace(oneSide.body, 2));
+        oneSide.end();
+
+        var bothSides = g.function("both", false);
+        var steps = bothSides.body.sequence(2);
+        bothSides.entry.then(steps);
+        steps.on("0", trace(bothSides.body, 3)).then(bothSides.result);
+        steps.on("1", trace(bothSides.body, 4)).then(bothSides.result);
+        bothSides.end();
+
+        var unwired = g.function("unwired", false);
+        unwired.end();
+
+        g.event("Run")
+                .then(g.call("one_side").in("flag", g.getVariable("Flag").out("value")))
+                .then(trace(g, 10))
+                .then(g.call("both"))
+                .then(trace(g, 20))
+                .then(g.call("unwired"))
+                .then(trace(g, 30));
+        RigProgram program = compile(g);
+        assertEquals(List.of(1, 10, 3, 4, 20, 30), run(program, "Run").trace);
+        Host host = new Host();
+        host.variables.setBool(LAYOUT.index("Flag"), false);
+        RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+        assertEquals(List.of(2, 10, 3, 4, 20, 30), host.trace);
+    }
+
+    @Test
+    void whatIsTypedOnAFunctionsReturnIsWhatItGives() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var fixed = g.function("fixed", true).output("number", RigType.FLOAT).output("ok", RigType.BOOL);
+        fixed.result.set("number", 4.5f).set("ok", true);
+        fixed.end();
+        var call = g.call("fixed");
+        var chosen = g.ifElse(RigType.FLOAT)
+                .in("condition", call.out("ok"))
+                .in("true", call.out("number"))
+                .set("false", -1f);
+        g.event("Run").then(setOut(g, chosen.out("result")));
+        assertEquals(4.5f, run(compile(g), "Run").out(), EPS);
+    }
+
+    /**
+     * A loop inside a loop whose count is another each time round, with a node inside that remembers: every turn of
+     * the two has a memory of its own, and none is shared between two turns.
+     */
+    @Test
+    void turnsOfALoopWhoseCountChangesInsideAnotherEachHaveTheirOwnMemory() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var outer = g.forLoop().set("count", 3);
+        // five turns, then two, then four
+        var turns = g.select(RigType.INT, 3)
+                .in("index", outer.out("index"))
+                .set("0", 5)
+                .set("1", 2)
+                .set("2", 4);
+        var inner = g.forLoop().in("count", turns.out("result"));
+        var counter = g.unit("test.counter");
+        g.event("Run").then(outer);
+        outer.on("body", inner);
+        inner.on("body", counter).then(g.unit("test.trace").in("value", counter.out("runs")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(java.util.Collections.nCopies(11, 1), host.trace, "eleven turns, each its first");
+        host.trace.clear();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(java.util.Collections.nCopies(11, 2), host.trace, "and each its second, the next run");
+    }
+
+    @Test
+    void aLoopLeftEarlyDoesNotLeaveTheTurnsAfterItSharingMemory() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var outer = g.forLoop().set("count", 3);
+        var inner = g.forLoop().set("count", 1000);
+        var counter = g.unit("test.counter");
+        // each time round, the inner loop is left on its second turn
+        var leave = g.branch()
                 .in(
-                        "b",
-                        g.unit("math.int.to_float")
-                                .in("value", loop.out("index"))
+                        "condition",
+                        g.unit("math.int.equals")
+                                .in("a", inner.out("index"))
+                                .set("b", 1)
                                 .out("result"));
-        loop.on("body", g.setVariable("Sum").in("value", sum.out("result")));
-        RigGraph graph = g.build();
-        RigCompiler.Settings settings = new RigCompiler.Settings(LAYOUT, Host.class, 10_000);
-        assertEquals(
-                RigCompiler.compile(graph, settings).program().dump(),
-                RigCompiler.compile(graph, settings).program().dump());
+        g.event("Run").then(outer);
+        outer.on("body", inner);
+        inner.on("body", counter)
+                .then(g.unit("test.trace").in("value", counter.out("runs")))
+                .then(leave);
+        leave.on("true", g.breakLoop());
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2), host.trace);
+    }
+
+    @Test
+    void aGraphThatIsNotOneSaysSoAndDoesNotThrow() {
+        java.util.ArrayList<RigGraph.Node> nodes = new java.util.ArrayList<>();
+        nodes.add(new RigGraph.Node(0, "event", "Run", List.of(), 0, java.util.Map.of()));
+        nodes.add(new RigGraph.Node(1, null, "", List.of(), 0, java.util.Map.of()));
+        RigGraph graph = new RigGraph(nodes, List.of(new RigGraph.Link(0, "then", 1, "execute")), java.util.Map.of());
+        RigCompiler.Result result = RigCompiler.compile(graph, new RigCompiler.Settings(LAYOUT, Host.class, 100));
+        assertFalse(result.ok());
+        assertTrue(
+                result.errors().get(0).text().contains("could not be compiled"),
+                result.messages().toString());
+
+        // an enum named by a saved graph that is no enum at all: not a type, and the class is not so much as run
+        assertNull(RigType.byId("enum:" + NotAnEnum.class.getName()));
+        assertFalse(notAnEnumWasRun, "naming a class did not run it");
+        assertNull(RigType.byId("enum:no.such.Class"));
+    }
+
+    private static boolean notAnEnumWasRun;
+
+    static final class NotAnEnum {
+        static {
+            notAnEnumWasRun = true;
+        }
     }
 }

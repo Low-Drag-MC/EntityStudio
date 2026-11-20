@@ -14,10 +14,12 @@ import java.util.function.Function;
  * for each type an array can be of ({@link RigUnitFactory}), written here by hand because what such a node does
  * depends on the lane its elements live in and a method has the types its parameters have.
  *
- * <p>An array is a value: wiring one hands on a copy. The nodes that change an array change the one wired into
- * them, where it is, and hand that on.
+ * <p>An array is a value. A node that changes one (set an element, add one, empty it) is handed a copy of the array
+ * wired to it, changes that, and gives it out of the same pin: the array that was wired in is as it was, for whatever
+ * else reads it. To keep the change, wire what comes out to where it is to be kept: a variable's setter.
  *
- * @implNote Unreal's {@code FRigVMDispatch_Array*}.
+ * @implNote Unreal's {@code FRigVMDispatch_Array*}. There a node changes the very array wired to it, a variable's
+ *     included; here it changes its own copy, so that no reader of a wire finds its value changed under it.
  */
 public final class RigArrayUnits {
 

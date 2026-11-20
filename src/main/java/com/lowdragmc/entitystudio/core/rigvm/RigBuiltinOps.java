@@ -28,12 +28,25 @@ final class RigBuiltinOps {
     };
 
     /**
-     * Which turn of every loop around it a stateful node is in, as one number: {@code i[a0]} from the loop around
-     * this one's own ({@code i[a1]}, or none for {@code a1 < 0}), this loop's count {@code i[a2]} and turn
-     * {@code i[a3]}.
+     * As a loop inside another starts: the number its first turn has among all its turns since the outermost loop
+     * started, into {@code i[a0]}. That is how many turns it has used so far ({@code i[a1]}), which is nothing again
+     * whenever the outermost loop has started anew: told by {@code i[a3]}, a number that is another each time it
+     * does, against the one this loop last saw ({@code i[a2]}).
      */
-    static final RigOp SLICE_INDEX =
-            (m, a, c) -> m.i[a[0]] = (a[1] < 0 ? 0 : m.i[a[1]] * Math.max(1, m.i[a[2]])) + m.i[a[3]];
+    static final RigOp TURNS_FROM = (m, a, c) -> {
+        if (m.i[a[2]] != m.i[a[3]]) {
+            m.i[a[2]] = m.i[a[3]];
+            m.i[a[1]] = 0;
+        }
+        m.i[a[0]] = m.i[a[1]];
+    };
+
+    /**
+     * As a loop inside another is left: adds the turns it began to those it has used ({@code i[a0]}). It began every
+     * one when it ran out ({@code i[a1]}, the turn it stopped at, is then its count {@code i[a2]}), and one more than
+     * the turn it was on when it was broken out of.
+     */
+    static final RigOp TURNS_USED = (m, a, c) -> m.i[a[0]] += Math.max(0, Math.min(m.i[a[1]] + 1, m.i[a[2]]));
 
     /** Puts in {@code o[a0]} the state of slot {@code a1} for the turn {@code i[a2]}. */
     static RigOp selectSlice(Supplier<?> factory) {

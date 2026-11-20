@@ -89,6 +89,11 @@ public final class RigCompiler {
             program = compiler.run();
         } catch (Stop stop) {
             // said already
+        } catch (RuntimeException | StackOverflowError | LinkageError broken) {
+            // A graph comes out of a file or an editor and may be anything. Whatever it is, compiling it says
+            // something about it and hands nothing back; it does not take down whoever asked.
+            compiler.messages.add(
+                    new Message(true, compiler.currentOrigin, "the graph could not be compiled: " + broken));
         }
         boolean failed = compiler.messages.stream().anyMatch(Message::error);
         return new Result(failed ? null : program, List.copyOf(compiler.messages));
@@ -117,6 +122,12 @@ public final class RigCompiler {
         /** For the entry and the return of an inlined function: its parameters, which they pass through. */
         @Nullable
         List<RigGraph.Parameter> passes;
+
+        /** For the entry of an inlined call: the return of the same call, where the call's own next step hangs. */
+        int returns = -1;
+
+        /** Whether this is the return of an inlined call: where a path through the function's body ends. */
+        boolean isReturn;
 
         Inst(int id, int origin, String kind, String ref, List<String> types, int count, Map<String, String> values) {
             this.id = id;
@@ -161,12 +172,20 @@ public final class RigCompiler {
 
     /** A loop being compiled: where its turns are counted, and the jumps out of it still to be aimed. */
     private static final class Loop {
+        /**
+         * The register that says which turn this is among all the turns of this loop and the loops around it: what a
+         * node that remembers something for each turn finds its memory by. See {@link RigCompiler#loop}.
+         */
         final int sliceReg;
+        /** For the outermost loop: a number that is another each time that loop starts. */
+        final int startsReg;
+
         final List<Integer> breaks = new ArrayList<>();
         final List<Integer> continues = new ArrayList<>();
 
-        Loop(int sliceReg) {
+        Loop(int sliceReg, int startsReg) {
             this.sliceReg = sliceReg;
+            this.startsReg = startsReg;
         }
     }
 
@@ -187,6 +206,11 @@ public final class RigCompiler {
     private final Map<String, Integer> entries = new LinkedHashMap<>();
     private final List<int[]> invokes = new ArrayList<>();
     private final List<String> invokeNames = new ArrayList<>();
+    /** For each invoke: the event it is in, and the node it is. */
+    private final List<String> invokeFrom = new ArrayList<>();
+
+    private final List<Integer> invokeOrigins = new ArrayList<>();
+    private String currentEvent = "";
 
     private float[] floatImage = new float[16];
     private int floatCount;
@@ -235,6 +259,7 @@ public final class RigCompiler {
                 continue;
             }
             entries.put(inst.ref, opcodes.size());
+            currentEvent = inst.ref;
             try {
                 reached.add(inst.id);
                 chain(next(inst, RigNodeKinds.THEN), new Scope(null));
@@ -247,6 +272,13 @@ public final class RigCompiler {
             Integer at = entries.get(invokeNames.get(k));
             if (at != null) {
                 invokes.get(k)[0] = at;
+            }
+            // An event run from inside itself, straight or by way of others, would never come back. Refused here,
+            // whatever branch the running of it is behind: nothing while it runs keeps count of how deep it is.
+            if (runsEvent(invokeNames.get(k), invokeFrom.get(k), new HashSet<>())) {
+                error(
+                        invokeOrigins.get(k),
+                        "the event " + invokeNames.get(k) + " would be run from inside itself, and never end");
             }
         }
         for (Inst inst : insts.values()) {
@@ -274,6 +306,22 @@ public final class RigCompiler {
                 instructionLabels.toArray(String[]::new),
                 settings.backJumpLimit(),
                 settings.contextClass());
+    }
+
+    /** Whether running the event {@code from} runs the event {@code target}, itself or through others it runs. */
+    private boolean runsEvent(String from, String target, Set<String> seen) {
+        if (from.equals(target)) {
+            return true;
+        }
+        if (!seen.add(from)) {
+            return false;
+        }
+        for (int k = 0; k < invokes.size(); k++) {
+            if (invokeFrom.get(k).equals(from) && runsEvent(invokeNames.get(k), target, seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------------------- functions put where called
@@ -325,9 +373,12 @@ public final class RigCompiler {
                 error(from, "the function " + function.name() + " needs one entry and one return");
                 continue;
             }
-            // the entry stands for the call's inputs and the return for its outputs: each passes its pins through
+            // the entry stands for the call's inputs and the return for its outputs: each passes its pins through.
+            // What is typed on the call's pins is the entry's; what is typed on the return's own pins stays there.
             Inst entryInst = pass(entry, function.inputs(), node.values());
-            pass(result, function.outputs(), Map.of());
+            Inst returnInst = pass(result, function.outputs(), insts.get(result).values);
+            entryInst.returns = returnInst.id;
+            returnInst.isReturn = true;
             if (function.pure() && hasStep(inside)) {
                 error(from, "the function " + function.name() + " is pure and has a node that is a step");
             }
@@ -666,7 +717,8 @@ public final class RigCompiler {
         switch (inst.kind) {
             case RigNodeKinds.UNIT -> {
                 for (RigUnitInfo.Pin pin : unit(inst).pins()) {
-                    if (pin.direction() == RigUnitInfo.Direction.OUTPUT) {
+                    // what a node changes in place is a value of the node's own, like any other it gives
+                    if (pin.isOutput()) {
                         regs.put(pin.name(), fresh(pin.type()));
                     }
                 }
@@ -927,7 +979,18 @@ public final class RigCompiler {
     private Inst step(Inst inst, Scope scope) {
         switch (inst.kind) {
             case PASS -> {
-                return next(inst, RigNodeKinds.THEN);
+                if (inst.isReturn) {
+                    // a path through the function's body ends here; the call goes on from its entry, below
+                    return null;
+                }
+                // A call: the function's body, and then whatever follows the call. Once, and whichever way the body
+                // went: a body that branches and reaches its return down one side only, down both, or not at all is
+                // still a call that comes back.
+                chain(next(inst, RigNodeKinds.THEN), scope);
+                Inst returns = insts.get(inst.returns);
+                reached.add(returns.id);
+                currentOrigin = inst.origin;
+                return next(returns, RigNodeKinds.THEN);
             }
             case RigNodeKinds.UNIT -> {
                 stepUnit(inst, scope);
@@ -1013,6 +1076,8 @@ public final class RigCompiler {
                 int[] target = {0};
                 invokes.add(target);
                 invokeNames.add(inst.ref);
+                invokeFrom.add(currentEvent);
+                invokeOrigins.add(inst.origin);
                 emit(RigProgram.INVOKE, null, target, inst.origin, "invoke " + inst.ref);
                 return next(inst, RigNodeKinds.THEN);
             }
@@ -1034,17 +1099,13 @@ public final class RigCompiler {
                 case INPUT -> arguments[k] = input(inst, pin.name(), pin.type(), pin.defaultValue(), scope).index;
                 case OUTPUT -> arguments[k] = outputs.get(pin.name()).index;
                 case IN_OUT -> {
-                    Reg reg = input(inst, pin.name(), pin.type(), null, scope);
-                    if (reg.constant) {
-                        // Nothing wired, or a constant: the node gets a value of its own to change, started afresh
-                        // from the constant each time it runs. A constant is every reader's and is never written.
-                        Reg own = fresh(pin.type());
-                        copy(own, reg);
-                        reg = own;
-                    }
-                    // otherwise changed where it is: the node works on the value the wire brings, not on a copy
-                    arguments[k] = reg.index;
-                    outputs.put(pin.name(), reg);
+                    // The node changes a value of its own, copied each time it runs from what is wired or typed, and
+                    // hands that on. Not the wired value where it is: that is every reader's, and one changed under
+                    // them would have each seeing whatever the order of things happened to leave. To change a
+                    // variable, the result is wired into setting it.
+                    Reg own = outputs.get(pin.name());
+                    copy(own, input(inst, pin.name(), pin.type(), null, scope));
+                    arguments[k] = own.index;
                 }
                 case STATE -> arguments[k] = state(inst, pin, scope);
             }
@@ -1067,8 +1128,23 @@ public final class RigCompiler {
             @Nullable RigType<?> element) {
         int index = outputs.get(RigNodeKinds.INDEX).index;
         int ratio = outputs.get(RigNodeKinds.RATIO).index;
-        Loop loop = new Loop(freshInt());
         emit(RigProgram.INT_SET, null, new int[] {index, 0}, inst.origin, "int_set");
+        // Which turn it is, for the nodes inside that remember something for each turn. For a loop with no loop
+        // around it, the turn's own number. For a loop inside another, its turns are numbered on from where the
+        // last time this loop ran left off, since the outermost loop started: turn after turn in the order they
+        // happen, so that no two turns share a number however many turns each time round has. (The turn's own
+        // number times the count, which is how Unreal numbers them, gives two turns the same number as soon as the
+        // count differs from one time round to the next: the bones of legs of different lengths.)
+        Loop loop;
+        int used = -1;
+        if (scope.loop == null) {
+            loop = new Loop(index, freshInt());
+            emit(RigProgram.INT_INC, null, new int[] {loop.startsReg}, inst.origin, "int_inc");
+        } else {
+            used = freshInt();
+            loop = new Loop(freshInt(), scope.loop.startsReg);
+            call(RigBuiltinOps.TURNS_FROM, "turns from", loop.sliceReg, used, freshInt(), loop.startsReg);
+        }
         int head = here();
         int toEnd = emitJump(RigProgram.JUMP_IF_GE, new int[] {index, turns, 0});
         if (array != null) {
@@ -1080,19 +1156,19 @@ public final class RigCompiler {
                     index);
         }
         call(RigBuiltinOps.RATIO, "ratio", ratio, index, turns);
-        call(
-                RigBuiltinOps.SLICE_INDEX,
-                "turn",
-                loop.sliceReg,
-                scope.loop == null ? -1 : scope.loop.sliceReg,
-                turns,
-                index);
         chain(next(inst, RigNodeKinds.BODY), new Scope(loop));
         currentOrigin = inst.origin;
         loop.continues.forEach(this::aim);
         emit(RigProgram.INT_INC, null, new int[] {index}, inst.origin, "int_inc");
+        if (used >= 0) {
+            emit(RigProgram.INT_INC, null, new int[] {loop.sliceReg}, inst.origin, "int_inc");
+        }
         emit(RigProgram.JUMP_BACK, null, new int[] {head}, inst.origin, "jump_back");
         aim(toEnd);
         loop.breaks.forEach(this::aim);
+        if (used >= 0) {
+            // however the loop was left: as many numbers used as turns begun
+            call(RigBuiltinOps.TURNS_USED, "turns used", used, index, turns);
+        }
     }
 }

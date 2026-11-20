@@ -15,14 +15,19 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
+import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.RigLogic;
+import com.lowdragmc.entitystudio.core.controlrig.RigSpace;
 import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
@@ -273,6 +278,82 @@ public final class ControlRigGameTest {
         other.instance().evaluate(untouched);
         assertEq(helper, "with no such rig the animation is all there is", 0f, untouched.ty(SPINE), EPS);
         assertEq(helper, "untouched", 1f, untouched.tx(SPINE), EPS);
+        helper.succeed();
+    }
+
+    private static final ResourceLocation GRAPH_RIG =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "test/lift_graph");
+
+    /**
+     * A rig whose logic is a graph, on an entity: registered and named by a blueprint's node like one written in
+     * Java, compiled once for every body that runs it, and driven through a pin of the node. The graph lifts the
+     * spine from where the animation has it by its Lift variable.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRigThatIsAGraphRunsOnARealEntityAndTakesItsPins(GameTestHelper helper) {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var spine = g.unit("hierarchy.get_transform")
+                .set("item", RigElementKey.bone("spine"))
+                .set("space", RigSpace.LOCAL);
+        var parts = g.unit("math.transform.break").in("transform", spine.out("transform"));
+        var up = g.unit("math.vector.make").in("y", g.getVariable("Lift").out("value"));
+        var lifted = g.unit("math.vector.add").in("a", parts.out("translation")).in("b", up.out("result"));
+        var to = g.unit("math.transform.make")
+                .in("translation", lifted.out("result"))
+                .in("rotation", parts.out("rotation"))
+                .in("scale", parts.out("scale"));
+        g.event(RigEvents.FORWARDS_SOLVE)
+                .then(g.unit("hierarchy.set_transform")
+                        .set("item", RigElementKey.bone("spine"))
+                        .set("space", RigSpace.LOCAL)
+                        .in("transform", to.out("result")));
+        ControlRigDefinition definition = ControlRigDefinition.builder()
+                .importBonesOnBind()
+                .variables(v -> v.input("Lift", RigType.FLOAT, LIFT))
+                .graph(g.build())
+                .build();
+        assertEq(helper, "the graph compiled clean", List.of(), definition.graphMessages());
+        BuiltInControlRigs.register(GRAPH_RIG, definition);
+
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        NodeModel rig = rigGraph(main);
+        setOption(rig, ControlRigEditorNode.OPTION_RIG, GRAPH_RIG.toString());
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationBlueprintComponent abp = giveBlueprint(pig, blueprint, clipLibrary());
+        frameThenTick(pig);
+        AnimGraphInstance instance = abp.instance();
+        LocalPose pose = new LocalPose(instance.binding().skeleton().jointCount());
+        instance.evaluate(pose);
+        ControlRigNode node = instance.nodesOf(ControlRigNode.class).get(0);
+        ControlRig running = node.rig(instance);
+        assertTrue(helper, "the node runs the rig", running != null && node.hasEvaluated(instance));
+        assertTrue(helper, "whose logic is the compiled graph", running.logic() instanceof RigGraphLogic);
+        assertEq(helper, "the animation went in", 1f, pose.tx(SPINE), EPS);
+        assertEq(helper, "and the graph lifted it by its variable's own value", LIFT, pose.ty(SPINE), EPS);
+        assertTrue(helper, "with nothing to say", running.context().messages().isEmpty());
+
+        // the variable as a pin of the node, with a number typed on it: another body, the same compiled program
+        ControlRigEditorNode editorNode = (ControlRigEditorNode) ((ICustomNodeModel) rig).getNode();
+        var lift = new ControlRigBindings.PinSpec(ControlRigBindings.Target.VARIABLE, false, "Lift");
+        assertEq(helper, "the rig offers its variable", List.of(lift), editorNode.offeredPins());
+        editorNode.setPin(lift, true);
+        setInputConstant(rig, ControlRigBindings.pinPort(lift), 3.5f);
+        Pig second = pig(helper, new BlockPos(3, 2, 1));
+        AnimationBlueprintComponent other = giveBlueprint(second, blueprint, clipLibrary());
+        frameThenTick(second);
+        LocalPose driven = new LocalPose(other.instance().binding().skeleton().jointCount());
+        other.instance().evaluate(driven);
+        assertEq(helper, "what is typed on the pin is what the graph reads", 3.5f, driven.ty(SPINE), EPS);
+        ControlRig otherRig =
+                other.instance().nodesOf(ControlRigNode.class).get(0).rig(other.instance());
+        assertTrue(
+                helper,
+                "one program for both bodies, each with values of its own",
+                ((RigGraphLogic) otherRig.logic()).program() == ((RigGraphLogic) running.logic()).program()
+                        && ((RigGraphLogic) otherRig.logic()).memory() != ((RigGraphLogic) running.logic()).memory());
         helper.succeed();
     }
 

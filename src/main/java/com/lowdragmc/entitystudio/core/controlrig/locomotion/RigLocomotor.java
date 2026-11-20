@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.ik.SpringInterp;
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Quaternionf;
@@ -38,6 +39,10 @@ public final class RigLocomotor {
 
     /** How fast it goes and how readily it steps. */
     public static final class MovementSettings {
+        /** These settings as a value of rig graphs: what a walking node is handed, made by a node of its own. */
+        public static final RigType<MovementSettings> TYPE = RigType.object(
+                "walk_movement_settings", MovementSettings.class, MovementSettings::new, MovementSettings::set);
+
         /** A foot steps once its home is further than this from where it is planted. */
         public float minimumStepLength = 0.10f;
 
@@ -51,10 +56,25 @@ public final class RigLocomotor {
         public float deceleration = 0.3f;
         /** Puts every foot at its home at once, with no steps: after the walker was moved, not walked. */
         public boolean teleport;
+
+        public MovementSettings set(MovementSettings other) {
+            minimumStepLength = other.minimumStepLength;
+            speedMax = other.speedMax;
+            speedMin = other.speedMin;
+            phaseSpeedMax = other.phaseSpeedMax;
+            phaseSpeedMin = other.phaseSpeedMin;
+            acceleration = other.acceleration;
+            deceleration = other.deceleration;
+            teleport = other.teleport;
+            return this;
+        }
     }
 
     /** How a step looks. */
     public static final class StepSettings {
+        public static final RigType<StepSettings> TYPE =
+                RigType.object("walk_step_settings", StepSettings.class, StepSettings::new, StepSettings::set);
+
         /** The part of a stride a foot spends in the air at bottom speed, 0.1 to 0.95. */
         public float percentOfStrideInAir = 0.35f;
         /** How much more of the stride is in the air at top speed. */
@@ -75,10 +95,28 @@ public final class RigLocomotor {
         public float orientFootToGroundPitch = 0.8f;
 
         public float orientFootToGroundRoll = 0.5f;
+
+        public StepSettings set(StepSettings other) {
+            percentOfStrideInAir = other.percentOfStrideInAir;
+            airExtensionAtMaxSpeed = other.airExtensionAtMaxSpeed;
+            stepHeight = other.stepHeight;
+            stepEaseIn = other.stepEaseIn;
+            stepEaseOut = other.stepEaseOut;
+            enableFootCollision = other.enableFootCollision;
+            footCollisionGlobalScale = other.footCollisionGlobalScale;
+            enableGroundCollision = other.enableGroundCollision;
+            maxCollisionHeight = other.maxCollisionHeight;
+            orientFootToGroundPitch = other.orientFootToGroundPitch;
+            orientFootToGroundRoll = other.orientFootToGroundRoll;
+            return this;
+        }
     }
 
     /** How the body rides on the feet. */
     public static final class PelvisSettings {
+        public static final RigType<PelvisSettings> TYPE =
+                RigType.object("walk_pelvis_settings", PelvisSettings.class, PelvisSettings::new, PelvisSettings::set);
+
         public float rotationStiffness = 40f;
         public float rotationDamping = 0.9f;
         /** How far ahead of the feet the body is pushed, in frames of the feet's own motion. */
@@ -94,6 +132,19 @@ public final class RigLocomotor {
         public float orientToGroundPitch = -0.3f;
 
         public float orientToGroundRoll = -0.3f;
+
+        public PelvisSettings set(PelvisSettings other) {
+            rotationStiffness = other.rotationStiffness;
+            rotationDamping = other.rotationDamping;
+            leadAmount = other.leadAmount;
+            leadDampingHalfLife = other.leadDampingHalfLife;
+            bobOffset = other.bobOffset;
+            bobStiffness = other.bobStiffness;
+            bobDamping = other.bobDamping;
+            orientToGroundPitch = other.orientToGroundPitch;
+            orientToGroundRoll = other.orientToGroundRoll;
+            return this;
+        }
     }
 
     /** Everything a step of the simulation is told. */
@@ -107,34 +158,9 @@ public final class RigLocomotor {
          * needs a set of its own rather than the one it was configured with, which other walkers hold too.
          */
         public Settings set(Settings other) {
-            movement.minimumStepLength = other.movement.minimumStepLength;
-            movement.speedMax = other.movement.speedMax;
-            movement.speedMin = other.movement.speedMin;
-            movement.phaseSpeedMax = other.movement.phaseSpeedMax;
-            movement.phaseSpeedMin = other.movement.phaseSpeedMin;
-            movement.acceleration = other.movement.acceleration;
-            movement.deceleration = other.movement.deceleration;
-            movement.teleport = other.movement.teleport;
-            stepping.percentOfStrideInAir = other.stepping.percentOfStrideInAir;
-            stepping.airExtensionAtMaxSpeed = other.stepping.airExtensionAtMaxSpeed;
-            stepping.stepHeight = other.stepping.stepHeight;
-            stepping.stepEaseIn = other.stepping.stepEaseIn;
-            stepping.stepEaseOut = other.stepping.stepEaseOut;
-            stepping.enableFootCollision = other.stepping.enableFootCollision;
-            stepping.footCollisionGlobalScale = other.stepping.footCollisionGlobalScale;
-            stepping.enableGroundCollision = other.stepping.enableGroundCollision;
-            stepping.maxCollisionHeight = other.stepping.maxCollisionHeight;
-            stepping.orientFootToGroundPitch = other.stepping.orientFootToGroundPitch;
-            stepping.orientFootToGroundRoll = other.stepping.orientFootToGroundRoll;
-            pelvis.rotationStiffness = other.pelvis.rotationStiffness;
-            pelvis.rotationDamping = other.pelvis.rotationDamping;
-            pelvis.leadAmount = other.pelvis.leadAmount;
-            pelvis.leadDampingHalfLife = other.pelvis.leadDampingHalfLife;
-            pelvis.bobOffset = other.pelvis.bobOffset;
-            pelvis.bobStiffness = other.pelvis.bobStiffness;
-            pelvis.bobDamping = other.pelvis.bobDamping;
-            pelvis.orientToGroundPitch = other.pelvis.orientToGroundPitch;
-            pelvis.orientToGroundRoll = other.pelvis.orientToGroundRoll;
+            movement.set(other.movement);
+            stepping.set(other.stepping);
+            pelvis.set(other.pelvis);
             return this;
         }
     }

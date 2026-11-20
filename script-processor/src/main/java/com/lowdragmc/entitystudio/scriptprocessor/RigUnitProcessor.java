@@ -3,13 +3,13 @@ package com.lowdragmc.entitystudio.scriptprocessor;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.annotation.processing.AbstractProcessor;
-import javax.annotation.processing.FilerException;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.AnnotationMirror;
@@ -25,6 +25,7 @@ import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.tools.Diagnostic;
+import javax.tools.JavaFileObject;
 
 /**
  * Writes each class's rig node table: for every static method marked {@code @RigUnit}, the node's name, its pins,
@@ -41,6 +42,15 @@ import javax.tools.Diagnostic;
  * <p>The annotations are matched by name, so this project depends on nothing; what it writes is compiled against
  * the mod's own classpath like any other source. Isolating, for Gradle's incremental compile: each table is written
  * from its owner class alone.
+ *
+ * <p><b>Two classes for each owner, and why.</b> An incremental compile throws a table away whenever a class the
+ * table uses has changed (the memory its calls read, say), and when the owner itself has not changed it is handed
+ * back here to have the table written again <em>as a compiled class, without its source</em>. A compiled class has
+ * neither its parameters' names nor its javadoc. So what only the source has goes into a class of its own,
+ * {@code <Owner>_RigUnitText}: nothing but string constants, which no other class's change can make stale, written
+ * only when the owner's source is being compiled. The table takes its pin names and its documentation from those
+ * constants, and everything else from what a compiled class keeps (which is why the annotations are kept in the
+ * class file); so it comes out the same, to the character, whichever way the owner arrives.
  *
  * @implNote Unreal's UHT, for {@code RIGVM_METHOD}: it writes the thunk that unpacks memory handles into a unit's
  *     typed arguments.
@@ -60,6 +70,7 @@ public final class RigUnitProcessor extends AbstractProcessor {
     private static final String BOOL_REF = PKG + "BoolRef";
     private static final String ARRAY = PKG + "RigArray";
     private static final String SUFFIX = "_RigUnits";
+    private static final String TEXT_SUFFIX = "_RigUnitText";
     /** How many numbers a node can give through refs of one kind: {@code RigMemory.REFS}. */
     private static final int REFS = 8;
     /** The execution pins every step has: a value's pin by one of these names would be taken for one. */
@@ -87,9 +98,23 @@ public final class RigUnitProcessor extends AbstractProcessor {
             }
         }
         for (Map.Entry<TypeElement, List<ExecutableElement>> owner : owners.entrySet()) {
-            new Table(owner.getKey(), owner.getValue()).write();
+            new Table(owner.getKey(), owner.getValue(), hasSource(owner.getKey())).write();
         }
         return false;
+    }
+
+    /**
+     * Whether a class is here as source. Not when an incremental compile hands back a class it compiled before, to
+     * have what was written from it written again.
+     */
+    private boolean hasSource(TypeElement owner) {
+        try {
+            JavaFileObject file = processingEnv.getElementUtils().getFileObjectOf(owner);
+            return file == null || file.getKind() != JavaFileObject.Kind.CLASS;
+        } catch (UnsupportedOperationException e) {
+            // a compiler that cannot say compiles from source
+            return true;
+        }
     }
 
     private void error(Element at, String message) {
@@ -179,9 +204,29 @@ public final class RigUnitProcessor extends AbstractProcessor {
         private final Set<String> ids = new LinkedHashSet<>();
         private boolean failed;
 
-        Table(TypeElement owner, List<ExecutableElement> methods) {
+        /** Whether the owner is here as source: see the class comment. */
+        private final boolean hasSource;
+        /** The package line of what is written, or nothing in the unnamed package. */
+        private final String packageLine;
+        /** The owner's name within its package, as one identifier. */
+        private final String binary;
+        /** The qualified name of the class of text. */
+        private final String textClass;
+        /** The class of text's lines, when there is source: a comment for each unit, then its constants. */
+        private final StringBuilder textBody = new StringBuilder();
+
+        Table(TypeElement owner, List<ExecutableElement> methods, boolean hasSource) {
             this.owner = owner;
-            this.methods = methods;
+            // by id, so that a unit's constants are the same ones whichever order a compiler lists its methods in
+            this.methods = new ArrayList<>(methods);
+            this.methods.sort(Comparator.comparing(method -> text(mirror(method, UNIT), "id")));
+            this.hasSource = hasSource;
+            PackageElement pkg = processingEnv.getElementUtils().getPackageOf(owner);
+            String ownerName = owner.getQualifiedName().toString();
+            String prefix = pkg.isUnnamed() ? "" : pkg.getQualifiedName() + ".";
+            this.packageLine = pkg.isUnnamed() ? "" : "package " + pkg.getQualifiedName() + ";\n\n";
+            this.binary = ownerName.substring(prefix.length()).replace('.', '_');
+            this.textClass = prefix + binary + TEXT_SUFFIX;
         }
 
         private void fail(Element at, String message) {
@@ -189,33 +234,67 @@ public final class RigUnitProcessor extends AbstractProcessor {
             error(at, message);
         }
 
+        /**
+         * A constant of the class of text, as the table refers to it. {@code value} is what the source has for it;
+         * without source the constant is the one written when there last was.
+         */
+        private String constant(String name, String value) {
+            if (hasSource) {
+                textBody.append("    static final String ")
+                        .append(name)
+                        .append(" = ")
+                        .append(quote(value))
+                        .append(";\n");
+            }
+            return textClass + "." + name;
+        }
+
+        private void create(String qualified, String source) {
+            try (Writer writer =
+                    processingEnv.getFiler().createSourceFile(qualified, owner).openWriter()) {
+                writer.write(source);
+            } catch (IOException e) {
+                error(owner, "could not write " + qualified + ": " + e.getMessage());
+            }
+        }
+
         void write() {
             if (owner.getModifiers().contains(Modifier.PRIVATE)) {
                 fail(owner, "a class with rig units cannot be private: its table is another class");
             }
-            for (ExecutableElement method : methods) {
-                unit(method);
+            for (int i = 0; i < methods.size(); i++) {
+                unit(methods.get(i), "U" + i);
             }
             if (failed) {
                 return;
             }
-            PackageElement pkg = processingEnv.getElementUtils().getPackageOf(owner);
             String ownerName = owner.getQualifiedName().toString();
-            String binary = pkg.isUnnamed()
-                    ? ownerName.replace('.', '_')
-                    : ownerName.substring(pkg.getQualifiedName().length() + 1).replace('.', '_');
-            String simple = binary + SUFFIX;
-            String qualified = pkg.isUnnamed() ? simple : pkg.getQualifiedName() + "." + simple;
-            StringBuilder source = new StringBuilder();
-            if (!pkg.isUnnamed()) {
-                source.append("package ").append(pkg.getQualifiedName()).append(";\n\n");
+            String generated = "@javax.annotation.processing.Generated(\"" + RigUnitProcessor.class.getName() + "\")\n";
+            if (hasSource) {
+                create(
+                        textClass,
+                        packageLine
+                                + "/**\n * The pin names and the documentation of the rig units of {@link "
+                                + ownerName
+                                + "}: what only its source has,\n * written by the build when that source is"
+                                + " compiled. Do not edit.\n */\n"
+                                + generated
+                                + "final class "
+                                + binary
+                                + TEXT_SUFFIX
+                                + " {\n\n    private "
+                                + binary
+                                + TEXT_SUFFIX
+                                + "() {}\n"
+                                + textBody
+                                + "}\n");
             }
+            String simple = binary + SUFFIX;
+            StringBuilder source = new StringBuilder(packageLine);
             source.append("/** The rig units of {@link ")
                     .append(ownerName)
                     .append("}, written by the build from its annotations. Do not edit. */\n");
-            source.append("@javax.annotation.processing.Generated(\"")
-                    .append(RigUnitProcessor.class.getName())
-                    .append("\")\n");
+            source.append(generated);
             source.append("public final class ")
                     .append(simple)
                     .append(" implements ")
@@ -238,14 +317,7 @@ public final class RigUnitProcessor extends AbstractProcessor {
             source.append("    public void declare(").append(TABLE).append(".Sink sink) {\n");
             source.append(body);
             source.append("    }\n}\n");
-            try (Writer writer =
-                    processingEnv.getFiler().createSourceFile(qualified, owner).openWriter()) {
-                writer.write(source.toString());
-            } catch (FilerException e) {
-                // written already in an earlier round
-            } catch (IOException e) {
-                error(owner, "could not write " + qualified + ": " + e.getMessage());
-            }
+            create(textClass.substring(0, textClass.length() - TEXT_SUFFIX.length()) + SUFFIX, source.toString());
         }
 
         private String erased(TypeMirror type) {
@@ -265,6 +337,27 @@ public final class RigUnitProcessor extends AbstractProcessor {
             return type.getKind() == TypeKind.DECLARED && erased(type).equals(qualified);
         }
 
+        /**
+         * Whether a type is a number or a boolean in its box. A rig type keeps those among the numbers, while a
+         * call written for a declared type takes its argument from among the objects: a {@code Float} parameter
+         * would be handed whatever object shared the number's place.
+         */
+        private boolean isBoxed(TypeMirror type) {
+            if (type.getKind() != TypeKind.DECLARED) {
+                return false;
+            }
+            try {
+                processingEnv.getTypeUtils().unboxedType(type);
+                return true;
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+        }
+
+        private String unboxed(TypeMirror type) {
+            return processingEnv.getTypeUtils().unboxedType(type).toString();
+        }
+
         /** The class literal a pin's type is declared by, and for an array its elements'. */
         private String[] pinClasses(VariableElement at, TypeMirror type, AnnotationMirror pin) {
             if (is(type, ARRAY)) {
@@ -280,7 +373,12 @@ public final class RigUnitProcessor extends AbstractProcessor {
             return new String[] {(type.getKind().isPrimitive() ? type.toString() : erased(type)) + ".class", "null"};
         }
 
-        private void unit(ExecutableElement method) {
+        /**
+         * One unit's lines of the table.
+         *
+         * @param key what its constants in the class of text begin with
+         */
+        private void unit(ExecutableElement method, String key) {
             AnnotationMirror unit = mirror(method, UNIT);
             String id = text(unit, "id");
             if (id.isEmpty()) {
@@ -304,7 +402,12 @@ public final class RigUnitProcessor extends AbstractProcessor {
                 return;
             }
             boolean pure = flag(unit, "pure");
-            Javadocs.Doc doc = Javadocs.parse(processingEnv.getElementUtils().getDocComment(method));
+            // without source there is no javadoc and no parameter name: the constants written from them stand
+            Javadocs.Doc doc =
+                    hasSource ? Javadocs.parse(processingEnv.getElementUtils().getDocComment(method)) : null;
+            if (hasSource) {
+                textBody.append("\n    // ").append(id).append('\n');
+            }
             String name = text(unit, "name");
             StringBuilder declare = new StringBuilder();
             declare.append("        sink.unit(").append(quote(id)).append(")\n");
@@ -320,7 +423,9 @@ public final class RigUnitProcessor extends AbstractProcessor {
                         .append(quote(text(unit, "keywords")))
                         .append(")\n");
             }
-            declare.append("                .doc(").append(quote(doc.body())).append(")\n");
+            declare.append("                .doc(")
+                    .append(constant(key + "_DOC", hasSource ? doc.body() : null))
+                    .append(")\n");
             if (pure) {
                 declare.append("                .pure()\n");
             }
@@ -341,8 +446,14 @@ public final class RigUnitProcessor extends AbstractProcessor {
             int boolRefs = 0;
             boolean context = false;
             boolean outputs = false;
-            for (VariableElement parameter : method.getParameters()) {
+            List<? extends VariableElement> parameters = method.getParameters();
+            for (int index = 0; index < parameters.size(); index++) {
+                VariableElement parameter = parameters.get(index);
                 TypeMirror type = parameter.asType();
+                if (isBoxed(type)) {
+                    fail(parameter, "a number is taken as it is: " + unboxed(type) + ", not " + type);
+                    return;
+                }
                 AnnotationMirror pin = mirror(parameter, PIN);
                 boolean out = mirror(parameter, OUT) != null;
                 boolean inOut = mirror(parameter, IN_OUT) != null;
@@ -368,16 +479,20 @@ public final class RigUnitProcessor extends AbstractProcessor {
                             .append(".class)\n");
                     continue;
                 }
-                String pinName = text(pin, "name");
-                if (pinName.isEmpty()) {
-                    pinName = parameter.getSimpleName().toString();
+                String pinName = null;
+                String pinDoc = null;
+                if (hasSource) {
+                    pinName = text(pin, "name");
+                    if (pinName.isEmpty()) {
+                        pinName = parameter.getSimpleName().toString();
+                    }
+                    if (RESERVED.contains(pinName) || !pins.add(pinName)) {
+                        fail(parameter, "the pin name " + pinName + " is taken");
+                        return;
+                    }
+                    pinDoc = doc.params().getOrDefault(parameter.getSimpleName().toString(), "");
                 }
-                if (RESERVED.contains(pinName) || !pins.add(pinName)) {
-                    fail(parameter, "the pin name " + pinName + " is taken");
-                    return;
-                }
-                String pinDoc =
-                        doc.params().getOrDefault(parameter.getSimpleName().toString(), "");
+                pinName = constant(key + "_P" + index, pinName);
                 String register = "a[" + pinIndex++ + "]";
                 if (state) {
                     if (type.getKind() != TypeKind.DECLARED) {
@@ -386,12 +501,13 @@ public final class RigUnitProcessor extends AbstractProcessor {
                     }
                     arguments.add("(" + erased(type) + ") m.o[" + register + "]");
                     declare.append("                .state(")
-                            .append(quote(pinName))
+                            .append(pinName)
                             .append(", ")
                             .append(erased(type))
                             .append("::new)\n");
                     continue;
                 }
+                pinDoc = constant(key + "_P" + index + "_DOC", pinDoc);
                 if (out) {
                     outputs = true;
                     if (is(type, FLOAT_REF)) {
@@ -483,6 +599,10 @@ public final class RigUnitProcessor extends AbstractProcessor {
             String call =
                     owner.getQualifiedName() + "." + method.getSimpleName() + "(" + String.join(", ", arguments) + ")";
             TypeMirror returns = method.getReturnType();
+            if (isBoxed(returns)) {
+                fail(method, "a number is given as it is: return " + unboxed(returns) + ", not " + returns);
+                return;
+            }
             String result = text(unit, "result");
             if (result.isEmpty()) {
                 result = "result";
@@ -532,7 +652,7 @@ public final class RigUnitProcessor extends AbstractProcessor {
                         .append(", ")
                         .append(resultClass)
                         .append(", ")
-                        .append(quote(doc.returns()))
+                        .append(constant(key + "_RESULT_DOC", hasSource ? doc.returns() : null))
                         .append(")\n");
             }
             if (pure && !outputs) {
@@ -557,13 +677,16 @@ public final class RigUnitProcessor extends AbstractProcessor {
             body.append(declare);
         }
 
-        /** One pin's line. {@code defaults} is the default text and the constant flag, for an input. */
+        /**
+         * One pin's line. {@code name} and {@code doc} are the constants they are kept in; {@code defaults} is the
+         * default text and the constant flag, for an input.
+         */
         private String pinLine(
                 String method, String name, String valueClass, String elementClass, String[] defaults, String doc) {
             StringBuilder line = new StringBuilder("                .")
                     .append(method)
                     .append('(')
-                    .append(quote(name))
+                    .append(name)
                     .append(", ")
                     .append(valueClass)
                     .append(", ")
@@ -571,7 +694,7 @@ public final class RigUnitProcessor extends AbstractProcessor {
             if (defaults != null) {
                 line.append(", ").append(defaults[0]).append(", ").append(defaults[1]);
             }
-            return line.append(", ").append(quote(doc)).append(")\n").toString();
+            return line.append(", ").append(doc).append(")\n").toString();
         }
     }
 }

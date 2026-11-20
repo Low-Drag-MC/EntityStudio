@@ -50,17 +50,29 @@ class RigUnitProcessorTest {
             import org.joml.Vector3fc;
             """;
 
-    /** Compiles one class with the processor; hands {@code run} a loader over it and its table when it compiled. */
-    private static List<String> compile(String className, String source, @Nullable Consumer<ClassLoader> run)
+    /**
+     * Runs javac with the processor, over a class's source or, with no source, over a class compiled before and
+     * found among {@code classes}.
+     *
+     * @return the errors
+     */
+    private static List<String> javac(Path generated, Path classes, String className, @Nullable String source)
             throws IOException {
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
-        Path out = Files.createTempDirectory("rig-unit-processor-test");
-        try {
-            Path generated = Files.createDirectories(out.resolve("generated"));
-            Path classes = Files.createDirectories(out.resolve("classes"));
-            DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-            try (StandardJavaFileManager files =
-                    javac.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
+        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+        try (StandardJavaFileManager files =
+                javac.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
+            List<String> arguments = new ArrayList<>(List.of(
+                    "-classpath",
+                    classes + java.io.File.pathSeparator + System.getProperty("java.class.path"),
+                    "-s",
+                    generated.toString(),
+                    "-d",
+                    classes.toString(),
+                    "-encoding",
+                    "UTF-8"));
+            JavaCompiler.CompilationTask task;
+            if (source != null) {
                 JavaFileObject unit =
                         new SimpleJavaFileObject(
                                 URI.create("string:///" + className.replace('.', '/') + ".java"),
@@ -70,24 +82,27 @@ class RigUnitProcessorTest {
                                 return source;
                             }
                         };
-                List<String> arguments = new ArrayList<>(List.of(
-                        "-classpath",
-                        System.getProperty("java.class.path"),
-                        "-s",
-                        generated.toString(),
-                        "-d",
-                        classes.toString(),
-                        "-encoding",
-                        "UTF-8"));
-                JavaCompiler.CompilationTask task =
-                        javac.getTask(null, files, diagnostics, arguments, null, List.of(unit));
-                task.setProcessors(List.of(new RigUnitProcessor()));
-                task.call();
+                task = javac.getTask(null, files, diagnostics, arguments, null, List.of(unit));
+            } else {
+                task = javac.getTask(null, files, diagnostics, arguments, List.of(className), null);
             }
-            List<String> errors = diagnostics.getDiagnostics().stream()
-                    .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
-                    .map(diagnostic -> diagnostic.getMessage(Locale.ROOT))
-                    .toList();
+            task.setProcessors(List.of(new RigUnitProcessor()));
+            task.call();
+        }
+        return diagnostics.getDiagnostics().stream()
+                .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
+                .map(diagnostic -> diagnostic.getMessage(Locale.ROOT))
+                .toList();
+    }
+
+    /** Compiles one class with the processor; hands {@code run} a loader over it and its table when it compiled. */
+    private static List<String> compile(String className, String source, @Nullable Consumer<ClassLoader> run)
+            throws IOException {
+        Path out = Files.createTempDirectory("rig-unit-processor-test");
+        try {
+            Path generated = Files.createDirectories(out.resolve("generated"));
+            Path classes = Files.createDirectories(out.resolve("classes"));
+            List<String> errors = javac(generated, classes, className, source);
             if (run != null && errors.isEmpty()) {
                 try (URLClassLoader loader = new URLClassLoader(
                         new URL[] {classes.toUri().toURL()}, RigUnitProcessorTest.class.getClassLoader())) {
@@ -96,10 +111,13 @@ class RigUnitProcessorTest {
             }
             return errors;
         } finally {
-            try (Stream<Path> walk = Files.walk(out)) {
-                walk.sorted(Comparator.reverseOrder())
-                        .forEach(path -> path.toFile().delete());
-            }
+            delete(out);
+        }
+    }
+
+    private static void delete(Path directory) throws IOException {
+        try (Stream<Path> walk = Files.walk(directory)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
         }
     }
 
@@ -209,6 +227,100 @@ class RigUnitProcessorTest {
         assertEquals(List.of(), errors);
     }
 
+    /**
+     * An incremental compile throws a table away when a class the table uses has changed, and where the owner has
+     * not changed it hands the owner back as the class it compiled before, with neither parameter names nor
+     * javadoc, to have the table written again. What is written then is what was written from the source, to the
+     * character; and what only the source had is not written over.
+     */
+    @Test
+    void aTableWrittenAgainFromTheClassAloneIsTheSameTable() throws IOException {
+        String source = "package probe;\n" + IMPORTS
+                + """
+                public final class Again {
+                    public enum Way { UP, DOWN }
+
+                    public static final class Seen { int times; }
+
+                    /**
+                     * Moves a number one way or the other.
+                     *
+                     * @param from where it starts
+                     * @param way which way to go
+                     * @param size how far
+                     * @return where it ends
+                     */
+                    @RigUnit(id = "probe.again.move", category = "Probe", pure = true, result = "moved")
+                    public static float move(float from, Way way, @RigUnit.Pin(name = "by", value = "1") float size) {
+                        return way == Way.UP ? from + size : from - size;
+                    }
+
+                    /**
+                     * Counts the times it has been asked, and takes a vector apart.
+                     *
+                     * @param vector what to take apart
+                     * @param x its first number
+                     * @param numbers where each time is added
+                     */
+                    @RigUnit(id = "probe.again.count", category = "Probe", result = "times")
+                    public static int count(
+                            Vector3fc vector,
+                            @RigUnit.Out FloatRef x,
+                            @RigUnit.InOut @RigUnit.Pin(elements = int.class) RigArray numbers,
+                            @RigUnit.State Seen seen) {
+                        x.value = vector.x();
+                        numbers.addInt(++seen.times);
+                        return seen.times;
+                    }
+                }
+                """;
+        Path out = Files.createTempDirectory("rig-unit-processor-test");
+        try {
+            Path generated = Files.createDirectories(out.resolve("generated"));
+            Path classes = Files.createDirectories(out.resolve("classes"));
+            assertEquals(List.of(), javac(generated, classes, "probe.Again", source));
+            Path table = generated.resolve("probe/Again_RigUnits.java");
+            String written = Files.readString(table);
+            assertTrue(Files.exists(generated.resolve("probe/Again_RigUnitText.java")));
+
+            // as the build does: the table goes, source and class; the owner's class stays, and the text with it
+            Files.delete(table);
+            Files.delete(classes.resolve("probe/Again_RigUnits.class"));
+            Path again = Files.createDirectories(out.resolve("again"));
+            assertEquals(List.of(), javac(again, classes, "probe.Again", null));
+            assertEquals(written, Files.readString(again.resolve("probe/Again_RigUnits.java")));
+            assertFalse(
+                    Files.exists(again.resolve("probe/Again_RigUnitText.java")),
+                    "the names and the documentation are the source's to write");
+
+            // and it is a table that loads, with what the source had
+            try (URLClassLoader loader = new URLClassLoader(
+                    new URL[] {classes.toUri().toURL()}, RigUnitProcessorTest.class.getClassLoader())) {
+                RigUnits.register(Class.forName("probe.Again", true, loader));
+            } catch (ClassNotFoundException e) {
+                throw new AssertionError(e);
+            }
+            RigUnitInfo move = RigUnits.get("probe.again.move");
+            assertNotNull(move);
+            assertEquals("Moves a number one way or the other.", move.doc());
+            assertEquals(
+                    List.of("from", "way", "by", "moved"),
+                    move.pins().stream().map(RigUnitInfo.Pin::name).toList());
+            assertEquals(
+                    List.of("where it starts", "which way to go", "how far", "where it ends"),
+                    move.pins().stream().map(RigUnitInfo.Pin::doc).toList());
+            assertEquals(1f, move.pins().get(2).defaultValue());
+            RigUnitInfo count = RigUnits.get("probe.again.count");
+            assertNotNull(count);
+            assertEquals(
+                    List.of("vector", "x", "numbers", "seen", "times"),
+                    count.pins().stream().map(RigUnitInfo.Pin::name).toList());
+            assertEquals("its first number", count.pins().get(1).doc());
+        } finally {
+            delete(out);
+        }
+    }
+
     @Test
     void whatAMethodMayNotBeIsSaidAtTheMethod() throws IOException {
         assertTrue(error("@RigUnit(id = \"p.a\") public void instance() {}").contains("static method"));
@@ -230,6 +342,11 @@ class RigUnitProcessorTest {
                 .contains("two rig units"));
         assertTrue(
                 error("@RigUnit(id = \"p.a\") private static void hidden() {}").contains("private"));
+        // a number in its box would be read from among the objects, where the number is not
+        assertTrue(error("@RigUnit(id = \"p.a\") public static void boxed(Float a) {}")
+                .contains("float, not"));
+        assertTrue(error("@RigUnit(id = \"p.a\", pure = true) public static Integer boxed(int a) { return a; }")
+                .contains("return int, not"));
     }
 
     @Test

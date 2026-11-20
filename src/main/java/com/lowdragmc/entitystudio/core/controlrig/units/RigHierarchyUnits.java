@@ -219,7 +219,10 @@ public final class RigHierarchyUnits {
                 }
             }
             if (state.found.isEmpty() && first.isValid() && last.isValid()) {
-                context.report(RigContext.Severity.WARNING, "Get Chain: " + last + " does not hang under " + first);
+                String why = top == null
+                        ? first + " is not in the rig"
+                        : at == null ? last + " is not in the rig" : last + " does not hang under " + first;
+                context.report(RigContext.Severity.WARNING, "Get Chain: " + why);
             }
         }
         items.set(state.found);

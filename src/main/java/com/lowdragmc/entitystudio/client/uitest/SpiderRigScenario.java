@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigLocomotor;
+import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigWalkUnits;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
@@ -52,6 +54,8 @@ public class SpiderRigScenario implements UIScenario {
     private static final String START_POS = "es.spider_rig.start";
     private static final String STATS = "es.spider_rig.stats";
     private static final String NPC_STATS = "es.spider_rig.npc_stats";
+    private static final String GRAPH_PREFAB = "es.spider_rig.graph_prefab";
+    private static final String GRAPH_STATS = "es.spider_rig.graph_stats";
     private static final int LEGS = 6;
 
     @Override
@@ -72,7 +76,11 @@ public class SpiderRigScenario implements UIScenario {
         s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
         s.settleMs(1500).step("build the spider whose legs a rig walks", ctx -> {
             ctx.put(PREFAB, SpiderRigExample.install(NAME).toString());
-            ctx.log("prefab " + ctx.get(PREFAB));
+            ctx.put(
+                    GRAPH_PREFAB,
+                    SpiderRigExample.install(NAME + "Graph", SpiderRigExample.GRAPH_RIG)
+                            .toString());
+            ctx.log("prefab " + ctx.get(PREFAB) + ", and with its rig a graph " + ctx.get(GRAPH_PREFAB));
         });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         s.server("stand the player on open ground", sc -> {
@@ -225,6 +233,68 @@ public class SpiderRigScenario implements UIScenario {
                 return stats != null && stats.reachMissPlantedMax < 0.15f;
             });
         });
+
+        // The same animal with its rig a graph of nodes, run by the graph executor. The unit tests say the two do
+        // the same to the bit on a small skeleton; this is that the graph one is found, compiled and run on the real
+        // one in the world, where the ground under each foot is the world's.
+        EsUiTest.clearSubjects(s);
+        // Down from where the last one was looked at: a body is spawned where the player is, and one spawned in the
+        // air takes its stance, and plants its feet, while it falls.
+        s.server("stand on the ground to spawn the next from", sc -> {
+            var player = sc.player();
+            int bx = (int) Math.floor(player.getX());
+            int bz = (int) Math.floor(player.getZ());
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            player.connection.teleport(player.getX(), y, player.getZ(), player.getYRot(), 0f);
+        });
+        s.settleMs(500)
+                .server("spawn the one whose rig is a graph", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es spawn " + sc.<String>get(GRAPH_PREFAB)))
+                .timeoutMs(20_000)
+                .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
+        s.group("the rig as a graph, walking itself", g -> {
+            g.timeoutMs(30_000).waitUntil("its rig is the compiled graph, and runs all six legs", ctx -> {
+                ControlRig rig = rig(EsUiTest.studioBlueprint(ctx));
+                RigWalkUnits.Walk walk = rig == null ? null : WalkingRig.walkOf(rig);
+                return rig != null
+                        && rig.logic() instanceof RigGraphLogic
+                        && walk != null
+                        && walk.footCount() == LEGS
+                        && walk.locomotor().footCount() == LEGS;
+            });
+            g.timeoutMs(10_000).waitUntil("and it stands on the ground", ctx -> {
+                var entity = EsUiTest.studioEntity(ctx);
+                return entity != null && entity.onGround();
+            });
+            g.settleMs(800).step("start counting", ctx -> ctx.put(GRAPH_STATS, new Stats()));
+            EsUiTest.esCommand(g, "walk 2.5");
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "every leg of it has stepped three times",
+                            ctx -> sampleWalk(ctx, EsUiTest.studioEntity(ctx), GRAPH_STATS) >= 0
+                                    && ctx.<Stats>get(GRAPH_STATS).minSteps() >= 3);
+            g.step("say what its walk looked like", ctx -> ctx.log(String.valueOf(ctx.<Stats>get(GRAPH_STATS))));
+            frame(g, 0, 7.5, 2.4, 14f);
+            g.screenshot("70_graph_rig_spider_walking");
+            g.check("its planted feet stayed put", ctx -> {
+                Stats stats = ctx.get(GRAPH_STATS);
+                return stats != null && stats.plantedFrames > 60 && stats.plantedDriftMax < 0.02f;
+            });
+            g.check("and the rig has had nothing to complain of", ctx -> {
+                ControlRig rig = rig(EsUiTest.studioBlueprint(ctx));
+                if (rig == null) {
+                    return false;
+                }
+                ctx.log("messages " + rig.context().messages());
+                return !rig.hasFailed() && rig.context().messages().isEmpty();
+            });
+        });
         EsUiTest.clearSubjects(s);
     }
 
@@ -274,14 +344,18 @@ public class SpiderRigScenario implements UIScenario {
         /** The fastest the rig took the body to be going, which is what it steps ahead by. */
         float believedSpeedMax;
 
-        void sample(WalkingRig rig, float worldPerRigUnit, Entity entity) {
+        /**
+         * @param java the rig's logic when it is the one written in Java, which keeps how near each leg got; null
+         *             for the one that is a graph, whose legs' reach is then not read
+         */
+        void sample(RigWalkUnits.Walk walk, @Nullable WalkingRig java, float worldPerRigUnit, Entity entity) {
             frames++;
-            RigLocomotor locomotor = rig.locomotor();
-            believedSpeedMax = Math.max(believedSpeedMax, rig.bodyVelocity().length());
+            RigLocomotor locomotor = walk.locomotor();
+            believedSpeedMax = Math.max(believedSpeedMax, walk.bodyVelocity().length());
             for (int i = 0; i < LEGS; i++) {
                 RigLocomotor.Foot foot = locomotor.foot(i);
                 Vector3f at = foot.currentWorld().translation;
-                float miss = rig.reachError(i) * worldPerRigUnit;
+                float miss = java == null ? 0f : java.reachError(i) * worldPerRigUnit;
                 reachMissMax = Math.max(reachMissMax, miss);
                 if (foot.isInSwingPhase()) {
                     if (wasPlanted[i]) {
@@ -335,13 +409,18 @@ public class SpiderRigScenario implements UIScenario {
         AnimationBlueprintComponent blueprint = entity == null ? null : EsUiTest.blueprintOf(entity);
         ControlRig rig = rig(blueprint);
         Stats stats = ctx.get(statsKey);
-        if (entity == null || rig == null || stats == null || !(rig.logic() instanceof WalkingRig walking)) {
+        RigWalkUnits.Walk walk = rig == null ? null : WalkingRig.walkOf(rig);
+        if (entity == null || rig == null || stats == null || walk == null) {
             return -1;
         }
-        if (walking.legCount() != LEGS || walking.locomotor().footCount() != LEGS) {
+        if (walk.footCount() != LEGS || walk.locomotor().footCount() != LEGS) {
             return -1;
         }
-        stats.sample(walking, Math.abs(rig.context().toWorldTransform().scale.y), entity);
+        stats.sample(
+                walk,
+                rig.logic() instanceof WalkingRig java ? java : null,
+                Math.abs(rig.context().toWorldTransform().scale.y),
+                entity);
         return walked(ctx, entity);
     }
 
