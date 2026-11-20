@@ -497,6 +497,9 @@ final class ComponentTab extends View {
         for (Built built : sections) {
             if (built.section instanceof LinesSection<?> lines) {
                 text.append(lines.textForTests());
+            } else {
+                // a view of its own (a graph, a UI debugger) is not text: that it was built is what it says here
+                text.append(built.debugger.titleKey()).append('\n');
             }
         }
         return text.toString();

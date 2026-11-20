@@ -26,7 +26,8 @@ import org.jetbrains.annotations.Nullable;
  * gap between them is often the bug.
  *
  * <p>Read-only. A debugger is for "why"; changing a value from it would need a permission model and an argument with
- * prediction.
+ * prediction. The one exception is LDLib2's UI debugger on a HUD's or a World UI's interface, which edits as it does
+ * everywhere: that interface is this machine's alone and nothing of the game's.
  *
  * @param <C> the component class — or interface — it is registered for
  */

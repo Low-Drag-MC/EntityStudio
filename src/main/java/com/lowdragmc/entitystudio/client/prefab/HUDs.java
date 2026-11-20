@@ -302,6 +302,13 @@ public final class HUDs {
         return LIVE.size();
     }
 
+    /** The interface built here for {@code component}, or null; builds none: a debugger looks at what there is. */
+    @Nullable
+    public static ModularUI liveInterface(HUDComponent component) {
+        Live live = LIVE.get(component);
+        return live == null ? null : live.ui.modularUI();
+    }
+
     /** Whether {@link #TOGGLE_KEY}, bound to a key of its own, has the HUDs off. */
     public static boolean hidden() {
         return hidden;
@@ -377,8 +384,8 @@ public final class HUDs {
             GuiGraphics own = new GuiGraphics(Minecraft.getInstance(), graphics.bufferSource());
             own.pose().last().pose().set(graphics.pose().last().pose());
             try (var ignored = ModularUI.scopedActive(modularUI)) {
-                // a HUD takes no input: Integer.MAX_VALUE is ModularHudLayer's "no pointer"
-                modularUI.getWidget().render(own, Integer.MAX_VALUE, Integer.MAX_VALUE, partialTick);
+                // a HUD takes no input
+                modularUI.getWidget().render(own, ComponentUI.NO_POINTER, ComponentUI.NO_POINTER, partialTick);
                 own.flush();
                 ui.drawSucceeded();
                 drawnFrame = frame;

@@ -298,6 +298,13 @@ public final class WorldUIs {
         return LIVE.size();
     }
 
+    /** The interface built here for {@code component}, or null; builds none: a debugger looks at what there is. */
+    @Nullable
+    public static ModularUI liveInterface(WorldUIComponent component) {
+        Live live = LIVE.get(component);
+        return live == null ? null : live.ui.modularUI();
+    }
+
     /**
      * How many of them hold a picture (an off-screen target). For tests: an interface kept while its picture is given
      * back is the difference between this and {@link #liveCount()}.
@@ -542,16 +549,22 @@ public final class WorldUIs {
             Minecraft minecraft = Minecraft.getInstance();
             double guiScale = minecraft.getWindow().getGuiScale();
             ensurePicture(minecraft, guiScale);
-            if (!shouldRedraw()) {
+            boolean due = shouldRedraw();
+            // a debugger's outlines are drawn into the picture, so it is drawn every frame one is on; but only drawn:
+            // ticking it for that would run a DISABLED interface because someone is looking at it
+            if (!due && !modularUI.isDebugMode()) {
                 return;
             }
-            lastRedrawNanos = System.nanoTime();
-            drawnRequests = component.redrawRequests();
-            // A redraw shows the interface as it is now. One not running (DISABLED, drawn because it was asked) has
-            // not been ticked since its last picture and its bindings hold old values, so it is ticked first, as
-            // Unreal ticks the widget inside every draw (DrawWidgetToRenderTarget). A running one is not ticked twice.
-            if (!awake()) {
-                modularUI.tick();
+            if (due) {
+                lastRedrawNanos = System.nanoTime();
+                drawnRequests = component.redrawRequests();
+                // A redraw shows the interface as it is now. One not running (DISABLED, drawn because it was asked)
+                // has not been ticked since its last picture and its bindings hold old values, so it is ticked first,
+                // as Unreal ticks the widget inside every draw (DrawWidgetToRenderTarget). A running one is not ticked
+                // twice.
+                if (!awake()) {
+                    modularUI.tick();
+                }
             }
             draw(minecraft, partialTick, guiScale);
             // measured after every draw, and drawn again at once if it changed, so the quad never samples a target the
@@ -692,11 +705,15 @@ public final class WorldUIs {
 
                     GuiGraphics graphics =
                             new GuiGraphics(minecraft, minecraft.renderBuffers().bufferSource());
-                    // no mouse: a world UI is not hit-tested yet, and Integer.MAX_VALUE is how ModularHudLayer says
-                    // "the pointer is nowhere near this"
+                    // no mouse: a world UI is not hit-tested yet
                     modularUI
                             .getWidget()
-                            .render(graphics, Integer.MAX_VALUE, Integer.MAX_VALUE, partialTick, currentSurface);
+                            .render(
+                                    graphics,
+                                    ComponentUI.NO_POINTER,
+                                    ComponentUI.NO_POINTER,
+                                    partialTick,
+                                    currentSurface);
                     graphics.flush();
                 } finally {
                     modelView.popMatrix();

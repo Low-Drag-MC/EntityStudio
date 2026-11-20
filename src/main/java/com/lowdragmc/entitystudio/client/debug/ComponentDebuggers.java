@@ -18,7 +18,9 @@ import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -109,6 +111,8 @@ public final class ComponentDebuggers {
         register(MotionWarpingComponent.class, MotionWarpingDebugger.INSTANCE);
         register(CameraComponent.class, CameraDebugger.INSTANCE);
         register(SpringArmComponent.class, SpringArmDebugger.INSTANCE);
+        register(HUDComponent.class, HUDDebugger.INSTANCE);
+        register(WorldUIComponent.class, WorldUIDebugger.INSTANCE);
     }
 
     /** Every debugger a component of {@code type} shows, base class first; empty for one with none. */

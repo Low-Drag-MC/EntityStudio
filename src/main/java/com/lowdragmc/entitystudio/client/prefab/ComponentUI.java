@@ -32,6 +32,14 @@ final class ComponentUI {
 
     private static final int FAILURE_LIMIT = 2;
 
+    /**
+     * Where an interface is told the pointer is: nowhere it could reach. Not {@code Integer.MAX_VALUE},
+     * {@code ModularHudLayer}'s "no pointer", which LDLib2 swaps, while its debugger is on the interface, for wherever
+     * the pointer last was over its own debug screen ({@code ModularUI.renderFrame}): a stale point over the HUD or
+     * over the World UI's picture, hovering whatever is there.
+     */
+    static final int NO_POINTER = Integer.MAX_VALUE - 1;
+
     private final ESComponent component;
     private final Supplier<AssetRef> reference;
     private final String logTag;
