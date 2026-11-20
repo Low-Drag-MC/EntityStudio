@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
@@ -27,7 +28,9 @@ import org.jetbrains.annotations.Nullable;
 public final class ESAssets {
 
     /** Built in code: present on every side, and never shadowed by a file of the same name. */
-    private static volatile AssetSource[] registered = {BuiltinInputs.SOURCE, GameplayAssets.REGISTRIES};
+    private static volatile AssetSource[] registered = {
+        BuiltinInputs.SOURCE, GameplayAssets.REGISTRIES, BuiltInControlRigs.SOURCE
+    };
 
     /** Nothing but the registered sources — a host with no library, and a tree nobody placed. */
     public static final ESAssets NONE = new ESAssets(List.of(), false);

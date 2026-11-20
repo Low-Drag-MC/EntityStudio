@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExecution;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
@@ -282,6 +283,7 @@ public class ClientCommands {
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
                 .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)))
                 .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)))
+                .then(createLiteral("spider_rig").executes(context -> install(context.getSource(), Which.SPIDER_RIG)))
                 .then(createLiteral("sword_strafe")
                         .executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
@@ -343,6 +345,8 @@ public class ClientCommands {
         LEASH_TURN,
         /** Eight legs of three and four bones, on the ground — see {@link SpiderExample}. */
         SPIDER,
+        /** The same spider with no walk animation: a Control Rig steps its legs — see {@link SpiderRigExample}. */
+        SPIDER_RIG,
         /**
          * The sword character with its body locked to the camera and Orientation Warping wired in —
          * the same character, strafing.
@@ -496,6 +500,19 @@ public class ClientCommands {
                         "worn, press {k:F5} and drive it with {k:WASD} — eight feet on the ground is what there is to "
                                 + "look at: walk it over a slab step and watch the body settle between them",
                         "or leave it to itself: {c:/es spawn " + prefab + "}, then {c:/es walk 2}");
+            } else if (which == Which.SPIDER_RIG) {
+                prefab = SpiderRigExample.install("SpiderRig").toString();
+                next = List.of(
+                        "worn, press {k:F5} and drive it with {k:WASD} — it has no walk animation: a Control Rig "
+                                + "lifts each foot when the body has left it behind and puts it down on the ground "
+                                + "ahead",
+                        "turn on the spot, walk backwards, sprint, cross a step or a hole: a planted foot stays where "
+                                + "it is until it lifts, whatever the body does",
+                        "its blueprint {n:SpiderRigRig} is three nodes — the idle clip, a {n:Control Rig} node, the "
+                                + "output — and the rig is {n:" + SpiderRigExample.RIG + "}, written in Java",
+                        "{c:/es example spider} is the same animal on its authored walk, for comparison",
+                        "⚠ the rig is registered by this command: after a restart, run it again before spawning the "
+                                + "prefab");
             } else if (which == Which.GAS) {
                 var built = GasExample.install("Gas");
                 prefab = built.prefab().toString();

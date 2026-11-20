@@ -42,6 +42,7 @@ public class ExampleLibraryScenario implements UIScenario {
             "knockup",
             "leash",
             "spider",
+            "spider_rig",
             "gas",
             "java_gas",
             "watcher",

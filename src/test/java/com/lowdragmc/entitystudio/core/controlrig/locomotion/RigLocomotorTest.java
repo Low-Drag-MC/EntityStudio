@@ -135,6 +135,38 @@ class RigLocomotorTest {
     }
 
     @Test
+    void fromAStandstillEachTripodLiftsTogetherAndNoFootWaitsAStrideForItsTurn() {
+        Walker w = new Walker();
+        int feet = w.locomotor.footCount();
+        int[] firstLift = new int[feet];
+        java.util.Arrays.fill(firstLift, -1);
+        for (int frame = 0; frame < 240; frame++) {
+            w.goal.translation.z -= 0.6f * DT;
+            w.step();
+            for (int i = 0; i < feet; i++) {
+                if (firstLift[i] < 0 && w.locomotor.foot(i).isInSwingPhase()) {
+                    firstLift[i] = frame;
+                }
+            }
+        }
+        int firstTripod = -1;
+        int secondTripod = -1;
+        for (int i = 0; i < feet; i++) {
+            assertTrue(firstLift[i] >= 0, "foot " + i + " never lifted");
+            if (inFirstTripod(i)) {
+                firstTripod = firstTripod < 0 ? firstLift[i] : firstTripod;
+                assertEquals(firstTripod, firstLift[i], 1, "foot " + i + " lifts with its tripod");
+            } else {
+                secondTripod = secondTripod < 0 ? firstLift[i] : secondTripod;
+                // the middle foot of this tripod is in the group that steps half a stride off: left to catch its
+                // turn up it stands a whole stride longer than the two it should lift with
+                assertEquals(secondTripod, firstLift[i], 1, "foot " + i + " lifts with its tripod");
+            }
+        }
+        assertTrue(firstTripod < secondTripod, "one tripod, then the other");
+    }
+
+    @Test
     void theWalkerComesToRestWithEveryFootNearHome() {
         Walker w = new Walker();
         for (int frame = 0; frame < 300; frame++) {

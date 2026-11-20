@@ -172,18 +172,28 @@ public final class SpiderExample {
         // mouth bone sits there) and the importer's default flip turns it round, so it would walk backwards down its
         // own path — see CharacterExample.authoredFacingForward
         source = CharacterExample.authoredFacingForward(source);
-        ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
-        if (root == null) {
-            throw new IllegalStateException("the spider source produced no tree");
-        }
-        root.setParent(null, false);
-
         String blendSpaceRef = CharacterExample.writeBlendSpace(locomotion(name, source.uuid()), name + "Locomotion");
         AnimationBlueprint blueprint = blueprint(sourceRef, blendSpaceRef);
         String blueprintRef = CharacterExample.writeAsset(
                 AnimationBlueprintResource.INSTANCE,
                 name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+        return assemble(name, source, blueprintRef, MAX_SPEED);
+    }
+
+    /**
+     * The spider as something to wear and drive, posed by the blueprint given: the body, the mover, the controls and
+     * the camera, which are the same whatever moves the legs ({@link SpiderRigExample} is the other blueprint).
+     *
+     * @param source   the spider's source, already facing the way it was authored
+     * @param maxSpeed how fast a person may drive it, in blocks a second
+     */
+    static ResourceLocation assemble(String name, SourceModel source, String blueprintRef, float maxSpeed) {
+        ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
+        if (root == null) {
+            throw new IllegalStateException("the spider source produced no tree");
+        }
+        root.setParent(null, false);
 
         // the import's own clip player has to go — two pose sources on one rig is two writers — but
         // its rig comes across first, or the blueprint has nothing to pose (FoxExample says more)
@@ -198,8 +208,8 @@ public final class SpiderExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        // the speed the walk covers ground at — see MAX_SPEED; only a sprint goes past it
-        mover.settings().characterMovement().maxSpeed = MAX_SPEED;
+        // for the animated walk, the speed that walk covers ground at — see MAX_SPEED; only a sprint goes past it
+        mover.settings().characterMovement().maxSpeed = maxSpeed;
         // nothing here about which way the body faces: that is the producers' flag
         // (PlayerInputComponent.orientRotationToMovement, left on), and the walk below pushes along its own facing —
         // so nothing turns it towards where a camera looks

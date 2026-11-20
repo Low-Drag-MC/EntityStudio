@@ -634,6 +634,18 @@ public final class AnimGraphCompiler {
                                 overrideLane,
                                 nextStateSlot());
                     }
+                    case NodeTypeIds.CONTROL_RIG -> {
+                        var settings = new ControlRigNodeSettings();
+                        SettingsOptions.read(node, "", settings);
+                        int rigLane = assetReferenceLane(
+                                index, node, "controlRig", "a Control Rig node's Control Rig pin", visited);
+                        yield new ControlRigNode(
+                                skeletalControlLinks(index, node, visited, building),
+                                settings,
+                                rigLane >= 0 ? "" : node.stringOption("controlRig", ""),
+                                rigLane,
+                                nextStateSlot());
+                    }
                     case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
                     case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
                     case NodeTypeIds.BLEND_BOOL -> {

@@ -1,0 +1,375 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigLocomotor;
+import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.Arrays;
+import net.minecraft.client.CameraType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+/**
+ * <b>A spider walked by a Control Rig, driven by a person.</b> {@link SpiderRigExample} is built, worn and walked
+ * with W along a one-block ledge while the rig is read every frame.
+ *
+ * <p>What it is here to catch is each link between "a rig written in Java" and "legs that walk in the world": the
+ * rig named by the node is found and runs, it finds all six legs, the feet step (a rig whose world transform never
+ * moved would stand still and pass every check about sliding), a planted foot stays where it was planted, the legs
+ * reach the feet they are given, and the feet over the ledge come down a block higher than the ones beside it.
+ *
+ * <p>What it cannot say is whether it looks like walking: the screenshots are for that.
+ *
+ * <p>Read from the client thread between frames, and only what the walker keeps as plain numbers: the rig's
+ * hierarchy works out transforms as they are asked for, so asking from here would be writing to it.
+ */
+@LDLRegisterClient(
+        name = "es_spider_rig",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class SpiderRigScenario implements UIScenario {
+
+    private static final String NAME = "SpiderRigTest";
+    private static final String PREFAB = "es.spider_rig.prefab";
+    private static final String START_POS = "es.spider_rig.start";
+    private static final String STATS = "es.spider_rig.stats";
+    private static final String NPC_STATS = "es.spider_rig.npc_stats";
+    private static final int LEGS = 6;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
+        options.tags("entitystudio", "world", "runtime", "animation", "control_rig")
+                .guiScale(2)
+                .scenarioTimeoutMs(600_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
+        EsUiTest.restorePlayerOnTeardown(s);
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
+        s.settleMs(1500).step("build the spider whose legs a rig walks", ctx -> {
+            ctx.put(PREFAB, SpiderRigExample.install(NAME).toString());
+            ctx.log("prefab " + ctx.get(PREFAB));
+        });
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.server("stand the player on open ground", sc -> {
+            var player = sc.player();
+            double x = player.getX() - 240, z = player.getZ() + 240;
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+            // the chunk first, or the heightmap answers the world's floor, not this column's
+            sc.level().getChunk(bx >> 4, bz >> 4);
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            player.connection.teleport(x, y, z, 180f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        // A floor to walk on that is flat under the left legs and a block up under the right ones, the whole way:
+        // on flat ground alone a foot dropped onto the ground and a foot left at the height it started at are the
+        // same foot.
+        s.server("lay a floor with a ledge along the right-hand side", sc -> {
+            var player = sc.player();
+            int px = (int) Math.floor(player.getX());
+            int pz = (int) Math.floor(player.getZ());
+            int py = (int) Math.floor(player.getY());
+            // the player faces north (yaw 180) and walks toward −Z; its right hand is −X
+            for (int dz = -34; dz <= 6; dz++) {
+                for (int dx = -9; dx <= 9; dx++) {
+                    for (int up = 0; up <= 5; up++) {
+                        boolean solid = up == 0 || (up == 1 && dx <= -2);
+                        sc.level()
+                                .setBlock(
+                                        new BlockPos(px + dx, py + up - 1, pz + dz),
+                                        solid ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState(),
+                                        3);
+                    }
+                }
+            }
+        });
+        s.setGameMode(GameType.CREATIVE).server("wear the spider", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es mount @s body " + sc.<String>get(PREFAB) + " replace"));
+        s.step("look at it from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+
+        s.group("walking it with W", g -> {
+            g.timeoutMs(30_000).waitUntil("the rig the node names runs, all six legs of it", ctx -> {
+                WalkingRig rig = walking(EsUiTest.blueprintOf(ctx.mc().player));
+                return rig != null && rig.legCount() == LEGS && rig.locomotor().footCount() == LEGS;
+            });
+            g.settleMs(600).screenshot("10_rig_spider_standing");
+            g.step("remember where it stands", ctx -> {
+                var player = ctx.mc().player;
+                ctx.put(START_POS, new Vector3f((float) player.getX(), 0f, (float) player.getZ()));
+            });
+            g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
+            // Not measured from the first step: a body that is walked turns to face the way it goes as it sets
+            // off, which for one just put on may be most of a turn, and its feet are that far from their homes
+            // until they have stepped round. How it sets off is RigLocomotorTest's.
+            g.timeoutMs(20_000).waitUntil("it has set off: three blocks", ctx -> walked(ctx, ctx.mc().player) > 3.0);
+            g.step("start counting", ctx -> ctx.put(STATS, new Stats()));
+            // Measured first and photographed after, not both at once: a screenshot holds a frame for a third of a
+            // second, the body covers a block in it, and the feet planted through it are a block behind for the
+            // step it takes them to catch up. True, and a hitch's doing rather than the walk's.
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "it has walked ten blocks, the rig read every frame",
+                            ctx -> sampleWalk(ctx, ctx.mc().player, STATS) > 10.0);
+            g.step("say what the walk looked like", ctx -> ctx.log(String.valueOf(ctx.<Stats>get(STATS))));
+            g.screenshot("20_rig_spider_walking");
+            g.timeoutMs(20_000).waitUntil("on to thirteen blocks", ctx -> walked(ctx, ctx.mc().player) > 13.0);
+            g.screenshot("21_rig_spider_walking");
+            g.timeoutMs(20_000).waitUntil("and fifteen", ctx -> walked(ctx, ctx.mc().player) > 15.0);
+            g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
+            g.settleMs(800).screenshot("30_rig_spider_after_walking");
+
+            g.check("it was read while it walked", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.frames > 40 && stats.bodySpeedMax > 2f;
+            });
+            g.check("every leg stepped, more than once", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.minSteps() >= 2;
+            });
+            g.check("a planted foot stayed where it was planted", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.plantedFrames > 100 && stats.plantedDriftMax < 0.02f;
+            });
+            g.check("the legs reached the feet they were given", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.reachMissPlantedMax < 0.15f;
+            });
+            g.check("the feet over the ledge came down a block above the ones beside it", ctx -> {
+                Stats stats = ctx.get(STATS);
+                if (stats == null) {
+                    return false;
+                }
+                ctx.log("feet planted between y " + stats.plantedYMin + " and y " + stats.plantedYMax);
+                return stats.plantedYMax - stats.plantedYMin > 0.8f;
+            });
+            // Planted, a foot is never further from its home than the ground the body covers in a stride and the
+            // little it comes down ahead by; a foot left behind (a walker slower than the body, a speed that was
+            // never the body's) is blocks away.
+            g.check("the feet kept up with the body", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.homeDistanceMax < 2.2f;
+            });
+        });
+        // unmount: "es mount @s body clear" would mount a prefab called "clear"
+        s.server("take the spider off", sc -> sc.server()
+                .getCommands()
+                .performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s body"));
+
+        EsUiTest.clearSubjects(s);
+        s.setGameMode(GameType.SPECTATOR)
+                .server("spawn one to look at", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es spawn " + sc.<String>get(PREFAB)))
+                .timeoutMs(20_000)
+                .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
+        s.group("walking itself, seen from the side", g -> {
+            g.timeoutMs(30_000).waitUntil("its rig runs too", ctx -> {
+                WalkingRig rig = walking(EsUiTest.studioBlueprint(ctx));
+                return rig != null && rig.legCount() == LEGS;
+            });
+            frame(g, 0, 7.5, 2.4, 14f);
+            g.settleMs(600).screenshot("50_rig_spider_npc");
+            g.step("start counting", ctx -> ctx.put(NPC_STATS, new Stats()));
+            EsUiTest.esCommand(g, "walk 2.5");
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "every leg of it has stepped three times",
+                            ctx -> sampleWalk(ctx, EsUiTest.studioEntity(ctx), NPC_STATS) >= 0
+                                    && ctx.<Stats>get(NPC_STATS).minSteps() >= 3);
+            g.step("say what its walk looked like", ctx -> ctx.log(String.valueOf(ctx.<Stats>get(NPC_STATS))));
+            frame(g, 0, 7.5, 2.4, 14f);
+            g.screenshot("60_rig_spider_npc_walking");
+            g.settleMs(700);
+            frame(g, 5, 3, 2.2, 16f);
+            g.screenshot("61_rig_spider_npc_from_behind");
+            g.check("its planted feet stayed put too", ctx -> {
+                Stats stats = ctx.get(NPC_STATS);
+                return stats != null && stats.plantedFrames > 60 && stats.plantedDriftMax < 0.02f;
+            });
+            g.check("and its legs reached them", ctx -> {
+                Stats stats = ctx.get(NPC_STATS);
+                return stats != null && stats.reachMissPlantedMax < 0.15f;
+            });
+        });
+        EsUiTest.clearSubjects(s);
+    }
+
+    /** Stands the camera beside, behind and above the spawned spider, looking at it. */
+    private static void frame(ScenarioBuilder g, double back, double side, double up, float pitch) {
+        g.server("stand where all six legs are in shot", sc -> {
+            for (var entity : sc.level().getEntities().getAll()) {
+                if (entity instanceof StudioEntity studio) {
+                    double yaw = Math.toRadians(studio.getYRot());
+                    // a body at yaw faces (-sin yaw, 0, cos yaw), and its right is (cos yaw, 0, sin yaw)
+                    double fx = -Math.sin(yaw);
+                    double fz = Math.cos(yaw);
+                    double x = studio.getX() - fx * back + Math.cos(yaw) * side;
+                    double z = studio.getZ() - fz * back + Math.sin(yaw) * side;
+                    double dx = studio.getX() - x;
+                    double dz = studio.getZ() - z;
+                    float look = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                    sc.player().connection.teleport(x, studio.getY() + up, z, look, pitch);
+                    return;
+                }
+            }
+        });
+    }
+
+    /** What the rig said, frame by frame. Everything is in world units. */
+    private static final class Stats {
+        int frames;
+        int plantedFrames;
+        final int[] steps = new int[LEGS];
+        final boolean[] wasPlanted = new boolean[LEGS];
+        final Vector3f[] plantedAt = new Vector3f[LEGS];
+        /** The furthest a foot moved between the frame it was planted and the frame it lifted. */
+        float plantedDriftMax;
+        /** The furthest the end of a leg was from its foot while that foot was planted. */
+        float reachMissPlantedMax;
+        /** The same, in the air included. */
+        float reachMissMax;
+
+        float plantedYMin = Float.POSITIVE_INFINITY;
+        float plantedYMax = Float.NEGATIVE_INFINITY;
+        /** The furthest a planted foot was from its home: where it would stand with the body at rest. */
+        float homeDistanceMax;
+        /** Which foot that was, and when: a red run's first question. */
+        String furthest = "";
+
+        float bodySpeedMax;
+        /** The fastest the rig took the body to be going, which is what it steps ahead by. */
+        float believedSpeedMax;
+
+        void sample(WalkingRig rig, float worldPerRigUnit, Entity entity) {
+            frames++;
+            RigLocomotor locomotor = rig.locomotor();
+            believedSpeedMax = Math.max(believedSpeedMax, rig.bodyVelocity().length());
+            for (int i = 0; i < LEGS; i++) {
+                RigLocomotor.Foot foot = locomotor.foot(i);
+                Vector3f at = foot.currentWorld().translation;
+                float miss = rig.reachError(i) * worldPerRigUnit;
+                reachMissMax = Math.max(reachMissMax, miss);
+                if (foot.isInSwingPhase()) {
+                    if (wasPlanted[i]) {
+                        steps[i]++;
+                    }
+                    wasPlanted[i] = false;
+                    continue;
+                }
+                plantedFrames++;
+                float fromHome = at.distance(foot.homeWorld().translation);
+                if (fromHome > homeDistanceMax) {
+                    homeDistanceMax = fromHome;
+                    furthest = "foot " + i + " on frame " + frames + " at " + at + ", home "
+                            + foot.homeWorld().translation + ", phase " + foot.phase() + ", body " + entity.position();
+                }
+                reachMissPlantedMax = Math.max(reachMissPlantedMax, miss);
+                plantedYMin = Math.min(plantedYMin, at.y);
+                plantedYMax = Math.max(plantedYMax, at.y);
+                if (wasPlanted[i]) {
+                    plantedDriftMax = Math.max(plantedDriftMax, at.distance(plantedAt[i]));
+                } else {
+                    plantedAt[i] = new Vector3f(at);
+                    wasPlanted[i] = true;
+                }
+            }
+            // from the entity's own velocity: this samples every frame and the body moves once a tick
+            bodySpeedMax =
+                    Math.max(bodySpeedMax, (float) entity.getDeltaMovement().horizontalDistance() * 20f);
+        }
+
+        int totalSteps() {
+            return Arrays.stream(steps).sum();
+        }
+
+        int minSteps() {
+            return Arrays.stream(steps).min().orElse(0);
+        }
+
+        @Override
+        public String toString() {
+            return "frames " + frames + ", planted " + plantedFrames + ", steps " + Arrays.toString(steps)
+                    + ", planted drift " + plantedDriftMax + ", reach miss planted " + reachMissPlantedMax + " / any "
+                    + reachMissMax + ", planted y " + plantedYMin + "…" + plantedYMax + ", furthest from home "
+                    + homeDistanceMax + " (" + furthest + "), body speed " + bodySpeedMax + " believed "
+                    + believedSpeedMax;
+        }
+    }
+
+    /** One frame into the statistics; how far the entity is from where it started, or -1 with nothing to read. */
+    private static double sampleWalk(TestContext ctx, @Nullable Entity entity, String statsKey) {
+        AnimationBlueprintComponent blueprint = entity == null ? null : EsUiTest.blueprintOf(entity);
+        ControlRig rig = rig(blueprint);
+        Stats stats = ctx.get(statsKey);
+        if (entity == null || rig == null || stats == null || !(rig.logic() instanceof WalkingRig walking)) {
+            return -1;
+        }
+        if (walking.legCount() != LEGS || walking.locomotor().footCount() != LEGS) {
+            return -1;
+        }
+        stats.sample(walking, Math.abs(rig.context().toWorldTransform().scale.y), entity);
+        return walked(ctx, entity);
+    }
+
+    /** How far the entity is from where the walk started, nothing read off the rig. */
+    private static double walked(TestContext ctx, @Nullable Entity entity) {
+        Vector3f from = ctx.get(START_POS);
+        return from == null || entity == null
+                ? 0
+                : new Vector3f((float) entity.getX(), 0f, (float) entity.getZ()).distance(from);
+    }
+
+    @Nullable
+    private static WalkingRig walking(@Nullable AnimationBlueprintComponent graph) {
+        ControlRig rig = rig(graph);
+        return rig != null && rig.logic() instanceof WalkingRig walking ? walking : null;
+    }
+
+    /** The rig the blueprint's Control Rig node runs, once it has run. */
+    @Nullable
+    private static ControlRig rig(@Nullable AnimationBlueprintComponent graph) {
+        AnimGraphInstance instance = graph == null ? null : graph.instance();
+        if (instance == null) {
+            return null;
+        }
+        var nodes = instance.nodesOf(ControlRigNode.class);
+        if (nodes.isEmpty() || !nodes.getFirst().hasEvaluated(instance)) {
+            return null;
+        }
+        return nodes.getFirst().rig(instance);
+    }
+}

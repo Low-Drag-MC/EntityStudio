@@ -146,6 +146,12 @@ public final class NodeTypeIds {
      */
     public static final String RIGID_BODY = "anim.rigid_body";
     /**
+     * Runs a Control Rig on the pose (doc 70 §6.9): pose input {@code source}, pose output; option {@code controlRig}
+     * naming the rig, a pin when wired from a reference variable; the {@code ControlRigNodeSettings} options; the alpha
+     * and LOD options and pins a skeletal control has.
+     */
+    public static final String CONTROL_RIG = "anim.control_rig";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

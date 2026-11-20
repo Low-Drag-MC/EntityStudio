@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlueprintRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ControlRigRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
@@ -264,6 +265,9 @@ public final class EditorAssetBridge {
         // and its own row on top, as for blueprints: a UI may be one built in Java (UIProviders), with no file
         // in the library to browse to (UIRefConfigurator)
         AssetPickers.registerRow(ESAssetKinds.UI, UIRefConfigurator::new);
+        // a row and no library: rigs are registered in Java until their editor brings a file form
+        // (ControlRigRefConfigurator)
+        AssetPickers.registerRow(ESAssetKinds.CONTROL_RIG, ControlRigRefConfigurator::new);
         // Effects, abilities and attribute sets arrive by two routes (registered from Java, or authored as an asset)
         // and both are in the one library: the registry's entries are its built-ins (each Resource's buildBuiltin),
         // so the row keeps its icon, the drag from the Resources panel and the double-click to open. The registry

@@ -192,6 +192,37 @@ class ControlRigTest {
     }
 
     @Test
+    void aConstructionRunsOnceHoweverItIsAskedFor() {
+        int[] constructions = {0};
+        ControlRig rig = new ControlRig(ControlRigDefinition.builder()
+                .logic(() -> new RigLogic() {
+                    @Override
+                    public void construction(RigContext context) {
+                        constructions[0]++;
+                    }
+                })
+                .build());
+        // a host that needs the rig's bones before it evaluates constructs ahead of the evaluation
+        assertTrue(rig.constructIfRequired());
+        assertEquals(1, constructions[0]);
+        assertFalse(rig.constructIfRequired(), "none due any more");
+        rig.evaluate();
+        assertEquals(1, constructions[0], "and the evaluation does not construct again");
+
+        // by name while one is due is still one construction
+        rig.requestConstruction();
+        assertTrue(rig.execute(RigEvents.CONSTRUCTION));
+        assertEquals(2, constructions[0]);
+        // and by name when none is due is one more
+        assertTrue(rig.execute(RigEvents.CONSTRUCTION));
+        assertEquals(3, constructions[0]);
+
+        rig.requestInit();
+        assertTrue(rig.constructIfRequired(), "starting over is a construction too");
+        assertEquals(4, constructions[0]);
+    }
+
+    @Test
     void whatLastsBetweenFramesAndWhatAConstructionStartsOver() {
         Counting[] made = new Counting[1];
         ControlRigDefinition definition = ControlRigDefinition.builder()

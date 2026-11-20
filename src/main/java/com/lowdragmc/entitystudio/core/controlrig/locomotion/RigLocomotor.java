@@ -154,6 +154,11 @@ public final class RigLocomotor {
             return plantedWorld;
         }
 
+        /** Its home: where it would stand with the body at rest where the goal is now. */
+        public Trs homeWorld() {
+            return finalTargetWorld;
+        }
+
         /** Whether it is in the air. */
         public boolean isInSwingPhase() {
             return inSwingPhase;
@@ -214,6 +219,9 @@ public final class RigLocomotor {
 
     // ---- what one step is given
     private Settings settings;
+    /** Whether this call puts the feet at their homes: the settings' flag or the caller's. */
+    private boolean teleport;
+
     private final Trs rootGoal = new Trs();
     private float dt;
     private RigWorld world = RigWorld.NONE;
@@ -321,6 +329,14 @@ public final class RigLocomotor {
         return currentBodyWorld;
     }
 
+    /**
+     * How far the pelvis is lifted or dropped by the walk right now: already part of {@link #pelvisWorld}, and here
+     * by itself for a rig that carries its body some other way and wants only the bob.
+     */
+    public float pelvisBob() {
+        return bobValue;
+    }
+
     /** Where in the stride the whole walker is, 0 to 1. */
     public float phase() {
         return currentGlobalPhase;
@@ -328,6 +344,22 @@ public final class RigLocomotor {
 
     public float speed() {
         return currentSpeed;
+    }
+
+    /** How long one stride takes at the pace it is walking at now, in seconds; nothing before it has walked. */
+    public float strideSeconds() {
+        return currentPhaseSpeed < 1e-4f ? 0f : 1f / currentPhaseSpeed;
+    }
+
+    /** The part of a stride a foot that lifts now spends in the air, at the pace it is walking at now. */
+    public float airFraction() {
+        if (settings == null) {
+            return 0.5f;
+        }
+        StepSettings stepping = settings.stepping;
+        float atMin = clamp(stepping.percentOfStrideInAir, 0.1f, 0.95f);
+        float atMax = clamp(atMin + clamp(stepping.airExtensionAtMaxSpeed, 0f, 0.95f), atMin, 0.95f);
+        return atMin + (atMax - atMin) * currentPercentOfMaxSpeed;
     }
 
     /** Whether every foot is planted with no step due. */
@@ -343,10 +375,22 @@ public final class RigLocomotor {
      * @param world                what the feet are dropped onto
      */
     public void simulate(Settings settings, Trs currentWorldRootGoal, float deltaTime, RigWorld world) {
+        simulate(settings, currentWorldRootGoal, deltaTime, world, false);
+    }
+
+    /**
+     * {@link #simulate(Settings, Trs, float, RigWorld)}, for a caller that decides frame by frame whether the walker
+     * was moved rather than walked, and whose settings are shared with other walkers and so not its to write to.
+     *
+     * @param teleport puts every foot at its home this call, as {@link MovementSettings#teleport} does
+     */
+    public void simulate(
+            Settings settings, Trs currentWorldRootGoal, float deltaTime, RigWorld world, boolean teleport) {
         if (!initialize()) {
             return;
         }
         this.settings = settings;
+        this.teleport = teleport || settings.movement.teleport;
         this.world = world == null ? RigWorld.NONE : world;
         rootGoal.set(currentWorldRootGoal);
         accumulatedTimeToSimulate += deltaTime;
@@ -435,7 +479,7 @@ public final class RigLocomotor {
         for (int i = 0; i < n; i++) {
             Foot foot = feet.get(i);
             foot.finalTargetWorld.mul(rootGoal, foot.initialRelativeToRootGoal);
-            if (movement.teleport) {
+            if (teleport) {
                 foot.currentWorld.set(foot.finalTargetWorld);
                 foot.plantedWorld.set(foot.finalTargetWorld);
                 foot.currentTargetWorld.set(foot.finalTargetWorld);
@@ -450,7 +494,7 @@ public final class RigLocomotor {
             }
             foot.prevToFinalTargetDistance = foot.finalTargetWorld.translation.distance(foot.plantedWorld.translation);
         }
-        if (movement.teleport) {
+        if (teleport) {
             return;
         }
 
@@ -471,10 +515,14 @@ public final class RigLocomotor {
                     furthestFoot = i;
                 }
             }
-            currentGlobalPhase = wrapPhase(-feet.get(furthestFoot).staticPhaseOffset);
+            // Each foot starts where its turn is, its group's offset included. Unreal leaves the group's offset out
+            // here and has the phase catch up afterwards, which for a group half a stride off is a foot standing
+            // a whole stride before it first lifts: nothing to see where the body waits for its feet, and a leg
+            // pulled straight where the body is carried on without them.
+            currentGlobalPhase = wrapPhase(-phaseOffsetOf(feet.get(furthestFoot)));
             for (int i = 0; i < n; i++) {
                 Foot foot = feet.get(i);
-                foot.currentPhase = foot.targetPhase = wrapPhase(currentGlobalPhase + foot.staticPhaseOffset);
+                foot.currentPhase = foot.targetPhase = wrapPhase(currentGlobalPhase + phaseOffsetOf(foot));
                 foot.footPhaseWhenSwingEnds = 0.5f;
             }
         }
@@ -493,8 +541,7 @@ public final class RigLocomotor {
             if (foot.atRest) {
                 foot.currentPhase = foot.targetPhase = 1f;
             } else {
-                int set = Math.max(0, Math.min(foot.footSetIndex, setCount - 1));
-                foot.targetPhase = wrapPhase(currentGlobalPhase + foot.staticPhaseOffset + setPhaseOffsets[set]);
+                foot.targetPhase = wrapPhase(currentGlobalPhase + phaseOffsetOf(foot));
                 foot.currentPhase = blendTowardsTargetPhase(foot.currentPhase, foot.targetPhase, phaseBlendRate);
             }
             // locked in for the length of the step, so a change of speed mid-air does not move the landing
@@ -584,6 +631,12 @@ public final class RigLocomotor {
             }
             fullyAtRest &= foot.atRest;
         }
+    }
+
+    /** How far into the stride a foot's turn is: its own half stride or none, and its group's offset. */
+    private float phaseOffsetOf(Foot foot) {
+        int set = Math.max(0, Math.min(foot.footSetIndex, setCount - 1));
+        return foot.staticPhaseOffset + setPhaseOffsets[set];
     }
 
     private void resolveFootToFootCollision(Foot foot) {
@@ -701,7 +754,7 @@ public final class RigLocomotor {
         }
         PelvisSettings pelvis = settings.pelvis;
         calculateBodyTransform(rootGoal, currentBodyTargetWorld);
-        if (settings.movement.teleport) {
+        if (teleport) {
             currentBodyWorld.set(currentBodyTargetWorld);
             previousBodyTargetWorld.set(currentBodyTargetWorld);
             bodyLead.set(0f);

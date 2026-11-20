@@ -89,6 +89,14 @@ public final class ControlRig {
         return hierarchy;
     }
 
+    /**
+     * What this rig runs: this instance's own, made by the definition. A {@link #requestInit} makes a new one, so
+     * this is not kept across one.
+     */
+    public RigLogic logic() {
+        return logic;
+    }
+
     public RigVariables variables() {
         return variables;
     }
@@ -179,6 +187,9 @@ public final class ControlRig {
     public void requestInit() {
         initRequired = true;
         constructionRequired = true;
+        // asked to start over, it is not stopped any more: a host that skips a stopped rig would otherwise never
+        // run the evaluation that starts it
+        failed = false;
     }
 
     /** Runs the construction again at the next evaluation. */
@@ -259,17 +270,32 @@ public final class ControlRig {
             if (initRequired) {
                 initialise();
             }
-            if (constructionRequired) {
-                construct();
-            }
             if (RigEvents.CONSTRUCTION.equals(event)) {
+                // asked for by name, it runs once, due or not
                 construct();
                 return true;
+            }
+            if (constructionRequired) {
+                construct();
             }
             return run(event);
         } finally {
             evaluating = false;
         }
+    }
+
+    /**
+     * Runs the construction now if one is due: for a host that has to know the rig's bones before it evaluates, to
+     * match a pose to them.
+     *
+     * @return whether it ran
+     */
+    public boolean constructIfRequired() {
+        if (!initRequired && !constructionRequired) {
+            return false;
+        }
+        execute(RigEvents.CONSTRUCTION);
+        return true;
     }
 
     private void initialise() {

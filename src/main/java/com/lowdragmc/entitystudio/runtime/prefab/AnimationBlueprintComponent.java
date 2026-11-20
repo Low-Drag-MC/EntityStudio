@@ -8,9 +8,13 @@ import com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodyTeleportType;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
+import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -3365,6 +3369,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // every skeletal control that reads or writes in World space reads this — Unreal's
         // GetComponentTransform(), cached for the worker by the game thread
         instance.setRigToWorld(animDynamicsMatrix);
+        feedControlRigs(instance);
         preUpdateRigidBodies(instance, tree, host, deltaSeconds);
         if (instance.animDynamicsNodes().isEmpty()) {
             return;
@@ -3587,6 +3592,43 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
     }
 
+    /**
+     * Hands every Control Rig node what its rig cannot find out from a worker: which rig its reference names, where
+     * the rig stands, and the world as this instance's ground probe sees it (doc 70 §6.11).
+     */
+    private void feedControlRigs(AnimGraphInstance instance) {
+        List<ControlRigNode> nodes = instance.nodesOf(ControlRigNode.class);
+        if (nodes.isEmpty()) {
+            return;
+        }
+        GroundProbe probe = instance.groundProbe();
+        if (controlRigWorld == null || controlRigWorldProbe != probe) {
+            controlRigWorldProbe = probe;
+            controlRigWorld = RigWorld.of(probe);
+        }
+        for (int i = 0, n = nodes.size(); i < n; i++) {
+            ControlRigNode node = nodes.get(i);
+            String ref = node.rigRef(instance);
+            ControlRigDefinition definition = ref.isEmpty() ? null : assets().get(ESAssetKinds.CONTROL_RIG, ref);
+            if (definition == null && !ref.isEmpty() && !ref.equals(controlRigMissing)) {
+                // once per name: the node passes its pose through, which looks like a rig that does nothing
+                controlRigMissing = ref;
+                EntityStudio.LOGGER.warn("control rig '{}' is not registered; the node naming it does nothing", ref);
+            }
+            node.preUpdate(instance, definition, animDynamicsMatrix, controlRigWorld);
+            // what the rig said on the frame just evaluated: each thing once, however often it says it
+            for (RigContext.Message said = node.nextMessage(instance);
+                    said != null;
+                    said = node.nextMessage(instance)) {
+                if (said.severity() == RigContext.Severity.INFO) {
+                    EntityStudio.LOGGER.info("control rig '{}': {}", ref, said.text());
+                } else {
+                    EntityStudio.LOGGER.warn("control rig '{}': {}", ref, said.text());
+                }
+            }
+        }
+    }
+
     private void feedRigidBodies(AnimGraphInstance instance, boolean sample, double sampleTime, boolean jumped) {
         for (var node : instance.nodesOf(RigidBodyNode.class)) {
             if (jumped) {
@@ -3724,6 +3766,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private static final float TICK_SECONDS = 1f / 20f;
     private final transient Matrix4f animDynamicsMatrix = new Matrix4f();
+    /** The world its Control Rigs ask, and the ground probe it was made around: remade only when the probe changes. */
+    @Nullable
+    private transient RigWorld controlRigWorld;
+
+    @Nullable
+    private transient GroundProbe controlRigWorldProbe;
+
+    /** The last Control Rig reference that named nothing, so that it is said once. */
+    private transient String controlRigMissing = "";
+
     private final transient Matrix4f animDynamicsTickMatrix = new Matrix4f();
     private final transient Matrix4f animDynamicsModelToActor = new Matrix4f();
     /** The host tick the chains last sampled their motion at; −1 until they have. */

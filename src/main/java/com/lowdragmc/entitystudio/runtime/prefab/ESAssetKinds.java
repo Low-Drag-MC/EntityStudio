@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -86,6 +87,7 @@ public final class ESAssetKinds {
     public static final String PHYSICS_ASSET_ID = "physics_asset";
     public static final String PHYSICAL_MATERIAL_ID = "physical_material";
     public static final String SEQUENCE_ID = "sequence";
+    public static final String CONTROL_RIG_ID = "control_rig";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
     /** A scene, by its id — {@link #SCENE}, which no library lists either. */
@@ -242,6 +244,13 @@ public final class ESAssetKinds {
             register(ESAssetKind.builder(PHYSICS_ASSET_ID, PhysicsAsset.class)
                     .file(PhysicsAssetCodec.TYPE, PhysicsAssetCodec::read)
                     .build());
+    /**
+     * A Control Rig (doc 70): the hierarchy, variables and logic every instance of it starts from. Only rigs registered
+     * in Java so far ({@code BuiltInControlRigs}); the file form comes with the editor. Rigs are evaluated where poses
+     * are, on the client.
+     */
+    public static final ESAssetKind<ControlRigDefinition> CONTROL_RIG = register(
+            ESAssetKind.builder(CONTROL_RIG_ID, ControlRigDefinition.class).build());
     /** A body's surface and density — wherever its physics asset is. */
     public static final ESAssetKind<PhysicalMaterial> PHYSICAL_MATERIAL =
             register(ESAssetKind.builder(PHYSICAL_MATERIAL_ID, PhysicalMaterial.class)

@@ -1,0 +1,149 @@
+package com.lowdragmc.entitystudio.gui.editor.example;
+
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigLocomotor;
+import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector2f;
+
+/**
+ * The spider again, with no walk animation: its six walking legs are stepped by a Control Rig, which is what this
+ * example is here to show running. {@link SpiderExample} is the same animal on an authored walk; install both and
+ * wear them in turn.
+ *
+ * <p>The blueprint is three nodes: the idle clip, a Control Rig node, the output. The rig is written in Java
+ * ({@link WalkingRig}, told which bones are legs by {@link #config}) and registered under {@link #RIG}, which is the
+ * name the node holds.
+ *
+ * <p>What it can do that the animated one cannot: the feet are put down where the ground is and stay there until
+ * they lift, at any speed and turning any way, because nothing is played back. So it is driven faster than the walk
+ * clip covers ground ({@link #MAX_SPEED}) with no stride to warp.
+ */
+public final class SpiderRigExample {
+
+    /** The rig's id. Registered by {@link #register}; a Control Rig node names it. */
+    public static final ResourceLocation RIG =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "example/spider_walk");
+
+    private static final String IDLE = "idle";
+    private static final String BODY_BONE = "Root";
+
+    /** Blocks a second: under a player's 4.317, and well over the 1.786 the authored walk is held to. */
+    static final float MAX_SPEED = 3f;
+
+    private SpiderRigExample() {}
+
+    /**
+     * Registers the rig. Separate from {@link #install} for the same reason {@code JavaGasExample.register} is: a
+     * mod would call this from its own initialisation and never build the example's prefab.
+     */
+    public static void register() {
+        BuiltInControlRigs.register(RIG, WalkingRig.definition(config()));
+    }
+
+    /**
+     * Which of the spider's bones are legs, and how it steps.
+     *
+     * <p>Three pairs walk ({@code leg_1} are its arms, carried off the ground, and stay the idle clip's). The middle
+     * pair steps half a stride behind the other two and the two feet of a pair alternate, which makes the two
+     * tripods an insect walks on: front and back of one side with the middle of the other.
+     *
+     * <p>The numbers are this animal's size: legs spanning six blocks, a body a third of a block off the ground. The
+     * top speed is over what a person can drive it at ({@link #MAX_SPEED}) so that feet left behind by a turn catch
+     * up; the stride at that speed is a block and a half.
+     */
+    static WalkingRig.Config config() {
+        WalkingRig.Config config = new WalkingRig.Config();
+        config.pelvisBone = BODY_BONE;
+        for (String side : List.of("L", "R")) {
+            config.legs.add(new WalkingRig.Leg("leg_2_1_" + side, "leg_2_3_" + side, "leg_2_ik_" + side, 0));
+            config.legs.add(new WalkingRig.Leg("leg_3_1_" + side, "leg_3_3_" + side, "leg_3_ik_" + side, 1));
+            config.legs.add(new WalkingRig.Leg("leg_4_1_" + side, "leg_4_4_" + side, "leg_4_ik_" + side, 2));
+        }
+        config.footSetPhaseOffsets = new float[] {0f, 0.5f, 0f};
+        config.footRadius = 0.1f;
+        // a leg that ends in a point, in a rest pose whose points are not all on the ground
+        config.footHeight = 0f;
+
+        RigLocomotor.MovementSettings movement = config.settings.movement;
+        movement.minimumStepLength = 0.35f;
+        movement.speedMin = 0.6f;
+        movement.speedMax = 4.5f;
+        movement.phaseSpeedMin = 1.6f;
+        movement.phaseSpeedMax = 3f;
+        movement.acceleration = 14f;
+        movement.deceleration = 7f;
+
+        RigLocomotor.StepSettings stepping = config.settings.stepping;
+        stepping.percentOfStrideInAir = 0.4f;
+        stepping.airExtensionAtMaxSpeed = 0.15f;
+        stepping.stepHeight = 0.55f;
+        // a block up or down under each foot: it steps over what a player climbs
+        stepping.maxCollisionHeight = 1.25f;
+
+        RigLocomotor.PelvisSettings pelvis = config.settings.pelvis;
+        pelvis.bobOffset = -0.06f;
+        return config;
+    }
+
+    /** Finds the {@code spider} source in the library and builds from it. */
+    public static ResourceLocation install(String name) {
+        return install(
+                name,
+                CharacterExample.findSource("spider"),
+                CharacterExample.refOf(SourceModelResource.INSTANCE, "spider"));
+    }
+
+    /** Registers the rig, writes the blueprint and the prefab, and hands back the prefab's id. */
+    public static ResourceLocation install(String name, SourceModel source, String sourceRef) {
+        register();
+        // as in SpiderExample: this model is authored facing the way it walks, and is built from as such
+        source = CharacterExample.authoredFacingForward(source);
+        String idle = CharacterExample.clipIn(source.uuid(), IDLE);
+        if (idle == null) {
+            throw new IllegalStateException("the spider import has no clip called '" + IDLE + "'");
+        }
+        String blueprintRef = CharacterExample.writeAsset(
+                AnimationBlueprintResource.INSTANCE,
+                name + "Rig",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint(sourceRef, idle)));
+        return SpiderExample.assemble(name, source, blueprintRef, MAX_SPEED);
+    }
+
+    private static AnimationBlueprint blueprint(String sourceRef, String idleRef) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        blueprint.setPreviewSource(sourceRef);
+        blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
+
+        CustomGraphModelImpl model = main.graphModel;
+        // the idle clip under everything: the body breathes and the arms move, and the legs' pose in it is where
+        // each leg starts bending from every frame
+        NodeModel idle = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-460, 0));
+        setOption(idle, "clip", idleRef);
+        setOption(idle, "loop", "Loop");
+        NodeModel rig = addNode(model, ControlRigEditorNode.class, new Vector2f(-160, 0));
+        setOption(rig, ControlRigEditorNode.OPTION_RIG, RIG.toString());
+        wire(model, idle, "pose", rig, "source");
+        wire(model, rig, "pose", require(model, OutputPoseEditorNode.class), "result");
+        return blueprint;
+    }
+}

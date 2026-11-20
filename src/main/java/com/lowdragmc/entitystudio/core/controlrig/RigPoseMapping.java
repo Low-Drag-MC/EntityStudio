@@ -104,6 +104,14 @@ public final class RigPoseMapping {
         return count;
     }
 
+    /** The joint the {@code i}-th matched bone is matched to. */
+    public int mappedJoint(int i) {
+        if (i < 0 || i >= count) {
+            throw new IndexOutOfBoundsException(i);
+        }
+        return joints[i];
+    }
+
     /**
      * Writes a pose into the rig's bones.
      *

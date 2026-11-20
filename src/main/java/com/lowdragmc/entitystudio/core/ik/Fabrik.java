@@ -34,6 +34,8 @@ public final class Fabrik {
         private float[] length = new float[0];
         private int count;
         private float maximumReach;
+        /** The solve's working direction, kept here so that a solve allocates nothing. */
+        private final Vector3f dir = new Vector3f();
 
         /** Drops the links without dropping the arrays. */
         public void clear() {
@@ -104,7 +106,7 @@ public final class Fabrik {
         if (links < 2) {
             return false;
         }
-        Vector3f dir = new Vector3f();
+        Vector3f dir = chain.dir;
         if (chain.position[0].distanceSquared(target) > chain.maximumReach * chain.maximumReach) {
             for (int i = 1; i < links; i++) {
                 Vector3f parent = chain.position[i - 1];
