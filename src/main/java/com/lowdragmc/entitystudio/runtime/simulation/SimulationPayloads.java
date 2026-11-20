@@ -32,12 +32,13 @@ public final class SimulationPayloads {
     }
 
     /** @param scene the scene a {@link SimulationStage#SCENE_FILE} stage is made of */
+    /** @param options what a start asks of its stage besides which it is */
     public record Request(
             Action action,
             ResourceLocation prefab,
             SimulationMode mode,
             SimulationStage stage,
-            Optional<ResourceLocation> scene)
+            SimulationStage.Options options)
             implements CustomPacketPayload {
 
         public static final Type<Request> TYPE =
@@ -52,17 +53,18 @@ public final class SimulationPayloads {
                 Request::mode,
                 SimulationStage.STREAM_CODEC,
                 Request::stage,
-                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
-                Request::scene,
+                SimulationStage.Options.STREAM_CODEC,
+                Request::options,
                 Request::new);
 
         public static Request start(
-                ResourceLocation prefab, SimulationMode mode, SimulationStage stage, Optional<ResourceLocation> scene) {
-            return new Request(Action.START, prefab, mode, stage, scene);
+                ResourceLocation prefab, SimulationMode mode, SimulationStage stage, SimulationStage.Options options) {
+            return new Request(Action.START, prefab, mode, stage, options);
         }
 
         public static Request of(Action action) {
-            return new Request(action, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, Optional.empty());
+            return new Request(
+                    action, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, SimulationStage.Options.NONE);
         }
 
         @Override

@@ -39,6 +39,8 @@ public final class SimulationControls extends UIElement {
     private final Selector<SimulationStage> stage;
     /** Searched, or a scene's file dropped on it from the asset browser: there may be many. */
     private final SearchComponent<ResourceLocation> scene;
+    /** Where a scene's own simulation starts the player: in the stage's place, a scene being simulated on itself. */
+    private final Selector<EditorSimulation.SceneStart> start;
 
     private final Label noScene;
 
@@ -164,7 +166,32 @@ public final class SimulationControls extends UIElement {
         noScene = sceneLabel(Component.translatable("es.simulation.scene.pick"));
         noScene.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
 
-        addChildren(mode, stage, scene);
+        start = new Selector<EditorSimulation.SceneStart>()
+                .setCandidates(List.of(EditorSimulation.SceneStart.values()))
+                .setValue(simulation.sceneStart(), false)
+                .setOnValueChanged(picked -> {
+                    if (picked != null) {
+                        simulation.pickSceneStart(picked);
+                    }
+                })
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
+                        .setText(
+                                candidate == null
+                                        ? Component.literal("---")
+                                        : Component.translatable(candidate.translationKey())));
+        start.setId("es_simulation_scene_start");
+        start.layout(l -> {
+            l.width(110);
+            l.minWidth(MIN_WIDTH);
+            l.flexShrink(1);
+            l.height(PlayButton.SIZE);
+        });
+        start.style(style -> style.tooltips(Component.translatable("es.simulation.scene_start.tips")))
+                .moveInlineAsDefault();
+
+        addChildren(mode, stage, scene, start);
         addEventListener(UIEvents.TICK, e -> refresh());
         refresh();
     }
@@ -222,6 +249,11 @@ public final class SimulationControls extends UIElement {
         // what the field shows with none picked: set again whenever a value has emptied it
         if (on == null && scene.preview.getChildren().isEmpty()) {
             scene.preview.addChild(noScene);
+        }
+        start.setDisplay(simulation.forScene());
+        EditorSimulation.SceneStart from = simulation.sceneStart();
+        if (start.getValue() != from) {
+            start.setValue(from, false);
         }
     }
 }

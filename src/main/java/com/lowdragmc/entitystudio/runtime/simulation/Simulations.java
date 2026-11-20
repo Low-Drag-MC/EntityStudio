@@ -108,15 +108,15 @@ public final class Simulations {
     @Nullable
     public static SandboxLevel start(
             ServerPlayer player, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
-        return start(player, prefab, mode, stage, Optional.empty());
+        return start(player, prefab, mode, stage, SimulationStage.Options.NONE);
     }
 
     /**
-     * {@link #start(ServerPlayer, ResourceLocation, SimulationMode, SimulationStage)} on a stage that may be a scene's
-     * file: {@code scene} is the scene {@link SimulationStage#SCENE_FILE} is made of.
+     * {@link #start(ServerPlayer, ResourceLocation, SimulationMode, SimulationStage)} with what the stage is asked
+     * besides: the scene {@link SimulationStage#SCENE_FILE} is made of, where the player starts in a scene's own.
      *
      * @throws IllegalArgumentException as that does, and when the scene cannot be read — when it has no file, before
-     *                                  anything has changed
+     *                                  anything has changed — or where the player would start is not a place
      */
     @Nullable
     public static SandboxLevel start(
@@ -124,16 +124,21 @@ public final class Simulations {
             ResourceLocation prefab,
             SimulationMode mode,
             SimulationStage stage,
-            Optional<ResourceLocation> scene) {
+            SimulationStage.Options options) {
         // a scene's own objects are what runs in it: no prefab of its own to put in (doc 65 §8.1)
         boolean edited = stage == SimulationStage.SCENE;
         if (!edited && !canRead(prefab)) {
             throw new IllegalArgumentException("the server cannot read prefab " + prefab);
         }
+        Optional<ResourceLocation> scene = options.scene();
         if (stage == SimulationStage.SCENE_FILE
                 && !scene.map(SceneStage::exists).orElse(false)) {
             throw new IllegalArgumentException(
                     "the server has no scene " + scene.map(Object::toString).orElse(""));
+        }
+        if (options.from().filter(spot -> !spot.finite()).isPresent()) {
+            throw new IllegalArgumentException(
+                    "not a place to start at: " + options.from().get());
         }
         if (edited ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
             return null;
@@ -159,7 +164,7 @@ public final class Simulations {
         // a game's default pawn: the scene's own player prefab, played in it; a prefab simulated on a scene is itself
         ResourceLocation playedAs =
                 !edited ? prefab : SceneEditing.playerOf(player).orElse(null);
-        SandboxLevel sandbox = Sandboxes.create(server, stage, mode, scene, player);
+        SandboxLevel sandbox = Sandboxes.create(server, stage, mode, options, player);
         // made before anyone is sent, as vanilla prepares the spawn: the trip then takes a teleport, not a generation
         sandbox.getChunkAt(BlockPos.containing(sandbox.start()));
         // the grid, the cursor and an open container empty into the inventory as the player leaves the level — so

@@ -635,6 +635,39 @@ public final class ScenePlacingGameTest {
                     now[0] = Simulations.stop(now[0]);
                     assertTrue(helper, "back as themselves", !wears(now[0], PLAYED_AS));
                 })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    // started from the camera (doc 65 §10.23): there, looking its way, over the spawn anchor
+                    SceneEditing.Spot camera = new SceneEditing.Spot(new Vec3(-5.25, y + 6, 6.75), -120f, 30f);
+                    SandboxLevel copy = Simulations.start(
+                            now[0],
+                            SimulationPayloads.NO_PREFAB,
+                            SimulationMode.PLAY,
+                            SimulationStage.SCENE,
+                            SimulationStage.Options.from(camera));
+                    assertTrue(helper, "playing from the camera", copy != null);
+                    assertTrue(
+                            helper,
+                            "started where the camera is, not at the spawn anchor",
+                            now[0].position().distanceTo(camera.pos()) < 1e-3);
+                    assertEq(helper, "looking its way", -120f, now[0].getYRot(), 1e-3f);
+                    assertEq(helper, "and up or down as it does", 30f, now[0].getXRot(), 1e-3f);
+                    boolean refused = false;
+                    try {
+                        Simulations.start(
+                                now[0],
+                                SimulationPayloads.NO_PREFAB,
+                                SimulationMode.PLAY,
+                                SimulationStage.SCENE,
+                                SimulationStage.Options.from(
+                                        new SceneEditing.Spot(new Vec3(Double.NaN, y, 0), 0f, 0f)));
+                    } catch (IllegalArgumentException expected) {
+                        refused = true;
+                    }
+                    assertTrue(helper, "a spot that is no place refused", refused);
+                    assertTrue(helper, "and the simulation running untouched", Simulations.isSimulating(now[0]));
+                    now[0] = Simulations.stop(now[0]);
+                })
                 .thenExecute(() -> SceneGameTest.leave(helper, now[0]))
                 .thenExecute(() -> SceneRecovery.delete(SceneGameTest.keptFor(now[0])))
                 .thenWaitUntil(() -> SceneGameTest.assertGone(helper, editKey))
@@ -724,7 +757,7 @@ public final class ScenePlacingGameTest {
                                 PLAYED_AS,
                                 SimulationMode.PLAY,
                                 SimulationStage.SCENE_FILE,
-                                Optional.of(missing));
+                                SimulationStage.Options.scene(missing));
                     } catch (IllegalArgumentException expected) {
                         refused = true;
                     }
@@ -738,7 +771,7 @@ public final class ScenePlacingGameTest {
                             PLAYED_AS,
                             SimulationMode.PLAY,
                             SimulationStage.SCENE_FILE,
-                            Optional.of(spawned.id()));
+                            SimulationStage.Options.scene(spawned.id()));
                     assertTrue(helper, "simulating on the scene", sandbox != null && now[0].level() == sandbox);
                     sandboxKey[0] = sandbox.dimension();
                     made.add(sandbox.dimension());

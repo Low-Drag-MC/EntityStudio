@@ -31,7 +31,7 @@ public enum SimulationStage implements StringRepresentable {
     /** Superflat grass on plains without structures or decoration, at noon. */
     FLAT {
         @Override
-        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
+        Ground setUp(ServerPlayer player, SimulationMode mode, Options options) {
             MinecraftServer server = player.server;
             var plains =
                     server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
@@ -63,7 +63,7 @@ public enum SimulationStage implements StringRepresentable {
      */
     WORLD {
         @Override
-        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
+        Ground setUp(ServerPlayer player, SimulationMode mode, Options options) {
             ServerLevel source = player.serverLevel();
             if (source instanceof SandboxLevel) {
                 throw new IllegalStateException("a copy of the world is made from outside the sandboxes");
@@ -83,18 +83,20 @@ public enum SimulationStage implements StringRepresentable {
 
     /**
      * The scene being edited, copied as it is needed (doc 65 §8.1): its edit level is the source, as the world is for
-     * {@link #WORLD} — what is simulated changes the copy, and stopping goes back into the edit level as it was. Played,
-     * entered at the scene's spawn anchor when it has one (doc 65 §10.20); else, and watched, where the player stands in
-     * it, as Unreal's Play From Here.
+     * {@link #WORLD} — what is simulated changes the copy, and stopping goes back into the edit level as it was. Entered
+     * where the start asks ({@link Options#from}: the camera's spot, doc 65 §10.23); else, played, at the scene's spawn
+     * anchor when it has one (doc 65 §10.20); else, and watched, where the player stands in it, as Unreal's Play From
+     * Here.
      */
     SCENE {
         @Override
-        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
+        Ground setUp(ServerPlayer player, SimulationMode mode, Options options) {
             SandboxLevel source = SceneEditing.editLevel(player);
             if (source == null) {
                 throw new IllegalStateException("a scene is simulated from its edit level");
             }
-            SceneEditing.Spot spawn = mode == SimulationMode.PLAY ? SceneEditing.spawnOf(player) : null;
+            SceneEditing.Spot spawn =
+                    options.from().orElseGet(() -> mode == SimulationMode.PLAY ? SceneEditing.spawnOf(player) : null);
             return new Ground(
                     new SandboxSetup(
                             SandboxPurpose.SIMULATION,
@@ -118,16 +120,44 @@ public enum SimulationStage implements StringRepresentable {
      */
     SCENE_FILE {
         @Override
-        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
+        Ground setUp(ServerPlayer player, SimulationMode mode, Options options) {
             return SceneStage.setUp(
                     player.server,
-                    scene.orElseThrow(() -> new IllegalArgumentException("a scene stage is given its scene")));
+                    options.scene()
+                            .orElseThrow(() -> new IllegalArgumentException("a scene stage is given its scene")));
         }
     };
 
     public static final Codec<SimulationStage> CODEC = StringRepresentable.fromEnum(SimulationStage::values);
     public static final StreamCodec<ByteBuf, SimulationStage> STREAM_CODEC =
             ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
+
+    /**
+     * What a start asks of its stage besides which it is.
+     *
+     * @param scene the scene {@link #SCENE_FILE} is made of
+     * @param from  where the player starts in {@link #SCENE}, over its spawn anchor: the camera's spot, as Unreal's Spawn
+     *              Player At Current Camera Location
+     */
+    public record Options(Optional<ResourceLocation> scene, Optional<SceneEditing.Spot> from) {
+
+        public static final Options NONE = new Options(Optional.empty(), Optional.empty());
+
+        public static final StreamCodec<ByteBuf, Options> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+                Options::scene,
+                ByteBufCodecs.optional(SceneEditing.Spot.STREAM_CODEC),
+                Options::from,
+                Options::new);
+
+        public static Options scene(ResourceLocation scene) {
+            return new Options(Optional.of(scene), Optional.empty());
+        }
+
+        public static Options from(SceneEditing.Spot spot) {
+            return new Options(Optional.empty(), Optional.of(spot));
+        }
+    }
 
     /** A stage's sandbox: what it is made of, and what is done to it once it is, before anyone is in it. */
     public record Ground(SandboxSetup setup, Consumer<SandboxLevel> made) {
@@ -146,9 +176,6 @@ public enum SimulationStage implements StringRepresentable {
         return "es.simulation.stage." + getSerializedName();
     }
 
-    /**
-     * @param scene the scene {@link #SCENE_FILE} is made of
-     * @throws IllegalArgumentException when that scene cannot be read
-     */
-    abstract Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene);
+    /** @throws IllegalArgumentException when the scene {@link #SCENE_FILE} is made of cannot be read */
+    abstract Ground setUp(ServerPlayer player, SimulationMode mode, Options options);
 }

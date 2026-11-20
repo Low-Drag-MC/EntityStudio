@@ -1,17 +1,21 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Optional;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 /**
  * What the editor asks for and what the server answers read back as they were written: the scene a Scene stage is made
- * of (doc 65 §10.22) with them, or none.
+ * of (doc 65 §10.22) and the spot a scene's own starts at (§10.23) with them, or none.
  */
 class SimulationPayloadsTest {
 
@@ -27,12 +31,27 @@ class SimulationPayloadsTest {
     }
 
     @Test
-    void aRequestKeepsItsScene() {
+    void aRequestKeepsItsSceneAndWhereItStarts() {
         var onScene = SimulationPayloads.Request.start(
-                PREFAB, SimulationMode.PLACE_LIVING, SimulationStage.SCENE_FILE, Optional.of(SCENE));
+                PREFAB, SimulationMode.PLACE_LIVING, SimulationStage.SCENE_FILE, SimulationStage.Options.scene(SCENE));
         assertEquals(onScene, roundTrip(SimulationPayloads.Request.STREAM_CODEC, onScene));
+        var fromCamera = SimulationPayloads.Request.start(
+                SimulationPayloads.NO_PREFAB,
+                SimulationMode.PLAY,
+                SimulationStage.SCENE,
+                SimulationStage.Options.from(
+                        new SceneEditing.Spot(new Vec3(-12.25, -58.5, 30_000_000.75), 93.5f, -12f)));
+        assertEquals(fromCamera, roundTrip(SimulationPayloads.Request.STREAM_CODEC, fromCamera));
         var stop = SimulationPayloads.Request.of(SimulationPayloads.Action.STOP);
         assertEquals(stop, roundTrip(SimulationPayloads.Request.STREAM_CODEC, stop));
+    }
+
+    @Test
+    void aSpotThatIsNoPlaceIsTold() {
+        assertTrue(new SceneEditing.Spot(new Vec3(1, 2, 3), 4f, 5f).finite());
+        assertFalse(new SceneEditing.Spot(new Vec3(Double.NaN, 2, 3), 4f, 5f).finite());
+        assertFalse(new SceneEditing.Spot(new Vec3(1, Double.POSITIVE_INFINITY, 3), 4f, 5f).finite());
+        assertFalse(new SceneEditing.Spot(new Vec3(1, 2, 3), Float.NaN, 5f).finite());
     }
 
     @Test

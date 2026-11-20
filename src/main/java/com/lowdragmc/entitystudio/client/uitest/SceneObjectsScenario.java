@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeCopy;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeEntityInspector;
@@ -39,6 +40,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.StructuredTagEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Switch;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -66,6 +68,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
@@ -112,6 +115,8 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String PIG_TICK = "es.scene_objects.pig_tick";
     private static final String LAMPS = "es.scene_objects.lamps";
     private static final String HERO = "es.scene_objects.hero";
+    private static final String CAMERA_FROM = "es.scene_objects.camera_from";
+    private static final String CAMERA_YAW = "es.scene_objects.camera_yaw";
     private static final String SHADE = "Shade";
 
     @Override
@@ -959,6 +964,10 @@ public class SceneObjectsScenario implements UIScenario {
                             var play = ctx.query().select("#es_game_play").list();
                             return !play.isEmpty() && play.getFirst().element().isDisplayed();
                         })
+                        // an editor setting: whatever the author last picked, this one starts at the spawn anchor
+                        .step("From Spawn", ctx -> EsUiTest.editor(ctx)
+                                .simulation
+                                .pickSceneStart(EditorSimulation.SceneStart.SPAWN))
                         .step("the pig selected in Runtime", ctx -> EsUiTest.editor(ctx)
                                 .runtime
                                 .select(DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING)
@@ -1069,6 +1078,55 @@ public class SceneObjectsScenario implements UIScenario {
                 .waitUntil(
                         "played as the player again",
                         ctx -> session(ctx).player().isEmpty()));
+
+        s.group("From Camera: Play starts the player where Edit Mode's camera is, looking its way", g -> g.step(
+                        "the Game view forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
+                .waitUntil(
+                        "where it starts on its bar, the stage's place, a scene being simulated on itself",
+                        ctx -> laidOut(ctx, "#es_simulation_scene_start") && !laidOut(ctx, "#es_simulation_stage"))
+                .step("From Camera", ctx -> startSelector(ctx).setValue(EditorSimulation.SceneStart.CAMERA, true))
+                .check(
+                        "remembered",
+                        ctx -> EsUiTest.editor(ctx).simulation.sceneStart() == EditorSimulation.SceneStart.CAMERA)
+                .step("move the pointer off the bar, and its tooltip with it", ctx -> ctx.input()
+                        .moveTo(40, 300))
+                .screenshot("12_from_camera")
+                .step("Edit Mode on", ctx -> {
+                    if (!EsUiTest.editor(ctx).gameView.isEditing()) {
+                        EsUiTest.editor(ctx).gameView.toggleEditMode();
+                    }
+                })
+                .waitUntil("its camera on", ctx -> FreeCamera.active())
+                .step("the camera turned off the way it looked, noted", ctx -> {
+                    FreeCamera.turn(-45, 15);
+                    ctx.put(CAMERA_FROM, FreeCamera.position());
+                    ctx.put(CAMERA_YAW, FreeCamera.yaw());
+                })
+                .step("Play", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                .timeoutMs(15_000)
+                .waitUntil(
+                        "simulating the scene",
+                        ctx -> SimulationState.active()
+                                && SimulationState.last().stage() == SimulationStage.SCENE
+                                && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
+                .waitUntil("the player's eyes where the camera was, looking its way", ctx -> {
+                    var player = Minecraft.getInstance().player;
+                    Vec3 camera = ctx.get(CAMERA_FROM);
+                    // across: a player Play makes fall falls straight down
+                    return Math.abs(player.getX() - camera.x) < 0.01
+                            && Math.abs(player.getZ() - camera.z) < 0.01
+                            && player.getEyeY() <= camera.y + 0.01
+                            && Math.abs(Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(CAMERA_YAW))) < 0.5f;
+                })
+                .waitUntil("the editor back", ctx -> ESEditor.current() != null)
+                .step("Stop", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                .waitUntil(
+                        "back in the edit level",
+                        ctx -> !SimulationState.active() && level().equals(ctx.get(LEVEL)) && inLevel(ctx))
+                .step("Edit Mode off", ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
+                .waitUntil("the player looked through again", ctx -> !FreeCamera.active())
+                .step("From Spawn again, as it was", ctx -> startSelector(ctx)
+                        .setValue(EditorSimulation.SceneStart.SPAWN, true)));
 
         s.group("the scene saved before imported into it: a copy of all of it, one step", g -> g.step(
                         "the scene's settings forward", ctx -> ESEditor.bringForward(session(ctx).view))
@@ -1479,6 +1537,11 @@ public class SceneObjectsScenario implements UIScenario {
         Pig pig = pig();
         UUID id = ctx.get(PIG);
         return pig != null && pig.getUUID().equals(id);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Selector<EditorSimulation.SceneStart> startSelector(TestContext ctx) {
+        return (Selector<EditorSimulation.SceneStart>) element(ctx, "#es_simulation_scene_start");
     }
 
     private static boolean playsAsHero(TestContext ctx) {

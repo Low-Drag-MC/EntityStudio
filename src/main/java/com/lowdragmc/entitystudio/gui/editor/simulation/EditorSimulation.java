@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -12,9 +14,14 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -33,6 +40,26 @@ public final class EditorSimulation {
     private static final String SCENE_MODE_PREF = "simulation.scene_mode";
     /** {@link EditorPrefs} compound: {@code last} → the scene the Scene stage is made of. */
     private static final String SCENE_PREF = "simulation.scene";
+    /** {@link EditorPrefs} compound: {@code last} → where a scene's simulation starts the player, for every scene. */
+    private static final String SCENE_START_PREF = "simulation.scene_start";
+
+    /**
+     * Where a simulation of the scene being edited starts the player (doc 65 §10.23), as Unreal's Spawn Player At: the
+     * scene's spawn anchor — where they stand when it has none — or where the camera is, looking its way.
+     */
+    public enum SceneStart implements StringRepresentable {
+        SPAWN,
+        CAMERA;
+
+        @Override
+        public String getSerializedName() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        public String translationKey() {
+            return "es.simulation.scene_start." + getSerializedName();
+        }
+    }
 
     private static final List<SimulationMode> SCENE_MODES = List.of(SimulationMode.PLAY, SimulationMode.WATCH);
 
@@ -130,6 +157,41 @@ public final class EditorSimulation {
         EditorPrefs.setCompound(SCENE_PREF, last);
     }
 
+    /** Where a simulation of a scene starts the player: the last one picked, for every scene; its spawn anchor at first. */
+    public SceneStart sceneStart() {
+        String name = EditorPrefs.compound(SCENE_START_PREF).getString("last");
+        for (SceneStart candidate : SceneStart.values()) {
+            if (candidate.getSerializedName().equals(name)) {
+                return candidate;
+            }
+        }
+        return SceneStart.SPAWN;
+    }
+
+    public void pickSceneStart(SceneStart start) {
+        CompoundTag last = new CompoundTag();
+        last.putString("last", start.getSerializedName());
+        EditorPrefs.setCompound(SCENE_START_PREF, last);
+    }
+
+    /**
+     * What a simulation of the scene is asked to start at: where the camera looks from — Edit Mode's, else the player's
+     * own eyes — the player's eyes put there, when that is picked.
+     */
+    private SimulationStage.Options sceneOptions() {
+        var player = Minecraft.getInstance().player;
+        if (sceneStart() != SceneStart.CAMERA || player == null) {
+            return SimulationStage.Options.NONE;
+        }
+        if (!FreeCamera.active()) {
+            return SimulationStage.Options.from(
+                    new SceneEditing.Spot(player.position(), player.getYRot(), player.getXRot()));
+        }
+        Vec3 eyes = FreeCamera.position();
+        return SimulationStage.Options.from(new SceneEditing.Spot(
+                eyes.subtract(0, player.getEyeHeight(Pose.STANDING), 0), FreeCamera.yaw(), FreeCamera.pitch()));
+    }
+
     @Nullable
     private static SimulationMode remembered(@Nullable ResourceLocation id) {
         if (id == null) {
@@ -167,7 +229,8 @@ public final class EditorSimulation {
             } else if (!scene.inLevel()) {
                 notify("es.simulation.refused.no_scene");
             } else {
-                ClientSimulation.requestStart(editor, SimulationPayloads.NO_PREFAB, mode(), SimulationStage.SCENE);
+                ClientSimulation.requestStart(
+                        editor, SimulationPayloads.NO_PREFAB, mode(), SimulationStage.SCENE, sceneOptions());
             }
             return;
         }
@@ -232,7 +295,13 @@ public final class EditorSimulation {
         }
         SimulationStage stage = stage();
         ClientSimulation.requestStart(
-                editor, id, mode, stage, stage == SimulationStage.SCENE_FILE ? scene() : Optional.empty());
+                editor,
+                id,
+                mode,
+                stage,
+                stage == SimulationStage.SCENE_FILE
+                        ? scene().map(SimulationStage.Options::scene).orElse(SimulationStage.Options.NONE)
+                        : SimulationStage.Options.NONE);
     }
 
     private void notify(String message) {

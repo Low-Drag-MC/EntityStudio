@@ -101,7 +101,8 @@ public final class SimulationCommands {
         Optional<ResourceLocation> on =
                 stage == SimulationStage.SCENE_FILE ? Optional.ofNullable(scene) : Optional.empty();
         try {
-            if (Simulations.start(player, prefab, mode, stage, on) == null) {
+            if (Simulations.start(player, prefab, mode, stage, new SimulationStage.Options(on, Optional.empty()))
+                    == null) {
                 context.getSource().sendFailure(Component.literal("could not move you into the sandbox"));
                 return 0;
             }

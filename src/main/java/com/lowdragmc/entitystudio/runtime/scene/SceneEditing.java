@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxSetup;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import io.netty.buffer.ByteBuf;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -22,6 +23,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -678,7 +681,30 @@ public final class SceneEditing {
     }
 
     /** Where something stands and faces. */
-    public record Spot(Vec3 pos, float yaw, float pitch) {}
+    public record Spot(Vec3 pos, float yaw, float pitch) {
+
+        public static final StreamCodec<ByteBuf, Spot> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.DOUBLE,
+                spot -> spot.pos.x,
+                ByteBufCodecs.DOUBLE,
+                spot -> spot.pos.y,
+                ByteBufCodecs.DOUBLE,
+                spot -> spot.pos.z,
+                ByteBufCodecs.FLOAT,
+                Spot::yaw,
+                ByteBufCodecs.FLOAT,
+                Spot::pitch,
+                (x, y, z, yaw, pitch) -> new Spot(new Vec3(x, y, z), yaw, pitch));
+
+        /** Each of its numbers one: what a client names is checked for it before anyone is put there. */
+        public boolean finite() {
+            return Double.isFinite(pos.x)
+                    && Double.isFinite(pos.y)
+                    && Double.isFinite(pos.z)
+                    && Float.isFinite(yaw)
+                    && Float.isFinite(pitch);
+        }
+    }
 
     /**
      * The anchor a player simulating the scene starts at, as the edit level has it now; null when the scene names none,

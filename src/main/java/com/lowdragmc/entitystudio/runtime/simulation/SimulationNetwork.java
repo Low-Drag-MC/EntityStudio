@@ -163,7 +163,10 @@ public final class SimulationNetwork {
             case START -> {
                 boolean edited = request.stage() == SimulationStage.SCENE;
                 boolean file = request.stage() == SimulationStage.SCENE_FILE;
-                String scene = request.scene().map(ResourceLocation::toString).orElse("");
+                // a spot a client names that is not one — a number that is no number — as if it named none
+                SimulationStage.Options options = new SimulationStage.Options(
+                        request.options().scene(), request.options().from().filter(SceneEditing.Spot::finite));
+                String scene = options.scene().map(ResourceLocation::toString).orElse("");
                 // the scene's own player prefab, worn when it is played
                 ResourceLocation playedAs = edited && request.mode() == SimulationMode.PLAY
                         ? SceneEditing.playerOf(player).orElse(null)
@@ -177,14 +180,13 @@ public final class SimulationNetwork {
                             request.prefab().toString());
                 } else if (playedAs != null && !Simulations.canRead(playedAs)) {
                     refuse(player, "es.simulation.refused.prefab", playedAs.toString());
-                } else if (file && !request.scene().map(SceneStage::exists).orElse(false)) {
+                } else if (file && !options.scene().map(SceneStage::exists).orElse(false)) {
                     refuse(player, "es.simulation.refused.scene", scene);
                 } else if (!edited && SceneEditing.isEditing(player)) {
                     refuse(player, "es.simulation.refused.editing_scene", "");
                 } else {
                     try {
-                        if (Simulations.start(
-                                        player, request.prefab(), request.mode(), request.stage(), request.scene())
+                        if (Simulations.start(player, request.prefab(), request.mode(), request.stage(), options)
                                 == null) {
                             refuse(player, "es.simulation.refused.travel", "");
                         }
