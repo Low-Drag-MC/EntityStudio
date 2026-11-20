@@ -20,6 +20,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
@@ -69,10 +70,22 @@ public final class SceneEditEvents {
         }
     }
 
-    /** Made in an edit level — put down, hatched from an egg, summoned — not loaded with its chunk. */
+    /**
+     * Made in an edit level — put down, hatched from an egg, summoned — not loaded with its chunk. In a simulation of a
+     * scene, its stand-ins and the objects for later stay out as its chunks bring them, as a world it is put into does
+     * not get them (doc 65 §10.20).
+     */
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         if (event.getLevel() instanceof ServerLevel level) {
+            if (event.loadedFromDisk()
+                    && level instanceof SandboxLevel copy
+                    && copy.source() != null
+                    && SceneEditing.isEditLevel(copy.source())
+                    && SceneObjects.leftOutOfPlay(event.getEntity())) {
+                event.setCanceled(true);
+                return;
+            }
             if (event.loadedFromDisk()) {
                 SceneEditing.objectLoaded(level, event.getEntity());
             } else {
@@ -126,13 +139,23 @@ public final class SceneEditEvents {
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
+        // before the histories: a paste done this tick is a step of this tick
+        ScenePlacing.tick(event.getServer());
         SceneEditing.flushHistories(event.getServer());
         SceneClips.tick(event.getServer());
     }
 
+    /** A placement under way stops where it is, its chunks let go of while the levels are still there. */
+    @SubscribeEvent
+    public static void onStopping(ServerStoppingEvent event) {
+        ScenePlacing.clear();
+    }
+
     @SubscribeEvent
     public static void onStopped(ServerStoppedEvent event) {
+        ScenePlacing.clear();
         SceneEditing.clearHistories();
         SceneClips.clear();
+        SceneAssets.INSTANCE.clear();
     }
 }

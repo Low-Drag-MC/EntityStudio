@@ -51,6 +51,16 @@ public final class ESAttachments {
                     .build());
 
     /**
+     * Where an entity was put from outside — the editor's tools, a scene's placement — while the state read back for it
+     * still waits for its trees ({@link MountStates}): put there again once they have it, a mover's own facing being
+     * part of that state. Saved, so a body in a frozen level, which never ticks, keeps it till it does.
+     */
+    public static final Supplier<AttachmentType<MountStates.Placed>> PLACED =
+            TYPES.register("placed", () -> AttachmentType.builder(() -> MountStates.Placed.ORIGIN)
+                    .serialize(MountStates.Placed.CODEC)
+                    .build());
+
+    /**
      * An entity's collision state as a body (doc 41 §3.4) — its own switch, a preset override and the
      * cached mask of its live volumes. Neither saved nor sent: collision state is derived on each
      * side, as Unreal's is (doc 41 §12).

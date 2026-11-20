@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClips;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -18,6 +19,7 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -85,21 +87,64 @@ final class SceneImport {
             return;
         }
         server.submit(() -> SceneClips.structures(server))
-                .thenAcceptAsync(ids -> pickStructure(session, server, ids), Minecraft.getInstance());
+                .thenAcceptAsync(
+                        ids -> pick(
+                                session,
+                                ids,
+                                "es_scene_import_structure",
+                                "es.scene.import.structure",
+                                "es.scene.import.structure.id",
+                                id -> read(
+                                        session, server.submit(() -> reading(() -> SceneClips.structure(server, id))))),
+                        Minecraft.getInstance());
     }
 
-    private static void pickStructure(SceneSession session, MinecraftServer server, List<ResourceLocation> ids) {
+    /**
+     * Another scene of the project, as it was last saved: what its bounds hold and its objects — anchors and marks as
+     * they are — pasted as a structure is, as a copy that is this scene's from then on (doc 65 §10.20).
+     */
+    static void scene(SceneSession session) {
+        ModularUI ui = session.editor.getModularUI();
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (ui == null || server == null) {
+            return;
+        }
+        List<ResourceLocation> scenes = SceneLoader.list();
+        if (scenes.isEmpty()) {
+            session.tell(Component.translatable("es.scene.import.scene.none"));
+            return;
+        }
+        pick(
+                session,
+                scenes,
+                "es_scene_import_scene",
+                "es.scene.import.scene",
+                "es.scene.import.scene.id",
+                id -> read(
+                        session,
+                        CompletableFuture.supplyAsync(
+                                () -> reading(() -> SceneClips.scene(server, id)), Util.backgroundExecutor())));
+    }
+
+    /** A searchable list of {@code ids}, one picked to be read and pasted. */
+    private static void pick(
+            SceneSession session,
+            List<ResourceLocation> ids,
+            String id,
+            String title,
+            String label,
+            Consumer<ResourceLocation> chosen) {
         ModularUI ui = session.editor.getModularUI();
         if (ui == null || ids.isEmpty()) {
             return;
         }
         ResourceLocation[] picked = {ids.getFirst()};
         Dialog dialog = new Dialog();
-        dialog.setId("es_scene_import_structure");
-        dialog.setTitle("es.scene.import.structure");
+        dialog.setId(id);
+        dialog.setTitle(title);
         dialog.width(TaffyDimension.length(280));
         var search = new SearchComponentConfigurator<ResourceLocation>(
-                "es.scene.import.structure.id",
+                label,
                 () -> picked[0],
                 value -> {
                     if (value != null) {
@@ -110,23 +155,22 @@ final class SceneImport {
                 true,
                 (word, found) -> {
                     String lower = word.toLowerCase(Locale.ROOT);
-                    for (ResourceLocation id : ids) {
-                        if (id.toString().contains(lower)) {
-                            found.accept(id);
+                    for (ResourceLocation each : ids) {
+                        if (each.toString().contains(lower)) {
+                            found.accept(each);
                         }
                     }
                 },
                 ResourceLocation::toString,
-                UIElementProvider.text(id -> Component.literal(id.toString())));
-        search.setId("es_scene_import_structure_id");
+                UIElementProvider.text(value -> Component.literal(value.toString())));
+        search.setId(id + "_id");
         search.layout(l -> l.widthPercent(100));
         dialog.addContent(search);
-        dialog.addButton(button("es.scene.import.confirm", "es_scene_import_structure_confirm", () -> {
+        dialog.addButton(button("es.scene.import.confirm", id + "_confirm", () -> {
             dialog.close();
-            ResourceLocation id = picked[0];
-            read(session, server.submit(() -> reading(() -> SceneClips.structure(server, id))));
+            chosen.accept(picked[0]);
         }));
-        dialog.addButton(button("es.scene.import.cancel", "es_scene_import_structure_cancel", dialog::close));
+        dialog.addButton(button("es.scene.import.cancel", id + "_cancel", dialog::close));
         dialog.show(ui);
     }
 

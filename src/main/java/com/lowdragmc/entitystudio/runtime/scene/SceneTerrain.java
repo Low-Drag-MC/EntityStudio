@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -154,23 +155,32 @@ public final class SceneTerrain {
 
     /** The scene's block at {@code pos}; {@link #OUTSIDE} where it has none. */
     public BlockState blockAt(BlockPos pos) {
+        return blockAt(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    public BlockState blockAt(int x, int y, int z) {
         Section section = sections.get(SectionPos.asLong(
-                SectionPos.blockToSectionCoord(pos.getX()),
-                SectionPos.blockToSectionCoord(pos.getY()),
-                SectionPos.blockToSectionCoord(pos.getZ())));
+                SectionPos.blockToSectionCoord(x),
+                SectionPos.blockToSectionCoord(y),
+                SectionPos.blockToSectionCoord(z)));
         return section == null
                 ? OUTSIDE
                 : section.states()
                         .get(
-                                SectionPos.sectionRelative(pos.getX()),
-                                SectionPos.sectionRelative(pos.getY()),
-                                SectionPos.sectionRelative(pos.getZ()));
+                                SectionPos.sectionRelative(x),
+                                SectionPos.sectionRelative(y),
+                                SectionPos.sectionRelative(z));
     }
 
     /** The save of the block entity at {@code pos}, or null. Not a copy: read it only. */
     @Nullable
     public CompoundTag blockEntityAt(BlockPos pos) {
         return blockEntities.get(pos);
+    }
+
+    /** Each block entity's save, where it is. Not copies: read them only. */
+    public void forEachBlockEntity(BiConsumer<BlockPos, CompoundTag> each) {
+        blockEntities.forEach(each);
     }
 
     /**

@@ -1,0 +1,708 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.MountStates;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadHandle;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
+import com.lowdragmc.entitystudio.runtime.scene.SceneClips;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacement;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacements;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
+import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * A scene put into a world, pasted into another scene, and played (doc 65 §10.20): where its blocks and objects go
+ * turned, what a world leaves out or keeps for later, what the placement notes, and that a large one goes in over several
+ * ticks as one step of an edit level's History.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class ScenePlacingGameTest {
+
+    private static final String BATCH = "es_scene_place";
+    private static final int TICKS = 4_000;
+
+    private ScenePlacingGameTest() {}
+
+    /** What {@link #smallScene} wrote: its id, and the ids of its objects. */
+    private record Small(ResourceLocation id, UUID pig, UUID anchor, UUID zombie, UUID stand, UUID body) {}
+
+    /**
+     * A 3×2×3 scene built in the test's own area and written as a scene file: stone at its corner, stairs and a chest
+     * with two diamonds facing north beside it; a pig, an anchor named {@code boss_spot} facing south, a zombie kept for
+     * later, an armor stand only the editor has, and a prefab body with a mover facing south.
+     */
+    private static Small smallScene(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(
+                base.east(), Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH));
+        BlockPos chestAt = base.south();
+        level.setBlockAndUpdate(chestAt, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH));
+        if (level.getBlockEntity(chestAt) instanceof ChestBlockEntity chest) {
+            chest.setItem(0, new ItemStack(Items.DIAMOND, 2));
+        }
+        Pig pig = put(level, EntityType.PIG.create(level), base, 1.5, 0, 1.5);
+        SceneAnchor anchor = put(level, ESEntities.SCENE_ANCHOR.get().create(level), base, 0.5, 0, 2.5);
+        anchor.setCustomName(Component.literal("boss_spot"));
+        Zombie zombie = put(level, EntityType.ZOMBIE.create(level), base, 2.5, 0, 0.5);
+        zombie.addTag(SceneObjects.SPAWN_LATER);
+        ArmorStand stand = put(level, EntityType.ARMOR_STAND.create(level), base, 2.5, 0, 2.5);
+        stand.addTag(SceneObjects.EDITOR_ONLY);
+        StudioEntity body = put(level, ESEntities.STUDIO_ENTITY.get().create(level), base, 1.5, 1, 0.5);
+        MovementComponent mover = MoverPrefabs.give(body);
+        assertTrue(helper, "the body has a mover", mover != null);
+        ESGameTestHelpers.tick(body);
+        mover.state().yaw = 0f;
+        BoundingBox bounds = BoundingBox.fromCorners(base, base.offset(2, 1, 2));
+        ListTag objects = new ListTag();
+        for (Entity entity : List.<Entity>of(pig, anchor, zombie, stand, body)) {
+            objects.add(SceneObjects.save(entity));
+        }
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/placing_" + UUID.randomUUID().toString().substring(0, 8));
+        boolean written = SceneFile.write(
+                SceneLoader.fileFor(id),
+                SceneFile.compose(
+                        SceneSettings.DEFAULT.withBounds(bounds),
+                        SceneTerrain.capture(level, bounds).write(level.registryAccess()),
+                        objects));
+        assertTrue(helper, "the scene written", written);
+        Small small = new Small(id, pig.getUUID(), anchor.getUUID(), zombie.getUUID(), stand.getUUID(), body.getUUID());
+        for (Entity entity : List.<Entity>of(pig, anchor, zombie, stand, body)) {
+            entity.discard();
+        }
+        return small;
+    }
+
+    /** {@code entity} at {@code base} and the offsets, facing south — in no level: only saved. */
+    private static <T extends Entity> T put(ServerLevel level, T entity, BlockPos base, double x, double y, double z) {
+        entity.moveTo(base.getX() + x, base.getY() + y, base.getZ() + z, 0f, 0f);
+        if (entity instanceof StudioEntity) {
+            level.addFreshEntity(entity);
+        }
+        return entity;
+    }
+
+    private static void delete(ResourceLocation id) {
+        try {
+            Files.deleteIfExists(SceneLoader.fileFor(id).toPath());
+        } catch (IOException e) {
+            EntityStudio.LOGGER.warn("[es] a test's scene was left behind: {}", id, e);
+        }
+    }
+
+    private static <T extends Entity> List<T> near(ServerLevel level, Class<T> type, Vec3 at) {
+        return level.getEntitiesOfClass(type, AABB.ofSize(at, 0.6, 2, 0.6));
+    }
+
+    /**
+     * Put into a world turned a quarter clockwise, its box from (10, -60, 10): each block where the turn takes it and
+     * turned with it — the chest with its diamonds, the container it was put over emptied, nothing spilled; the pig
+     * there with a UUID of its own; the anchor a point of the placement, turned, no entity; the stand left out; the
+     * zombie kept with the placement and brought in once; the body with the mover facing where the turn has it, though
+     * its saved state had it facing south.
+     *
+     * <p>A quarter clockwise takes a cell (x, z) to (-z, x) and a point (x, z) to (1 - z, x); the box (0..2, 0..2) to
+     * (-2..0, 0..2), so the clip's origin goes to (12, -60, 10).
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aSceneIsPutIntoAWorldTurnedAndPlayed(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Small scene = smallScene(helper);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        BlockPos stone = new BlockPos(12, -60, 10);
+        BlockPos stairs = new BlockPos(12, -60, 11);
+        BlockPos chest = new BlockPos(11, -60, 10);
+        // nobody stands in it: its bodies tick, and it stays loaded, as a player near them would have it
+        world.setChunkForced(0, 0, true);
+        // a chest with gold where the stone goes: built over, it is emptied rather than spilt
+        world.setBlockAndUpdate(stone, Blocks.CHEST.defaultBlockState());
+        if (world.getBlockEntity(stone) instanceof ChestBlockEntity box) {
+            box.setItem(0, new ItemStack(Items.GOLD_INGOT, 3));
+        }
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        ScenePlacement[] placed = new ScenePlacement[1];
+        helper.startSequence()
+                .thenExecute(() -> placing[0] = ScenePlacing.place(
+                        world, scene.id(), new BlockPos(10, -60, 10), Rotation.CLOCKWISE_90, Mirror.NONE))
+                .thenWaitUntil(() -> assertTrue(helper, "all in", placing[0].isDone()))
+                .thenExecute(() -> {
+                    placed[0] = placing[0].join();
+                    assertEq(
+                            helper,
+                            "stone",
+                            Blocks.STONE,
+                            world.getBlockState(stone).getBlock());
+                    assertEq(
+                            helper,
+                            "the stairs turned with it",
+                            Direction.EAST,
+                            world.getBlockState(stairs).getValue(StairBlock.FACING));
+                    BlockState chestState = world.getBlockState(chest);
+                    assertTrue(
+                            helper,
+                            "the chest turned with it",
+                            chestState.is(Blocks.CHEST) && chestState.getValue(ChestBlock.FACING) == Direction.EAST);
+                    assertTrue(
+                            helper,
+                            "its diamonds in it",
+                            world.getBlockEntity(chest) instanceof ChestBlockEntity box
+                                    && box.getItem(0).is(Items.DIAMOND)
+                                    && box.getItem(0).getCount() == 2);
+                    assertTrue(
+                            helper,
+                            "nothing spilled",
+                            world.getEntitiesOfClass(ItemEntity.class, new AABB(stone).inflate(6))
+                                    .isEmpty());
+                    List<Pig> pigs = near(world, Pig.class, new Vec3(11.5, -60, 11.5));
+                    assertEq(helper, "the pig where the turn takes it", 1, pigs.size());
+                    assertTrue(
+                            helper,
+                            "with a UUID of its own",
+                            !pigs.getFirst().getUUID().equals(scene.pig()));
+                    assertEq(
+                            helper,
+                            "noted as the scene's pig",
+                            pigs.getFirst().getUUID(),
+                            placed[0].objects().get(scene.pig()));
+                    assertTrue(
+                            helper,
+                            "no anchor entity",
+                            world.getEntitiesOfClass(SceneAnchor.class, new AABB(stone).inflate(8))
+                                    .isEmpty());
+                    ScenePlacement.Anchor spot = placed[0].anchor("boss_spot").orElse(null);
+                    assertTrue(
+                            helper,
+                            "the anchor a point of it",
+                            spot != null && spot.id().equals(scene.anchor()));
+                    assertEq(helper, "where the turn takes it", 10.5, spot.pos().x, 1e-6);
+                    assertEq(helper, "where the turn takes it", 10.5, spot.pos().z, 1e-6);
+                    assertEq(helper, "facing a quarter round from south", 90f, spot.yaw(), 1e-3f);
+                    assertTrue(
+                            helper,
+                            "no stand: only the editor has it",
+                            world.getEntitiesOfClass(ArmorStand.class, new AABB(stone).inflate(8))
+                                    .isEmpty());
+                    assertTrue(
+                            helper,
+                            "no zombie yet",
+                            world.getEntitiesOfClass(Zombie.class, new AABB(stone).inflate(8))
+                                    .isEmpty());
+                    assertTrue(helper, "kept for later", placed[0].later().contains(scene.zombie()));
+                    assertTrue(
+                            helper,
+                            "listed in the level",
+                            ScenePlacements.of(world).get(placed[0].id()).orElse(null) == placed[0]);
+                    Optional<Entity> zombie = ScenePlacements.spawn(world, placed[0].id(), scene.zombie());
+                    assertTrue(
+                            helper,
+                            "brought in where the turn takes it",
+                            zombie.isPresent() && zombie.get().position().distanceTo(new Vec3(12.5, -60, 12.5)) < 1e-3);
+                    assertTrue(
+                            helper,
+                            "and its mark not with it",
+                            !zombie.get().getTags().contains(SceneObjects.SPAWN_LATER));
+                    assertTrue(
+                            helper,
+                            "brought in once",
+                            ScenePlacements.spawn(world, placed[0].id(), scene.zombie())
+                                    .isEmpty());
+                })
+                // the body's trees built, then its saved state poured in a tick later
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    Entity body = world.getEntity(placed[0].objects().get(scene.body()));
+                    MovementComponent mover = body == null ? null : ESEntityRuntime.mover(body);
+                    assertTrue(helper, "the body with its mover", mover != null);
+                    assertEq(helper, "facing where the turn has it", 90f, mover.state().yaw, 1e-3f);
+                })
+                .thenExecute(() -> {
+                    delete(scene.id());
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A scene with a great many blocks goes in a slice a tick: seen part in — its lowest layer's first cells there, its
+     * top layer's last not yet — and then whole.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aLargeSceneGoesInOverSeveralTicks(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        // the flat ground itself, 128 across: bedrock, two of dirt, grass — and sand on a slab in its lowest two
+        // layers.
+        // Whole blocks go in first, so the sand goes in ticks before the slab under it: put off, its fall never comes
+        BoundingBox ground = new BoundingBox(0, -64, 0, 127, -61, 127);
+        world.setBlock(new BlockPos(5, -64, 5), Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_CLIENTS);
+        world.setBlock(new BlockPos(5, -63, 5), Blocks.SAND.defaultBlockState(), Block.UPDATE_CLIENTS);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/large_" + UUID.randomUUID().toString().substring(0, 8));
+        SceneFile.write(
+                SceneLoader.fileFor(id),
+                SceneFile.compose(
+                        SceneSettings.DEFAULT.withBounds(ground),
+                        SceneTerrain.capture(world, ground).write(world.registryAccess()),
+                        new ListTag()));
+        BlockPos first = new BlockPos(0, -30, 0);
+        BlockPos last = new BlockPos(127, -27, 127);
+        boolean[] partly = {false};
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        helper.startSequence()
+                .thenExecute(() -> placing[0] = ScenePlacing.place(world, id, first, Rotation.NONE, Mirror.NONE))
+                .thenWaitUntil(() -> {
+                    boolean firstIn = world.getBlockState(first).is(Blocks.BEDROCK);
+                    boolean lastIn = world.getBlockState(last).is(Blocks.GRASS_BLOCK);
+                    partly[0] |= firstIn && !lastIn;
+                    assertTrue(helper, "all in", placing[0].isDone());
+                })
+                .thenExecute(() -> {
+                    assertTrue(helper, "seen part in", partly[0]);
+                    assertEq(
+                            helper,
+                            "the first corner",
+                            Blocks.BEDROCK,
+                            world.getBlockState(first).getBlock());
+                    assertEq(
+                            helper,
+                            "the last corner",
+                            Blocks.GRASS_BLOCK,
+                            world.getBlockState(last).getBlock());
+                    assertEq(
+                            helper,
+                            "the dirt between",
+                            Blocks.DIRT,
+                            world.getBlockState(new BlockPos(64, -29, 64)).getBlock());
+                })
+                // past when a fall scheduled as the sand went in would have come
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "the slab under it",
+                            Blocks.SMOOTH_STONE_SLAB,
+                            world.getBlockState(new BlockPos(5, -30, 5)).getBlock());
+                    assertEq(
+                            helper,
+                            "the sand still on it",
+                            Blocks.SAND,
+                            world.getBlockState(new BlockPos(5, -29, 5)).getBlock());
+                    delete(id);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /** A large clip pasted into a scene goes in over several ticks, and is one step of its History, undone whole. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aLargePasteIsOneStep(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer player = SceneGameTest.player(helper);
+        SandboxLevel level = SceneGameTest.open(
+                player, new SceneSettings(SceneBackground.FLAT, SceneGameTest.SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            SceneGameTest.leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        // the flat background's own ground, 96 across, as a clip
+        BoundingBox ground =
+                new BoundingBox(-48, SceneBackground.FLAT_SURFACE_Y - 3, -48, 47, SceneBackground.FLAT_SURFACE_Y, 47);
+        SceneClip clip = SceneClip.ofScene("ground", SceneTerrain.capture(level, ground), ground, new ListTag());
+        BlockPos at = new BlockPos(-48, SceneBackground.FLAT_SURFACE_Y + 20, -48);
+        BlockPos far = at.offset(95, 3, 95);
+        int[] before = new int[1];
+        @SuppressWarnings("unchecked")
+        CompletableFuture<Component>[] pasting = new CompletableFuture[1];
+        helper.startSequence()
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    before[0] = SceneEditing.revision(player);
+                    pasting[0] = SceneEditing.paste(player, clip, at, Rotation.NONE, Mirror.NONE, true, true);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> assertTrue(helper, "not all in a tick", !pasting[0].isDone()))
+                .thenWaitUntil(() -> assertTrue(helper, "all in", pasting[0].isDone()))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertTrue(helper, "pasted", pasting[0].join() == null);
+                    assertEq(
+                            helper,
+                            "the far corner",
+                            Blocks.GRASS_BLOCK,
+                            level.getBlockState(far).getBlock());
+                    assertEq(helper, "one step", before[0] + 1, SceneEditing.revision(player));
+                    // the level's first step
+                    assertTrue(helper, "undone", SceneEditing.undo(player, 1));
+                    assertTrue(
+                            helper,
+                            "all of it",
+                            level.getBlockState(far).isAir()
+                                    && level.getBlockState(at).isAir());
+                })
+                .thenExecute(() -> SceneGameTest.leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(SceneGameTest.keptFor(player)))
+                .thenWaitUntil(() -> SceneGameTest.assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * Another scene imported into one edited is a copy of all of it: its anchor an anchor, its marked objects as marked
+     * — each a new object of this scene — one step.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void anImportedSceneKeepsItsAnchorsAndMarks(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Small scene = smallScene(helper);
+        ServerPlayer player = SceneGameTest.player(helper);
+        SandboxLevel level = SceneGameTest.open(
+                player, new SceneSettings(SceneBackground.FLAT, SceneGameTest.SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            delete(scene.id());
+            SceneGameTest.leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        int y = SceneBackground.FLAT_SURFACE_Y + 1;
+        AABB around = new AABB(new BlockPos(0, y, 0)).inflate(6);
+        int[] before = new int[1];
+        helper.startSequence()
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    before[0] = SceneEditing.revision(player);
+                    SceneClip clip;
+                    try {
+                        clip = SceneClips.scene(server, scene.id());
+                    } catch (SceneClips.Refused refused) {
+                        throw new IllegalStateException(refused);
+                    }
+                    assertTrue(helper, "read as a scene", clip.isScene());
+                    assertTrue(
+                            helper,
+                            "imported",
+                            SceneGameTest.pasteNow(
+                                            player, clip, new BlockPos(0, y, 0), Rotation.NONE, Mirror.NONE, true, true)
+                                    == null);
+                })
+                // what a chunk's entities are read with, by the IO worker, comes in its time: till then none is looked
+                // up
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "five objects in",
+                        5,
+                        level.getEntitiesOfClass(Entity.class, around, entity -> !(entity instanceof ServerPlayer))
+                                .size()))
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "its stone",
+                            Blocks.STONE,
+                            level.getBlockState(new BlockPos(0, y, 0)).getBlock());
+                    List<SceneAnchor> anchors = level.getEntitiesOfClass(SceneAnchor.class, around);
+                    assertTrue(
+                            helper,
+                            "its anchor an anchor, named",
+                            anchors.size() == 1
+                                    && anchors.getFirst().hasCustomName()
+                                    && "boss_spot"
+                                            .equals(anchors.getFirst()
+                                                    .getCustomName()
+                                                    .getString()));
+                    assertTrue(
+                            helper,
+                            "a new object",
+                            !anchors.getFirst().getUUID().equals(scene.anchor()));
+                    List<ArmorStand> stands = level.getEntitiesOfClass(ArmorStand.class, around);
+                    assertTrue(
+                            helper,
+                            "the stand there, still only the editor's",
+                            stands.size() == 1 && stands.getFirst().getTags().contains(SceneObjects.EDITOR_ONLY));
+                    List<Zombie> zombies = level.getEntitiesOfClass(Zombie.class, around);
+                    assertTrue(
+                            helper,
+                            "the zombie there, still for later",
+                            zombies.size() == 1 && zombies.getFirst().getTags().contains(SceneObjects.SPAWN_LATER));
+                    assertEq(helper, "one step", before[0] + 1, SceneEditing.revision(player));
+                })
+                .thenExecute(() -> {
+                    delete(scene.id());
+                    SceneGameTest.leave(helper, player);
+                })
+                .thenExecute(() -> SceneRecovery.delete(SceneGameTest.keptFor(player)))
+                .thenWaitUntil(() -> SceneGameTest.assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * Played, a scene starts the player at its spawn anchor and is as a world it is put into has it: the stand-in and
+     * the one for later not in its copy, the anchor and the rest there, a placement noting them — the one for later
+     * brought in by it. Watched, it starts where the player stands.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void playingASceneIsAsAWorldHasIt(GameTestHelper helper) {
+        ServerPlayer player = SceneGameTest.player(helper);
+        SceneSettings settings = new SceneSettings(SceneBackground.FLAT, SceneGameTest.SMALL, 6000);
+        SandboxLevel edit = SceneGameTest.open(player, settings, SceneTerrain.EMPTY);
+        if (edit == null) {
+            SceneGameTest.leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> editKey = edit.dimension();
+        int y = SceneBackground.FLAT_SURFACE_Y + 1;
+        SceneAnchor anchor = ESEntities.SCENE_ANCHOR.get().create(edit);
+        anchor.moveTo(4.5, y, -3.5, 90f, 0f);
+        anchor.setCustomName(Component.literal("start"));
+        Pig standIn = EntityType.PIG.create(edit);
+        standIn.moveTo(-2.5, y, 2.5, 0f, 0f);
+        standIn.addTag(SceneObjects.EDITOR_ONLY);
+        Zombie boss = EntityType.ZOMBIE.create(edit);
+        boss.moveTo(2.5, y, 2.5, 0f, 0f);
+        boss.addTag(SceneObjects.SPAWN_LATER);
+        Cow cow = EntityType.COW.create(edit);
+        cow.moveTo(-3.5, y, -3.5, 0f, 0f);
+        ServerPlayer[] now = {player};
+        Object[] copyKey = new Object[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    edit.addFreshEntity(anchor);
+                    edit.addFreshEntity(standIn);
+                    edit.addFreshEntity(boss);
+                    edit.addFreshEntity(cow);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    // watched: where the player stands, the anchor named or not
+                    SceneEditing.settingsChanged(
+                            player, settings.withSpawn(Optional.of(anchor.getUUID())), SceneGameTest.keptFor(player));
+                    Vec3 stood = player.position();
+                    SandboxLevel watched = Simulations.start(
+                            player, SimulationPayloads.NO_PREFAB, SimulationMode.WATCH, SimulationStage.SCENE);
+                    assertTrue(helper, "watching", watched != null);
+                    assertTrue(
+                            helper, "where the player stood", player.position().distanceTo(stood) < 1e-3);
+                    now[0] = Simulations.stop(player);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    SandboxLevel copy = Simulations.start(
+                            now[0], SimulationPayloads.NO_PREFAB, SimulationMode.PLAY, SimulationStage.SCENE);
+                    assertTrue(helper, "playing", copy != null);
+                    copyKey[0] = copy.dimension();
+                    assertTrue(
+                            helper,
+                            "started at the spawn anchor",
+                            now[0].position().distanceTo(new Vec3(4.5, y, -3.5)) < 1e-3);
+                    assertEq(helper, "facing as it does", 90f, now[0].getYRot(), 1e-3f);
+                    ScenePlacement placement =
+                            ScenePlacements.of(copy).all().stream().findFirst().orElse(null);
+                    assertTrue(helper, "placed as a world has it", placement != null);
+                    assertTrue(
+                            helper,
+                            "the anchor a point of it",
+                            placement.anchor("start").isPresent());
+                    assertTrue(
+                            helper,
+                            "the cow one of its objects",
+                            placement.objects().containsKey(cow.getUUID()));
+                    assertTrue(helper, "not the stand-in", !placement.objects().containsKey(standIn.getUUID()));
+                    assertTrue(
+                            helper, "the boss kept for later", placement.later().contains(boss.getUUID()));
+                })
+                .thenWaitUntil(() -> {
+                    SandboxLevel copy = copyOf(helper, copyKey[0]);
+                    assertTrue(helper, "the cow in the copy", copy.getEntity(cow.getUUID()) != null);
+                    assertTrue(helper, "the anchor in the copy", copy.getEntity(anchor.getUUID()) != null);
+                    // the stand-in's and the boss's chunks read in too: else their not being there says nothing
+                    assertTrue(
+                            helper,
+                            "the stand-in's and the boss's chunks read in",
+                            copy.areEntitiesLoaded(ChunkPos.asLong(-1, 0))
+                                    && copy.areEntitiesLoaded(ChunkPos.asLong(0, 0)));
+                })
+                .thenExecute(() -> {
+                    SandboxLevel copy = copyOf(helper, copyKey[0]);
+                    assertTrue(helper, "no stand-in in the copy", copy.getEntity(standIn.getUUID()) == null);
+                    assertTrue(helper, "no boss yet", copy.getEntity(boss.getUUID()) == null);
+                    int id = ScenePlacements.of(copy).all().iterator().next().id();
+                    Optional<Entity> brought = ScenePlacements.spawn(copy, id, boss.getUUID());
+                    assertTrue(
+                            helper,
+                            "the boss brought in where it stood",
+                            brought.isPresent() && brought.get().position().distanceTo(new Vec3(2.5, y, 2.5)) < 1e-3);
+                    assertTrue(helper, "the edit level still has them all", edit.getEntity(standIn.getUUID()) != null);
+                    now[0] = Simulations.stop(now[0]);
+                })
+                .thenExecute(() -> SceneGameTest.leave(helper, now[0]))
+                .thenExecute(() -> SceneRecovery.delete(SceneGameTest.keptFor(now[0])))
+                .thenWaitUntil(() -> SceneGameTest.assertGone(helper, editKey))
+                .thenSucceed();
+    }
+
+    /**
+     * A scene preloaded is read once and kept, and what its objects wear is preloaded with it: the scene, and the prefab
+     * its body wears.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aScenePreloadsWhatItsObjectsWear(GameTestHelper helper) {
+        Small scene = smallScene(helper);
+        PreloadHandle handle =
+                ESPreload.server().preload(ESAssetKinds.SCENE, scene.id().toString());
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "preloaded", handle.isDone()))
+                .thenExecute(() -> {
+                    // the scene, then the prefab it walks to — and what that prefab's components name, if anything
+                    assertTrue(
+                            helper,
+                            "the scene and the prefab its body wears: " + handle.loaded(),
+                            handle.loaded() >= 2);
+                    SceneClip first =
+                            ESAssets.server().get(ESAssetKinds.SCENE, scene.id().toString());
+                    assertTrue(
+                            helper,
+                            "kept: the same one placing it reads",
+                            first != null
+                                    && first
+                                            == ESAssets.server()
+                                                    .get(
+                                                            ESAssetKinds.SCENE,
+                                                            scene.id().toString()));
+                    handle.release();
+                    delete(scene.id());
+                })
+                .thenSucceed();
+    }
+
+    private static SandboxLevel copyOf(GameTestHelper helper, Object key) {
+        @SuppressWarnings("unchecked")
+        ResourceKey<Level> copyKey = (ResourceKey<Level>) key;
+        return (SandboxLevel) helper.getLevel().getServer().getLevel(copyKey);
+    }
+
+    /**
+     * A body put somewhere from outside — the editor's tools, a placement — before the state it was saved with is on its
+     * trees faces where it was put once it is, not where the state had it; and so after a save in between, as a frozen
+     * level's body has it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyPutSomewhereBeforeItsStateIsOnFacesWhereItWasPut(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        MovementComponent mover = MoverPrefabs.give(entity);
+        assertTrue(helper, "the body has a mover", mover != null);
+        ESGameTestHelpers.tick(entity);
+        mover.state().yaw = 0f;
+        var saved = entity.saveWithoutId(new CompoundTag());
+        Vec3 at = entity.position();
+        entity.discard();
+
+        StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        loaded.load(saved);
+        Simulations.moveTo(loaded, at, 90f, 0f);
+        ESLevelRuntime.tick(loaded);
+        MountStates.applyPending(loaded);
+        MovementComponent back = ESEntityRuntime.mover(loaded);
+        assertTrue(helper, "the loaded body has a mover", back != null);
+        assertEq(helper, "facing where it was put", 90f, back.state().yaw, 1e-3f);
+
+        StudioEntity again = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        again.load(saved);
+        Simulations.moveTo(again, at, -90f, 0f);
+        var savedWaiting = again.saveWithoutId(new CompoundTag());
+        again.discard();
+        StudioEntity third = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        third.load(savedWaiting);
+        ESLevelRuntime.tick(third);
+        MountStates.applyPending(third);
+        MovementComponent thirdMover = ESEntityRuntime.mover(third);
+        assertTrue(helper, "the third body has a mover", thirdMover != null);
+        assertEq(helper, "facing where it was put before the save", -90f, thirdMover.state().yaw, 1e-3f);
+        helper.succeed();
+    }
+}

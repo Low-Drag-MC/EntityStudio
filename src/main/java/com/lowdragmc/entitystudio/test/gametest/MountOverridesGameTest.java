@@ -44,6 +44,7 @@ public final class MountOverridesGameTest {
     private MountOverridesGameTest() {}
 
     static final ResourceLocation LAMP = ResourceLocation.fromNamespaceAndPath("estest", "override_lamp");
+    static final ResourceLocation SHADED_LAMP = ResourceLocation.fromNamespaceAndPath("estest", "override_lamp_shaded");
     static final String MOUNT = "body";
 
     /**
@@ -51,14 +52,44 @@ public final class MountOverridesGameTest {
      * of its file. A fixture making it afresh on each ask would give each tree other ids than the changes name.
      */
     static ESObject installLamp() {
-        ESObject root = new ESObject("Lamp");
-        WalkForwardComponent walk = new WalkForwardComponent();
-        walk.setSpeed(1f);
-        root.addComponent(walk);
-        root.addComponent(new ControllerComponent());
-        ESAssets.installServer(ESAssets.of(
-                AssetSource.of(ESAssetKinds.PREFAB, ref -> LAMP.toString().equals(ref) ? root : null)));
-        return root;
+        ESAssets.installServer(Lamp.LIBRARY);
+        return Lamp.PLAIN;
+    }
+
+    /** {@link #installLamp}'s lamp with a shade under it, a walk on the shade: {@link #SHADED_LAMP}. */
+    static ESObject installShadedLamp() {
+        ESAssets.installServer(Lamp.LIBRARY);
+        return Lamp.SHADED;
+    }
+
+    /**
+     * The same lamps, in the same library, for every test that installs one: tests run side by side, and a lamp made
+     * for each — or one changed by one test — would put another template, other ids, under the changes another test is
+     * still making to its own.
+     */
+    private static final class Lamp {
+
+        static final ESObject PLAIN = make(false);
+        static final ESObject SHADED = make(true);
+        static final ESAssets LIBRARY = ESAssets.of(AssetSource.of(
+                ESAssetKinds.PREFAB,
+                ref -> LAMP.toString().equals(ref)
+                        ? PLAIN
+                        : SHADED_LAMP.toString().equals(ref) ? SHADED : null));
+
+        private static ESObject make(boolean shaded) {
+            ESObject root = new ESObject("Lamp");
+            WalkForwardComponent walk = new WalkForwardComponent();
+            walk.setSpeed(1f);
+            root.addComponent(walk);
+            root.addComponent(new ControllerComponent());
+            if (shaded) {
+                ESObject shade = new ESObject("Shade");
+                shade.addComponent(new WalkForwardComponent());
+                root.addChild(shade);
+            }
+            return root;
+        }
     }
 
     /** What the lamp's walk component changes: its speed {@code speed}, told apart from the template's. */
@@ -236,10 +267,8 @@ public final class MountOverridesGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void partsAMountAddsAndTakesOffAreItsTree(GameTestHelper helper) {
-        ESObject template = installLamp();
-        ESObject shade = new ESObject("Shade");
-        shade.addComponent(new WalkForwardComponent());
-        template.addChild(shade);
+        ESObject template = installShadedLamp();
+        ESObject shade = template.childObjects().getFirst();
         WalkForwardComponent walk = template.getComponent(WalkForwardComponent.class);
         ControllerComponent controller = template.getComponent(ControllerComponent.class);
 
@@ -262,7 +291,7 @@ public final class MountOverridesGameTest {
                 .addingComponent(inner.uuid(), null, ESObject.writeComponent(innerWalk));
 
         StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        IESEntity.of(body).addESMount(new ESMount(MOUNT, LAMP, ESMountFlags.REPLACE, overrides));
+        IESEntity.of(body).addESMount(new ESMount(MOUNT, SHADED_LAMP, ESMountFlags.REPLACE, overrides));
         ESLevelRuntime.tick(body);
         assertBuiltAsChanged(helper, body, template, shade, extra, "on the body");
 

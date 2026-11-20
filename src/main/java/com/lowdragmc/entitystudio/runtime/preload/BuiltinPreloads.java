@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
@@ -22,6 +24,13 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsSenseGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.attachment.AttachmentHolder;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
  * What the framework's own asset kinds and objects need in turn — both sides'. The client adds what only it does
@@ -109,12 +118,32 @@ public final class BuiltinPreloads {
         // a UI template builds UI elements as it is read
         Preloads.loadOnGameThread(ESAssetKinds.UI);
 
+        // a scene's objects wear prefabs: those, as each placement of it brings them in
+        Preloads.kind(ESAssetKinds.SCENE, (scene, ref, context) -> scene.entities()
+                .forEach(object -> prefabsWorn(object.save(), context)));
+
         Preloads.object(AnimationBlueprintComponent.class, AnimationBlueprintComponent::preload);
         Preloads.object(AIPerceptionComponent.class, (perception, context) -> perception
                 .senseConfigs()
                 .forEach(sense -> Preloads.walkObject(sense, context)));
         Preloads.object(MeshRendererBase.class, (renderer, context) -> renderer.materialRefs()
                 .forEach(material -> context.asset(ESAssetKinds.MATERIAL, material)));
+    }
+
+    /** The prefabs an entity's save wears — its mounts, a prefab body's own among them — and its riders'. */
+    private static void prefabsWorn(CompoundTag save, PreloadContext context) {
+        ResourceLocation mountsKey = NeoForgeRegistries.ATTACHMENT_TYPES.getKey(ESAttachments.MOUNTS.get());
+        Tag mounts = mountsKey == null
+                ? null
+                : save.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY).get(mountsKey.toString());
+        if (mounts != null) {
+            ESMounts.CODEC.parse(NbtOps.INSTANCE, mounts).result().ifPresent(worn -> worn.mounts()
+                    .forEach(mount -> context.prefab(mount.prefab())));
+        }
+        ListTag riders = save.getList("Passengers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < riders.size(); i++) {
+            prefabsWorn(riders.getCompound(i), context);
+        }
     }
 
     /** The cue that answers {@code tag} on this side, and what it shows. Cues play on clients only. */

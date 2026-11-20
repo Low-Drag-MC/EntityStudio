@@ -10,15 +10,20 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxSetup;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
 import net.minecraft.resources.ResourceKey;
@@ -32,17 +37,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
-import net.minecraft.world.level.levelgen.structure.templatesystem.JigsawReplacementProcessor;
-import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -109,8 +107,12 @@ public final class SceneEditing {
             return history.revision() != savedRevision || !settings.bounds().equals(savedBounds);
         }
 
-        /** Its blocks and objects inside {@code bounds} as a scene file keeps them, this tick's changes in. */
+        /**
+         * Its blocks and objects inside {@code bounds} as a scene file keeps them, this tick's changes in — what is being
+         * pasted too.
+         */
         Captured capture(SandboxLevel level, BoundingBox bounds, @Nullable ServerPlayer owner) {
+            ScenePlacing.finish(level);
             history.flush(owner);
             objects.refresh(level);
             return new Captured(
@@ -325,6 +327,7 @@ public final class SceneEditing {
         if (snapshot == null || editing == null || Simulations.isSimulating(player)) {
             return null;
         }
+        ScenePlacing.finish(old);
         editing.history.flush(player);
         editing.objects.refresh(old);
         // what was unsaved stays unsaved: the new level's history starts at nothing done
@@ -520,7 +523,8 @@ public final class SceneEditing {
         if (editing == null) {
             return;
         }
-        // this tick's changes counted before asking whether anything is unsaved
+        // this tick's changes counted before asking whether anything is unsaved, what is being pasted among them
+        ScenePlacing.finish(level);
         editing.history.flush(null);
         if (!editing.unsaved()) {
             return;
@@ -538,9 +542,15 @@ public final class SceneEditing {
         return editing == null ? 0 : editing.history.revision();
     }
 
-    /** Puts back what a history step changed. @return whether the player has that step */
+    /**
+     * Puts back what a history step changed. What is being pasted goes all in first, its step made: the editor's History
+     * moved past what it knew of, and the paste is on top of that.
+     *
+     * @return whether the player has that step
+     */
     public static boolean undo(ServerPlayer player, int step) {
         SceneEditHistory history = history(player);
+        settle(player);
         boolean done = history != null && history.undo(step);
         if (done) {
             tell(player);
@@ -550,6 +560,7 @@ public final class SceneEditing {
 
     public static boolean redo(ServerPlayer player, int step) {
         SceneEditHistory history = history(player);
+        settle(player);
         boolean done = history != null && history.redo(step);
         if (done) {
             tell(player);
@@ -621,13 +632,14 @@ public final class SceneEditing {
 
     /**
      * {@code clip} put into the player's edit level, turned and mirrored, the box it fills starting at {@code anchor}:
-     * one step of the History, called a paste of it, its entities new objects. Its air too unless {@code air} is false,
-     * the blocks there kept where it has air; its entities when {@code entities}.
+     * over the next ticks, a large one, and one step of the History once it is in — a paste of it, or an import of the
+     * scene it is — its entities new objects. Its air too unless {@code air} is false, the blocks there kept where it has
+     * air; its entities when {@code entities}. The blocks it builds over that have a block entity are kept whole and
+     * emptied first: no undo to an emptied chest, no spilled items.
      *
-     * @return null when it was put in, else why not
+     * @return done with null once it is in, else with why not
      */
-    @Nullable
-    public static Component paste(
+    public static CompletableFuture<Component> paste(
             ServerPlayer player,
             SceneClip clip,
             BlockPos anchor,
@@ -638,45 +650,121 @@ public final class SceneEditing {
         SandboxLevel level = editLevel(player);
         Editing editing = level == null ? null : LEVELS.get(level.dimension());
         if (editing == null || Simulations.isSimulating(player)) {
-            return Component.translatable("es.scene.paste.away");
+            return CompletableFuture.completedFuture(Component.translatable("es.scene.paste.away"));
         }
-        BoundingBox box = clip.boxAt(anchor, rotation, mirror);
-        if (box.minY() < level.getMinBuildHeight() || box.maxY() >= level.getMaxBuildHeight()) {
-            return Component.translatable(
-                    "es.scene.paste.height",
-                    Integer.toString(level.getMinBuildHeight()),
-                    Integer.toString(level.getMaxBuildHeight() - 1));
+        if (clip.volume() > SceneClip.MAX_VOLUME) {
+            return CompletableFuture.completedFuture(Component.translatable(
+                    "es.scene.import.too_big", Long.toString(clip.volume()), Long.toString(SceneClip.MAX_VOLUME)));
         }
-        // as it is in the clip: the water there now does not soak what is put in it
-        StructurePlaceSettings settings = SceneClip.settings(rotation, mirror)
-                .setIgnoreEntities(!entities)
-                .setLiquidSettings(LiquidSettings.IGNORE_WATERLOGGING);
-        if (!air) {
-            settings.addProcessor(BlockIgnoreProcessor.AIR);
+        ScenePlacing.Refused high = ScenePlacing.heightRefusal(level, clip.boxAt(anchor, rotation, mirror));
+        if (high != null) {
+            return CompletableFuture.completedFuture(high.reason());
         }
-        if (clip.jigsaws()) {
-            settings.addProcessor(JigsawReplacementProcessor.INSTANCE);
-        }
-        BlockPos origin = clip.origin(anchor, rotation, mirror);
-        editing.history.label("es.scene.history.paste", clip.name());
-        // the block entities it puts a block on kept whole and emptied: no undo of an emptied chest, no spilled items
-        Set<BlockPos> blockEntities = editing.history.blockEntitiesIn(box);
-        if (!blockEntities.isEmpty()) {
-            Set<BlockPos> covered = new HashSet<>();
-            for (StructureTemplate.StructureBlockInfo info : clip.blocks()) {
-                if (air || !info.state().is(Blocks.AIR)) {
-                    BlockPos target = StructureTemplate.transform(info.pos(), mirror, rotation, BlockPos.ZERO)
-                            .offset(origin);
-                    if (blockEntities.contains(target)) {
-                        covered.add(target);
+        // one already going in is its own step, as what was done before it is
+        ScenePlacing.finish(level);
+        editing.history.flush(player);
+        editing.history.label(clip.isScene() ? "es.scene.history.import_scene" : "es.scene.history.paste", clip.name());
+        editing.history.hold(true);
+        return ScenePlacing.paste(level, clip, anchor, rotation, mirror, air, entities, editing.history::keepAndEmpty)
+                .handle((placed, failed) -> {
+                    editing.history.hold(false);
+                    if (failed == null) {
+                        return null;
                     }
-                }
-            }
-            editing.history.keepAndEmpty(covered);
-        }
-        clip.template().placeInWorld(level, origin, origin, settings, level.getRandom(), Block.UPDATE_CLIENTS);
-        return null;
+                    if (failed instanceof CancellationException) {
+                        // its level went: left, or closed, before it was all in
+                        return Component.translatable("es.scene.paste.away");
+                    }
+                    EntityStudio.LOGGER.error("[es] pasting {} into the scene failed", clip.name(), failed);
+                    return Component.translatable("es.scene.refused.failed");
+                });
     }
+
+    /** Where something stands and faces. */
+    public record Spot(Vec3 pos, float yaw, float pitch) {}
+
+    /**
+     * The anchor a player simulating the scene starts at, as the edit level has it now; null when the scene names none,
+     * or it is gone.
+     */
+    @Nullable
+    public static Spot spawnOf(ServerPlayer player) {
+        SandboxLevel level = levelOf(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        UUID id = editing == null ? null : editing.settings.spawn().orElse(null);
+        if (id == null) {
+            return null;
+        }
+        if (level.getEntity(id) instanceof SceneAnchor anchor && !anchor.isRemoved()) {
+            return new Spot(anchor.position(), anchor.getYRot(), anchor.getXRot());
+        }
+        CompoundTag save = editing.objects.get(id);
+        if (save == null || !SceneObjects.isAnchor(save)) {
+            return null;
+        }
+        ListTag pos = save.getList("Pos", Tag.TAG_DOUBLE);
+        ListTag turn = save.getList("Rotation", Tag.TAG_FLOAT);
+        return pos.size() == 3
+                ? new Spot(
+                        new Vec3(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2)),
+                        turn.getFloat(0),
+                        turn.getFloat(1))
+                : null;
+    }
+
+    /** What is going into the player's edit level in, and its step made: it is about to be copied. */
+    public static void settle(ServerPlayer player) {
+        SandboxLevel level = editLevel(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        if (editing != null) {
+            ScenePlacing.finish(level);
+            editing.history.flush(player);
+        }
+    }
+
+    /**
+     * {@code copy}, a simulation of the player's scene, given the placement a world it is put into would have: its
+     * objects there as they are (their stand-ins and the ones for later left out of it as it loads them), its anchors,
+     * the ones for later to bring in — what plays the scene finds them as it would in a world.
+     */
+    public static void played(ServerPlayer player, SandboxLevel copy) {
+        SceneEditSnapshot snapshot = snapshot(player);
+        SandboxLevel level = editLevel(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        if (snapshot == null || editing == null) {
+            return;
+        }
+        editing.objects.refresh(level);
+        Map<UUID, UUID> objects = new LinkedHashMap<>();
+        List<ScenePlacement.Anchor> anchors = new ArrayList<>();
+        Map<UUID, CompoundTag> later = new LinkedHashMap<>();
+        editing.objects.forEach((id, save) -> {
+            if (SceneObjects.isMarked(save, SceneObjects.EDITOR_ONLY)) {
+                return;
+            }
+            if (SceneObjects.isAnchor(save)) {
+                anchors.add(SceneObjects.anchorOf(id, save, level.registryAccess()));
+            } else if (SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER)) {
+                later.put(id, SceneObjects.unmarked(save.copy()));
+            } else {
+                objects.put(id, id);
+            }
+        });
+        ScenePlacements placements = ScenePlacements.of(copy);
+        placements.add(new ScenePlacement(
+                placements.takeId(),
+                snapshot.scene().orElse(UNSAVED),
+                editing.settings.bounds(),
+                Rotation.NONE,
+                Mirror.NONE,
+                objects,
+                anchors,
+                later));
+    }
+
+    /** A placement's scene when the scene was never saved. */
+    private static final ResourceLocation UNSAVED =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "unsaved");
 
     /**
      * The player's scene as its edit level has it now — everything inside its bounds, its objects among them — written
@@ -691,6 +779,7 @@ public final class SceneEditing {
         if (editing == null) {
             return Component.translatable("es.scene.paste.away");
         }
+        ScenePlacing.finish(level);
         editing.history.flush(player);
         editing.objects.refresh(level);
         try {
@@ -781,6 +870,8 @@ public final class SceneEditing {
     }
 
     private static void closeLevel(SandboxLevel level) {
+        // given up where it is: the level goes, unsaved changes kept already if they are to be
+        ScenePlacing.cancel(level);
         Editing editing = LEVELS.remove(level.dimension());
         if (editing != null) {
             editing.history.stop();

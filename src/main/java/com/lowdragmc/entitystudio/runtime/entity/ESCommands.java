@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebugCommands;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
+import com.lowdragmc.entitystudio.runtime.scene.SceneCommands;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationCommands;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -423,6 +424,7 @@ public final class ESCommands {
                 .then(AbilityCheatCommands.effect())
                 .then(NavDebugCommands.create())
                 .then(SimulationCommands.create())
+                .then(SceneCommands.create())
                 .then(Commands.literal("clear").executes(ESCommands::clear));
     }
 

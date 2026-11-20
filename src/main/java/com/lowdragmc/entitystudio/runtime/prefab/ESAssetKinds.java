@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
@@ -250,6 +251,13 @@ public final class ESAssetKinds {
      */
     public static final ESAssetKind<ESObject> PREFAB =
             ESAssetKind.builder(PREFAB_ID, ESObject.class).build();
+
+    /**
+     * A scene as it is placed, by its id's full string ({@code ns:path}): its blocks and objects, read once and shared by
+     * every placement of it (doc 65 §10.20). Read only.
+     */
+    public static final ESAssetKind<SceneClip> SCENE =
+            ESAssetKind.builder("scene", SceneClip.class).build();
 
     /** A blueprint's compiled pose graph. A server does not run one (doc 16 §4.1). */
     public static final ESAssetKind<CompoundTag> BLUEPRINT_IR = ESAssetKind.builder("blueprint_ir", CompoundTag.class)

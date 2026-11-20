@@ -41,6 +41,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
@@ -425,7 +426,7 @@ public final class RpcGameTest {
         ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
 
         var owner = helper.makeMockServerPlayerInLevel();
-        var sandbox = Sandboxes.create(helper.getLevel().getServer(), SimulationStage.FLAT, owner);
+        var sandbox = Sandboxes.create(helper.getLevel().getServer(), SimulationStage.FLAT, SimulationMode.PLAY, owner);
         try {
             ESLevelRuntime.of(sandbox);
             // what the sandbox's LevelEvent.Unload runs

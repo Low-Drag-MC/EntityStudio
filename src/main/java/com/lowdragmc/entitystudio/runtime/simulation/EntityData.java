@@ -141,6 +141,35 @@ public final class EntityData {
     }
 
     /**
+     * An object's own name and its tags given as a name tag and the {@code /tag} command give them (doc 65 §10.20) — not
+     * as data read in, which leaves on a body the name and tags it does not mention. In a scene, one step of its History.
+     *
+     * @param name blank for none; null to leave it
+     * @param tags all it is to have; null to leave them
+     * @return empty when given, else why not
+     */
+    public static Optional<Component> nameAndTags(
+            ServerPlayer player, int entityId, @Nullable String name, @Nullable List<String> tags) {
+        SandboxLevel sandbox = SimulationNetwork.editedSandbox(player);
+        Entity entity = sandbox == null ? null : sandbox.getEntity(entityId);
+        if (entity == null || entity.isRemoved()) {
+            return Optional.of(Component.translatable("es.simulation.data.gone"));
+        }
+        if (entity instanceof Player) {
+            return Optional.of(Component.translatable("es.simulation.data.player"));
+        }
+        SceneEditing.entityChanging(sandbox, entityId);
+        if (name != null) {
+            entity.setCustomName(name.isBlank() ? null : Component.literal(name.strip()));
+        }
+        if (tags != null) {
+            List.copyOf(entity.getTags()).forEach(entity::removeTag);
+            tags.forEach(entity::addTag);
+        }
+        return Optional.empty();
+    }
+
+    /**
      * {@code edits} made to the body in the sandbox the editor changes, as {@code /data} makes them — its UUID kept, a
      * player's refused — in a scene's edit level a step of its History. Where it is and which way it faces are moved as
      * the Game view's gizmo moves it: within reach, and by the mover that drives it (which would put it back otherwise);

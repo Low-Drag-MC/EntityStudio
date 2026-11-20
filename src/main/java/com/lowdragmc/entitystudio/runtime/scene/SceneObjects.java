@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -9,7 +10,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -24,6 +27,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -35,6 +39,18 @@ import org.jetbrains.annotations.Nullable;
  * command changed on it goes by no event.
  */
 public final class SceneObjects {
+
+    /**
+     * An object only the editor has (doc 65 §5.3): a stand-in to work by. Neither a simulation of the scene nor a world it
+     * is put into has it. One of the entity's own tags, so seen in its data and changed by {@code /tag} too.
+     */
+    public static final String EDITOR_ONLY = "es.editor_only";
+
+    /**
+     * An object a world the scene is put into does not get at once: kept with the placement for what plays the scene to
+     * bring in ({@link ScenePlacements#spawn}) — a boss after its cutscene. Not in a simulation of the scene either.
+     */
+    public static final String SPAWN_LATER = "es.spawn_later";
 
     private final Map<UUID, CompoundTag> byId = new LinkedHashMap<>();
 
@@ -74,6 +90,11 @@ public final class SceneObjects {
 
     public void put(UUID id, CompoundTag save) {
         byId.put(id, save);
+    }
+
+    /** Each object's save, by its id. Not copies: read them only. */
+    public void forEach(BiConsumer<UUID, CompoundTag> each) {
+        byId.forEach(each);
     }
 
     public void remove(UUID id) {
@@ -161,5 +182,60 @@ public final class SceneObjects {
     /** Its type's name, as a translation key: for one known only by its save. */
     static String describe(CompoundTag save) {
         return EntityType.by(save).map(EntityType::getDescriptionId).orElse(save.getString(Entity.ID_TAG));
+    }
+
+    /** Whether a save is marked {@code mark} — {@link #EDITOR_ONLY}, {@link #SPAWN_LATER}. */
+    public static boolean isMarked(CompoundTag save, String mark) {
+        ListTag tags = save.getList("Tags", Tag.TAG_STRING);
+        for (int i = 0; i < tags.size(); i++) {
+            if (mark.equals(tags.getString(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isAnchor(CompoundTag save) {
+        return EntityType.getKey(ESEntities.SCENE_ANCHOR.get()).toString().equals(save.getString(Entity.ID_TAG));
+    }
+
+    /** An anchor's save as a placement's point, where it stands in the scene. */
+    static ScenePlacement.Anchor anchorOf(UUID id, CompoundTag save, HolderLookup.Provider registries) {
+        Component name = save.contains("CustomName", Tag.TAG_STRING)
+                ? Component.Serializer.fromJson(save.getString("CustomName"), registries)
+                : null;
+        List<String> tags = new ArrayList<>();
+        ListTag tagList = save.getList("Tags", Tag.TAG_STRING);
+        for (int i = 0; i < tagList.size(); i++) {
+            tags.add(tagList.getString(i));
+        }
+        double[] at = position(save);
+        ListTag turn = save.getList("Rotation", Tag.TAG_FLOAT);
+        return new ScenePlacement.Anchor(
+                id,
+                name == null ? "" : name.getString(),
+                tags,
+                new Vec3(at[0], at[1], at[2]),
+                turn.getFloat(0),
+                turn.getFloat(1));
+    }
+
+    /** What a simulation of the scene, and a world it is put into, leave out at first: a stand-in, one brought in later. */
+    public static boolean leftOutOfPlay(Entity entity) {
+        return entity.getTags().contains(EDITOR_ONLY) || entity.getTags().contains(SPAWN_LATER);
+    }
+
+    /** {@code save} without the scene's own marks, its riders' too: what a world gets once the object is in it. */
+    public static CompoundTag unmarked(CompoundTag save) {
+        ListTag tags = save.getList("Tags", Tag.TAG_STRING);
+        tags.removeIf(tag -> EDITOR_ONLY.equals(tag.getAsString()) || SPAWN_LATER.equals(tag.getAsString()));
+        if (tags.isEmpty()) {
+            save.remove("Tags");
+        }
+        ListTag riders = save.getList("Passengers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < riders.size(); i++) {
+            unmarked(riders.getCompound(i));
+        }
+        return save;
     }
 }

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.ESReloadPrefabsPayload;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
@@ -127,9 +128,17 @@ public final class Simulations {
             // out of the bed before the snapshot, which would otherwise put them back in it without the bed knowing
             player.stopSleepInBed(true, true);
         }
-        SandboxLevel sandbox = Sandboxes.create(server, stage, player);
+        if (scene) {
+            // what is being pasted into the scene is in it before it is copied, and its step on the History
+            SceneEditing.settle(player);
+        }
+        SandboxLevel sandbox = Sandboxes.create(server, stage, mode, player);
         // made before anyone is sent, as vanilla prepares the spawn: the trip then takes a teleport, not a generation
         sandbox.getChunkAt(BlockPos.containing(sandbox.start()));
+        if (scene) {
+            // the scene as a world it is put into has it: what plays it finds its objects and anchors by its placement
+            SceneEditing.played(player, sandbox);
+        }
         // the grid, the cursor and an open container empty into the inventory as the player leaves the level — so
         // before the snapshot, or what was in them is lost
         PlayerTrips.closeMenus(player);
@@ -412,22 +421,24 @@ public final class Simulations {
             // a player's own client, predicting the body, hears of it as a correction — or has placed it itself
             mover.placeNow(at.x, at.y, at.z, yaw, clamped);
             entity.xRotO = entity.getXRot();
-            return;
-        }
-        if (entity instanceof ServerPlayer player) {
+        } else if (entity instanceof ServerPlayer player) {
             // where a player is, its client says: set here alone, the next move it sends takes the body back
             player.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), yaw, clamped);
-            return;
+        } else {
+            entity.moveTo(at.x, at.y, at.z, yaw, clamped);
+            // a client's copy may be easing towards where the server last said it was (said again every 60 ticks) and
+            // would ease back there, so its target is moved too. A server's own body drops the target on its next tick
+            entity.lerpTo(at.x, at.y, at.z, yaw, clamped, 1);
+            entity.setDeltaMovement(Vec3.ZERO);
+            if (entity instanceof LivingEntity living) {
+                living.setYBodyRot(yaw);
+                living.setYHeadRot(yaw);
+            }
         }
-        entity.moveTo(at.x, at.y, at.z, yaw, clamped);
-        // a client's copy may be easing towards where the server last said it was (said again every 60 ticks) and
-        // would ease back there, so its target is moved too. A server's own body drops the target on its next tick
-        entity.lerpTo(at.x, at.y, at.z, yaw, clamped, 1);
-        entity.setDeltaMovement(Vec3.ZERO);
-        if (entity instanceof LivingEntity living) {
-            living.setYBodyRot(yaw);
-            living.setYHeadRot(yaw);
-        }
+        // a body whose saved state has not reached its trees — in a frozen level, one never ticked — would be taken
+        // back
+        // to where that state has it, its mover's facing among it, once it does
+        MountStates.placedFromOutside(entity);
     }
 
     /**

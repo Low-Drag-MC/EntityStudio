@@ -54,8 +54,9 @@ public final class Sandboxes {
 
     private Sandboxes() {}
 
-    public static SandboxLevel create(MinecraftServer server, SimulationStage stage, ServerPlayer owner) {
-        return create(server, stage.setUp(owner), owner);
+    public static SandboxLevel create(
+            MinecraftServer server, SimulationStage stage, SimulationMode mode, ServerPlayer owner) {
+        return create(server, stage.setUp(owner, mode), owner);
     }
 
     public static SandboxLevel create(MinecraftServer server, SandboxSetup setup, ServerPlayer owner) {

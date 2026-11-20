@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -11,14 +14,16 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
  *
  * @param bounds  the scene's extent in edit space: what is inside is the scene, what is outside is {@link #background}
  * @param dayTime the time of day the frozen edit level shows
+ * @param spawn   the anchor a player simulating it starts at, by its object id; none to start where they stand
  */
-public record SceneSettings(SceneBackground background, BoundingBox bounds, long dayTime) {
+public record SceneSettings(SceneBackground background, BoundingBox bounds, long dayTime, Optional<UUID> spawn) {
 
     /** On the superflat floor, the grass included, at noon. */
     public static final SceneSettings DEFAULT = new SceneSettings(
             SceneBackground.FLAT,
             new BoundingBox(-16, SceneBackground.FLAT_SURFACE_Y, -16, 15, SceneBackground.FLAT_SURFACE_Y + 31, 15),
-            6000);
+            6000,
+            Optional.empty());
 
     /**
      * The widest the bounds may be across, in blocks: saving reads — and so loads or generates — every chunk inside
@@ -32,19 +37,29 @@ public record SceneSettings(SceneBackground background, BoundingBox bounds, long
                             .optionalFieldOf("background", SceneBackground.FLAT)
                             .forGetter(SceneSettings::background),
                     BoundingBox.CODEC.fieldOf("bounds").forGetter(SceneSettings::bounds),
-                    Codec.LONG.optionalFieldOf("day_time", 6000L).forGetter(SceneSettings::dayTime))
+                    Codec.LONG.optionalFieldOf("day_time", 6000L).forGetter(SceneSettings::dayTime),
+                    UUIDUtil.CODEC.optionalFieldOf("spawn").forGetter(SceneSettings::spawn))
             .apply(instance, SceneSettings::new));
+
+    /** With no spawn anchor. */
+    public SceneSettings(SceneBackground background, BoundingBox bounds, long dayTime) {
+        this(background, bounds, dayTime, Optional.empty());
+    }
 
     public static boolean fitsWidth(BoundingBox bounds) {
         return bounds.getXSpan() <= MAX_WIDTH && bounds.getZSpan() <= MAX_WIDTH;
     }
 
     public SceneSettings withBounds(BoundingBox bounds) {
-        return new SceneSettings(background, bounds, dayTime);
+        return new SceneSettings(background, bounds, dayTime, spawn);
     }
 
     public SceneSettings withBackground(SceneBackground background) {
-        return new SceneSettings(background, bounds, dayTime);
+        return new SceneSettings(background, bounds, dayTime, spawn);
+    }
+
+    public SceneSettings withSpawn(Optional<UUID> spawn) {
+        return new SceneSettings(background, bounds, dayTime, spawn);
     }
 
     public CompoundTag write() {

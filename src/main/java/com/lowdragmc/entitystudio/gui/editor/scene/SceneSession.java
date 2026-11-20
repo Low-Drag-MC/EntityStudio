@@ -31,6 +31,7 @@ import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -514,6 +515,29 @@ public final class SceneSession {
         return paste;
     }
 
+    /** A paste sent to the server and not all in yet: not on the History till it is. */
+    public boolean pasting() {
+        return pasting;
+    }
+
+    /** The anchor a simulation of the scene starts the player at, by its object id. */
+    public Optional<UUID> spawn() {
+        return project.settings().spawn();
+    }
+
+    /** The scene's spawn anchor, or none: a step of the History, as the bounds are. */
+    public void setSpawn(Optional<UUID> spawn) {
+        SceneSettings before = project.settings();
+        SceneSettings after = before.withSpawn(spawn);
+        if (!after.equals(before)) {
+            editor.historyView.pushHistory(
+                    Component.translatable("es.scene.history.spawn"),
+                    EditAction.of(() -> project.setSettings(after), () -> project.setSettings(before)),
+                    null,
+                    true);
+        }
+    }
+
     /**
      * {@code clip} on its way in, drawn where it would go: its box's bottom on what the camera looks at, or at the
      * bounds' corner. Given up when the scene is not in its level to take it.
@@ -568,12 +592,14 @@ public final class SceneSession {
         Mirror mirror = pending.mirror;
         boolean entities = pending.entities;
         boolean air = pending.air;
+        // a large one goes in over several ticks: answered once it is all in
         server.submit(() -> {
                     ServerPlayer owner = server.getPlayerList().getPlayer(self);
                     return owner == null
-                            ? Component.translatable("es.scene.paste.away")
+                            ? CompletableFuture.completedFuture(Component.translatable("es.scene.paste.away"))
                             : SceneEditing.paste(owner, clip, anchor, rotation, mirror, entities, air);
                 })
+                .thenCompose(answer -> answer)
                 .whenCompleteAsync(
                         (refused, failed) -> {
                             pasting = false;

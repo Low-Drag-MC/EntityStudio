@@ -1,11 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 import org.jetbrains.annotations.Nullable;
@@ -70,6 +74,7 @@ public final class MountStates {
             return;
         }
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        boolean restored = false;
         for (String mountId : List.copyOf(pending.getAllKeys())) {
             if (mounts == null || mounts.find(mountId) == null) {
                 pending.remove(mountId);
@@ -79,8 +84,53 @@ public final class MountStates {
             if (slots != null) {
                 ESStateSync.restore(slots, pending.getCompound(mountId));
                 pending.remove(mountId);
+                restored = true;
             }
         }
+        Placed placed = entity.getExistingDataOrNull(ESAttachments.PLACED);
+        if (placed != null) {
+            if (restored) {
+                // what was read had the body where it was saved, its mover's facing too
+                MovementComponent mover = ESEntityRuntime.drivingMover(entity);
+                if (mover != null) {
+                    mover.placeNow(placed.x(), placed.y(), placed.z(), placed.yaw(), placed.pitch());
+                }
+            }
+            if (pending.isEmpty()) {
+                entity.removeData(ESAttachments.PLACED);
+            }
+        }
+    }
+
+    /**
+     * {@code entity} was put where it now is from outside — moved by the editor's tools, turned by a scene's placement.
+     * While the state read back for it still waits for its trees, that state has it where it was saved: it is put here
+     * again once its trees have it. Server side; not a player, whose client says where it is.
+     */
+    public static void placedFromOutside(Entity entity) {
+        MountStates states = entity.getExistingDataOrNull(ESAttachments.STATE);
+        if (states != null
+                && !states.pending.isEmpty()
+                && !entity.level().isClientSide
+                && !(entity instanceof Player)) {
+            entity.setData(
+                    ESAttachments.PLACED,
+                    new Placed(entity.getX(), entity.getY(), entity.getZ(), entity.getYRot(), entity.getXRot()));
+        }
+    }
+
+    /** Where a body was put from outside ({@link #placedFromOutside}). */
+    public record Placed(double x, double y, double z, float yaw, float pitch) {
+
+        public static final Placed ORIGIN = new Placed(0, 0, 0, 0, 0);
+
+        public static final Codec<Placed> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.DOUBLE.fieldOf("x").forGetter(Placed::x),
+                        Codec.DOUBLE.fieldOf("y").forGetter(Placed::y),
+                        Codec.DOUBLE.fieldOf("z").forGetter(Placed::z),
+                        Codec.FLOAT.fieldOf("yaw").forGetter(Placed::yaw),
+                        Codec.FLOAT.fieldOf("pitch").forGetter(Placed::pitch))
+                .apply(instance, Placed::new));
     }
 
     /**
@@ -112,6 +162,9 @@ public final class MountStates {
         MountStates states = entity.getExistingDataOrNull(ESAttachments.STATE);
         if (states != null) {
             states.pending.remove(mountId);
+            if (states.pending.isEmpty()) {
+                entity.removeData(ESAttachments.PLACED);
+            }
         }
     }
 

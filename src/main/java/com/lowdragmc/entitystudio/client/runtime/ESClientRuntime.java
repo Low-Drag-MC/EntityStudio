@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
+import com.lowdragmc.entitystudio.client.scene.SceneAnchorRenderer;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
@@ -219,6 +220,7 @@ public final class ESClientRuntime {
         public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(ESEntities.STUDIO_ENTITY.get(), StudioEntityRenderer::new);
             event.registerEntityRenderer(ESEntities.STUDIO_LIVING.get(), StudioEntityRenderer::new);
+            event.registerEntityRenderer(ESEntities.SCENE_ANCHOR.get(), SceneAnchorRenderer::new);
         }
     }
 

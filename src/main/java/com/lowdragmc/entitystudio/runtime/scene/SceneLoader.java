@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -65,4 +67,40 @@ public final class SceneLoader {
 
     /** What a name has to look like, for the one place a human sees the refusal. */
     public static final String NAMING_RULE = PrefabLoader.NAMING_RULE.replace("a prefab name", "a scene name");
+
+    /**
+     * Every scene installed on this side, sorted: for a command's suggestions and the editor's import. Scans rather than
+     * indexes, since an index could be stale; called when a human is choosing, never per tick.
+     */
+    public static List<ResourceLocation> list() {
+        List<ResourceLocation> found = new ArrayList<>();
+        File[] namespaces = PrefabLoader.assetsRoot().listFiles(File::isDirectory);
+        if (namespaces != null) {
+            for (File namespace : namespaces) {
+                if (ResourceLocation.isValidNamespace(namespace.getName())) {
+                    collect(new File(namespace, FOLDER), namespace.getName(), "", found);
+                }
+            }
+        }
+        found.sort(null);
+        return found;
+    }
+
+    private static void collect(File dir, String namespace, String prefix, List<ResourceLocation> out) {
+        File[] entries = dir.listFiles();
+        if (entries == null) {
+            return;
+        }
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (entry.isDirectory()) {
+                collect(entry, namespace, prefix + name + "/", out);
+            } else if (name.endsWith(SceneFile.EXTENSION)) {
+                String path = prefix + name.substring(0, name.length() - SceneFile.EXTENSION.length());
+                if (ResourceLocation.isValidPath(path)) {
+                    out.add(ResourceLocation.fromNamespaceAndPath(namespace, path));
+                }
+            }
+        }
+    }
 }

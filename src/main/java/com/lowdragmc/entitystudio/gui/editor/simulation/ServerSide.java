@@ -148,6 +148,32 @@ public final class ServerSide {
     }
 
     /**
+     * A scene object's own name and tags given on the server's thread ({@link EntityData#nameAndTags}), its answer
+     * handed to {@code then} on this one: empty when given, why not otherwise.
+     */
+    public static void nameAndTags(
+            int id, @Nullable String name, @Nullable List<String> tags, Consumer<Optional<Component>> then) {
+        var player = Minecraft.getInstance().player;
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (player == null || server == null) {
+            return;
+        }
+        UUID self = player.getUUID();
+        server.submit(() -> {
+                    ServerPlayer owner = server.getPlayerList().getPlayer(self);
+                    return owner == null
+                            ? Optional.of((Component) Component.translatable("es.simulation.data.gone"))
+                            : EntityData.nameAndTags(owner, id, name, tags);
+                })
+                .whenCompleteAsync(
+                        (refused, failed) -> then.accept(
+                                failed == null
+                                        ? refused
+                                        : Optional.of(Component.translatable("es.scene.refused.failed"))),
+                        Minecraft.getInstance());
+    }
+
+    /**
      * {@code edits} made to a body's data on the server's thread ({@link EntityData#edit}), its answer handed to
      * {@code then} on this one: empty when made, why not otherwise.
      */

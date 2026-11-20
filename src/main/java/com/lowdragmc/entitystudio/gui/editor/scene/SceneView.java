@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.scene;
 
 import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
@@ -22,10 +23,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.ToIntFunction;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -157,6 +162,7 @@ public final class SceneView extends View {
                                 List.of(SceneBackground.Kind.values()),
                                 kind -> "es.scene.background." + kind.getSerializedName()),
                         "background"));
+                father.addConfigurators(spawnRows());
                 var bounds = new ConfiguratorGroup("es.scene.bounds").setCollapse(false);
                 bounds.setTips("es.scene.bounds.tips");
                 // turned to — unfolded, typed into — the Game view's gizmo goes onto them
@@ -190,19 +196,69 @@ public final class SceneView extends View {
         };
     }
 
-    /** Import from a file or a structure of the game's; export the scene. */
+    /** Import from a file, a structure of the game's or another scene; export the scene. */
     private ConfiguratorGroup importRows() {
         levelButtons.clear();
-        levelButtons.add(button("es.scene.import.file", "import_file", () -> SceneImport.file(session)));
-        levelButtons.add(button("es.scene.import.structure", "import_structure", () -> SceneImport.structure(session)));
-        levelButtons.add(button("es.scene.export", "export", () -> SceneImport.export(session, exportName())));
+        Button file = button("es.scene.import.file", "import_file", () -> SceneImport.file(session));
+        Button structure =
+                button("es.scene.import.structure", "import_structure", () -> SceneImport.structure(session));
+        Button scene = button("es.scene.import.scene", "import_scene", () -> SceneImport.scene(session));
+        Button export = button("es.scene.export", "export", () -> SceneImport.export(session, exportName()));
+        levelButtons.addAll(List.of(file, structure, scene, export));
         var group = new ConfiguratorGroup("es.scene.import").setCollapse(false);
         // one a row: a narrow view does not run their words into each other
         group.addConfigurators(
-                buttons("import_file_row", levelButtons.get(0)),
-                buttons("import_structure_row", levelButtons.get(1)),
-                buttons("export_row", levelButtons.get(2)));
+                buttons("import_file_row", file),
+                buttons("import_structure_row", structure),
+                buttons("import_scene_row", scene),
+                buttons("export_row", export));
         return group;
+    }
+
+    /**
+     * Where a simulation of the scene starts the player: an anchor, set from its Inspector, or where they stand (doc 65
+     * §10.20). Cleared here.
+     */
+    private ConfiguratorGroup spawnRows() {
+        var group = new ConfiguratorGroup("es.scene.spawn").setCollapse(false);
+        group.setTips("es.scene.spawn.tips");
+        var row = new Configurator();
+        row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        var text = new Label();
+        text.setId(ID + "_spawn");
+        text.textStyle(
+                style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).adaptiveWidth(false));
+        text.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
+        Button clear = button("es.scene.spawn.clear", "spawn_clear", () -> session.setSpawn(Optional.empty()));
+        clear.layout(l -> l.flexShrink(0));
+        text.addEventListener(UIEvents.TICK, e -> {
+            Component now = spawnText();
+            if (!now.getString().equals(text.getText().getString())) {
+                text.setText(now);
+            }
+            clear.setActive(session.spawn().isPresent());
+        });
+        row.inlineContainer.addChildren(text, clear);
+        group.addConfigurators(row);
+        return group;
+    }
+
+    private Component spawnText() {
+        UUID id = session.spawn().orElse(null);
+        if (id == null) {
+            return Component.translatable("es.scene.spawn.none");
+        }
+        var level = Minecraft.getInstance().level;
+        if (level != null) {
+            for (Entity entity : level.entitiesForRendering()) {
+                if (entity instanceof SceneAnchor anchor && anchor.getUUID().equals(id)) {
+                    return anchor.hasCustomName()
+                            ? Component.translatable("es.scene.spawn.at", anchor.getCustomName())
+                            : Component.translatable("es.scene.spawn.at", anchor.getName());
+                }
+            }
+        }
+        return Component.translatable("es.scene.spawn.gone");
     }
 
     /** What an export is called at first: the scene's name, or one for a scene never saved. */

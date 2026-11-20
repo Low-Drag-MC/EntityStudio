@@ -23,10 +23,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -34,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.StructuredTagEditor;
@@ -50,8 +53,10 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -98,6 +103,10 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String YAW = "es.scene_objects.yaw";
     private static final String PITCH = "es.scene_objects.pitch";
     private static final String PERSPECTIVE = "es.scene_objects.perspective";
+    private static final String ANCHOR = "es.scene_objects.anchor";
+    private static final String ANCHOR_AT = "es.scene_objects.anchor_at";
+    private static final String PIGS = "es.scene_objects.pigs";
+    private static final String LAMPS = "es.scene_objects.lamps";
     private static final String SHADE = "Shade";
 
     @Override
@@ -184,45 +193,49 @@ public class SceneObjectsScenario implements UIScenario {
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .waitUntil("back, the same object", ctx -> sameBody(ctx)));
 
-        s.group("Add Entity in Runtime puts down an entity of any type", g -> g.step(
-                        "the Runtime pane forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView))
-                .settleMs(300)
-                .step("press its +", ctx -> press(ctx, "#es_runtime_add_entity"))
-                .waitUntil("asked which type", ctx -> !ctx.query()
-                        .select("#es_add_entity_dialog")
-                        .list()
-                        .isEmpty())
-                .settleMs(300)
-                .screenshot("02_add_entity")
-                .step("add the pig it offers", ctx -> press(ctx, "#es_add_entity_confirm"))
-                .waitUntil("a pig in the edit level", ctx -> {
-                    Pig pig = pig();
-                    if (pig != null) {
-                        ctx.put(PIG, pig.getUUID());
-                    }
-                    return pig != null;
-                })
-                .waitUntil("listed in Runtime, and selected", ctx -> {
-                    Pig pig = pig();
-                    var runtime = EsUiTest.editor(ctx).runtime;
-                    return pig != null
-                            && runtime.showsRowForTests(DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING)
-                                    .entity(pig.getId()))
-                            && runtime.selectedEntity() == pig;
-                })
-                .waitUntil(
-                        "putting it down a step of the History",
-                        ctx -> historyIs(
-                                ctx,
-                                "es.scene.history.place",
-                                Component.translatable(EntityType.PIG.getDescriptionId())
-                                        .getString()))
-                .settleMs(300)
-                .screenshot("03_pig_added")
-                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
-                .waitUntil("it is gone", ctx -> pig() == null)
-                .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
-                .waitUntil("back, the same pig", ctx -> samePig(ctx)));
+        s.group("Add Entity in Runtime puts down an entity of any type", g -> {
+            g.step("the Runtime pane forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView))
+                    .settleMs(300)
+                    .step("press its +", ctx -> press(ctx, "#es_runtime_add_entity"));
+            // in a scene the + offers an anchor too (doc 65 §10.20)
+            EsUiTest.clickMenuLeaf(g, "Add Entity…", "Add Entity");
+            g.waitUntil("asked which type", ctx -> !ctx.query()
+                            .select("#es_add_entity_dialog")
+                            .list()
+                            .isEmpty())
+                    .settleMs(300)
+                    .screenshot("02_add_entity")
+                    .step("add the pig it offers", ctx -> press(ctx, "#es_add_entity_confirm"))
+                    .waitUntil("a pig in the edit level", ctx -> {
+                        Pig pig = pig();
+                        if (pig != null) {
+                            ctx.put(PIG, pig.getUUID());
+                        }
+                        return pig != null;
+                    })
+                    .waitUntil("listed in Runtime, and selected", ctx -> {
+                        Pig pig = pig();
+                        var runtime = EsUiTest.editor(ctx).runtime;
+                        return pig != null
+                                && runtime.showsRowForTests(
+                                        DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING)
+                                                .entity(pig.getId()))
+                                && runtime.selectedEntity() == pig;
+                    })
+                    .waitUntil(
+                            "putting it down a step of the History",
+                            ctx -> historyIs(
+                                    ctx,
+                                    "es.scene.history.place",
+                                    Component.translatable(EntityType.PIG.getDescriptionId())
+                                            .getString()))
+                    .settleMs(300)
+                    .screenshot("03_pig_added")
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("it is gone", ctx -> pig() == null)
+                    .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                    .waitUntil("back, the same pig", ctx -> samePig(ctx));
+        });
 
         s.group("its NBT in the Inspector: changed as a draft, given by Apply, a step that undoes", g -> g.step(
                         "select it in Runtime",
@@ -851,12 +864,82 @@ public class SceneObjectsScenario implements UIScenario {
                 .check("the walk added for the scene there too", ctx -> walksOnLamp(ctx) == 2)
                 .check("and nothing unsaved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty()));
 
+        s.group("an anchor added from Runtime's +: named and marked in the Inspector, the scene's spawn", g -> {
+            g.step("the Runtime pane forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView))
+                    .waitUntil("its + drawn", ctx -> laidOut(ctx, "#es_runtime_add_entity"))
+                    .settleMs(300)
+                    .step("press Runtime's +", ctx -> press(ctx, "#es_runtime_add_entity"));
+            EsUiTest.clickMenuLeaf(g, "Add Anchor", "Add Anchor");
+            g.waitUntil(
+                            "an anchor put down, the Inspector on it",
+                            ctx -> inspected(ctx) != null && inspected(ctx).entity() instanceof SceneAnchor)
+                    .step("remember it", ctx -> {
+                        ctx.put(ANCHOR, inspected(ctx).entity().getUUID());
+                        ctx.put(ANCHOR_AT, inspected(ctx).entity().position());
+                    })
+                    .waitUntil("its scene group drawn", ctx -> laidOut(ctx, "#es_runtime_entity_scene_name_field"))
+                    .step("its name typed, the field left", ctx -> {
+                        TextField field = (TextField) element(ctx, "#es_runtime_entity_scene_name_field");
+                        field.focus();
+                        field.setText("start", false);
+                        field.blur();
+                    })
+                    .waitUntil(
+                            "the server's anchor named so",
+                            ctx -> serverAnchor(ctx) != null
+                                    && serverAnchor(ctx).hasCustomName()
+                                    && "start"
+                                            .equals(serverAnchor(ctx)
+                                                    .getCustomName()
+                                                    .getString()))
+                    .waitUntil("the field says it, read back", ctx -> "start"
+                            .equals(((TextField) element(ctx, "#es_runtime_entity_scene_name_field")).getValue()))
+                    .step(
+                            "Spawned Later on",
+                            ctx -> clickBox(
+                                    ctx, (BooleanConfigurator) element(ctx, "#es_runtime_entity_scene_spawn_later")))
+                    .waitUntil(
+                            "the mark on the server's anchor",
+                            ctx -> serverAnchor(ctx) != null
+                                    && serverAnchor(ctx).getTags().contains(SceneObjects.SPAWN_LATER))
+                    .step(
+                            "and off again",
+                            ctx -> clickBox(
+                                    ctx, (BooleanConfigurator) element(ctx, "#es_runtime_entity_scene_spawn_later")))
+                    .waitUntil(
+                            "the mark gone",
+                            ctx -> serverAnchor(ctx) != null
+                                    && !serverAnchor(ctx).getTags().contains(SceneObjects.SPAWN_LATER))
+                    .step(
+                            "Spawn Anchor on",
+                            ctx -> clickBox(ctx, (BooleanConfigurator) element(ctx, "#es_runtime_entity_scene_spawn")))
+                    .waitUntil(
+                            "the scene's spawn", ctx -> session(ctx).spawn().equals(Optional.of(ctx.<UUID>get(ANCHOR))))
+                    .step("the scene's settings forward", ctx -> ESEditor.bringForward(session(ctx).view))
+                    .waitUntil("its settings naming it", ctx -> ((Label) element(ctx, "#es_scene_view_spawn"))
+                            .getText()
+                            .getString()
+                            .contains("start"))
+                    .waitUntil(
+                            "a step of the History",
+                            ctx -> historySays(ctx, Component.translatable("es.scene.history.spawn")))
+                    .settleMs(200)
+                    .screenshot("09_anchor");
+        });
+
         s.group(
                 "Play runs a copy of the scene, Stop goes back to editing it; Edit Mode and its camera kept",
                 g -> g.check("Play is there for a scene", ctx -> {
                             var play = ctx.query().select("#es_game_play").list();
                             return !play.isEmpty() && play.getFirst().element().isDisplayed();
                         })
+                        .step("the pig selected in Runtime", ctx -> EsUiTest.editor(ctx)
+                                .runtime
+                                .select(DebugHierarchyNode.root(DebugHierarchyNode.Listing.EVERYTHING)
+                                        .entity(pig().getId())))
+                        .waitUntil(
+                                "the Inspector on it",
+                                ctx -> inspected(ctx) != null && inspected(ctx).entity() instanceof Pig)
                         .step("Edit Mode on", ctx -> {
                             if (!EsUiTest.editor(ctx).gameView.isEditing()) {
                                 EsUiTest.editor(ctx).gameView.toggleEditMode();
@@ -878,6 +961,9 @@ public class SceneObjectsScenario implements UIScenario {
                                         && SimulationState.last().stage() == SimulationStage.SCENE
                                         && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
                         .waitUntil("the body and the pig in the copy too", ctx -> sameBody(ctx) && samePig(ctx))
+                        .check(
+                                "the player put at the spawn anchor",
+                                ctx -> Minecraft.getInstance().player.position().distanceTo(ctx.get(ANCHOR_AT)) < 0.01)
                         .waitUntil(
                                 "the lamp's speed as set for the scene in the copy",
                                 ctx -> walk(ctx) != null && walk(ctx).speed() == 2f)
@@ -887,6 +973,16 @@ public class SceneObjectsScenario implements UIScenario {
                                 .tickRateManager()
                                 .isFrozen())
                         .waitUntil("the editor back", ctx -> ESEditor.current() != null)
+                        .waitUntil(
+                                "the Inspector still on the pig",
+                                ctx -> inspected(ctx) != null
+                                        && inspected(ctx).entity().getUUID().equals(ctx.get(PIG))
+                                        && inspected(ctx).isCurrent())
+                        // a hidden pane's rows are not made: its selection comes back as it is shown
+                        .step(
+                                "the Runtime pane forward",
+                                ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView))
+                        .waitUntil("the pig still selected in it", ctx -> pigSelected(ctx))
                         .waitUntil(
                                 "Edit Mode still on, looked through from where it was, the same way",
                                 ctx -> keptAsNoted(ctx))
@@ -902,6 +998,10 @@ public class SceneObjectsScenario implements UIScenario {
                                 .isFrozen())
                         // come back with the camera off the player: what stands there is sent all the same
                         .waitUntil("the body there as it was", ctx -> sameBody(ctx) && samePig(ctx))
+                        .step(
+                                "the Runtime pane forward again",
+                                ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView))
+                        .waitUntil("the pig selected again", ctx -> pigSelected(ctx))
                         .waitUntil("Edit Mode still on, the camera where it was", ctx -> keptAsNoted(ctx))
                         .step(
                                 "Edit Mode off",
@@ -910,9 +1010,90 @@ public class SceneObjectsScenario implements UIScenario {
                                 "the player looked through again, as before Play",
                                 ctx -> !FreeCamera.active()
                                         && Minecraft.getInstance().getCameraEntity() == Minecraft.getInstance().player
-                                        && Minecraft.getInstance().options.getCameraType() == ctx.get(PERSPECTIVE))
-                        .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
-                        .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+                                        && Minecraft.getInstance().options.getCameraType() == ctx.get(PERSPECTIVE)));
+
+        s.group("the scene saved before imported into it: a copy of all of it, one step", g -> g.step(
+                        "the scene's settings forward", ctx -> ESEditor.bringForward(session(ctx).view))
+                .waitUntil("its Import Scene drawn", ctx -> laidOut(ctx, "#es_scene_view_import_scene"))
+                .settleMs(200)
+                .step("Import Scene…", ctx -> press(ctx, "#es_scene_view_import_scene"))
+                .waitUntil("its list drawn", ctx -> laidOut(ctx, "#es_scene_import_scene_id"))
+                .step("the scene saved before picked", ctx -> {
+                    @SuppressWarnings("unchecked")
+                    var picker =
+                            (SearchComponentConfigurator<ResourceLocation>) element(ctx, "#es_scene_import_scene_id");
+                    picker.searchComponent.setValue(SCENE, true);
+                })
+                .step("Import", ctx -> press(ctx, "#es_scene_import_scene_confirm"))
+                .waitUntil(
+                        "on its way in, a scene's, named after it",
+                        ctx -> session(ctx).paste() != null
+                                && session(ctx).paste().clip().isScene()
+                                && session(ctx).paste().clip().name().equals(SCENE.getPath()))
+                .step("count the pigs and the lamps", ctx -> {
+                    ctx.put(PIGS, count(Pig.class::isInstance));
+                    ctx.put(LAMPS, count(entity -> wears(ctx, entity)));
+                })
+                .waitUntil("its Paste drawn", ctx -> laidOut(ctx, "#es_scene_view_paste_confirm"))
+                .step("Paste", ctx -> press(ctx, "#es_scene_view_paste_confirm"))
+                .waitUntil(
+                        "in: a pig and a lamp more, new objects",
+                        ctx -> count(Pig.class::isInstance) == ctx.<Integer>get(PIGS) + 1
+                                && count(entity -> wears(ctx, entity)) == ctx.<Integer>get(LAMPS) + 1)
+                .waitUntil(
+                        "a step called after the scene",
+                        ctx -> historySays(
+                                ctx, Component.translatable("es.scene.history.import_scene", SCENE.getPath())))
+                .settleMs(200)
+                .screenshot("10_imported")
+                .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+    }
+
+    private static SceneSession session(TestContext ctx) {
+        SceneSession session = EsUiTest.editor(ctx).sceneSession();
+        ctx.require("a scene is open", session != null);
+        return session;
+    }
+
+    /** The anchor remembered, as the server has it; null when it has none. */
+    @Nullable
+    private static Entity serverAnchor(TestContext ctx) {
+        UUID id = ctx.get(ANCHOR);
+        for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+            if (entity.getUUID().equals(id)) {
+                var found = ServerSide.findEntity(entity.getId());
+                return found != null && found.isPresent() ? found.get() : null;
+            }
+        }
+        return null;
+    }
+
+    /** The pig remembered selected in Runtime, the Inspector on it. */
+    private static boolean pigSelected(TestContext ctx) {
+        UUID id = ctx.get(PIG);
+        DebugHierarchyNode selected = EsUiTest.editor(ctx).runtime.selectedRow();
+        Entity row = selected == null ? null : selected.resolveEntity();
+        return inspected(ctx) != null
+                && inspected(ctx).entity().getUUID().equals(id)
+                && row != null
+                && row.getUUID().equals(id);
+    }
+
+    private static int count(Predicate<Entity> which) {
+        int found = 0;
+        for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+            if (which.test(entity)) {
+                found++;
+            }
+        }
+        return found;
+    }
+
+    private static boolean wears(TestContext ctx, Entity entity) {
+        ResourceLocation prefab = ctx.get(PREFAB);
+        return IESEntity.of(entity).esMounts().stream()
+                .anyMatch(mount -> mount.prefab().equals(prefab));
     }
 
     private static ResourceKey<Level> level() {

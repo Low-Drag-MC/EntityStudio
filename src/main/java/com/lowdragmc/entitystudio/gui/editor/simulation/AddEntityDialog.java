@@ -98,11 +98,15 @@ public final class AddEntityDialog {
         dialog.show(ui);
     }
 
-    /** What the list offers: what the server takes, less the bodies prefabs are worn by — those come from a prefab. */
+    /**
+     * What the list offers: what the server takes, less the bodies prefabs are worn by — those come from a prefab — and
+     * a scene's anchor, added from the + menu of its own.
+     */
     private static boolean offered(EntityType<?> type) {
         return Simulations.canSpawn(type)
                 && type != ESEntities.STUDIO_ENTITY.get()
-                && type != ESEntities.STUDIO_LIVING.get();
+                && type != ESEntities.STUDIO_LIVING.get()
+                && type != ESEntities.SCENE_ANCHOR.get();
     }
 
     private static IGuiTexture icon(EntityType<?> type) {

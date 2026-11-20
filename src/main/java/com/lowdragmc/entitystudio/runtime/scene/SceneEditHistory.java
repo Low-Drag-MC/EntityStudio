@@ -90,6 +90,8 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     private int nextId = 1;
     /** Putting a step back: not a change of its own. */
     private boolean applying;
+    /** A paste going in over several ticks: what changes meanwhile is one step, made once it is in. */
+    private boolean held;
     /** What this tick's step is called, when what made it said. */
     @Nullable
     private Label label;
@@ -103,6 +105,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     }
 
     void stop() {
+        held = false;
         level.listenToBlockChanges(null);
         pending.clear();
         pendingObjects.clear();
@@ -175,8 +178,16 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         label = new Label(key, arg);
     }
 
+    /** While held, no step is made: what changes is kept for the one made once it is let go. */
+    void hold(boolean held) {
+        this.held = held;
+    }
+
     /** What changed since the last call, as a step for {@code owner}'s editor; nothing for no net change. */
     void flush(@Nullable ServerPlayer owner) {
+        if (held) {
+            return;
+        }
         Label called = label;
         label = null;
         if (pending.isEmpty() && pendingObjects.isEmpty()) {

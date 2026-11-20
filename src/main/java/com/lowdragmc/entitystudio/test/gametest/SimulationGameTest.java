@@ -1821,7 +1821,7 @@ public final class SimulationGameTest {
     public static void aSandboxHasItsOwnClockAndFlatGround(GameTestHelper helper) {
         ServerPlayer owner = player(helper);
         MinecraftServer server = helper.getLevel().getServer();
-        SandboxLevel sandbox = Sandboxes.create(server, SimulationStage.FLAT, owner);
+        SandboxLevel sandbox = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
         try {
             long overworldTime = server.overworld().getDayTime();
             assertEq(helper, "noon", 6000L, sandbox.getDayTime());

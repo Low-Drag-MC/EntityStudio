@@ -2,31 +2,45 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugNames;
+import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
+import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.entitystudio.runtime.simulation.EntityData;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.StructuredTagEditor;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The Inspector on a body of the running world (doc 63 §11.19): where it is, its yaw and its pitch, read off the side the
@@ -59,6 +73,13 @@ public final class RuntimeEntityInspector implements IConfigurable {
 
     private boolean reading;
     private int sinceRead;
+
+    /** The scene group's tags and name as sent, shown till they are read back. */
+    @Nullable
+    private List<String> tagsSent;
+
+    @Nullable
+    private String nameSent;
 
     public RuntimeEntityInspector(DebugHierarchyNode row, RuntimeCopy copy, Entity entity) {
         this.row = row;
@@ -125,8 +146,170 @@ public final class RuntimeEntityInspector implements IConfigurable {
                         .setRange(-90, 90));
         // a player's is not changed, as /data does not change it
         if (!(entity instanceof Player) && ClientSimulation.editsWorld()) {
+            SceneSession scene = ClientSceneEditing.editing();
+            if (scene != null && !SimulationState.active()) {
+                father.addConfigurators(sceneRows(scene));
+            }
             father.addConfigurators(dataRows());
         }
+    }
+
+    /**
+     * What it is to the scene it is an object of (doc 65 §5.3, §10.20): its name and tags — what plays the scene finds
+     * it by — whether only the editor has it or a world gets it only once something brings it in, and for an anchor
+     * whether the scene's simulation starts the player there. Read off the server's data as the NBT below is; each change
+     * a step of the scene's History.
+     */
+    private ConfiguratorGroup sceneRows(SceneSession scene) {
+        var group = new ConfiguratorGroup("es.scene.object", false);
+        group.setTips("es.scene.object.tips");
+        group.setId("es_runtime_entity_scene");
+        group.addConfigurators(
+                textRow("es.scene.object.name", "es.scene.object.name.tips", "name", this::shownName, this::rename),
+                textRow(
+                        "es.scene.object.tags",
+                        "es.scene.object.tags.tips",
+                        "tags",
+                        () -> String.join(", ", ownTags()),
+                        this::retag),
+                mark(
+                        SceneObjects.EDITOR_ONLY,
+                        "es.scene.object.editor_only",
+                        "es.scene.object.editor_only.tips",
+                        "editor_only"),
+                mark(
+                        SceneObjects.SPAWN_LATER,
+                        "es.scene.object.spawn_later",
+                        "es.scene.object.spawn_later.tips",
+                        "spawn_later"));
+        if (entity instanceof SceneAnchor) {
+            UUID id = entity.getUUID();
+            var spawn = new BooleanConfigurator(
+                    "es.scene.object.spawn",
+                    () -> scene.spawn().filter(id::equals).isPresent(),
+                    value -> scene.setSpawn(value ? Optional.of(id) : Optional.empty()),
+                    false,
+                    true);
+            spawn.setTips("es.scene.object.spawn.tips");
+            spawn.setId("es_runtime_entity_scene_spawn");
+            group.addConfigurators(spawn);
+        }
+        return group;
+    }
+
+    /** A line of text given to the body once it is left or Enter is pressed — not at every key, each a step. */
+    private Configurator textRow(
+            String label, String tips, String name, Supplier<String> read, Consumer<String> write) {
+        var row = new Configurator(label);
+        row.setTips(tips);
+        row.setId("es_runtime_entity_scene_" + name);
+        var field = new TextField();
+        field.setId("es_runtime_entity_scene_" + name + "_field");
+        field.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
+        field.addEventListener(UIEvents.TICK, e -> {
+            if (!field.isFocused() && !field.getValue().equals(read.get())) {
+                field.setText(read.get(), false);
+            }
+        });
+        field.addEventListener(UIEvents.FOCUS_OUT, e -> {
+            if (!field.getValue().equals(read.get())) {
+                write.accept(field.getValue());
+            }
+        });
+        field.addEventListener(UIEvents.KEY_DOWN, e -> {
+            if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                field.blur();
+            }
+        });
+        row.inlineContainer.addChild(field);
+        return row;
+    }
+
+    private BooleanConfigurator mark(String mark, String label, String tips, String name) {
+        var row = new BooleanConfigurator(
+                label,
+                () -> shownTags().contains(mark),
+                value -> {
+                    List<String> tags = new ArrayList<>(shownTags());
+                    tags.remove(mark);
+                    if (value) {
+                        tags.add(mark);
+                    }
+                    sendTags(tags);
+                },
+                false,
+                true);
+        row.setTips(tips);
+        row.setId("es_runtime_entity_scene_" + name);
+        return row;
+    }
+
+    /** Its tags as last read, or as last sent while what was sent is not read back yet. */
+    private List<String> shownTags() {
+        if (tagsSent != null) {
+            return tagsSent;
+        }
+        List<String> tags = new ArrayList<>();
+        ListTag list = data.getList("Tags", Tag.TAG_STRING);
+        for (int i = 0; i < list.size(); i++) {
+            tags.add(list.getString(i));
+        }
+        return tags;
+    }
+
+    /** Its tags but the scene's own marks, which have their switches. */
+    private List<String> ownTags() {
+        return shownTags().stream()
+                .filter(tag -> !tag.equals(SceneObjects.EDITOR_ONLY) && !tag.equals(SceneObjects.SPAWN_LATER))
+                .toList();
+    }
+
+    private void retag(String typed) {
+        List<String> tags = new ArrayList<>();
+        for (String tag : typed.split(",")) {
+            String trimmed = tag.trim();
+            if (!trimmed.isEmpty() && !tags.contains(trimmed)) {
+                tags.add(trimmed);
+            }
+        }
+        shownTags().stream()
+                .filter(tag -> tag.equals(SceneObjects.EDITOR_ONLY) || tag.equals(SceneObjects.SPAWN_LATER))
+                .forEach(tags::add);
+        sendTags(tags);
+    }
+
+    private void sendTags(List<String> tags) {
+        tagsSent = List.copyOf(tags);
+        give(null, tagsSent);
+    }
+
+    /** Its own name, as last read or sent; blank for none. */
+    private String shownName() {
+        if (nameSent != null) {
+            return nameSent;
+        }
+        String json = data.getString("CustomName");
+        var level = Minecraft.getInstance().level;
+        Component name =
+                json.isEmpty() || level == null ? null : Component.Serializer.fromJson(json, level.registryAccess());
+        return name == null ? "" : name.getString();
+    }
+
+    private void rename(String typed) {
+        nameSent = typed.strip();
+        give(nameSent, null);
+    }
+
+    /**
+     * The scene group's name or tags given to the body as a name tag and {@code /tag} give them — data read in would
+     * leave a name or tag it does not mention — and read back once they are.
+     */
+    private void give(@Nullable String name, @Nullable List<String> tags) {
+        appliesSent++;
+        ServerSide.nameAndTags(entity.getId(), name, tags, refused -> {
+            refused.ifPresent(this::tell);
+            readData();
+        });
     }
 
     /**
@@ -211,6 +394,8 @@ public final class RuntimeEntityInspector implements IConfigurable {
                 read.ifPresent(now -> {
                     data = now;
                     dataEditor.setValue(now, false);
+                    tagsSent = null;
+                    nameSent = null;
                 });
             }
         });

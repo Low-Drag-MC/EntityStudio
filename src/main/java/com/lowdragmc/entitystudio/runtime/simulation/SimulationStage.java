@@ -28,7 +28,7 @@ public enum SimulationStage implements StringRepresentable {
     /** Superflat grass on plains without structures or decoration, at noon. */
     FLAT {
         @Override
-        SandboxSetup setUp(ServerPlayer player) {
+        SandboxSetup setUp(ServerPlayer player, SimulationMode mode) {
             MinecraftServer server = player.server;
             var plains =
                     server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
@@ -60,7 +60,7 @@ public enum SimulationStage implements StringRepresentable {
      */
     WORLD {
         @Override
-        SandboxSetup setUp(ServerPlayer player) {
+        SandboxSetup setUp(ServerPlayer player, SimulationMode mode) {
             ServerLevel source = player.serverLevel();
             if (source instanceof SandboxLevel) {
                 throw new IllegalStateException("a copy of the world is made from outside the sandboxes");
@@ -80,25 +80,27 @@ public enum SimulationStage implements StringRepresentable {
 
     /**
      * The scene being edited, copied as it is needed (doc 65 §8.1): its edit level is the source, as the world is for
-     * {@link #WORLD} — what is simulated changes the copy, and stopping goes back into the edit level as it was. Entered
-     * where the player stands in it, as Unreal's Play From Here.
+     * {@link #WORLD} — what is simulated changes the copy, and stopping goes back into the edit level as it was. Played,
+     * entered at the scene's spawn anchor when it has one (doc 65 §10.20); else, and watched, where the player stands in
+     * it, as Unreal's Play From Here.
      */
     SCENE {
         @Override
-        SandboxSetup setUp(ServerPlayer player) {
+        SandboxSetup setUp(ServerPlayer player, SimulationMode mode) {
             SandboxLevel source = SceneEditing.editLevel(player);
             if (source == null) {
                 throw new IllegalStateException("a scene is simulated from its edit level");
             }
+            SceneEditing.Spot spawn = mode == SimulationMode.PLAY ? SceneEditing.spawnOf(player) : null;
             return new SandboxSetup(
                     SandboxPurpose.SIMULATION,
                     source.dimensionTypeRegistration(),
                     source.getChunkSource().getGenerator(),
                     source,
                     true,
-                    player.position(),
-                    player.getYRot(),
-                    player.getXRot(),
+                    spawn != null ? spawn.pos() : player.position(),
+                    spawn != null ? spawn.yaw() : player.getYRot(),
+                    spawn != null ? spawn.pitch() : player.getXRot(),
                     source.getDayTime());
         }
     };
@@ -116,5 +118,5 @@ public enum SimulationStage implements StringRepresentable {
         return "es.simulation.stage." + getSerializedName();
     }
 
-    abstract SandboxSetup setUp(ServerPlayer player);
+    abstract SandboxSetup setUp(ServerPlayer player, SimulationMode mode);
 }

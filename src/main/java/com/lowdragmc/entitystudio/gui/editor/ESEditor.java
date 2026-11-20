@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugPanels;
+import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
 import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.client.simulation.GameViewInput;
@@ -24,6 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -33,6 +35,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
@@ -61,6 +64,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -78,6 +82,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -223,6 +228,17 @@ public class ESEditor extends Editor {
     private int bodyGoneTicks;
 
     private static final int BODY_AGAIN_TICKS = 10;
+    /**
+     * Ticks the body shown may take to come again once the level changed under it while a scene is edited: a simulation
+     * of the scene begun or ended, whose copy, or edit level, has the same bodies by UUID — kept selected, as a simulation
+     * keeps the editor's selection (doc 65 §10.20). The new level's chunks bring them in their time.
+     */
+    private static final int TRIP_AGAIN_TICKS = 200;
+    /** The level the body shown was last followed in. */
+    @Nullable
+    private Level followedLevel;
+    /** Ticks left of {@link #TRIP_AGAIN_TICKS} since the level changed. */
+    private int tripTicks;
     /** Ticks till the server's object shown, or missing, is looked for again — a reload rebuilds its tree there. */
     private int serverCheck;
 
@@ -374,10 +390,15 @@ public class ESEditor extends Editor {
         if (objectRow == null) {
             // a rebuilt tree takes its rows and the selection away for a tick: keep showing it; and a body taken out,
             // whose row went, may be made again under its UUID — a scene's undo — which followBody waits a moment for,
-            // or has been already, its new row still being unfolded to: the selection lost is then the old row's
+            // or has been already, its new row still being unfolded to: the selection lost is then the old row's. So
+            // too a body whose level this client left — a scene's simulation begun or ended, the same bodies in the
+            // next
+            Level now = Minecraft.getInstance().level;
             DebugHierarchyNode was = runningRow(shown);
             boolean bodyGone = shown instanceof RuntimeEntityInspector body
-                            && (body.entity().isRemoved() || runtime.reveals(body.row()))
+                            && (body.entity().isRemoved()
+                                    || body.entity().level() != now
+                                    || runtime.reveals(body.row()))
                     || shown instanceof RuntimeObjectInspector part && (part.bodyGone() || revealsRowOf(part));
             if (was != null && !was.awaitsItsTree() && !bodyGone) {
                 inspectorView.clear();
@@ -522,6 +543,13 @@ public class ESEditor extends Editor {
 
     /** Rebuilt when its tree is (a reload) or its components change, dropped when it is gone. */
     private void followRunning() {
+        Level level = Minecraft.getInstance().level;
+        if (level != followedLevel) {
+            followedLevel = level;
+            tripTicks = SceneEditState.editing() ? TRIP_AGAIN_TICKS : 0;
+        } else if (tripTicks > 0) {
+            tripTicks--;
+        }
         var shown = inspectorView.inspector.getInspectedConfigurable();
         if (shown instanceof ServerObjectMissing missing) {
             takeBackRow(missing.row(), missing.revealed());
@@ -562,7 +590,7 @@ public class ESEditor extends Editor {
                     : ESEntityRuntime.instance(again, running.row().mountId());
             now = tree == null ? null : tree.root().findByUuid(running.object().uuid());
             if (now == null) {
-                if (++bodyGoneTicks > BODY_AGAIN_TICKS) {
+                if (++bodyGoneTicks > Math.max(BODY_AGAIN_TICKS, tripTicks)) {
                     bodyGoneTicks = 0;
                     inspectorView.clear();
                 }
@@ -660,7 +688,7 @@ public class ESEditor extends Editor {
                     .entity(again.getId());
             inspectorView.inspect(new RuntimeEntityInspector(row, RuntimeCopy.CLIENT, again));
             runtime.reselect(row);
-        } else if (++bodyGoneTicks > BODY_AGAIN_TICKS) {
+        } else if (++bodyGoneTicks > Math.max(BODY_AGAIN_TICKS, tripTicks)) {
             bodyGoneTicks = 0;
             inspectorView.clear();
         }
@@ -714,6 +742,11 @@ public class ESEditor extends Editor {
         gameView.letGo();
         runtimeSettingsView.letGo();
         if (!inspectorOnRunning) {
+            return;
+        }
+        // a scene's objects are what Runtime lists in its edit level too: what it shows is followed back into it by its
+        // UUID, as a simulation keeps the editor's selection (doc 65 §10.20)
+        if (sceneSession() != null && SceneEditState.editing()) {
             return;
         }
         inspectorOnRunning = false;
@@ -848,7 +881,22 @@ public class ESEditor extends Editor {
         search.style(style -> style.tooltips(Component.translatable("es.runtime.search.tips")))
                 .moveInlineAsDefault();
         var add = new Button();
-        add.noText().addPreIcon(Icons.ADD).setOnClick(e -> AddEntityDialog.show(runtimeView));
+        add.noText().addPreIcon(Icons.ADD).setOnClick(e -> {
+            if (ClientSceneEditing.editing() == null) {
+                AddEntityDialog.show(runtimeView);
+                return;
+            }
+            // a scene's objects are anchors too (doc 65 §10.20)
+            var menu = TreeBuilder.Menu.start()
+                    .leaf(Icons.ADD_FILE, "es.runtime.add_entity.menu", () -> AddEntityDialog.show(runtimeView))
+                    .leaf(Icons.ADD_FILE, "es.runtime.add_anchor", () -> {
+                        Vec3 at = GameSelection.dropAt(0.5, 0.5);
+                        if (at != null) {
+                            ClientSimulation.requestSpawn(ESEntities.SCENE_ANCHOR.get(), at);
+                        }
+                    });
+            openMenu(runtime.hierarchyContent(), e.x, e.y, menu);
+        });
         add.addClass("__white_icon__");
         add.setId("es_runtime_add_entity");
         add.layout(l -> l.width(14).height(14).paddingAll(1).flexShrink(0));
@@ -864,6 +912,18 @@ public class ESEditor extends Editor {
         runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
         runtimeView.addChildren(copy, searchRow, runtime.hierarchyContent());
         // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
+        // a paste going into the scene is not on the History until it is all in: Undo and Redo wait for it, or they
+        // would
+        // take back the step under it with it on top (doc 65 §10.20). Added after the History's own listener on this
+        // editor, so heard before it — LDLib2 runs an element's later listeners first — and it then hears nothing
+        addEventListener(UIEvents.EXECUTE_COMMAND, e -> {
+            SceneSession scene = sceneSession();
+            if (scene != null
+                    && scene.pasting()
+                    && (CommandEvents.UNDO.equals(e.command) || CommandEvents.REDO.equals(e.command))) {
+                e.stopImmediatePropagation();
+            }
+        });
         addEventListener(UIEvents.TICK, e -> {
             if (runtime.hasTabs() || runtimeView.isDisplayed()) {
                 runtime.update();

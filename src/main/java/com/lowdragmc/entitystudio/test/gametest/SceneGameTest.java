@@ -76,12 +76,14 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -102,9 +104,9 @@ public final class SceneGameTest {
     /** Edit levels are the server's: kept apart from the other tests' mock players and levels. */
     private static final String BATCH = "es_scene";
     /** A level closes once its chunk system is idle, by the clock, while a GameTest server does not sleep. */
-    private static final int CLOSE_TICKS = 20_000;
+    static final int CLOSE_TICKS = 20_000;
 
-    private static ServerPlayer player(GameTestHelper helper) {
+    static ServerPlayer player(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         Set<ResourceLocation> channels =
                 ChannelAttributes.getOrCreateCommonChannels(player.connection.getConnection(), ConnectionProtocol.PLAY);
@@ -114,23 +116,23 @@ public final class SceneGameTest {
         return player;
     }
 
-    private static void leave(GameTestHelper helper, ServerPlayer player) {
+    static void leave(GameTestHelper helper, ServerPlayer player) {
         helper.getLevel().getServer().getPlayerList().remove(player);
     }
 
     /** A scene never saved, made of {@code terrain}; its unsaved changes kept under {@link #keptFor} the player. */
     @Nullable
-    private static SandboxLevel open(ServerPlayer player, SceneSettings settings, SceneTerrain terrain) {
+    static SandboxLevel open(ServerPlayer player, SceneSettings settings, SceneTerrain terrain) {
         return open(player, settings, new SceneEditing.Contents(terrain, SceneObjects.read(new ListTag())));
     }
 
     @Nullable
-    private static SandboxLevel open(ServerPlayer player, SceneSettings settings, SceneEditing.Contents contents) {
+    static SandboxLevel open(ServerPlayer player, SceneSettings settings, SceneEditing.Contents contents) {
         return SceneEditing.open(player, Optional.empty(), settings, contents, keptFor(player), false);
     }
 
     /** Each test's own: a test that leaves with blocks unsaved deletes what was kept. */
-    private static String keptFor(ServerPlayer player) {
+    static String keptFor(ServerPlayer player) {
         return "gametest+" + player.getUUID();
     }
 
@@ -138,7 +140,7 @@ public final class SceneGameTest {
         return DimensionType.getStorageFolder(key, server.getWorldPath(LevelResource.ROOT));
     }
 
-    private static void assertGone(GameTestHelper helper, ResourceKey<Level> key) {
+    static void assertGone(GameTestHelper helper, ResourceKey<Level> key) {
         MinecraftServer server = helper.getLevel().getServer();
         assertTrue(helper, "the edit level is unloaded", server.getLevel(key) == null);
         assertTrue(helper, "and its folder deleted", !Files.exists(folder(server, key)));
@@ -563,7 +565,7 @@ public final class SceneGameTest {
         helper.succeedWhen(() -> assertGone(helper, key));
     }
 
-    private static final BoundingBox SMALL =
+    static final BoundingBox SMALL =
             new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
 
     /** NaN when it is not there: an assertion fails, nothing throws. */
@@ -1579,10 +1581,49 @@ public final class SceneGameTest {
     }
 
     private static SceneClip twoByTwoClip(GameTestHelper helper) {
-        return new SceneClip(
+        return SceneClip.of(
                 "two_by_two",
                 helper.getLevel().getServer().getStructureManager().readStructure(twoByTwo()),
-                false);
+                null);
+    }
+
+    /**
+     * {@code clip} pasted into the player's edit level and all in now, its step made — as a save, an undo or a simulation
+     * has it before going on. @return null when it went in, else why not
+     */
+    @Nullable
+    static Component pasteNow(
+            ServerPlayer player,
+            SceneClip clip,
+            BlockPos at,
+            Rotation rotation,
+            Mirror mirror,
+            boolean entities,
+            boolean air) {
+        CompletableFuture<Component> pasting = SceneEditing.paste(player, clip, at, rotation, mirror, entities, air);
+        SceneEditing.settle(player);
+        return pasting.getNow(Component.literal("not all in"));
+    }
+
+    /** Whether the clip has {@code block} at the cell {@code at}, from its smallest corner. */
+    private static boolean clipHas(SceneClip clip, BlockPos at, Block block) {
+        BlockState state = clip.cells().at(at.getX(), at.getY(), at.getZ());
+        return state != null && state.is(block);
+    }
+
+    /** The clip's cells that are its, air included. */
+    private static int clipCells(SceneClip clip) {
+        int[] count = {0};
+        for (int x = 0; x < clip.size().getX(); x++) {
+            for (int y = 0; y < clip.size().getY(); y++) {
+                for (int z = 0; z < clip.size().getZ(); z++) {
+                    if (clip.cells().at(x, y, z) != null) {
+                        count[0]++;
+                    }
+                }
+            }
+        }
+        return count[0];
     }
 
     @Nullable
@@ -1632,7 +1673,7 @@ public final class SceneGameTest {
                     assertTrue(
                             helper,
                             "pasted",
-                            SceneEditing.paste(
+                            pasteNow(
                                             player,
                                             clip,
                                             new BlockPos(2, y, 2),
@@ -1687,7 +1728,7 @@ public final class SceneGameTest {
                     assertTrue(
                             helper,
                             "without its air",
-                            SceneEditing.paste(
+                            pasteNow(
                                             player,
                                             clip,
                                             new BlockPos(-6, y, -6),
@@ -1756,11 +1797,7 @@ public final class SceneGameTest {
                                     16,
                                     clip.size().getX());
                             assertTrue(
-                                    helper,
-                                    name + ": the stone where it was",
-                                    clip.blocks().stream()
-                                            .anyMatch(block -> block.pos().equals(inBounds)
-                                                    && block.state().is(Blocks.STONE)));
+                                    helper, name + ": the stone where it was", clipHas(clip, inBounds, Blocks.STONE));
                             assertEq(helper, name + ": the pig with it", 1, clip.entityCount());
                         }
                         Path text = Files.writeString(dir.resolve("notes.txt"), "not a structure");
@@ -1836,14 +1873,7 @@ public final class SceneGameTest {
                     assertTrue(
                             helper,
                             "pasted",
-                            SceneEditing.paste(
-                                            player,
-                                            clip,
-                                            new BlockPos(2, y, 2),
-                                            Rotation.NONE,
-                                            Mirror.NONE,
-                                            false,
-                                            true)
+                            pasteNow(player, clip, new BlockPos(2, y, 2), Rotation.NONE, Mirror.NONE, false, true)
                                     == null);
                     assertTrue(
                             helper,
@@ -1864,14 +1894,7 @@ public final class SceneGameTest {
                     assertTrue(
                             helper,
                             "without its air",
-                            SceneEditing.paste(
-                                            player,
-                                            clip,
-                                            new BlockPos(2, y, 2),
-                                            Rotation.NONE,
-                                            Mirror.NONE,
-                                            false,
-                                            false)
+                            pasteNow(player, clip, new BlockPos(2, y, 2), Rotation.NONE, Mirror.NONE, false, false)
                                     == null);
                     assertTrue(helper, "the chest where it has air left alone", holds(level, underAir, emeralds));
                 })
@@ -1967,13 +1990,8 @@ public final class SceneGameTest {
                     helper.getLevel(),
                     new BoundingBox(gold.getX(), gold.getY(), gold.getZ(), gold.getX() + 1, gold.getY(), gold.getZ()),
                     true);
-            assertEq(helper, "two blocks", 2, clip.blocks().size());
-            assertTrue(
-                    helper,
-                    "the gold first",
-                    clip.blocks().stream()
-                            .anyMatch(block -> block.pos().equals(BlockPos.ZERO)
-                                    && block.state().is(Blocks.GOLD_BLOCK)));
+            assertEq(helper, "two blocks", 2, clipCells(clip));
+            assertTrue(helper, "the gold first", clipHas(clip, BlockPos.ZERO, Blocks.GOLD_BLOCK));
             assertEq(helper, "the armor stand with them", 1, clip.entityCount());
             boolean turnedDown;
             try {

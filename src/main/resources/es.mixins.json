@@ -31,7 +31,6 @@
     "ServerInteractReachMixin",
     "ServerLevelEntitiesAccessor",
     "ServerLevelPartsAccessor",
-    "StructurePaletteInvoker",
     "StructureTemplateAccessor",
     "TamableAnimalMixin",
     "ThrowableProjectileMixin",

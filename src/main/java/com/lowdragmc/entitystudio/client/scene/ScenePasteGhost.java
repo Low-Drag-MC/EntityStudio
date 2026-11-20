@@ -33,7 +33,6 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
@@ -50,6 +49,9 @@ public final class ScenePasteGhost implements AutoCloseable {
 
     /** More blocks to draw than this, and only the box is: building them all would hold the editor up. */
     public static final int MAX_BLOCKS = 150_000;
+
+    /** More cells to look through than this, and only the box is: a large scene is mostly air, looked at a cell a time. */
+    private static final long MAX_CELLS = 4_000_000;
 
     private static final float ALPHA = 0.55f;
 
@@ -70,21 +72,21 @@ public final class ScenePasteGhost implements AutoCloseable {
         if (level == null) {
             return new ScenePasteGhost(null);
         }
-        StructurePlaceSettings settings =
-                new StructurePlaceSettings().setRotation(rotation).setMirror(mirror);
-        BoundingBox atZero = clip.template().getBoundingBox(settings, BlockPos.ZERO);
+        if (clip.volume() > MAX_CELLS) {
+            return new ScenePasteGhost(null);
+        }
+        BoundingBox atZero = clip.atZero(rotation, mirror);
         Long2ObjectMap<BlockState> states = new Long2ObjectOpenHashMap<>();
-        for (StructureTemplate.StructureBlockInfo info : clip.blocks()) {
-            BlockState state = info.state().mirror(mirror).rotate(rotation);
-            if (state.isAir() || state.is(Blocks.STRUCTURE_VOID)) {
-                continue;
-            }
-            BlockPos at = StructureTemplate.transform(info.pos(), mirror, rotation, BlockPos.ZERO)
+        boolean[] tooMany = {false};
+        clip.forEachBlock((x, y, z, state) -> {
+            BlockPos at = StructureTemplate.transform(new BlockPos(x, y, z), mirror, rotation, BlockPos.ZERO)
                     .offset(-atZero.minX(), -atZero.minY(), -atZero.minZ());
-            states.put(at.asLong(), state);
-            if (states.size() > MAX_BLOCKS) {
-                return new ScenePasteGhost(null);
-            }
+            states.put(at.asLong(), state.mirror(mirror).rotate(rotation));
+            tooMany[0] = states.size() > MAX_BLOCKS;
+            return !tooMany[0];
+        });
+        if (tooMany[0]) {
+            return new ScenePasteGhost(null);
         }
         Biome plains = level.registryAccess().registryOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
         Getter getter = new Getter(states, plains, level);

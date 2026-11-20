@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -36,6 +37,15 @@ public final class ESEntities {
                     .clientTrackingRange(12)
                     .updateInterval(2)
                     .build("studio_living"));
+
+    /** A point of a scene ({@link SceneAnchor}): an entity only while the scene is edited. */
+    public static final DeferredHolder<EntityType<?>, EntityType<SceneAnchor>> SCENE_ANCHOR = ENTITY_TYPES.register(
+            "scene_anchor", () -> EntityType.Builder.<SceneAnchor>of(SceneAnchor::new, MobCategory.MISC)
+                    .sized(0.5f, 0.5f)
+                    .fireImmune()
+                    .clientTrackingRange(10)
+                    .updateInterval(10)
+                    .build("scene_anchor"));
 
     private ESEntities() {}
 

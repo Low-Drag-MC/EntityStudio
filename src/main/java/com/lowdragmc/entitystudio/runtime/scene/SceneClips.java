@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
-import com.lowdragmc.entitystudio.mixin.StructurePaletteInvoker;
-import com.lowdragmc.entitystudio.mixin.StructureTemplateAccessor;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.mojang.datafixers.DSL;
 import com.mojang.datafixers.DataFixer;
@@ -39,7 +37,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -126,16 +123,28 @@ public final class SceneClips {
         }
         if (lower.endsWith(SCHEM)) {
             checkVolume(SchematicFormats.spongeSize(tag).volume());
-            return new SceneClip(stem(name, SCHEM), template(server, SchematicFormats.fromSponge(tag)), false);
+            return clip(server, stem(name, SCHEM), SchematicFormats.fromSponge(tag));
         }
         if (lower.endsWith(LITEMATIC)) {
             checkVolume(SchematicFormats.litematicaSize(tag).volume());
-            return new SceneClip(stem(name, LITEMATIC), template(server, SchematicFormats.fromLitematica(tag)), false);
+            return clip(server, stem(name, LITEMATIC), SchematicFormats.fromLitematica(tag));
         }
         ListTag size = tag.getList("size", Tag.TAG_INT);
         checkVolume(size.size() == 3 ? (long) size.getInt(0) * size.getInt(1) * size.getInt(2) : 0);
         // vanilla's own: read, and brought up from the version it was written at, as vanilla reads it
-        return new SceneClip(stem(name, NBT), server.getStructureManager().readStructure(tag), false);
+        return SceneClip.of(stem(name, NBT), server.getStructureManager().readStructure(tag), null);
+    }
+
+    /**
+     * Another scene, by its id, to be pasted into the one edited: what its file has inside its bounds. Read off the
+     * server's thread, as a file is.
+     */
+    public static SceneClip scene(MinecraftServer server, ResourceLocation id) throws Refused {
+        CompoundTag scene = SceneFile.read(SceneLoader.fileFor(SceneLoader.checkId(id)));
+        if (scene == null) {
+            throw new Refused(Component.translatable("es.scene.import.unreadable", id.toString()));
+        }
+        return fromScene(server, id.getPath(), scene);
     }
 
     /** One of the game's structures — vanilla's, a data pack's, one saved by a structure block. Server thread. */
@@ -145,7 +154,7 @@ public final class SceneClips {
             throw new Refused(Component.translatable("es.scene.import.no_structure", id.toString()));
         }
         checkVolume(SceneClip.volume(template.getSize()));
-        return new SceneClip(id.getPath(), template, true);
+        return SceneClip.of(id.getPath(), template, server.overworld());
     }
 
     public static List<ResourceLocation> structures(MinecraftServer server) {
@@ -207,7 +216,7 @@ public final class SceneClips {
         template.fillFromWorld(
                 level, new BlockPos(box.minX(), box.minY(), box.minZ()), size, entities, Blocks.STRUCTURE_VOID);
         String name = level.dimension().location().getPath() + " " + box.minX() + " " + box.minY() + " " + box.minZ();
-        return new SceneClip(name, template, false);
+        return SceneClip.of(name, template, null);
     }
 
     /** A world's, at most as wide as a scene: every chunk it touches is read, generated if it never was. */
@@ -254,59 +263,26 @@ public final class SceneClips {
         }
     }
 
-    /** A scene file's blocks and objects inside its bounds, as they are there. */
+    /**
+     * A scene file's blocks and objects inside its bounds, as they are there: read straight off its sections, not cell by
+     * cell into a structure — a scene's file is already this version's, or brought up as a chunk is when it is opened.
+     */
     private static SceneClip fromScene(MinecraftServer server, String name, CompoundTag scene) throws Refused {
         BoundingBox bounds = SceneFile.settings(scene).bounds();
-        var size = new SchematicFormats.Size(bounds.getXSpan(), bounds.getYSpan(), bounds.getZSpan());
-        checkVolume(size.volume());
-        SceneTerrain terrain = SceneTerrain.read(SceneFile.terrain(scene), server.registryAccess());
-        List<CompoundTag> palette = new ArrayList<>();
-        Map<BlockState, Integer> entries = new HashMap<>();
-        int[] cells = new int[(int) size.volume()];
-        Map<Integer, CompoundTag> blockEntities = new HashMap<>();
-        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
-        for (int y = bounds.minY(); y <= bounds.maxY(); y++) {
-            for (int z = bounds.minZ(); z <= bounds.maxZ(); z++) {
-                for (int x = bounds.minX(); x <= bounds.maxX(); x++) {
-                    at.set(x, y, z);
-                    int index = size.index(x - bounds.minX(), y - bounds.minY(), z - bounds.minZ());
-                    BlockState state = terrain.blockAt(at);
-                    cells[index] = state == SceneTerrain.OUTSIDE
-                            ? SchematicFormats.Cells.LEAVE
-                            : entries.computeIfAbsent(state, key -> {
-                                palette.add(NbtUtils.writeBlockState(key));
-                                return palette.size() - 1;
-                            });
-                    CompoundTag entity = terrain.blockEntityAt(at);
-                    if (entity != null) {
-                        blockEntities.put(index, entity.copy());
-                    }
-                }
-            }
-        }
-        List<SchematicFormats.Cells.EntityAt> entities = new ArrayList<>();
-        ListTag objects = SceneObjects.read(SceneFile.objects(scene)).write(bounds);
-        for (int i = 0; i < objects.size(); i++) {
-            CompoundTag save = objects.getCompound(i);
-            ListTag pos = save.getList("Pos", Tag.TAG_DOUBLE);
-            if (pos.size() == 3) {
-                entities.add(new SchematicFormats.Cells.EntityAt(
-                        pos.getDouble(0) - bounds.minX(),
-                        pos.getDouble(1) - bounds.minY(),
-                        pos.getDouble(2) - bounds.minZ(),
-                        save.copy()));
-            }
-        }
-        var read = new SchematicFormats.Cells(size, currentVersion(), palette, cells, blockEntities, entities);
-        return new SceneClip(name, template(server, read), false);
+        checkVolume(SceneClip.volume(new Vec3i(bounds.getXSpan(), bounds.getYSpan(), bounds.getZSpan())));
+        return SceneClip.ofScene(
+                name,
+                SceneTerrain.read(SceneFile.terrain(scene), server.registryAccess()),
+                bounds,
+                SceneObjects.read(SceneFile.objects(scene)).write(bounds));
     }
 
     /**
-     * {@code read} as a structure template, made directly: its palette, block entities and entities brought up from the
-     * version they were written at one entry each — not a tag a cell put through the upgrades whole, which for a large
-     * file of an older version takes a great deal of memory and time.
+     * {@code read} as a clip: its palette, block entities and entities brought up from the version they were written at
+     * one entry each — not a tag a cell put through the upgrades whole, which for a large file of an older version takes a
+     * great deal of memory and time.
      */
-    private static StructureTemplate template(MinecraftServer server, SchematicFormats.Cells read) {
+    private static SceneClip clip(MinecraftServer server, String name, SchematicFormats.Cells read) {
         int from = read.dataVersion();
         int to = currentVersion();
         DataFixer fixer = server.getFixerUpper();
@@ -317,56 +293,28 @@ public final class SceneClips {
                     blocks,
                     upgrade(fixer, References.BLOCK_STATE, read.palette().get(i), from, to));
         }
-        // as vanilla orders a structure's blocks: whole ones, then the rest, then those with a block entity — each
-        // after what it rests on
-        List<StructureTemplate.StructureBlockInfo> whole = new ArrayList<>();
-        List<StructureTemplate.StructureBlockInfo> rest = new ArrayList<>();
-        List<StructureTemplate.StructureBlockInfo> withEntity = new ArrayList<>();
-        int[] cells = read.cells();
+        Vec3i size = new Vec3i(read.size().x(), read.size().y(), read.size().z());
+        int[] cells = new int[read.cells().length];
+        Map<BlockPos, CompoundTag> blockEntities = new HashMap<>();
         for (int index = 0; index < cells.length; index++) {
-            if (cells[index] == SchematicFormats.Cells.LEAVE) {
-                continue;
-            }
-            BlockState state = states[cells[index]];
-            BlockPos pos = new BlockPos(read.xOf(index), read.yOf(index), read.zOf(index));
+            int entry = read.cells()[index];
+            int x = read.xOf(index);
+            int y = read.yOf(index);
+            int z = read.zOf(index);
+            // the clip's own order, which the file's need not be
+            cells[x + size.getX() * (z + size.getZ() * y)] = entry == SchematicFormats.Cells.LEAVE ? -1 : entry;
             CompoundTag entity = read.blockEntities().get(index);
-            if (entity != null) {
-                withEntity.add(new StructureTemplate.StructureBlockInfo(
-                        pos, state, upgrade(fixer, References.BLOCK_ENTITY, entity, from, to)));
-            } else if (!state.getBlock().hasDynamicShape()
-                    && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) {
-                whole.add(new StructureTemplate.StructureBlockInfo(pos, state, null));
-            } else {
-                rest.add(new StructureTemplate.StructureBlockInfo(pos, state, null));
+            if (entity != null && entry != SchematicFormats.Cells.LEAVE) {
+                blockEntities.put(new BlockPos(x, y, z), upgrade(fixer, References.BLOCK_ENTITY, entity, from, to));
             }
         }
-        Comparator<StructureTemplate.StructureBlockInfo> order =
-                Comparator.<StructureTemplate.StructureBlockInfo>comparingInt(
-                                info -> info.pos().getY())
-                        .thenComparingInt(info -> info.pos().getX())
-                        .thenComparingInt(info -> info.pos().getZ());
-        whole.sort(order);
-        rest.sort(order);
-        withEntity.sort(order);
-        List<StructureTemplate.StructureBlockInfo> placed =
-                new ArrayList<>(whole.size() + rest.size() + withEntity.size());
-        placed.addAll(whole);
-        placed.addAll(rest);
-        placed.addAll(withEntity);
-
-        StructureTemplate template = new StructureTemplate();
-        StructureTemplateAccessor fields = (StructureTemplateAccessor) template;
-        fields.entitystudio$palettes().add(StructurePaletteInvoker.entitystudio$create(placed));
+        List<SceneClip.EntityAt> entities = new ArrayList<>();
         for (SchematicFormats.Cells.EntityAt entity : read.entities()) {
-            fields.entitystudio$entities()
-                    .add(new StructureTemplate.StructureEntityInfo(
-                            new Vec3(entity.x(), entity.y(), entity.z()),
-                            BlockPos.containing(entity.x(), entity.y(), entity.z()),
-                            upgrade(fixer, References.ENTITY_TREE, entity.nbt(), from, to)));
+            entities.add(new SceneClip.EntityAt(
+                    new Vec3(entity.x(), entity.y(), entity.z()),
+                    upgrade(fixer, References.ENTITY_TREE, entity.nbt(), from, to)));
         }
-        fields.entitystudio$setSize(
-                new Vec3i(read.size().x(), read.size().y(), read.size().z()));
-        return template;
+        return SceneClip.of(name, size, states, cells, blockEntities, entities);
     }
 
     private static CompoundTag upgrade(DataFixer fixer, DSL.TypeReference type, CompoundTag tag, int from, int to) {
