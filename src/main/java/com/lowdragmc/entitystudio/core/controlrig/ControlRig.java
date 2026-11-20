@@ -241,6 +241,7 @@ public final class ControlRig {
             if (initRequired) {
                 initialise();
             }
+            logic.beginEvaluation();
             hierarchy.updateReferences();
             if (constructionRequired) {
                 construct();
@@ -283,6 +284,7 @@ public final class ControlRig {
             if (initRequired) {
                 initialise();
             }
+            logic.beginEvaluation();
             if (RigEvents.CONSTRUCTION.equals(event)) {
                 // asked for by name, it runs once, due or not
                 construct();
@@ -351,7 +353,7 @@ public final class ControlRig {
     }
 
     private boolean run(String event) {
-        if (failed || !logic.supports(event)) {
+        if (failed || logic.isHalted() || !logic.supports(event)) {
             return false;
         }
         context.event = event;

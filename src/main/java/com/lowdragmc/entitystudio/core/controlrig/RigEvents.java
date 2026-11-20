@@ -38,4 +38,18 @@ public final class RigEvents {
      */
     public static final java.util.List<String> QUEUEABLE =
             java.util.List.of(FORWARDS_SOLVE, BACKWARDS_SOLVE, CONSTRUCTION);
+
+    private static final java.util.Set<String> BUILT_IN = java.util.Set.of(
+            CONSTRUCTION,
+            POST_CONSTRUCTION,
+            PRE_FORWARDS_SOLVE,
+            FORWARDS_SOLVE,
+            POST_FORWARDS_SOLVE,
+            BACKWARDS_SOLVE,
+            INTERACTION);
+
+    /** Whether an event is one of the rig's own machinery's, rather than one of a rig author's naming. */
+    public static boolean isBuiltIn(String event) {
+        return BUILT_IN.contains(event);
+    }
 }

@@ -2,10 +2,15 @@ package com.lowdragmc.entitystudio.core.controlrig;
 
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchyController;
+import com.lowdragmc.entitystudio.core.controlrig.units.ControlRigUnits;
+import com.lowdragmc.entitystudio.core.rigvm.RigCompiler;
+import com.lowdragmc.entitystudio.core.rigvm.RigProgram;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A rig as authored: the hierarchy every instance starts from, the variables it declares, and how to make its logic.
@@ -33,6 +38,11 @@ public final class ControlRigDefinition {
     private final int proceduralElementLimit;
     private final List<String> userEvents;
 
+    @Nullable
+    private final RigProgram program;
+
+    private final List<RigCompiler.Message> graphMessages;
+
     private ControlRigDefinition(Builder builder) {
         userEvents = List.copyOf(builder.userEvents);
         hierarchy = builder.hierarchy;
@@ -42,6 +52,19 @@ public final class ControlRigDefinition {
         logic = builder.logic;
         importBonesOnBind = builder.importBonesOnBind;
         proceduralElementLimit = builder.proceduralElementLimit;
+        program = builder.program;
+        graphMessages = builder.graphMessages;
+    }
+
+    /** The compiled graph this rig runs, or null for a rig whose logic is written in Java or did not compile. */
+    @Nullable
+    public RigProgram program() {
+        return program;
+    }
+
+    /** What compiling the rig's graph said: its errors, with which there is no program, and its warnings. */
+    public List<RigCompiler.Message> graphMessages() {
+        return graphMessages;
     }
 
     public static Builder builder() {
@@ -93,6 +116,14 @@ public final class ControlRigDefinition {
         private int proceduralElementLimit = 2000;
         private final List<String> userEvents = new ArrayList<>();
 
+        @Nullable
+        private RigGraph graph;
+
+        @Nullable
+        private RigProgram program;
+
+        private List<RigCompiler.Message> graphMessages = List.of();
+
         private Builder() {}
 
         /** See {@link ControlRigDefinition#userEvents}. */
@@ -136,7 +167,51 @@ public final class ControlRigDefinition {
             return this;
         }
 
+        /**
+         * The rig's logic as a graph: compiled when the definition is built, against the variables declared here.
+         * Its events of its own naming are added to {@link ControlRigDefinition#userEvents}.
+         *
+         * <p>A graph with something wrong in it still makes a definition: what is wrong is in
+         * {@link ControlRigDefinition#graphMessages}, and a rig made from it stops at once, saying so, and lets its
+         * animation through.
+         */
+        public Builder graph(RigGraph graph) {
+            this.graph = graph;
+            return this;
+        }
+
         public ControlRigDefinition build() {
+            if (graph != null) {
+                ControlRigUnits.ensureRegistered();
+                RigCompiler.Result result = RigCompiler.compile(
+                        graph,
+                        new RigCompiler.Settings(
+                                variables, RigContext.class, RigCompiler.Settings.DEFAULT_BACK_JUMP_LIMIT));
+                graphMessages = result.messages();
+                RigProgram compiled = result.program();
+                program = compiled;
+                if (compiled == null) {
+                    String first = result.errors().get(0).toString();
+                    logic = () -> new RigLogic() {
+                        @Override
+                        public void construction(RigContext context) {
+                            throw new IllegalStateException("the rig's graph did not compile: " + first);
+                        }
+
+                        @Override
+                        public boolean supports(String event) {
+                            return event.equals(RigEvents.CONSTRUCTION);
+                        }
+                    };
+                } else {
+                    logic = () -> new RigGraphLogic(compiled);
+                    for (String event : new java.util.TreeSet<>(compiled.events())) {
+                        if (!RigEvents.isBuiltIn(event) && !userEvents.contains(event)) {
+                            userEvents.add(event);
+                        }
+                    }
+                }
+            }
             return new ControlRigDefinition(this);
         }
     }

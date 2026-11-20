@@ -1,0 +1,75 @@
+package com.lowdragmc.entitystudio.core.rigvm;
+
+import java.util.Arrays;
+import java.util.function.Supplier;
+
+/**
+ * One instance's values: what a program's instructions read and write. Three arrays, one a lane ({@link RigType.Lane}),
+ * indexed by the registers the compiler handed out. A program is shared by every instance running it; this is what
+ * each has of its own.
+ *
+ * <p>The object lane's values are made once, when the memory is ({@link RigProgram#newMemory}), and written into
+ * from then on. A node is handed them to read or to write its answer into and keeps none of them, so nothing aliases
+ * and a run allocates nothing.
+ *
+ * @implNote Unreal's work memory in an {@code FRigVMExtendedExecuteContext}. Constants live here too rather than in
+ *     a memory of their own shared between instances: they are a few numbers, and one kind of register keeps the
+ *     generated calls to one shape.
+ */
+public final class RigMemory {
+
+    /** How many number outputs one node can have through {@link FloatRef}s and the like. */
+    public static final int REFS = 8;
+
+    public final float[] f;
+    public final int[] i;
+    public final Object[] o;
+
+    /** Where a node with several numbers to give writes them, before they are put in their registers. */
+    public final FloatRef[] fr = new FloatRef[REFS];
+
+    public final IntRef[] ir = new IntRef[REFS];
+    public final BoolRef[] br = new BoolRef[REFS];
+
+    /**
+     * What stateful nodes inside loops remember: for each such node, one state a turn of the loops it is in.
+     * Grown as turns are first reached.
+     */
+    private final Object[][] slices;
+
+    /** How many more times this run may jump backwards before it is stopped: see {@link RigProgram#backJumpLimit}. */
+    int backJumpsLeft;
+
+    RigMemory(float[] f, int[] i, Object[] o, int sliceSlots) {
+        this.f = f;
+        this.i = i;
+        this.o = o;
+        this.slices = new Object[sliceSlots][];
+        for (int k = 0; k < REFS; k++) {
+            fr[k] = new FloatRef();
+            ir[k] = new IntRef();
+            br[k] = new BoolRef();
+        }
+    }
+
+    /**
+     * The state of the stateful node in {@code slot} for one turn of the loops around it, made the first time that
+     * turn is reached.
+     *
+     * @param index which turn, counted across every loop around the node
+     */
+    public Object slice(int slot, int index, Supplier<?> factory) {
+        Object[] states = slices[slot];
+        if (states == null || index >= states.length) {
+            int length = Math.max(index + 1, states == null ? 4 : states.length * 2);
+            states = states == null ? new Object[length] : Arrays.copyOf(states, length);
+            slices[slot] = states;
+        }
+        Object state = states[index];
+        if (state == null) {
+            state = factory.get();
+            states[index] = state;
+        }
+        return state;
+    }
+}

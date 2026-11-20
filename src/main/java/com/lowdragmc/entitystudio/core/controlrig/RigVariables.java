@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig;
 
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
+import com.lowdragmc.entitystudio.core.rigvm.RigVmHost;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * @implNote Unreal's {@code FRigVMExternalVariable}s: the public ones are a rig's interface.
  */
-public final class RigVariables {
+public final class RigVariables implements RigVmHost.Variables {
 
     /**
      * One declared variable.
@@ -33,7 +34,7 @@ public final class RigVariables {
             String name, RigType<?> type, boolean isPublic, boolean readOnly, @Nullable Object defaultValue) {}
 
     /** The declaration: which variables there are. Immutable once built. */
-    public static final class Layout {
+    public static final class Layout implements RigVmHost.VariableLayout {
 
         public static final Layout EMPTY = new Layout(List.of());
 
@@ -73,9 +74,15 @@ public final class RigVariables {
         }
 
         /** The variable's index, or {@code -1}. */
+        @Override
         public int index(String name) {
             Integer index = byName.get(name);
             return index == null ? -1 : index;
+        }
+
+        @Override
+        public RigType<?> type(int index) {
+            return variables.get(index).type();
         }
     }
 

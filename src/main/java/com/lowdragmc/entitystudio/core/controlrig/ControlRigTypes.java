@@ -12,6 +12,5 @@ public final class ControlRigTypes {
     private ControlRigTypes() {}
 
     /** The name of an element. No element named nothing exists, so the default finds none. */
-    public static final RigType<RigElementKey> ELEMENT_KEY =
-            RigType.immutable("rig_element_key", RigElementKey.class, RigElementKey.bone(""));
+    public static final RigType<RigElementKey> ELEMENT_KEY = RigElementKey.TYPE;
 }

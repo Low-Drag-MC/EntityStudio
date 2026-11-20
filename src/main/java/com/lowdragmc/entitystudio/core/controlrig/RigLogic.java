@@ -69,6 +69,18 @@ public interface RigLogic {
         return true;
     }
 
+    /** Before the events of one evaluation: once a frame, before any of them runs. */
+    default void beginEvaluation() {}
+
+    /**
+     * Whether the logic was stopped partway by somebody stepping through it: the rig then runs no more of this
+     * evaluation's events, so that what it holds stays as it was at the stop. Only a logic that can be stepped
+     * through ever says yes.
+     */
+    default boolean isHalted() {
+        return false;
+    }
+
     /** A rig that does nothing. */
     RigLogic NONE = new RigLogic() {};
 }

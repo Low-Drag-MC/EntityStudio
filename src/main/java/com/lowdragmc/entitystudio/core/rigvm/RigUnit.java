@@ -1,0 +1,114 @@
+package com.lowdragmc.entitystudio.core.rigvm;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/**
+ * Marks a static method as a node of rig graphs. The method is the node: its parameters are the pins, its body is
+ * what the node does, and calling it from Java is the same as running the node.
+ *
+ * <p>The build writes a table beside the class ({@code <Owner>_RigUnits}, by the {@code RigUnitProcessor}) with one
+ * entry a method: its name, its pins, its documentation (the method's javadoc, and each parameter's
+ * {@code @param}), and a direct call that takes its arguments out of a graph's registers. {@link RigUnits#register}
+ * loads the table.
+ *
+ * <p>What a parameter is:
+ *
+ * <ul>
+ *   <li>plain: an input. Numbers and enums by value; a vector, a transform, an array or any other object is the
+ *       graph's own and must not be written to or kept.</li>
+ *   <li>{@link Out}: an output. An object the node writes its answer into, which the graph owns and hands in; or,
+ *       for a node with more than one number to give, a {@link FloatRef}, {@link IntRef} or {@link BoolRef}.</li>
+ *   <li>{@link InOut}: an object the node changes in place, an array it adds to.</li>
+ *   <li>{@link State}: what the node remembers from one run to the next. One object for each place the node stands
+ *       in a graph, and inside a loop one for each turn of it; made with the class's no-argument constructor.</li>
+ *   <li>{@link Context}: what the graph runs in (for a rig, its {@code RigContext}); not a pin.</li>
+ * </ul>
+ *
+ * <p>A method that returns a value has one more output pin, named by {@link #result}. Only a number, a boolean, an
+ * enum, or an object whose type shares its values (a string, an element's key): anything a register owns goes out
+ * through an {@link Out} parameter, so that no node makes a new object each time it runs.
+ *
+ * @implNote Unreal's {@code RIGVM_METHOD} on a {@code USTRUCT} whose members are the pins.
+ */
+@Retention(RetentionPolicy.SOURCE)
+@Target(ElementType.METHOD)
+public @interface RigUnit {
+
+    /**
+     * What graphs name this node by, and what a saved graph holds: lower case words with dots between groups,
+     * {@code math.vector.add}. Never changed once a graph has been saved with it.
+     */
+    String id();
+
+    /** The node's title; the method's name spelled out when empty. */
+    String name() default "";
+
+    /** Where the node is listed, groups separated by {@code |}: {@code Math|Vector}. */
+    String category() default "";
+
+    /** More words a search for this node may be made by, separated by commas. */
+    String keywords() default "";
+
+    /**
+     * Whether the node only works something out: no execution pin, run when what it gives is needed. Otherwise the
+     * node is a step: it has an execution pin in and out, and runs when the execution reaches it.
+     */
+    boolean pure() default false;
+
+    /**
+     * For a pure node: whether the same inputs can give another answer another time (a random number, the time).
+     * One that reads a {@link Context} or keeps a {@link State} already counts as such. A pure node that does not
+     * vary and is given nothing but constants is worked out once, when the graph is compiled.
+     */
+    boolean varying() default false;
+
+    /** The name of the pin the method's return value comes out of. */
+    String result() default "result";
+
+    /** Whether the node is kept only for graphs that already have it, and offered to no new one. */
+    boolean deprecated() default false;
+
+    /** An output: see {@link RigUnit}. */
+    @Retention(RetentionPolicy.SOURCE)
+    @Target(ElementType.PARAMETER)
+    @interface Out {}
+
+    /** An object changed in place: see {@link RigUnit}. */
+    @Retention(RetentionPolicy.SOURCE)
+    @Target(ElementType.PARAMETER)
+    @interface InOut {}
+
+    /** What the node remembers: see {@link RigUnit}. */
+    @Retention(RetentionPolicy.SOURCE)
+    @Target(ElementType.PARAMETER)
+    @interface State {}
+
+    /** What the graph runs in: see {@link RigUnit}. */
+    @Retention(RetentionPolicy.SOURCE)
+    @Target(ElementType.PARAMETER)
+    @interface Context {}
+
+    /** More about one pin. */
+    @Retention(RetentionPolicy.SOURCE)
+    @Target(ElementType.PARAMETER)
+    @interface Pin {
+
+        /** The pin's name where it is not the parameter's. */
+        String name() default "";
+
+        /**
+         * What an input holds when nothing is wired to it and nothing typed on it, as text: {@code 1.5},
+         * {@code true}, {@code 0, 1, 0}, an enum constant's name. Empty for the type's own nothing.
+         */
+        String value() default "";
+
+        /** Whether an input cannot be wired to, only typed on: a setting of the node rather than a value. */
+        boolean constant() default false;
+
+        /** For a {@link RigArray} pin, what it is an array of: {@code float.class}, {@code Vector3f.class}. */
+        Class<?> elements() default void.class;
+    }
+}

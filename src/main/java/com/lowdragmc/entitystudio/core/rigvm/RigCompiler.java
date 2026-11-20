@@ -1,0 +1,1098 @@
+package com.lowdragmc.entitystudio.core.rigvm;
+
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Turns a {@link RigGraph} into a {@link RigProgram}.
+ *
+ * <p>What it decides, once, so that running decides nothing:
+ *
+ * <ul>
+ *   <li><b>Order.</b> A node that is a step runs where the execution wire puts it. A node that only works a value
+ *       out runs just before the first node of a block that reads it, once for each run of that block: a block being
+ *       an event's body, one side of a branch, one turn of a loop, or one side of a lazy choice. Blocks do not share
+ *       such a value, so one read both outside a loop and inside it is worked out in both places.</li>
+ *   <li><b>Registers.</b> Every output gets a register of its type's lane, and a wire is both ends naming the same
+ *       register: handing a value on costs nothing. A value typed on a pin is a register that starts with it.</li>
+ *   <li><b>Constants.</b> A node that depends on nothing but its inputs, given nothing but constants, is run here and
+ *       its answer becomes a constant too.</li>
+ *   <li><b>Functions.</b> A call is replaced by the function's nodes, so each call has its own registers and its own
+ *       remembered state, and calling costs nothing. A function that reaches itself is refused.</li>
+ *   <li><b>State.</b> A node that remembers something has one state where it stands; inside loops, one for each
+ *       turn.</li>
+ * </ul>
+ *
+ * <p>Everything wrong with a graph is said with the node it is about ({@link Message}); a graph with an error has
+ * no program.
+ *
+ * @implNote Unreal's {@code URigVMCompiler}, without its AST in between: a graph is walked along its execution wires
+ *     and its instructions written as it goes. Two things differ on purpose. Unreal works a value read in several
+ *     blocks out once and remembers it per run; here each block works it out for itself, which needs no remembering
+ *     while running. And Unreal folds no constants.
+ */
+public final class RigCompiler {
+
+    /** One thing said about a graph. {@code node} is the graph's node it is about, or -1. */
+    public record Message(boolean error, int node, String text) {
+        @Override
+        public String toString() {
+            return (error ? "error" : "warning") + (node >= 0 ? " at node " + node : "") + ": " + text;
+        }
+    }
+
+    /** What compiling came to. */
+    public record Result(@Nullable RigProgram program, List<Message> messages) {
+
+        public boolean ok() {
+            return program != null;
+        }
+
+        public List<Message> errors() {
+            return messages.stream().filter(Message::error).toList();
+        }
+    }
+
+    /**
+     * What a graph is compiled for.
+     *
+     * @param variables     the variables its nodes may get and set; null for none
+     * @param contextClass  what its program will be run in; null for nothing, in which case no node may ask for
+     *                      anything and there are no variables
+     * @param backJumpLimit how many turns all the loops of one run may take together before it is stopped
+     */
+    public record Settings(
+            @Nullable RigVmHost.VariableLayout variables, @Nullable Class<?> contextClass, int backJumpLimit) {
+
+        public static final int DEFAULT_BACK_JUMP_LIMIT = 100_000;
+
+        public static final Settings NONE = new Settings(null, null, DEFAULT_BACK_JUMP_LIMIT);
+    }
+
+    public static Result compile(RigGraph graph, Settings settings) {
+        com.lowdragmc.entitystudio.core.rigvm.units.RigCoreUnits.ensureRegistered();
+        RigCompiler compiler = new RigCompiler(graph, settings);
+        RigProgram program = null;
+        try {
+            program = compiler.run();
+        } catch (Stop stop) {
+            // said already
+        }
+        boolean failed = compiler.messages.stream().anyMatch(Message::error);
+        return new Result(failed ? null : program, List.copyOf(compiler.messages));
+    }
+
+    /** Thrown to leave a node that cannot be compiled; its message is already in the list. */
+    private static final class Stop extends RuntimeException {
+        Stop() {
+            super(null, null, false, false);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------ the flat graph
+
+    /** A node as it is compiled: the graph's own, or one of a function's for one call of it. */
+    private static final class Inst {
+        final int id;
+        /** The graph's node this came from, for messages: the call's, for a node inside a function. */
+        final int origin;
+
+        final String kind;
+        final String ref;
+        final List<String> types;
+        final int count;
+        final Map<String, String> values;
+        /** For the entry and the return of an inlined function: its parameters, which they pass through. */
+        @Nullable
+        List<RigGraph.Parameter> passes;
+
+        Inst(int id, int origin, String kind, String ref, List<String> types, int count, Map<String, String> values) {
+            this.id = id;
+            this.origin = origin;
+            this.kind = kind;
+            this.ref = ref;
+            this.types = types;
+            this.count = count;
+            this.values = values;
+        }
+    }
+
+    private record PinKey(int inst, String pin) {}
+
+    private static final String PASS = "pass";
+
+    // ---------------------------------------------------------------------------------------------- registers
+
+    private static final class Reg {
+        final RigType<?> type;
+        final int index;
+        boolean constant;
+
+        Reg(RigType<?> type, int index, boolean constant) {
+            this.type = type;
+            this.index = index;
+            this.constant = constant;
+        }
+    }
+
+    /** One block: what has been worked out in it so far. */
+    private static final class Scope {
+        final Map<Integer, Map<String, Reg>> pure = new HashMap<>();
+
+        @Nullable
+        final Loop loop;
+
+        Scope(@Nullable Loop loop) {
+            this.loop = loop;
+        }
+    }
+
+    /** A loop being compiled: where its turns are counted, and the jumps out of it still to be aimed. */
+    private static final class Loop {
+        final int sliceReg;
+        final List<Integer> breaks = new ArrayList<>();
+        final List<Integer> continues = new ArrayList<>();
+
+        Loop(int sliceReg) {
+            this.sliceReg = sliceReg;
+        }
+    }
+
+    private final RigGraph graph;
+    private final Settings settings;
+    private final List<Message> messages = new ArrayList<>();
+
+    private final Map<Integer, Inst> insts = new LinkedHashMap<>();
+    private final Map<PinKey, PinKey> dataSource = new HashMap<>();
+    private final Map<PinKey, Integer> execTarget = new HashMap<>();
+    private int nextInst;
+
+    private final List<Byte> opcodes = new ArrayList<>();
+    private final List<RigOp> ops = new ArrayList<>();
+    private final List<int[]> args = new ArrayList<>();
+    private final List<Integer> instructionNodes = new ArrayList<>();
+    private final List<String> instructionLabels = new ArrayList<>();
+    private final Map<String, Integer> entries = new LinkedHashMap<>();
+    private final List<int[]> invokes = new ArrayList<>();
+    private final List<String> invokeNames = new ArrayList<>();
+
+    private float[] floatImage = new float[16];
+    private int floatCount;
+    private int[] intImage = new int[16];
+    private int intCount;
+    private final List<RigProgram.ObjectInit> objectImage = new ArrayList<>();
+    private final Map<String, Reg> constants = new HashMap<>();
+    private int sliceSlots;
+
+    private final Map<Integer, Map<String, Reg>> stepOutputs = new HashMap<>();
+    private final Map<Integer, Map<String, Reg>> folded = new HashMap<>();
+    private final Map<PinKey, Reg> states = new HashMap<>();
+    private final Map<PinKey, Integer> sliceSlotOf = new HashMap<>();
+    private final Set<Integer> evaluating = new HashSet<>();
+    private final Set<Integer> onPath = new HashSet<>();
+    private final Set<Integer> reached = new HashSet<>();
+    private final Map<String, RigOp> copyOps = new HashMap<>();
+    private int currentOrigin = -1;
+
+    private RigCompiler(RigGraph graph, Settings settings) {
+        this.graph = graph;
+        this.settings = settings;
+    }
+
+    private Stop error(int origin, String text) {
+        messages.add(new Message(true, origin, text));
+        return new Stop();
+    }
+
+    private void warn(int origin, String text) {
+        messages.add(new Message(false, origin, text));
+    }
+
+    private RigProgram run() {
+        flatten(graph, -1, new ArrayDeque<>());
+        for (Inst inst : List.copyOf(insts.values())) {
+            if (!inst.kind.equals(RigNodeKinds.EVENT)) {
+                continue;
+            }
+            if (inst.ref.isEmpty()) {
+                error(inst.origin, "an event needs a name");
+                continue;
+            }
+            if (entries.containsKey(inst.ref)) {
+                error(inst.origin, "there are two events called " + inst.ref);
+                continue;
+            }
+            entries.put(inst.ref, opcodes.size());
+            try {
+                reached.add(inst.id);
+                chain(next(inst, RigNodeKinds.THEN), new Scope(null));
+            } catch (Stop stop) {
+                // said already; the other events are still looked at, for whatever else is wrong with them
+            }
+            emit(RigProgram.RETURN, null, new int[0], inst.origin, "return");
+        }
+        for (int k = 0; k < invokes.size(); k++) {
+            Integer at = entries.get(invokeNames.get(k));
+            if (at != null) {
+                invokes.get(k)[0] = at;
+            }
+        }
+        for (Inst inst : insts.values()) {
+            if (!reached.contains(inst.id) && isStep(inst)) {
+                warn(inst.origin, "this node is on no event's execution wire, and never runs");
+            }
+        }
+        int size = opcodes.size();
+        byte[] code = new byte[size];
+        int[] nodes = new int[size];
+        for (int k = 0; k < size; k++) {
+            code[k] = opcodes.get(k);
+            nodes[k] = instructionNodes.get(k);
+        }
+        return new RigProgram(
+                code,
+                ops.toArray(RigOp[]::new),
+                args.toArray(int[][]::new),
+                entries,
+                Arrays.copyOf(floatImage, floatCount),
+                Arrays.copyOf(intImage, intCount),
+                objectImage.toArray(RigProgram.ObjectInit[]::new),
+                sliceSlots,
+                nodes,
+                instructionLabels.toArray(String[]::new),
+                settings.backJumpLimit(),
+                settings.contextClass());
+    }
+
+    // ------------------------------------------------------------------------------- functions put where called
+
+    /**
+     * Copies a graph's nodes and wires into the flat graph, each call replaced by the called function's own.
+     *
+     * @param origin the node of the top graph all of this is on behalf of, or -1 for the top graph itself
+     * @return the ids the graph's nodes got, and for a call the entry and return that stand in for it
+     */
+    private Map<Integer, int[]> flatten(RigGraph g, int origin, Deque<String> calling) {
+        // for each node of g: {its instance}, or for a call {entry instance, return instance}
+        Map<Integer, int[]> placed = new HashMap<>();
+        for (RigGraph.Node node : g.nodes()) {
+            int from = origin >= 0 ? origin : node.id();
+            if (!node.kind().equals(RigNodeKinds.CALL)) {
+                String kind = node.kind();
+                Inst inst = new Inst(nextInst++, from, kind, node.ref(), node.types(), node.count(), node.values());
+                insts.put(inst.id, inst);
+                placed.put(node.id(), new int[] {inst.id});
+                continue;
+            }
+            RigGraph.Function function = graph.functions().get(node.ref());
+            if (function == null) {
+                error(from, "there is no function called " + node.ref());
+                continue;
+            }
+            if (calling.contains(function.name())) {
+                error(from, "the function " + function.name() + " reaches itself, which a function may not");
+                continue;
+            }
+            calling.push(function.name());
+            Map<Integer, int[]> inside = flatten(function.body(), from, calling);
+            calling.pop();
+            int entry = -1;
+            int result = -1;
+            for (RigGraph.Node bodyNode : function.body().nodes()) {
+                int[] at = inside.get(bodyNode.id());
+                if (at == null) {
+                    continue;
+                }
+                if (bodyNode.kind().equals(RigNodeKinds.FUNCTION_ENTRY)) {
+                    entry = at[0];
+                } else if (bodyNode.kind().equals(RigNodeKinds.FUNCTION_RETURN)) {
+                    result = at[0];
+                }
+            }
+            if (entry < 0 || result < 0) {
+                error(from, "the function " + function.name() + " needs one entry and one return");
+                continue;
+            }
+            // the entry stands for the call's inputs and the return for its outputs: each passes its pins through
+            Inst entryInst = pass(entry, function.inputs(), node.values());
+            pass(result, function.outputs(), Map.of());
+            if (function.pure() && hasStep(inside)) {
+                error(from, "the function " + function.name() + " is pure and has a node that is a step");
+            }
+            placed.put(node.id(), new int[] {entryInst.id, result});
+        }
+        for (RigGraph.Link link : g.links()) {
+            int[] from = placed.get(link.fromNode());
+            int[] to = placed.get(link.toNode());
+            if (from == null || to == null) {
+                continue;
+            }
+            // out of a call is out of its return; into a call is into its entry
+            int source = from[from.length - 1];
+            int target = to[0];
+            boolean execution = isExecutionOutput(insts.get(source), link.fromPin());
+            if (execution) {
+                Integer before = execTarget.put(new PinKey(source, link.fromPin()), target);
+                if (before != null && before != target) {
+                    error(insts.get(source).origin, "the execution pin " + link.fromPin() + " goes to two nodes");
+                }
+            } else {
+                PinKey before = dataSource.put(new PinKey(target, link.toPin()), new PinKey(source, link.fromPin()));
+                if (before != null) {
+                    error(insts.get(target).origin, "the pin " + link.toPin() + " has two wires into it");
+                }
+            }
+        }
+        return placed;
+    }
+
+    private Inst pass(int id, List<RigGraph.Parameter> parameters, Map<String, String> values) {
+        Inst old = insts.get(id);
+        Inst inst = new Inst(id, old.origin, PASS, "", List.of(), 0, values);
+        inst.passes = parameters;
+        insts.put(id, inst);
+        return inst;
+    }
+
+    private boolean hasStep(Map<Integer, int[]> placed) {
+        for (int[] at : placed.values()) {
+            for (int id : at) {
+                Inst inst = insts.get(id);
+                if (inst != null && !inst.kind.equals(PASS) && isStep(inst)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether a pin a wire comes out of is an execution pin rather than a value's. */
+    private boolean isExecutionOutput(Inst inst, String pin) {
+        return switch (inst.kind) {
+            case RigNodeKinds.EVENT, RigNodeKinds.SET_VARIABLE, RigNodeKinds.INVOKE -> pin.equals(RigNodeKinds.THEN);
+            case RigNodeKinds.BRANCH ->
+                pin.equals(RigNodeKinds.TRUE) || pin.equals(RigNodeKinds.FALSE) || pin.equals(RigNodeKinds.COMPLETED);
+            case RigNodeKinds.SEQUENCE -> true;
+            case RigNodeKinds.FOR_LOOP, RigNodeKinds.FOR_EACH ->
+                pin.equals(RigNodeKinds.BODY) || pin.equals(RigNodeKinds.COMPLETED);
+            case RigNodeKinds.SWITCH -> true;
+            case RigNodeKinds.UNIT, PASS, RigNodeKinds.FUNCTION_ENTRY, RigNodeKinds.FUNCTION_RETURN ->
+                pin.equals(RigNodeKinds.THEN);
+            default -> false;
+        };
+    }
+
+    /** Whether a node runs where the execution wire puts it, rather than when its value is read. */
+    private boolean isStep(Inst inst) {
+        return switch (inst.kind) {
+            case RigNodeKinds.IF, RigNodeKinds.SELECT, RigNodeKinds.GET_VARIABLE, RigNodeKinds.MAKE_ARRAY, PASS ->
+                false;
+            case RigNodeKinds.UNIT -> {
+                RigUnitInfo unit = unitOrNull(inst);
+                yield unit != null && !unit.isPure();
+            }
+            case RigNodeKinds.EVENT -> false;
+            default -> true;
+        };
+    }
+
+    // ------------------------------------------------------------------------------------------------- lookups
+
+    @Nullable
+    private Inst next(Inst inst, String pin) {
+        Integer target = execTarget.get(new PinKey(inst.id, pin));
+        return target == null ? null : insts.get(target);
+    }
+
+    @Nullable
+    private RigUnitInfo unitOrNull(Inst inst) {
+        try {
+            return RigUnits.resolve(inst.ref, typesOrNull(inst));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private RigUnitInfo unit(Inst inst) {
+        List<RigType<?>> types = types(inst);
+        RigUnitInfo unit;
+        try {
+            unit = RigUnits.resolve(inst.ref, types);
+        } catch (IllegalArgumentException e) {
+            throw error(inst.origin, e.getMessage());
+        }
+        if (unit == null) {
+            throw error(inst.origin, "there is no node called " + inst.ref);
+        }
+        Class<?> needs = unit.contextClass();
+        if (needs != null && (settings.contextClass() == null || !needs.isAssignableFrom(settings.contextClass()))) {
+            throw error(
+                    inst.origin,
+                    inst.ref + " needs a " + needs.getSimpleName() + " to run in, which this graph is not given");
+        }
+        return unit;
+    }
+
+    private List<RigType<?>> typesOrNull(Inst inst) {
+        List<RigType<?>> types = new ArrayList<>();
+        for (String id : inst.types) {
+            RigType<?> type = RigType.byId(id);
+            if (type == null) {
+                throw new IllegalArgumentException();
+            }
+            types.add(type);
+        }
+        return types;
+    }
+
+    private List<RigType<?>> types(Inst inst) {
+        List<RigType<?>> types = new ArrayList<>();
+        for (String id : inst.types) {
+            types.add(type(inst, id));
+        }
+        return types;
+    }
+
+    private RigType<?> type(Inst inst, String id) {
+        RigType<?> type = RigType.byId(id);
+        if (type == null) {
+            throw error(inst.origin, "there is no type called " + id);
+        }
+        return type;
+    }
+
+    /** The one type a node over any type is used with. */
+    private RigType<?> typeArgument(Inst inst) {
+        if (inst.types.size() != 1) {
+            throw error(inst.origin, "this node needs to be told the one type it is of");
+        }
+        return type(inst, inst.types.get(0));
+    }
+
+    private int variable(Inst inst) {
+        RigVmHost.VariableLayout variables = settings.variables();
+        int index = variables == null ? -1 : variables.index(inst.ref);
+        if (index < 0) {
+            throw error(inst.origin, "there is no variable called " + inst.ref);
+        }
+        if (settings.contextClass() == null || !RigVmHost.class.isAssignableFrom(settings.contextClass())) {
+            throw error(inst.origin, "this graph is not run in anything that has variables");
+        }
+        return index;
+    }
+
+    // ----------------------------------------------------------------------------------------------- registers
+
+    private Reg fresh(RigType<?> type) {
+        return switch (type.lane()) {
+            case FLOAT -> {
+                if (floatCount == floatImage.length) {
+                    floatImage = Arrays.copyOf(floatImage, floatCount * 2);
+                }
+                yield new Reg(type, floatCount++, false);
+            }
+            case INT -> {
+                if (intCount == intImage.length) {
+                    intImage = Arrays.copyOf(intImage, intCount * 2);
+                }
+                yield new Reg(type, intCount++, false);
+            }
+            case OBJECT -> {
+                objectImage.add(new RigProgram.ObjectInit(type, null, null));
+                yield new Reg(type, objectImage.size() - 1, false);
+            }
+        };
+    }
+
+    private int freshInt() {
+        return fresh(RigType.INT).index;
+    }
+
+    /** A register that starts out holding a value and is never written. */
+    private Reg constant(RigType<?> type, @Nullable Object value) {
+        // values that can be written as text are shared; the rest (a default made by the type) get their own
+        String key = value != null && type.hasText() ? type.id() + "|" + type.format(value) : null;
+        if (value == null && type.lane() != RigType.Lane.OBJECT) {
+            key = type.id() + "|";
+        }
+        Reg known = key == null ? null : constants.get(key);
+        if (known != null) {
+            return known;
+        }
+        Reg reg = fresh(type);
+        reg.constant = true;
+        store(reg, value);
+        if (key != null) {
+            constants.put(key, reg);
+        }
+        return reg;
+    }
+
+    /** Puts a value in the image every instance's memory starts as. */
+    private void store(Reg reg, @Nullable Object value) {
+        switch (reg.type.lane()) {
+            case FLOAT -> floatImage[reg.index] = value == null ? 0f : ((Number) value).floatValue();
+            case INT -> intImage[reg.index] = value == null ? 0 : asInt(reg.type, value);
+            case OBJECT -> objectImage.set(reg.index, new RigProgram.ObjectInit(reg.type, value, null));
+        }
+    }
+
+    private static int asInt(RigType<?> type, Object value) {
+        if (value instanceof Boolean flag) {
+            return flag ? 1 : 0;
+        }
+        if (value instanceof Enum<?> constant) {
+            return constant.ordinal();
+        }
+        return ((Number) value).intValue();
+    }
+
+    // -------------------------------------------------------------------------------------------- instructions
+
+    private int emit(byte opcode, @Nullable RigOp op, int[] arguments, int origin, String label) {
+        opcodes.add(opcode);
+        ops.add(op);
+        args.add(arguments);
+        instructionNodes.add(origin);
+        instructionLabels.add(label);
+        return opcodes.size() - 1;
+    }
+
+    private int emitJump(byte opcode, int[] arguments) {
+        return emit(
+                opcode, null, arguments, currentOrigin, RigProgram.opcodeNames().get(opcode));
+    }
+
+    private int here() {
+        return opcodes.size();
+    }
+
+    /** Aims a jump written earlier at the next instruction. */
+    private void aim(int jump) {
+        int[] a = args.get(jump);
+        a[a.length - 1] = here();
+    }
+
+    private void copy(Reg to, Reg from) {
+        if (to == from) {
+            return;
+        }
+        switch (to.type.lane()) {
+            case FLOAT -> emit(RigProgram.COPY_F, null, new int[] {to.index, from.index}, currentOrigin, "copy_f");
+            case INT -> emit(RigProgram.COPY_I, null, new int[] {to.index, from.index}, currentOrigin, "copy_i");
+            case OBJECT ->
+                emit(
+                        RigProgram.CALL,
+                        copyOps.computeIfAbsent(to.type.id(), id -> RigBuiltinOps.copyObject(to.type)),
+                        new int[] {to.index, from.index},
+                        currentOrigin,
+                        "copy " + to.type.id());
+        }
+    }
+
+    private void call(RigOp op, String label, int... arguments) {
+        emit(RigProgram.CALL, op, arguments, currentOrigin, label);
+    }
+
+    // ------------------------------------------------------------------------------------------------- values
+
+    /** The register an input pin reads: its wire's other end, or a constant of what is typed on it. */
+    private Reg input(Inst inst, String pin, RigType<?> type, @Nullable Object fallback, Scope scope) {
+        PinKey source = dataSource.get(new PinKey(inst.id, pin));
+        if (source == null) {
+            return typed(inst, pin, type, fallback);
+        }
+        Reg reg = output(insts.get(source.inst()), source.pin(), scope);
+        if (reg.type != type) {
+            throw error(inst.origin, "a " + reg.type + " cannot be wired to the pin " + pin + ", which is a " + type);
+        }
+        return reg;
+    }
+
+    private Reg typed(Inst inst, String pin, RigType<?> type, @Nullable Object fallback) {
+        String text = inst.values.get(pin);
+        if (text == null) {
+            return constant(type, fallback);
+        }
+        try {
+            return constant(type, type.parse(text));
+        } catch (IllegalArgumentException e) {
+            throw error(inst.origin, "what is typed on the pin " + pin + " is no " + type + ": " + text);
+        }
+    }
+
+    /** The register an output pin's value is in, working it out here if it is a node that works a value out. */
+    private Reg output(Inst inst, String pin, Scope scope) {
+        Map<String, Reg> regs;
+        if (inst.kind.equals(PASS)) {
+            for (RigGraph.Parameter parameter : inst.passes) {
+                if (parameter.name().equals(pin)) {
+                    return input(inst, pin, type(inst, parameter.type()), null, scope);
+                }
+            }
+            throw error(inst.origin, "the function has no pin called " + pin);
+        }
+        if (isStep(inst) || inst.kind.equals(RigNodeKinds.EVENT)) {
+            regs = stepOutputs(inst);
+        } else {
+            regs = evaluate(inst, scope);
+        }
+        Reg reg = regs.get(pin);
+        if (reg == null) {
+            throw error(inst.origin, "this node has no output called " + pin);
+        }
+        return reg;
+    }
+
+    /** The registers of a step's outputs: the same wherever it is read from. */
+    private Map<String, Reg> stepOutputs(Inst inst) {
+        Map<String, Reg> known = stepOutputs.get(inst.id);
+        if (known != null) {
+            return known;
+        }
+        Map<String, Reg> regs = new HashMap<>();
+        switch (inst.kind) {
+            case RigNodeKinds.UNIT -> {
+                for (RigUnitInfo.Pin pin : unit(inst).pins()) {
+                    if (pin.direction() == RigUnitInfo.Direction.OUTPUT) {
+                        regs.put(pin.name(), fresh(pin.type()));
+                    }
+                }
+            }
+            case RigNodeKinds.FOR_LOOP -> {
+                regs.put(RigNodeKinds.INDEX, fresh(RigType.INT));
+                regs.put(RigNodeKinds.RATIO, fresh(RigType.FLOAT));
+            }
+            case RigNodeKinds.FOR_EACH -> {
+                regs.put(RigNodeKinds.ELEMENT, fresh(typeArgument(inst)));
+                regs.put(RigNodeKinds.INDEX, fresh(RigType.INT));
+                regs.put(RigNodeKinds.COUNT, fresh(RigType.INT));
+                regs.put(RigNodeKinds.RATIO, fresh(RigType.FLOAT));
+            }
+            default -> {}
+        }
+        stepOutputs.put(inst.id, regs);
+        return regs;
+    }
+
+    /** Works out a node that only gives values, in this block if it has not been already. */
+    private Map<String, Reg> evaluate(Inst inst, Scope scope) {
+        Map<String, Reg> known = folded.get(inst.id);
+        if (known == null) {
+            known = scope.pure.get(inst.id);
+        }
+        if (known != null) {
+            return known;
+        }
+        if (!evaluating.add(inst.id)) {
+            throw error(inst.origin, "this node's value depends on itself");
+        }
+        int before = currentOrigin;
+        currentOrigin = inst.origin;
+        try {
+            Map<String, Reg> regs = new HashMap<>();
+            boolean constant =
+                    switch (inst.kind) {
+                        case RigNodeKinds.UNIT -> pureUnit(inst, scope, regs);
+                        case RigNodeKinds.IF -> choose(inst, scope, regs);
+                        case RigNodeKinds.SELECT -> select(inst, scope, regs);
+                        case RigNodeKinds.MAKE_ARRAY -> makeArray(inst, scope, regs);
+                        case RigNodeKinds.GET_VARIABLE -> {
+                            int index = variable(inst);
+                            RigType<?> type = settings.variables().type(index);
+                            Reg reg = fresh(type);
+                            call(RigBuiltinOps.variableGet(type), "get " + inst.ref, index, reg.index);
+                            regs.put(RigNodeKinds.VALUE, reg);
+                            yield false;
+                        }
+                        default -> throw error(inst.origin, "a " + inst.kind + " gives no value");
+                    };
+            if (constant) {
+                folded.put(inst.id, regs);
+            } else {
+                scope.pure.put(inst.id, regs);
+            }
+            return regs;
+        } finally {
+            currentOrigin = before;
+            evaluating.remove(inst.id);
+        }
+    }
+
+    /** @return whether the unit was worked out here and now, its outputs constants */
+    private boolean pureUnit(Inst inst, Scope scope, Map<String, Reg> regs) {
+        RigUnitInfo unit = unit(inst);
+        if (!unit.isPure()) {
+            throw error(inst.origin, "this node is a step and has not run where its value is read");
+        }
+        int[] arguments = new int[unit.pins().size()];
+        boolean allConstant = unit.isFoldable();
+        List<Reg> outputs = new ArrayList<>();
+        Runnable before = null;
+        for (int k = 0; k < arguments.length; k++) {
+            RigUnitInfo.Pin pin = unit.pins().get(k);
+            switch (pin.direction()) {
+                case INPUT -> {
+                    Reg reg = input(inst, pin.name(), pin.type(), pin.defaultValue(), scope);
+                    allConstant &= reg.constant;
+                    arguments[k] = reg.index;
+                }
+                case OUTPUT -> {
+                    Reg reg = fresh(pin.type());
+                    regs.put(pin.name(), reg);
+                    outputs.add(reg);
+                    arguments[k] = reg.index;
+                }
+                case IN_OUT ->
+                    throw error(inst.origin, "a node that only gives values cannot have a pin it changes in place");
+                case STATE -> {
+                    allConstant = false;
+                    arguments[k] = state(inst, pin, scope);
+                }
+            }
+        }
+        if (allConstant) {
+            fold(inst, unit, arguments, outputs);
+            return true;
+        }
+        call(unit.op(), unit.id(), arguments);
+        return false;
+    }
+
+    /** Runs a node now, on the values the registers start with, and makes its answer what they start with. */
+    private void fold(Inst inst, RigUnitInfo unit, int[] arguments, List<Reg> outputs) {
+        Object[] objects = new Object[objectImage.size()];
+        for (int k = 0; k < objects.length; k++) {
+            // not the states: a node being worked out here has none, and making one may be no small thing
+            RigProgram.ObjectInit init = objectImage.get(k);
+            objects[k] = init.factory() != null ? null : init.make();
+        }
+        RigMemory memory =
+                new RigMemory(Arrays.copyOf(floatImage, floatCount), Arrays.copyOf(intImage, intCount), objects, 0);
+        try {
+            unit.op().run(memory, arguments, null);
+        } catch (RuntimeException e) {
+            throw error(inst.origin, unit.id() + " could not be worked out from its constants: " + e);
+        }
+        for (Reg reg : outputs) {
+            reg.constant = true;
+            switch (reg.type.lane()) {
+                case FLOAT -> floatImage[reg.index] = memory.f[reg.index];
+                case INT -> intImage[reg.index] = memory.i[reg.index];
+                case OBJECT ->
+                    objectImage.set(reg.index, new RigProgram.ObjectInit(reg.type, memory.o[reg.index], null));
+            }
+        }
+    }
+
+    /** The register a stateful node's state is in, with the instructions that choose it inside a loop. */
+    private int state(Inst inst, RigUnitInfo.Pin pin, Scope scope) {
+        PinKey key = new PinKey(inst.id, pin.name());
+        Supplier<?> factory = pin.stateFactory();
+        if (scope.loop == null) {
+            Reg reg = states.get(key);
+            if (reg == null) {
+                objectImage.add(new RigProgram.ObjectInit(null, null, factory));
+                reg = new Reg(null, objectImage.size() - 1, false);
+                states.put(key, reg);
+            }
+            return reg.index;
+        }
+        // one state a turn: picked into a register of its own just before the node runs
+        objectImage.add(new RigProgram.ObjectInit(null, null, null));
+        int reg = objectImage.size() - 1;
+        int slot = sliceSlotOf.computeIfAbsent(key, k -> sliceSlots++);
+        call(RigBuiltinOps.selectSlice(factory), "state", reg, slot, scope.loop.sliceReg);
+        return reg;
+    }
+
+    private boolean choose(Inst inst, Scope scope, Map<String, Reg> regs) {
+        RigType<?> type = typeArgument(inst);
+        Reg condition = input(inst, RigNodeKinds.CONDITION, RigType.BOOL, null, scope);
+        if (condition.constant) {
+            // known already: the side not chosen is not compiled at all
+            String side = intImage[condition.index] != 0 ? RigNodeKinds.TRUE : RigNodeKinds.FALSE;
+            Reg chosen = input(inst, side, type, null, scope);
+            regs.put(RigNodeKinds.RESULT, chosen);
+            return chosen.constant;
+        }
+        Reg result = fresh(type);
+        int toFalse = emitJump(RigProgram.JUMP_IF_ZERO, new int[] {condition.index, 0});
+        copy(result, input(inst, RigNodeKinds.TRUE, type, null, new Scope(scope.loop)));
+        int toEnd = emitJump(RigProgram.JUMP, new int[] {0});
+        aim(toFalse);
+        copy(result, input(inst, RigNodeKinds.FALSE, type, null, new Scope(scope.loop)));
+        aim(toEnd);
+        regs.put(RigNodeKinds.RESULT, result);
+        return false;
+    }
+
+    private boolean select(Inst inst, Scope scope, Map<String, Reg> regs) {
+        RigType<?> type = typeArgument(inst);
+        if (inst.count < 1) {
+            throw error(inst.origin, "a choice needs at least one value to choose from");
+        }
+        Reg index = input(inst, RigNodeKinds.INDEX, RigType.INT, null, scope);
+        if (index.constant) {
+            int at = intImage[index.index];
+            Reg chosen = input(inst, Integer.toString(at >= 0 && at < inst.count ? at : 0), type, null, scope);
+            regs.put(RigNodeKinds.RESULT, chosen);
+            return chosen.constant;
+        }
+        Reg result = fresh(type);
+        List<Integer> toEnd = new ArrayList<>();
+        // the first value last: it is also what an index that is none of them comes to
+        for (int k = 1; k < inst.count; k++) {
+            int toNext = emitJump(RigProgram.JUMP_IF_NOT, new int[] {index.index, k, 0});
+            copy(result, input(inst, Integer.toString(k), type, null, new Scope(scope.loop)));
+            toEnd.add(emitJump(RigProgram.JUMP, new int[] {0}));
+            aim(toNext);
+        }
+        copy(result, input(inst, "0", type, null, new Scope(scope.loop)));
+        toEnd.forEach(this::aim);
+        regs.put(RigNodeKinds.RESULT, result);
+        return false;
+    }
+
+    private boolean makeArray(Inst inst, Scope scope, Map<String, Reg> regs) {
+        RigType<?> element = typeArgument(inst);
+        RigType<RigArray> type = RigType.arrayOf(element);
+        if (inst.count > RigArray.MAX_SIZE) {
+            throw error(inst.origin, "an array is no longer than " + RigArray.MAX_SIZE);
+        }
+        List<Reg> elements = new ArrayList<>();
+        boolean allConstant = true;
+        for (int k = 0; k < inst.count; k++) {
+            Reg reg = input(inst, Integer.toString(k), element, null, scope);
+            allConstant &= reg.constant;
+            elements.add(reg);
+        }
+        Reg array = fresh(type);
+        regs.put(RigNodeKinds.ARRAY, array);
+        if (allConstant) {
+            RigArray made = new RigArray(element);
+            for (Reg reg : elements) {
+                switch (element.lane()) {
+                    case FLOAT -> made.addFloat(floatImage[reg.index]);
+                    case INT -> made.addInt(intImage[reg.index]);
+                    case OBJECT -> made.add(objectImage.get(reg.index).make());
+                }
+            }
+            array.constant = true;
+            store(array, made);
+            return true;
+        }
+        call(RigBuiltinOps.ARRAY_CLEAR, "array clear", array.index);
+        RigOp add = RigBuiltinOps.arrayAdd(element);
+        for (Reg reg : elements) {
+            call(add, "array add", array.index, reg.index);
+        }
+        return false;
+    }
+
+    // -------------------------------------------------------------------------------------------- the steps
+
+    /** Compiles a node and everything its execution wire leads to after it, in one block. */
+    private void chain(@Nullable Inst first, Scope scope) {
+        List<Integer> entered = new ArrayList<>();
+        try {
+            for (Inst inst = first; inst != null; ) {
+                if (!onPath.add(inst.id)) {
+                    throw error(inst.origin, "the execution wire comes back round to this node");
+                }
+                entered.add(inst.id);
+                reached.add(inst.id);
+                currentOrigin = inst.origin;
+                inst = step(inst, scope);
+            }
+        } finally {
+            entered.forEach(onPath::remove);
+        }
+    }
+
+    /** Compiles one step. @return the node its execution goes on to in the same block, or null */
+    @Nullable
+    private Inst step(Inst inst, Scope scope) {
+        switch (inst.kind) {
+            case PASS -> {
+                return next(inst, RigNodeKinds.THEN);
+            }
+            case RigNodeKinds.UNIT -> {
+                stepUnit(inst, scope);
+                return next(inst, RigNodeKinds.THEN);
+            }
+            case RigNodeKinds.BRANCH -> {
+                Reg condition = input(inst, RigNodeKinds.CONDITION, RigType.BOOL, null, scope);
+                int toFalse = emitJump(RigProgram.JUMP_IF_ZERO, new int[] {condition.index, 0});
+                chain(next(inst, RigNodeKinds.TRUE), new Scope(scope.loop));
+                int toDone = emitJump(RigProgram.JUMP, new int[] {0});
+                aim(toFalse);
+                chain(next(inst, RigNodeKinds.FALSE), new Scope(scope.loop));
+                aim(toDone);
+                return next(inst, RigNodeKinds.COMPLETED);
+            }
+            case RigNodeKinds.SEQUENCE -> {
+                // all in this block: one step after another is what any execution wire is
+                for (int k = 0; k < inst.count; k++) {
+                    chain(next(inst, Integer.toString(k)), scope);
+                }
+                return null;
+            }
+            case RigNodeKinds.SWITCH -> {
+                Reg index = input(inst, RigNodeKinds.INDEX, RigType.INT, null, scope);
+                List<Integer> toDone = new ArrayList<>();
+                for (int k = 0; k < inst.count; k++) {
+                    int toNext = emitJump(RigProgram.JUMP_IF_NOT, new int[] {index.index, k, 0});
+                    chain(next(inst, Integer.toString(k)), new Scope(scope.loop));
+                    toDone.add(emitJump(RigProgram.JUMP, new int[] {0}));
+                    aim(toNext);
+                }
+                chain(next(inst, RigNodeKinds.DEFAULT), new Scope(scope.loop));
+                toDone.forEach(this::aim);
+                return next(inst, RigNodeKinds.COMPLETED);
+            }
+            case RigNodeKinds.FOR_LOOP -> {
+                Map<String, Reg> outputs = stepOutputs(inst);
+                Reg count = input(inst, RigNodeKinds.COUNT, RigType.INT, null, scope);
+                // kept: what the count comes from may change while the loop runs
+                int turns = freshInt();
+                emit(RigProgram.COPY_I, null, new int[] {turns, count.index}, inst.origin, "copy_i");
+                loop(inst, scope, turns, outputs, null, null);
+                return next(inst, RigNodeKinds.COMPLETED);
+            }
+            case RigNodeKinds.FOR_EACH -> {
+                Map<String, Reg> outputs = stepOutputs(inst);
+                RigType<?> element = typeArgument(inst);
+                Reg array = input(inst, RigNodeKinds.ARRAY, RigType.arrayOf(element), null, scope);
+                Reg count = outputs.get(RigNodeKinds.COUNT);
+                call(RigBuiltinOps.ARRAY_SIZE, "array size", count.index, array.index);
+                loop(inst, scope, count.index, outputs, array, element);
+                return next(inst, RigNodeKinds.COMPLETED);
+            }
+            case RigNodeKinds.BREAK -> {
+                if (scope.loop == null) {
+                    throw error(inst.origin, "there is no loop here to leave");
+                }
+                scope.loop.breaks.add(emitJump(RigProgram.JUMP, new int[] {0}));
+                return null;
+            }
+            case RigNodeKinds.CONTINUE -> {
+                if (scope.loop == null) {
+                    throw error(inst.origin, "there is no loop here to go on with");
+                }
+                scope.loop.continues.add(emitJump(RigProgram.JUMP, new int[] {0}));
+                return null;
+            }
+            case RigNodeKinds.SET_VARIABLE -> {
+                int index = variable(inst);
+                RigType<?> type = settings.variables().type(index);
+                Reg value = input(inst, RigNodeKinds.VALUE, type, null, scope);
+                call(RigBuiltinOps.variableSet(type), "set " + inst.ref, index, value.index);
+                return next(inst, RigNodeKinds.THEN);
+            }
+            case RigNodeKinds.INVOKE -> {
+                boolean known = false;
+                for (Inst other : insts.values()) {
+                    known |= other.kind.equals(RigNodeKinds.EVENT) && other.ref.equals(inst.ref);
+                }
+                if (!known) {
+                    throw error(inst.origin, "there is no event called " + inst.ref);
+                }
+                int[] target = {0};
+                invokes.add(target);
+                invokeNames.add(inst.ref);
+                emit(RigProgram.INVOKE, null, target, inst.origin, "invoke " + inst.ref);
+                return next(inst, RigNodeKinds.THEN);
+            }
+            case RigNodeKinds.EVENT -> throw error(inst.origin, "an event starts execution and cannot be run into");
+            default -> throw error(inst.origin, "a " + inst.kind + " has no place on an execution wire");
+        }
+    }
+
+    private void stepUnit(Inst inst, Scope scope) {
+        RigUnitInfo unit = unit(inst);
+        if (unit.isPure()) {
+            throw error(inst.origin, inst.ref + " only gives values and has no place on an execution wire");
+        }
+        Map<String, Reg> outputs = stepOutputs(inst);
+        int[] arguments = new int[unit.pins().size()];
+        for (int k = 0; k < arguments.length; k++) {
+            RigUnitInfo.Pin pin = unit.pins().get(k);
+            switch (pin.direction()) {
+                case INPUT -> arguments[k] = input(inst, pin.name(), pin.type(), pin.defaultValue(), scope).index;
+                case OUTPUT -> arguments[k] = outputs.get(pin.name()).index;
+                case IN_OUT -> {
+                    Reg reg = input(inst, pin.name(), pin.type(), null, scope);
+                    if (reg.constant) {
+                        // Nothing wired, or a constant: the node gets a value of its own to change, started afresh
+                        // from the constant each time it runs. A constant is every reader's and is never written.
+                        Reg own = fresh(pin.type());
+                        copy(own, reg);
+                        reg = own;
+                    }
+                    // otherwise changed where it is: the node works on the value the wire brings, not on a copy
+                    arguments[k] = reg.index;
+                    outputs.put(pin.name(), reg);
+                }
+                case STATE -> arguments[k] = state(inst, pin, scope);
+            }
+        }
+        currentOrigin = inst.origin;
+        call(unit.op(), unit.id(), arguments);
+    }
+
+    /**
+     * The instructions of a loop: count from nothing to {@code turns}, each turn a block of its own.
+     *
+     * @param array for a loop over an array, the array, whose element of each turn is read first
+     */
+    private void loop(
+            Inst inst,
+            Scope scope,
+            int turns,
+            Map<String, Reg> outputs,
+            @Nullable Reg array,
+            @Nullable RigType<?> element) {
+        int index = outputs.get(RigNodeKinds.INDEX).index;
+        int ratio = outputs.get(RigNodeKinds.RATIO).index;
+        Loop loop = new Loop(freshInt());
+        emit(RigProgram.INT_SET, null, new int[] {index, 0}, inst.origin, "int_set");
+        int head = here();
+        int toEnd = emitJump(RigProgram.JUMP_IF_GE, new int[] {index, turns, 0});
+        if (array != null) {
+            call(
+                    RigBuiltinOps.arrayLoad(element),
+                    "array element",
+                    outputs.get(RigNodeKinds.ELEMENT).index,
+                    array.index,
+                    index);
+        }
+        call(RigBuiltinOps.RATIO, "ratio", ratio, index, turns);
+        call(
+                RigBuiltinOps.SLICE_INDEX,
+                "turn",
+                loop.sliceReg,
+                scope.loop == null ? -1 : scope.loop.sliceReg,
+                turns,
+                index);
+        chain(next(inst, RigNodeKinds.BODY), new Scope(loop));
+        currentOrigin = inst.origin;
+        loop.continues.forEach(this::aim);
+        emit(RigProgram.INT_INC, null, new int[] {index}, inst.origin, "int_inc");
+        emit(RigProgram.JUMP_BACK, null, new int[] {head}, inst.origin, "jump_back");
+        aim(toEnd);
+        loop.breaks.forEach(this::aim);
+    }
+}

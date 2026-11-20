@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.controlrig;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchyController;
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.RigVmHost;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Quaternionf;
@@ -16,7 +17,7 @@ import org.joml.Vector3f;
  *
  * @implNote Unreal's {@code FControlRigExecuteContext} with the {@code FRigUnitContext} in it.
  */
-public final class RigContext {
+public final class RigContext implements RigVmHost {
 
     /** How bad a {@link #report} is. */
     public enum Severity {
@@ -57,6 +58,12 @@ public final class RigContext {
     }
 
     public RigVariables variables() {
+        return rig.variables();
+    }
+
+    /** The same variables, as a compiled graph's instructions reach them. */
+    @Override
+    public RigVmHost.Variables variableStore() {
         return rig.variables();
     }
 

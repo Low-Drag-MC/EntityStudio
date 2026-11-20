@@ -1,0 +1,787 @@
+package com.lowdragmc.entitystudio.core.rigvm;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigArrayUnits;
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The graph executor: that a graph compiles to instructions that do what the graph says, in the order it says, and
+ * that what is wrong with a graph is said with the node it is about.
+ *
+ * <p>The graphs here are built in Java and run in a small host that has variables to write answers into and a list
+ * to write the order of things into. The nodes that are not the library's are a few made for these tests: one that
+ * writes a number into the list, one that counts how often it runs, one that counts how often it is worked out.
+ */
+class RigVmTest {
+
+    private static final float EPS = 1e-5f;
+
+    /** What the test graphs run in. */
+    static final class Host implements RigVmHost {
+        final RigVariables variables = new RigVariables(LAYOUT);
+        final List<Integer> trace = new ArrayList<>();
+        int worked;
+
+        @Override
+        public Variables variableStore() {
+            return variables;
+        }
+
+        float out() {
+            return variables.getFloat(LAYOUT.index("Out"));
+        }
+
+        int count() {
+            return variables.getInt(LAYOUT.index("Count"));
+        }
+    }
+
+    private static final RigVariables.Layout LAYOUT = new RigVariables.Builder()
+            .input("In", RigType.FLOAT, 2f)
+            .input("Flag", RigType.BOOL, true)
+            .input("Which", RigType.INT, 0)
+            .local("Out", RigType.FLOAT, 0f)
+            .local("Count", RigType.INT, 0)
+            .local("Sum", RigType.FLOAT, 0f)
+            .local("Point", RigType.VECTOR3, null)
+            .local("Numbers", RigType.arrayOf(RigType.FLOAT), null)
+            .build();
+
+    /** What {@code test.counter} remembers. */
+    static final class Counted {
+        int runs;
+    }
+
+    @BeforeAll
+    static void nodes() {
+        if (RigUnits.get("test.trace") != null) {
+            return;
+        }
+        RigUnits.register(RigUnitInfo.builder("test.trace")
+                .context(Host.class)
+                .in("value", RigType.INT)
+                .op((m, a, c) -> ((Host) c).trace.add(m.i[a[0]]))
+                .build());
+        // a step that says how many times it has run where it stands
+        RigUnits.register(RigUnitInfo.builder("test.counter")
+                .state("state", Counted::new)
+                .out("runs", RigType.INT)
+                .op((m, a, c) -> m.i[a[1]] = ++((Counted) m.o[a[0]]).runs)
+                .build());
+        // a value that is another each time it is worked out, and counts the times
+        RigUnits.register(RigUnitInfo.builder("test.worked")
+                .pure()
+                .context(Host.class)
+                .in("value", RigType.FLOAT)
+                .out("result", RigType.FLOAT)
+                .op((m, a, c) -> {
+                    ((Host) c).worked++;
+                    m.f[a[1]] = m.f[a[0]];
+                })
+                .build());
+        RigUnits.register(RigUnitInfo.builder("test.fail")
+                .op((m, a, c) -> {
+                    throw new IllegalStateException("failed on purpose");
+                })
+                .build());
+    }
+
+    private static RigProgram compile(RigGraphBuilder g) {
+        RigCompiler.Result result =
+                RigCompiler.compile(g.build(), new RigCompiler.Settings(LAYOUT, Host.class, 10_000));
+        assertTrue(result.ok(), () -> "compiled with errors: " + result.messages());
+        return result.program();
+    }
+
+    private static List<RigCompiler.Message> errors(RigGraphBuilder g) {
+        RigCompiler.Result result =
+                RigCompiler.compile(g.build(), new RigCompiler.Settings(LAYOUT, Host.class, 10_000));
+        assertFalse(result.ok(), "a graph with an error has no program");
+        return result.errors();
+    }
+
+    private static Host run(RigProgram program, String event) {
+        Host host = new Host();
+        RigVm.run(program, program.newMemory(), program.entry(event), host);
+        return host;
+    }
+
+    private static RigGraphBuilder.Node trace(RigGraphBuilder g, int value) {
+        return g.unit("test.trace").set("value", value);
+    }
+
+    private static RigGraphBuilder.Node setOut(RigGraphBuilder g, RigGraphBuilder.Pin value) {
+        return g.setVariable("Out").in("value", value);
+    }
+
+    // ------------------------------------------------------------------------------------------------ values
+
+    @Test
+    void aNodeGivenOnlyConstantsIsWorkedOutWhenTheGraphIsCompiled() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var product = g.unit("math.float.multiply").set("a", 2f).set("b", 3f);
+        var sum = g.unit("math.float.add").in("a", product.out("result")).set("b", 4f);
+        g.event("Run").then(setOut(g, sum.out("result")));
+        RigProgram program = compile(g);
+        assertEquals(10f, run(program, "Run").out(), EPS);
+        assertEquals(
+                2,
+                program.instructionCount(),
+                "setting the variable and the return: no arithmetic left\n" + program.dump());
+    }
+
+    @Test
+    void aValueFromAVariableIsWorkedOutEachRun() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var in = g.getVariable("In");
+        var doubled = g.unit("math.float.multiply").in("a", in.out("value")).set("b", 2f);
+        g.event("Run").then(setOut(g, doubled.out("result")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(4f, host.out(), EPS);
+        host.variables.setFloat(LAYOUT.index("In"), 5f);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(10f, host.out(), EPS);
+    }
+
+    @Test
+    void anUnwiredPinHoldsWhatIsTypedOnItOrTheNodesOwnDefault() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        // multiply's pins default to one, so nothing typed leaves the other side as it is
+        var same = g.unit("math.float.multiply").in("a", g.getVariable("In").out("value"));
+        g.event("Run").then(setOut(g, same.out("result")));
+        assertEquals(2f, run(compile(g), "Run").out(), EPS);
+    }
+
+    @Test
+    void aNodeWithSeveralNumbersToGiveGivesEachOnItsPin() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var made = g.unit("math.vector.make")
+                .in("x", g.getVariable("In").out("value"))
+                .set("y", 7f)
+                .set("z", 9f);
+        var broken = g.unit("math.vector.break").in("vector", made.out("result"));
+        var sum = g.unit("math.float.add").in("a", broken.out("y")).in("b", broken.out("z"));
+        g.event("Run")
+                .then(g.setVariable("Point").in("value", made.out("result")))
+                .then(setOut(g, sum.out("result")));
+        Host host = run(compile(g), "Run");
+        assertEquals(16f, host.out(), EPS);
+        assertEquals(new Vector3f(2f, 7f, 9f), host.variables.<Vector3f>get(LAYOUT.index("Point")));
+    }
+
+    // ------------------------------------------------------------------------------------------------- order
+
+    @Test
+    void aBranchGoesOneWayAndThenOn() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var branch = g.branch().in("condition", g.getVariable("Flag").out("value"));
+        g.event("Run").then(trace(g, 1)).then(branch);
+        branch.on("true", trace(g, 2));
+        branch.on("false", trace(g, 3));
+        branch.on("completed", trace(g, 4));
+        RigProgram program = compile(g);
+        assertEquals(List.of(1, 2, 4), run(program, "Run").trace);
+        Host host = new Host();
+        host.variables.setBool(LAYOUT.index("Flag"), false);
+        RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+        assertEquals(List.of(1, 3, 4), host.trace);
+    }
+
+    @Test
+    void aSequenceDoesEachOfItsStepsInTurn() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var sequence = g.sequence(3);
+        g.event("Run").then(sequence);
+        sequence.on("0", trace(g, 1)).then(trace(g, 2));
+        sequence.on("1", trace(g, 3));
+        sequence.on("2", trace(g, 4));
+        assertEquals(List.of(1, 2, 3, 4), run(compile(g), "Run").trace);
+    }
+
+    @Test
+    void aSwitchGoesTheWayOfItsNumberOrTheDefault() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var choose = g.switchOn(2).in("index", g.getVariable("Which").out("value"));
+        g.event("Run").then(choose);
+        choose.on("0", trace(g, 10));
+        choose.on("1", trace(g, 11));
+        choose.on("default", trace(g, 99));
+        choose.on("completed", trace(g, 0));
+        RigProgram program = compile(g);
+        for (int[] expected : new int[][] {{0, 10}, {1, 11}, {5, 99}, {-1, 99}}) {
+            Host host = new Host();
+            host.variables.setInt(LAYOUT.index("Which"), expected[0]);
+            RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+            assertEquals(List.of(expected[1], 0), host.trace, "for " + expected[0]);
+        }
+    }
+
+    @Test
+    void aLoopCountsItsTurnsAndSaysHowFarThroughItIs() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 3);
+        g.event("Run").then(loop);
+        var scaled = g.unit("math.float.multiply").in("a", loop.out("ratio")).set("b", 10f);
+        loop.on("body", g.unit("test.trace").in("value", loop.out("index")))
+                .then(g.unit("test.trace")
+                        .in(
+                                "value",
+                                g.unit("math.float.round")
+                                        .in("value", scaled.out("result"))
+                                        .out("result")));
+        loop.on("completed", trace(g, 100));
+        assertEquals(List.of(0, 0, 1, 5, 2, 10, 100), run(compile(g), "Run").trace);
+    }
+
+    @Test
+    void aLoopOfNoTurnsOrFewerDoesNothing() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().in("count", g.getVariable("Which").out("value"));
+        g.event("Run").then(loop);
+        loop.on("body", trace(g, 1));
+        loop.on("completed", trace(g, 2));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        host.variables.setInt(LAYOUT.index("Which"), -4);
+        RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+        assertEquals(List.of(2), host.trace);
+    }
+
+    @Test
+    void breakLeavesALoopAndContinueGoesOnToItsNextTurn() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 6);
+        g.event("Run").then(loop);
+        // turn 1 is skipped, and the loop is left at turn 4
+        var isOne = g.unit("math.int.equals").in("a", loop.out("index")).set("b", 1);
+        var isFour = g.unit("math.int.equals").in("a", loop.out("index")).set("b", 4);
+        var skip = g.branch().in("condition", isOne.out("result"));
+        var leave = g.branch().in("condition", isFour.out("result"));
+        loop.on("body", skip);
+        skip.on("true", g.continueLoop());
+        skip.on("completed", leave);
+        leave.on("true", g.breakLoop());
+        leave.on("completed", g.unit("test.trace").in("value", loop.out("index")));
+        loop.on("completed", trace(g, 100));
+        assertEquals(List.of(0, 2, 3, 100), run(compile(g), "Run").trace);
+    }
+
+    @Test
+    void aLoopOverAnArrayHasEachElementInTurn() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var numbers = g.arrayOf(RigType.FLOAT, 1.5f, 2.5f, 4f);
+        var each = g.forEach(RigType.FLOAT).in("array", numbers.out("array"));
+        var sum = g.unit("math.float.add")
+                .in("a", g.getVariable("Sum").out("value"))
+                .in("b", each.out("element"));
+        g.event("Run").then(each);
+        each.on("body", g.setVariable("Sum").in("value", sum.out("result")))
+                .then(g.unit("test.trace").in("value", each.out("index")));
+        each.on("completed", g.unit("test.trace").in("value", each.out("count")));
+        Host host = run(compile(g), "Run");
+        assertEquals(8f, host.variables.getFloat(LAYOUT.index("Sum")), EPS);
+        assertEquals(List.of(0, 1, 2, 3), host.trace);
+    }
+
+    @Test
+    void oneEventCanRunAnother() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        g.event("Run").then(trace(g, 1)).then(g.invoke("Other")).then(trace(g, 3));
+        g.event("Other").then(trace(g, 2));
+        RigProgram program = compile(g);
+        assertEquals(List.of(1, 2, 3), run(program, "Run").trace);
+        assertEquals(List.of(2), run(program, "Other").trace);
+        assertEquals(-1, program.entry("Nowhere"));
+    }
+
+    // ---------------------------------------------------------------------- when a value is worked out
+
+    @Test
+    void aValueIsWorkedOutOnceForABlockHoweverManyNodesOfItReadIt() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var worked = g.unit("test.worked").in("value", g.getVariable("In").out("value"));
+        var twice = g.unit("math.float.add").in("a", worked.out("result")).in("b", worked.out("result"));
+        g.event("Run")
+                .then(setOut(g, twice.out("result")))
+                .then(g.setVariable("Sum").in("value", worked.out("result")));
+        Host host = run(compile(g), "Run");
+        assertEquals(4f, host.out(), EPS);
+        assertEquals(1, host.worked, "three readers in the event's one block");
+    }
+
+    @Test
+    void aValueReadInALoopIsWorkedOutEachTurnAndOneReadOutsideItByItself() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var worked = g.unit("test.worked").in("value", g.getVariable("In").out("value"));
+        var loop = g.forLoop().set("count", 3);
+        g.event("Run").then(setOut(g, worked.out("result"))).then(loop);
+        loop.on("body", g.setVariable("Sum").in("value", worked.out("result")));
+        Host host = run(compile(g), "Run");
+        assertEquals(4, host.worked, "once for the event's block and once a turn");
+    }
+
+    @Test
+    void onlyTheSideOfAChoiceThatIsTakenIsWorkedOut() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var dear = g.unit("test.worked").set("value", 5f);
+        var choice = g.ifElse(RigType.FLOAT)
+                .in("condition", g.getVariable("Flag").out("value"))
+                .set("true", 1f)
+                .in("false", dear.out("result"));
+        g.event("Run").then(setOut(g, choice.out("result")));
+        RigProgram program = compile(g);
+        Host host = run(program, "Run");
+        assertEquals(1f, host.out(), EPS);
+        assertEquals(0, host.worked, "the other side was not asked for");
+        host = new Host();
+        host.variables.setBool(LAYOUT.index("Flag"), false);
+        RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+        assertEquals(5f, host.out(), EPS);
+        assertEquals(1, host.worked);
+    }
+
+    @Test
+    void aChoiceByANumberTakesTheFirstForANumberThatIsNoneOfThem() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var choice = g.select(RigType.FLOAT, 3)
+                .in("index", g.getVariable("Which").out("value"))
+                .set("0", 10f)
+                .set("1", 11f)
+                .set("2", 12f);
+        g.event("Run").then(setOut(g, choice.out("result")));
+        RigProgram program = compile(g);
+        for (float[] expected : new float[][] {{0, 10}, {1, 11}, {2, 12}, {7, 10}, {-1, 10}}) {
+            Host host = new Host();
+            host.variables.setInt(LAYOUT.index("Which"), (int) expected[0]);
+            RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+            assertEquals(expected[1], host.out(), EPS, "for " + expected[0]);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- state
+
+    @Test
+    void aNodeThatRemembersHasItsOwnMemoryWhereItStandsAndForEachInstance() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var first = g.unit("test.counter");
+        var second = g.unit("test.counter");
+        // a sequence, so that the first counter has nothing after it and the other event runs it alone
+        var steps = g.sequence(4);
+        g.event("Run").then(steps);
+        steps.on("0", first);
+        steps.on("1", g.unit("test.trace").in("value", first.out("runs")));
+        steps.on("2", second);
+        steps.on("3", g.unit("test.trace").in("value", second.out("runs")));
+        g.event("Other").then(first);
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        RigVm.run(program, memory, program.entry("Other"), host);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 1, 3, 2), host.trace, "the first node ran three times, in either event");
+        assertEquals(List.of(1, 1), run(program, "Run").trace, "another instance starts from nothing");
+    }
+
+    @Test
+    void insideALoopANodeRemembersForEachTurnSeparately() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var outer = g.forLoop().set("count", 2);
+        var inner = g.forLoop().set("count", 2);
+        var counter = g.unit("test.counter");
+        g.event("Run").then(outer);
+        outer.on("body", inner);
+        inner.on("body", counter).then(g.unit("test.trace").in("value", counter.out("runs")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 1, 1, 1), host.trace, "four turns, four memories");
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 1, 1, 1, 2, 2, 2, 2), host.trace, "each turn's own, kept from run to run");
+    }
+
+    // --------------------------------------------------------------------------------------------- functions
+
+    @Test
+    void aFunctionIsCompiledIntoEachCallWithMemoryOfItsOwn() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var count = g.function("count", false).output("runs", RigType.INT);
+        var counter = count.body.unit("test.counter");
+        count.entry.then(counter).then(count.result);
+        count.result.in("runs", counter.out("runs"));
+        count.end();
+        var first = g.call("count");
+        var second = g.call("count");
+        var steps = g.sequence(4);
+        g.event("Run").then(steps);
+        steps.on("0", first);
+        steps.on("1", g.unit("test.trace").in("value", first.out("runs")));
+        steps.on("2", second);
+        steps.on("3", g.unit("test.trace").in("value", second.out("runs")));
+        g.event("Other").then(first);
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        RigVm.run(program, memory, program.entry("Other"), host);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 1, 3, 2), host.trace);
+    }
+
+    @Test
+    void aFunctionThatOnlyWorksValuesOutTakesItsInputsFromEachCall() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var twice = g.function("twice", true).input("value", RigType.FLOAT).output("result", RigType.FLOAT);
+        var doubled = twice.body
+                .unit("math.float.multiply")
+                .in("a", twice.entry.out("value"))
+                .set("b", 2f);
+        twice.result.in("result", doubled.out("result"));
+        twice.end();
+        var four = g.call("twice").in("value", g.getVariable("In").out("value"));
+        var typed = g.call("twice").set("value", 21f);
+        var sum = g.unit("math.float.add").in("a", four.out("result")).in("b", typed.out("result"));
+        g.event("Run").then(setOut(g, sum.out("result")));
+        assertEquals(46f, run(compile(g), "Run").out(), EPS);
+    }
+
+    @Test
+    void aFunctionMayNotReachItself() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.function("again", false);
+        loop.entry.then(loop.body.call("again")).then(loop.result);
+        loop.end();
+        var call = g.call("again");
+        g.event("Run").then(call);
+        List<RigCompiler.Message> errors = errors(g);
+        assertEquals(call.id(), errors.get(0).node());
+        assertTrue(errors.get(0).text().contains("reaches itself"), errors.toString());
+    }
+
+    // ------------------------------------------------------------------------------------------------ arrays
+
+    @Test
+    void anArrayIsAValueAndANodeThatChangesOneChangesTheOneWiredToIt() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        // an array made each run from a variable and a constant, then added to where it is
+        var made = g.makeArray(RigType.FLOAT, 2)
+                .in("0", g.getVariable("In").out("value"))
+                .set("1", 5f);
+        var add = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
+                .in("array", made.out("array"))
+                .set("element", 9f);
+        var last = g.unit(RigArrayUnits.GET, RigType.FLOAT)
+                .in("array", add.out("array"))
+                .set("index", -1);
+        var size = g.unit(RigArrayUnits.NUM, RigType.FLOAT).in("array", add.out("array"));
+        g.event("Run")
+                .then(add)
+                .then(setOut(g, last.out("element")))
+                .then(g.setVariable("Count").in("value", size.out("result")))
+                .then(g.setVariable("Numbers").in("value", add.out("array")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        for (int i = 0; i < 3; i++) {
+            RigVm.run(program, memory, program.entry("Run"), host);
+            assertEquals(9f, host.out(), EPS);
+            assertEquals(3, host.count(), "run " + i + ": made afresh, so not growing from run to run");
+        }
+        RigArray kept = host.variables.get(LAYOUT.index("Numbers"));
+        assertEquals(3, kept.size());
+        assertEquals(2f, kept.getFloat(0), EPS);
+    }
+
+    @Test
+    void aConstantArrayChangedByANodeIsCopiedForItEachRun() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var constant = g.arrayOf(RigType.FLOAT, 1f, 2f);
+        var add = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
+                .in("array", constant.out("array"))
+                .set("element", 3f);
+        var size = g.unit(RigArrayUnits.NUM, RigType.FLOAT).in("array", add.out("array"));
+        var untouched = g.unit(RigArrayUnits.NUM, RigType.FLOAT).in("array", constant.out("array"));
+        g.event("Run")
+                .then(add)
+                .then(g.setVariable("Count").in("value", size.out("result")))
+                .then(g.unit("test.trace").in("value", untouched.out("result")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(3, host.count(), "three each run: the constant itself is never added to");
+        assertEquals(List.of(2, 2), host.trace);
+    }
+
+    // --------------------------------------------------------------------------------- what is wrong with a graph
+
+    @Test
+    void whatIsWrongWithAGraphIsSaidWithTheNodeItIsAbout() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var unknown = g.unit("no.such.node");
+        g.event("Run").then(unknown);
+        assertEquals(unknown.id(), errors(g).get(0).node());
+
+        g = new RigGraphBuilder();
+        var wrong = g.unit("math.float.add").in("a", g.unit("math.vector.make").out("result"));
+        g.event("Run").then(setOut(g, wrong.out("result")));
+        List<RigCompiler.Message> errors = errors(g);
+        assertEquals(wrong.id(), errors.get(0).node());
+        assertTrue(
+                errors.get(0).text().contains("vector3") && errors.get(0).text().contains("float"), errors.toString());
+
+        g = new RigGraphBuilder();
+        var typed = g.unit("math.float.add").set("a", "not a number");
+        g.event("Run").then(setOut(g, typed.out("result")));
+        assertEquals(typed.id(), errors(g).get(0).node());
+
+        g = new RigGraphBuilder();
+        var stray = g.breakLoop();
+        g.event("Run").then(stray);
+        assertEquals(stray.id(), errors(g).get(0).node());
+
+        g = new RigGraphBuilder();
+        var missing = g.setVariable("Nowhere").set("value", 1f);
+        g.event("Run").then(missing);
+        assertEquals(missing.id(), errors(g).get(0).node());
+
+        g = new RigGraphBuilder();
+        var asStep = g.unit("math.float.add");
+        g.event("Run").then(asStep);
+        assertEquals(asStep.id(), errors(g).get(0).node(), "a node that only gives values is no step");
+
+        g = new RigGraphBuilder();
+        g.event("Run");
+        g.event("Run");
+        assertTrue(errors(g).get(0).text().contains("two events"));
+    }
+
+    @Test
+    void aValueThatDependsOnItselfAndExecutionThatComesBackRoundAreRefused() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var a = g.unit("math.float.add");
+        var b = g.unit("math.float.add").in("a", a.out("result"));
+        a.in("a", b.out("result"));
+        g.event("Run").then(setOut(g, a.out("result")));
+        assertTrue(errors(g).get(0).text().contains("depends on itself"));
+
+        g = new RigGraphBuilder();
+        var first = trace(g, 1);
+        var second = trace(g, 2);
+        g.event("Run").then(first).then(second).then(first);
+        assertTrue(errors(g).get(0).text().contains("comes back round"));
+    }
+
+    @Test
+    void aStepNoEventReachesIsWarnedOfAndTheGraphStillCompiles() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        g.event("Run").then(trace(g, 1));
+        var stray = trace(g, 2);
+        RigCompiler.Result result =
+                RigCompiler.compile(g.build(), new RigCompiler.Settings(LAYOUT, Host.class, 10_000));
+        assertTrue(result.ok());
+        assertEquals(1, result.messages().size());
+        assertEquals(stray.id(), result.messages().get(0).node());
+        assertFalse(result.messages().get(0).error());
+    }
+
+    @Test
+    void aGraphRunInNothingCanUseNoNodeThatAsksForSomething() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        g.event("Run").then(trace(g, 1));
+        RigCompiler.Result result = RigCompiler.compile(g.build(), RigCompiler.Settings.NONE);
+        assertFalse(result.ok());
+        assertTrue(
+                result.errors().get(0).text().contains("Host"),
+                result.messages().toString());
+    }
+
+    // ------------------------------------------------------------------------------------------ while it runs
+
+    @Test
+    void aLoopThatWouldNotEndIsStopped() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 2_000_000);
+        g.event("Run").then(loop);
+        loop.on("body", g.setVariable("Count").in("value", loop.out("index")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigVmException stopped = assertThrows(
+                RigVmException.class, () -> RigVm.run(program, program.newMemory(), program.entry("Run"), host));
+        assertEquals(loop.id(), program.instructionNode(stopped.instruction()), "and says which node's loop");
+        assertEquals(10_000, host.count(), "after the ten thousand times round it was allowed");
+    }
+
+    @Test
+    void whatANodeThrowsComesOutOfTheRunSayingWhichNode() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var failing = g.unit("test.fail");
+        // inside an event another one runs: the node is still the one named
+        g.event("Run").then(trace(g, 1)).then(g.invoke("Inner")).then(trace(g, 3));
+        g.event("Inner").then(trace(g, 2)).then(failing);
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigVmException stopped = assertThrows(
+                RigVmException.class, () -> RigVm.run(program, program.newMemory(), program.entry("Run"), host));
+        assertEquals(List.of(1, 2), host.trace);
+        assertEquals(failing.id(), stopped.node());
+        assertInstanceOf(IllegalStateException.class, stopped.getCause());
+        assertTrue(stopped.getMessage().contains("test.fail")
+                && stopped.getMessage().contains("on purpose"));
+    }
+
+    @Test
+    void aWatchedRunCountsItsInstructionsAndStopsWhereItIsToldTo() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 3);
+        var inside = g.unit("test.trace").in("value", loop.out("index"));
+        g.event("Run").then(trace(g, 100)).then(loop);
+        loop.on("body", inside);
+        loop.on("completed", trace(g, 200));
+        RigProgram program = compile(g);
+        int at = -1;
+        for (int pc = 0; pc < program.instructionCount(); pc++) {
+            if (program.instructionNode(pc) == inside.id()
+                    && program.instructionLabel(pc).equals("test.trace")) {
+                at = pc;
+            }
+        }
+        assertTrue(at >= 0, program.dump());
+
+        RigVmDebug debug = new RigVmDebug(program);
+        Host host = new Host();
+        assertFalse(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
+        assertEquals(List.of(100, 0, 1, 2, 200), host.trace, "watched, a run does what it does unwatched");
+        assertEquals(3, debug.visits[at]);
+
+        // stop as the node is reached for the second time: the first turn done, the second not yet
+        debug.haltAt = at;
+        debug.haltAfterVisits = 1;
+        host = new Host();
+        assertTrue(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
+        assertEquals(List.of(100, 0), host.trace);
+        assertEquals(at, debug.haltedAt());
+        // and the next frame's run stops in the same place
+        host = new Host();
+        assertTrue(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
+        assertEquals(List.of(100, 0), host.trace);
+    }
+
+    // ------------------------------------------------------------------------------------------------- cost
+
+    /**
+     * A graph of a size a rig's is: a loop over six, each turn a few dozen nodes of numbers, vectors and a node that
+     * remembers. A run of it allocates nothing, and the time an instruction takes is printed for the record.
+     */
+    @Test
+    void aRunAllocatesNothingAndAnInstructionTakesNanoseconds() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 6);
+        g.event("Run").then(loop);
+        var in = g.getVariable("In");
+        var index = g.unit("math.int.to_float").in("value", loop.out("index"));
+        RigGraphBuilder.Pin number = in.out("value");
+        RigGraphBuilder.Pin vector = g.unit("math.vector.make")
+                .in("x", number)
+                .in("y", index.out("result"))
+                .set("z", 1f)
+                .out("result");
+        for (int k = 0; k < 12; k++) {
+            var scaled = g.unit("math.vector.scale").in("vector", vector).in("factor", number);
+            var added = g.unit("math.vector.add").in("a", scaled.out("result")).in("b", vector);
+            var length = g.unit("math.vector.length").in("vector", added.out("result"));
+            var kept =
+                    g.unit("math.float.clamp").in("value", length.out("result")).set("maximum", 3f);
+            number = g.unit("math.float.lerp")
+                    .in("a", number)
+                    .in("b", kept.out("result"))
+                    .set("t", 0.25f)
+                    .out("result");
+            vector = g.unit("math.vector.normalize")
+                    .in("vector", added.out("result"))
+                    .out("result");
+        }
+        var eased = g.unit("math.float.ease_to").in("target", number).set("deltaSeconds", 0.016f);
+        var sum = g.unit("math.float.add")
+                .in("a", g.getVariable("Sum").out("value"))
+                .in("b", eased.out("value"));
+        loop.on("body", eased).then(g.setVariable("Sum").in("value", sum.out("result")));
+        RigProgram program = compile(g);
+        Host host = new Host();
+        RigMemory memory = program.newMemory();
+        int entry = program.entry("Run");
+
+        RigVmDebug debug = new RigVmDebug(program);
+        RigVm.runDebug(program, memory, entry, host, debug);
+        long perRun = 0;
+        for (long visits : debug.visits) {
+            perRun += visits;
+        }
+
+        var threads = ManagementFactory.getThreadMXBean();
+        Assumptions.assumeTrue(threads instanceof com.sun.management.ThreadMXBean);
+        var bean = (com.sun.management.ThreadMXBean) threads;
+        Assumptions.assumeTrue(bean.isThreadAllocatedMemorySupported());
+        for (int i = 0; i < 20; i++) {
+            RigVm.run(program, memory, entry, host);
+        }
+        long id = Thread.currentThread().getId();
+        long before = bean.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 2000; i++) {
+            RigVm.run(program, memory, entry, host);
+        }
+        long allocated = bean.getThreadAllocatedBytes(id) - before;
+        assertTrue(allocated < 4_000, "allocated " + allocated + " bytes over 2000 runs, from the twenty-first on");
+
+        for (int i = 0; i < 30_000; i++) {
+            RigVm.run(program, memory, entry, host);
+        }
+        int runs = 50_000;
+        long started = System.nanoTime();
+        for (int i = 0; i < runs; i++) {
+            RigVm.run(program, memory, entry, host);
+        }
+        double nanos = (System.nanoTime() - started) / (double) runs;
+        System.out.printf(
+                "[rig vm] %d instructions a run, %.0f ns a run, %.2f ns an instruction%n",
+                perRun, nanos, nanos / perRun);
+        assertTrue(Float.isFinite(host.variables.getFloat(LAYOUT.index("Sum"))));
+        assertTrue(nanos / perRun < 100, "an instruction took " + nanos / perRun + " ns");
+    }
+
+    @Test
+    void theSameGraphCompilesToTheSameProgram() {
+        // nothing in compiling depends on the order a hash map happens to give: two compiles, one listing
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 3);
+        g.event("Run").then(loop);
+        var sum = g.unit("math.float.add")
+                .in("a", g.getVariable("Sum").out("value"))
+                .in(
+                        "b",
+                        g.unit("math.int.to_float")
+                                .in("value", loop.out("index"))
+                                .out("result"));
+        loop.on("body", g.setVariable("Sum").in("value", sum.out("result")));
+        RigGraph graph = g.build();
+        RigCompiler.Settings settings = new RigCompiler.Settings(LAYOUT, Host.class, 10_000);
+        assertEquals(
+                RigCompiler.compile(graph, settings).program().dump(),
+                RigCompiler.compile(graph, settings).program().dump());
+    }
+}

@@ -1,0 +1,26 @@
+package com.lowdragmc.entitystudio.core.controlrig.units;
+
+import com.lowdragmc.entitystudio.core.rigvm.RigUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigCoreUnits;
+
+/**
+ * The nodes a rig's graph has besides the ones every graph has: the ones that read and write the rig's elements,
+ * ask the rig things, and solve.
+ */
+public final class ControlRigUnits {
+
+    private ControlRigUnits() {}
+
+    private static boolean registered;
+
+    /** Registers them, once. A rig definition does this before it compiles its graph. */
+    public static synchronized void ensureRegistered() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        RigCoreUnits.ensureRegistered();
+        RigUnits.register(RigHierarchyUnits.class);
+        RigUnits.register(RigSolveUnits.class);
+    }
+}

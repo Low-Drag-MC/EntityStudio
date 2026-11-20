@@ -1,0 +1,125 @@
+package com.lowdragmc.entitystudio.core.rigvm;
+
+import java.util.function.Supplier;
+
+/**
+ * The calls a compiled graph makes that are not a node's: what the compiler itself adds for copying objects,
+ * counting turns, reading arrays and reaching variables. Each is a {@link RigOp} like a node's, so the executor's
+ * loop has one way to call anything.
+ */
+final class RigBuiltinOps {
+
+    private RigBuiltinOps() {}
+
+    /** {@code o[a0]} becomes a copy of {@code o[a1]}: a value handed on. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static RigOp copyObject(RigType<?> type) {
+        if (type.isImmutable()) {
+            return (m, a, c) -> m.o[a[0]] = m.o[a[1]];
+        }
+        RigType raw = type;
+        return (m, a, c) -> raw.copy(m.o[a[0]], m.o[a[1]]);
+    }
+
+    /** How far through a loop a turn is, from 0 at the first to 1 at the last: {@code f[a0]} of {@code i[a1]} in {@code i[a2]}. */
+    static final RigOp RATIO = (m, a, c) -> {
+        int count = m.i[a[2]];
+        m.f[a[0]] = count <= 1 ? 0f : m.i[a[1]] / (float) (count - 1);
+    };
+
+    /**
+     * Which turn of every loop around it a stateful node is in, as one number: {@code i[a0]} from the loop around
+     * this one's own ({@code i[a1]}, or none for {@code a1 < 0}), this loop's count {@code i[a2]} and turn
+     * {@code i[a3]}.
+     */
+    static final RigOp SLICE_INDEX =
+            (m, a, c) -> m.i[a[0]] = (a[1] < 0 ? 0 : m.i[a[1]] * Math.max(1, m.i[a[2]])) + m.i[a[3]];
+
+    /** Puts in {@code o[a0]} the state of slot {@code a1} for the turn {@code i[a2]}. */
+    static RigOp selectSlice(Supplier<?> factory) {
+        return (m, a, c) -> m.o[a[0]] = m.slice(a[1], m.i[a[2]], factory);
+    }
+
+    static final RigOp ARRAY_SIZE = (m, a, c) -> m.i[a[0]] = ((RigArray) m.o[a[1]]).size();
+
+    static final RigOp ARRAY_CLEAR = (m, a, c) -> ((RigArray) m.o[a[0]]).clear();
+
+    /** The element {@code i[a2]} of the array {@code o[a1]} into register {@code a0}; left as it was past the end. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static RigOp arrayLoad(RigType<?> element) {
+        return switch (element.lane()) {
+            case FLOAT ->
+                (m, a, c) -> {
+                    RigArray array = (RigArray) m.o[a[1]];
+                    int at = m.i[a[2]];
+                    if (at < array.size()) {
+                        m.f[a[0]] = array.getFloat(at);
+                    }
+                };
+            case INT ->
+                (m, a, c) -> {
+                    RigArray array = (RigArray) m.o[a[1]];
+                    int at = m.i[a[2]];
+                    if (at < array.size()) {
+                        m.i[a[0]] = array.getInt(at);
+                    }
+                };
+            case OBJECT -> {
+                if (element.isImmutable()) {
+                    yield (m, a, c) -> {
+                        RigArray array = (RigArray) m.o[a[1]];
+                        int at = m.i[a[2]];
+                        if (at < array.size()) {
+                            m.o[a[0]] = array.get(at);
+                        }
+                    };
+                }
+                RigType raw = element;
+                yield (m, a, c) -> {
+                    RigArray array = (RigArray) m.o[a[1]];
+                    int at = m.i[a[2]];
+                    if (at < array.size()) {
+                        raw.copy(m.o[a[0]], array.get(at));
+                    }
+                };
+            }
+        };
+    }
+
+    /** Adds register {@code a1} to the end of the array {@code o[a0]}. */
+    static RigOp arrayAdd(RigType<?> element) {
+        return switch (element.lane()) {
+            case FLOAT -> (m, a, c) -> ((RigArray) m.o[a[0]]).addFloat(m.f[a[1]]);
+            case INT -> (m, a, c) -> ((RigArray) m.o[a[0]]).addInt(m.i[a[1]]);
+            case OBJECT -> (m, a, c) -> ((RigArray) m.o[a[0]]).add(m.o[a[1]]);
+        };
+    }
+
+    /** The variable {@code a0} into register {@code a1}. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static RigOp variableGet(RigType<?> type) {
+        return switch (type.lane()) {
+            case FLOAT ->
+                (m, a, c) -> m.f[a[1]] = ((RigVmHost) c).variableStore().getFloat(a[0]);
+            case INT -> (m, a, c) -> m.i[a[1]] = ((RigVmHost) c).variableStore().getInt(a[0]);
+            case OBJECT -> {
+                if (type.isImmutable()) {
+                    yield (m, a, c) ->
+                            m.o[a[1]] = ((RigVmHost) c).variableStore().get(a[0]);
+                }
+                RigType raw = type;
+                yield (m, a, c) ->
+                        raw.copy(m.o[a[1]], ((RigVmHost) c).variableStore().get(a[0]));
+            }
+        };
+    }
+
+    /** Register {@code a1} into the variable {@code a0}. */
+    static RigOp variableSet(RigType<?> type) {
+        return switch (type.lane()) {
+            case FLOAT -> (m, a, c) -> ((RigVmHost) c).variableStore().setFloat(a[0], m.f[a[1]]);
+            case INT -> (m, a, c) -> ((RigVmHost) c).variableStore().setInt(a[0], m.i[a[1]]);
+            case OBJECT -> (m, a, c) -> ((RigVmHost) c).variableStore().set(a[0], m.o[a[1]]);
+        };
+    }
+}

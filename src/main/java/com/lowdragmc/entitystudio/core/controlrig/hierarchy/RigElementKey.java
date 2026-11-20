@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.controlrig.hierarchy;
 
+import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -9,6 +10,23 @@ import org.jetbrains.annotations.Nullable;
  * @implNote Unreal's {@code FRigElementKey}.
  */
 public record RigElementKey(RigElementType type, String name) implements Comparable<RigElementKey> {
+
+    /**
+     * A key as a value of rig graphs. Declared here, by the class itself, so that it is registered by the time
+     * anything has a key in its hands; the default finds nothing, since no element is named nothing.
+     */
+    public static final RigType<RigElementKey> TYPE = RigType.immutable(
+            "rig_element_key",
+            RigElementKey.class,
+            new RigElementKey(RigElementType.BONE, ""),
+            text -> {
+                RigElementKey key = parse(text.trim());
+                if (key == null) {
+                    throw new IllegalArgumentException("not Type(name)");
+                }
+                return key;
+            },
+            RigElementKey::toString);
 
     public RigElementKey {
         if (type == null) {
