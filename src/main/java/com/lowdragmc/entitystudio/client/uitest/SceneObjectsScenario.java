@@ -111,6 +111,7 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String PIG_CHUNK_TICK = "es.scene_objects.pig_chunk_tick";
     private static final String PIG_TICK = "es.scene_objects.pig_tick";
     private static final String LAMPS = "es.scene_objects.lamps";
+    private static final String HERO = "es.scene_objects.hero";
     private static final String SHADE = "Shade";
 
     @Override
@@ -131,10 +132,17 @@ public class SceneObjectsScenario implements UIScenario {
             lamp.addChild(new ESObject(SHADE));
             ctx.put(PREFAB, EsFixtures.writePrefab("uitest_scene_lamp", lamp));
         });
+        s.step(
+                "and one for the player to play the scene as",
+                ctx -> ctx.put(HERO, EsFixtures.writePrefab("uitest_scene_hero", new ESObject("Hero"))));
         s.teardown("delete what this wrote", ctx -> {
             ResourceLocation prefab = ctx.get(PREFAB);
-            for (File file :
-                    new File[] {SceneLoader.fileFor(SCENE), prefab == null ? null : PrefabLoader.fileFor(prefab)}) {
+            ResourceLocation hero = ctx.get(HERO);
+            for (File file : new File[] {
+                SceneLoader.fileFor(SCENE),
+                prefab == null ? null : PrefabLoader.fileFor(prefab),
+                hero == null ? null : PrefabLoader.fileFor(hero)
+            }) {
                 if (file != null && file.isFile() && !file.delete()) {
                     ctx.log("could not delete " + file);
                 }
@@ -928,7 +936,21 @@ public class SceneObjectsScenario implements UIScenario {
                             "a step of the History",
                             ctx -> historySays(ctx, Component.translatable("es.scene.history.spawn")))
                     .settleMs(200)
-                    .screenshot("09_anchor");
+                    .screenshot("09_anchor")
+                    .step(
+                            "arm a drag of the hero's file, as the asset browser carries it",
+                            ctx -> EsUiTest.armFileDrag(ctx, PrefabLoader.fileFor(ctx.get(HERO)), "hero"));
+            g.drag(EsUiTest.DRAG_SOURCE, "#es_scene_view_player_prefab_field");
+            g.waitUntil(
+                            "dropped on Plays As: the scene is played as the hero",
+                            ctx -> session(ctx).player().equals(Optional.of(ctx.<ResourceLocation>get(HERO))))
+                    .waitUntil(
+                            "a step of the History too",
+                            ctx -> historySays(ctx, Component.translatable("es.scene.history.player")))
+                    .step("put the drag source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE)
+                            .removeSelf())
+                    .settleMs(200)
+                    .screenshot("09b_plays_as");
         });
 
         s.group(
@@ -990,6 +1012,7 @@ public class SceneObjectsScenario implements UIScenario {
                         .check(
                                 "the player put at the spawn anchor",
                                 ctx -> Minecraft.getInstance().player.position().distanceTo(ctx.get(ANCHOR_AT)) < 0.01)
+                        .waitUntil("playing as the hero", ctx -> playsAsHero(ctx))
                         .waitUntil(
                                 "the lamp's speed as set for the scene in the copy",
                                 ctx -> walk(ctx) != null && walk(ctx).speed() == 2f)
@@ -1018,6 +1041,7 @@ public class SceneObjectsScenario implements UIScenario {
                         .waitUntil(
                                 "back in the edit level, the editor back",
                                 ctx -> !SimulationState.active() && level().equals(ctx.get(LEVEL)) && inLevel(ctx))
+                        .check("as themselves again", ctx -> !playsAsHero(ctx))
                         .waitUntil("frozen again", ctx -> Minecraft.getInstance()
                                 .level
                                 .tickRateManager()
@@ -1037,6 +1061,14 @@ public class SceneObjectsScenario implements UIScenario {
                                 ctx -> !FreeCamera.active()
                                         && Minecraft.getInstance().getCameraEntity() == Minecraft.getInstance().player
                                         && Minecraft.getInstance().options.getCameraType() == ctx.get(PERSPECTIVE)));
+
+        s.group("Plays As cleared from its row", g -> g.step(
+                        "the scene's settings forward", ctx -> ESEditor.bringForward(session(ctx).view))
+                .waitUntil("its Clear drawn", ctx -> laidOut(ctx, "#es_scene_view_player_clear"))
+                .step("Clear", ctx -> press(ctx, "#es_scene_view_player_clear"))
+                .waitUntil(
+                        "played as the player again",
+                        ctx -> session(ctx).player().isEmpty()));
 
         s.group("the scene saved before imported into it: a copy of all of it, one step", g -> g.step(
                         "the scene's settings forward", ctx -> ESEditor.bringForward(session(ctx).view))
@@ -1447,6 +1479,14 @@ public class SceneObjectsScenario implements UIScenario {
         Pig pig = pig();
         UUID id = ctx.get(PIG);
         return pig != null && pig.getUUID().equals(id);
+    }
+
+    private static boolean playsAsHero(TestContext ctx) {
+        ResourceLocation hero = ctx.get(HERO);
+        var player = Minecraft.getInstance().player;
+        return player != null
+                && IESEntity.of(player).esMounts().stream()
+                        .anyMatch(mount -> mount.prefab().equals(hero));
     }
 
     /** The walk component's name, as the History says it. */

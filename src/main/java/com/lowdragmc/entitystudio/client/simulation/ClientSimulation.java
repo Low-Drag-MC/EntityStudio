@@ -22,6 +22,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.ref.WeakReference;
+import java.util.Optional;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -98,6 +99,16 @@ public final class ClientSimulation {
      */
     public static void requestStart(
             @Nullable ESEditor from, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
+        requestStart(from, prefab, mode, stage, Optional.empty());
+    }
+
+    /** @param scene the scene a {@link SimulationStage#SCENE_FILE} stage is made of */
+    public static void requestStart(
+            @Nullable ESEditor from,
+            ResourceLocation prefab,
+            SimulationMode mode,
+            SimulationStage stage,
+            Optional<ResourceLocation> scene) {
         if (canRequest()) {
             MountAuthoring.sendAll();
             if (stage == SimulationStage.SCENE) {
@@ -105,7 +116,7 @@ public final class ClientSimulation {
             }
             requester = new WeakReference<>(from);
             putAway(from);
-            PacketDistributor.sendToServer(SimulationPayloads.Request.start(prefab, mode, stage));
+            PacketDistributor.sendToServer(SimulationPayloads.Request.start(prefab, mode, stage, scene));
         }
     }
 

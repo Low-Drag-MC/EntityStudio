@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClips;
@@ -103,6 +104,13 @@ public final class SceneGameTest {
 
     /** Edit levels are the server's: kept apart from the other tests' mock players and levels. */
     private static final String BATCH = "es_scene";
+
+    /**
+     * The tests building a body's tree from the server's library as {@link MountOverridesGameTest#installLamp} installs
+     * it: apart from the batch's others, some of which install a library of their own, which would take the lamp away
+     * from a tree still to be built.
+     */
+    private static final String LAMP_BATCH = "es_scene_lamp";
     /** A level closes once its chunk system is idle, by the clock, while a GameTest server does not sleep. */
     static final int CLOSE_TICKS = 20_000;
 
@@ -1251,7 +1259,7 @@ public final class SceneGameTest {
      * Runtime pane and the Inspector name it, that undoes and redoes; what a save of the scene reads; the server's tree
      * of it as it says, once the level runs.
      */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @GameTest(template = "empty", batch = LAMP_BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void partsGivenAPrefabInTheSceneAreAStep(GameTestHelper helper) {
         ESObject template = MountOverridesGameTest.installLamp();
@@ -1319,7 +1327,9 @@ public final class SceneGameTest {
                             IESEntity.of(again).esMount(mount).overrides());
                     // a running level builds its tree as the mount says
                     ESLevelRuntime.tick(again);
-                    ESObject root = ESEntityRuntime.instance(again, mount).root();
+                    PrefabInstance built = ESEntityRuntime.instance(again, mount);
+                    assertTrue(helper, "its tree built", built != null);
+                    ESObject root = built.root();
                     assertTrue(
                             helper, "its controller taken off", root.getComponent(ControllerComponent.class) == null);
                     assertEq(
@@ -1339,7 +1349,7 @@ public final class SceneGameTest {
      * step that undoes and redoes, what a save of the scene reads — by one who may edit the scene, of a mount the body
      * wears.
      */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @GameTest(template = "empty", batch = LAMP_BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void aPrefabsValuesSetForTheSceneAreAStep(GameTestHelper helper) {
         ESObject template = MountOverridesGameTest.installLamp();

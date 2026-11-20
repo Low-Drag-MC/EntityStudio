@@ -7,11 +7,14 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadHandle;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
@@ -36,6 +39,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,6 +75,7 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -99,6 +104,11 @@ public final class ScenePlacingGameTest {
      * later, an armor stand only the editor has, and a prefab body with a mover facing south.
      */
     private static Small smallScene(GameTestHelper helper) {
+        return smallScene(helper, false);
+    }
+
+    /** {@link #smallScene(GameTestHelper)}, its anchor the spawn when {@code spawn}. */
+    private static Small smallScene(GameTestHelper helper, boolean spawn) {
         ServerLevel level = helper.getLevel();
         BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
         level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
@@ -132,7 +142,9 @@ public final class ScenePlacingGameTest {
         boolean written = SceneFile.write(
                 SceneLoader.fileFor(id),
                 SceneFile.compose(
-                        SceneSettings.DEFAULT.withBounds(bounds),
+                        SceneSettings.DEFAULT
+                                .withBounds(bounds)
+                                .withSpawn(spawn ? Optional.of(anchor.getUUID()) : Optional.empty()),
                         SceneTerrain.capture(level, bounds).write(level.registryAccess()),
                         objects));
         assertTrue(helper, "the scene written", written);
@@ -517,13 +529,14 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Played, a scene starts the player at its spawn anchor and is as a world it is put into has it: the stand-in and
-     * the one for later not in its copy, the anchor and the rest there, a placement noting them — the one for later
-     * brought in by it. Watched, it starts where the player stands.
+     * Played, a scene starts the player at its spawn anchor wearing its player prefab, and is as a world it is put into
+     * has it: the stand-in and the one for later not in its copy, the anchor and the rest there, a placement noting them
+     * — the one for later brought in by it. Watched, it starts where the player stands, wearing nothing.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void playingASceneIsAsAWorldHasIt(GameTestHelper helper) {
+        registerPlayedAs();
         ServerPlayer player = SceneGameTest.player(helper);
         SceneSettings settings = new SceneSettings(SceneBackground.FLAT, SceneGameTest.SMALL, 6000);
         SandboxLevel edit = SceneGameTest.open(player, settings, SceneTerrain.EMPTY);
@@ -556,15 +569,18 @@ public final class ScenePlacingGameTest {
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    // watched: where the player stands, the anchor named or not
+                    // watched: where the player stands, the anchor named or not, as nothing
                     SceneEditing.settingsChanged(
-                            player, settings.withSpawn(Optional.of(anchor.getUUID())), SceneGameTest.keptFor(player));
+                            player,
+                            settings.withSpawn(Optional.of(anchor.getUUID())).withPlayer(Optional.of(PLAYED_AS)),
+                            SceneGameTest.keptFor(player));
                     Vec3 stood = player.position();
                     SandboxLevel watched = Simulations.start(
                             player, SimulationPayloads.NO_PREFAB, SimulationMode.WATCH, SimulationStage.SCENE);
                     assertTrue(helper, "watching", watched != null);
                     assertTrue(
                             helper, "where the player stood", player.position().distanceTo(stood) < 1e-3);
+                    assertTrue(helper, "wearing nothing", !wears(player, PLAYED_AS));
                     now[0] = Simulations.stop(player);
                 })
                 .thenIdle(2)
@@ -578,6 +594,7 @@ public final class ScenePlacingGameTest {
                             "started at the spawn anchor",
                             now[0].position().distanceTo(new Vec3(4.5, y, -3.5)) < 1e-3);
                     assertEq(helper, "facing as it does", 90f, now[0].getYRot(), 1e-3f);
+                    assertTrue(helper, "as the scene's player prefab", wears(now[0], PLAYED_AS));
                     ScenePlacement placement =
                             ScenePlacements.of(copy).all().stream().findFirst().orElse(null);
                     assertTrue(helper, "placed as a world has it", placement != null);
@@ -616,6 +633,7 @@ public final class ScenePlacingGameTest {
                             brought.isPresent() && brought.get().position().distanceTo(new Vec3(2.5, y, 2.5)) < 1e-3);
                     assertTrue(helper, "the edit level still has them all", edit.getEntity(standIn.getUUID()) != null);
                     now[0] = Simulations.stop(now[0]);
+                    assertTrue(helper, "back as themselves", !wears(now[0], PLAYED_AS));
                 })
                 .thenExecute(() -> SceneGameTest.leave(helper, now[0]))
                 .thenExecute(() -> SceneRecovery.delete(SceneGameTest.keptFor(now[0])))
@@ -662,6 +680,164 @@ public final class ScenePlacingGameTest {
         @SuppressWarnings("unchecked")
         ResourceKey<Level> copyKey = (ResourceKey<Level>) key;
         return (SandboxLevel) helper.getLevel().getServer().getLevel(copyKey);
+    }
+
+    /** A prefab to play as, or to put into a sandbox. */
+    private static final ResourceLocation PLAYED_AS =
+            ResourceLocation.fromNamespaceAndPath("estest", "scene_played_as");
+
+    private static void registerPlayedAs() {
+        BuiltInPrefabs.register(PLAYED_AS, () -> new ESObject("PlayedAs"));
+    }
+
+    private static boolean wears(Entity entity, ResourceLocation prefab) {
+        return IESEntity.of(entity).esMounts().stream()
+                .anyMatch(mount -> mount.id().equals(Simulations.MOUNT_ID)
+                        && mount.prefab().equals(prefab));
+    }
+
+    /**
+     * A prefab simulated on a scene's file (doc 65 §10.22): a sandbox made of the scene as it is saved — its stone, its
+     * pig and its anchor; no stand, which only the editor has, and no zombie yet, kept for later — noted as placed
+     * there, as a world the scene is put into notes it. Played, the player is put at its spawn anchor wearing the prefab.
+     * Placed — by the command — on a scene with no spawn anchor, the player is on the floor at the middle of its bounds
+     * and the prefab in front of them. A scene with no file is refused before anything changes.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPrefabIsSimulatedOnASceneFile(GameTestHelper helper) {
+        registerPlayedAs();
+        Small spawned = smallScene(helper, true);
+        Small plain = smallScene(helper, false);
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        ServerPlayer[] now = {SceneGameTest.player(helper)};
+        Object[] sandboxKey = new Object[1];
+        List<ResourceKey<Level>> made = new ArrayList<>();
+        helper.startSequence()
+                .thenExecute(() -> {
+                    ResourceLocation missing =
+                            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gametest/no_such_scene");
+                    boolean refused = false;
+                    try {
+                        Simulations.start(
+                                now[0],
+                                PLAYED_AS,
+                                SimulationMode.PLAY,
+                                SimulationStage.SCENE_FILE,
+                                Optional.of(missing));
+                    } catch (IllegalArgumentException expected) {
+                        refused = true;
+                    }
+                    assertTrue(helper, "a scene with no file refused", refused);
+                    assertTrue(
+                            helper,
+                            "and nothing changed",
+                            !Simulations.isSimulating(now[0]) && now[0].level() == helper.getLevel());
+                    SandboxLevel sandbox = Simulations.start(
+                            now[0],
+                            PLAYED_AS,
+                            SimulationMode.PLAY,
+                            SimulationStage.SCENE_FILE,
+                            Optional.of(spawned.id()));
+                    assertTrue(helper, "simulating on the scene", sandbox != null && now[0].level() == sandbox);
+                    sandboxKey[0] = sandbox.dimension();
+                    made.add(sandbox.dimension());
+                    assertTrue(
+                            helper,
+                            "at its spawn anchor",
+                            now[0].position()
+                                            .distanceTo(
+                                                    Vec3.atLowerCornerOf(base).add(0.5, 0, 2.5))
+                                    < 1e-3);
+                    assertTrue(helper, "wearing the prefab", wears(now[0], PLAYED_AS));
+                    assertEq(
+                            helper,
+                            "its stone there",
+                            Blocks.STONE,
+                            sandbox.getBlockState(base).getBlock());
+                    ScenePlacement placement = ScenePlacements.of(sandbox).all().stream()
+                            .findFirst()
+                            .orElse(null);
+                    assertTrue(
+                            helper,
+                            "noted as placed",
+                            placement != null && placement.scene().equals(spawned.id()));
+                    assertTrue(
+                            helper,
+                            "its anchor a point of it",
+                            placement.anchor("boss_spot").isPresent());
+                    assertEq(
+                            helper,
+                            "its pig one of its objects, itself",
+                            spawned.pig(),
+                            placement.objects().get(spawned.pig()));
+                    assertTrue(
+                            helper,
+                            "its zombie kept for later",
+                            placement.later().contains(spawned.zombie()));
+                    assertTrue(helper, "not its stand", !placement.objects().containsKey(spawned.stand()));
+                })
+                .thenWaitUntil(() -> {
+                    SandboxLevel sandbox = copyOf(helper, sandboxKey[0]);
+                    assertTrue(helper, "its pig in it", sandbox.getEntity(spawned.pig()) != null);
+                    assertTrue(helper, "its anchor in it", sandbox.getEntity(spawned.anchor()) != null);
+                    // the stand's and the zombie's chunks read in too: else their not being there says nothing
+                    assertTrue(
+                            helper,
+                            "its chunks' entities read in",
+                            sandbox.areEntitiesLoaded(ChunkPos.asLong(base))
+                                    && sandbox.areEntitiesLoaded(ChunkPos.asLong(base.offset(2, 0, 0)))
+                                    && sandbox.areEntitiesLoaded(ChunkPos.asLong(base.offset(2, 0, 2))));
+                })
+                .thenExecute(() -> {
+                    SandboxLevel sandbox = copyOf(helper, sandboxKey[0]);
+                    assertTrue(helper, "no stand", sandbox.getEntity(spawned.stand()) == null);
+                    assertTrue(helper, "no zombie yet", sandbox.getEntity(spawned.zombie()) == null);
+                    now[0] = Simulations.stop(now[0]);
+                    assertTrue(helper, "back", !Simulations.isSimulating(now[0]));
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    now[0].server
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    now[0].createCommandSourceStack().withPermission(4),
+                                    "es sim start " + PLAYED_AS + " place_prop scene_file " + plain.id());
+                    assertTrue(
+                            helper,
+                            "placing on the scene",
+                            Simulations.isSimulating(now[0]) && now[0].level() instanceof SandboxLevel);
+                    SandboxLevel sandbox = (SandboxLevel) now[0].level();
+                    made.add(sandbox.dimension());
+                    sandboxKey[0] = sandbox.dimension();
+                    int x = base.getX() + 1;
+                    int z = base.getZ() + 1;
+                    int floor = sandbox.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                    assertTrue(
+                            helper,
+                            "on the floor at the middle of its bounds: " + now[0].position() + ", floor " + floor,
+                            now[0].position().distanceTo(new Vec3(x + 0.5, floor, z + 0.5)) < 1e-3);
+                    assertTrue(helper, "and not wearing it", !wears(now[0], PLAYED_AS));
+                })
+                // put where its chunk's entities may still be being read: found once they are
+                .thenWaitUntil(() -> {
+                    SandboxLevel sandbox = copyOf(helper, sandboxKey[0]);
+                    Vec3 start = sandbox.start();
+                    assertEq(
+                            helper,
+                            "the prefab put in front",
+                            1,
+                            sandbox.getEntitiesOfClass(StudioEntity.class, AABB.ofSize(start.add(0, 0, 5), 3, 32, 3))
+                                    .size());
+                })
+                .thenExecute(() -> now[0] = Simulations.stop(now[0]))
+                .thenExecute(() -> {
+                    delete(spawned.id());
+                    delete(plain.id());
+                    SceneGameTest.leave(helper, now[0]);
+                })
+                .thenWaitUntil(() -> made.forEach(key -> SceneGameTest.assertGone(helper, key)))
+                .thenSucceed();
     }
 
     /**

@@ -10,11 +10,8 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxSetup;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -698,7 +695,12 @@ public final class SceneEditing {
         if (level.getEntity(id) instanceof SceneAnchor anchor && !anchor.isRemoved()) {
             return new Spot(anchor.position(), anchor.getYRot(), anchor.getXRot());
         }
-        CompoundTag save = editing.objects.get(id);
+        return spotOf(editing.objects.get(id));
+    }
+
+    /** Where an anchor's save stands and faces; null for what is no anchor. */
+    @Nullable
+    static Spot spotOf(@Nullable CompoundTag save) {
         if (save == null || !SceneObjects.isAnchor(save)) {
             return null;
         }
@@ -710,6 +712,13 @@ public final class SceneEditing {
                         turn.getFloat(0),
                         turn.getFloat(1))
                 : null;
+    }
+
+    /** The prefab a player simulating the scene they edit plays as; none for the vanilla player. */
+    public static Optional<ResourceLocation> playerOf(ServerPlayer player) {
+        SandboxLevel level = levelOf(player);
+        Editing editing = level == null ? null : LEVELS.get(level.dimension());
+        return editing == null ? Optional.empty() : editing.settings.player();
     }
 
     /** What is going into the player's edit level in, and its step made: it is about to be copied. */
@@ -735,31 +744,13 @@ public final class SceneEditing {
             return;
         }
         editing.objects.refresh(level);
-        Map<UUID, UUID> objects = new LinkedHashMap<>();
-        List<ScenePlacement.Anchor> anchors = new ArrayList<>();
-        Map<UUID, CompoundTag> later = new LinkedHashMap<>();
-        editing.objects.forEach((id, save) -> {
-            if (SceneObjects.isMarked(save, SceneObjects.EDITOR_ONLY)) {
-                return;
-            }
-            if (SceneObjects.isAnchor(save)) {
-                anchors.add(SceneObjects.anchorOf(id, save, level.registryAccess()));
-            } else if (SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER)) {
-                later.put(id, SceneObjects.unmarked(save.copy()));
-            } else {
-                objects.put(id, id);
-            }
-        });
         ScenePlacements placements = ScenePlacements.of(copy);
-        placements.add(new ScenePlacement(
+        placements.add(ScenePlacement.asPlayed(
                 placements.takeId(),
                 snapshot.scene().orElse(UNSAVED),
                 editing.settings.bounds(),
-                Rotation.NONE,
-                Mirror.NONE,
-                objects,
-                anchors,
-                later));
+                editing.objects,
+                level.registryAccess()));
     }
 
     /** A placement's scene when the scene was never saved. */

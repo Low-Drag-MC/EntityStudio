@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
@@ -18,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
  * @param player             {@code saveWithoutId} of the player
  * @param transientModifiers the attribute modifiers the save leaves out (equipment's), by attribute — the only ones
  *                           kept on the way out besides the saved ones
+ * @param scene              the scene a {@link SimulationStage#SCENE_FILE} stage is made of
  * @param serverWide         what the whole server shares and the simulation changed, as it was before, by
  *                           {@link ServerWideValues} key (doc 63 §11.20)
  */
@@ -31,6 +33,7 @@ public record SimulationSnapshot(
         ResourceLocation prefab,
         SimulationMode mode,
         SimulationStage stage,
+        Optional<ResourceLocation> scene,
         ResourceKey<Level> sandbox,
         CompoundTag serverWide) {
 
@@ -45,6 +48,7 @@ public record SimulationSnapshot(
             ResourceLocation.withDefaultNamespace("none"),
             SimulationMode.PLAY,
             SimulationStage.FLAT,
+            Optional.empty(),
             Level.OVERWORLD,
             new CompoundTag());
 
@@ -60,6 +64,7 @@ public record SimulationSnapshot(
                     ResourceLocation.CODEC.fieldOf("prefab").forGetter(SimulationSnapshot::prefab),
                     SimulationMode.CODEC.fieldOf("mode").forGetter(SimulationSnapshot::mode),
                     SimulationStage.CODEC.fieldOf("stage").forGetter(SimulationSnapshot::stage),
+                    ResourceLocation.CODEC.optionalFieldOf("scene").forGetter(SimulationSnapshot::scene),
                     Level.RESOURCE_KEY_CODEC.fieldOf("sandbox").forGetter(SimulationSnapshot::sandbox),
                     CompoundTag.CODEC
                             .optionalFieldOf("server_wide", new CompoundTag())
@@ -78,6 +83,6 @@ public record SimulationSnapshot(
         CompoundTag kept = serverWide.copy();
         kept.put(key, original);
         return new SimulationSnapshot(
-                player, transientModifiers, dimension, position, yRot, xRot, prefab, mode, stage, sandbox, kept);
+                player, transientModifiers, dimension, position, yRot, xRot, prefab, mode, stage, scene, sandbox, kept);
     }
 }

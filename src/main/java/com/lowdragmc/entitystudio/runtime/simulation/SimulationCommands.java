@@ -1,11 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.Arrays;
+import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -17,8 +20,8 @@ import net.minecraft.util.StringRepresentable;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * {@code /es sim start <prefab> [play|place_living|place_prop] [flat|world]} and {@code /es sim stop}
- * (doc 63 §5.5).
+ * {@code /es sim start <prefab> [play|place_living|place_prop] [flat|world|scene_file <scene>]} and
+ * {@code /es sim stop} (doc 63 §5.5, doc 65 §10.22).
  */
 public final class SimulationCommands {
 
@@ -30,24 +33,37 @@ public final class SimulationCommands {
                         .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                 .suggests((context, builder) ->
                                         SharedSuggestionProvider.suggestResource(PrefabLoader.list(), builder))
-                                .executes(context -> start(context, null, null))
+                                .executes(context -> start(context, null, null, null))
                                 .then(Commands.argument("mode", StringArgumentType.word())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                                 names(SimulationMode.values()), builder))
-                                        .executes(context ->
-                                                start(context, StringArgumentType.getString(context, "mode"), null))
+                                        .executes(context -> start(
+                                                context, StringArgumentType.getString(context, "mode"), null, null))
                                         .then(Commands.argument("stage", StringArgumentType.word())
                                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                                                         names(SimulationStage.values()), builder))
                                                 .executes(context -> start(
                                                         context,
                                                         StringArgumentType.getString(context, "mode"),
-                                                        StringArgumentType.getString(context, "stage")))))))
+                                                        StringArgumentType.getString(context, "stage"),
+                                                        null))
+                                                .then(Commands.argument("scene", ResourceLocationArgument.id())
+                                                        .suggests((context, builder) ->
+                                                                SharedSuggestionProvider.suggestResource(
+                                                                        SceneLoader.list(), builder))
+                                                        .executes(context -> start(
+                                                                context,
+                                                                StringArgumentType.getString(context, "mode"),
+                                                                StringArgumentType.getString(context, "stage"),
+                                                                ResourceLocationArgument.getId(context, "scene"))))))))
                 .then(Commands.literal("stop").executes(SimulationCommands::stop));
     }
 
     private static int start(
-            CommandContext<CommandSourceStack> context, @Nullable String modeName, @Nullable String stageName)
+            CommandContext<CommandSourceStack> context,
+            @Nullable String modeName,
+            @Nullable String stageName,
+            @Nullable ResourceLocation scene)
             throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");
@@ -67,17 +83,37 @@ public final class SimulationCommands {
         }
         SimulationStage stage = stageName == null ? SimulationStage.FLAT : named(SimulationStage.values(), stageName);
         if (stage == null) {
-            context.getSource().sendFailure(Component.literal("no such stage '" + stageName + "' — flat or world"));
+            context.getSource()
+                    .sendFailure(Component.literal(
+                            "no such stage '" + stageName + "' — flat, world, or scene_file and the scene"));
             return 0;
         }
-        if (Simulations.start(player, prefab, mode, stage) == null) {
-            context.getSource().sendFailure(Component.literal("could not move you into the sandbox"));
+        if (stage == SimulationStage.SCENE_FILE && (scene == null || !SceneStage.exists(scene))) {
+            context.getSource()
+                    .sendFailure(Component.literal(
+                            scene == null
+                                    ? "name the scene: /es sim start " + prefab + " " + mode.getSerializedName()
+                                            + " scene_file <scene>"
+                                    : "the server has no scene " + scene + " — it looked in "
+                                            + SceneLoader.fileFor(scene)));
+            return 0;
+        }
+        Optional<ResourceLocation> on =
+                stage == SimulationStage.SCENE_FILE ? Optional.ofNullable(scene) : Optional.empty();
+        try {
+            if (Simulations.start(player, prefab, mode, stage, on) == null) {
+                context.getSource().sendFailure(Component.literal("could not move you into the sandbox"));
+                return 0;
+            }
+        } catch (IllegalArgumentException unreadable) {
+            context.getSource().sendFailure(Component.literal(unreadable.getMessage()));
             return 0;
         }
         context.getSource()
                 .sendSuccess(
                         () -> Component.literal("simulating " + prefab + " ("
-                                + mode.getSerializedName() + ", " + stage.getSerializedName()
+                                + mode.getSerializedName() + ", "
+                                + on.map(ResourceLocation::toString).orElse(stage.getSerializedName())
                                 + ") — /es sim stop, or Stop Simulation in the pause menu, ends it"),
                         false);
         return 1;

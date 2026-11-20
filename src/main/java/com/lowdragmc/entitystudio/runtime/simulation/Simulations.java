@@ -19,7 +19,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -106,12 +108,34 @@ public final class Simulations {
     @Nullable
     public static SandboxLevel start(
             ServerPlayer player, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
+        return start(player, prefab, mode, stage, Optional.empty());
+    }
+
+    /**
+     * {@link #start(ServerPlayer, ResourceLocation, SimulationMode, SimulationStage)} on a stage that may be a scene's
+     * file: {@code scene} is the scene {@link SimulationStage#SCENE_FILE} is made of.
+     *
+     * @throws IllegalArgumentException as that does, and when the scene cannot be read — when it has no file, before
+     *                                  anything has changed
+     */
+    @Nullable
+    public static SandboxLevel start(
+            ServerPlayer player,
+            ResourceLocation prefab,
+            SimulationMode mode,
+            SimulationStage stage,
+            Optional<ResourceLocation> scene) {
         // a scene's own objects are what runs in it: no prefab of its own to put in (doc 65 §8.1)
-        boolean scene = stage == SimulationStage.SCENE;
-        if (!scene && !canRead(prefab)) {
+        boolean edited = stage == SimulationStage.SCENE;
+        if (!edited && !canRead(prefab)) {
             throw new IllegalArgumentException("the server cannot read prefab " + prefab);
         }
-        if (scene ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
+        if (stage == SimulationStage.SCENE_FILE
+                && !scene.map(SceneStage::exists).orElse(false)) {
+            throw new IllegalArgumentException(
+                    "the server has no scene " + scene.map(Object::toString).orElse(""));
+        }
+        if (edited ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
             return null;
         }
         if (isSimulating(player)) {
@@ -128,17 +152,16 @@ public final class Simulations {
             // out of the bed before the snapshot, which would otherwise put them back in it without the bed knowing
             player.stopSleepInBed(true, true);
         }
-        if (scene) {
+        if (edited) {
             // what is being pasted into the scene is in it before it is copied, and its step on the History
             SceneEditing.settle(player);
         }
-        SandboxLevel sandbox = Sandboxes.create(server, stage, mode, player);
+        // a game's default pawn: the scene's own player prefab, played in it; a prefab simulated on a scene is itself
+        ResourceLocation playedAs =
+                !edited ? prefab : SceneEditing.playerOf(player).orElse(null);
+        SandboxLevel sandbox = Sandboxes.create(server, stage, mode, scene, player);
         // made before anyone is sent, as vanilla prepares the spawn: the trip then takes a teleport, not a generation
         sandbox.getChunkAt(BlockPos.containing(sandbox.start()));
-        if (scene) {
-            // the scene as a world it is put into has it: what plays it finds its objects and anchors by its placement
-            SceneEditing.played(player, sandbox);
-        }
         // the grid, the cursor and an open container empty into the inventory as the player leaves the level — so
         // before the snapshot, or what was in them is lost
         PlayerTrips.closeMenus(player);
@@ -152,6 +175,7 @@ public final class Simulations {
                 prefab,
                 mode,
                 stage,
+                stage == SimulationStage.SCENE_FILE ? scene : Optional.empty(),
                 sandbox.dimension(),
                 new CompoundTag());
         player.setData(ESAttachments.SIMULATION, snapshot);
@@ -165,12 +189,12 @@ public final class Simulations {
         }
         if (mode == SimulationMode.PLAY) {
             player.setGameMode(GameType.SURVIVAL);
-            if (!scene) {
-                IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, prefab, playFlags(prefab)));
+            if (playedAs != null && canRead(playedAs)) {
+                IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, playedAs, playFlags(playedAs)));
             }
         } else {
             player.setGameMode(GameType.SPECTATOR);
-            if (!scene && mode != SimulationMode.WATCH) {
+            if (!edited && mode != SimulationMode.WATCH) {
                 place(sandbox, prefab, mode == SimulationMode.PLACE_LIVING);
             }
         }

@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeMountInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -39,6 +40,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
+import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -58,6 +66,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
@@ -71,10 +80,12 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.io.File;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -91,11 +102,13 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
@@ -195,6 +208,14 @@ public class SimulationScenario implements UIScenario {
     private static final String STOP = "es.simulation.stop";
     private static final String MODE_PREF = "simulation.mode";
     private static final String STAGE_PREF = "simulation.stage";
+    private static final String SCENE_PREF = "simulation.scene";
+
+    /** The scene simulated on: its spawn anchor where {@link #STAGE_START} is, a pig named {@link #STAGE_PIG}. */
+    private static final ResourceLocation STAGE_SCENE =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_simulation_stage");
+
+    private static final Vec3 STAGE_START = new Vec3(3.5, SceneBackground.FLAT_SURFACE_Y + 1, -2.5);
+    private static final String STAGE_PIG = "uitest_stage_pig";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -246,6 +267,13 @@ public class SimulationScenario implements UIScenario {
                     }
                 });
         EsUiTest.restorePlayerOnTeardown(s);
+        // the scene picked is an editor setting: put back by openEditor's teardown, which runs before this one
+        s.teardown("delete the scene this wrote", ctx -> {
+            File scene = SceneLoader.fileFor(STAGE_SCENE);
+            if (scene.isFile() && !scene.delete()) {
+                ctx.log("could not delete " + scene);
+            }
+        });
         s.teardown("delete the prefabs this wrote, and the mode remembered for them", ctx -> {
             for (String key : List.of(PREFAB, MOVER, EMPTY, DRIVEN, HAT)) {
                 ResourceLocation id = ctx.get(key);
@@ -2129,6 +2157,8 @@ public class SimulationScenario implements UIScenario {
                     return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
                 });
 
+        sceneStage(s);
+
         // ---- worn, and what is worn moves them (doc 63 §11.21): this client predicts the player's body, the server
         // runs
         // it after — moved and turned from the editor, the two agree after it, nothing taken back
@@ -2327,6 +2357,145 @@ public class SimulationScenario implements UIScenario {
         }
         ctx.put(ANSWER, ctx.mc().getSingleplayerServer().submit(question));
         return false;
+    }
+
+    /**
+     * A scene as the stage (doc 65 §10.22): its field beside the stage, none picked at first — Play then says to pick one
+     * — a scene's file dropped on it from the asset browser picks it, remembered; on the bar's left with the others, wide
+     * or narrow. Played, the sandbox is made of the scene: the player at its spawn anchor, its pig there, the body in
+     * front, the status naming the scene.
+     */
+    private static void sceneStage(ScenarioBuilder s) {
+        s.server("write a scene to simulate on: a pig in it, and an anchor to start at", sc -> {
+            ServerLevel level = sc.server().overworld();
+            int y = SceneBackground.FLAT_SURFACE_Y + 1;
+            SceneAnchor anchor = ESEntities.SCENE_ANCHOR.get().create(level);
+            anchor.moveTo(STAGE_START.x, y, STAGE_START.z, 90f, 0f);
+            anchor.setCustomName(Component.literal("start"));
+            Pig pig = EntityType.PIG.create(level);
+            pig.moveTo(-3.5, y, 3.5, 0f, 0f);
+            pig.setCustomName(Component.literal(STAGE_PIG));
+            ListTag objects = new ListTag();
+            objects.add(SceneObjects.save(anchor));
+            objects.add(SceneObjects.save(pig));
+            if (!SceneFile.write(
+                    SceneLoader.fileFor(STAGE_SCENE),
+                    SceneFile.compose(
+                            SceneSettings.DEFAULT.withSpawn(Optional.of(anchor.getUUID())),
+                            SceneTerrain.EMPTY.write(level.registryAccess()),
+                            objects))) {
+                throw new IllegalStateException("could not write the scene " + STAGE_SCENE);
+            }
+        });
+        s.step(
+                        "none picked, as at first",
+                        ctx -> EsUiTest.editor(ctx).simulation.pickScene(null))
+                .step("choose Scene", ctx -> stage(ctx).setValue(SimulationStage.SCENE_FILE, true))
+                .step("the Game view in front", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
+                .waitUntil(
+                        "the scene's field beside the stage, asking for one",
+                        ctx -> displayed(ctx, "#es_simulation_scene")
+                                && sceneField(ctx).getValue() == null)
+                .check(
+                        "the three on the bar's left, none slid out of it",
+                        ctx -> onTheLeft(ctx, "#es_simulation_mode")
+                                && onTheLeft(ctx, "#es_simulation_stage")
+                                && onTheLeft(ctx, "#es_simulation_scene"))
+                .screenshot("the Scene stage, no scene picked")
+                .step("press Play", ctx -> press(ctx, "#es_game_play"))
+                .waitUntil(
+                        "told to pick one first",
+                        ctx -> ctx.query().type(Dialog.class).count() > 0)
+                .check("and nobody went anywhere", ctx -> !inSandbox(ctx))
+                .step("close it", ctx -> ctx.query().type(Dialog.class).list().forEach(found -> ((Dialog)
+                                found.element())
+                        .close()))
+                .waitUntil("closed", ctx -> ctx.query().type(Dialog.class).count() == 0)
+                .step(
+                        "arm a drag of the scene's file, as the asset browser carries it",
+                        ctx -> EsUiTest.armFileDrag(ctx, SceneLoader.fileFor(STAGE_SCENE), "scene"));
+        s.drag(EsUiTest.DRAG_SOURCE, "#es_simulation_scene");
+        s.waitUntil(
+                        "dropped on the field: it is the scene",
+                        ctx -> STAGE_SCENE.equals(sceneField(ctx).getValue())
+                                && STAGE_SCENE.equals(
+                                        EsUiTest.editor(ctx).simulation.scene().orElse(null)))
+                .check("remembered for every prefab", ctx -> STAGE_SCENE
+                        .toString()
+                        .equals(EditorPrefs.compound(SCENE_PREF).getString("last")))
+                .check(
+                        "its whole id shown at the bar's own width",
+                        ctx -> ElementBounds.of(element(ctx, "#es_simulation_scene"))
+                                        .width()
+                                >= ctx.mc().font.width(STAGE_SCENE.toString()))
+                .step("put the drag source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE)
+                        .removeSelf())
+                .step("move the pointer off the bar, and its tooltip with it", ctx -> ctx.input()
+                        .moveTo(40, 300))
+                .screenshot("the Scene stage, a scene dropped on its field")
+                .step("make the GUI bigger, the Game view narrow", ctx -> {
+                    ctx.put(GUI_SCALE, ctx.mc().options.guiScale().get());
+                    ctx.mc().options.guiScale().set(6);
+                    ctx.mc().resizeDisplay();
+                })
+                .waitUntil(
+                        "laid out narrow",
+                        ctx -> ElementBounds.of(EsUiTest.editor(ctx).gameView).width() < 400)
+                .check(
+                        "the three still on the bar's left, readable",
+                        ctx -> onTheLeft(ctx, "#es_simulation_mode")
+                                && onTheLeft(ctx, "#es_simulation_stage")
+                                && onTheLeft(ctx, "#es_simulation_scene"))
+                .screenshot("the Scene stage, narrow")
+                .step("the GUI scale back", ctx -> {
+                    ctx.mc().options.guiScale().set(ctx.<Integer>get(GUI_SCALE));
+                    ctx.mc().resizeDisplay();
+                })
+                .waitUntil(
+                        "laid out wide again",
+                        ctx -> ElementBounds.of(EsUiTest.editor(ctx).gameView).width() > 600)
+                .step("press Play", ctx -> press(ctx, "#es_game_play"));
+        s.timeoutMs(30_000)
+                .waitUntil("in a sandbox", ctx -> inSandbox(ctx))
+                .waitUntil(
+                        "at the scene's spawn anchor",
+                        ctx -> ctx.mc().player.position().distanceTo(STAGE_START) < 0.5)
+                .waitUntil("its pig there", ctx -> {
+                    for (var entity : ctx.mc().level.entitiesForRendering()) {
+                        if (entity instanceof Pig
+                                && entity.getCustomName() != null
+                                && STAGE_PIG.equals(entity.getCustomName().getString())) {
+                            return true;
+                        }
+                    }
+                    return false;
+                })
+                .waitUntil(
+                        "and the placed body in front of them",
+                        ctx -> placed(ctx) != null && placed(ctx).distanceTo(ctx.mc().player) > 4)
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "the editor back on the Game view",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
+                .check("the status names the scene", ctx -> ((Label) element(ctx, "#" + GameView.ID + "_status"))
+                        .getText()
+                        .getString()
+                        .contains(STAGE_SCENE.toString()))
+                .screenshot("simulating on a scene")
+                .step("stop, from the Game view", ctx -> press(ctx, "#es_game_play"));
+        backHome(s, "stopped on the scene");
+        s.step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(20_000)
+                .waitUntil("no sandbox is left after the scene", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
+                })
+                .step("This World again, as it was", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static SearchComponent<ResourceLocation> sceneField(TestContext ctx) {
+        return (SearchComponent<ResourceLocation>) element(ctx, "#es_simulation_scene");
     }
 
     private static void backHome(ScenarioBuilder s, String how) {

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -160,18 +161,41 @@ public final class SimulationNetwork {
         }
         switch (request.action()) {
             case START -> {
-                boolean scene = request.stage() == SimulationStage.SCENE;
-                if (scene && SceneEditing.editLevel(player) == null) {
+                boolean edited = request.stage() == SimulationStage.SCENE;
+                boolean file = request.stage() == SimulationStage.SCENE_FILE;
+                String scene = request.scene().map(ResourceLocation::toString).orElse("");
+                // the scene's own player prefab, worn when it is played
+                ResourceLocation playedAs = edited && request.mode() == SimulationMode.PLAY
+                        ? SceneEditing.playerOf(player).orElse(null)
+                        : null;
+                if (edited && SceneEditing.editLevel(player) == null) {
                     refuse(player, "es.simulation.refused.no_scene", "");
-                } else if (!scene && !Simulations.canRead(request.prefab())) {
+                } else if (!edited && !Simulations.canRead(request.prefab())) {
                     refuse(
                             player,
                             "es.simulation.refused.prefab",
                             request.prefab().toString());
-                } else if (!scene && SceneEditing.isEditing(player)) {
+                } else if (playedAs != null && !Simulations.canRead(playedAs)) {
+                    refuse(player, "es.simulation.refused.prefab", playedAs.toString());
+                } else if (file && !request.scene().map(SceneStage::exists).orElse(false)) {
+                    refuse(player, "es.simulation.refused.scene", scene);
+                } else if (!edited && SceneEditing.isEditing(player)) {
                     refuse(player, "es.simulation.refused.editing_scene", "");
-                } else if (Simulations.start(player, request.prefab(), request.mode(), request.stage()) == null) {
-                    refuse(player, "es.simulation.refused.travel", "");
+                } else {
+                    try {
+                        if (Simulations.start(
+                                        player, request.prefab(), request.mode(), request.stage(), request.scene())
+                                == null) {
+                            refuse(player, "es.simulation.refused.travel", "");
+                        }
+                    } catch (IllegalArgumentException unreadable) {
+                        // a scene's file there that does not read, or a prefab's gone since it was looked for
+                        EntityStudio.LOGGER.warn("[es] could not simulate {}", request, unreadable);
+                        refuse(
+                                player,
+                                file ? "es.simulation.refused.scene" : "es.simulation.refused.prefab",
+                                file ? scene : request.prefab().toString());
+                    }
                 }
             }
             case STOP -> Simulations.stop(player);

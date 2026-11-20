@@ -1,15 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Consumer;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,7 +31,7 @@ public enum SimulationStage implements StringRepresentable {
     /** Superflat grass on plains without structures or decoration, at noon. */
     FLAT {
         @Override
-        SandboxSetup setUp(ServerPlayer player, SimulationMode mode) {
+        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
             MinecraftServer server = player.server;
             var plains =
                     server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
@@ -41,7 +44,7 @@ public enum SimulationStage implements StringRepresentable {
                     .registryOrThrow(Registries.DIMENSION_TYPE)
                     .getHolderOrThrow(BuiltinDimensionTypes.OVERWORLD);
             // the overworld type's floor is -64, and four layers stand on it
-            return new SandboxSetup(
+            return new Ground(new SandboxSetup(
                     SandboxPurpose.SIMULATION,
                     overworldType,
                     new FlatLevelSource(settings),
@@ -50,7 +53,7 @@ public enum SimulationStage implements StringRepresentable {
                     new Vec3(0.5, -60, 0.5),
                     0f,
                     0f,
-                    6000);
+                    6000));
         }
     },
 
@@ -60,12 +63,12 @@ public enum SimulationStage implements StringRepresentable {
      */
     WORLD {
         @Override
-        SandboxSetup setUp(ServerPlayer player, SimulationMode mode) {
+        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
             ServerLevel source = player.serverLevel();
             if (source instanceof SandboxLevel) {
                 throw new IllegalStateException("a copy of the world is made from outside the sandboxes");
             }
-            return new SandboxSetup(
+            return new Ground(new SandboxSetup(
                     SandboxPurpose.SIMULATION,
                     source.dimensionTypeRegistration(),
                     source.getChunkSource().getGenerator(),
@@ -74,7 +77,7 @@ public enum SimulationStage implements StringRepresentable {
                     player.position(),
                     player.getYRot(),
                     player.getXRot(),
-                    source.getDayTime());
+                    source.getDayTime()));
         }
     },
 
@@ -86,28 +89,53 @@ public enum SimulationStage implements StringRepresentable {
      */
     SCENE {
         @Override
-        SandboxSetup setUp(ServerPlayer player, SimulationMode mode) {
+        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
             SandboxLevel source = SceneEditing.editLevel(player);
             if (source == null) {
                 throw new IllegalStateException("a scene is simulated from its edit level");
             }
             SceneEditing.Spot spawn = mode == SimulationMode.PLAY ? SceneEditing.spawnOf(player) : null;
-            return new SandboxSetup(
-                    SandboxPurpose.SIMULATION,
-                    source.dimensionTypeRegistration(),
-                    source.getChunkSource().getGenerator(),
-                    source,
-                    true,
-                    spawn != null ? spawn.pos() : player.position(),
-                    spawn != null ? spawn.yaw() : player.getYRot(),
-                    spawn != null ? spawn.pitch() : player.getXRot(),
-                    source.getDayTime());
+            return new Ground(
+                    new SandboxSetup(
+                            SandboxPurpose.SIMULATION,
+                            source.dimensionTypeRegistration(),
+                            source.getChunkSource().getGenerator(),
+                            source,
+                            true,
+                            spawn != null ? spawn.pos() : player.position(),
+                            spawn != null ? spawn.yaw() : player.getYRot(),
+                            spawn != null ? spawn.pitch() : player.getXRot(),
+                            source.getDayTime()),
+                    // the scene as a world it is put into has it: what plays it finds its objects and anchors by its
+                    // placement
+                    sandbox -> SceneEditing.played(player, sandbox));
+        }
+    },
+
+    /**
+     * A scene, from its file (doc 65 §10.22): a level made of it as its edit level is, played as a world it is put into
+     * has it. Entered at the scene's spawn anchor, else on the middle of its bounds.
+     */
+    SCENE_FILE {
+        @Override
+        Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene) {
+            return SceneStage.setUp(
+                    player.server,
+                    scene.orElseThrow(() -> new IllegalArgumentException("a scene stage is given its scene")));
         }
     };
 
     public static final Codec<SimulationStage> CODEC = StringRepresentable.fromEnum(SimulationStage::values);
     public static final StreamCodec<ByteBuf, SimulationStage> STREAM_CODEC =
             ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
+
+    /** A stage's sandbox: what it is made of, and what is done to it once it is, before anyone is in it. */
+    public record Ground(SandboxSetup setup, Consumer<SandboxLevel> made) {
+
+        public Ground(SandboxSetup setup) {
+            this(setup, sandbox -> {});
+        }
+    }
 
     @Override
     public String getSerializedName() {
@@ -118,5 +146,9 @@ public enum SimulationStage implements StringRepresentable {
         return "es.simulation.stage." + getSerializedName();
     }
 
-    abstract SandboxSetup setUp(ServerPlayer player, SimulationMode mode);
+    /**
+     * @param scene the scene {@link #SCENE_FILE} is made of
+     * @throws IllegalArgumentException when that scene cannot be read
+     */
+    abstract Ground setUp(ServerPlayer player, SimulationMode mode, Optional<ResourceLocation> scene);
 }

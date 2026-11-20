@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
+import com.lowdragmc.entitystudio.gui.editor.resource.DraggedFiles;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import java.util.ArrayList;
@@ -35,7 +35,8 @@ public final class PrefabRefRow {
 
     private PrefabRefRow() {}
 
-    public static Configurator row(String name, Supplier<String> getter, Consumer<String> setter) {
+    public static SearchComponentConfigurator<String> row(
+            String name, Supplier<String> getter, Consumer<String> setter) {
         return classRow(name, null, getter, setter);
     }
 
@@ -43,7 +44,7 @@ public final class PrefabRefRow {
      * Only the prefabs whose template {@code accepts} — Unreal's {@code TSubclassOf}: a target actor class
      * lists what has a target actor at its root.
      */
-    public static Configurator classRow(
+    public static SearchComponentConfigurator<String> classRow(
             String name, @Nullable Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
         List<ResourceLocation> ids = new ArrayList<>(BuiltInPrefabs.ids());
         for (ResourceLocation id : PrefabLoader.list()) {
@@ -81,7 +82,40 @@ public final class PrefabRefRow {
                     }
                 },
                 id -> id,
-                UIElementProvider.text(
-                        id -> Component.literal(id == null || id.isEmpty() ? I18n.get("es.preview.prefab.none") : id)));
+                UIElementProvider.text(id ->
+                        Component.literal(id == null || id.isEmpty() ? I18n.get("es.preview.prefab.none") : id))) {
+
+            // a prefab's file dragged from the asset browser, as the Hierarchy and the Game view take one; what the row
+            // took before as it was
+            @Override
+            protected boolean canDropObject(@Nullable Object object) {
+                return dropped(object) != null || super.canDropObject(object);
+            }
+
+            @Override
+            protected void onDropObject(@Nullable Object object) {
+                String id = dropped(object);
+                if (id != null) {
+                    setValue(id, true);
+                } else {
+                    super.onDropObject(object);
+                }
+            }
+
+            @Nullable
+            private String dropped(@Nullable Object object) {
+                ResourceLocation id = DraggedFiles.single(object, PrefabLoader::idFor);
+                if (id == null) {
+                    return null;
+                }
+                if (accepts != null) {
+                    ESObject template = SpawnParameters.classTemplate(id, ESAssets.installed(true));
+                    if (template == null || !accepts.test(template)) {
+                        return null;
+                    }
+                }
+                return id.toString();
+            }
+        };
     }
 }

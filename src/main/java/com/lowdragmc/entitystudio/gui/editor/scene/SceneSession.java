@@ -36,6 +36,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Mirror;
@@ -527,11 +528,24 @@ public final class SceneSession {
 
     /** The scene's spawn anchor, or none: a step of the History, as the bounds are. */
     public void setSpawn(Optional<UUID> spawn) {
+        settingsStep("es.scene.history.spawn", project.settings().withSpawn(spawn));
+    }
+
+    /** The prefab a player simulating the scene plays as; none for themselves. */
+    public Optional<ResourceLocation> player() {
+        return project.settings().player();
+    }
+
+    /** The scene's player prefab, or none: a step of the History, as the spawn is. */
+    public void setPlayer(Optional<ResourceLocation> player) {
+        settingsStep("es.scene.history.player", project.settings().withPlayer(player));
+    }
+
+    private void settingsStep(String name, SceneSettings after) {
         SceneSettings before = project.settings();
-        SceneSettings after = before.withSpawn(spawn);
         if (!after.equals(before)) {
             editor.historyView.pushHistory(
-                    Component.translatable("es.scene.history.spawn"),
+                    Component.translatable(name),
                     EditAction.of(() -> project.setSettings(after), () -> project.setSettings(before)),
                     null,
                     true);

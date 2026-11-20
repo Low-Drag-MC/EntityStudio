@@ -7,6 +7,7 @@ import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
@@ -15,14 +16,21 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
  * @param bounds  the scene's extent in edit space: what is inside is the scene, what is outside is {@link #background}
  * @param dayTime the time of day the frozen edit level shows
  * @param spawn   the anchor a player simulating it starts at, by its object id; none to start where they stand
+ * @param player  the prefab a player simulating it plays as — a game's default pawn; none for the vanilla player
  */
-public record SceneSettings(SceneBackground background, BoundingBox bounds, long dayTime, Optional<UUID> spawn) {
+public record SceneSettings(
+        SceneBackground background,
+        BoundingBox bounds,
+        long dayTime,
+        Optional<UUID> spawn,
+        Optional<ResourceLocation> player) {
 
     /** On the superflat floor, the grass included, at noon. */
     public static final SceneSettings DEFAULT = new SceneSettings(
             SceneBackground.FLAT,
             new BoundingBox(-16, SceneBackground.FLAT_SURFACE_Y, -16, 15, SceneBackground.FLAT_SURFACE_Y + 31, 15),
             6000,
+            Optional.empty(),
             Optional.empty());
 
     /**
@@ -38,12 +46,13 @@ public record SceneSettings(SceneBackground background, BoundingBox bounds, long
                             .forGetter(SceneSettings::background),
                     BoundingBox.CODEC.fieldOf("bounds").forGetter(SceneSettings::bounds),
                     Codec.LONG.optionalFieldOf("day_time", 6000L).forGetter(SceneSettings::dayTime),
-                    UUIDUtil.CODEC.optionalFieldOf("spawn").forGetter(SceneSettings::spawn))
+                    UUIDUtil.CODEC.optionalFieldOf("spawn").forGetter(SceneSettings::spawn),
+                    ResourceLocation.CODEC.optionalFieldOf("player").forGetter(SceneSettings::player))
             .apply(instance, SceneSettings::new));
 
-    /** With no spawn anchor. */
+    /** With no spawn anchor, played as the vanilla player. */
     public SceneSettings(SceneBackground background, BoundingBox bounds, long dayTime) {
-        this(background, bounds, dayTime, Optional.empty());
+        this(background, bounds, dayTime, Optional.empty(), Optional.empty());
     }
 
     public static boolean fitsWidth(BoundingBox bounds) {
@@ -51,15 +60,19 @@ public record SceneSettings(SceneBackground background, BoundingBox bounds, long
     }
 
     public SceneSettings withBounds(BoundingBox bounds) {
-        return new SceneSettings(background, bounds, dayTime, spawn);
+        return new SceneSettings(background, bounds, dayTime, spawn, player);
     }
 
     public SceneSettings withBackground(SceneBackground background) {
-        return new SceneSettings(background, bounds, dayTime, spawn);
+        return new SceneSettings(background, bounds, dayTime, spawn, player);
     }
 
     public SceneSettings withSpawn(Optional<UUID> spawn) {
-        return new SceneSettings(background, bounds, dayTime, spawn);
+        return new SceneSettings(background, bounds, dayTime, spawn, player);
+    }
+
+    public SceneSettings withPlayer(Optional<ResourceLocation> player) {
+        return new SceneSettings(background, bounds, dayTime, spawn, player);
     }
 
     public CompoundTag write() {

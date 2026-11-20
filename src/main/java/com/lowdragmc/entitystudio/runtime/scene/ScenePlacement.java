@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.IntArrayTag;
@@ -61,6 +62,31 @@ public final class ScenePlacement {
         this.objects = new LinkedHashMap<>(objects);
         this.anchors = List.copyOf(anchors);
         this.later = new LinkedHashMap<>(later);
+    }
+
+    /**
+     * What a level a scene is played in as it is — not turned, its objects' entities those of the scene themselves —
+     * notes, as a world it is put into would: its stand-ins left out, its anchors points, the objects for later kept.
+     * A simulation's.
+     */
+    static ScenePlacement asPlayed(
+            int id, ResourceLocation scene, BoundingBox bounds, SceneObjects of, HolderLookup.Provider registries) {
+        Map<UUID, UUID> objects = new LinkedHashMap<>();
+        List<Anchor> anchors = new ArrayList<>();
+        Map<UUID, CompoundTag> later = new LinkedHashMap<>();
+        of.forEach((object, save) -> {
+            if (SceneObjects.isMarked(save, SceneObjects.EDITOR_ONLY)) {
+                return;
+            }
+            if (SceneObjects.isAnchor(save)) {
+                anchors.add(SceneObjects.anchorOf(object, save, registries));
+            } else if (SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER)) {
+                later.put(object, SceneObjects.unmarked(save.copy()));
+            } else {
+                objects.put(object, object);
+            }
+        });
+        return new ScenePlacement(id, scene, bounds, Rotation.NONE, Mirror.NONE, objects, anchors, later);
     }
 
     /** Its number in its level, from 1. */

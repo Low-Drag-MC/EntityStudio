@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import io.netty.buffer.ByteBuf;
+import java.util.Optional;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -30,7 +31,13 @@ public final class SimulationPayloads {
                 ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
     }
 
-    public record Request(Action action, ResourceLocation prefab, SimulationMode mode, SimulationStage stage)
+    /** @param scene the scene a {@link SimulationStage#SCENE_FILE} stage is made of */
+    public record Request(
+            Action action,
+            ResourceLocation prefab,
+            SimulationMode mode,
+            SimulationStage stage,
+            Optional<ResourceLocation> scene)
             implements CustomPacketPayload {
 
         public static final Type<Request> TYPE =
@@ -45,14 +52,17 @@ public final class SimulationPayloads {
                 Request::mode,
                 SimulationStage.STREAM_CODEC,
                 Request::stage,
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+                Request::scene,
                 Request::new);
 
-        public static Request start(ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
-            return new Request(Action.START, prefab, mode, stage);
+        public static Request start(
+                ResourceLocation prefab, SimulationMode mode, SimulationStage stage, Optional<ResourceLocation> scene) {
+            return new Request(Action.START, prefab, mode, stage, scene);
         }
 
         public static Request of(Action action) {
-            return new Request(action, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT);
+            return new Request(action, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, Optional.empty());
         }
 
         @Override
@@ -180,43 +190,55 @@ public final class SimulationPayloads {
         }
     }
 
-    /** @param refusal the lang key of why a request was turned down, empty when none was */
+    /**
+     * @param scene   the scene a {@link SimulationStage#SCENE_FILE} stage is made of
+     * @param refusal the lang key of why a request was turned down, empty when none was
+     */
     public record State(
             boolean active,
             ResourceLocation prefab,
             SimulationMode mode,
             SimulationStage stage,
+            Optional<ResourceLocation> scene,
             String refusal,
             String refusalArg)
             implements CustomPacketPayload {
 
         public static final State INACTIVE =
-                new State(false, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, "", "");
+                new State(false, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, Optional.empty(), "", "");
 
         public static final Type<State> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_state"));
 
-        public static final StreamCodec<ByteBuf, State> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.BOOL,
-                State::active,
-                ResourceLocation.STREAM_CODEC,
-                State::prefab,
-                SimulationMode.STREAM_CODEC,
-                State::mode,
-                SimulationStage.STREAM_CODEC,
-                State::stage,
-                ByteBufCodecs.STRING_UTF8,
-                State::refusal,
-                ByteBufCodecs.STRING_UTF8,
-                State::refusalArg,
-                State::new);
+        private static final StreamCodec<ByteBuf, Optional<ResourceLocation>> SCENE =
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC);
+
+        // by hand: more fields than StreamCodec.composite takes
+        public static final StreamCodec<ByteBuf, State> STREAM_CODEC = StreamCodec.of(
+                (buffer, state) -> {
+                    ByteBufCodecs.BOOL.encode(buffer, state.active);
+                    ResourceLocation.STREAM_CODEC.encode(buffer, state.prefab);
+                    SimulationMode.STREAM_CODEC.encode(buffer, state.mode);
+                    SimulationStage.STREAM_CODEC.encode(buffer, state.stage);
+                    SCENE.encode(buffer, state.scene);
+                    ByteBufCodecs.STRING_UTF8.encode(buffer, state.refusal);
+                    ByteBufCodecs.STRING_UTF8.encode(buffer, state.refusalArg);
+                },
+                buffer -> new State(
+                        ByteBufCodecs.BOOL.decode(buffer),
+                        ResourceLocation.STREAM_CODEC.decode(buffer),
+                        SimulationMode.STREAM_CODEC.decode(buffer),
+                        SimulationStage.STREAM_CODEC.decode(buffer),
+                        SCENE.decode(buffer),
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
+                        ByteBufCodecs.STRING_UTF8.decode(buffer)));
 
         static State of(SimulationSnapshot snapshot) {
-            return new State(true, snapshot.prefab(), snapshot.mode(), snapshot.stage(), "", "");
+            return new State(true, snapshot.prefab(), snapshot.mode(), snapshot.stage(), snapshot.scene(), "", "");
         }
 
         State refusing(String key, String arg) {
-            return new State(active, prefab, mode, stage, key, arg);
+            return new State(active, prefab, mode, stage, scene, key, arg);
         }
 
         public boolean refused() {

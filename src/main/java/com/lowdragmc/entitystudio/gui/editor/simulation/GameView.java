@@ -985,7 +985,9 @@ public final class GameView extends View {
                 "es.simulation.game.running",
                 state.prefab().toString(),
                 mode,
-                Component.translatable(state.stage().translationKey()));
+                state.scene()
+                        .<Component>map(scene -> Component.literal(scene.toString()))
+                        .orElseGet(() -> Component.translatable(state.stage().translationKey())));
     }
 
     private static String sceneName() {

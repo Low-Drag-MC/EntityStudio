@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.scene;
 
 import com.lowdragmc.entitystudio.client.scene.ClientSceneEditing;
+import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
@@ -30,6 +31,7 @@ import java.util.function.ToIntFunction;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -162,7 +164,7 @@ public final class SceneView extends View {
                                 List.of(SceneBackground.Kind.values()),
                                 kind -> "es.scene.background." + kind.getSerializedName()),
                         "background"));
-                father.addConfigurators(spawnRows());
+                father.addConfigurators(playerRows());
                 var bounds = new ConfiguratorGroup("es.scene.bounds").setCollapse(false);
                 bounds.setTips("es.scene.bounds.tips");
                 // turned to — unfolded, typed into — the Game view's gizmo goes onto them
@@ -216,13 +218,14 @@ public final class SceneView extends View {
     }
 
     /**
-     * Where a simulation of the scene starts the player: an anchor, set from its Inspector, or where they stand (doc 65
-     * §10.20). Cleared here.
+     * A player simulating the scene (doc 65 §10.20, §10.22): where they start — an anchor, set from its Inspector, or
+     * where they stand — and the prefab they play as. Each cleared here.
      */
-    private ConfiguratorGroup spawnRows() {
-        var group = new ConfiguratorGroup("es.scene.spawn").setCollapse(false);
-        group.setTips("es.scene.spawn.tips");
-        var row = new Configurator();
+    private ConfiguratorGroup playerRows() {
+        var group = new ConfiguratorGroup("es.scene.player").setCollapse(false);
+        group.setTips("es.scene.player.tips");
+        var row = new Configurator("es.scene.spawn");
+        row.setTips("es.scene.spawn.tips");
         row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
         var text = new Label();
         text.setId(ID + "_spawn");
@@ -239,7 +242,24 @@ public final class SceneView extends View {
             clear.setActive(session.spawn().isPresent());
         });
         row.inlineContainer.addChildren(text, clear);
-        group.addConfigurators(row);
+
+        var prefab = PrefabRefRow.row(
+                "es.scene.player.prefab",
+                () -> session.player().map(ResourceLocation::toString).orElse(""),
+                id -> session.setPlayer(
+                        id.isEmpty() ? Optional.empty() : Optional.ofNullable(ResourceLocation.tryParse(id))));
+        prefab.setTips("es.scene.player.prefab.tips");
+        prefab.setId(ID + "_player_prefab");
+        prefab.searchComponent.setId(ID + "_player_prefab_field");
+        Button none = button("es.scene.player.clear", "player_clear", () -> session.setPlayer(Optional.empty()));
+        none.layout(l -> l.flexShrink(0));
+        // on the row: an inactive element is not ticked, so the button would never turn itself back on
+        prefab.addEventListener(
+                UIEvents.TICK, e -> none.setActive(session.player().isPresent()));
+        prefab.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        prefab.searchComponent.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
+        prefab.inlineContainer.addChild(none);
+        group.addConfigurators(row, prefab);
         return group;
     }
 

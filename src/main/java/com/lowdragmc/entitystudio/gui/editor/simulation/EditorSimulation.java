@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -20,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * An editor's end of a simulation (doc 63 §5.5, §11.9): what Play starts, and starting it — for the Scene's button, the
  * Game view's bar and the keymap alike. The mode follows what the prefab's components recommend until the author picks
  * one, which is then remembered for the prefab; the stage is where the author tests rather than what, and the last one
- * is remembered for every prefab.
+ * is remembered for every prefab — the Scene stage's scene with it.
  */
 public final class EditorSimulation {
 
@@ -30,11 +31,14 @@ public final class EditorSimulation {
     private static final String STAGE_PREF = "simulation.stage";
     /** {@link EditorPrefs} compound: {@code last} → a scene's mode, the same for every scene. */
     private static final String SCENE_MODE_PREF = "simulation.scene_mode";
+    /** {@link EditorPrefs} compound: {@code last} → the scene the Scene stage is made of. */
+    private static final String SCENE_PREF = "simulation.scene";
 
     private static final List<SimulationMode> SCENE_MODES = List.of(SimulationMode.PLAY, SimulationMode.WATCH);
 
     /** The stages a prefab is simulated on: a scene is simulated on itself. */
-    public static final List<SimulationStage> PREFAB_STAGES = List.of(SimulationStage.FLAT, SimulationStage.WORLD);
+    public static final List<SimulationStage> PREFAB_STAGES =
+            List.of(SimulationStage.FLAT, SimulationStage.WORLD, SimulationStage.SCENE_FILE);
 
     private final ESEditor editor;
     /** The document {@link #picked} is for. */
@@ -112,6 +116,20 @@ public final class EditorSimulation {
         EditorPrefs.setCompound(STAGE_PREF, last);
     }
 
+    /** The scene the Scene stage is made of: the last one picked, for every prefab; none before one is. */
+    public Optional<ResourceLocation> scene() {
+        String id = EditorPrefs.compound(SCENE_PREF).getString("last");
+        return id.isEmpty() ? Optional.empty() : Optional.ofNullable(ResourceLocation.tryParse(id));
+    }
+
+    public void pickScene(@Nullable ResourceLocation scene) {
+        CompoundTag last = new CompoundTag();
+        if (scene != null) {
+            last.putString("last", scene.toString());
+        }
+        EditorPrefs.setCompound(SCENE_PREF, last);
+    }
+
     @Nullable
     private static SimulationMode remembered(@Nullable ResourceLocation id) {
         if (id == null) {
@@ -158,6 +176,10 @@ public final class EditorSimulation {
         }
         if (!ClientSimulation.canRequest()) {
             notify("es.simulation.unavailable");
+            return;
+        }
+        if (stage() == SimulationStage.SCENE_FILE && scene().isEmpty()) {
+            notify("es.simulation.scene.none");
             return;
         }
         if (editor.getCurrentProjectFile() != null && !editor.isCurrentProjectDirty()) {
@@ -208,7 +230,9 @@ public final class EditorSimulation {
             // picked before the document had a file to be remembered by
             remember(picked);
         }
-        ClientSimulation.requestStart(editor, id, mode, stage());
+        SimulationStage stage = stage();
+        ClientSimulation.requestStart(
+                editor, id, mode, stage, stage == SimulationStage.SCENE_FILE ? scene() : Optional.empty());
     }
 
     private void notify(String message) {

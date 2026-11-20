@@ -135,8 +135,23 @@ public final class SceneObjects {
 
     /** By chunk column, for a level being made of them: read from generation's threads, so a copy of its own. */
     public Generation forGeneration() {
+        return generation(false);
+    }
+
+    /**
+     * {@link #forGeneration}, for a level the scene is played in: its stand-ins and the objects kept for later left
+     * out, as a world it is put into leaves them (doc 65 §10.20).
+     */
+    public Generation forPlay() {
+        return generation(true);
+    }
+
+    private Generation generation(boolean played) {
         Long2ObjectMap<List<CompoundTag>> byColumn = new Long2ObjectOpenHashMap<>();
         for (CompoundTag save : byId.values()) {
+            if (played && (isMarked(save, EDITOR_ONLY) || isMarked(save, SPAWN_LATER))) {
+                continue;
+            }
             double[] at = position(save);
             long column = ChunkPos.asLong(SectionPos.posToSectionCoord(at[0]), SectionPos.posToSectionCoord(at[2]));
             byColumn.computeIfAbsent(column, key -> new ArrayList<>()).add(save.copy());

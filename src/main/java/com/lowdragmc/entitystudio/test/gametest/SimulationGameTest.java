@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -1316,6 +1317,7 @@ public final class SimulationGameTest {
                             EMPTY,
                             SimulationMode.PLACE_PROP,
                             SimulationStage.FLAT,
+                            Optional.empty(),
                             gone,
                             serverWide));
             player.getInventory().clearContent();

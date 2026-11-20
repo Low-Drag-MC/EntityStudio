@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.Util;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -56,7 +57,23 @@ public final class Sandboxes {
 
     public static SandboxLevel create(
             MinecraftServer server, SimulationStage stage, SimulationMode mode, ServerPlayer owner) {
-        return create(server, stage.setUp(owner, mode), owner);
+        return create(server, stage, mode, Optional.empty(), owner);
+    }
+
+    /**
+     * @param scene the scene a {@link SimulationStage#SCENE_FILE} stage is made of
+     * @throws IllegalArgumentException when that scene cannot be read; nothing is made then
+     */
+    public static SandboxLevel create(
+            MinecraftServer server,
+            SimulationStage stage,
+            SimulationMode mode,
+            Optional<ResourceLocation> scene,
+            ServerPlayer owner) {
+        SimulationStage.Ground ground = stage.setUp(owner, mode, scene);
+        SandboxLevel level = create(server, ground.setup(), owner);
+        ground.made().accept(level);
+        return level;
     }
 
     public static SandboxLevel create(MinecraftServer server, SandboxSetup setup, ServerPlayer owner) {
